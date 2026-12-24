@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * Which tap adds a dish that has required options (#1135, design 08 section 1 rule 3): the last
@@ -70,7 +70,7 @@ async function start(page: Page) {
 async function open(page: Page, name: string) {
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   return page.getByRole('dialog', { name });
 }
 

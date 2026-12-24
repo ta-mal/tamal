@@ -1,6 +1,6 @@
 {
   "name": "@tamal/app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Tamal app (web build): pairing a tablet and opening it with a staff PIN.",
   "type": "module",
@@ -21,6 +21,7 @@
     "@tamal/money": "workspace:*",
     "@tamal/tickets": "workspace:*",
     "jsqr": "1.4.0",
+    "lucide-react": "^1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sonner": "^2.0.8",

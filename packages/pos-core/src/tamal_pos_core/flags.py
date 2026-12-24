@@ -29,9 +29,11 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
+from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -144,7 +146,12 @@ def order_staff(order: Order) -> list[UUID | None]:
     return ids
 
 
-def _order_has_permissions(order: Order, staff: Staff) -> bool:
+def _order_has_permissions(
+    order: Order,
+    staff: Staff,
+    auto: AutoJoin = NO_AUTO_JOIN,
+    unvouched: frozenset[UUID] = frozenset(),
+) -> bool:
     """What `pos.void`, `pos.discount`, `pos.reopen`, `pos.pay` and `pos.sell` cover in the
     permission table. A payment has no authorizer: the person who took it needs `pos.pay`. A
     table merge's voids need `pos.void` too (#626, proposed: `merge_voids`)."""
@@ -162,16 +169,28 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     # The person an order is assigned to (a hand-over, TM-850) sells too.
     sellers.append(order.assigned_to)
     needs += [(Permission.pos_sell, who, None) for who in sellers if who in staff]
+    # "Listo" on a Cocina ticket (TM-1441): its person needs `pos.kitchen`, no authorizer.
+    needs += [
+        (Permission.pos_kitchen, event.by, None)
+        for event in order.events
+        if event.kind is OrderEventKind.kitchen_ready and event.by in staff
+    ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
     for line in order.lines:
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
         # Taking back a line the kitchen never received is not a void that needs a manager.
-        if line.void is not None and line.sent_at is not None:
+        # An automatic join's void of a dish that stands on the other bill needs none either
+        # (#1271, `auto_join`).
+        if line.void is not None and line.sent_at is not None and line.id not in auto.lines:
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
+    # A charger's undo of their own whole cash payment, seconds old, needs no manager (#1287).
+    # Not one the server received too long after the payment (#1334, `unvouched`): the dates
+    # that bound it are the tablet's word.
+    undo = undo_charge_of(order, unvouched)
     for payment in order.payments:
-        if payment.reversal is not None:
+        if payment.reversal is not None and payment.id not in undo.payments:
             reversal = payment.reversal
             needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
     # Cancelling an order nothing came of takes nothing back: no station received a line of
@@ -180,9 +199,9 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     nothing = came_to_nothing(order)
     for event in order.events:
         if event.kind is OrderEventKind.cancelled:
-            if not nothing:
+            if not nothing and event.id not in auto.events:
                 needs.append((Permission.pos_void, event.by, event.authorized_by))
-        elif event.kind is OrderEventKind.reopened:
+        elif event.kind is OrderEventKind.reopened and event.id not in undo.events:
             needs.append((Permission.pos_reopen, event.by, event.authorized_by))
     # A reopening with no `reopened` event has nobody to check for `pos.reopen` (#837). More
     # events than the count is fine: two devices reopening one check merge to one count.
@@ -277,8 +296,14 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
     )
 
 
-def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
-    """Flags that depend only on the document as stored and on the catalog."""
+def state_flags_of_order(
+    order: Order,
+    ctx: PushContext,
+    auto: AutoJoin = NO_AUTO_JOIN,
+    unvouched: frozenset[UUID] = frozenset(),
+) -> set[SyncFlag]:
+    """Flags that depend only on the document as stored and on the catalog (and, for the one
+    exception to `pos.void`, on the other bill of an automatic join, #1271: `auto`)."""
     flags: set[SyncFlag] = set()
     if needs_a_person(order, ctx.clock_skew_tolerance):
         flags.add(SyncFlag.sync_conflict)
@@ -296,7 +321,7 @@ def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
-        if not _order_has_permissions(order, ctx.staff):
+        if not _order_has_permissions(order, ctx.staff, auto, unvouched):
             flags.add(SyncFlag.permission_missing)
     return flags
 

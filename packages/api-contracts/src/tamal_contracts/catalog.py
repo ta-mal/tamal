@@ -57,7 +57,7 @@ _MIN_PRICE = (
     "Set by who may change the menu (`catalog.write`)."
 )
 _TARGET = (
-    "Since v0.58.0 (#1236): the food-cost target of {what}, in percent points ('30' is 30 %), "
+    "Since v0.83.0 (#1236): the food-cost target of {what}, in percent points ('30' is 30 %), "
     "0 to 100. The effective target of a dish is its own, else its category's, else the "
     "restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. "
     "Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out "

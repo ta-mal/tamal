@@ -38,7 +38,7 @@ test.describe('the four layouts (#139)', () => {
   test('phone: a bar at the bottom, and the rest behind "Más"', async ({ page }) => {
     await page.setViewportSize(SIZES.phone);
     await signInDemo(page, 'dueño');
-    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Reportes', 'Inventario']);
+    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Reportes']);
     const bar = await navigation(page).boundingBox();
     expect(bar).not.toBeNull();
     // At the bottom of the screen, across it.
@@ -49,6 +49,7 @@ test.describe('the four layouts (#139)', () => {
     const sheet = page.getByRole('dialog', { name: 'Más secciones' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole('button')).toHaveText([
+      /^Inventario/,
       /^Compras/,
       /^Costos/,
       /^Finanzas/,
@@ -58,6 +59,7 @@ test.describe('the four layouts (#139)', () => {
       /^Dispositivos/,
       /^Ajustes/,
       /^Impresoras/,
+      /^Cocina/,
       'Cerrar',
     ]);
     await sheet.getByRole('button', { name: /^Ajustes/ }).click();
@@ -81,7 +83,7 @@ test.describe('the four layouts (#139)', () => {
   test('tablet portrait: a narrow rail of icons, every place in it', async ({ page }) => {
     await page.setViewportSize(SIZES.tabletPortrait);
     await signInDemo(page, 'dueño');
-    expect(await places(page)).toHaveLength(13);
+    expect(await places(page)).toHaveLength(15);
     const width = await railWidth(page);
     expect(width).toBeGreaterThan(60);
     expect(width).toBeLessThan(120);
@@ -119,8 +121,8 @@ test.describe('the four layouts (#139)', () => {
       await signInDemo(page, 'dueño');
       await noSidewaysScroll(page);
       await bigEnoughTargets(page);
-      await navigation(page).getByRole('button', { name: 'Inventario' }).click();
-      await expect(page.getByRole('heading', { name: 'Inventario', level: 1 })).toBeVisible();
+      await navigation(page).getByRole('button', { name: 'Reportes' }).click();
+      await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
       await noSidewaysScroll(page);
     });
   }

@@ -1,0 +1,166 @@
+import { hasPermission, type Order } from '@tamal/api-client';
+import { formatLineQty } from '@tamal/tickets';
+import { useEffect, useMemo, useState } from 'react';
+import { useOrderCommands } from '../../../local/orderStore';
+import { formatCentavos, S } from '../../../strings';
+import { usePosContext } from '../PosContext';
+import { UndoOnSheet } from '../UndoChargeToast';
+import { clearUndo, useUndoOffer } from '../undoOffer';
+import { messageOf, printFailureText } from '../useOrderActions';
+import '../bill.css';
+import '../closedAccount.css';
+import { billView } from './billView';
+import { PaymentsStrip } from './PaymentsStrip';
+
+/**
+ * #1326: a closed account, read on screen: the dishes, the total, every payment with who took it,
+ * when and the change given (a guest who disputes the change is answered without reopening it),
+ * "Reimprimir recibo" for a person who may take payments and "Reabrir cuenta" (a manager's PIN
+ * asks for itself). Every figure is one the order already carries.
+ */
+export function ClosedAccount({
+  order,
+  names,
+  weightItems,
+  onReopen,
+}: {
+  order: Order;
+  names: Readonly<Record<string, string>>;
+  weightItems?: ReadonlySet<string> | undefined;
+  onReopen: () => void;
+}) {
+  const T = S.pos.reopen;
+  // The 10-second "Deshacer cobro" of this very account stays, as a button beside "Reabrir
+  // cuenta" (#1334; the toast would sit over it, so the button hides the toast). Another
+  // account's offer has no business here: it goes.
+  const standing = useUndoOffer();
+  const undoPayment = standing?.orderId === order.id ? standing.paymentId : null;
+  useEffect(() => {
+    if (undoPayment === null) clearUndo();
+  }, [undoPayment]);
+  const pos = usePosContext();
+  const commands = useOrderCommands();
+  const view = useMemo(() => billView(order, undefined, [], weightItems), [order, weightItems]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
+  const closed = order.closed_at == null ? null : new Date(order.closed_at);
+  const time =
+    closed === null || Number.isNaN(closed.getTime())
+      ? null
+      : closed.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const reprint = () => {
+    if (commands === null || busy) return;
+    setBusy(true);
+    setNote({ bad: false, text: S.pos.floor.reprinting });
+    commands.reprintReceipt(order.id).then(
+      (outcome) => {
+        setBusy(false);
+        setNote(
+          outcome.ok
+            ? { bad: false, text: S.pos.floor.reprinted(order.folio) }
+            : {
+                bad: true,
+                text: S.pos.floor.reprintFailed(order.folio, printFailureText(outcome.reason)),
+              },
+        );
+      },
+      (failure: unknown) => {
+        setBusy(false);
+        setNote({ bad: true, text: messageOf(failure) });
+      },
+    );
+  };
+  return (
+    <section className="pos-closed-account" aria-label={T.closedTitle} data-testid="closed-account">
+      <div className="pos-closed-head">
+        <b>{T.closedTitle}</b>
+        <span>{time === null ? T.closedBody : T.closedAt(time)}</span>
+      </div>
+      <div className="pos-bill">
+        <div>
+          <h3 className="pos-closed-sub">{T.closedDishes}</h3>
+          {view.rows.length === 0 ? (
+            <p className="pos-detail-empty">{T.closedNoDishes}</p>
+          ) : (
+            <ul className="pos-bill-lines" data-testid="closed-lines">
+              {view.rows.map((row) => (
+                <li key={row.id}>
+                  <span>
+                    {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
+                    {row.name}
+                    {row.extras.map((extra, at) => (
+                      <small key={`${String(at)}-${extra}`} className="pos-bill-extra">
+                        + {extra}
+                      </small>
+                    ))}
+                  </span>
+                  <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="pos-bill-close">
+          <dl className="pos-bill-sums">
+            {view.discount > 0 && (
+              <div>
+                <dt>{S.pos.ticket.billDiscount}</dt>
+                <dd className="pos-bill-money">−{formatCentavos(view.discount)}</dd>
+              </div>
+            )}
+            <div className="pos-bill-half">
+              <dt>{S.pos.ticket.billSubtotal}</dt>
+              <dd className="pos-bill-money">{formatCentavos(view.subtotal)}</dd>
+            </div>
+            <div className="pos-bill-half">
+              <dt>{S.pos.ticket.billTax}</dt>
+              <dd className="pos-bill-money">{formatCentavos(view.tax)}</dd>
+            </div>
+            <div className="pos-bill-total">
+              <dt>{S.pos.ticket.billTotal}</dt>
+              <dd className="pos-bill-money" data-testid="closed-total">
+                {formatCentavos(view.total)}
+              </dd>
+            </div>
+          </dl>
+          <PaymentsStrip order={order} names={names} detail />
+        </div>
+      </div>
+      {note !== null && (
+        <p
+          className={note.bad ? 'pos-receipt-note is-bad' : 'pos-receipt-note'}
+          role={note.bad ? 'alert' : 'status'}
+          data-testid="reprint-note"
+        >
+          {note.text}
+        </p>
+      )}
+      <div className="pos-closed-actions">
+        {undoPayment !== null && (
+          <UndoOnSheet
+            paymentId={undoPayment}
+            onUndone={() => {
+              // The account is open again: the order screen replaces this one.
+            }}
+          />
+        )}
+        {mayReprint && (
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            disabled={busy}
+            onClick={reprint}
+          >
+            {S.pos.floor.reprint}
+          </button>
+        )}
+        {pos !== null && (
+          <button type="button" className="btn btn-outline btn-pos" onClick={onReopen}>
+            {T.button}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

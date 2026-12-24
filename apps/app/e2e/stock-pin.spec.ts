@@ -1,4 +1,4 @@
-import { enter, pairByLink } from './helpers';
+import { enter, lockTablet, pairByLink } from './helpers';
 import { expect, type Page, test } from './scoped';
 import { navigation, openTabletAs, places } from './shell-helpers';
 
@@ -78,9 +78,15 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
     // Nothing else may notice first: the 5-second pull is held back, so only the stock call can.
     await page.route('**/v1/pos/sync/pull**', (route) => route.abort());
     const deviceId = await pairByLink(page);
+    // The places come from what the server says this session holds (/v1/me): wait for that
+    // answer, not for 5 s of it (#1343), as the Beto and Ana tests above do.
+    const me = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/v1/me' && r.status() === 200,
+    );
     await enter(page, 'Chuy', '4444');
     await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
-    await expect.poll(() => places(page)).toContain('Inventario');
+    await me;
+    await expect.poll(() => places(page), { timeout: 15_000 }).toContain('Inventario');
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await page.getByRole('button', { name: 'Existencias', exact: true }).click();
     await expect(rowButton(page, 'Aguacate Hass')).toBeVisible();
@@ -105,8 +111,7 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
 
   test('locking the tablet asks for a PIN again', async ({ page }) => {
     await openTabletAs(page, 'Beto', '2222');
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await lockTablet(page);
   });
 
   test('the other sections of Inventario and the cost screens stay unbuilt', async ({ page }) => {

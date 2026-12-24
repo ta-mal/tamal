@@ -12,6 +12,7 @@ import {
 } from '@tamal/api-client';
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { readTopSellers } from './topSellers';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -70,6 +71,8 @@ export interface Catalog {
   groups: Readonly<Record<string, ModifierGroup>>;
   /** Ids of the dishes sold by weight, archived ones too: an order may still name them (#749). */
   weightItems: ReadonlySet<string>;
+  /** Dish ids sold most in the last 14 days, most first: the "Lo más pedido" tab (#1243). */
+  topSellers: readonly string[];
 }
 
 /** The ids of every dish sold by weight in the local menu, archived ones included. */
@@ -110,11 +113,27 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
       .filter((c) => c.items.length > 0),
     groups,
     weightItems: await readWeightItems(db),
+    topSellers: await readTopSellers(db, Date.now()),
   };
+}
+
+/**
+ * A hook for browser tests (#1348): a page may define `window.tamalReadGate`, called with the
+ * name of a read before it runs; a promise it returns holds that read until it settles. Tests
+ * hold a read by its name here, not by the text of its SQL. Nothing defines it in the app.
+ */
+function readGate(name: string): Promise<void> | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const gate = (window as { tamalReadGate?: (name: string) => Promise<void> | undefined })
+    .tamalReadGate;
+  return gate?.(name);
 }
 
 /** One order as the device holds it (the server's copy, or this device's newer one). */
 export async function readOrder(db: LocalDb, orderId: string): Promise<Order | null> {
+  // Only a page that defines the gate waits here; the app never does (no extra tick).
+  const held = readGate('readOrder');
+  if (held !== undefined) await held;
   const rows = await db.query(`SELECT doc FROM pos_order WHERE id = ?`, [orderId]);
   const [row] = rows;
   return row === undefined ? null : (JSON.parse(String(row.doc)) as Order);
@@ -143,6 +162,21 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Orde
   return rows
     .map((row) => JSON.parse(String(row.doc)) as Order)
     .filter((order) => Date.parse(order.closed_at ?? '') >= since);
+}
+
+/**
+ * The orders a Cocina screen reads (TM-1407): this location's open orders, and those touched in
+ * the last day (a table paid a minute after its dishes went out still has them on the fire).
+ */
+export async function readKitchenOrders(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const rows = await db.query(
+    `SELECT doc FROM pos_order
+      WHERE json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND (status = 'open' OR json_extract(doc, '$.updated_at') >= ?)
+      ORDER BY json_extract(doc, '$.opened_at'), id`,
+    [new Date(nowMs - 24 * 3600_000).toISOString()],
+  );
+  return rows.map((row) => JSON.parse(String(row.doc)) as Order);
 }
 
 export async function readStations(db: LocalDb): Promise<Station[]> {
@@ -182,6 +216,10 @@ export interface VoidInfo {
   names: Record<string, string>;
   /** The location's time zone: the hour a line was sent reads the same as on the printed ticket. */
   timeZone: string | null;
+  /** #1201: the location's own quick notes; empty means the starter list of the app. */
+  quickNotes: string[];
+  /** #1201: the location turned seats on: the order shows the seat strip. */
+  seatsEnabled: boolean;
 }
 
 export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
@@ -202,6 +240,8 @@ export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
     })),
     names,
     timeZone: location?.timezone ?? null,
+    quickNotes: location?.quick_notes ?? [],
+    seatsEnabled: location?.seats_enabled ?? false,
   };
 }
 
@@ -289,6 +329,22 @@ export async function readTipPresets(db: LocalDb): Promise<string[]> {
   if (row === undefined) return [];
   const settings = JSON.parse(String(row.value)) as { tip_presets_pct?: string[] };
   return settings.tip_presets_pct ?? [];
+}
+
+/** #1399: a card terminal of the location, as `PosSettings.card_terminals` gives it. */
+export interface CardTerminal {
+  id: string;
+  name: string;
+  starts_on: string;
+  ends_on?: string | null | undefined;
+}
+
+/** #1399: the location's card terminals (`PosSettings.card_terminals`), ended ones too. */
+export async function readCardTerminals(db: LocalDb): Promise<CardTerminal[]> {
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'settings'`);
+  if (row === undefined) return [];
+  const settings = JSON.parse(String(row.value)) as { card_terminals?: CardTerminal[] };
+  return settings.card_terminals ?? [];
 }
 
 /**

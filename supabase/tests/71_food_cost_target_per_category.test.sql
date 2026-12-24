@@ -1,5 +1,5 @@
 -- TM-1236: the food-cost target is per menu category, with an optional override per dish
--- (supabase/migrations/20261220090000_food_cost_target_per_category.sql). Effective target of a dish = its
+-- (supabase/migrations/20261224100000_food_cost_target_per_category.sql). Effective target of a dish = its
 -- own, else its category's, else the restaurant's (32 when the tenant never saved one). Clearing a level
 -- (null) falls back. app.dish_costs (over target, suggested price, target_source), the alert evaluator and
 -- api.get_cost_alerts use the effective one. Everything runs in this transaction on its own tenants.

@@ -56,8 +56,11 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
+from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
+from tamal_pos_core.carried_voids import carried_voids
 from tamal_pos_core.context import UNCHECKED, PushContext
+from tamal_pos_core.copy_of import births
 from tamal_pos_core.flags import (
     STICKY,
     changes_money_facts,
@@ -103,6 +106,7 @@ from tamal_pos_core.shift_values import (
     stands_as_recount,
     with_received,
 )
+from tamal_pos_core.undo_charge import unvouched_undos
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +273,7 @@ _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
     "guests": ("guests",),
     "assigned_to": ("assigned_to",),
     "note": ("note",),
+    "name": ("name",),
     "channel": ("channel",),
     "discount": ("discount",),
 }
@@ -299,6 +304,20 @@ def _merge_facts[T: (Order, OrderLine)](
     return values, clocks
 
 
+def _sent_round(old: OrderLine, new: OrderLine) -> UUID | None:
+    """The round id travels with `sent_at` (#1261): the side that sent first keeps its round
+    (the same instant: the smaller id, a side with one before a side with none), so every order
+    of arrival ends with the same one."""
+    if old.sent_at is None and new.sent_at is None:
+        return None  # a round id with no send means nothing: arrival order must not matter
+    if old.sent_at is None or new.sent_at is None:
+        return (old if new.sent_at is None else new).round_id
+    if old.sent_at != new.sent_at:
+        return (old if old.sent_at < new.sent_at else new).round_id
+    ids = [x for x in (old.round_id, new.round_id) if x is not None]
+    return min(ids, default=None)
+
+
 def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
     values, clocks = _merge_facts(old, new, _LINE_FACTS)
     return old.model_copy(  # what is not named here is what the line is: fixed
@@ -306,6 +325,7 @@ def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
             **values,
             "changed_at": LineChangedAt(**clocks),
             "sent_at": _earliest(old.sent_at, new.sent_at),
+            "round_id": _sent_round(old, new),
             "void": _earliest_fact(old.void, new.void),
         }
     )
@@ -382,13 +402,14 @@ def _join(old: Order, new: Order) -> Order:
     change disagree (a broken client) does `old`, what the server saw first, decide.
     Joining a document with itself gives its canonical form: one entry per id, in order,
     amounts computed."""
-    lines = _union(old.lines, new.lines, _merge_line)
-    lines.sort(key=lambda line: (line.created_at, line.id))
-    lines = with_superseded(lines)  # of the lines that replaced one another, one counts
-    payments = _union(old.payments, new.payments, _merge_payment)
-    payments.sort(key=lambda p: (p.created_at, p.id))
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
     events.sort(key=lambda e: (e.at, e.id))
+    lines = _union(old.lines, new.lines, _merge_line)
+    lines.sort(key=lambda line: (line.created_at, line.id))
+    # Of the lines that replaced one another, one counts; a copy as born (#1445).
+    lines = with_superseded(lines, births(events, old.id))
+    payments = _union(old.payments, new.payments, _merge_payment)
+    payments.sort(key=lambda p: (p.created_at, p.id))
     merged_into = _merged_into(old, new)
 
     values, clocks = _merge_facts(old, new, _ORDER_FACTS)
@@ -664,7 +685,15 @@ def merge_order(
         # it by `permission_missing` alone, which ends when the permission comes back.
         if ctx.proof_keys is not UNCHECKED and not approver_lost_void(stored, merged, ctx.staff):
             flags.add(SyncFlag.identity_unverified)
-    flags |= state_flags_of_order(merged, ctx)
+    auto = auto_join_of(merged, sight) if sight is not None else NO_AUTO_JOIN
+    # #1444: a person's void a join carried to the copy of the same dish needs no new PIN.
+    carried = carried_voids(
+        merged, sight, stored, ctx.staff, partial(_proven, ctx=ctx), ctx.clock_skew_tolerance
+    )
+    auto = replace(auto, lines=auto.lines | carried)
+    # #1334: a no-PIN undo the server received too long after the payment is stored, never
+    # refused, and held `permission_missing` like any act without its permission.
+    flags |= state_flags_of_order(merged, ctx, auto, unvouched_undos(stored, merged, ctx))
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
     # The mark `device_qr_fact` is sticky (carried from `stored` by `_finish`) and the hold rides
     # on it, so it ends with its own cause and no other (#903).

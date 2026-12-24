@@ -25,6 +25,11 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         description:
           'Las mesas por área y su estado: libre, ocupada o con la cuenta pedida. Desde aquí se abre un pedido para una mesa, para llevar o como venta rápida, se manda a cocina y se cobra.',
       },
+      mine: {
+        label: 'Mi turno',
+        description:
+          'Tus mesas abiertas, lo que has vendido en este turno y tus propinas. Solo se lee: no se puede cambiar.',
+      },
       cash: {
         label: 'Caja',
         description:
@@ -182,6 +187,18 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
+  // DECISION (proposed, recommended default, 2026-12-22, TM-1407): the kitchen's screen is a
+  // place of the POS family for whoever may sell. "Cocina" names it, "Listo" clears a ticket.
+  kitchen: {
+    label: 'Cocina',
+    description: 'Las comandas enviadas a cada estación; toca Listo cuando salgan.',
+    sections: {
+      screen: {
+        label: 'Cocina',
+        description: 'Las comandas enviadas a cada estación; toca Listo cuando salgan.',
+      },
+    },
+  },
   settings: {
     label: 'Ajustes',
     description: 'Los ajustes del restaurante: IVA, propinas y motivos.',
@@ -211,6 +228,17 @@ export const ROLE_ES: Record<Role, string> = {
 };
 
 /** A wait or a countdown in words: "45 segundos", "4:59 min". Never shows 0 while waiting. */
+/**
+ * #1295 (proposed, recommended default): what a PIN box says. A name only when the waiter picked
+ * that person on the sheet; otherwise any manager may answer, and nobody is named: "Pide a un
+ * gerente que escriba su PIN para anular." ("pide su PIN" would have the waiter type a manager's).
+ */
+export function pinAsk(name: string, what: string): string {
+  return name === ''
+    ? `Pide a un gerente que escriba su PIN ${what}.`
+    : `${name}, escribe tu PIN ${what}.`;
+}
+
 export function clock(ms: number): string {
   const s = Math.ceil(ms / 1000);
   if (s < 60) return s === 1 ? '1 segundo' : `${s} segundos`;
@@ -262,6 +290,13 @@ export const S = {
       minutes <= 1
         ? 'Este QR vence en menos de un minuto.'
         : `Este QR vence en ${minutes} minutos.`,
+    // DECISION (proposed, recommended default, 2026-12-23, #1432): a typed code says "código",
+    // not "QR", while it is checked and on the confirmation.
+    lookingTyped: 'Revisando el código…',
+    expiresTyped: (minutes: number) =>
+      minutes <= 1
+        ? 'Este código vence en menos de un minuto.'
+        : `Este código vence en ${minutes} minutos.`,
     pair: 'Vincular',
     cancel: 'Cancelar',
   },
@@ -309,8 +344,15 @@ export const S = {
         : `PIN incorrecto. Te quedan ${left} intentos.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
+    // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
+    waitFor: (name: string) =>
+      name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
     erase: 'Borrar',
     other: 'Cambiar de persona',
+    // DECISION (proposed, recommended default, 2026-12-22, #1394): after an idle lock the same
+    // person's PIN returns to the screen that was open; the button for anyone else starts on Mesas.
+    resume: (name: string) => `${name}, escribe tu PIN para seguir`,
+    somebodyElse: 'Soy otra persona',
     idle: 'La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.',
     alreadyPaired: (location: string) =>
       `Esta tablet ya está vinculada a ${location}. Para cambiarla de lugar, un gerente debe desvincularla primero.`,
@@ -329,7 +371,10 @@ export const S = {
   sync: {
     upToDate: 'Al día',
     syncing: 'Sincronizando…',
-    offline: 'Sin conexión',
+    // D29 (design 9, 10): said as the design words it; tapping the chip explains.
+    offline: 'Sin internet · se guarda aquí',
+    offlineExplain:
+      'Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces.',
     update: 'Actualiza la app para sincronizar',
     attention: 'No se pudo sincronizar',
     /** Changes kept on this device that the server has not confirmed (#143). */
@@ -379,7 +424,7 @@ export const S = {
       refundNotePlaceholder: 'Qué pasó',
       refundWho: 'Gerente que autoriza',
       refundChoose: 'Elige quién autoriza para escribir el PIN.',
-      refundPin: (name: string) => `${name}, escribe tu PIN para reembolsar el cobro.`,
+      refundPin: (name: string) => pinAsk(name, 'para reembolsar el cobro'),
       refundOffline: 'Sin internet no se puede reembolsar. Inténtalo cuando vuelva la conexión.',
       refundFailed: 'No se pudo pedir el reembolso. Inténtalo otra vez.',
       // Why the server reversed a QR payment (contract 5.10, section 9).
@@ -415,21 +460,57 @@ export const S = {
       newOrder: 'Pedido sin mesa',
       newTakeout: 'Para llevar',
       newQuickSale: 'Venta rápida',
-      allAreas: 'Todas',
+      allAreas: 'Todas las áreas',
       tableWord: 'Mesa',
       seats: (n: number) => (n === 1 ? '1 lugar' : `${n} lugares`),
       orders: (n: number) => `${n} pedidos`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1259): two tablets that opened one
+      // free table made two bills. The tablet that made the newer one joins it by itself when
+      // nothing was sent, paid or discounted; otherwise the table and the bill say it, with a
+      // one-tap "Unir". New Spanish: "2 cuentas", "Mesa 6 tiene 2 cuentas", "Unir", "La otra tablet las
+      // unirá.", the failure.
+      accounts: (n: number) => `${n} cuentas`,
+      twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
+      // DECISION (proposed, recommended default, 2026-12-21, #1283): both tablets say it when the
+      // bills of a table were joined. New Spanish: "Mesa 5 tenía 2 cuentas: se unieron en una.",
+      // "Otra tablet unió las cuentas de Mesa 5: sigues en la cuenta que quedó.".
+      joinedNote: (label: string, n: number) =>
+        `Mesa ${label} tenía ${n} cuentas: se unieron en una.`,
+      joinedAway: (label: string) =>
+        `Otra tablet unió las cuentas de Mesa ${label}: sigues en la cuenta que quedó.`,
+      joinedInto: 'Otra tablet unió una cuenta a esta: aquí están todos los platillos.',
+      // DECISION (proposed, recommended default, 2026-12-21, #1294): a floor that is only looked at
+      // says it too. New Spanish: "Otra tablet unió cuentas de Mesa 5: revisa la mesa.",
+      // "Otra tablet unió cuentas de varias mesas: revisa las mesas." (it does not say how many
+      // bills are left: a join may have left some).
+      joinedOnFloor: (label: string) =>
+        `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
+      joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
+      joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
+      joinBills: 'Unir',
+      otherJoins: 'La otra tablet las unirá.',
+      joinBillsFor: (label: string) => `Unir las cuentas de Mesa ${label}`,
+      joinFailed: 'No se pudieron unir las cuentas. Toca Unir otra vez.',
       occupied: (taken: number, tables: number) => ({
         figure: `${taken} de ${tables}`,
         rest: tables === 1 ? 'mesa ocupada' : 'mesas ocupadas',
       }),
       due: 'por cobrar',
+      // DECISION (proposed, recommended default, 2026-12-22, #1396): design 9 and 10 word for
+      // many; for one: "1 pedido espera internet. Se guarda en este equipo."
+      waiting: (n: number) =>
+        n === 1
+          ? '1 pedido espera internet. Se guarda en este equipo.'
+          : `${n} pedidos esperan internet. Se guardan en este equipo.`,
       bills: (n: number) => (n === 1 ? '1 cuenta pedida' : `${n} cuentas pedidas`),
       free: (free: number, tables: number) => `${free} de ${tables} libres`,
       noTables: 'Esta área todavía no tiene mesas.',
       elsewhere: 'Sin mesa',
       elsewhereCount: (n: number) => (n === 1 ? '1 pedido' : `${n} pedidos`),
       elsewhereEmpty: 'No hay pedidos para llevar ni ventas rápidas abiertas.',
+      // #1300: the orders with no table show the first few; this opens the rest in the same place.
+      elsewhereAll: (n: number) => `Ver todos (${String(n)})`,
+      elsewhereFewer: 'Ver menos',
       // DECISION (proposed, 2026-12-14, #727): the closed checks of the last 12 hours, where a
       // manager finds one to reopen.
       closedChecks: 'Cuentas cerradas',
@@ -453,6 +534,52 @@ export const S = {
       continueOrder: 'Seguir pedido',
       chooseOrder: 'Esta mesa tiene más de un pedido abierto. Elige uno.',
       close: 'Cerrar',
+      // DECISION (proposed, recommended default, 2026-12-20, #1242; design 08 sections 3 and 5.7):
+      // Mis mesas first (oldest first), the other waiters' tables dimmed with their initials,
+      // "Todas" at full strength; the table's actions from its "⋯" or a long press.
+      show: 'Mostrar',
+      mine: 'Mis mesas',
+      everyone: 'Todas',
+      mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
+      ofWaiter: (name: string) => `Mesa de ${name}`,
+      moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      actions: {
+        title: (label: string) => `Mesa ${label}`,
+        subtitle: 'Qué quieres hacer con esta mesa.',
+        chooseOrder: 'Esta mesa tiene más de un pedido abierto. Elige uno.',
+        bill: 'Imprimir cuenta',
+        split: 'Dividir',
+        move: 'Cambiar de mesa',
+        merge: 'Unir',
+        waiter: 'Cambiar mesero',
+        noLines: 'Todavía no tiene platillos.',
+        paidAll: 'Ya está pagada.',
+        noSell: 'Tu rol no puede mover ni dividir cuentas.',
+        noFree: 'No hay mesas libres.',
+        noMerge: 'No hay otras cuentas abiertas.',
+        waiterNow: (name: string) => `Ahora la atiende ${name}.`,
+        waiterPick: 'Toca el nombre de quien la atiende.',
+        noWaiters: 'No hay otras personas que puedan tomar cuentas.',
+        back: 'Volver',
+        // DECISION (proposed, recommended default, 2026-12-20, #1242): with dishes nobody sent the
+        // bill shows on the screen and no paper comes out until the waiter asks for it.
+        unsentHeld:
+          'Hay platillos sin enviar a cocina: la cuenta no se imprimió. Envíalos desde el pedido o imprímela así.',
+        printAnyway: 'Imprimir así',
+      },
+      pick: {
+        bar: (label: string) => `Toca la mesa nueva para Mesa ${label}`,
+        cancel: 'Cancelar',
+        target: 'Libre: toca para mover aquí',
+        taken: 'Ocupada',
+      },
+      done: {
+        moved: (from: string, to: string) => `Mesa ${from} pasó a Mesa ${to}.`,
+        handed: (label: string, name: string) => `Mesa ${label} ahora la atiende ${name}.`,
+        undo: 'Deshacer',
+        undone: 'Listo, quedó como estaba.',
+        changedMeanwhile: 'Otra tablet la cambió antes: no se deshizo.',
+      },
     },
     order: {
       lines: 'Lo que pidieron',
@@ -469,6 +596,10 @@ export const S = {
       searchLabel: 'Buscar en el menú',
       clearSearch: 'Borrar búsqueda',
       categories: 'Categorías',
+      // DECISION (proposed, 2026-12-21, #1284): the arrow at the right of the tabs when some
+      // are cut off.
+      moreCategories: 'Ver más categorías',
+      topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
       noResultsBody: 'Revisa cómo está escrito o busca por categoría.',
@@ -477,6 +608,34 @@ export const S = {
       loading: 'Cargando el menú…',
       soldOut: 'Agotado',
       soldOutToast: (name: string) => `${name} está agotado.`,
+      // DECISION (proposed, 2026-12-20, #1244): a long press on a dish asks a manager's PIN to
+      // mark it sold out ("Marcar agotado") or back ("Hay de nuevo"); same words for both ways.
+      mark: {
+        // DECISION (proposed, 2026-12-21, #1278): the card says it: "⋯" (read "Marcar agotado")
+        // beside Nota, and "Hay de nuevo" on a sold-out card; the long press stays.
+        out: 'Marcar agotado',
+        back: 'Hay de nuevo',
+        outTitle: (name: string) => `Marcar agotado: ${name}`,
+        outSub: 'Nadie podrá agregarlo a un pedido hasta que vuelva a haber.',
+        backTitle: (name: string) => `Hay de nuevo: ${name}`,
+        backSub: 'Se podrá vender otra vez en todas las tablets.',
+        who: 'Gerente que autoriza',
+        // DECISION (proposed, 2026-12-21, #1278): with no one picked the box does not name
+        // a person: "Pide a un gerente que escriba su PIN" (never "pide su PIN": the waiter would
+        // type a manager's PIN and the mark would be credited to the manager).
+        typePin: (name: string) =>
+          name === '' ? 'Pide a un gerente que escriba su PIN.' : `${name}, escribe tu PIN.`,
+        choose: 'Elige quién autoriza para escribir el PIN.',
+        waitAny: 'Se puede intentar de nuevo en',
+        noManagers: 'En esta tablet nadie tiene PIN de gerente. Pídelo en Equipo.',
+        failed: 'No se pudo guardar. Inténtalo de nuevo.',
+        markedOut: (name: string) => `${name} quedó agotado.`,
+        markedBack: (name: string) => `Ya hay ${name} de nuevo.`,
+        // The server refused a mark made on this tablet: the dish shows as it was before.
+        refused: (name: string, why: string) =>
+          `No se pudo marcar ${name}: quedó como estaba. ${why}`,
+        refusedOk: 'Entendido',
+      },
       choose: (groups: readonly string[]) => `Elige ${groups.join(', ').toLowerCase()}`,
       optional: 'Con opciones',
       unsentSpoken: (n: number) => `${n} en el pedido`,
@@ -503,7 +662,9 @@ export const S = {
       // an extra is picked the button says what a tap on one does, and a line under the extras
       // says that more can follow; it replaces "Elige un extra".
       pickExtra: 'Toca un extra para agregarlo',
-      extrasHint: 'Cada extra se agrega al momento; “Otro extra” suma más.',
+      // DECISION (proposed, recommended default, 2026-12-21, #1306): the hint no longer names a
+      // button that does not exist yet ("Otro extra" appears in the notice after the first extra).
+      extrasHint: 'Cada extra se agrega al momento; después puedes sumar otro.',
       writeNote: 'Escribe una nota',
       anotherExtra: 'Otro extra',
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
@@ -541,7 +702,7 @@ export const S = {
       askManager: 'Pedir PIN de gerente',
       approvalWho: 'Gerente que autoriza',
       approvalChoose: 'Elige quién autoriza para escribir el PIN.',
-      approvalTypePin: (name: string) => `${name}, escribe tu PIN para autorizar este precio.`,
+      approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este precio'),
       price: 'Precio',
       priceKilo: 'Precio por kilo',
       pricePlaceholder: 'Ej. 125.50',
@@ -550,6 +711,13 @@ export const S = {
       seatN: (n: number) => `Asiento ${n}`,
       seatSpoken: (n: number) => `Asiento ${n}`,
       moreSeats: 'Otro asiento',
+      // DECISION (proposed, recommended default, #1201, design 08 section 5.2): the seat strip
+      // "Mesa · 1 · 2 · 3 · 4" above the order's lines, only when the location turned seats on.
+      // The seat tapped is the seat of every dish added after it; "Mesa" is no seat (the whole
+      // table). Text: "Asiento", "Mesa", "Toda la mesa", "Otro asiento".
+      seatStripLabel: 'Asiento',
+      seatStripTable: 'Mesa',
+      seatStripTableSpoken: 'Toda la mesa, sin asiento',
     },
     ticket: {
       label: 'Pedido',
@@ -569,11 +737,40 @@ export const S = {
       // DECISION (proposed, 2026-12-13): the send button and what the waiter reads after it.
       send: (n: number) => `Enviar (${n})`,
       sending: 'Enviando…',
+      // DECISION (proposed, recommended default, 2026-12-23, D11; design 5.3, 9): while a ticket
+      // is at the printer the Enviar button names the station, "Imprimiendo en Cocina…".
+      printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
+      // button on each sent round and what the waiter reads after it.
+      repeatButton: 'Repetir',
+      repeatSpoken: (time: string) => `Repetir la ronda de ${time}`,
+      roundOf: (time: string) => `Ronda de ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-21, #1261): with two sends or more every
+      // round has its header, with how many dishes it holds (two sends in one minute read the
+      // same time); the button in the head says it is the last one.
+      repeatLastButton: 'Repetir última',
+      repeatLastSpoken: (time: string, count: number) =>
+        `Repetir última ronda, de las ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
+      roundSpoken: (time: string, count: number) =>
+        `Repetir la ronda de ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
+      repeat: {
+        done: (n: number) => (n === 1 ? 'Se repitió 1' : `Se repitieron ${n}`),
+        none: 'No se repitió nada',
+        sold_out: (names: string, n: number) =>
+          n === 1 ? `${names} está agotado` : `${names} están agotados`,
+        gone: (names: string, n: number) =>
+          n === 1 ? `${names} ya no está en el menú` : `${names} ya no están en el menú`,
+        other: (names: string, n: number) =>
+          n === 1 ? `${names} no se pudo repetir` : `${names} no se pudieron repetir`,
+      },
       // DECISION (proposed, 2026-12-20, #1144): on the phone the ticket is a bar (what waits to
       // go, the total) that opens the order as a sheet, and a close button on the sheet.
       barUnsent: (n: number) => `${n} sin enviar`,
+      // DECISION (proposed, 2026-12-22, #1306): an empty order's bar on a phone says "Pedido vacío"
+      // and shows $0.00; recommended default.
+      barEmpty: 'Pedido vacío',
       seeOrder: (what: string, total: string) => `Ver pedido: ${what}, ${total}`,
       closeOrder: 'Cerrar pedido',
       // DECISION (proposed, 2026-12-13, #174): the button that prints the bill before payment
@@ -588,6 +785,10 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
       // table's total on one part of an equal split, and what another check's payment covers.
       billTableTotal: 'Total de la mesa',
+      // DECISION (proposed, recommended default, #1289): on a check split by seat, the row with
+      // its part of the dishes with no seat, named like a dish (#1429): "Tacos de bistec
+      // (compartido entre 3)".
+      billShared: (names: string, checks: number) => `${names} (compartido entre ${checks})`,
       billPaid: 'Pagado',
       billCredit: 'Abonado en otra cuenta',
       billDue: 'Por pagar',
@@ -609,8 +810,14 @@ export const S = {
       void: (name: string) => `Anular ${name}`,
       voided: 'Anulados',
       voidedMark: 'Anulado',
+      // DECISION (proposed, 2026-12-23, #1430): voided dishes wait behind one line, and the
+      // reprints behind one "Reimprimir" button, so the order's lines keep the room.
+      voidedCount: (n: number) => (n === 1 ? '1 anulado' : `${String(n)} anulados`),
+      reprintMenu: 'Reimprimir',
+      aManager: 'un gerente',
+      // DECISION (proposed, 2026-12-20, #1216): a void by someone who may void names only them.
       voidedBy: (by: string, allowed: string, time: string) =>
-        `${time} · Anuló ${by} · Autorizó ${allowed}`,
+        allowed === '' ? `${time} · Anuló ${by}` : `${time} · Anuló ${by} · Autorizó ${allowed}`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
       // DECISION (proposed, 2026-12-16, #166): the copy of a kitchen ticket (design 5.8). With
@@ -630,6 +837,11 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
       voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1259): "Enviar" tapped while the
+      // tablet joined this bill into the table's older one sends nothing; the screen is on the
+      // bill that stays, with this note, so the waiter checks it and taps Enviar again.
+      joinedBeforeSend:
+        'Esta cuenta se unió con la otra de la mesa. Revisa y toca Enviar otra vez.',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
       // Mesas, a toast says where it went for 5 s with a way back to the table.
       sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,
@@ -709,6 +921,14 @@ export const S = {
       list: 'Cuentas',
       equal: 'En partes iguales',
       byItem: 'Por platillo',
+      // DECISION (proposed, recommended default, #1201, design 08 section 5.5): "Por asiento", 1
+      // tap, one check per seat in use, shown only when the location turned seats on. A dish with
+      // no seat is shared evenly by all the checks (#1289, contract 0.75.0 `by_seat`, the extra
+      // centavo to the first check), so the split is still 1 tap. Text: "Por asiento",
+      // "2 asientos", "2 asientos · lo sin asiento se reparte".
+      bySeat: 'Por asiento',
+      bySeatCount: (count: number) => `${count} asientos`,
+      bySeatShared: (count: number) => `${count} asientos · lo sin asiento se reparte`,
       mode: 'Cómo dividir',
       parts: 'Partes',
       // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.
@@ -717,6 +937,10 @@ export const S = {
       fewer: 'Una parte menos',
       more: 'Una parte más',
       addCheck: 'Agregar cuenta',
+      // DECISION (proposed, 2026-12-21, #1321): a split by seat names its checks "Asiento 1",
+      // "Asiento 3" (the seat of its dishes), on the strip, in Cobrar and on the printed note.
+      seatName: (seat: number) => `Asiento ${seat}`,
+      seatPrinted: (name: string) => `Cuenta del ${name.toLowerCase()} impresa.`,
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
       // #1054: one check left in the split (another one was dropped): no "de 1".
@@ -775,9 +999,12 @@ export const S = {
         transfer: 'Transferencia',
         other: 'Otro',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
+      // DECISION (proposed, 2026-12-23, #1399): asked only when two or more terminals are in use.
+      terminal: '¿En qué terminal cobraste?',
       referenceLabel: {
         cash: '',
-        card: 'Últimos 4 dígitos o código de aprobación',
+        // Optional since D21 (decided 2026-12-15); the corte lists a card payment with none.
+        card: 'Últimos 4 dígitos o código de aprobación (opcional)',
         transfer: 'Clave de rastreo de la transferencia',
         other: 'Qué es (por ejemplo, Vale 123)',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -792,6 +1019,10 @@ export const S = {
       amount: 'Monto a cobrar',
       amountHint: 'Cobra solo una parte para dividir el pago.',
       all: 'Todo',
+      // Wording proposed (D22), not yet approved.
+      divide: 'Dividir el pago',
+      divideBy: (parts: number) => `Entre ${parts}`,
+      otherAmount: 'Otro monto',
       tip: 'Propina',
       noTip: 'Sin propina',
       otherTip: 'Otra',
@@ -804,6 +1035,17 @@ export const S = {
       noChange: 'Sin cambio',
       confirm: (amount: string) => `Cobrar ${amount}`,
       doneTitle: 'Cobrado',
+      // DECISION (proposed, recommended default, 2026-12-21, #1287): after a whole cash payment
+      // closes the check, its taker may take it back for 10 seconds with no PIN.
+      undo: {
+        button: 'Deshacer cobro',
+        shown: (table: string) => `${table}: cobro cerrado.`,
+        done: (table: string) => `${table}: cobro deshecho. La cuenta está abierta otra vez.`,
+        // DECISION (proposed, recommended default, 2026-12-21, TM-1319): a part or split-part cash
+        // payment has the same button, on the Cobrado sheet only; no toast, which for 10 seconds
+        // would cover the bar of the order that is still open.
+        open: 'Abrir cuenta',
+      },
       giveChange: (amount: string) => `Da de cambio ${amount}`,
       exactDone: 'Pago exacto, sin cambio.',
       remaining: (amount: string) => `Falta cobrar ${amount}`,
@@ -834,7 +1076,7 @@ export const S = {
           `La propina pasa del ${percent} % de la cuenta. Un gerente debe autorizarla con su PIN.`,
         who: 'Gerente que autoriza',
         choose: 'Elige quién autoriza para escribir el PIN.',
-        typePin: (name: string) => `${name}, escribe tu PIN para autorizar esta propina.`,
+        typePin: (name: string) => pinAsk(name, 'para autorizar esta propina'),
         noManagers: 'No hay un gerente con PIN en esta tableta. Baja la propina o pide ayuda.',
         back: 'Cambiar la propina',
       },
@@ -845,6 +1087,8 @@ export const S = {
         tip_over: 'La propina no puede ser más que el total de la cuenta.',
         reference_bad:
           'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        terminal_missing: 'Elige en qué terminal cobraste la tarjeta.',
+        terminals_loading: 'Un momento, revisando las terminales.',
         tendered_bad: 'Escribe cuánto te dieron, por ejemplo 500.',
         cash_short: (missing: string) => `Faltan ${missing} para cubrir el cobro.`,
       },
@@ -852,6 +1096,15 @@ export const S = {
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
       title: (name: string) => `Anular ${name}`,
+      // DECISION (proposed, 2026-12-21, #1302): a line of several says what it is and how many
+      // of them the void takes, one chip each, the first one chosen.
+      titleOf: (qty: string, name: string) => `Anular ${qty} × ${name}`,
+      howMany: '¿Cuántos?',
+      // DECISION (proposed, 2026-12-22, #1306): over the keypad, so the count chosen stays in
+      // view on a short phone while the PIN is typed; recommended default.
+      countOver: (count: number, units: number) => `Se anulan ${String(count)} de ${String(units)}`,
+      allOf: (qty: number) => `Todos (${String(qty)})`,
+      voidedToastPart: (qty: number, name: string) => `${String(qty)} × ${name} anulado.`,
       subtitle: 'Ya se envió a cocina. Un gerente debe autorizarlo con su PIN.',
       reason: 'Motivo',
       prepared: '¿Ya se preparó?',
@@ -862,11 +1115,23 @@ export const S = {
       notePlaceholder: 'Qué pasó',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo, si ya se preparó y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para anular.`,
+      // DECISION (proposed, 2026-12-20, #1216): with nobody to pick, the PIN says who.
+      chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
+      subtitleSelf: 'Ya se envió a cocina.',
+      ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
+      typePin: (name: string) =>
+        name === ''
+          ? 'Pide a un gerente que escriba su PIN para anular.'
+          : `${name}, escribe tu PIN para anular.`,
+      waitAny: 'Se puede intentar de nuevo en',
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+      // DECISION (proposed, 2026-12-21, #1280): said before any question or PIN when the dish's
+      // check already holds a payment that this void would leave overpaid.
+      paidFirst:
+        'Esta cuenta ya tiene un cobro y el platillo ya está pagado. Para anularlo, un gerente debe revertir el cobro primero.',
     },
     // DECISION (proposed, 2026-12-16, #168): cancelling a whole check. One tap when nothing was
     // sent or paid; otherwise a reason, an optional note and a manager's PIN. It stays on the trail.
@@ -897,7 +1162,7 @@ export const S = {
       printFailed: (stations: string) =>
         `La cuenta se canceló, pero no salió la cancelación en ${stations}. Avisa a cocina.`,
       done: 'Listo',
-      typePin: (name: string) => `${name}, escribe tu PIN para cancelar la cuenta.`,
+      typePin: (name: string) => pinAsk(name, 'para cancelar la cuenta'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
@@ -917,6 +1182,8 @@ export const S = {
       moveConfirm: (label: string) => `Mover a Mesa ${label}`,
       mergeHint: 'Los platillos pasan a la cuenta que elijas y esta cuenta se cierra sin cobrar.',
       noOthers: 'No hay otras cuentas abiertas.',
+      // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
+      mergeChange: 'Elegir otra cuenta',
       mergeConfirm: (name: string) => `Unir con ${name}`,
       mergePaid:
         'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
@@ -928,7 +1195,7 @@ export const S = {
       // DECISION (proposed, 2026-12-18, #1096): a manager joining a check that was reopened and had
       // dishes sent types his own PIN, the one that signs the cancel of the joined check.
       mergeManagerReopened:
-        'Esta cuenta se reabrió y tuvo platillos enviados a cocina: escribe tu PIN de gerente para unirla.',
+        'Esta cuenta se reabrió y tuvo platillos enviados a cocina: un gerente debe escribir su PIN para unirla.',
       mergeNoManagers:
         'Nadie con permiso para anular y dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       // DECISION (proposed, 2026-12-15, #929): which permission nobody with a PIN holds, and the
@@ -941,7 +1208,7 @@ export const S = {
       mergeSignsLine: (name: string, tag: string) => `${name}: ${tag}`,
       who: 'Gerente que autoriza',
       choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para unir.`,
+      typePin: (name: string) => pinAsk(name, 'para unir'),
       waiterHint: 'Elige quién atiende esta cuenta.',
       waiterNow: (name: string) => `Ahora la atiende ${name}.`,
       noWaiters: 'No hay otras personas que puedan tomar cuentas.',
@@ -973,7 +1240,7 @@ export const S = {
         'Tu puesto no puede dar descuentos y nadie con permiso tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       who: 'Gerente que autoriza',
       choose: 'Elige el tipo, el motivo y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para autorizar el descuento.`,
+      typePin: (name: string) => pinAsk(name, 'para autorizar el descuento'),
       preview: (off: string, left: string) => `Descuento ${off} · quedaría en ${left}`,
       apply: 'Aplicar descuento',
       invalid: 'Revisa el valor del descuento.',
@@ -1012,7 +1279,7 @@ export const S = {
       notePlaceholder: 'Qué pasó o qué falta cambiar',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para reabrir.`,
+      typePin: (name: string) => pinAsk(name, 'para reabrir'),
       noManagers:
         'Nadie con permiso para reabrir tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
@@ -1022,6 +1289,15 @@ export const S = {
     reversePayment: {
       list: 'Cobros de la cuenta',
       button: 'Revertir',
+      // DECISION (proposed, 2026-12-21, #1319): "Deshacer cobro" shows as "Cobro deshecho", never
+      // as its internal code; any other code that looks internal reads "Otro motivo".
+      // DECISION (proposed, 2026-12-21, #1326): a closed account shows what was paid and how:
+      // "Cobró Beto · 11:10 · Cambio $345.00".
+      chargedBy: (who: string) => `Cobró ${who}`,
+      changeGiven: (amount: string) => `Cambio ${amount}`,
+      undoneReason: 'Cobro deshecho',
+      undone: 'Cobro deshecho.',
+      otherReason: 'Otro motivo',
       reversed: (reason: string, who: string | null) =>
         who === null ? `Revertido: ${reason}.` : `Revertido: ${reason}. Autorizó ${who}.`,
       methods: {
@@ -1045,7 +1321,7 @@ export const S = {
       notePlaceholder: 'Qué pasó',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para revertir el cobro.`,
+      typePin: (name: string) => pinAsk(name, 'para revertir el cobro'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
@@ -1053,6 +1329,13 @@ export const S = {
       button: 'Reabrir cuenta',
       closedTitle: 'Cuenta cerrada',
       closedBody: 'Ya está pagada. Para cambiarla, un gerente puede reabrirla con su PIN.',
+      // DECISION (proposed, 2026-12-21, #1326): a closed account is read on screen: the dishes,
+      // the total, the payments with who charged and the change, "Reimprimir recibo" and, for a
+      // manager's PIN, "Reabrir cuenta". Text: "Cerrada a las 11:14", "Cobros", "Platillos".
+      closedAt: (time: string) => `Cerrada a las ${time}`,
+      closedDishes: 'Platillos',
+      closedPayments: 'Cobros',
+      closedNoDishes: 'Esta cuenta no tiene platillos.',
       reopenedNote: 'Cuenta reabierta. Agrega o corrige lo necesario y vuelve a cobrar.',
       paidNote: 'La cuenta reabierta ya está pagada. Ciérrala para liberar la mesa.',
       closeAgain: 'Cerrar de nuevo',
@@ -1074,12 +1357,40 @@ export const S = {
       guestsAsk: '¿Cuántas personas?',
       guestsMore: 'Más personas',
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
+      // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
+      // optional name (up to 40 characters, free text), never required. Text: "Nombre
+      // (opcional)", "Cambiar nombre", "Nombre del pedido", "Barra 1", "Guardar", "Quitar nombre".
+      name: {
+        chip: 'Nombre (opcional)',
+        change: 'Cambiar nombre',
+        title: 'Nombre del pedido',
+        subtitle: 'Para distinguirlo de los demás. No es obligatorio.',
+        label: 'Nombre',
+        placeholder: 'Ej. Ana o Barra 2',
+        quick: ['Barra 1', 'Barra 2', 'Barra 3'] as readonly string[],
+        save: 'Guardar',
+        clear: 'Quitar nombre',
+        // DECISION (proposed, 2026-12-21, #1325): the limit of 40 stays; the bar and the floor
+        // already show a name whole (up to three lines, #1306), so the field counts the letters
+        // left once 30 are typed and says when there is no room. Text: "8 letras más" /
+        // "1 letra más" / "Ya no caben más letras".
+        left: (n: number) =>
+          n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
+      },
       back: 'Volver a las mesas',
       loading: 'Abriendo el pedido…',
       missingTitle: 'No encontramos este pedido',
       missingBody: 'Puede que otra tablet lo haya cerrado. Vuelve a las mesas.',
       closedTitle: 'Este pedido ya no está abierto',
       closedBody: 'Vuelve a las mesas para abrir otro.',
+      // DECISION (proposed, recommended default, 2026-12-22, #1397): design 9 and 10 words for
+      // the panel that replaces an order another device closed. The saved sentence shows only
+      // when this device added dishes after that close; otherwise "Ya no se puede agregar nada
+      // a esta cuenta." Buttons: "Abrir otra cuenta en Mesa N" / "Volver a las mesas".
+      closedElsewhereTitle: 'Otro equipo cerró esta cuenta',
+      closedElsewhereSaved: 'Lo que agregaste aquí se guardó y el gerente lo revisa.',
+      closedElsewhereNothing: 'Ya no se puede agregar nada a esta cuenta.',
+      openAnother: (table: string) => `Abrir otra cuenta en Mesa ${table}`,
       // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order, or joined it
       // to another table, while the cashier had the pay sheet open; nothing was charged here.
       lostWhilePayingTitle: 'Esta cuenta se cerró en otra tablet',
@@ -1093,6 +1404,59 @@ export const S = {
       cancelledPaidBody: (amount: string) =>
         `Se cobraron ${amount} y el cobro sigue registrado. No cobres más. Avisa a un gerente para reembolsar el dinero o revisar la cuenta.`,
       noNetwork: 'Se guarda en esta tablet.',
+    },
+    // DECISION (proposed, recommended default, 2026-12-20, #1245): "Mi turno" is read-only, own
+    // numbers only (a manager sees theirs too), from the orders this tablet holds.
+    mine: {
+      title: 'Mi turno',
+      noShiftTitle: 'Todavía no hay turno de caja abierto',
+      noShiftBody: 'Tus ventas y propinas aparecen aquí cuando abran la caja.',
+      sales: 'Mis ventas',
+      salesHint: (bills: number, tables: number) =>
+        `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
+      // DECISION (proposed, recommended default, 2026-12-21, #1287): what each total counts.
+      salesExplain:
+        'Cuentas ya cobradas de tus mesas en este turno, aunque las haya cobrado otra persona. Las mesas incluyen las que siguen abiertas.',
+      tipsExplain: 'Propinas de los cobros de tus mesas en este turno, sin las revertidas.',
+      tips: 'Mis propinas',
+      tipsNone: 'Todavía sin propinas.',
+      openTitle: 'Mesas abiertas',
+      openCount: (n: number) => (n === 1 ? '1 mesa abierta' : `${n} mesas abiertas`),
+      openNone: 'No tienes mesas abiertas.',
+      owed: (amount: string) => `Por cobrar ${amount}`,
+      takeout: 'Para llevar',
+      quick: 'Venta rápida',
+      handOver: 'Cambiar mesero',
+      handOverTitle: (label: string) => `Pasar ${label}`,
+      handOverTo: 'Toca el nombre de quien la atiende.',
+      handed: (label: string, name: string) => `${label} pasó a ${name}.`,
+      pending: (n: number) =>
+        n === 1
+          ? '1 cuenta todavía solo en esta tablet'
+          : `${n} cuentas todavía solo en esta tablet`,
+      pendingExplain: 'Se sube sola cuando vuelva el internet.',
+      synced: 'Todo está guardado en el servidor.',
+      refused: (n: number) =>
+        n === 1
+          ? '1 cuenta que el servidor no aceptó. Avísale a un gerente.'
+          : `${n} cuentas que el servidor no aceptó. Avísale a un gerente.`,
+      methods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        voucher: 'Vales',
+        other: 'Otro',
+        qr: 'QR',
+      } as Readonly<Record<string, string>>,
+      // Salir (Bloquear) with open tables: ask first (design 5.9, text `shift.handOverFirst`).
+      leaveTitle: 'Antes de salir',
+      leaveBody: (n: number) =>
+        n === 1
+          ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de salir.'
+          : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de salir.`,
+      leaveSeeTables: 'Ver mis mesas',
+      leaveAnyway: 'Salir así',
+      leaveCancel: 'Cancelar',
     },
     cash: {
       title: 'Caja',
@@ -1124,7 +1488,7 @@ export const S = {
       approvalWho: 'Gerente que autoriza',
       approvalChoose:
         'Escribe el monto, elige el motivo y elige quién autoriza para escribir el PIN.',
-      approvalTypePin: (name: string) => `${name}, escribe tu PIN para autorizar este movimiento.`,
+      approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este movimiento'),
       noApprovers:
         'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
@@ -1136,6 +1500,9 @@ export const S = {
       closeHint: 'Cuenta billetes y monedas. El sistema te dirá la diferencia cuando termines.',
       denomination: 'Denominación',
       howMany: 'Cuántos',
+      // Wording proposed (D23), not yet approved: the stepper buttons of each denomination.
+      less: 'Menos',
+      more: 'Más',
       countedTotal: 'Contado',
       closeConfirm: 'Cerrar y ver el corte',
       closedTitle: 'Turno cerrado',
@@ -1173,6 +1540,8 @@ export const S = {
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
       bad_guests: 'Las personas son un número del 1 al 99.',
+      bad_name: 'El nombre puede tener hasta 40 caracteres.',
+      not_table_less: 'Las cuentas con mesa se llaman por su mesa.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
       merge_paid:
@@ -1253,6 +1622,8 @@ export const S = {
       pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
       sell_permission_missing:
         'Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.',
+      // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
+      kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
       // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
       order_has_payments:
@@ -1263,6 +1634,14 @@ export const S = {
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
+      undo_expired: 'Ya pasaron los 10 segundos. Un gerente puede revertir el cobro.',
+      undo_not_closed: 'Esta cuenta ya no está cerrada.',
+      undo_reversed: 'Ese cobro ya se revirtió.',
+      undo_not_cash: 'Solo se deshace un cobro en efectivo. Un gerente puede revertir este.',
+      undo_not_yours: 'Solo quien hizo el cobro puede deshacerlo. Un gerente puede revertirlo.',
+      undo_not_last:
+        'Solo se deshace el cobro que cerró la cuenta. Un gerente puede revertir este.',
+      undo_not_found: 'No encontramos ese cobro en la cuenta.',
       qr_refund_only: 'Un cobro por QR no se revierte: un gerente lo reembolsa.',
       not_found: 'No encontramos ese platillo en el pedido.',
       not_saved:
@@ -1284,6 +1663,10 @@ export const S = {
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:
         'Ese cambio dejaría la cuenta con más pagado de lo que cuesta. Cobra de menos o pide a un gerente que lo corrija.',
+      check_paid_reopen:
+        'Ese cambio volvería a abrir una cuenta que ya está pagada. Agrega el platillo en una cuenta sin pagar.',
+      check_paid_discount:
+        'Por el descuento de todo el pedido, ese platillo cambiaría lo que ya pagó una cuenta cobrada. Cóbralo en un pedido aparte.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },

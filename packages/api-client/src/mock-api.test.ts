@@ -66,7 +66,7 @@ async function startMock(): Promise<void> {
     // Its own process group, so stopping it also stops the Python that uv started.
     {
       cwd: REPO_DIR,
-      env: { ...process.env, TAMAL_ENV: 'development' },
+      env: { ...process.env, TAMAL_ENV: 'development', TAMAL_MOCK_DEMO_CLOCK: 'fixed' },
       stdio: ['ignore', 'ignore', 'pipe'],
       detached: true,
     },

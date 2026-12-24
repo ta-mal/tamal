@@ -154,7 +154,8 @@ class Reader:
     def location(self) -> i.Location:
         row = self.conn.execute(
             """select id, name, timezone, address, business_day_cutoff,
-                      coalesce(closed_weekdays, '{}'), coalesce(receipt, '{}'), version
+                      coalesce(closed_weekdays, '{}'), coalesce(receipt, '{}'), version,
+                      quick_notes, seats_enabled, waiters_collect
                from public.location where tenant_id = %s and id = %s""",
             (self.tenant_id, self.location_id),
         ).fetchone()
@@ -164,6 +165,7 @@ class Reader:
             id=row[0], name=row[1], timezone=row[2], address=row[3],
             business_day_cutoff=row[4], closed_weekdays=list(row[5]),
             receipt=i.ReceiptHeader.model_validate(row[6]), version=row[7],
+            quick_notes=list(row[8]), seats_enabled=row[9], waiters_collect=row[10],
         )  # fmt: skip
 
     def settings(self, min_app_version: str) -> PosSettings:
@@ -180,7 +182,18 @@ class Reader:
                 ", ".join(missing),
             )
         fields = {k: saved.get(k, default) for k, default in _SETTINGS_DEFAULTS.items()}
-        return PosSettings.model_validate({**fields, "min_app_version": min_app_version})
+        # #1399: the location's terminals (never their percentage), ended ones too, oldest first.
+        terminals: list[tuple[Any, ...]] = self.conn.execute(
+            """select t.id, t.name, t.starts_on, t.ends_on from public.card_terminal t
+               where t.tenant_id = %s and t.location_id = %s order by t.starts_on, t.id""",
+            (self.tenant_id, self.location_id),
+        ).fetchall()
+        card_terminals = [
+            {"id": r[0], "name": r[1], "starts_on": r[2], "ends_on": r[3]} for r in terminals
+        ]
+        return PosSettings.model_validate(
+            {**fields, "card_terminals": card_terminals, "min_app_version": min_app_version}
+        )
 
     # The catalog --------------------------------------------------------------------------------
 

@@ -53,6 +53,7 @@ export const paper = {
     checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
     check: (seq: number) => `Cuenta ${seq}`,
     checkPart: (part: number, parts: number) => `Cuenta ${part}/${parts}`,
+    note: (note: string) => `Nota: ${note}`,
     discount: 'Descuento',
     discountPercent: (percent: string) => `Descuento ${percent}`,
     discountKind: {
@@ -62,6 +63,13 @@ export const paper = {
     } satisfies Record<DiscountKind, string>,
     total: 'TOTAL',
     tableTotal: 'Total de la mesa',
+    // DECISION (proposed, recommended default, #1289, named in #1429): on a check split by seat,
+    // the row that holds this check's part of the dishes with no seat, named like any dish:
+    // "Tacos de bistec (compartido entre 3)".
+    sharedPart: (names: string, checks: number) => `${names} (compartido entre ${checks})`,
+    // DECISION (proposed, recommended default, #1429): the bill of a check split by seat is
+    // titled with its seat ("Asiento 2"), as the strip and Cobrar name it.
+    seat: (seat: number) => `Asiento ${seat}`,
     subtotal: 'Subtotal sin IVA',
     tax: 'IVA incluido',
     taxAt: (rate: string) => `IVA ${rate} incluido`,
@@ -121,9 +129,15 @@ export const paper = {
     byMethod: 'POR FORMA DE PAGO',
     methodCount: (method: string, count: number) => `${method} (${count})`,
     methodTips: 'Propinas',
+    // Wording proposed (D21), not yet approved.
+    cardNoReference: (count: number) => `Tarjeta sin referencia (${count})`,
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
     // Wording proposed (#950), not yet approved.
+    // Wording proposed (#1250), not yet approved.
+    handIns: 'EFECTIVO QUE ENTREGARON MESEROS',
+    handInsNote: 'Ya está en el efectivo esperado.',
+    handInRow: (name: string, count: number) => `${name} (${count})`,
     qrInReview: 'COBROS QR EN REVISIÓN',
     qrInReviewNote: 'No se cuentan como cobrados.',
     qrInReviewTotal: 'Total en revisión',

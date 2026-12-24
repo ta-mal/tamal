@@ -8,12 +8,17 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
-import { failedVoidStations, unprintedKitchenLines } from '../../local/orderDocs';
+import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
+import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
+import { seatPrinted } from './order/seatChecks';
 import { partialSend } from './sendPartial';
+
+/** #1241: taps on "Repetir" closer than this are one tap. */
+const REPEAT_DEBOUNCE_MS = 700;
 
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
@@ -25,8 +30,12 @@ export interface OrderTarget {
   channel?: 'takeout' | 'counter';
   /** The people at a table that has no order yet, when the waiter said (optional). */
   guests?: number | null;
+  /** #1246: the name an order with no table opens with, when the waiter said (optional). */
+  name?: string | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
   pay?: boolean;
+  /** Open the order with the split sheet already up: "Dividir" from the table's actions (#1242). */
+  split?: boolean;
 }
 
 const ERRORS: Readonly<Record<string, string>> = S.pos.errors;
@@ -106,21 +115,39 @@ export function stationsNote(
 }
 
 /**
+ * #1195: `next` under a red note already on screen: its error stays as the lead, its entries
+ * stay as they are (each says its own reason) and `next`'s entries follow, with their own why.
+ */
+export function withPrevious(before: SendNote | null, next: SendNote): SendNote {
+  if (before?.tone !== 'bad') return next;
+  const lead = before.lead ?? (before.items === undefined ? before.text : undefined);
+  const known = new Set((before.items ?? []).map((i) => `${i.stationId}:${i.title}`));
+  const added = (next.items ?? [])
+    .filter((i) => !known.has(`${i.stationId}:${i.title}`))
+    .map((i) => ({ ...i, why: i.why ?? capital(printFailureText('timeout')) }));
+  if (added.length === 0 && before.items !== undefined) return before;
+  const tails = [...new Set([before.tail, next.tail].filter((t): t is string => t !== undefined))];
+  return {
+    tone: 'bad',
+    text: `${before.text} ${next.text}`,
+    items: [...(before.items ?? []), ...added],
+    ...(lead === undefined ? {} : { lead }),
+    ...(tails.length === 0 ? {} : { tail: tails.join(' ') }),
+  };
+}
+
+/**
  * #1148: the note of an Enviar whose save failed after other stations were done. The error is
  * the lead line above the stations it left sent without a ticket (or, as for any send, the ones
  * whose printer failed), so the kitchen still hears about them; with none, the error alone.
  */
 export function failedSendNote(failure: unknown): SendNote {
   const message = messageOf(failure);
-  const { failed, unprinted } = partialSend(failure);
-  const stations = failed.filter((f) => f.reason !== 'timeout');
-  const note =
-    unprinted.length > 0
-      ? stationsNote(true, unprinted)
-      : stations.length > 0
-        ? stationsNote(false, stations)
-        : null;
-  if (note === null) return { tone: 'bad', text: message };
+  // #1195: `sendOrder` only puts `timeout` tickets in `failed` (they are asked about, never shown
+  // as a red entry), so only the stations sent without a ticket are told here.
+  const { unprinted } = partialSend(failure);
+  if (unprinted.length === 0) return { tone: 'bad', text: message };
+  const note = stationsNote(true, unprinted);
   return { ...note, text: `${message} ${note.text}`, lead: message };
 }
 
@@ -163,11 +190,25 @@ export interface OrderActions {
   /** "Deshacer" after a face tap: takes off one of the row, or the row when it is the last. */
   undoOne: (rowKey: string) => void;
   /**
+   * #1241 "Repetir": copies the sent lines as new unsent lines; `onDone` hears what came back
+   * and what was left out, once it is saved.
+   */
+  repeat: (lineIds: readonly string[], onDone: (result: RepeatResult) => void) => void;
+  /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
+  undoRows: (rowKeys: readonly string[]) => void;
+  /**
    * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
    * keys of the rows kept back; the lines to send are worked out from the saved order.
    */
   send: (held?: ReadonlySet<string>) => void;
   sending: boolean;
+  /**
+   * #1362: a change (the first dish opens the order) is still being saved. The order is not read
+   * back until it ends, so a count of guests tapped meanwhile is only held.
+   */
+  saving: boolean;
+  /** D11: the station whose ticket is at the printer now, while an Enviar is sending. */
+  printingAt: string | null;
   /** #1038: the tickets that may have come out, the first one is being asked about. */
   unsure: readonly UnsureTicket[];
   /** "Sí, salió": the first unsure ticket's lines are marked sent. */
@@ -223,13 +264,18 @@ export function useOrderActions(
   const [said, setSaid] = useState('');
   const tail = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(0);
+  const [savingCount, setSavingCount] = useState(0);
   const known = useRef<{ id: string | null; order: Order | null }>({
     id: target.orderId,
     order,
   });
-  // The saved order of a change that just finished is newer than what the screen has read.
+  // The saved order of a change that just finished is newer than what the screen has read. When
+  // the screen moves to another order (a join made the dishes go to the bill that stays, #1259),
+  // the next tap and "Enviar" go to that one, not to the order that was cancelled.
+  const latest = useRef(order);
+  latest.current = order;
   useEffect(() => {
-    if (waiting.current === 0 && order !== null) known.current.order = order;
+    if (waiting.current === 0 && order !== null) known.current = { id: order.id, order };
   }, [order]);
 
   const queue = useCallback(
@@ -239,6 +285,7 @@ export function useOrderActions(
       keys?: PinKeys,
     ) => {
       waiting.current += 1;
+      setSavingCount((n) => n + 1);
       tail.current = tail.current.then(async () => {
         try {
           const done = commands === null ? null : change(commands, known.current.order);
@@ -252,6 +299,14 @@ export function useOrderActions(
         } finally {
           keys?.proofKey.fill(0);
           waiting.current -= 1;
+          setSavingCount((n) => n - 1);
+          // A change that failed on a bill that was joined meanwhile (#1259) leaves the screen's
+          // order as it was: the effect above skipped it while this change waited. Go to the order
+          // the screen shows now, so the next tap and "Enviar" do not fail on the cancelled one.
+          const shown = latest.current;
+          if (waiting.current === 0 && shown !== null && shown.id !== known.current.id) {
+            known.current = { id: shown.id, order: shown };
+          }
         }
       });
     },
@@ -272,6 +327,7 @@ export function useOrderActions(
             tableId: target.tableId,
             ...(target.channel === undefined ? {} : { channel: target.channel }),
             ...(target.guests === undefined ? {} : { guests: target.guests }),
+            ...(target.name === undefined ? {} : { name: target.name }),
           },
           { ...input, menuItemId: item.id },
           { merge },
@@ -289,7 +345,7 @@ export function useOrderActions(
         return saved;
       }, input.priceApproval?.keys);
     },
-    [queue, target.tableId, target.channel, target.guests],
+    [queue, target.tableId, target.channel, target.guests, target.name],
   );
 
   const step = useCallback<OrderActions['step']>(
@@ -337,6 +393,43 @@ export function useOrderActions(
     [queue],
   );
 
+  const lastRepeat = useRef(Number.NEGATIVE_INFINITY);
+  const repeat = useCallback<OrderActions['repeat']>(
+    (lineIds, onDone) => {
+      // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
+      // deliberate one a second later is another round).
+      const at = Date.now();
+      if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
+      lastRepeat.current = at;
+      queue(async (cmd, now) => {
+        if (now === null) return Promise.reject(new Error('no order'));
+        const result = await cmd.repeatRound(now.id, lineIds);
+        onDone(result);
+        return result.order;
+      });
+    },
+    [queue],
+  );
+
+  const undoRows = useCallback<OrderActions['undoRows']>(
+    (rowKeys) => {
+      queue(async (cmd, now) => {
+        if (now === null) return Promise.reject(new Error('no order'));
+        let order = now;
+        for (const key of rowKeys) {
+          // A copy sent in the meantime, or already taken off, stays as it is.
+          const row = rowOf(order, key);
+          // A copy the waiter changed since (a "+", an extra) is theirs now: it stays.
+          if (row?.line.id === key) {
+            order = await cmd.removeDish(order.id, key);
+          }
+        }
+        return order;
+      });
+    },
+    [queue],
+  );
+
   const remove = useCallback<OrderActions['remove']>(
     (rowKey) => {
       queue(async (cmd, now) => {
@@ -352,6 +445,7 @@ export function useOrderActions(
   );
 
   const [sending, setSending] = useState(false);
+  const [printingAt, setPrintingAt] = useState<string | null>(null);
   const [sendNote, setSendNote] = useState<OrderActions['sendNote']>(null);
 
   // #1038: tickets that may or may not have come out (a `timeout`), asked about one at a time.
@@ -373,19 +467,24 @@ export function useOrderActions(
   // voided since then is a different line, and the offer would print the old one.
   const offered = useMemo(
     () =>
-      failures.filter((ticket) => {
-        const owed =
-          order === null ? new Set<string>() : unprintedKitchenLines(order, ticket.stationId);
-        return ticket.lineIds.every((lineId) =>
-          (order?.lines ?? []).some(
-            (line) =>
-              line.id === lineId &&
-              (line.sent_at == null || owed.has(lineId)) &&
-              line.void == null &&
-              line.superseded_by == null,
-          ),
-        );
-      }),
+      // #1302: a dish part-voided since is offered as the line that holds the rest.
+      failures
+        .map((ticket) =>
+          order === null ? ticket : { ...ticket, lineIds: [...liveLineIds(order, ticket.lineIds)] },
+        )
+        .filter((ticket) => {
+          const owed =
+            order === null ? new Set<string>() : unprintedKitchenLines(order, ticket.stationId);
+          return ticket.lineIds.every((lineId) =>
+            (order?.lines ?? []).some(
+              (line) =>
+                line.id === lineId &&
+                (line.sent_at == null || owed.has(lineId)) &&
+                line.void == null &&
+                line.superseded_by == null,
+            ),
+          );
+        }),
     [failures, order],
   );
   const sentRef = useRef<string[]>([]);
@@ -398,13 +497,22 @@ export function useOrderActions(
   const send = useCallback<OrderActions['send']>(
     (held) => {
       if (commands === null || known.current.id === null) return;
-      const orderId = known.current.id;
+      const tapped = known.current.id;
       setSending(true);
       setSendNote(null);
       setFailures([]);
       // Behind any change still being saved: what was just tapped goes in this send.
       tail.current = tail.current.then(async () => {
         try {
+          // A join made while it waited (#1259) moved the dishes to the bill that stays, with new
+          // line ids: the holds no longer match and that bill may have the other tablet's dishes.
+          // Nothing goes to the kitchen; the waiter looks at the bill that stays and sends again.
+          const orderId = known.current.id;
+          if (orderId === null) return;
+          if (orderId !== tapped) {
+            setSendNote({ tone: 'bad', text: S.pos.ticket.joinedBeforeSend });
+            return;
+          }
           // The lines to send are worked out from the order as saved by now: a dish tapped just
           // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
           const saved = known.current.order;
@@ -418,7 +526,7 @@ export function useOrderActions(
             stays.length === 0
               ? undefined
               : unsentNow.filter((row) => !held?.has(row.key)).map((row) => row.line.id);
-          const result = await commands.sendOrder(orderId, only);
+          const result = await commands.sendOrder(orderId, only, setPrintingAt);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');
@@ -458,6 +566,7 @@ export function useOrderActions(
           setFailures(partial.unprinted.filter((f) => f.reason !== 'no_printer'));
           setSendNote(failedSendNote(failure));
         } finally {
+          setPrintingAt(null);
           setSending(false);
         }
       });
@@ -563,10 +672,15 @@ export function useOrderActions(
     const unsent = note(false);
     const sentNote = note(true);
     if (left.length === 0) return;
-    if (sentNote.items?.length === 0) setSendNote(unsent);
-    else if (unsent.items?.length === 0) setSendNote(sentNote);
+    // #1195: what the failed save already said (its error and the stations left without a
+    // ticket) stays; the tickets nobody could tell about are added to it.
+    const put = (next: SendNote) => {
+      setSendNote((before) => withPrevious(before, next));
+    };
+    if (sentNote.items?.length === 0) put(unsent);
+    else if (unsent.items?.length === 0) put(sentNote);
     else {
-      setSendNote({
+      put({
         tone: 'bad',
         text: `${unsent.text} ${sentNote.text}`,
         items: [...(unsent.items ?? []), ...(sentNote.items ?? [])].map((i) => ({
@@ -721,7 +835,7 @@ export function useOrderActions(
                   text:
                     check === undefined
                       ? S.pos.ticket.billPrinted
-                      : S.pos.split.billPrinted(check.seq),
+                      : seatPrinted(known.current.order, check),
                 }
               : {
                   tone: 'bad',
@@ -742,7 +856,7 @@ export function useOrderActions(
     (line, input) => {
       const orderId = known.current.id;
       if (commands === null || orderId === null) {
-        input.authorizer.keys.proofKey.fill(0);
+        input.authorizer?.keys.proofKey.fill(0);
         return Promise.reject(new PosError('not_found', 'no order to void on'));
       }
       // Behind any change still being saved, like every other change.
@@ -750,7 +864,11 @@ export function useOrderActions(
       tail.current = run.catch(() => undefined);
       return run.then((saved) => {
         known.current = { id: saved.id, order: saved };
-        setSaid(S.pos.voidSheet.voidedToast(line.name));
+        setSaid(
+          input.qty === undefined
+            ? S.pos.voidSheet.voidedToast(line.name)
+            : S.pos.voidSheet.voidedToastPart(input.qty, line.name),
+        );
         // The void stands; a cancellation ticket that did not come out is said where sends are.
         const failed = failedVoidStations(saved, [line.id])
           .map((stationId) => stations.find((s) => s.id === stationId)?.name)
@@ -833,10 +951,14 @@ export function useOrderActions(
     add,
     step,
     undoOne,
+    repeat,
+    undoRows,
     replace,
     remove,
     send,
     sending,
+    saving: savingCount > 0,
+    printingAt,
     unsure,
     confirmUnsure,
     reprintUnsure,

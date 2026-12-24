@@ -1,9 +1,9 @@
 import type { DecimalString, Order } from '@tamal/api-client';
 import { computeOrder } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
-import { GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
+import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
-import { splitEqual } from '../../../local/splitDocs';
+import { splitBySeat, splitEqual } from '../../../local/splitDocs';
 import { billView } from './billView';
 
 const LOCATION = {
@@ -35,6 +35,31 @@ describe('the bill on screen (#1131)', () => {
     expect(view.tips[0]?.amount).toBe(Math.round(order.totals.total / 10));
   });
 
+  it('carries the free choices and the note of a dish, and keeps unlike notes apart (#1286)', () => {
+    const order = twoDishes();
+    const [first, second] = order.lines ?? [];
+    if (first === undefined || second === undefined) throw new Error('no line');
+    const modifier = {
+      group_id: 'g',
+      option_id: 'o',
+      name: 'Maíz',
+      price_delta: 0,
+    };
+    const asked = {
+      ...order,
+      lines: [
+        { ...first, note: 'Sin cebolla', modifiers: [modifier] },
+        { ...first, id: 'second-taco', note: null, modifiers: [modifier] },
+        second,
+      ],
+    } as unknown as Order;
+    const rows = billView(asked, undefined, []).rows;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ choices: ['Maíz'], extras: [], note: 'Sin cebolla' });
+    expect(rows[1]).toMatchObject({ choices: ['Maíz'], note: null });
+    expect(rows[2]).toMatchObject({ choices: [], note: null });
+  });
+
   it('leaves out a voided dish', () => {
     const order = twoDishes();
     const [first, ...rest] = order.lines ?? [];
@@ -57,6 +82,32 @@ describe('the bill on screen (#1131)', () => {
     const view = billView(sentFirst, undefined, []);
     expect(view.rows.map((row) => row.unsent)).toEqual([false, ...rest.map(() => true)]);
     expect(view.total).toBe(order.totals.total);
+  });
+
+  it('a check of a split by seat shows its own dishes and its part of the shared ones (#1289)', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0002', table: { id: id(404), label: '4' } },
+      ana(),
+    );
+    const seated = addLine(
+      addLine(addLine(empty, { item: PASTOR, seat: 1 }, ana(1)), { item: GRINGA, seat: 2 }, ana(2)),
+      { item: AGUA },
+      ana(3),
+    );
+    const split = splitBySeat(seated, ana(4));
+    const [first, second] = split.checks;
+    if (first === undefined || second === undefined) throw new Error('no checks');
+    const one = billView(split, first.id, TIPS);
+    expect(one.rows.map((row) => row.name)).toEqual(['Taco al pastor']);
+    expect(one.shared).toEqual({ checks: 2, names: ['Agua de horchata'], amount: 1500 });
+    expect(one.total).toBe(2500 + 1500);
+    const two = billView(split, second.id, TIPS);
+    expect(two.rows.map((row) => row.name)).toEqual(['Gringa']);
+    expect(two.total).toBe(6500 + 1500);
+    // the whole table shows every dish and no part
+    const whole = billView(split, undefined, TIPS);
+    expect(whole.rows).toHaveLength(3);
+    expect(whole.shared).toBeNull();
   });
 
   it('a check of an equal split shows every dish and its own part of the total', () => {
@@ -138,5 +189,26 @@ describe('the bill on screen says what the paper bill says (#1148)', () => {
     } as unknown as Order;
     const [row] = billView(withMods, undefined, []).rows;
     expect(row?.extras).toEqual(['2 x Queso', 'Aguacate']);
+  });
+
+  it('#1266: two whole-kilo lines of one dish stay two rows, an old line too when the menu says kilos', () => {
+    const two = addLine(addLine(twoDishes(), { item: PASTOR }, ana(3)), { item: PASTOR }, ana(4));
+    const pastor = (two.lines ?? []).filter((line) => line.menu_item_id === PASTOR.id);
+    expect(pastor.length).toBeGreaterThan(1);
+    expect(
+      billView(two, undefined, []).rows.filter((r) => r.menuItemId === PASTOR.id),
+    ).toHaveLength(1);
+    const flagged = (value: boolean | undefined): Order =>
+      computeOrder({
+        ...two,
+        lines: (two.lines ?? []).map((line) =>
+          line.menu_item_id === PASTOR.id ? { ...line, sold_by_weight: value } : line,
+        ),
+      } as Order);
+    const kilos = (order: Order, items?: ReadonlySet<string>) =>
+      billView(order, undefined, [], items).rows.filter((r) => r.menuItemId === PASTOR.id);
+    expect(kilos(flagged(true))).toHaveLength(pastor.length);
+    expect(kilos(flagged(undefined), new Set([PASTOR.id]))).toHaveLength(pastor.length);
+    expect(kilos(flagged(false))).toHaveLength(1);
   });
 });

@@ -16,7 +16,9 @@ export const SIZE_NAMES = Object.keys(SIZES) as SizeName[];
 export const ALL_PLACES = [
   'Mesas',
   'Caja',
+  'Mi turno',
   'Impresoras',
+  'Cocina',
   'Reportes',
   'Inventario',
   'Compras',
@@ -47,6 +49,16 @@ export async function signInDemo(page: Page, who: 'gerente' | 'dueño'): Promise
   await page.goto('/gerente');
   await page.getByRole('button', { name: `Probar como ${who}` }).click();
   await expect(navigation(page)).toBeVisible();
+}
+
+/**
+ * Where a phone's bottom controls must end: the top of the tab bar, or the window's bottom on a
+ * short phone's order, which hides the bar to keep two rows of dishes (#1260, round 8).
+ */
+export async function bottomEdge(page: Page): Promise<{ y: number }> {
+  const bar = navigation(page);
+  if (await bar.isVisible()) return { y: (await bar.boundingBox())?.y ?? 0 };
+  return { y: page.viewportSize()?.height ?? 0 };
 }
 
 /** Pairs a tablet and opens it with a demo person's PIN. */

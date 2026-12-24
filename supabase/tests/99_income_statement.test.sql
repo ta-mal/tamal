@@ -13,7 +13,7 @@ values (:TA, :LOC, 'Centro', 'America/Mexico_City', '04:00', '{1}');  -- closed 
 select is((select count(*) from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-01', '2099-03-31')), 31::bigint, 'a row per day');
 select is((select count(*) filter (where is_open) from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-01', '2099-03-31')), 26::bigint,
           'the five Mondays of March 2099 are closed');
-select is((select sum(net_sales + cost_of_goods + expenses + payroll + card_fees + tips + discounts + waste_value)
+select is((select sum(net_sales + cost_of_goods + expenses + payroll + card_fees + tips + discounts + waste_value + inventory_shortage)
            from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-01', '2099-03-31')), 0::numeric, 'no data is zero everywhere');
 
 -- a card payment of 7500 (amount + tip) pays 7500 x 3.5 % x 1.16 = 304.5, half up 305; a cash one pays nothing
@@ -37,8 +37,80 @@ select is((select tips from app.income_statement_days(:TA, array[:LOC]::uuid[], 
 -- the internal function is the database's; the read is for an account session only
 select ok(not has_function_privilege('authenticated', 'app.income_statement_days(uuid, uuid[], date, date)', 'execute'), 'the days are not for clients');
 select ok(not has_function_privilege('service_role', 'app.income_statement_days(uuid, uuid[], date, date)', 'execute'), 'nor for the service role');
+select ok(not has_function_privilege('authenticated', 'app.income_statement_gaps(uuid, uuid[], date, date)', 'execute'), 'nor what is missing from them');
 select ok(has_function_privilege('authenticated', 'app.read_income_statement(date, date, uuid, text)', 'execute'), 'the read is for authenticated');
 select ok(not has_function_privilege('anon', 'app.read_income_statement(date, date, uuid, text)', 'execute'), 'not for anon');
+
+-- TM-1356: waste is part of the cost of sales: gross and net profit fall by exactly it, at every granularity. A voided dish that was
+-- cooked (sale, its return, then waste) is in waste_value only, never also in cost_of_goods; a sold dish is in cost_of_goods only.
+\set ING '''1a1a1a1a-0000-7000-8000-000000000196'''
+\set USER '''05e5e5e5-0000-7000-8000-000000000196'''
+insert into public.app_user (id, name) values (:USER, 'Dueña');
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations) values (:TA, :USER, 'owner', null, true);
+insert into public.ingredient (id, tenant_id, name, base_unit) values (:ING, :TA, 'Maiz', 'g');
+insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at, business_date,
+                                   source_type, source_id, source_line_id)
+select :TA, :LOC, :ING, k::app.stock_movement_kind, q, 10, (q * 1000)::bigint, '2099-03-15 18:00+00', '2099-03-15', s,
+       case when s = 'order_line' then '0e0e0e0e-0000-7000-8000-000000000196'::uuid else gen_random_uuid() end,
+       case when s = 'order_line' then l::uuid end
+from (values ('sale', -3, 'order_line', '11111111-0000-7000-8000-000000000196'),
+             ('sale_return', 3, 'order_line', '11111111-0000-7000-8000-000000000196'),
+             ('waste', -3, 'waste', null),
+             ('sale', -1.5, 'order_line', '22222222-0000-7000-8000-000000000196'),
+             ('waste', -0.9, 'waste', null)) v (k, q, s, l);
+
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('tenant_id', :TA, 'app_user_id', :USER, 'app_role', 'owner',
+                                                          'session', 'account', 'location_ids', null)::text, true);
+-- net sales 10000; cost 1500; waste 3000 + 900 = 3900; gross 4600; card fee 305; net 4295
+select is((select concat_ws('/', l ->> 'net_sales', l ->> 'cost_of_goods', l ->> 'waste_value', l ->> 'gross_profit', l ->> 'net_profit',
+                            l ->> 'net_margin_pct')
+           from (select app.read_income_statement('2099-03-15', '2099-03-15', :LOC, g) -> 'total' -> 'lines' as l) x),
+          '10000/1500/3900/4600/4295/42.9500', 'waste comes off the profit: ' || g)
+from unnest(array['day', 'week', 'month', 'total']) g;
+select is((select p -> 'lines' ->> 'net_profit' from jsonb_array_elements(
+             app.read_income_statement('2099-03-09', '2099-03-22', :LOC, g) -> 'periods') p where p -> 'lines' ->> 'waste_value' <> '0'),
+          '4295', 'and in its own period: ' || g)
+from unnest(array['day', 'week']) g;
+reset role;
+
+-- TM-1375: what a count finds missing comes off the profit, in its own line; a count that finds more gives it back. Only
+-- 'count_adjustment' counts ('manual_adjustment' is a correction or a restock), by the movement's own business day, and a movement
+-- with no value counts 0. Waste is not counted again: it already left the expected stock.
+\set LOC2 '''a2a2a2a2-0000-7000-8000-000000000196'''
+insert into public.location (tenant_id, id, name, timezone, business_day_cutoff) values (:TA, :LOC2, 'Norte', 'America/Mexico_City', '04:00');
+insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at, business_date,
+                                   source_type, source_id, source_line_id)
+select :TA, l::uuid, :ING, k::app.stock_movement_kind, q, 10, v, d::timestamptz, d::date, 'stock_count', gen_random_uuid(), gen_random_uuid()
+from (values (:LOC, 'count_adjustment', -1, 700::bigint, '2099-03-16'),     -- a surplus alone: 700 found
+             (:LOC, 'count_adjustment', -1, -2000::bigint, '2099-03-15'),   -- a shortage, on the day of the waste
+             (:LOC, 'count_adjustment', -1, null::bigint, '2099-03-15'),
+             (:LOC, 'manual_adjustment', -1, -9999::bigint, '2099-03-15'),
+             (:LOC2, 'count_adjustment', -1, -450::bigint, '2099-03-15')) x (l, k, q, v, d);
+set local role authenticated;
+select is((select concat_ws('/', l ->> 'waste_value', l ->> 'inventory_shortage', l ->> 'gross_profit', l ->> 'net_profit')
+           from (select app.read_income_statement('2099-03-15', '2099-03-15', :LOC, g) -> 'total' -> 'lines' as l) x),
+          '3900/2000/2600/2295', 'the shortage comes off the profit, waste once: ' || g)
+from unnest(array['day', 'week', 'month', 'total']) g;
+select is((select concat_ws('/', l ->> 'inventory_shortage', l ->> 'gross_profit', l ->> 'net_profit')
+           from (select app.read_income_statement('2099-03-16', '2099-03-16', :LOC, 'total') -> 'total' -> 'lines' as l) x),
+          '-700/700/700', 'a surplus gives profit back');
+select is((select app.read_income_statement('2099-03-01', '2099-03-14', :LOC, 'total') -> 'total' -> 'lines' ->> 'inventory_shortage'),
+          '0', 'a period without counts');
+select is((select app.read_income_statement('2099-03-15', '2099-03-15', :LOC2, 'total') -> 'total' -> 'lines' ->> 'inventory_shortage'),
+          '450', 'the other branch has its own');
+select is((select app.read_income_statement('2099-03-15', '2099-03-16', null, 'total') -> 'total' -> 'lines' ->> 'inventory_shortage'),
+          '1750', 'every branch adds up: 2000 - 700 + 450');
+select ok((select bool_and((l ->> 'gross_profit')::bigint = (l ->> 'net_sales')::bigint - (l ->> 'cost_of_goods')::bigint
+                              - (l ->> 'waste_value')::bigint - (l ->> 'inventory_shortage')::bigint
+                           and (l ->> 'net_profit')::bigint = (l ->> 'gross_profit')::bigint - (l ->> 'expenses')::bigint
+                              - (l ->> 'payroll')::bigint - (l ->> 'card_fees')::bigint)
+           from (select app.read_income_statement('2099-03-01', '2099-03-31', null, g) as r) x,
+                lateral jsonb_array_elements((x.r -> 'periods') || jsonb_build_array(x.r -> 'total')) p,
+                lateral (select p -> 'lines' as l) y),
+          'the lines add up to the net profit: ' || g)
+from unnest(array['day', 'week', 'month', 'total']) g;
+reset role;
 
 select * from finish();
 rollback;

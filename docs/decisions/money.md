@@ -4,7 +4,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
@@ -31,6 +31,72 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-22 · One percentage per card terminal: TM-1400
+
+- Status: active
+- Decided by: Arturo (issue #1400, "Arturo decided on 22 December 2026: one percentage per terminal, credit and debit not apart").
+- Why: a restaurant asked to see what each card terminal keeps.
+- What it means: a terminal has one `fee_pct`; credit and debit are not told apart.
+- Links: #1400.
+
+### 2026-12-22 · Which terminal a card payment is of, and its fee: TM-1400
+
+- Status: proposed
+- Recorded by: the TM-1400 PR (author p0sin; no review yet).
+- Why: the POS does not record the terminal yet (#1399).
+- What it means: a card payment is of the only terminal in use at its branch on the order's business day (`starts_on` to `ends_on`, both included); with none, or two or more, it is of none and pays the general `card_fee_pct` ("Sin terminal"). When the payment names its terminal (#1399) that goes first. One rounding per location, day and terminal, which today is one per location and day, so a restaurant with no terminals keeps its figures to the centavo. A change of a terminal's percentage or days also changes past days, as a change of `card_fee_pct` does. Terminals are never deleted, and writing them needs `settings.manage`. `margin_after_card_fee` of a dish stays on the general percentage.
+- Links: #1400, `supabase/migrations/20261222160000_card_terminals.sql`, `apps/api/tests/pos/test_card_terminals_db.py`.
+
+### 2026-12-22 · A ready category for delivery app commissions: TM-1378
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1378, "Approved by Arturo on 2026-12-22").
+- Why: delivery apps keep a large part of each sale and nothing asked for it; the POS does not record which app an order came from, so it cannot be calculated.
+- What it means: "Comisiones de apps de entrega" (variable) is in the starter set of a new restaurant and added to the existing ones; one with a category of that name, in any capitals, keeps its own (migration `20261222140000_delivery_commission_category.sql`).
+- Links: #1378, `apps/api/tests/pos/test_delivery_commission_category_db.py`.
+
+### 2026-12-22 · Unlinked purchases and held orders are said, not subtracted: TM-1377
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1377, "Approved by Arturo on 2026-12-22").
+- Why: disposables bought through Compras are neither an ingredient nor an expense, and a held order adds no sale and no cost; the owner did not know.
+- What it means:
+  - Two sentences in `quality.missing_es`, no field or figure changes (migration `20261222130000_income_statement_left_out.sql`).
+  - Purchases: lines with no ingredient of confirmed purchases, by document date. Never subtracted, or a purchase also recorded as an expense would count twice. Drafts, reversed purchases, reversing documents and purchases with no location do not count.
+  - Held orders: closed, `pos_sales_gap` `held: <flag>`, with no counting ticket. A held change of an order that already counted keeps its last clean facts and is not said.
+- Links: #1377, `apps/api/tests/pos/test_income_statement_gaps_db.py`.
+
+### 2026-12-22 · The statement always says when a cost is missing: TM-1376
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1376, "Approved by Arturo on 2026-12-22").
+- Why: dishes with no recipe and ingredients with no price count as $0, and below 10 % of sales the profit read too high in silence.
+- What it means:
+  - Sentences in `quality.missing_es`, no field or figure changes (migration `20261222120000_income_statement_missing_costs.sql`): the pesos of sales with no recipe (from 10 % only "Margen poco confiable"); the ingredients whose sale, waste or count movement has no value; the sold lines in `sale_depletion_failure` whose stock was not taken.
+  - Known limit: the depletion forgets a failure 7 days after the line's last change, and its sentence goes with it.
+- Links: #1376, `apps/api/tests/pos/test_income_statement_gaps_db.py`.
+
+### 2026-12-22 · Inventory shortages found by a count are subtracted from the profit: TM-1375
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1375, "Approved by Arturo on 2026-12-22").
+- Why: cost of goods is what the recipes say, not what was really used, so theft and over-portioning never reached the profit.
+- What it means:
+  - New statement line `inventory_shortage` = minus the value of the period's `count_adjustment` movements (negative for a surplus). `gross_profit` subtracts it; `net_profit`, margins, the split, the prime cost and the break-even follow (contract v0.71.0, migration `20261222110000_income_statement_shortage.sql`).
+  - `manual_adjustment` does not count: it is a correction or a restock, not a loss. Waste is not counted twice: it already left the expected stock.
+- Links: #1375, `supabase/tests/99_income_statement.test.sql`.
+
+### 2026-12-22 · Waste is subtracted from the profit: TM-1356
+
+- Status: proposed (Arturo decided it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1356, "Decision (Arturo, 2026-12-22): subtract it").
+- Why: in a restaurant's income statement food thrown away is part of the cost of sales; as a memo line the profit read higher than the real one.
+- What it means:
+  - `gross_profit` = `net_sales` - `cost_of_goods` - `waste_value`; `net_profit`, `net_margin_pct` and the dashboard's profit and gross margin follow (contract v0.69.0, migration `20261222090000_income_statement_waste.sql`). `cost_of_goods` does not change.
+  - Dish ranking (`dish_performance`) stays on recipe cost: waste is not shared out among dishes.
+  - A partial void of a cooked line wastes only the units voided (#1312, `20261222080000_partial_void_waste.sql`). Waste written before it is not corrected.
+- Links: #1356, #1312, `supabase/migrations/20261222090000_income_statement_waste.sql`, `apps/api/tests/pos/test_depletion_db.py`.
 
 ### 2026-12-14 · Transfer and other payments on the tablet; drawer with no shift stays refused: #173
 

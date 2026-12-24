@@ -10,7 +10,7 @@ import datetime as dt
 import json
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -62,6 +62,9 @@ class PushDevice:
     """With the server secret of `verifier_key_version`, what the device's verifier key is
     derived from (docs/tamal/02-data-model.md section 3.6)."""
     verifier_key_version: int
+    waiters_collect: bool = False
+    """#1250: the location lets its waiters collect, as `identify` read it (`begin` leaves it
+    off: the push's checks use the `identify` copy)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +81,10 @@ class Stored:
     """Ids whose stored document no longer passes the contract's models (stored before a limit
     of section 4 existed), or whose stored kind this API does not know yet (#923): `out_of_range`,
     and the server keeps it as it is."""
+    payments_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when the server first stored each payment of the pushed orders (its own clock)."""
+    reversals_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: and each payment's reversal, by payment id."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +151,7 @@ def identify(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
     again under the locks (the device may be un-paired or paired again in between)."""
     row = conn.execute(
         """select dv.tenant_id, dv.location_id, dv.revoked_at, l.timezone, l.business_day_cutoff,
-                  dv.verifier_key_salt, dv.verifier_key_version
+                  dv.verifier_key_salt, dv.verifier_key_version, l.waiters_collect
            from public.pos_device dv
            join public.location l on l.tenant_id = dv.tenant_id and l.id = dv.location_id
            where dv.id = %s and dv.token_hash = %s""",
@@ -152,7 +159,7 @@ def identify(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
     ).fetchone()
     if row is None:
         raise UnknownDevice(str(device_id))
-    tenant_id, location_id, revoked_at, timezone, cutoff, salt, version = row
+    tenant_id, location_id, revoked_at, timezone, cutoff, salt, version, collect = row
     if revoked_at is not None:
         raise DeviceRevoked(str(device_id))
     return PushDevice(
@@ -163,6 +170,7 @@ def identify(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
         business_day_cutoff=cutoff,
         verifier_key_salt=bytes(salt),
         verifier_key_version=version,
+        waiters_collect=collect is True,
     )
 
 
@@ -254,11 +262,31 @@ def load_documents(
     )
 
 
-def _permissions(role: str) -> frozenset[Permission]:
+def load_payment_receipts(
+    conn: Conn, device_id: UUID, orders: Iterable[UUID]
+) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
+    """#1334: when the server first stored each payment of these orders and its reversal (by
+    payment id), by its own clock. The merge bounds a no-PIN undo by the gap between them."""
+    rows = conn.execute(
+        "select id, received_at, reversal_received_at from app.pos_push_payment_receipts(%s, %s)",
+        (device_id, list(orders)),
+    ).fetchall()
+    paid = {payment_id: received for payment_id, received, _ in rows}
+    undone = {payment_id: back for payment_id, _, back in rows if back is not None}
+    return paid, undone
+
+
+def permissions_of_role(role: str, *, waiters_collect: bool = False) -> frozenset[Permission]:
+    """What the role holds for the push's checks. #1250 (proposed): a waiter of a location that
+    lets its waiters collect (`Location.waiters_collect`) also holds `pos.pay`, and only that."""
     try:
-        return ROLE_PERMISSIONS[Role(role)]
+        known = Role(role)
     except ValueError:  # a role the contract does not know may do nothing
         return frozenset()
+    held = ROLE_PERMISSIONS[known]
+    if waiters_collect and known is Role.waiter:
+        return held | {Permission.pos_pay}
+    return held
 
 
 def load_known(
@@ -267,7 +295,9 @@ def load_known(
     menu_item_ids: Iterable[UUID],
     since: dt.datetime,
     until: dt.datetime,
+    waiters_collect: bool = False,
 ) -> Known:
+    """What the push's checks know of the location. `waiters_collect` (#1250): its setting."""
     rows = conn.execute(
         "select kind, id, value from app.pos_push_context(%s, %s, %s, %s)",
         (device_id, list(menu_item_ids), since, until),
@@ -293,9 +323,12 @@ def load_known(
             sessions.append(PinSession.model_validate_json(value))
         except ValidationError:  # one outside the models stands behind nothing
             continue
+    collect = waiters_collect
     return Known(
         menu_item_ids=frozenset(found["menu_item"]),
-        staff={k: _permissions(v) for k, v in found["staff"].items()},
+        staff={
+            k: permissions_of_role(v, waiters_collect=collect) for k, v in found["staff"].items()
+        },
         table_ids=frozenset(found["table"]),
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,

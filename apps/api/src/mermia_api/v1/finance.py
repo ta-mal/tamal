@@ -66,6 +66,10 @@ PAYROLL_CHANGED_ES = "Esta nómina cambió desde que la viste. Revísala otra ve
 _PAYROLL_NULLABLE = frozenset({"area", "note"})
 _PAYROLL = "id, location_id, period_start, period_end, amount, area, note, version"
 
+TERMINAL_CHANGED_ES = "Esta terminal cambió desde que la viste. Revísala otra vez."
+_TERMINAL_NULLABLE = frozenset({"ends_on"})
+_TERMINAL = "id, location_id, name, fee_pct, starts_on, ends_on, version"
+
 _CATEGORY = "id, name, kind, is_active, version"
 _EXPENSE = (
     "id, location_id, category_id, amount, business_date, payment_method, description, supplier_id,"
@@ -96,6 +100,13 @@ def _payroll(r: tuple[Any, ...]) -> f.PayrollEntry:
     return f.PayrollEntry(
         id=r[0], location_id=r[1], period_start=r[2], period_end=r[3], amount=r[4], area=r[5],
         note=r[6], version=r[7],
+    )  # fmt: skip
+
+
+def _terminal(r: tuple[Any, ...]) -> f.CardTerminal:
+    return f.CardTerminal(
+        id=r[0], location_id=r[1], name=r[2], fee_pct=r[3], starts_on=r[4], ends_on=r[5],
+        version=r[6],
     )  # fmt: skip
 
 
@@ -209,11 +220,19 @@ def _read_payroll(s: Session, id: UUID) -> f.PayrollEntry:
     return _payroll(rows[0])
 
 
+def _read_terminal(s: Session, id: UUID) -> f.CardTerminal:
+    got: f.CardTerminal = _one(
+        s, f"select {_TERMINAL} from app.read_card_terminals(%s, %s, %s, %s)", _terminal,
+        "card terminal", id, CHECK_ES,
+    )  # fmt: skip
+    return got
+
+
 def _create(
     s: Session, noun: str, sql: str, body: Any, key: str | None, route: str,
-    read: Callable[[Session, UUID], Any], in_use_es: str,
+    read: Callable[[Session, UUID], Any], in_use_es: str, needs: P = P.finance_write,
 ) -> JSONResponse:  # fmt: skip
-    _need(s, P.finance_write, noun)
+    _need(s, needs, noun)
 
     def create() -> Any:
         row = _run(
@@ -231,8 +250,9 @@ def _create(
 def _update(
     s: Session, noun: str, sql: str, id: UUID, body: Any, nullable: frozenset[str],
     read: Callable[[Session, UUID], Any], in_use_es: str, changed_es: str,
+    needs: P = P.finance_write,
 ) -> Any:  # fmt: skip
-    _need(s, P.finance_write, noun, id)
+    _need(s, needs, noun, id)
     fields = _no_nulls(body, nullable)
     changes = body.model_dump(mode="json", include=fields)
     row = _run(
@@ -543,6 +563,69 @@ def archive_recurring_expense(id: UUID, s: UserSession) -> Response:
     return _delete(s, "recurring expense", "delete_recurring_expense", id, CHECK_ES)
 
 
+# Card terminals -------------------------------------------------------------
+@router.get(
+    "/finance/card-terminals",
+    tags=[TAG],
+    summary="List card terminals",
+    description="By default the ones with no last day or a last day of today or later;"
+    " `include_inactive` also gives the ended ones. A `location_id` you cannot see is `404`.",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def list_card_terminals(
+    s: UserSession,
+    include_inactive: IncludeInactive = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.CardTerminal]:
+    _need(s, P.finance_read, "card terminal")
+    rows = _run(
+        s, "location" if location_id else "card terminal", location_id, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_TERMINAL} from app.read_card_terminals(null, %s, %s, %s, %s)",
+            (after(cursor), include_inactive, limit + 1, location_id),
+        ).fetchall(),
+    )  # fmt: skip
+    return page([_terminal(r) for r in rows], limit, lambda m: m.id)
+
+
+@router.post(
+    "/finance/card-terminals",
+    tags=[TAG],
+    status_code=201,
+    summary="Create a card terminal",
+    response_model=f.CardTerminal,
+    responses=_RESPONSES,
+    **perm(P.settings_manage),
+)
+def create_card_terminal(
+    body: f.CardTerminalCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    return _create(
+        s, "card terminal", "create_card_terminal", body, idempotency_key,
+        "POST /v1/finance/card-terminals", _read_terminal, CHECK_ES, needs=P.settings_manage,
+    )  # fmt: skip
+
+
+@router.patch(
+    "/finance/card-terminals/{id}",
+    tags=[TAG],
+    summary="Update a card terminal",
+    description="`ends_on` is the last day it was used: a terminal is ended, never deleted. A new"
+    " percentage or new days also change past days of the income statement.",
+    responses=_RESPONSES,
+    **perm(P.settings_manage),
+)
+def update_card_terminal(id: UUID, body: f.CardTerminalUpdate, s: UserSession) -> f.CardTerminal:
+    got: f.CardTerminal = _update(
+        s, "card terminal", "update_card_terminal", id, body, _TERMINAL_NULLABLE,
+        _read_terminal, CHECK_ES, TERMINAL_CHANGED_ES, needs=P.settings_manage,
+    )  # fmt: skip
+    return got
+
+
 # Payroll (an amount per period) ---------------------------------------------
 @router.get(
     "/finance/payroll",
@@ -684,3 +767,62 @@ def read_statement(
 
     row = _run(s, "location", location_id, CHECK_ES, read)
     return f.IncomeStatement.model_validate(row[0])
+
+
+# Sales goals (TM-1357, `migrations/20261222100000_sales_goals.sql`) ------------
+def _sales_goals(s: Session, location_id: UUID | None, after_id: UUID | None, limit: int) -> Any:
+    rows = _run(
+        s, "location" if location_id else "sales goal", location_id, CHECK_ES,
+        lambda: s.conn.execute(
+            "select location_id, goals from app.read_sales_goals(%s, %s, %s)",
+            (location_id, after_id, limit),
+        ).fetchall(),
+    )  # fmt: skip
+    return [f.SalesGoalWeek(location_id=r[0], goals=r[1]) for r in rows]
+
+
+@router.get(
+    "/finance/sales-goals",
+    tags=[TAG],
+    summary="List the sales goals by branch and weekday",
+    description="One item per branch you can see (or the one asked), with no goals when it has"
+    " none. A `location_id` you cannot see is `404`.",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def list_sales_goals(
+    s: UserSession,
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.SalesGoalWeek]:
+    _need(s, P.finance_read, "sales goal")
+    got = _sales_goals(s, location_id, after(cursor), limit + 1)
+    return page(got, limit, lambda m: m.location_id)
+
+
+@router.put(
+    "/finance/sales-goals/{location_id}",
+    tags=[TAG],
+    summary="Replace a branch's sales goals",
+    description="Replaces the branch's whole week at once: a weekday left out loses its goal, and"
+    " an empty list clears it. Sending the same week again changes nothing. Changing a goal also"
+    " changes how past weeks read.",
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
+    **perm(P.finance_write),
+)
+def replace_sales_goals(
+    location_id: UUID, body: f.SalesGoalWeekPut, s: UserSession
+) -> f.SalesGoalWeek:
+    _need(s, P.finance_write, "sales goal", location_id)
+    goals = Jsonb(body.model_dump(mode="json")["goals"])
+    _run(
+        s, "location", location_id, CHECK_ES,
+        lambda: s.conn.execute(
+            "select app.replace_sales_goals(%s, %s, %s)", (location_id, goals, s.request_id)
+        ),
+    )  # fmt: skip
+    # the week just written: the request's own transaction, the branch already checked
+    return f.SalesGoalWeek(
+        location_id=location_id, goals=sorted(body.goals, key=lambda g: g.weekday)
+    )

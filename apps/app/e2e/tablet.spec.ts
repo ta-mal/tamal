@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { DEMO, enter, pairByLink, typePin } from './helpers';
+import { DEMO, enter, lockTablet, pairByLink, typePin } from './helpers';
 
 test.describe('pairing a tablet (contract 5.8)', () => {
   test('from the QR link: confirm the place, pair, see who may open it', async ({ page }) => {
@@ -274,18 +274,19 @@ test.describe('pairing a tablet (contract 5.8)', () => {
 });
 
 test.describe('the PIN (contract 5.7)', () => {
+  test.describe.configure({ timeout: 150_000 }); // waits of 30 s on a loaded runner (#1345)
   test('a right PIN opens the tablet; locking asks again', async ({ page }) => {
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
-    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    // The chip waits for an answer of the server (#1345).
+    await expect(page.getByText('Con internet', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await lockTablet(page);
   });
 
   test('five wrong PINs make that person wait a minute; others still get in', async ({ page }) => {
     await pairByLink(page);
-    await enter(page, 'Ana', '0000');
+    await enter(page, 'Ana', '0000', { lands: false });
     await expect(page.getByText('PIN incorrecto. Te quedan 4 intentos.')).toBeVisible();
     for (let i = 0; i < 4; i += 1) await typePin(page, '0000');
     await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
@@ -325,7 +326,7 @@ test.describe('the PIN (contract 5.7)', () => {
     await page.clock.install();
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
-    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
+    await expect(page.getByText('Con internet', { exact: true })).toBeVisible({ timeout: 30_000 });
     // No request in flight while the fake clock jumps (its 15 s request timeout would fire).
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     for (let s = 0; s < 170; s += 10) await page.clock.runFor(10_000);

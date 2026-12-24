@@ -4,7 +4,7 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
+Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `20261222160000_card_terminals.sql`; class L, `finance.read`, written with `settings.manage`, never deleted) waits on ERMO's approval; `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
@@ -43,6 +43,17 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 - 2026-12-08: DECIDED by ERMO, in chat (option `warn`, "Wait for date"): a branch with no cut-over date keeps tablet sales out of reports until the date is set, with a notice. `mermia_api.pos.sales_rules.NO_DATE = warn` is now his decision; "Decides: ERMO" above and the "proposed" and "Still open" lines are superseded.
 
 ## Decisions
+
+### 2026-12-22 · A sales goal per weekday and branch: TM-1357
+
+- Status: proposed (Arturo decided the feature; ERMO has not confirmed)
+- Decided by: Arturo (issue #1357 and its sketch, approved 2026-12-22).
+- Why: a Monday and a Saturday are not the same day; one goal for the week says nothing about today.
+- What it means:
+  - New table `sales_goal` (branch, ISO weekday, centavos without IVA), read with `finance.read`, written with `finance.write`; contract v0.70.0, migration `20261222100000_sales_goals.sql`.
+  - `PUT` replaces the branch's week; no history, so a changed goal also changes how past weeks read.
+  - "Todas las sucursales" is worked out by the screen (a sum only when every branch open that day has a goal); the server stores per branch.
+- Links: #1357, `apps/api/tests/pos/test_sales_goals_db.py`, `supabase/tests/99_sales_goals.test.sql`.
 
 ### 2026-12-11 · The storeroom's money and its ledger are costing data
 

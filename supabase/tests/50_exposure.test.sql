@@ -69,9 +69,13 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'no_row_delete', 'no_row_mutation', 'no_truncate',
                               -- TM-246: an order's header and a check's label never change
                               'guard_fixed_columns',
+                              -- #1334: the server's receipt of a payment's reversal
+                              'stamp_reversal_received',
                               -- TM-257: the database takes the sync numbers and records what devices copy
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
+                              -- #1399: a card terminal's change reaches the devices as a settings change
+                              'sync_card_terminal',
                               -- TM-339: an order's ended_seq and merged_seq, from its change_seq
                               'touch_sync_steps',
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
@@ -101,7 +105,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #653: a spent pairing code names its device the QR it was paired with
                               'device_gets_its_pairing_code',
                               -- #912: a payment's provider reference is masked whoever writes it
-                              'mask_provider_ref')), 0::bigint,
+                              'mask_provider_ref',
+                              -- #1244: a back-office change of a dish's is_available is stamped at the server's clock
+                              'stamp_item_availability')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -113,6 +119,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
                  group by c.relname) x),
           concat_ws(E'\n',
             'alert:severity_follows_urgent',
+            'card_terminal:sync_card_terminal',
             'device_pairing_code:device_gets_its_pairing_code',
             'dining_area:sync_catalog',
             'dining_table:sync_catalog',
@@ -120,7 +127,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'location:sync_location_changed',
             'menu_category:sync_catalog',
             'menu_item:record_min_weight_change,sync_catalog',
-            'menu_item_location:sync_catalog',
+            'menu_item_location:stamp_item_availability,sync_catalog',
             'menu_item_modifier_group:sync_catalog',
             'menu_item_price:sync_catalog',
             'modifier_group:sync_catalog',
@@ -133,7 +140,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
-            'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
+            'pos_payment:guard_fact_update,no_row_delete,no_truncate,stamp_reversal_received,touch_sync_order_ins,touch_sync_order_upd',
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,stamp_close,took_part,touch_sync',

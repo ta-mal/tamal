@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.58.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.83.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -192,6 +192,80 @@ export interface CaptureUsage {
 }
 
 /**
+ * A card terminal of a branch and what its bank keeps. One percentage, credit or debit.
+ */
+export interface CardTerminal {
+  /** The last day it was used. */
+  ends_on?: string | null;
+  /** What this terminal's bank keeps of each payment, before IVA. */
+  fee_pct: DecimalString;
+  id: string;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  starts_on: string;
+  version: number;
+}
+
+export interface CardTerminalCreate {
+  ends_on?: string | null;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  fee_pct: DecimalString;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  starts_on: string;
+}
+
+/**
+ * What the cards charged on one terminal in a period, and what it keeps.
+ */
+export interface CardTerminalFee {
+  /** Card payments, tips included. */
+  charged: Centavos;
+  /** charged x fee_pct + IVA. */
+  fee: Centavos;
+  /** The terminal's; with no terminal, the general card_fee_pct. */
+  fee_pct: DecimalString;
+  name: string | null;
+  /** None = no terminal: none, or two or more, in use that day. */
+  terminal_id: string | null;
+}
+
+/**
+ * Since v0.78.0 (#1399, proposed): a card terminal of the location, for the cashier to say
+ * which one a card payment went through. Never its percentage (that is for the back office).
+ */
+export interface CardTerminalRef {
+  /** The last day in use, included; none: still in use. */
+  ends_on?: string | null;
+  id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  starts_on: string;
+}
+
+/**
+ * A new percentage or new days also change past days, as `card_fee_pct` does.
+ */
+export interface CardTerminalUpdate {
+  ends_on?: string | null;
+  fee_pct?: DecimalString | null;
+  name?: string | null;
+  starts_on?: string | null;
+  version?: number | null;
+}
+
+/**
  * Something a manager should look at. A flag never blocks a sale that already happened.
  */
 export type SyncFlag =
@@ -259,7 +333,7 @@ export interface MenuCategory {
   name: string;
   parent_id?: string | null;
   sort_order?: number;
-  /** Since v0.58.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  /** Since v0.83.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
   target_food_cost_pct?: DecimalString | null;
   version: number;
 }
@@ -303,7 +377,7 @@ export interface MenuItem {
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
   station_id?: string | null;
-  /** Since v0.58.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  /** Since v0.83.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
   target_food_cost_pct?: DecimalString | null;
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
@@ -371,6 +445,7 @@ export type Permission =
   | 'pos.reopen'
   | 'pos.shift'
   | 'pos.cash_movement'
+  | 'pos.kitchen'
   | 'catalog.read'
   | 'catalog.write'
   | 'staff.manage'
@@ -783,6 +858,7 @@ export interface Dashboard {
   cost_of_goods: Metric;
   detected_losses?: DetectedLosses | null;
   end: string;
+  /** The statement's gross_profit (waste subtracted) over its net_sales. */
   gross_margin_pct: PctMetric;
   location_id: string | null;
   net_profit: Metric;
@@ -866,7 +942,7 @@ export interface Discount {
 }
 
 /**
- * Where `target_food_cost_pct` comes from (since v0.58.0, #1236).
+ * Where `target_food_cost_pct` comes from (since v0.83.0, #1236).
  */
 export type DishCostTargetSource = 'dish' | 'category' | 'restaurant';
 export interface DishCost {
@@ -889,14 +965,14 @@ export interface DishCost {
   price_net: Centavos;
   /** With IVA: the price that hits the target, rounded to a friendly number. */
   suggested_price?: Centavos | null;
-  /** The dish's effective target: its own, else its category's, else the restaurant's (since v0.58.0, #1236). */
+  /** The dish's effective target: its own, else its category's, else the restaurant's (since v0.83.0, #1236). */
   target_food_cost_pct: DecimalString;
-  /** Where `target_food_cost_pct` comes from (since v0.58.0, #1236). */
+  /** Where `target_food_cost_pct` comes from (since v0.83.0, #1236). */
   target_source: DishCostTargetSource;
 }
 
 /**
- * Where `target_food_cost_pct` comes from (since v0.58.0, #1236).
+ * Where `target_food_cost_pct` comes from (since v0.83.0, #1236).
  */
 export type DishCostDetailTargetSource = 'dish' | 'category' | 'restaurant';
 export interface DishCostDetail {
@@ -922,9 +998,9 @@ export interface DishCostDetail {
   recipe_id?: string | null;
   /** With IVA: the price that hits the target, rounded to a friendly number. */
   suggested_price?: Centavos | null;
-  /** The dish's effective target: its own, else its category's, else the restaurant's (since v0.58.0, #1236). */
+  /** The dish's effective target: its own, else its category's, else the restaurant's (since v0.83.0, #1236). */
   target_food_cost_pct: DecimalString;
-  /** Where `target_food_cost_pct` comes from (since v0.58.0, #1236). */
+  /** Where `target_food_cost_pct` comes from (since v0.83.0, #1236). */
   target_source: DishCostDetailTargetSource;
 }
 
@@ -1121,7 +1197,7 @@ export interface GuestCheck {
 export interface GuestBillLine {
   /** What it costs after discounts, with IVA. */
   amount: Centavos;
-  /** The check the line is on; null when the order is split in equal parts. */
+  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). */
   check_id: string | null;
   /** Its own discount and its share of the order's. */
   discount: Centavos;
@@ -1254,6 +1330,20 @@ export interface GuestCheckoutStarted {
 }
 
 /**
+ * Since v0.79.0 (#1250, proposed): cash a person took on a device other than the one that
+ * opened the shift, who is not the person who opened it: a waiter's cash at the table. It is
+ * in the drawer like any cash (`by_method`, `expected_cash`); the line says whose it was.
+ */
+export interface HandIn {
+  /** Cash applied to checks, tips left out. */
+  amount: Centavos;
+  count: number;
+  staff_id: string;
+  /** Centavos, >= 0. */
+  tips: Centavos;
+}
+
+/**
  * The answer of the one operation that needs no token: the server is there.
  */
 export interface Health {
@@ -1276,6 +1366,8 @@ export type HoldCause =
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
+  /** card_fees by card terminal, the parts add up to it exactly. Empty with no card payments. */
+  card_fees_by_terminal: CardTerminalFee[];
   /** Centavos, >= 0. */
   cost_of_goods: Centavos;
   /** Centavos, >= 0. */
@@ -1283,8 +1375,10 @@ export interface StatementLines {
   /** Centavos, >= 0. */
   expenses: Centavos;
   expenses_by_category: CategoryAmount[];
-  /** Integer centavos (MXN). */
+  /** net_sales - cost_of_goods - waste_value - inventory_shortage. Exactly. */
   gross_profit: Centavos;
+  /** What the stock counts found missing, at cost; negative when they found more. A cost of sales on its own line: gross_profit subtracts it. Waste is not in it. */
+  inventory_shortage: Centavos;
   net_margin_pct?: DecimalString | null;
   /** gross_profit - expenses - payroll - card_fees. Exactly. */
   net_profit: Centavos;
@@ -1294,7 +1388,7 @@ export interface StatementLines {
   payroll: Centavos;
   /** Centavos, >= 0. */
   tips: Centavos;
-  /** Centavos, >= 0. */
+  /** Food thrown away, a dish voided after it was cooked included. A cost of sales, its own line: it is not in cost_of_goods, and gross_profit subtracts both. */
   waste_value: Centavos;
 }
 
@@ -1401,6 +1495,40 @@ export interface IngredientUpdate {
   purchase_units?: PurchaseUnit[] | null;
   version?: number | null;
   yield_pct?: DecimalString | null;
+}
+
+/**
+ * What the server holds for the dish at the location after the request, which may not be
+ * what the request asked for: a later change already stood.
+ */
+export interface ItemAvailability {
+  /** True: this request is the change that stands. False: a change with a later `changed_at` stands and this one was kept out; the tablet shows `is_available`. */
+  applied: boolean;
+  /** The clock of the change that stands; null when the back office set it before the server kept one (v0.58). */
+  changed_at: string | null;
+  is_available: boolean;
+  menu_item_id: string;
+}
+
+/**
+ * A manager's mark of one dish at the device's location. The manager types their PIN on the
+ * tablet that asks: `authorization_proof` signs `authorization_message(authorized_by, device,
+ * proof_subject(is_available), menu_item_id, changed_at)`. The person needs `pos.void`, as for
+ * every other thing a manager's PIN allows.
+ */
+export interface ItemAvailabilityRequest {
+  /**
+   * HMAC-SHA-256 in base64: proof that a PIN was typed.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  authorization_proof: string;
+  authorized_by: string;
+  /** When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. At an equal clock, sold out wins. An instant ahead of the server's clock by more than the clock skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a dish for good. */
+  changed_at: string;
+  /** False: sold out ('agotado'). True: back ('hay'). */
+  is_available: boolean;
 }
 
 export interface LineAmounts {
@@ -1517,9 +1645,15 @@ export interface Location {
    * @maxLength 120
    */
   name: string;
+  /** The one-tap notes of the POS note sheet ('Sin cebolla'), in order. Up to 12, 1 to 40 characters, no comma. Empty: the app offers its starter list. */
+  quick_notes?: string[];
   receipt?: ReceiptHeader;
+  /** The POS order shows the seat strip (1, 2, 3...) and the split by seat. */
+  seats_enabled?: boolean;
   timezone: string;
   version: number;
+  /** Since v0.79.0 (#1250, proposed): waiters of this location may take payments at the table ('Los meseros pueden cobrar'). Off: a waiter holds no `pos.pay`. On: the app and the push check treat a waiter as holding `pos.pay`, and only that. Her cash counts in the cashier tablet's open shift (`ShiftReport.hand_ins`). */
+  waiters_collect?: boolean;
 }
 
 export interface LocationCreate {
@@ -1535,8 +1669,11 @@ export interface LocationCreate {
    * @maxLength 120
    */
   name: string;
+  quick_notes?: string[];
   receipt?: ReceiptHeader;
+  seats_enabled?: boolean;
   timezone: string;
+  waiters_collect?: boolean;
 }
 
 /**
@@ -1582,10 +1719,14 @@ export interface LocationUpdate {
   business_day_cutoff?: string | null;
   closed_weekdays?: number[] | null;
   name?: string | null;
+  /** Send `[]` to go back to the app's starter list. */
+  quick_notes?: string[] | null;
   receipt?: ReceiptHeader | null;
+  seats_enabled?: boolean | null;
   timezone?: string | null;
   /** Send it to get a 409 instead of overwriting. */
   version?: number | null;
+  waiters_collect?: boolean | null;
 }
 
 export type SessionKind = 'account' | 'pin';
@@ -1642,7 +1783,7 @@ export interface MenuCategoryUpdate {
   name?: string | null;
   parent_id?: string | null;
   sort_order?: number | null;
-  /** Since v0.58.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  /** Since v0.83.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
   target_food_cost_pct?: DecimalString | null;
   version?: number | null;
 }
@@ -1698,7 +1839,7 @@ export interface MenuItemUpdate {
   sold_by_weight?: boolean | null;
   sort_order?: number | null;
   station_id?: string | null;
-  /** Since v0.58.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  /** Since v0.83.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
   target_food_cost_pct?: DecimalString | null;
   tax_rate?: DecimalString | null;
   version?: number | null;
@@ -1786,6 +1927,8 @@ export interface OrderChangedAt {
   discount?: string | null;
   /** Clock of `guests`. */
   guests?: string | null;
+  /** Clock of `name`. Set it too when clearing the name. */
+  name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
@@ -1813,7 +1956,8 @@ export type OrderEventKind =
   | 'cancelled'
   | 'discount_removed'
   | 'qr_checkout_started'
-  | 'qr_checkout_ended';
+  | 'qr_checkout_ended'
+  | 'kitchen_ready';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -1862,6 +2006,8 @@ export interface OrderLine {
   qty: DecimalString;
   /** The line this one was made to replace (another quantity, other options): how a line that was not sent yet is changed. Part of what the line is: fixed. */
   replaces_line_id?: string | null;
+  /** Since v0.64.0 (#1261, proposed): the round this line went out in. The device makes one id per "Enviar" and stamps it, with `sent_at`, on every line that tap sends (every station). Set once and travels with `sent_at`: the earliest `sent_at` stands, and its round id with it (the same instant: the smaller id). "Repetir" and the round headers group by it. Absent or null (a line from before, or sent by an older device): the app groups it by the time of `sent_at`, as before. */
+  round_id?: string | null;
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
@@ -1932,13 +2078,15 @@ export interface Payment {
   shift_id: string;
   /** Cash handed over (amount + tip + change). */
   tendered?: Centavos | null;
+  /** Since v0.78.0 (#1399, proposed): the card terminal the cashier said was used (`PosSettings.card_terminals`). Only for a card payment, and only asked when the branch has two or more terminals in use that day. Never refuses a sale: an unknown or ended terminal is stored and the payment is counted as if it had none. */
+  terminal_id?: string | null;
   /** Centavos, >= 0. */
   tip?: Centavos;
   /** Since v0.46.0 (#858): a manager's PIN for a big tip. */
   tip_approval?: TipApproval | null;
 }
 
-export type SplitMode = 'none' | 'by_item' | 'equal';
+export type SplitMode = 'none' | 'by_item' | 'equal' | 'by_seat';
 export type OrderStatus = 'open' | 'closed' | 'cancelled';
 export interface Order {
   /** The waiter the order belongs to now. */
@@ -1970,6 +2118,8 @@ export interface Order {
   lines?: OrderLine[];
   location_id: string;
   merged_into_order_id?: string | null;
+  /** Since v0.60.0 (#1246): the optional name a waiter gives an order with no table (takeout, bar, 'Sin mesa'), up to 40 characters of free text typed by staff. Shown on the order's card, header, bill and kitchen ticket. It can change: it has its own clock, `changed_at.name`. */
+  name?: string | null;
   note?: string | null;
   opened_at: string;
   opened_by: string;
@@ -2159,6 +2309,11 @@ export interface PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnota
 
 export interface PageArea {
   items: Area[];
+  next_cursor?: string | null;
+}
+
+export interface PageCardTerminal {
+  items: CardTerminal[];
   next_cursor?: string | null;
 }
 
@@ -2354,6 +2509,30 @@ export interface RecurringExpense {
 
 export interface PageRecurringExpense {
   items: RecurringExpense[];
+  next_cursor?: string | null;
+}
+
+export interface SalesGoalDay {
+  /** The day's sales goal, without IVA. */
+  amount: Centavos;
+  /**
+   * 1 = Monday ... 7 = Sunday.
+   * @minimum 1
+   * @maximum 7
+   */
+  weekday: number;
+}
+
+/**
+ * A branch's goals by weekday. A weekday that is not listed has no goal.
+ */
+export interface SalesGoalWeek {
+  goals: SalesGoalDay[];
+  location_id: string;
+}
+
+export interface PageSalesGoalWeek {
+  items: SalesGoalWeek[];
   next_cursor?: string | null;
 }
 
@@ -2779,6 +2958,8 @@ export interface ReasonOption {
  * The slice of the settings a device needs to sell offline.
  */
 export interface PosSettings {
+  /** Since v0.78.0 (#1399): this location's card terminals, ended ones too (never deleted), oldest first; the device offers the ones in use on the order's business day. A change is a `settings` change in a pull. */
+  card_terminals?: CardTerminalRef[];
   cash_movement_reasons: ReasonOption[];
   currency?: 'MXN';
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
@@ -3180,6 +3361,14 @@ export interface ReorderSuggestions {
 }
 
 export type ReviewOutcome = 'cleared' | 'acknowledged';
+/**
+ * The whole week: a weekday left out loses its goal; an empty list clears the branch.
+ */
+export interface SalesGoalWeekPut {
+  /** @maxItems 7 */
+  goals: SalesGoalDay[];
+}
+
 export type SalesGroupBy =
   'day' | 'hour' | 'item' | 'category' | 'staff' | 'payment_method' | 'channel';
 export interface SalesRow {
@@ -3294,6 +3483,16 @@ export interface ShiftReport {
   discounts: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
+  /**
+   * Since v0.79.0 (#1250, proposed): the cash payments in this shift's money (the ones `by_method` counts) taken by a person other than the one who opened the shift, on a device other than the one that opened it (a waiter's cash at the table), one line per person by `staff_id`, with their name in `staff_names`. Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, then the lowest `staff_id`; `hand_ins_omitted` counts the rest.
+   * @maxItems 50
+   */
+  hand_ins?: HandIn[];
+  /**
+   * Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are left out of `hand_ins`.
+   * @minimum 0
+   */
+  hand_ins_omitted?: number;
   /**
    * The location of the shift, as printed.
    * @minLength 1
@@ -3669,6 +3868,24 @@ export type ListDevicesParams = {
   cursor?: string | null;
 };
 
+export type ListCardTerminalsParams = {
+  /** Also return ended ones. */
+  include_inactive?: boolean;
+  location_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateCardTerminalHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
 export type ListExpenseCategoriesParams = {
   /**
    * @minimum 1
@@ -3759,6 +3976,18 @@ export type ListRecurringExpensesParams = {
 export type CreateRecurringExpenseHeaders = {
   /** Send the same key when you retry a create; the first answer is replayed. */
   'idempotency-key'?: string | null;
+};
+
+export type ListSalesGoalsParams = {
+  /** None = every location you can see. */
+  location_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
 };
 
 export type ListAreasParams = {

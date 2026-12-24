@@ -3,6 +3,7 @@ import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
 import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
+import { seatCheckName } from './seatChecks';
 import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.split;
@@ -46,9 +47,24 @@ function stillOwed(check: Check, net: Map<string, number>): string {
  * own "Imprimir"; with "Dividir cuenta" before the split. The amounts are the checks' own totals;
  what is still owed comes after the credit of a dropped check (#1058).
  */
-function isSplit(order: Order): boolean {
+export function isSplit(order: Order): boolean {
   const checks = order.checks.filter((c) => c.in_split !== false);
   return checks.length > 1 || leftoverChecks(order).length > 0;
+}
+
+/**
+ * "Parte 1 de 3", with " de 3" in a span of its own: a phone's strip draws "Parte 1" (three parts
+ * and their Imprimir fit one row) and keeps the rest for a screen reader (#1260).
+ */
+function CheckName({ text, of }: { text: string; of: number | null }) {
+  const tail = of === null ? '' : ` de ${String(of)}`;
+  if (tail === '' || !text.endsWith(tail)) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, -tail.length)}
+      <span className="pos-check-of">{tail}</span>
+    </>
+  );
 }
 
 /** What the button that opens the split sheet says: Dividir, Cambiar or Ver división. */
@@ -78,17 +94,38 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                     Imprimir take little width and every part fits the bar (#1164). */}
                 <span className="pos-check-text">
                   <span className="pos-check-name">
-                    {check.equal_part
-                      ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                      : checks.length > 1
-                        ? T.checkOf(check.seq, checks.length)
-                        : T.checkAlone(check.seq)}
+                    <CheckName
+                      text={
+                        seatCheckName(order, check) ??
+                        (check.equal_part
+                          ? T.partOf(check.equal_part.part, check.equal_part.parts)
+                          : checks.length > 1
+                            ? T.checkOf(check.seq, checks.length)
+                            : T.checkAlone(check.seq))
+                      }
+                      of={
+                        seatCheckName(order, check) !== null
+                          ? null
+                          : (check.equal_part?.parts ?? (checks.length > 1 ? checks.length : null))
+                      }
+                    />
                   </span>
                   <span className="pos-check-sep">{' · '}</span>
                   <span className="pos-check-state">
                     {formatCentavos(check.totals.total)}
-                    {' · '}
-                    {check.status === 'paid' ? T.paid : stillOwed(check, net)}
+                    {/* A short phone keeps only the amount of a part not paid yet (its words stay
+                        for a screen reader); a paid part says "Pagado" (#1260). */}
+                    {check.status === 'paid' ? (
+                      ` · ${T.paid}`
+                    ) : (
+                      <span
+                        className={
+                          stillOwed(check, net) === T.open ? 'pos-check-owed' : 'pos-check-credit'
+                        }
+                      >
+                        {` · ${stillOwed(check, net)}`}
+                      </span>
+                    )}
                   </span>
                 </span>
                 {check.status !== 'paid' && check.totals.total > 0 && (

@@ -1,0 +1,147 @@
+/* #1263: on a tablet the floor shows its tables first. Round 5 found one row of tables in view at
+   800 px: the greeting and the module's title took 270 px, the floor was an 800 px column with
+   230 px of nothing beside it, "Para llevar" orders sat under every table, and the free tables of
+   "Cambiar de mesa" were below the fold. Loaded after floor.css. The phone has its own (floorPhone). */
+
+@media (min-width: 721px) {
+  /* The greeting is one line: who is in, where, and the connection chips. */
+  .panel:has(.pos-floor) .greeting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
+    margin-bottom: 6px;
+  }
+  .panel:has(.pos-floor) .greeting .display {
+    font-size: 26px;
+  }
+  .panel:has(.pos-floor) .greeting .lead {
+    margin: 0;
+    font-size: 15px;
+  }
+  .panel:has(.pos-floor) .greeting-notes {
+    align-self: center;
+  }
+  /* The module's title is the rail's selected "Mesas": a screen reader and the focus keep it. */
+  .panel:has(.pos-floor) .module-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .panel:has(.pos-floor) .module {
+    gap: 6px;
+  }
+  /* The floor takes the width of the screen, so a wide tablet has its tables in more columns. */
+  .panel:has(.pos-floor) .pane-main {
+    max-width: none;
+    padding: 10px 16px;
+  }
+  .pos-floor {
+    gap: 10px;
+  }
+  .pos-floor-summary {
+    margin: 0;
+  }
+
+  /* The order the floor reads in: its own tables, the orders with no table ("Para llevar", "Venta
+     rápida") that need somebody, then every area; an empty "Sin mesa" and the closed checks last. */
+  .pos-floor > .pos-area:not(.pos-mine):not(.pos-elsewhere) {
+    order: 2;
+  }
+  .pos-floor > .pos-elsewhere.has-orders {
+    order: 1;
+  }
+  .pos-floor > .pos-elsewhere:not(.has-orders) {
+    order: 3;
+  }
+  /* They are one row of cards that scrolls sideways, however many there are: they must be found
+     without scrolling the floor, and must never push the tables out of the first screen. The
+     section may be no wider than the screen (#1300): without that its content widened the whole
+     floor, so the row never scrolled and every card from the third was drawn off screen. */
+  .pos-floor > .pos-elsewhere {
+    min-width: 0;
+  }
+  /* Round 8 (#1300): no sideways row (it showed two cards of seven with no cue). The first two
+     cards are one row of two columns; "Ver todos (N)", in the head, opens the rest in place and
+     "Ver menos" folds them, so every takeout is on screen or one tap away. */
+  .pos-elsewhere.has-orders .pos-card-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    /* Its cards say nothing of the width the floor takes (they were what widened it). */
+    contain: inline-size;
+    position: relative;
+  }
+  /* "Para llevar" and "Venta rápida" share the row of the filters, at its right end. */
+  .pos-floor {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .pos-floor > * {
+    grid-column: 1 / -1;
+  }
+  .pos-floor > .pos-floor-filters {
+    grid-column: 1;
+    order: -3;
+  }
+  .pos-floor > .pos-floor-new {
+    grid-column: 2;
+    order: -2;
+    flex-wrap: nowrap;
+  }
+  .pos-floor > .pos-floor-summary {
+    order: -1;
+  }
+  .pos-floor > .pos-pickbar {
+    order: -4;
+  }
+}
+
+/* A 1024 px tablet: the two ways in have a row of their own under the filters, which are one row
+   that scrolls sideways (as on a phone), not three rows of chips before the first table. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .pos-floor > .pos-floor-filters {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pos-floor-filters .pos-chip,
+  .pos-floor-filters .pos-floor-mode,
+  .pos-floor-filters .pos-floor-areas {
+    flex: none;
+  }
+  .pos-floor-filters .pos-floor-areas {
+    flex-wrap: nowrap;
+  }
+  .pos-floor > .pos-floor-new {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (min-width: 721px) {
+  /* Cambiar de mesa: the banner, the filters and the tables, nothing else before them. */
+  .pos-floor.is-picking .pos-floor-new,
+  .pos-floor.is-picking .pos-floor-summary,
+  .pos-floor.is-picking .pos-elsewhere {
+    display: none;
+  }
+  /* A free table is its name and its seats; a taken one its name and its state: low tiles, so the
+     free tables of Salón and of Terraza are both in the first screen. */
+  .pos-floor.is-picking .pos-tables {
+    align-items: start;
+  }
+  .pos-floor.is-picking .pos-table {
+    min-height: 76px;
+    padding-block: 8px;
+    gap: 4px;
+  }
+  .pos-floor.is-picking .pos-table.is-blocked .pos-table-who,
+  .pos-floor.is-picking .pos-table.is-blocked .pos-table-foot {
+    display: none;
+  }
+}

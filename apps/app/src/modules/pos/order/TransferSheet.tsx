@@ -8,9 +8,10 @@ import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
-import { orderTitle } from '../orders';
+import { amountLeft, orderTitle } from '../orders';
 import { messageOf } from '../useOrderActions';
 import { tagOf } from './discount';
+import { candidates } from './mergeRules';
 import { useManagerPin } from './useManagerPin';
 
 const T = S.pos.transferSheet;
@@ -29,6 +30,8 @@ interface Props {
   onWaiter: (staffId: string, name: string) => Promise<void>;
   onMerge: (target: Order, authorizer?: { staffId: string; keys: PinKeys }) => Promise<void>;
   onClose: () => void;
+  /** #1242: the floor's "Unir" opens it on the join (default: the move). */
+  initialMode?: Mode;
 }
 
 /**
@@ -38,7 +41,7 @@ interface Props {
  */
 export function TransferSheet(props: Props) {
   const { order, onClose } = props;
-  const [mode, setMode] = useState<Mode>('move');
+  const [mode, setMode] = useState<Mode>(props.initialMode ?? 'move');
   const modes: Mode[] = order.table_id == null ? ['merge', 'waiter'] : ['move', 'merge', 'waiter'];
   const active = modes.includes(mode) ? mode : (modes[0] ?? 'waiter');
   return (
@@ -189,20 +192,6 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
   );
 }
 
-/** Every other open order of the location, the table's ones first: where this one can go. */
-function candidates(order: Order, floor: Floor): Order[] {
-  const all = [
-    ...floor.areas.flatMap((a) => a.tables.flatMap((t) => t.orders)),
-    ...floor.elsewhere,
-  ];
-  return all.filter(
-    (each) =>
-      each.id !== order.id &&
-      each.location_id === order.location_id &&
-      each.split_mode !== 'by_item',
-  );
-}
-
 /** What to say when nobody with a PIN holds what the join needs: only the missing permission (#929). */
 export function noApproverText(needsVoid: boolean, needsDiscount: boolean): string {
   if (needsVoid && needsDiscount) return T.mergeNoManagers;
@@ -210,9 +199,12 @@ export function noApproverText(needsVoid: boolean, needsDiscount: boolean): stri
 }
 
 function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, onClose }: Props) {
-  const [picked, setPicked] = useState<Order | null>(null);
+  const [chosen, setPicked] = useState<Order | null>(null);
   const { busy, error, run } = useSaving(onClose);
   const options = useMemo(() => candidates(order, floor), [order, floor]);
+  // #1432: with one other open account there is nothing to choose: it is chosen already, so a
+  // join is as many taps as a move (the sheet, "Unir cuentas", "Unir con ...").
+  const picked = chosen ?? (options.length === 1 ? (options[0] ?? null) : null);
   const needsVoid = mergeNeedsManager(order, canVoid);
   const needsDiscount = !canDiscount && discountedToCopy(order).length > 0;
   const needsManager = needsVoid || needsDiscount;
@@ -226,7 +218,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const blocked =
     (order.payments ?? []).length > 0
       ? T.mergePaid
-      : order.split_mode === 'by_item'
+      : order.split_mode === 'by_item' || order.split_mode === 'by_seat'
         ? T.mergeSplit
         : order.discount != null
           ? T.mergeDiscounted
@@ -257,8 +249,10 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   return (
     <>
       <p className="pos-field-hint">{options.length === 0 ? T.noOthers : T.mergeHint}</p>
+      {/* #1327: once the account is chosen and a manager's PIN is needed, it stands alone (with a
+          way to choose again): a listing of seven takeouts pushed the keys below the screen. */}
       <div className="pos-quick" role="group" aria-label={T.modes.merge}>
-        {options.map((each) => (
+        {(needsManager && picked !== null ? [picked] : options).map((each) => (
           <button
             key={each.id}
             type="button"
@@ -272,10 +266,22 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
           >
             {orderTitle(each)}
             <small>
-              {each.folio} · {formatCentavos(each.totals.total)}
+              {each.folio} · {formatCentavos(amountLeft(each) ?? each.totals.total)}
             </small>
           </button>
         ))}
+        {needsManager && picked !== null && options.length > 1 && (
+          <button
+            type="button"
+            className="pos-chip"
+            disabled={busy || pin.busy}
+            onClick={() => {
+              setPicked(null);
+            }}
+          >
+            {T.mergeChange}
+          </button>
+        )}
       </div>
       {needsManager ? (
         <>
@@ -335,12 +341,12 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
                 pin.busy
                   ? S.lock.checking
                   : ready
-                    ? (pin.message ?? T.typePin(manager?.display_name ?? ''))
+                    ? (pin.message ?? T.typePin(pin.pickedName))
                     : T.choose
               }
               wait={
                 waitMs > 0 && manager !== null
-                  ? { caption: S.lock.wait(manager.display_name), time: clock(waitMs) }
+                  ? { caption: S.lock.waitFor(pin.pickedName), time: clock(waitMs) }
                   : null
               }
               onDigit={pin.onDigit}

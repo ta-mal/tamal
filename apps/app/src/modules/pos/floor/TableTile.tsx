@@ -5,6 +5,8 @@ import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
+import { initialsOf } from './tableActions';
+import { useLongPress } from './useLongPress';
 import '../floor.css';
 import '../floorTiles.css';
 
@@ -70,27 +72,106 @@ interface TableTileProps {
   now: number;
   who: (staffId: string) => string | null;
   onOpen: (floorTable: FloorTable) => void;
+  /** #1242: the table's actions, from its "⋯" or a long press; left out: none (a free table). */
+  onActions?: ((floorTable: FloorTable) => void) | undefined;
+  /** #1242: another waiter's table in "Mis mesas": dimmed, with the initials of who has it. */
+  dimmedFor?: string | null | undefined;
+  /** #1242: "Cambiar de mesa" is picking: a free table lifts, a taken one does nothing. */
+  pick?: 'target' | 'blocked' | null | undefined;
 }
 
 /**
  * One table of the floor: a button as big as the tile. Free: dashed, with its seats. Taken:
  * who has it, for how long and how much, and the state in words ("Abierta", "Cuenta pedida").
+ * A taken table also has its "⋯" and answers to a long press with its actions (#1242).
  */
-export const TableTile = memo(function TableTile({ floorTable, now, who, onOpen }: TableTileProps) {
+export const TableTile = memo(function TableTile({
+  floorTable,
+  now,
+  who,
+  onOpen,
+  onActions,
+  dimmedFor,
+  pick,
+}: TableTileProps) {
   const { table, orders } = floorTable;
   const stage = tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
+  const withActions = onActions !== undefined && first !== undefined;
+  const press = useLongPress(() => {
+    if (withActions) onActions(floorTable);
+  });
+  const classes = [
+    'pos-table',
+    `is-${stage}`,
+    dimmedFor != null ? 'is-dimmed' : '',
+    pick === 'target' ? 'is-pick' : '',
+    pick === 'blocked' ? 'is-blocked' : '',
+  ]
+    .filter((each) => each !== '')
+    .join(' ');
   return (
-    <button
-      type="button"
-      className={`pos-table is-${stage}`}
-      data-table-id={table.id}
-      onClick={() => {
-        onOpen(floorTable);
-      }}
-    >
+    <div className={`pos-table-wrap${withActions ? ' has-more' : ''}`}>
+      <button
+        type="button"
+        className={classes}
+        data-table-id={table.id}
+        aria-disabled={pick === 'blocked' ? true : undefined}
+        {...(withActions ? press.props : {})}
+        onClick={() => {
+          if (pick === 'blocked') return;
+          press.guard(() => {
+            onOpen(floorTable);
+          });
+        }}
+      >
+        <TileBody
+          floorTable={floorTable}
+          stage={stage}
+          minutes={minutes}
+          who={who}
+          dimmedFor={dimmedFor}
+          pick={pick}
+        />
+      </button>
+      {withActions && (
+        <button
+          type="button"
+          className="pos-table-more"
+          data-testid="table-more"
+          aria-label={S.pos.floor.moreFor(table.label)}
+          onClick={() => {
+            onActions(floorTable);
+          }}
+        >
+          <Icon name="more" />
+        </button>
+      )}
+    </div>
+  );
+});
+
+function TileBody({
+  floorTable,
+  stage,
+  minutes,
+  who,
+  dimmedFor,
+  pick,
+}: {
+  floorTable: FloorTable;
+  stage: TableStage;
+  minutes: number;
+  who: (staffId: string) => string | null;
+  dimmedFor: string | null | undefined;
+  pick: 'target' | 'blocked' | null | undefined;
+}) {
+  const { table, orders } = floorTable;
+  const first = orders[0];
+  return (
+    <>
       <span className="pos-table-head">
         <span className="pos-table-label">
           <span className="pos-sr">{S.pos.floor.tableWord} </span>
@@ -106,7 +187,7 @@ export const TableTile = memo(function TableTile({ floorTable, now, who, onOpen 
         <>
           <span className="pos-table-who">
             {orders.length > 1 ? (
-              S.pos.floor.orders(orders.length)
+              S.pos.floor.accounts(orders.length)
             ) : (
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
@@ -120,6 +201,14 @@ export const TableTile = memo(function TableTile({ floorTable, now, who, onOpen 
           </span>
         </>
       )}
-    </button>
+      {dimmedFor != null && (
+        <span className="pos-table-initials" title={S.pos.floor.ofWaiter(dimmedFor)}>
+          <span aria-hidden="true">{initialsOf(dimmedFor)}</span>
+          <span className="pos-sr">{S.pos.floor.ofWaiter(dimmedFor)}</span>
+        </span>
+      )}
+      {pick === 'target' && <span className="pos-sr">{S.pos.floor.pick.target}</span>}
+      {pick === 'blocked' && <span className="pos-sr">{S.pos.floor.pick.taken}</span>}
+    </>
   );
-});
+}

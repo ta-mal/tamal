@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../../../shell/branch';
 import { useCallback, useId, useMemo, useState } from 'react';
 import {
   isApiError,
@@ -26,6 +27,8 @@ interface Loaded {
 /** Finanzas › Gastos y nómina › Costos fijos (#1117): the costs running this month; add and edit for `finance.write`. */
 export function FixedCosts({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
+  // the list is of every branch
+  useShowBranch(null);
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
   const [editing, setEditing] = useState<RecurringExpense | 'new' | null>(null);
@@ -227,7 +230,7 @@ export function FixedCostSheet({
           }}
         />
       </div>
-      <AmountField cents={cents} onChange={setCents} />
+      <AmountField cents={cents} hint={T.fixed.amountHint} onChange={setCents} />
       <div className="field">
         <label htmlFor={`${ids}-cat`}>{T.fixed.category}</label>
         <select

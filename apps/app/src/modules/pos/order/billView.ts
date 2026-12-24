@@ -1,6 +1,7 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
-import { creditShares, tipSuggestions } from '@tamal/money';
-import { isSent } from '../orders';
+import { billBalance, creditShares, tipSuggestions } from '@tamal/money';
+import { isSent, orderTitle } from '../orders';
+import { isWeightLine, wholeQty } from './lines';
 
 /** One dish of the bill on screen: what the waiter shows the guest. */
 export interface BillRow {
@@ -12,11 +13,23 @@ export interface BillRow {
   gross: Centavos;
   /** The modifiers that cost something, as the paper bill lists them ("2 x Queso"). */
   extras: string[];
+  /** #1286: the choices that cost nothing ("Maíz", "Sin cebolla"): the guest checks them too. */
+  choices: string[];
+  /** #1286: the note typed on the dish ("Sin cebolla"); null when none. */
+  note: string | null;
   /** #1214: the kitchen has not received this dish; the bill says so. */
   unsent: boolean;
 }
 
 export interface BillView {
+  /** #1262: where the guest sits ("Mesa 2", "Para llevar"), shown with the folio. */
+  destination: string;
+  /**
+   * #1262: once something is paid, what is paid and what Cobrar still asks (the rule of
+   * `amountLeft`, the figure the order's own total area shows); null while nothing is paid or
+   * when `credit` already says it.
+   */
+  balance: { paid: Centavos; due: Centavos } | null;
   /** Null for the whole order, else the check's number in a split. */
   seq: number | null;
   rows: BillRow[];
@@ -27,6 +40,8 @@ export interface BillView {
   total: Centavos;
   /** An equal part's bill also says what the whole table comes to; null otherwise. */
   tableTotal: Centavos | null;
+  /** #1289: a check of a split by seat also holds its part of the dishes with no seat. */
+  shared: { checks: number; names: string[]; amount: Centavos } | null;
   /** "Parte 2 de 3" for a check of an equal split; null otherwise. */
   part: { part: number; parts: number } | null;
   /**
@@ -39,6 +54,61 @@ export interface BillView {
 }
 
 const live = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
+const costs = (m: { price_delta?: number | undefined }): boolean =>
+  m.price_delta !== undefined && m.price_delta !== 0;
+
+/**
+ * #1262: a dish ordered again in a later round is one row of the bill: same dish, price, tax,
+ * options and sent state, whole quantities. The amounts are the lines' own, added whole; a dish
+ * sold by weight, or with its own discount, stays a row of its own.
+ */
+function mergeRows(
+  lines: readonly OrderLine[],
+  weightItems: ReadonlySet<string> | undefined,
+): BillRow[] {
+  const rows: BillRow[] = [];
+  const at = new Map<string, number>();
+  for (const line of lines) {
+    const row: BillRow = {
+      id: line.id,
+      name: line.name,
+      qty: line.qty,
+      menuItemId: line.menu_item_id,
+      gross: line.amounts.gross,
+      unsent: !isSent(line),
+      extras: (line.modifiers ?? [])
+        .filter(costs)
+        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
+      choices: (line.modifiers ?? [])
+        .filter((m) => !costs(m))
+        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
+      note: line.note != null && line.note.trim() !== '' ? line.note.trim() : null,
+    };
+    const whole = wholeQty(line.qty);
+    const key =
+      whole === null || line.discount != null || isWeightLine(line, weightItems)
+        ? null
+        : JSON.stringify([
+            line.menu_item_id,
+            line.name,
+            line.price,
+            line.tax_rate,
+            row.unsent,
+            row.note,
+            (line.modifiers ?? []).map((m) => [m.option_id, m.price_delta ?? 0, m.qty ?? 1]),
+          ]);
+    const found = key === null ? undefined : at.get(key);
+    const into = found === undefined ? undefined : rows[found];
+    if (into === undefined) {
+      if (key !== null) at.set(key, rows.length);
+      rows.push(row);
+    } else {
+      into.qty = String(Number(into.qty) + (whole ?? 0)) as DecimalString;
+      into.gross = (into.gross + row.gross) as Centavos;
+    }
+  }
+  return rows;
+}
 
 /**
  * #1131 (ERMO decided 2026-12-19): the bill as the guest sees it on the tablet. The same rules
@@ -50,41 +120,51 @@ export function billView(
   order: Order,
   checkId: string | undefined,
   tipPercents: readonly DecimalString[],
+  weightItems?: ReadonlySet<string>,
 ): BillView {
   const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
   const equal = order.split_mode === 'equal';
   const all = (order.lines ?? []).filter(live);
+  // #1289: in a split by seat a dish with no seat is no check's own: the bill of a check shows
+  // its part of them on one line, what is left of its total after its own dishes.
+  const bySeat = order.split_mode === 'by_seat';
   const lines =
-    check === undefined || equal ? all : all.filter((line) => line.check_id === check.id);
+    check === undefined || equal
+      ? all
+      : all.filter((line) => line.check_id === check.id && !(bySeat && line.seat == null));
   const totals = check === undefined ? order.totals : check.totals;
+  const sharedCount = order.checks.filter((c) => c.in_split !== false).length;
+  const shared =
+    check !== undefined && bySeat && check.in_split !== false && all.some((l) => l.seat == null)
+      ? {
+          checks: sharedCount,
+          // #1429: what the amount is for: the shared dishes' names.
+          names: [...new Set(all.filter((l) => l.seat == null).map((l) => l.name))],
+          amount: (totals.total - lines.reduce((sum, l) => sum + l.amounts.net, 0)) as Centavos,
+        }
+      : null;
   const share = check === undefined ? undefined : creditShares(order.checks).get(check.id);
+  const credit =
+    share === undefined || share.taken <= 0
+      ? null
+      : {
+          paid: totals.paid > 0 ? totals.paid : null,
+          taken: share.taken as Centavos,
+          due: share.net as Centavos,
+        };
   return {
+    destination: orderTitle(order),
+    balance: billBalance(order, checkId),
     seq: check === undefined ? null : check.seq,
-    rows: lines.map((line) => ({
-      id: line.id,
-      name: line.name,
-      qty: line.qty,
-      menuItemId: line.menu_item_id,
-      gross: line.amounts.gross,
-      unsent: !isSent(line),
-      extras: (line.modifiers ?? [])
-        .filter((m) => m.price_delta !== undefined && m.price_delta !== 0)
-        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
-    })),
+    rows: mergeRows(lines, weightItems),
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,
     total: totals.total,
     tableTotal: check !== undefined && equal ? order.totals.total : null,
+    shared,
     part: check?.equal_part ? { part: check.equal_part.part, parts: check.equal_part.parts } : null,
-    credit:
-      share === undefined || share.taken <= 0
-        ? null
-        : {
-            paid: totals.paid > 0 ? totals.paid : null,
-            taken: share.taken as Centavos,
-            due: share.net as Centavos,
-          },
+    credit,
     tips: tipSuggestions(totals.total, tipPercents),
   };
 }

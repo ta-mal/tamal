@@ -59,6 +59,63 @@
   padding: 0;
   font-size: 15px;
 }
+/* "Mesa · 1 · 2 · 3 · 4" (#1201): the seat the next dishes go to, a row of 44 px chips under the
+   ticket's title. It scrolls sideways when a big table has more seats than the width holds. */
+.pos-seat-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.pos-seat-ask {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pos-seat-row {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.pos-seat-row .pos-chip {
+  flex: none;
+  min-width: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+/* #1305: a 1024 px tablet's ticket is 340 px: with the word "Asiento" the last chip, "+", was cut at
+   the edge. The chips say "Mesa", "1", "2"; the group's name stays for a screen reader. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .pos-seat-ask {
+    display: none;
+  }
+  .pos-seat-strip {
+    padding-inline: 0;
+  }
+  .pos-seat-row .pos-chip {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 0 8px;
+  }
+}
+@media (max-width: 720px) {
+  /* The chips say "Mesa", "1", "2"...; the word "Asiento" would cost a chip of the width. */
+  .pos-seat-ask {
+    display: none;
+  }
+  .pos-seat-strip {
+    padding: 4px 12px;
+  }
+  .pos-seat-row .pos-chip {
+    min-width: 44px;
+    padding: 0 10px;
+  }
+}
 .pos-order-head .pos-folio {
   font-size: 15px;
 }
@@ -94,6 +151,37 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+/* #1246: "Nombre (opcional)" of an order with no table; it pushes itself to the right, so the
+   button after it keeps its place next to it. */
+.pos-name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 16px 0 12px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-name-chip .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-name-chip:active {
+  transform: scale(0.97);
+}
+.pos-name-chip:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.pos-name-chip + .pos-transfer-button {
+  margin-left: 8px;
 }
 /* Two buttons at the end of the bar: only the first pushes itself to the right (#168). */
 .pos-transfer-button + .pos-cancel-button {
@@ -254,10 +342,16 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    /* Many payments scroll inside the strip, never push the ticket down: a row and a bit, so
-       the next one peeks out and shows there is more. */
-    max-height: 64px;
+    /* Many payments scroll inside the strip, never push the ticket down. Room for two rows with
+       a reversal each (its words take two lines): a reversed payment and the one that replaced
+       it are whole (#1305, it was 64 px and showed the second one cut in half); a third scrolls,
+       its row stopping at the top edge. */
+    max-height: 112px;
     overflow-y: auto;
+    scroll-snap-type: y proximity;
+  }
+  .pos-order-strips .pos-payments:not(.pos-checks) li {
+    scroll-snap-align: start;
   }
   /* The checks of a split table (#977) stay in one row, so Cobrar is never pushed out of the
      window; what does not fit scrolls sideways (#1164). */
@@ -342,6 +436,8 @@
   .pos-order-body .pos-menu {
     min-height: 0;
     overflow-y: auto;
+    /* #1287 round 9: the "added" notice no longer lies over the menu, so no room is held for it. */
+    padding-block-end: 8px;
     align-content: start;
     /* Every row keeps its own height: an auto row of a grid that is shorter than its content
        let the category tabs (an overflow box) shrink to a 2 px sliver (#1163); the menu scrolls. */
@@ -459,6 +555,24 @@
 }
 .pos-tile-act + .pos-tile-act {
   border-left: 1px solid var(--border);
+}
+/* #1278: the "⋯" that marks the dish sold out takes 48 px at the end of the row, so Nota keeps
+   its words and the card is as tall as before. */
+.pos-tile-acts.has-more {
+  grid-template-columns: 1fr 1fr 48px;
+}
+.pos-tile-acts.has-more.is-one {
+  grid-template-columns: 1fr 48px;
+}
+.pos-tile-act.is-more {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+.pos-tile-act.is-more .icon {
+  width: 20px;
+  height: 20px;
 }
 .pos-tile-act:active {
   background: var(--accent);
@@ -596,6 +710,32 @@
 .pos-tline.is-sent {
   color: var(--muted-foreground);
 }
+/* "Repetir" (#1241, 48 px: a thumb, not a pin): the head's, for the last round... */
+.pos-head-repeat {
+  align-self: center;
+  min-height: 48px;
+  min-width: 88px;
+  /* Reaches up into the panel's padding, so the head is no taller than a title and a button. */
+  margin-top: -4px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+/* ...and the header of an older round, above its first line. */
+.pos-round {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pos-round-repeat {
+  min-height: 48px;
+  min-width: 88px;
+  padding: 0 14px;
+}
 /* "Send only some" (design 5.3): a circle at the left of each unsent dish; checked = goes. */
 .pos-tline:has(> .pos-hold) {
   grid-template-columns: 44px minmax(0, 1fr);
@@ -608,14 +748,30 @@
   block-size: 44px;
   display: grid;
   place-items: center;
-  border: 2px solid var(--primary);
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground, #fff);
+  /* #1287: a dish still to send is a small square box to tick (a checkbox, what "send this one"
+     is), never a round green disc with a tick: that read as "done" next to the small tick of a
+     sent dish. The tap area stays 44 px; the box drawn is 22. */
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
   padding: 0;
 }
-.pos-tline.is-held .pos-hold {
-  background: transparent;
+.pos-hold::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border: 2px solid var(--primary);
+  border-radius: 6px;
+  background: var(--card);
+}
+.pos-hold .icon {
+  position: relative;
+  inline-size: 14px;
+  block-size: 14px;
+  stroke-width: 3;
+}
+.pos-tline.is-held .pos-hold::before {
   border-color: var(--border);
 }
 .pos-tline.is-held .pos-tline-main {
@@ -742,6 +898,21 @@
 }
 .pos-checks li[data-paid='true'] {
   color: var(--muted-foreground);
+}
+/* "Por asiento" (#1201): the likeliest way, first and wide: one tap splits the bill. */
+.pos-split-seat {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  font-size: 17px;
+}
+.pos-split-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
 }
 .pos-split-step {
   display: flex;
@@ -920,6 +1091,11 @@
   gap: 2px;
   flex: none;
 }
+/* #1432: the paid and due rows keep a gap above the action buttons ("Por cobrar" touched
+   "Enviar" after a join). */
+.pos-ticket-totals:has(> .pos-paid-lines) {
+  margin-bottom: 6px;
+}
 .pos-ticket-actions {
   display: grid;
   gap: 2px;
@@ -982,6 +1158,38 @@
   gap: 8px;
   margin-bottom: 6px;
   flex: none;
+}
+/* #1430: voided dishes and several reprint copies wait behind one line each. */
+.pos-reprint-summary {
+  cursor: pointer;
+  list-style: none;
+}
+.pos-reprint-summary::-webkit-details-marker {
+  display: none;
+}
+.pos-voided-toggle {
+  min-height: 44px;
+  margin-inline: auto 0;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--destructive);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-reprint-menu {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.pos-reprint-summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 .pos-send .icon {
   width: 20px;

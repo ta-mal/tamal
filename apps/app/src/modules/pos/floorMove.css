@@ -1,0 +1,211 @@
+/* #1285: the floor at 1024 x 768. A tile's amount never loses its last digits (the clock and the
+   amount may take two lines), the owner is named by the tile's own words (the floating initials
+   covered the status), and the orders with no table show two whole cards, not one and a half. */
+.pos-table-foot {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.pos-table-amount {
+  white-space: nowrap;
+}
+/* #1305: on every screen the owner is named by the tile's own words ("Marisol · 2 pers.") and its
+   dimmed look; the floating circle with the initials lay over the amount or the state. */
+.pos-table-initials > [aria-hidden] {
+  display: none;
+}
+.pos-table-initials {
+  inset: auto;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  background: none;
+}
+/* A tablet no taller than 800 px: as on a phone, the greeting keeps only its connection chips (its
+   words are for a screen reader) and a free table is a low tile, so two and a half rows of tables
+   are in the first screen. */
+@media (min-width: 721px) and (max-height: 800px) and (orientation: landscape) {
+  .panel:has(.pos-floor) .greeting {
+    margin-bottom: 8px;
+    gap: 0;
+  }
+  .panel:has(.pos-floor) .greeting .display,
+  .panel:has(.pos-floor) .module-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .panel:has(.pos-floor) .greeting .lead {
+    display: none;
+  }
+  /* The two ways in and the day's figures share one row under the filters. */
+  .pos-floor > .pos-floor-new {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pos-floor > .pos-floor-summary {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    white-space: nowrap;
+  }
+  .pos-elsewhere.has-orders .pos-card {
+    min-height: 0;
+    padding-block: 6px;
+  }
+  .pos-floor {
+    gap: 6px;
+  }
+  .pos-area {
+    gap: 6px;
+  }
+  .pos-tables {
+    gap: 8px;
+  }
+  .pos-table {
+    min-height: 76px;
+    padding-block: 8px;
+    gap: 4px;
+  }
+  /* #1305: the clock and the amount wrap, never run past the tile's edge ("Por cobrar $370.00"
+     with "2 h 03" is wider than a tile): the clock first, the amount under it, on the right. */
+  .pos-table-foot {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .pos-table:has(.pos-table-who:empty) {
+    min-height: 84px;
+  }
+  .pos-table {
+    min-height: 92px;
+  }
+}
+
+/* #1300, every screen: the orders with no table show their first two (one row); "Ver todos (N)",
+   in the section's head, opens the rest (a phone's 15 takeouts were 1,300 px between the filters
+   and the first table). */
+.pos-elsewhere.has-orders:not(.is-all) .pos-card-list > li:nth-child(n + 3) {
+  display: none;
+}
+/* The toggle is in the section's head, no taller than its title on every screen; its touch area is
+   44 px, reaching into the gaps above and below (as "Ver detalle" of the reopened band). */
+.pos-elsewhere-all {
+  position: relative;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 15px;
+  align-self: center;
+}
+.pos-elsewhere-all::after {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+}
+
+/* #1281: "Cambiar de mesa" on a phone. The banner stays at the top while the tables scroll under it,
+   nothing but the areas comes between it and the tables, and the tiles are low (a free table is
+   its name and its seats), so the free tables of every area are a short scroll away. Loaded after
+   floorFit.css. */
+@media (max-width: 720px) {
+  .pos-floor.is-picking .pos-floor-new,
+  .pos-floor.is-picking .pos-floor-summary,
+  .pos-floor.is-picking .pos-elsewhere,
+  .pos-floor.is-picking .pos-floor-mode {
+    display: none;
+  }
+  .pos-floor.is-picking .pos-pickbar {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+  }
+  .pos-floor.is-picking .pos-tables {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 8px;
+  }
+  /* Three to a row: the table's name and its seats; the state pill is the colour of the tile. */
+  .pos-floor.is-picking .pos-table {
+    min-height: 60px;
+    padding: 8px 10px;
+    gap: 2px;
+  }
+  .pos-floor.is-picking .pos-table-head > :not(.pos-table-label) {
+    display: none;
+  }
+  .pos-floor.is-picking .pos-table.is-blocked .pos-table-who,
+  .pos-floor.is-picking .pos-table.is-blocked .pos-table-foot {
+    display: none;
+  }
+}
+
+/* #1305: a tablet's floor has two rows before the first table, whatever its width: the filters
+   (the modes and the areas; one row that scrolls sideways when there are many areas), then the two
+   ways in with no table beside the day's figures. At 1280 px the filters were two rows of chips
+   and the buttons a third, so only two rows of tables were in the first screen; at 1024 px the
+   buttons became two-line ones with the figures printed over them. Loaded after floorFit.css. */
+@media (min-width: 721px) {
+  .pos-floor {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pos-floor > .pos-floor-filters {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pos-floor-filters .pos-chip,
+  .pos-floor-filters .pos-floor-mode,
+  .pos-floor-filters .pos-floor-areas {
+    flex: none;
+  }
+  .pos-floor-filters .pos-floor-areas {
+    flex-wrap: nowrap;
+  }
+  .pos-floor > .pos-floor-new {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    flex-wrap: nowrap;
+  }
+  .pos-floor-new .pos-new {
+    flex: none;
+    white-space: nowrap;
+  }
+  .pos-floor > .pos-floor-summary {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: end;
+    justify-content: flex-end;
+    min-width: 0;
+    text-align: right;
+    white-space: normal;
+  }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .pos-floor > .pos-floor-summary {
+    gap: 0 12px;
+    font-size: 13px;
+    line-height: 1.25;
+  }
+}
+/* A phone's floor is one column as wide as its pane, whatever its kids ask for: with many orders
+   and a scrollbar the track grew to the widest kid (338 px in 326) and the tiles ran past the
+   screen's edge (Firefox, 360 px). */
+@media (max-width: 720px) {
+  .pos-floor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A section's head wraps its counts under its name rather than running past the edge. */
+  .pos-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pos-area-head {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+}

@@ -117,7 +117,9 @@ def authorization_message(
     device, at this instant. `subject` says what the id is: `void` and `line_discount` (a
     line's), `order_discount` (the order's), `reversal` (the payment's), `event` (the event's),
     `cash_movement` (the movement's), `qr_refund` (the QR payment's, a manager's refund through
-    `POST /v1/pos/qr-payments/{payment_id}/refund`, #870). A price under the floor
+    `POST /v1/pos/qr-payments/{payment_id}/refund`, #870), `item_sold_out` and `item_available`
+    (the menu item's id: a manager marking a dish "agotado" or "hay de nuevo" through `PUT
+    /v1/pos/menu-items/{id}/availability`, #1244). A price under the floor
     (`line_price`, #750) has its own message, `price_authorization_message`, which also signs
     the price (#791)."""
     if subject == "line_price":

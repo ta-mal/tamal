@@ -1,5 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, typePin } from './helpers';
+import {
+  closeSheet,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 
 /**
  * The two strips on the tablet order screen that scroll inside a 64 px box (#986): the payments
@@ -38,9 +47,7 @@ async function seat(page: Page): Promise<void> {
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await expect(page.getByTestId('order-total')).toHaveText('$35.00');
 }
 
@@ -157,6 +164,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('checks: with every check paid the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
+    // Six payments and a reopen: over the default 30 s when the runner is slow (#1345).
+    test.setTimeout(120_000);
     await seat(page);
     // Six parts: the paid ones are narrow (no Imprimir), and four would still fit side by side.
     await split(page, 6);
@@ -169,7 +178,12 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
       if (part < 5) await page.getByRole('button', { name: 'Listo' }).click();
     }
     // A paid table closes; a manager reopens it (#727) and every check is still paid.
-    await page.getByRole('button', { name: 'Cerrar' }).click();
+    // The receipt outcome comes after the sheet is drawn and redraws it; a click on "Cerrar"
+    // before that was seen lost on a loaded runner, the sheet still open (#1345).
+    const paid = page.getByRole('dialog', { name: 'Cobrado' });
+    await expect(paid).toContainText('Cuenta cerrada', { timeout: 30_000 });
+    await expect(paid).not.toContainText('Imprimiendo', { timeout: 30_000 });
+    await closeSheet(paid);
     await page.getByTestId('closed-checks').locator('.pos-card').first().click();
     await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
     const reopen = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
@@ -197,9 +211,12 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
+    // Four payments and four reversals: over the default 30 s when the runner is slow (#1345).
+    // Four, not three: with the POS rail at 76 px (D26) three rows fit the strip's box.
+    test.setTimeout(150_000);
     await seat(page);
-    for (let n = 0; n < 3; n += 1) await payPart(page, 10);
-    for (let n = 0; n < 3; n += 1) {
+    for (let n = 0; n < 4; n += 1) await payPart(page, 8);
+    for (let n = 0; n < 4; n += 1) {
       await payments(page).getByRole('button', { name: 'Revertir' }).first().click();
       const reverse = page.getByRole('dialog', { name: /^Revertir el cobro de Efectivo/ });
       await reverse.getByRole('radio', { name: 'Se cobró mal' }).click();

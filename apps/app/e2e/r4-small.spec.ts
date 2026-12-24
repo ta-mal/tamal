@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, floorDrawn, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * Blind-test round 4, four small fixes: the "1 × X en el pedido" notice covers no control (#1218),
@@ -86,15 +86,17 @@ async function toFloor(page: Page, size: { width: number; height: number }): Pro
   await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
+  await floorDrawn(page); // the tables come from the first download (#1345)
   return label;
 }
 
 async function addDish(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .first()
-    .click();
+  await tapDish(
+    menu(page)
+      .getByRole('button', { name: new RegExp(name) })
+      .first(),
+  );
 }
 
 interface Box {
@@ -139,7 +141,9 @@ for (const size of [...PHONES, ...BIG]) {
       search: menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }),
       categories: menu(page).getByRole('group', { name: 'Categorías' }),
       header: page.locator('.pos-order-head'),
-      ticket: page.locator('.pos-ticket'),
+      // #1287 round 9: the notice lies in the order's own chrome (over the phone's bar or at the
+      // top of the ticket's lines), so the ticket's buttons are what it must not cover.
+      ticketButtons: page.locator('.pos-ticket-actions'),
       sidebar: page.locator('.rail, .tabbar').locator('visible=true').first(),
     };
     const lies = async (when: string) => {
@@ -152,10 +156,15 @@ for (const size of [...PHONES, ...BIG]) {
       }
     };
     await lies('shown');
-    // A screen that changes size while it is up (a keyboard, a turn) moves it with the menu.
-    const was = (await box(toast)).bottom;
+    // A screen that changes size while it is up (a keyboard, a turn) moves it with the order.
     await page.setViewportSize({ width: size.width, height: size.height + 60 });
-    await expect.poll(async () => (await box(toast)).bottom).toBeGreaterThan(was + 30);
+    await expect
+      .poll(async () => {
+        const over = await box(toast);
+        const bar = await box(page.locator('.pos-ticket-actions'));
+        return over.bottom <= size.height + 60 && !meets(over, bar);
+      })
+      .toBe(true);
     await lies('resized');
     // The notice stays inside the screen, and its button is whole.
     const undo = toast.getByRole('button', { name: 'Deshacer' });
@@ -211,6 +220,10 @@ for (const size of PHONES) {
     await expect(guests).toBeVisible();
     await addDish(page, dishes.plain[0] ?? '');
     await expect(page.locator('.pos-ticket-bar')).toBeVisible();
+    // The "added" notice takes its band above the bar a moment after the dish lands (#1306): the
+    // bar's place is read once it has, or the row's gain below is measured against a moving bar.
+    await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
+    await settled(page);
     const before = (await box(page.locator('.pos-ticket'))).top;
     await guests.getByRole('button', { name: '3 personas' }).click();
     await settled(page);
@@ -242,7 +255,15 @@ test('portrait 800x1280: a short order leaves three whole menu rows, Nota includ
   const lines = page.locator('.pos-ticket-scroll .pos-tline');
 
   const rowsWhole = async (why: string) => {
+    // Round 8 (#1306): the "added" notice takes its band from the menu while it shows, instead of
+    // lying over a row; the three rows are read once it has gone.
+    await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeHidden({
+      timeout: 15_000,
+    });
     await search.fill('');
+    // "Lo más pedido" holds only what the shared mock sold so far (as few as 7 tiles once other
+    // specs have sold), so the rows are read in a category with a full menu.
+    await menu(page).locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
     await expect(tiles.nth(8)).toBeAttached();
     await settled(page);
     const pane = await box(menu(page));
@@ -298,7 +319,7 @@ for (const size of [{ width: 1280, height: 800 }]) {
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     // The sheet says that more can follow.
-    await expect(sheet).toContainText('“Otro extra” suma más');
+    await expect(sheet).toContainText('después puedes sumar otro');
     await sheet.getByLabel(/^Extra queso/).click();
     await expect(sheet).toBeHidden();
     const added = page.getByTestId('added-toast');

@@ -7,11 +7,12 @@ Draft: Arturo owns this half of the contract.
 """
 
 import datetime as dt
+from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, JsonValue
+from pydantic import AwareDatetime, Field, JsonValue, field_validator
 
 from tamal_contracts.common import (
     BaseUnit,
@@ -56,10 +57,10 @@ class DishCost(Model):
     margin_after_card_fee: Cents | None = None
     target_food_cost_pct: Pct = Field(
         description="The dish's effective target: its own, else its category's, else the "
-        "restaurant's (since v0.58.0, #1236)."
+        "restaurant's (since v0.83.0, #1236)."
     )
     target_source: TargetSource = Field(
-        description="Where `target_food_cost_pct` comes from (since v0.58.0, #1236)."
+        description="Where `target_food_cost_pct` comes from (since v0.83.0, #1236)."
     )
     over_target: bool
     suggested_price: NonNegativeCents | None = Field(
@@ -259,6 +260,61 @@ class PayrollEntryUpdate(Model):
     version: int | None = None
 
 
+# Card terminals ---------------------------------------------------------------------------------
+
+
+def _fee(pct: Decimal | None) -> Decimal | None:
+    if pct is not None and not 0 <= pct <= 100:
+        raise ValueError("a percentage from 0 to 100")
+    return pct
+
+
+class CardTerminal(Model):
+    """A card terminal of a branch and what its bank keeps. One percentage, credit or debit."""
+
+    id: UUID
+    location_id: UUID
+    name: Name
+    fee_pct: Pct = Field(description="What this terminal's bank keeps of each payment, before IVA.")
+    starts_on: dt.date
+    ends_on: dt.date | None = Field(default=None, description="The last day it was used.")
+    version: int
+
+
+class CardTerminalCreate(Model):
+    location_id: UUID
+    name: Name
+    fee_pct: Pct
+    starts_on: dt.date
+    ends_on: dt.date | None = None
+
+    _range = field_validator("fee_pct")(_fee)
+
+
+class CardTerminalUpdate(Model):
+    """A new percentage or new days also change past days, as `card_fee_pct` does."""
+
+    name: Name | None = None
+    fee_pct: Pct | None = None
+    starts_on: dt.date | None = None
+    ends_on: dt.date | None = None
+    version: int | None = None
+
+    _range = field_validator("fee_pct")(_fee)
+
+
+class CardTerminalFee(Model):
+    """What the cards charged on one terminal in a period, and what it keeps."""
+
+    terminal_id: UUID | None = Field(
+        description="None = no terminal: none, or two or more, in use that day."
+    )
+    name: str | None
+    fee_pct: Pct = Field(description="The terminal's; with no terminal, the general card_fee_pct.")
+    charged: NonNegativeCents = Field(description="Card payments, tips included.")
+    fee: NonNegativeCents = Field(description="charged x fee_pct + IVA.")
+
+
 # Income statement ------------------------------------------------------------------------------
 
 
@@ -293,17 +349,30 @@ class StatementQuality(Model):
 class StatementLines(Model):
     net_sales: NonNegativeCents = Field(description="Without IVA, after discounts.")
     cost_of_goods: NonNegativeCents
-    gross_profit: Cents
+    gross_profit: Cents = Field(
+        description="net_sales - cost_of_goods - waste_value - inventory_shortage. Exactly."
+    )
     expenses_by_category: list[CategoryAmount]
     expenses: NonNegativeCents
     payroll: NonNegativeCents
     card_fees: NonNegativeCents
+    card_fees_by_terminal: list[CardTerminalFee] = Field(
+        description="card_fees by card terminal, the parts add up to it exactly. Empty with no "
+        "card payments."
+    )
     net_profit: Cents = Field(description="gross_profit - expenses - payroll - card_fees. Exactly.")
     net_margin_pct: Pct | None = None
+    waste_value: NonNegativeCents = Field(
+        description="Food thrown away, a dish voided after it was cooked included. A cost of "
+        "sales, its own line: it is not in cost_of_goods, and gross_profit subtracts both."
+    )
+    inventory_shortage: Cents = Field(
+        description="What the stock counts found missing, at cost; negative when they found more. "
+        "A cost of sales on its own line: gross_profit subtracts it. Waste is not in it."
+    )
     # Memo lines: informative, not part of the sum.
     tips: NonNegativeCents
     discounts: NonNegativeCents
-    waste_value: NonNegativeCents
 
 
 class StatementPeriod(Model):
@@ -322,6 +391,34 @@ class IncomeStatement(Model):
     granularity: Granularity
     periods: list[StatementPeriod]
     total: StatementPeriod
+
+
+# Sales goals ------------------------------------------------------------------------------------
+
+
+class SalesGoalDay(Model):
+    weekday: int = Field(strict=True, ge=1, le=7, description="1 = Monday ... 7 = Sunday.")
+    amount: PositiveCents = Field(description="The day's sales goal, without IVA.")
+
+
+class SalesGoalWeek(Model):
+    """A branch's goals by weekday. A weekday that is not listed has no goal."""
+
+    location_id: UUID
+    goals: list[SalesGoalDay]
+
+
+class SalesGoalWeekPut(Model):
+    """The whole week: a weekday left out loses its goal; an empty list clears the branch."""
+
+    goals: list[SalesGoalDay] = Field(max_length=7)
+
+    @field_validator("goals")
+    @classmethod
+    def _one_per_weekday(cls, goals: list[SalesGoalDay]) -> list[SalesGoalDay]:
+        if len({g.weekday for g in goals}) != len(goals):
+            raise ValueError("a weekday appears more than once")
+        return goals
 
 
 # Reports ---------------------------------------------------------------------------------------
@@ -368,7 +465,9 @@ class Dashboard(Model):
     end: dt.date
     net_sales: Metric
     cost_of_goods: Metric
-    gross_margin_pct: PctMetric
+    gross_margin_pct: PctMetric = Field(
+        description="The statement's gross_profit (waste subtracted) over its net_sales."
+    )
     net_profit: Metric
     tickets: CountMetric
     average_ticket: Metric

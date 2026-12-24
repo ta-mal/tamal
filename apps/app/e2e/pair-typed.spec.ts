@@ -38,6 +38,9 @@ test.describe('pairing a register that has no camera (#319)', () => {
     await till.getByRole('textbox', { name: 'Código' }).fill(code.replace('-', '').toLowerCase());
     await till.getByRole('button', { name: 'Continuar' }).click();
     await expect(till.getByText('Taquería El Güero, Centro')).toBeVisible();
+    // #1432: a typed code is a code, not a QR, on the confirmation too.
+    await expect(till.getByText(/^Este código vence en/)).toBeVisible();
+    await expect(till.getByText(/\bQR\b/)).toHaveCount(0);
     await till.getByRole('button', { name: 'Vincular', exact: true }).click();
     await expect(till.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
     await register.close();

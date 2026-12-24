@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * #1133: the ticket lines scroll inside their panel; after each tap on a dish the line it added
@@ -48,9 +48,7 @@ test('the newest line of a long order is on screen after each tap', async ({ pag
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(stamp);
 
   for (const name of names) {
-    await menu(page)
-      .getByRole('button', { name: new RegExp(name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
     const row = page.locator('.pos-tline', { hasText: name });
     await expect(row).toHaveCount(1);
     await expect.poll(() => isShown(page, row)).toBe(true);
@@ -61,9 +59,7 @@ test('the newest line of a long order is on screen after each tap', async ({ pag
   const firstRow = page.locator('.pos-tline', { hasText: firstName });
   // The scroll left it above the box, so this proves the tap brings it back.
   expect(await isShown(page, firstRow)).toBe(false);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(firstName) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(firstName) }));
   await expect(firstRow.locator('.pos-tline-qty')).toHaveText(/^2\b/);
   await expect.poll(() => isShown(page, firstRow)).toBe(true);
 });

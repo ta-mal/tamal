@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { CostComponent, DishCost } from '@tamal/api-client';
 import {
-  type CostSort,
+  type CostFilter,
+  costToTarget,
   dateEs,
   fewerZeros,
   filterDishes,
+  marginAgainstGoal,
+  reachCount,
+  pct1,
   pesos,
-  sortDishes,
+  pesosRound,
+  segmentCounts,
+  sortByUrgency,
   topComponents,
 } from './costing';
 
@@ -41,6 +47,15 @@ describe('pesos', () => {
   });
 });
 
+describe('pesosRound', () => {
+  it('shows whole pesos, with no .00', () => {
+    expect(pesosRound(12500)).toBe('$125');
+    expect(pesosRound(4249)).toBe('$42');
+    expect(pesosRound(123456)).toBe('$1,235');
+    expect(pesosRound(-300)).toBe('-$3');
+  });
+});
+
 describe('fewerZeros', () => {
   it('drops the trailing zeros of a decimal string, never rounds', () => {
     expect(fewerZeros('150.000000')).toBe('150');
@@ -57,29 +72,20 @@ describe('dateEs', () => {
   });
 });
 
-describe('sortDishes', () => {
+describe('sortByUrgency', () => {
   const rows = [
-    dish('B', { margin: 500, food_cost_pct: '40.0', price: 3000 }),
-    dish('A', { margin: 9000, food_cost_pct: '20.5', price: 9000 }),
-    dish('C', { margin: null, cost: null, food_cost_pct: null, confidence: 'missing' }),
-    dish('D', { margin: -200, food_cost_pct: '102.3', price: 500 }),
+    dish('B', { food_cost_pct: '33.0' }),
+    dish('A', { food_cost_pct: '28.0' }),
+    dish('C', { cost: null, food_cost_pct: null, confidence: 'missing' }),
+    dish('D', { food_cost_pct: '43.1', over_target: true }),
+    dish('E', { food_cost_pct: '49.1', target_food_cost_pct: '40', over_target: true }),
   ];
-  const by = (sort: CostSort) => names(sortDishes(rows, sort));
-
-  it('puts the dishes that leave the most first, and the ones with no cost last', () => {
-    expect(by('margin-desc')).toEqual(['A', 'B', 'D', 'C']);
+  it('puts the dishes furthest over their OWN target first, and the ones with no cost last', () => {
+    expect(names(sortByUrgency(rows))).toEqual(['D', 'E', 'B', 'A', 'C']);
   });
-  it('puts the ones that leave the least first, still with no cost last', () => {
-    expect(by('margin-asc')).toEqual(['D', 'B', 'A', 'C']);
-  });
-  it('orders by food cost %, highest first, no cost last', () => {
-    expect(by('pct-desc')).toEqual(['D', 'B', 'A', 'C']);
-    expect(by('pct-asc')).toEqual(['A', 'B', 'D', 'C']);
-  });
-  it('orders by name and by price, and does not change the list it is given', () => {
-    expect(by('name')).toEqual(['A', 'B', 'C', 'D']);
-    expect(by('price-desc')).toEqual(['C', 'A', 'B', 'D']);
-    expect(names(rows)).toEqual(['B', 'A', 'C', 'D']);
+  it('does not change the list it is given', () => {
+    sortByUrgency(rows);
+    expect(names(rows)).toEqual(['B', 'A', 'C', 'D', 'E']);
   });
 });
 
@@ -87,23 +93,95 @@ describe('filterDishes', () => {
   const rows = [
     dish('Taco al pastor'),
     dish('Té de jamaica', { category_id: 'c2', over_target: true }),
-    dish('Platillo del día', { category_id: null, confidence: 'estimated' }),
+    dish('Platillo del día', {
+      category_id: null,
+      cost: null,
+      food_cost_pct: null,
+      confidence: 'missing',
+    }),
   ];
+  const f = (over: Partial<CostFilter>) =>
+    names(filterDishes(rows, { text: '', categoryId: '', segment: 'all', ...over }));
   it('finds a name without caring for accents or capitals', () => {
-    expect(names(filterDishes(rows, { text: 'TE DE', categoryId: '', onlyOver: false }))).toEqual([
-      'Té de jamaica',
-    ]);
+    expect(f({ text: 'TE DE' })).toEqual(['Té de jamaica']);
   });
-  it('keeps one category, or only the dishes above the target', () => {
-    expect(names(filterDishes(rows, { text: '', categoryId: 'c2', onlyOver: false }))).toEqual([
-      'Té de jamaica',
-    ]);
-    expect(names(filterDishes(rows, { text: '', categoryId: '', onlyOver: true }))).toEqual([
-      'Té de jamaica',
-    ]);
+  it('keeps one category', () => {
+    expect(f({ categoryId: 'c2' })).toEqual(['Té de jamaica']);
+  });
+  it('keeps only the dishes over their target, or only the ones with no recipe', () => {
+    expect(f({ segment: 'over' })).toEqual(['Té de jamaica']);
+    expect(f({ segment: 'norecipe' })).toEqual(['Platillo del día']);
   });
   it('shows everything when nothing is asked', () => {
-    expect(filterDishes(rows, { text: ' ', categoryId: '', onlyOver: false })).toHaveLength(3);
+    expect(f({ text: ' ' })).toHaveLength(3);
+  });
+});
+
+describe('segmentCounts', () => {
+  it('counts all, over target and no recipe', () => {
+    const rows = [
+      dish('a', { over_target: true }),
+      dish('b', { over_target: true }),
+      dish('c'),
+      dish('d', { cost: null, food_cost_pct: null, confidence: 'missing' }),
+    ];
+    expect(segmentCounts(rows)).toEqual({ all: 4, over: 2, norecipe: 1 });
+  });
+});
+
+describe('costToTarget', () => {
+  it('is the target share of the price without IVA, in centavos', () => {
+    expect(costToTarget(dish('a', { price_net: 7328, target_food_cost_pct: '30' }))).toBe(2198);
+    expect(costToTarget(dish('a', { price_net: 8600, target_food_cost_pct: '34.1' }))).toBe(2933);
+  });
+});
+
+describe('pct1', () => {
+  it('shows at most one decimal and never trailing zeros', () => {
+    expect(pct1('43.1234')).toBe('43.1%');
+    expect(pct1('30.000000')).toBe('30%');
+    expect(pct1('28.96')).toBe('29%');
+    expect(pct1('0.04')).toBe('0%');
+    expect(pct1(null)).toBe('—');
+  });
+});
+
+describe('marginAgainstGoal', () => {
+  const of = (food_cost_pct: string | null, target: string, over_target: boolean) =>
+    marginAgainstGoal(dish('a', { food_cost_pct, target_food_cost_pct: target, over_target }));
+
+  it('turns the cost percents into margin and goal, with one decimal and no float noise', () => {
+    expect(of('10.4', '20', false)).toEqual({ margin: '89.6%', goal: '80%' });
+    expect(of('54.1', '20', true)).toEqual({ margin: '45.9%', goal: '80%' });
+    expect(of('32.8', '30', true)).toEqual({ margin: '67.2%', goal: '70%' });
+    expect(of('28.400000', '37.500000', false)).toEqual({ margin: '71.6%', goal: '62.5%' });
+  });
+  it('keeps a dish exactly on its goal at the goal', () => {
+    expect(of('30.0', '30', false)).toEqual({ margin: '70.0%', goal: '70%' });
+  });
+  it('never shows a dish over its target as having reached the goal', () => {
+    // 69.96 rounds to 70.0, the goal; the API says it is below.
+    expect(of('30.04', '30', true)).toEqual({ margin: '69.9%', goal: '70%' });
+    // the API compared more decimals than it sent
+    expect(of('30.0', '30', true)).toEqual({ margin: '69.9%', goal: '70%' });
+    expect(of('29.98', '29.97', true)).toEqual({ margin: '69.9%', goal: '70%' });
+  });
+  it('never shows a dish within its target as below the goal', () => {
+    expect(of('30.1', '30', false)).toEqual({ margin: '70.0%', goal: '70%' });
+  });
+  it('gives no figure for a dish with no cost', () => {
+    expect(of(null, '30', false)).toEqual({ margin: null, goal: '70%' });
+  });
+});
+
+describe('reachCount', () => {
+  it('counts the dishes that reach their goal among the ones with a cost', () => {
+    const rows = [
+      dish('a'),
+      dish('b', { over_target: true }),
+      dish('c', { cost: null, food_cost_pct: null, confidence: 'missing' }),
+    ];
+    expect(reachCount(rows)).toEqual({ reach: 1, total: 2 });
   });
 });
 

@@ -73,6 +73,27 @@ function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBloc
   return blocks;
 }
 
+/** #1250: the cash waiters took at the table and handed in, one line per person. */
+function handInBlocks(report: ShiftReport): TicketBlock[] {
+  const listed = report.hand_ins ?? [];
+  const omitted = report.hand_ins_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const blocks: TicketBlock[] = [
+    rule(),
+    text(paper.shift.handIns, { bold: true }),
+    text(paper.shift.handInsNote),
+  ];
+  for (const entry of listed) {
+    // never a missing line: a person the report cannot name prints `?`
+    const who = report.staff_names[entry.staff_id] ?? '?';
+    blocks.push(row(paper.shift.handInRow(who, entry.count), formatCentavos(entry.amount)));
+    if (entry.tips > 0)
+      blocks.push(row(`   ${paper.shift.methodTips}`, formatCentavos(entry.tips)));
+  }
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
+  return blocks;
+}
+
 /** The QR payments a device made, apart from the money (#950): who entered each one. */
 function qrInReviewBlocks(report: ShiftReport): TicketBlock[] {
   const listed = report.qr_in_review ?? [];
@@ -268,6 +289,14 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       blocks.push(row(`   ${paper.shift.methodTips}`, formatCentavos(method.tips)));
   }
 
+  if (context.cardsNoReference !== undefined && context.cardsNoReference.count > 0)
+    blocks.push(
+      row(
+        paper.shift.cardNoReference(context.cardsNoReference.count),
+        formatCentavos(context.cardsNoReference.amount),
+      ),
+    );
+
   // What ties net sales to the money above (contract 03 section 5.5 rule 4): printed as the
   // report carries them, only when there is something to tie.
   if (report.paid_not_in_sales !== undefined && report.paid_not_in_sales > 0)
@@ -275,7 +304,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   if (report.sales_paid_elsewhere !== undefined && report.sales_paid_elsewhere > 0)
     blocks.push(row(paper.shift.salesPaidElsewhere, formatCentavos(report.sales_paid_elsewhere)));
 
-  blocks.push(...qrInReviewBlocks(report));
+  blocks.push(...handInBlocks(report), ...qrInReviewBlocks(report));
 
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
   if (report.cash_movements.length === 0) blocks.push(text(paper.shift.noMovements));

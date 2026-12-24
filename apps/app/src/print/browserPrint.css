@@ -1,0 +1,87 @@
+/* Tickets printed from the browser (TM-1406): 80 mm receipt paper, 42 characters per line.
+   Every rule here applies only while a ticket is being printed (`body.printing-ticket`, set by
+   `browserPrint.ts` around `window.print()`), so the other printed pages (the table QR sheet)
+   keep their own layout. */
+#tamal-print-root {
+  display: none;
+}
+
+/* A named page: only the element that asks for it (the print root) gets the receipt's size. */
+@page ticket {
+  size: 80mm auto;
+  margin: 0;
+}
+
+@media print {
+  body.printing-ticket {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 80mm !important;
+  }
+
+  body.printing-ticket > :not(#tamal-print-root) {
+    display: none !important;
+  }
+
+  body.printing-ticket > #tamal-print-root {
+    display: block;
+    page: ticket;
+    width: 72mm;
+    margin: 0 4mm;
+    padding: 2mm 0 14mm;
+    color: #000;
+    /* 42 characters across 72 mm: a monospace character is about 0.6 em wide. */
+    font-family: 'Courier New', Menlo, 'Liberation Mono', monospace;
+    font-size: calc(72mm / 42 / 0.6);
+    line-height: 1.25;
+  }
+
+  /* #1428: the comandas of one send are one print job: each station's ticket is a page. */
+  .print-ticket + .print-ticket {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .print-ticket .pl {
+    white-space: pre;
+    overflow: hidden;
+    color: #000;
+  }
+
+  .print-ticket .pl-bold {
+    font-weight: 700;
+  }
+
+  .print-ticket .pl-wide {
+    transform: scaleX(2);
+    transform-origin: 0 0;
+  }
+
+  .print-ticket .pl-tall {
+    transform: scaleY(2);
+    transform-origin: 0 0;
+    margin-bottom: 1.25em;
+  }
+
+  .print-ticket .pl-wide.pl-tall {
+    transform: scale(2, 2);
+  }
+
+  .print-ticket .pl-invert {
+    background: #000;
+    color: #fff;
+  }
+
+  .print-ticket .pl-qrwrap {
+    display: flex;
+    justify-content: center;
+    padding: 1mm 0;
+  }
+
+  .print-ticket .pl-qr {
+    width: 36mm;
+    height: 36mm;
+    fill: #000;
+  }
+}

@@ -8,6 +8,7 @@ import {
   type Shift,
 } from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
+import { type AvailabilityCall, pushMarks } from './availability';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
 import { nextSessionBatch, sessionsWaiting, settleSessions } from './sessionOutbox';
@@ -35,6 +36,8 @@ export interface PushApi {
     docs: { shifts: Shift[]; cashMovements: CashMovement[] },
     key: string,
   ) => Promise<PushResponse>;
+  /** A manager's mark of a dish (#1244), sent before the orders; optional like `pushSessions`. */
+  putAvailability?: AvailabilityCall;
 }
 
 /** What a cycle that did not throw says. */
@@ -210,6 +213,18 @@ export async function pushOutbox(
     }
   };
   await sessionsFirst();
+  // A manager's mark of a dish (#1244) is sent before the sales, so the other tablets stop
+  // offering it as soon as they can. A passing failure (no network, a busy server) ends the cycle
+  // as for the sessions; any other failure of the mark must not hold the sales back.
+  let marksFailure: unknown = null;
+  if (api.putAvailability !== undefined) {
+    try {
+      await pushMarks(db, api.putAvailability);
+    } catch (error) {
+      if (!isApiError(error) || passingFailure(error)) throw error;
+      marksFailure = error;
+    }
+  }
   // The cash goes next. A refusal of the server that is the cash push's alone (a 500, a second
   // 409) must not hold the sales back: the orders go, then the cycle fails with the cash error.
   // No network at all fails at once: nothing would get through.
@@ -227,11 +242,11 @@ export async function pushOutbox(
   } catch (error) {
     // Orders that confirmed nothing must not hide the cash failure that is the cycle's cause
     // (#718); what got stuck is in `options.tally`.
-    const failure = cashFailure ?? sessionsGaveUp;
+    const failure = cashFailure ?? sessionsGaveUp ?? marksFailure;
     if (failure !== null && error instanceof StalledPushError) throw failure as Error;
     throw error;
   }
-  const failure = cashFailure ?? sessionsGaveUp;
+  const failure = cashFailure ?? sessionsGaveUp ?? marksFailure;
   if (failure !== null) throw failure as Error;
   return cycle;
 }

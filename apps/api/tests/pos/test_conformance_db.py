@@ -25,7 +25,7 @@ from files_rig import MemoryStorage
 from pairing_rig import CENTRO, RETRY_SECRET, Pairing
 from push_rig import Rig
 from review_rig import Review, pinned_url
-from route_rig import SECRETS, Clock, auth, client, push_body, session
+from route_rig import SECRETS, Clock, auth, client, proof_key, push_body, session
 from sales_rig import LUPITA, OWNER, SALES_TODAY
 from shift_rig import push_day
 from test_contract_conformance import NOT_BUILT, REAL, WANTED
@@ -34,6 +34,7 @@ from v1_rig import VERIFIER
 from mermia_api.main import app
 from mermia_api.v1.files import storage
 from mermia_api.v1.session import token_verifier
+from tamal_contracts import pin
 
 pytestmark = pytest.mark.db
 
@@ -289,6 +290,16 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         "PATCH", "/v1/finance/payroll/{id}", 200, who, id=pay["id"],
         body={"amount": 5100000, "area": "kitchen", "version": pay["version"]},
     )  # fmt: skip
+    terminal = w.call(
+        "POST", "/v1/finance/card-terminals", 201, who,
+        body={"location_id": loc["id"], "name": "Terminal uno", "fee_pct": "3.4",
+              "starts_on": "2026-12-01"},
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/card-terminals", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/card-terminals/{id}", 200, who, id=terminal["id"],
+        body={"ends_on": "2026-12-31", "version": terminal["version"]},
+    )  # fmt: skip
     for granularity in ("total", "week"):  # TM-196: the real profit up to the walk's business today
         w.call(
             "GET", "/v1/finance/income-statement", 200, who,
@@ -300,6 +311,11 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(), "location_id": loc["id"]},
     )  # fmt: skip
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
+    w.call(  # TM-1357: the branch's week of sales goals, then read back
+        "PUT", "/v1/finance/sales-goals/{location_id}", 200, who, location_id=loc["id"],
+        body={"goals": [{"weekday": 1, "amount": 2000000}]},
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/sales-goals", 200, who, params={"location_id": loc["id"]})
     w.call("DELETE", "/v1/finance/expense-categories/{id}", 204, who, id=exp_cat["id"])
     # archive what the walk made, the item first (a category with an active item is refused)
     for template, row in (
@@ -352,6 +368,56 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
         "update public.staff set pin_key_sealed = %s where id = %s",
         (SECRETS.seal_pin_key(rig.tenant, manager, rig.pin_keys[manager]), manager),
     )
+    # #1244: the manager marks a dish sold out from this tablet, with a proof for that dish
+    row = review.admin.execute(
+        "select id from public.menu_item where tenant_id = %s and is_active and kind <> 'modifier'"
+        " and (location_id is null or location_id = %s) order by id limit 1",
+        (rig.tenant, CENTRO),
+    ).fetchone()
+    assert row is not None, "the walk's tenant sells a dish at Centro"
+    dish, marked_at = row[0], dt.datetime.now(dt.UTC)
+    held = review.admin.execute(
+        "select is_available, availability_changed_at from public.menu_item_location"
+        " where menu_item_id = %s and location_id = %s",
+        (dish, CENTRO),
+    ).fetchone()
+    before = held
+    proof = pin.prove(
+        proof_key(rig, device, manager),
+        pin.authorization_message(manager, device, "item_sold_out", dish, marked_at),
+    )
+    w.call(
+        "PUT", "/v1/pos/menu-items/{menu_item_id}/availability", 200, tablet, menu_item_id=dish,
+        body={
+            "is_available": False,
+            "changed_at": marked_at.isoformat(),
+            "authorized_by": str(manager),
+            "authorization_proof": proof,
+        },
+    )  # fmt: skip
+    # put the dish back as the seed has it: the seeded snapshot tests of this run read the same rows
+    # (the row stays: it holds the dish's station; only the two availability columns go back)
+    review.admin.execute("set session_replication_role = replica")
+    try:
+        if before is None:  # a dish with no row of its own: the call made one
+            review.admin.execute(
+                "delete from public.menu_item_location"
+                " where menu_item_id = %s and location_id = %s",
+                (dish, CENTRO),
+            )
+        else:
+            review.admin.execute(
+                "update public.menu_item_location set is_available = %s,"
+                " availability_changed_at = %s where menu_item_id = %s and location_id = %s",
+                (before[0], before[1], dish, CENTRO),
+            )
+        review.admin.execute(
+            "delete from public.audit_log where entity_id = %s"
+            " and action = 'menu_item.availability_set'",
+            (dish,),
+        )
+    finally:
+        review.admin.execute("set session_replication_role = origin")
     typed = session(rig, device, manager, dt.datetime.now(dt.UTC))
     body = typed.model_dump(mode="json", exclude={"flags"})
     staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)

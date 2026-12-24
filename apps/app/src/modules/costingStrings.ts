@@ -1,5 +1,4 @@
 import type { CostConfidence, PriceSource } from '@tamal/api-client';
-import type { CostSort } from './erp/costing/costing';
 
 /**
  * The words of the dish costing screens (Mexican Spanish, tú). Part of `S.dishCosts`. Kept
@@ -8,7 +7,9 @@ import type { CostSort } from './erp/costing/costing';
  *
  * DECISION (proposed, 2026-12-14, TM-191): the wording below, the default order (what leaves
  * the most first), "Sin costo" for a dish with no recipe or an unpriced ingredient, "Estimado"
- * for an old or guessed price, and "Arriba del objetivo (30 %)" for a dish above its target.
+ * for an old or guessed price.
+ *
+ * TM-1353 (approved 2026-12-22): the screen speaks of margin against its goal, not of cost %.
  */
 export const COSTING_ES = {
   loading: 'Calculando los costos…',
@@ -19,44 +20,53 @@ export const COSTING_ES = {
   emptyFilter: 'Ningún platillo coincide con lo que buscas.',
   search: 'Buscar platillo',
   category: 'Categoría',
-  allCategories: 'Todas las categorías',
-  sortBy: 'Ordenar por',
-  sorts: {
-    'margin-desc': 'Deja más',
-    'margin-asc': 'Deja menos',
-    'pct-desc': 'Costo % más alto',
-    'pct-asc': 'Costo % más bajo',
-    name: 'Nombre',
-    'price-desc': 'Precio más alto',
-  } satisfies Record<CostSort, string>,
-  onlyOver: 'Solo los que pasan del objetivo',
-  viewLabel: 'Vista',
-  viewList: 'Lista',
-  viewTable: 'Tabla',
+  allCategories: 'Categorías',
+  title: 'Costos',
+  tabsLabel: 'Secciones de Costos',
+  tabs: { dishes: 'Costo por platillo', prices: 'Precios de insumos' },
+  pricesSoon: 'Esta pantalla todavía no existe. Aquí va a estar:',
+  pricesWhat: 'Cómo ha cambiado el precio de cada insumo.',
+  place: 'Sucursal',
+  segmentsLabel: 'Qué platillos ver',
+  segments: { all: 'Todos', over: 'Margen bajo', norecipe: 'Sin receta' },
+  reachN: (reach: number, total: number) => `${String(reach)} de ${String(total)}`,
+  reachWords: (total: number) =>
+    total === 1 ? 'platillo llega a su meta de margen' : 'platillos llegan a su meta de margen',
+  charge: (price: string) => `Cóbralo a ${price}`,
+  orLower: (cost: string) => `o baja su costo a ${cost} por plato`,
+  waysOut: 'Dos formas de llegar a su meta',
+  noData: 'sin dato',
+  goal: (goal: string) => `meta ${goal}`,
+  reaches: 'llega a su meta',
+  below: 'abajo de su meta',
+  explain:
+    'Ganancia bruta = precio sin IVA − costo de insumos. Margen = ganancia bruta ÷ precio sin IVA. Verde: llega a su meta o la pasa.',
+  close: 'Cerrar detalle',
   listLabel: 'Costo de cada platillo',
-  tableLabel: 'Tabla de costos por platillo',
+  tableLabel: 'Costo de cada platillo',
   count: (shown: number, total: number) =>
     shown === total
       ? `${String(total)} platillos`
       : `${String(shown)} de ${String(total)} platillos`,
   colDish: 'Platillo',
   colCategory: 'Categoría',
-  colPrice: 'Precio con IVA',
+  colPrice: 'Precio (con IVA)',
   colPriceNet: 'Precio sin IVA',
   colCost: 'Costo',
-  colPct: 'Costo %',
-  colTarget: 'Objetivo %',
+  colProfit: 'Ganancia bruta',
   colMargin: 'Margen',
-  colMarginCard: 'Margen con comisión de tarjeta',
+  colGoal: 'Meta de margen',
+  colMarginCard: 'Ganancia bruta con comisión de tarjeta',
   colSuggested: 'Precio sugerido',
   colStatus: 'Estado',
   none: '—',
   noCost: 'Sin costo',
+  netPrice: (price: string) => `${price} sin IVA`,
   priceWord: 'Precio',
   costWord: 'Costo',
   marginWord: 'Margen',
   noCategory: 'Sin categoría',
-  overTargetBy: (target: string) => `Arriba del objetivo (${target} %)`,
+  belowGoal: (goal: string) => `Abajo de su meta (${goal})`,
   confidence: {
     confirmed: 'Confirmado',
     estimated: 'Estimado',
@@ -72,8 +82,7 @@ export const COSTING_ES = {
   detailLoading: 'Cargando el detalle…',
   detailError: 'No se pudo cargar el detalle de este platillo.',
   summary: 'Resumen',
-  suggestedHint: (price: string) => `Para llegar al objetivo, véndelo en ${price}.`,
-  noSuggested: 'Con el precio actual ya cumple el objetivo.',
+  noSuggested: 'Con el precio actual ya llega a su meta.',
   components: 'De dónde sale el costo',
   componentsLabel: 'Ingredientes del platillo',
   noComponents: 'Este platillo todavía no tiene receta.',

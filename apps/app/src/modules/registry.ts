@@ -25,6 +25,8 @@ export const MODULES: readonly ModuleDefinition[] = [
     sections: [
       { id: 'floor', anyOf: ['pos.sell'], icon: 'tables' },
       { id: 'cash', anyOf: ['pos.shift', 'pos.cash_movement'], icon: 'drawer' },
+      // #1245: a waiter's own shift, read-only: whoever may sell has one.
+      { id: 'mine', anyOf: ['pos.sell'], icon: 'clock' },
     ],
     load: pos,
   },
@@ -143,9 +145,20 @@ export const MODULES: readonly ModuleDefinition[] = [
     // has no printer permission. Last in the list so the phone's bar keeps its places (#167).
     id: 'printers',
     group: 'pos',
-    icon: 'tablet',
+    icon: 'printer',
     navigation: 'sections',
-    sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'tablet' }],
+    sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'printer' }],
+    load: pos,
+  },
+  {
+    // TM-1407: the kitchen's own screen, for the web pilot: the tickets sent to a station and a
+    // "Listo" tap. Whoever holds `pos.kitchen` (a cook with their own PIN, TM-1441) may clear a
+    // ticket. Last, so the phone's bar keeps its places.
+    id: 'kitchen',
+    group: 'pos',
+    icon: 'clock',
+    navigation: 'sections',
+    sections: [{ id: 'screen', anyOf: ['pos.kitchen'], icon: 'clock' }],
     load: pos,
   },
 ];

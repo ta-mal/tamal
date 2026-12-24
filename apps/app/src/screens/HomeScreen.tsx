@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
-import { destinationsFor, posOnly } from '../modules/access';
+import { heldDestination, noteWhere } from '../pin/resume';
+import { destinationsFor, landingFor, posOnly } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
+import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
 import { connectionStatus } from '../connectivity/connectivity';
@@ -11,6 +13,7 @@ import { useConnectivity } from '../connectivity/store';
 import { ConnectionNote } from '../shell/ConnectionNote';
 import { type EmptyState, emptyStateFor } from '../shell/emptyState';
 import { ModuleView } from '../shell/ModuleView';
+import { LeaveButton } from './LeaveButton';
 import { Navigation } from '../shell/Navigation';
 import { SyncNote } from '../shell/SyncNote';
 import { useDestination } from '../shell/useDestination';
@@ -120,7 +123,18 @@ export function HomeScreen({
     () => destinationsFor(held ?? posOnly(person.permissions)),
     [held, person.permissions],
   );
-  const { current, go, moved } = useDestination(destinations);
+  // D27: after an idle lock the same person's PIN returns to the place they had open.
+  const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
+  // TM-1441: a cook with no earlier place lands on Cocina, not on the first stock screen.
+  // The place the person held before the lock wins once it is on offer (the list is shorter until
+  // `GET /v1/me` answers); until then a cook is on Cocina.
+  const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
+  const { current, go, moved } = useDestination(destinations, preferred);
+  const currentKey = current?.key ?? null;
+  useEffect(() => {
+    noteWhere({ destination: currentKey });
+  }, [currentKey]);
+  const mineKey = destinations.find((d) => d.key === 'pos.mine')?.key;
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -129,6 +143,13 @@ export function HomeScreen({
   const permissions = useMemo<readonly Permission[]>(
     () => (permissionKey === '' ? [] : (permissionKey.split(',') as Permission[])),
     [permissionKey],
+  );
+  // #1250: a waiter's POS screens hold `pos.pay` while the location lets waiters collect. Only
+  // the POS reads this list; the business screens above keep what the server said.
+  const waitersCollect = useWaitersCollect();
+  const posPermissions = useMemo(
+    () => withWaiterCollect(permissions, person.role, waitersCollect),
+    [permissions, person.role, waitersCollect],
   );
   const authority = useMemo(
     () => createAuthority(tablet, staff, verifierKeyB64),
@@ -139,14 +160,22 @@ export function HomeScreen({
       staffId: person.id,
       deviceId: paired.deviceId,
       folioPrefix: paired.folioPrefix,
-      permissions,
+      permissions: posPermissions,
       authority,
       // These two use the device token alone: a revoked tablet goes back to pairing (#924).
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       payLink: (name, args) => api.call(name, args).catch(unpairIfRevoked),
     }),
-    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api, unpairIfRevoked],
+    [
+      person.id,
+      paired.deviceId,
+      paired.folioPrefix,
+      posPermissions,
+      authority,
+      api,
+      unpairIfRevoked,
+    ],
   );
 
   const answered = held !== null;
@@ -164,17 +193,22 @@ export function HomeScreen({
 
   return (
     <Shell
+      posDevice
       context={{ strong: paired.location.name, rest: paired.name }}
       actions={
-        <button
-          type="button"
-          className="btn btn-on-dark"
-          onClick={() => {
+        <LeaveButton
+          staffId={person.id}
+          onLock={() => {
             onLock(null);
           }}
-        >
-          {S.home.lock}
-        </button>
+          onSeeTables={
+            mineKey === undefined
+              ? null
+              : () => {
+                  go(mineKey);
+                }
+          }
+        />
       }
       nav={<Navigation destinations={destinations} current={current} onGo={go} />}
     >

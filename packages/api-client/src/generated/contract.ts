@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.58.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.83.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.58.0';
+export const API_VERSION = '0.83.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -42,6 +42,7 @@ export const OPERATION_ACCESS = {
   confirmPurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   connectPaymentAccount: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },
   createArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
+  createCardTerminal: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: true },
   createCheckPayLink: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   createExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
   createExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
@@ -109,6 +110,7 @@ export const OPERATION_ACCESS = {
   importPurchasePhoto: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   listAlerts: { auth: 'userAuth', permission: 'alerts.read', idempotencyKey: false },
   listAreas: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
+  listCardTerminals: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   listCounts: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   listCutovers: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listDevices: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
@@ -126,6 +128,7 @@ export const OPERATION_ACCESS = {
   listPurchases: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   listRecipes: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   listRecurringExpenses: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
+  listSalesGoals: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   listSalesReview: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listShifts: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listStaff: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
@@ -144,15 +147,18 @@ export const OPERATION_ACCESS = {
   pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   refundQrPayment: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   renameDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
+  replaceSalesGoals: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   reversePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   revokeDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   revokeTablePayToken: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   setCutover: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
+  setItemAvailability: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },
   startPinSession: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   updateArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
+  updateCardTerminal: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },
   updateExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   updateExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   updateIngredient: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
@@ -192,6 +198,7 @@ export const PERMISSIONS = [
   'pos.reopen',
   'pos.shift',
   'pos.cash_movement',
+  'pos.kitchen',
   'catalog.read',
   'catalog.write',
   'staff.manage',
@@ -227,6 +234,7 @@ export const ROLE_PERMISSIONS = {
     'inventory.write',
     'pos.cash_movement',
     'pos.discount',
+    'pos.kitchen',
     'pos.pay',
     'pos.reopen',
     'pos.sell',
@@ -253,6 +261,7 @@ export const ROLE_PERMISSIONS = {
     'inventory.write',
     'pos.cash_movement',
     'pos.discount',
+    'pos.kitchen',
     'pos.pay',
     'pos.reopen',
     'pos.sell',
@@ -277,6 +286,7 @@ export const ROLE_PERMISSIONS = {
     'inventory.write',
     'pos.cash_movement',
     'pos.discount',
+    'pos.kitchen',
     'pos.pay',
     'pos.reopen',
     'pos.sell',
@@ -292,12 +302,13 @@ export const ROLE_PERMISSIONS = {
     'catalog.read',
     'inventory.waste',
     'pos.cash_movement',
+    'pos.kitchen',
     'pos.pay',
     'pos.sell',
     'pos.shift',
   ],
-  waiter: ['catalog.read', 'pos.sell'],
-  kitchen: ['catalog.read', 'inventory.count', 'inventory.read', 'inventory.waste'],
+  waiter: ['catalog.read', 'pos.kitchen', 'pos.sell'],
+  kitchen: ['catalog.read', 'inventory.count', 'inventory.read', 'inventory.waste', 'pos.kitchen'],
   support: [
     'alerts.read',
     'catalog.read',

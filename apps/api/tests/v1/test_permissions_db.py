@@ -165,6 +165,15 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "period_end": "2026-12-07",
         "amount": 100,
     },
+    # A location that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/finance/card-terminals"): {
+        "location_id": str(uuid4()),
+        "name": "Terminal",
+        "fee_pct": "3",
+        "starts_on": "2026-12-01",
+    },
+    # A location that does not exist: a holder gets 404 and writes nothing.
+    ("PUT", "/v1/finance/sales-goals/{location_id}"): {"goals": []},
     # A blank name (the contract only asks for one character): a holder gets 422 and writes nothing.
     ("POST", "/v1/finance/expense-categories"): {"name": " "},
     ("POST", "/v1/storage-areas"): {"location_id": str(uuid4()), "name": "Bodega"},
@@ -245,9 +254,10 @@ def test_a_declared_route_answers_by_its_permission(
 FINANCE = [(m, p) for m, p, _ in DECLARED if p.startswith("/v1/finance")]
 
 
-def test_there_are_21_finance_operations() -> None:
-    """Categories, expenses, recurring expenses and payroll (5 each) and the income statement."""
-    assert len(FINANCE) == 21 and ("GET", "/v1/finance/income-statement") in FINANCE
+def test_there_are_26_finance_operations() -> None:
+    """Categories, expenses, recurring expenses and payroll (5 each), the income statement and the
+    sales goals (list and replace) and the card terminals (list, create and update)."""
+    assert len(FINANCE) == 26 and ("GET", "/v1/finance/income-statement") in FINANCE
 
 
 @pytest.mark.parametrize(("method", "path"), FINANCE, ids=str)
@@ -255,6 +265,10 @@ def test_a_waiter_gets_403_on_every_finance_operation(
     client: TestClient, accounts: dict[Role, UUID], method: str, path: str
 ) -> None:
     """TM-196: a waiter (pos.sell and catalog.read only) never reaches the finances."""
-    assert set(permissions_of(Role.waiter)) == {Permission.pos_sell, Permission.catalog_read}
+    assert set(permissions_of(Role.waiter)) == {
+        Permission.pos_sell,
+        Permission.pos_kitchen,
+        Permission.catalog_read,
+    }
     r = _call(client, accounts[Role.waiter], method, path)
     assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), r.text

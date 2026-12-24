@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.58.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.83.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -15,12 +15,16 @@ import type {
   BodyImportPurchasePhoto,
   BodyUploadFile,
   CaptureUsage,
+  CardTerminal,
+  CardTerminalCreate,
+  CardTerminalUpdate,
   CheckPayLink,
   ClearHeldSaleHeaders,
   Count,
   CountCreate,
   CountLinesSave,
   CreateAreaHeaders,
+  CreateCardTerminalHeaders,
   CreateExpenseCategoryHeaders,
   CreateExpenseHeaders,
   CreateIngredientHeaders,
@@ -65,8 +69,11 @@ import type {
   Ingredient,
   IngredientCreate,
   IngredientUpdate,
+  ItemAvailability,
+  ItemAvailabilityRequest,
   ListAlertsParams,
   ListAreasParams,
+  ListCardTerminalsParams,
   ListCountsParams,
   ListDevicesParams,
   ListDishCostsParams,
@@ -83,6 +90,7 @@ import type {
   ListPurchasesParams,
   ListRecipesParams,
   ListRecurringExpensesParams,
+  ListSalesGoalsParams,
   ListSalesReviewParams,
   ListShiftsParams,
   ListStaffParams,
@@ -113,6 +121,7 @@ import type {
   PageAlert,
   PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind,
   PageArea,
+  PageCardTerminal,
   PageCountSummary,
   PageDevice,
   PageDishCost,
@@ -131,6 +140,7 @@ import type {
   PagePurchaseSummary,
   PageRecipe,
   PageRecurringExpense,
+  PageSalesGoalWeek,
   PageShift,
   PageStaff,
   PageStation,
@@ -179,6 +189,8 @@ import type {
   RecurringExpenseUpdate,
   RefundQrPaymentHeaders,
   ReorderSuggestions,
+  SalesGoalWeek,
+  SalesGoalWeekPut,
   SalesReport,
   SalesReviewDecision,
   SalesReviewResult,
@@ -752,6 +764,30 @@ export const operations = {
     route: 'POST /v1/floor/areas',
     tag: 'floor-and-stations',
     tags: ['Floor and stations'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  createCardTerminal: {
+    operationId: 'create_card_terminal',
+    operationName: 'createCardTerminal',
+    method: 'POST',
+    path: '/v1/finance/card-terminals',
+    url: '/v1/finance/card-terminals',
+    route: 'POST /v1/finance/card-terminals',
+    tag: 'finance',
+    tags: ['Finance'],
     pathParams: [],
     queryParams: [],
     serialization: {
@@ -2316,6 +2352,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listCardTerminals: {
+    operationId: 'list_card_terminals',
+    operationName: 'listCardTerminals',
+    method: 'GET',
+    path: '/v1/finance/card-terminals',
+    url: '/v1/finance/card-terminals',
+    route: 'GET /v1/finance/card-terminals',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [],
+    queryParams: ['include_inactive', 'location_id', 'limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listCounts: {
     operationId: 'list_counts',
     operationName: 'listCounts',
@@ -2681,6 +2738,27 @@ export const operations = {
     tags: ['Finance'],
     pathParams: [],
     queryParams: ['include_inactive', 'location_id', 'active_on', 'limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  listSalesGoals: {
+    operationId: 'list_sales_goals',
+    operationName: 'listSalesGoals',
+    method: 'GET',
+    path: '/v1/finance/sales-goals',
+    url: '/v1/finance/sales-goals',
+    route: 'GET /v1/finance/sales-goals',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [],
+    queryParams: ['location_id', 'limit', 'cursor'],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -3104,6 +3182,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  replaceSalesGoals: {
+    operationId: 'replace_sales_goals',
+    operationName: 'replaceSalesGoals',
+    method: 'PUT',
+    path: '/v1/finance/sales-goals/{location_id}',
+    url: '/v1/finance/sales-goals/{location_id}',
+    route: 'PUT /v1/finance/sales-goals/:locationId',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [
+      {
+        name: 'location_id',
+        key: 'locationId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   reversePurchase: {
     operationId: 'reverse_purchase',
     operationName: 'reversePurchase',
@@ -3244,6 +3351,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  setItemAvailability: {
+    operationId: 'set_item_availability',
+    operationName: 'setItemAvailability',
+    method: 'PUT',
+    path: '/v1/pos/menu-items/{menu_item_id}/availability',
+    url: '/v1/pos/menu-items/{menu_item_id}/availability',
+    route: 'PUT /v1/pos/menu-items/:menuItemId/availability',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [
+      {
+        name: 'menu_item_id',
+        key: 'menuItemId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   setStaffPin: {
     operationId: 'set_staff_pin',
     operationName: 'setStaffPin',
@@ -3330,6 +3466,35 @@ export const operations = {
     route: 'PATCH /v1/floor/areas/:id',
     tag: 'floor-and-stations',
     tags: ['Floor and stations'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  updateCardTerminal: {
+    operationId: 'update_card_terminal',
+    operationName: 'updateCardTerminal',
+    method: 'PATCH',
+    path: '/v1/finance/card-terminals/{id}',
+    url: '/v1/finance/card-terminals/{id}',
+    route: 'PATCH /v1/finance/card-terminals/:id',
+    tag: 'finance',
+    tags: ['Finance'],
     pathParams: [
       {
         name: 'id',
@@ -4060,6 +4225,14 @@ export type OperationTypes = {
     response: Area;
     error: ErrorResponse;
   };
+  createCardTerminal: {
+    pathParams: never;
+    query: never;
+    body: CardTerminalCreate;
+    headers: CreateCardTerminalHeaders;
+    response: CardTerminal;
+    error: ErrorResponse;
+  };
   createCheckPayLink: {
     pathParams: { orderId: string; checkId: string };
     query: never;
@@ -4564,6 +4737,14 @@ export type OperationTypes = {
     response: PageArea;
     error: ErrorResponse;
   };
+  listCardTerminals: {
+    pathParams: never;
+    query: ListCardTerminalsParams;
+    body: never;
+    headers: never;
+    response: PageCardTerminal;
+    error: ErrorResponse;
+  };
   listCounts: {
     pathParams: never;
     query: ListCountsParams;
@@ -4698,6 +4879,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: PageRecurringExpense;
+    error: ErrorResponse;
+  };
+  listSalesGoals: {
+    pathParams: never;
+    query: ListSalesGoalsParams;
+    body: never;
+    headers: never;
+    response: PageSalesGoalWeek;
     error: ErrorResponse;
   };
   listSalesReview: {
@@ -4844,6 +5033,14 @@ export type OperationTypes = {
     response: Device;
     error: ErrorResponse;
   };
+  replaceSalesGoals: {
+    pathParams: { locationId: string };
+    query: never;
+    body: SalesGoalWeekPut;
+    headers: never;
+    response: SalesGoalWeek;
+    error: ErrorResponse;
+  };
   reversePurchase: {
     pathParams: { id: string };
     query: never;
@@ -4884,6 +5081,14 @@ export type OperationTypes = {
     response: LocationCutover;
     error: ErrorResponse;
   };
+  setItemAvailability: {
+    pathParams: { menuItemId: string };
+    query: never;
+    body: ItemAvailabilityRequest;
+    headers: never;
+    response: ItemAvailability;
+    error: ErrorResponse;
+  };
   setStaffPin: {
     pathParams: { id: string };
     query: never;
@@ -4914,6 +5119,14 @@ export type OperationTypes = {
     body: AreaUpdate;
     headers: never;
     response: Area;
+    error: ErrorResponse;
+  };
+  updateCardTerminal: {
+    pathParams: { id: string };
+    query: never;
+    body: CardTerminalUpdate;
+    headers: never;
+    response: CardTerminal;
     error: ErrorResponse;
   };
   updateExpense: {

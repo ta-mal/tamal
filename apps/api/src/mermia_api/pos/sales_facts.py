@@ -22,6 +22,7 @@ which devices pushed it, the same merged order gives the same facts.
 """
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
@@ -31,6 +32,7 @@ from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.money import compute_order, discount_amount, line_gross, tax_included
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
 from tamal_pos_core.references import redact_note, redact_reference
+from tamal_pos_core.voided_qty import voided_qty
 
 _FISCAL_RANK = {  # it only moves forward, in this order (as tamal_pos_core.merge ranks it)
     FiscalStatus.none: 0,
@@ -125,18 +127,23 @@ class TicketFacts:
         }
 
 
-def _line_fact(line: OrderLine) -> LineFact:
+def _line_fact(line: OrderLine, lines: Sequence[OrderLine]) -> LineFact:
+    qty = line.qty
     if line.void is None:
         discount, net, tax = line.amounts.discount, line.amounts.net, line.amounts.tax
-    else:  # what was voided: the order's share of a discount no longer applies to it
-        gross = line_gross(line)
+    else:
+        # what was voided: the units the void took (#1309; the units that stayed are the line
+        # beside it, a sale of its own), and the order's share of a discount no longer applies
+        qty = voided_qty(lines, line)
+        counted = line if qty == line.qty else line.model_copy(update={"qty": qty})
+        gross = line_gross(counted)
         discount = discount_amount(gross, line.discount)
         net = gross - discount
         tax = tax_included(net, line.tax_rate)
     return LineFact(
         id=line.id,
         menu_item_id=line.menu_item_id,
-        qty=line.qty,
+        qty=qty,
         unit_price=line.price,  # off the menu price: `price_changed` held the order (#310)
         discount=discount,
         tax=tax,
@@ -159,7 +166,9 @@ def project(order: Order) -> TicketFacts | None:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried
     lines = tuple(
-        _line_fact(x) for x in sorted(computed.lines, key=lambda x: x.id) if x.superseded_by is None
+        _line_fact(x, computed.lines)
+        for x in sorted(computed.lines, key=lambda x: x.id)
+        if x.superseded_by is None
     )
     payments = tuple(
         PaymentFact(

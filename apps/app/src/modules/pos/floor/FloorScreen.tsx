@@ -5,13 +5,25 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
+import { usePosContext } from '../PosContext';
 import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
+import { WaitingLine } from '../../../shell/WaitingLine';
+import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
+import { TwoBillsBand } from './TwoBillsBand';
+import { heldBy, mineFirst } from './tableActions';
+import { useFloorActions } from './useFloorActions';
+import { useAutoJoin } from './useJoinBills';
 import '../floor.css';
 import '../floorPhone.css';
+import '../floorFit.css';
+import '../floorMove.css';
+
+/** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
+const CHOSEN = new Map<string, boolean>();
 
 /**
  * The device's clock, read again every `stepMs` and whenever the app comes back to the front.
@@ -80,14 +92,53 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const { catalog } = useLocalCatalog();
   const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [allElsewhere, setAllElsewhere] = useState(false);
   const idBase = useId();
+  const pos = usePosContext();
+  const staffId = pos?.staffId ?? null;
+  const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
+  // #1242: "Mis mesas" is the view of whoever holds a table; a cashier or a manager with none
+  // sees them all. The person's own choice wins, and is kept while the app stays open (the floor
+  // is mounted again after every order).
+  const holdsAny = staffId !== null && allTables.some((each) => heldBy(each, staffId));
+  const [choice, setChoice] = useState<boolean | null>(() =>
+    staffId === null ? null : (CHOSEN.get(staffId) ?? null),
+  );
+  const showAll = choice ?? !holdsAny;
+  const choose = (all: boolean) => {
+    if (staffId !== null) CHOSEN.set(staffId, all);
+    setChoice(all);
+  };
 
   const who = useCallback((staffId: string) => floor.names[staffId] ?? null, [floor.names]);
   const areas = useMemo(() => filterAreas(floor, areaId), [floor, areaId]);
+  const actions = useFloorActions({
+    floor,
+    who,
+    weightItems: catalog?.weightItems,
+    onOrder,
+  });
+  const joinNotice = useJoinNotice(floor);
+  useAutoJoin(floor, { onNotice: joinNotice.joined });
+  useFloorJoinWatch(floor, pos?.deviceId ?? null, joinNotice.joinedOnFloor);
+  // Picking a table to move an order to (#1263): every area's free tables are in the first
+  // screen, so "Mis mesas" gives way to the whole floor while it lasts.
+  const moving = actions.moving;
+  const listAll = showAll || moving;
+  const mine = useMemo(
+    () =>
+      listAll || staffId === null
+        ? []
+        : mineFirst(
+            areas.flatMap((each) => each.tables),
+            staffId,
+          ),
+    [listAll, staffId, areas],
+  );
+  const mineIds = useMemo(() => new Set(mine.map((each) => each.table.id)), [mine]);
   // An area archived while it was chosen: back to every area.
   const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
   const summary = useMemo(() => summarize(floor), [floor]);
-  const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
   const elsewhere = useMemo(() => byAttention(floor.elsewhere), [floor.elsewhere]);
   const open = useMemo(() => openOrdersOf(floor).length, [floor]);
   const occupied = S.pos.floor.occupied(summary.occupied, summary.tables);
@@ -121,8 +172,45 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     [onOrder],
   );
 
+  const { moveTo } = actions;
+  const renderTile = (floorTable: FloorTable) => {
+    const first = floorTable.orders[0];
+    const holder = first === undefined ? null : who(first.assigned_to);
+    // Another waiter's table, while "Mis mesas" is on: dimmed, with their initials (design 3).
+    const dimmed =
+      !listAll && staffId !== null && first !== undefined && !heldBy(floorTable, staffId)
+        ? (holder ?? '?')
+        : null;
+    return (
+      <li key={floorTable.table.id}>
+        <TableTile
+          floorTable={floorTable}
+          now={now}
+          who={who}
+          onOpen={moving ? moveTo : openTable}
+          onActions={actions.open}
+          dimmedFor={dimmed}
+          pick={moving ? (floorTable.orders.length === 0 ? 'target' : 'blocked') : null}
+        />
+        {floorTable.orders.length > 1 && !moving && (
+          <TwoBillsBand
+            label={floorTable.table.label}
+            count={floorTable.orders.length}
+            {...actions.bandOf(floorTable.orders)}
+            onJoin={() => {
+              actions.join(floorTable.orders);
+            }}
+          />
+        )}
+      </li>
+    );
+  };
+
   return (
-    <div className="pos-floor">
+    <div className={`pos-floor${moving ? ' is-picking' : ''}`}>
+      {actions.node}
+      <JoinNotice text={joinNotice.text} />
+      <WaitingLine />
       <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
         <button
           type="button"
@@ -146,30 +234,56 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         </button>
       </div>
 
-      <div className="pos-floor-filters" role="group" aria-label={S.pos.floor.areas}>
-        <button
-          type="button"
-          className="pos-chip"
-          aria-pressed={chosenArea === null}
-          onClick={() => {
-            setAreaId(null);
-          }}
-        >
-          {S.pos.floor.allAreas} <small>{summary.tables}</small>
-        </button>
-        {floor.areas.map(({ area, tables }) => (
+      <div className="pos-floor-filters">
+        {/* "Mis mesas / Todas" shares the areas' row (a phone's row scrolls sideways): one row
+            before the first table, not two. */}
+        <div className="pos-floor-mode" role="group" aria-label={S.pos.floor.show}>
           <button
-            key={area.id}
             type="button"
             className="pos-chip"
-            aria-pressed={chosenArea === area.id}
+            aria-pressed={!listAll}
             onClick={() => {
-              setAreaId(area.id);
+              choose(false);
             }}
           >
-            {area.name} <small>{tables.length}</small>
+            {S.pos.floor.mine}
           </button>
-        ))}
+          <button
+            type="button"
+            className="pos-chip"
+            aria-pressed={listAll}
+            onClick={() => {
+              choose(true);
+            }}
+          >
+            {S.pos.floor.everyone}
+          </button>
+        </div>
+        <div className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
+          <button
+            type="button"
+            className="pos-chip"
+            aria-pressed={chosenArea === null}
+            onClick={() => {
+              setAreaId(null);
+            }}
+          >
+            {S.pos.floor.allAreas} <small>{summary.tables}</small>
+          </button>
+          {floor.areas.map(({ area, tables }) => (
+            <button
+              key={area.id}
+              type="button"
+              className="pos-chip"
+              aria-pressed={chosenArea === area.id}
+              onClick={() => {
+                setAreaId(area.id);
+              }}
+            >
+              {area.name} <small>{tables.length}</small>
+            </button>
+          ))}
+        </div>
       </div>
 
       <p className="pos-floor-summary">
@@ -188,8 +302,20 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <span>{S.pos.floor.noAreasBody}</span>
         </div>
       )}
+      {mine.length > 0 && (
+        <section className="pos-area pos-mine" aria-labelledby={`${idBase}-mine`}>
+          <div className="pos-area-head">
+            <h3 id={`${idBase}-mine`}>{S.pos.floor.mine}</h3>
+            <span>{S.pos.floor.mineHint(mine.length)}</span>
+          </div>
+          <ul className="pos-tables">{mine.map(renderTile)}</ul>
+        </section>
+      )}
       {areas.map(({ area, tables }) => {
         const free = tables.filter((table) => table.orders.length === 0).length;
+        // Each table appears once: the ones in "Mis mesas" are not here again.
+        const rest = tables.filter((each) => !mineIds.has(each.table.id));
+        if (rest.length === 0 && tables.length > 0) return null;
         return (
           <section key={area.id} className="pos-area" aria-labelledby={`${idBase}-${area.id}`}>
             <div className="pos-area-head">
@@ -199,23 +325,37 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
             {tables.length === 0 ? (
               <p className="pos-detail-empty">{S.pos.floor.noTables}</p>
             ) : (
-              <ul className="pos-tables">
-                {tables.map((floorTable) => (
-                  <li key={floorTable.table.id}>
-                    <TableTile floorTable={floorTable} now={now} who={who} onOpen={openTable} />
-                  </li>
-                ))}
-              </ul>
+              <ul className="pos-tables">{rest.map(renderTile)}</ul>
             )}
           </section>
         );
       })}
 
       {(floor.areas.length > 0 || open > 0) && (
-        <section className="pos-area" aria-labelledby={`${idBase}-elsewhere`}>
+        <section
+          className={`pos-area pos-elsewhere${elsewhere.length > 0 ? ' has-orders' : ''}${allElsewhere ? ' is-all' : ''}`}
+          aria-labelledby={`${idBase}-elsewhere`}
+        >
           <div className="pos-area-head">
             <h3 id={`${idBase}-elsewhere`}>{S.pos.floor.elsewhere}</h3>
             {elsewhere.length > 0 && <span>{S.pos.floor.elsewhereCount(elsewhere.length)}</span>}
+            {/* #1300: the list shows the first two cards (CSS), one row, so the tables stay in the
+                first screen; this button, in the head so it takes no row, opens the rest in place
+                and is there only past two. */}
+            {elsewhere.length > 2 && (
+              <button
+                type="button"
+                className="btn btn-outline pos-elsewhere-all"
+                aria-expanded={allElsewhere}
+                onClick={() => {
+                  setAllElsewhere(!allElsewhere);
+                }}
+              >
+                {allElsewhere
+                  ? S.pos.floor.elsewhereFewer
+                  : S.pos.floor.elsewhereAll(elsewhere.length)}
+              </button>
+            )}
           </div>
           {elsewhere.length === 0 ? (
             <p className="pos-detail-empty">{S.pos.floor.elsewhereEmpty}</p>

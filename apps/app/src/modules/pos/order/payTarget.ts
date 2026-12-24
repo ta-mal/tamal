@@ -1,6 +1,7 @@
 import type { Order } from '@tamal/api-client';
 import { leftoverChecks, payableChecks } from '../../../local/leftoverChecks';
 import { S } from '../../../strings';
+import { seatCheckName } from './seatChecks';
 
 /** What the order screen's Cobrar will charge, and the part it names when the table is split. */
 export interface PayTarget {
@@ -24,10 +25,11 @@ export function payTarget(order: Order): PayTarget {
   const part =
     first.in_split === false
       ? S.pos.pay.previousCheck
-      : first.equal_part
-        ? T.partOf(first.equal_part.part, first.equal_part.parts)
-        : inSplit.length > 1
-          ? T.checkOf(first.seq, inSplit.length)
-          : T.checkAlone(first.seq);
+      : (seatCheckName(order, first) ??
+        (first.equal_part
+          ? T.partOf(first.equal_part.part, first.equal_part.parts)
+          : inSplit.length > 1
+            ? T.checkOf(first.seq, inSplit.length)
+            : T.checkAlone(first.seq)));
   return { due: first.totals.due, part };
 }

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, floorDrawn, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * The POS floor (#164), against the mock API: tables by area with their state, read from the
@@ -11,6 +11,7 @@ async function openFloor(page: Page): Promise<void> {
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
+  await floorDrawn(page);
 }
 
 const table = (page: Page, label: string) =>
@@ -73,7 +74,7 @@ test.describe('the floor on the tablet (#164)', () => {
     await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
     const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
     expect(folio).not.toBe('');
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
@@ -87,10 +88,13 @@ test.describe('the floor on the tablet (#164)', () => {
     await leaveOrder(page);
 
     // The whole order is $200.00; the button names the first part, not the table's total.
-    await page
+    // Other tests' takeouts may fold this card away (#1300): open them all.
+    const card = page
       .getByRole('region', { name: 'Sin mesa' })
-      .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) })
-      .click();
+      .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) });
+    await card.waitFor({ state: 'attached' });
+    if (!(await card.isVisible())) await page.getByRole('button', { name: /^Ver todos/ }).click();
+    await card.click();
     await expect(page.getByRole('dialog').getByRole('button', { name: /^Cobrar/ })).toHaveText(
       'Cobrar $100.00 · Parte 1 de 2',
     );
@@ -103,6 +107,7 @@ test.describe('the floor on the tablet (#164)', () => {
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await enter(page, 'Ana', '3333');
+    await floorDrawn(page);
     await expect(table(page, '4')).toContainText('$600.00');
     await expect(table(page, 'T1')).toContainText('Libre');
     await table(page, '4').click();

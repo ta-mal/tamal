@@ -4,7 +4,7 @@
  *
  *   phone            < 600   bottom bar (five slots, the rest behind "Más"), one pane
  *   tablet portrait  600-959 icon rail, two panes
- *   tablet landscape 960-1279 rail with names and module squares, grouped
+ *   tablet landscape 960-1279 rail with names and module icons, grouped
  *   desktop          >= 1280 the same rail at DESIGN.md's 232 px, wider panes
  */
 
@@ -168,7 +168,7 @@
   }
 }
 
-/* ---- tablet landscape and desktop: names, groups and module squares ----------------------- */
+/* ---- tablet landscape and desktop: names, groups and module icons -------------------------- */
 
 @container shell (min-width: 960px) {
   .frame {
@@ -208,17 +208,13 @@
     font-size: 16px;
     text-align: left;
   }
-  /* DESIGN.md: each item is led by its module square. */
-  .rail .nav-item::before {
-    content: '';
-    flex: none;
-    width: 12px;
-    height: 12px;
-    border-radius: 4px;
-    background: var(--mod);
-  }
+  /* Each item is led by its icon, in its module's colour. */
   .rail .nav-icon {
-    display: none;
+    flex: none;
+  }
+  .rail .nav-icon .icon {
+    width: 20px;
+    height: 20px;
   }
 }
 
@@ -235,6 +231,38 @@
 @container shell (min-width: 1280px) {
   .frame {
     grid-template-columns: 232px minmax(0, 1fr);
+  }
+}
+
+/*
+ * ---- POS device: the rail stays icons at 76 px (D26, design 3, 7 and question 8) -----------
+ * A paired tablet gives the width to the menu (4 tile columns at 1280): names sit under the
+ * icons at 12 px as on the phone bar, no group titles, no sections. A manager's laptop (no
+ * `.shell-pos`) keeps the rails above.
+ */
+@container shell (min-width: 600px) {
+  .shell-pos .frame {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .shell-pos .rail {
+    padding-left: max(6px, env(safe-area-inset-left));
+  }
+  .shell-pos .rail-group-title,
+  .shell-pos .rail-sub {
+    display: none;
+  }
+  .shell-pos .rail .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: 6px 0;
+    font-size: 12px;
+    text-align: center;
+  }
+  /* #1432: "Impresoras" fits the 76 px bar whole, not as "Impresor…". */
+  .shell-pos .rail .nav-label {
+    letter-spacing: -0.01em;
   }
 }
 
@@ -272,6 +300,14 @@
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+/* #1245: the three answers of "Antes de salir", big and stacked. */
+.leave-actions {
+  display: grid;
+  gap: 8px;
+}
+.leave-actions .btn {
+  min-height: 56px;
 }
 .sheet-list {
   list-style: none;
@@ -333,6 +369,21 @@
     font-size: 30px;
   }
 }
+/* #1432, #1425: a module's screen is titled once and has no greeting above its work; the words
+   stay for a screen reader and the connection chips stay in view. Toast and PoloTab show none. */
+.panel:has(.module) .greeting {
+  gap: 0;
+  margin-bottom: 8px;
+}
+.panel:has(.module) .greeting .display,
+.panel:has(.module) .greeting .lead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 /* The manager's pairing screen, kept alive behind another place while its QR is on screen. */
 .manager[hidden] {
   display: none;
@@ -341,6 +392,29 @@
 /* Stays in the page while empty, so what appears in it is announced. */
 .panel > .conn:not(:empty) {
   margin-bottom: 12px;
+}
+
+/* D29: the offline chip is a button that explains itself; the explanation takes the full row. */
+.chip.chip-button {
+  appearance: none;
+  border: 0;
+  min-height: 44px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.sync-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sync-explain {
+  flex-basis: 100%;
+  margin: 0;
+  max-width: 60ch;
+  color: var(--muted-foreground);
+  font-size: 14px;
 }
 
 /* Whether the server answers and whether the tablet's data is in step, side by side. */

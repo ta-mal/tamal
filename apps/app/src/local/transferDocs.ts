@@ -1,8 +1,11 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
+import { copyOfData, copyState, withCarriedVoids } from './foldCopies';
+import type { CopySpec } from './foldIds';
 import {
   type Actor,
   cancelCycle,
+  cleanName,
   eventOf,
   instantOf,
   PosError,
@@ -71,6 +74,24 @@ export function setGuests(order: Order, guests: number | null, actor: Actor): Or
   });
 }
 
+/**
+ * #1246 (proposed, recommended default): the optional name of an open order with no table
+ * ("Ana", "Barra 2"). Blank or null clears it; the name fact has its own clock and no event
+ * (contract section 5). The same name changes nothing.
+ */
+export function setName(order: Order, name: string | null, actor: Actor): Order {
+  requireOpen(order);
+  if (order.table_id != null) {
+    throw new PosError('not_table_less', 'an order with a table has no name: the table is it');
+  }
+  const clean = cleanName(name);
+  if ((order.name ?? null) === clean) return order;
+  return saved(order, instantOf(actor.now), {
+    name: clean,
+    changed_at: { ...order.changed_at, name: later(order.changed_at?.name, actor.now) },
+  });
+}
+
 /** Hands an open order to another waiter. The same waiter changes nothing. */
 export function changeWaiter(order: Order, waiterId: string, actor: Actor): Order {
   requireOpen(order);
@@ -91,7 +112,7 @@ export function changeWaiter(order: Order, waiterId: string, actor: Actor): Orde
 }
 
 /** The lines of an order that stand: not voided and not replaced by a changed version. */
-const standing = (order: Order): OrderLine[] => (order.lines ?? []).filter(counts);
+export const standing = (order: Order): OrderLine[] => (order.lines ?? []).filter(counts);
 
 /** The lines a merge voids that the kitchen already has: each needs `pos.void` (section 5.1 rule 2b). */
 export function sentToMove(source: Order): OrderLine[] {
@@ -116,6 +137,13 @@ export function mergeNeedsManager(source: Order, canVoid: boolean): boolean {
 }
 
 export interface MergeInput {
+  /**
+   * #1259: the tablet joined two bills of one table by itself (nobody tapped Unir). Both
+   * events say so in their `data`, so the audit trail tells the two kinds of join apart.
+   */
+  automatic?: boolean;
+  /** #1259: both bills are of one table, so one party: the guests are the larger count, not the sum. */
+  sameParty?: boolean;
   /** Who allowed the voids of the dishes the kitchen has, when the actor may not (a manager's PIN). */
   authorizedBy?: string | null;
   /** That manager's proof for each such line (`void`, the line id, the instant of the merge). */
@@ -129,6 +157,16 @@ export interface MergeInput {
   cancelProof?: string;
   /** The ids of the copies (`mergeCopyIds`), when a proof has to be made for each before the join. */
   copyIds?: Readonly<Record<string, string>>;
+  /**
+   * #1431: the ids of the join's own events, so two tablets that fold the same bill into the same
+   * one write the same facts (added by id, once), not two of each. Unset: new ids.
+   */
+  eventIds?: { merged_out: string; cancelled: string; merged_in: string };
+  /**
+   * #1440: the copies by source line id (`copyPlan`), ids made from each dish and the target. A
+   * copy whose id the target already holds is not added again: the dish is there, as it is.
+   */
+  plan?: Readonly<Record<string, CopySpec>>;
   /**
    * Who allows the discounts that go with the copies, when the actor may not discount (a
    * manager's PIN). A discount's proof is bound to its line's id, so each copy needs its own.
@@ -166,7 +204,8 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   if (source.location_id !== target.location_id) {
     return new PosError('merge_location', 'orders of two locations cannot be joined');
   }
-  if ((source.payments ?? []).length > 0) {
+  // A reversed payment moves no money: only one that stands blocks the join (#1301).
+  if ((source.payments ?? []).some((payment) => payment.reversal == null)) {
     return new PosError('merge_paid', `order ${source.folio} has payments: it cannot be joined`);
   }
   // A discount on the whole order would spread to the dishes of the other order, which it was
@@ -182,7 +221,8 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   if (note !== null && note.length > NOTE_MAX) {
     return new PosError('merge_note_long', 'the notes of both orders together are too long');
   }
-  if (source.split_mode === 'by_item' || target.split_mode === 'by_item') {
+  const byDish = (mode: Order['split_mode']): boolean => mode === 'by_item' || mode === 'by_seat';
+  if (byDish(source.split_mode) || byDish(target.split_mode)) {
     return new PosError('merge_split', 'an order split by dish must go back to one check first');
   }
   return null;
@@ -219,7 +259,11 @@ export function mergeOrders(
     );
   }
   const discountsBy = input.discountsBy ?? null;
-  const copyIds = input.copyIds ?? {};
+  const plan = input.plan ?? {};
+  const copyIds = {
+    ...input.copyIds,
+    ...Object.fromEntries(Object.entries(plan).map(([lineId, spec]) => [lineId, spec.id])),
+  };
   const discountProofs = input.discountProofs ?? {};
   if (
     discountsBy !== null &&
@@ -230,9 +274,20 @@ export function mergeOrders(
   // A copy's id is the key of its discount proof and of its place in the order: two copies with
   // one id, or a copy with the id of a line already there, would overwrite a fact (#929).
   const taken = new Set([...(source.lines ?? []), ...(target.lines ?? [])].map((line) => line.id));
+  // #1440: a planned copy the target already holds (another tablet's fold of the same dish) is
+  // not added again; two lines of the source planned onto one copy add it once.
+  const sourceLines = new Map((source.lines ?? []).map((line) => [line.id, line]));
+  const planned: OrderLine[] = [];
+  for (const [lineId, spec] of Object.entries(plan)) {
+    const line = sourceLines.get(lineId);
+    // #1444: a copy of a dish taken off on the source that the target holds is taken off there.
+    if (line === undefined || taken.has(spec.id)) continue;
+    taken.add(spec.id);
+    planned.push(line);
+  }
   for (const line of standing(source)) {
     const given = copyIds[line.id];
-    if (given === undefined) continue;
+    if (given === undefined || plan[line.id] !== undefined) continue;
     if (given === '' || taken.has(given)) {
       throw new PosError('merge_copy_ids', 'a copy of a dish must have an id of its own');
     }
@@ -250,8 +305,12 @@ export function mergeOrders(
     .sort((a, b) => a.seq - b.seq)[0];
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
-  const copies: OrderLine[] = standing(source).map((line) => {
+  // #1440: the planned copies (each dish with its earlier versions, oldest first), then the old way.
+  const copied = [...planned, ...standing(source).filter((line) => plan[line.id] === undefined)];
+  const copies: OrderLine[] = copied.map((line) => {
     const id = copyIds[line.id] ?? uuidv7(actor.now);
+    const spec = plan[line.id];
+    const head = spec === undefined || spec.head === line.id;
     return {
       ...line,
       id,
@@ -261,14 +320,16 @@ export function mergeOrders(
       device_id: actor.deviceId,
       // The proof of an open price under the floor is for the line it was made for.
       price_approval: null,
-      replaces_line_id: null,
+      // #1440: a copy of a changed version names the copy of the version before it.
+      replaces_line_id: spec?.replaces ?? null,
       superseded_by: null,
-      void: null,
+      // #1444: a copy of a dish taken off goes taken off and unsent: no kitchen void, no PIN.
+      ...copyState(line, spec, actor.by, at),
       // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
       // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
       // bound to the line's id, so the old one would not check). An order-wide one is refused.
       discount:
-        line.discount == null
+        line.discount == null || !head || spec?.voided === true
           ? null
           : {
               ...line.discount,
@@ -277,7 +338,10 @@ export function mergeOrders(
               authorized_by: discountsBy,
               authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
             },
-      changed_at: { check: null, discount: line.discount == null ? null : at },
+      changed_at: {
+        check: null,
+        discount: line.discount == null || !head || spec?.voided === true ? null : at,
+      },
     };
   });
 
@@ -308,7 +372,13 @@ export function mergeOrders(
       cancelled_at: cancelledAt,
     },
     [
-      eventOf('merged_out', actor, at, { into_order_id: target.id }),
+      {
+        ...eventOf('merged_out', actor, at, {
+          into_order_id: target.id,
+          ...(input.automatic === true ? { automatic: true } : {}),
+        }),
+        ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_out }),
+      },
       // #1090: the cycle the merge's cancel ends, or the server holds a merge of sent dishes.
       // #1093: a merge a manager's PIN allowed signs this cancel too (its id, kind, order,
       // cycle and instant), so it counts in any cycle.
@@ -319,33 +389,57 @@ export function mergeOrders(
           cycle: cancelCycle(source),
         }),
         ...(authorizedBy === null
-          ? {}
+          ? input.eventIds === undefined
+            ? {}
+            : { id: input.eventIds.cancelled }
           : { id: cancelEventId, authorized_by: authorizedBy, authorization_proof: cancelProof }),
       },
     ],
   );
 
-  const sumGuests = source.guests == null ? target.guests : (target.guests ?? 0) + source.guests;
+  // A join of two tables adds the guests of both. The join of two bills of one table (#1259) is
+  // the one party that two tablets opened, so it keeps the larger count, never the sum.
+  const sumGuests =
+    source.guests == null
+      ? target.guests
+      : input.sameParty === true
+        ? Math.max(target.guests ?? 0, source.guests)
+        : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
   const note = joinedNote(source, target);
+  // #1246: the name of the bill joined away is not lost when the one that stays has none (a name
+  // on the order that stays is the other tablet's, and stays). Only orders with no table have one.
+  const name = target.table_id == null && target.name == null ? (source.name ?? null) : null;
   const mergedTarget = saved(
     target,
     at,
     {
-      lines: [...(target.lines ?? []), ...copies],
-      ...(guestsChange || note !== null
+      lines: [...withCarriedVoids(target.lines ?? [], plan, sourceLines, actor.by, at), ...copies],
+      ...(guestsChange || note !== null || name !== null
         ? {
             changed_at: {
               ...target.changed_at,
               ...(guestsChange ? { guests: later(target.changed_at?.guests, actor.now) } : {}),
               ...(note === null ? {} : { note: later(target.changed_at?.note, actor.now) }),
+              ...(name === null ? {} : { name: later(target.changed_at?.name, actor.now) }),
             },
           }
         : {}),
       ...(guestsChange ? { guests: sumGuests } : {}),
       ...(note === null ? {} : { note }),
+      ...(name === null ? {} : { name }),
     },
-    [eventOf('merged_in', actor, at, { from_order_id: source.id, line_count: copies.length })],
+    [
+      {
+        ...eventOf('merged_in', actor, at, {
+          from_order_id: source.id,
+          line_count: copies.length,
+          ...(input.automatic === true ? { automatic: true } : {}),
+          ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
+        }),
+        ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
+      },
+    ],
   );
   return { source: mergedSource, target: mergedTarget };
 }

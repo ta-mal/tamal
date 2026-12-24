@@ -17,10 +17,11 @@ import {
   type Ticket,
   ticketToText,
 } from '@tamal/escpos';
-import { totalsMatch } from '@tamal/money';
+import { computeOrder, totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import {
   billTicket,
+  destinationOf,
   formatCentavos,
   kitchenTicket,
   paper,
@@ -300,6 +301,43 @@ describe('kitchenTicket', () => {
   });
 });
 
+describe('the name of an order with no table (#1246)', () => {
+  const text = (ticket: Ticket) =>
+    ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+  const takeout: Order = {
+    ...SAMPLE_OPEN_ORDER,
+    channel: 'takeout',
+    table_id: null,
+    table_label: null,
+    name: 'Ana',
+  };
+
+  it('is said after the channel, and a table-less order without one reads as before', () => {
+    expect(destinationOf(takeout)).toBe('Para llevar · Ana');
+    expect(destinationOf({ ...takeout, name: null })).toBe('Para llevar');
+    expect(destinationOf({ channel: 'takeout', table_label: null })).toBe('Para llevar');
+  });
+
+  it('is on the kitchen ticket and on the bill', () => {
+    const unsent = (takeout.lines ?? []).filter((line) => !line.sent_at);
+    const kitchen = kitchenTicket({
+      order: takeout,
+      station: SAMPLE_KITCHEN,
+      lines: unsent.length > 0 ? unsent : (takeout.lines ?? []),
+      sentAt: '2026-12-01T13:50:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    // the kitchen prints its destination in big letters, spaced out
+    expect(text(kitchen).replaceAll(' ', '')).toContain('Parallevar·Ana');
+    const bill = billTicket({
+      order: takeout,
+      printedAt: '2026-12-01T14:10:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(bill)).toContain('Para llevar · Ana');
+  });
+});
+
 describe('billTicket and receiptTicket', () => {
   const text = (ticket: Ticket) =>
     ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
@@ -348,6 +386,52 @@ describe('billTicket and receiptTicket', () => {
     expect(out).toMatch(/TOTAL +\$333\.33/);
     expect(out).toMatch(/Total de la mesa +\$1,000\.00/);
     expect(out).not.toContain('Transferencia');
+  });
+
+  it('prints a check of a split by seat with its own dishes and its part of the shared ones (#1289)', () => {
+    const [one, two, shared] = (SAMPLE_OPEN_ORDER.lines ?? []).filter((x) => x.void == null);
+    if (!one || !two || !shared) throw new Error('no lines');
+    const checkTwo = '00000000-0000-0000-0000-000000001002';
+    const seatOf = (x: OrderLine, seat: number | null, checkId: string): OrderLine => ({
+      ...x,
+      seat,
+      check_id: checkId,
+    });
+    const order = computeOrder({
+      ...SAMPLE_OPEN_ORDER,
+      split_mode: 'by_seat',
+      checks: [
+        ...SAMPLE_OPEN_ORDER.checks,
+        { ...SAMPLE_OPEN_ORDER.checks[0], id: checkTwo, seq: 2 } as Order['checks'][number],
+      ],
+      lines: [
+        seatOf(one, 1, SAMPLE_OPEN_ORDER.checks[0]?.id ?? ''),
+        seatOf(two, 2, checkTwo),
+        seatOf(shared, null, SAMPLE_OPEN_ORDER.checks[0]?.id ?? ''),
+      ],
+    });
+    const second = order.checks[1];
+    if (!second) throw new Error('no second check');
+    const out = text(
+      billTicket({
+        order,
+        checkId: second.id,
+        printedAt: '2026-12-01T14:06:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).toContain(two.name);
+    expect(out).not.toContain(one.name);
+    // #1429: the shared dish is named, and the check is titled with its seat.
+    expect(out).toContain(shared.name);
+    expect(out).toContain('compartido entre 2');
+    expect(out).toContain(paper.bill.seat(2));
+    expect(out).not.toContain(paper.bill.checkOf(2, 2));
+    expect(out).toMatch(
+      new RegExp(
+        `TOTAL +\\$${(second.totals.total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+      ),
+    );
   });
 
   it('says so when a check was invoiced', () => {
@@ -405,6 +489,33 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
       shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
     );
     expect(printed).toMatch(/Y 3 más sin listar/);
+  });
+
+  it('lists the cash waiters handed in, naming each one (#1250)', () => {
+    const waiter = '00000000-0000-0000-0000-00000000000b';
+    const report: ShiftReport = {
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
+      hand_ins: [{ staff_id: waiter, count: 2, amount: centavos(42000), tips: centavos(2000) }],
+      hand_ins_omitted: 1,
+    };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/EFECTIVO QUE ENTREGARON MESEROS/);
+    expect(printed).toMatch(/Mari \(2\) +\$420\.00/);
+    expect(printed).toMatch(/Y 1 más sin listar/);
+  });
+
+  it('prints no hand-in section when nobody handed cash in', () => {
+    const printed = lines(
+      shiftReportTicket({
+        report: SAMPLE_SHIFT_REPORT,
+        printedAt: '2026-12-01T23:30:00Z',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(printed).not.toMatch(/ENTREGARON MESEROS/);
   });
 
   it('prints a report with no list (an older server) as before', () => {

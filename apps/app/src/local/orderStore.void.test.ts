@@ -34,7 +34,7 @@ async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string>
   return toBase64(new Uint8Array(await crypto.subtle.sign('HMAC', k, utf8(text))));
 }
 
-async function tablet() {
+async function tablet(who: typeof WHO = WHO) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
@@ -45,7 +45,7 @@ async function tablet() {
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),
-    WHO,
+    who,
     () => (clock += 1000),
     () => driver,
   );
@@ -57,6 +57,40 @@ async function tablet() {
 }
 
 const proofKey = (): PinKeys => ({ proofKey: crypto.getRandomValues(new Uint8Array(32)) });
+
+describe('voiding with no PIN, by a person who may void (#1216)', () => {
+  const input = {
+    reasonCode: 'customer_changed_mind',
+    note: null,
+    wasPrepared: false,
+    authorizer: null,
+  };
+
+  it('a waiter without pos.void is refused and the dish stays', async () => {
+    const { db, commands, order } = await tablet();
+    await commands.sendOrder(order.id);
+    const lineId = order.lines?.[0]?.id ?? '';
+    await expect(commands.voidDish(order.id, lineId, input)).rejects.toMatchObject({
+      code: 'approver_not_allowed',
+    });
+    const stored = await readOrder(db, order.id);
+    expect(stored?.lines?.[0]?.void ?? null).toBeNull();
+  });
+
+  it('a manager voids with no approver and no proof: only their own name', async () => {
+    const { commands, order } = await tablet({
+      ...WHO,
+      staffId: MANAGER,
+      permissions: ['pos.sell', 'pos.void'],
+    });
+    await commands.sendOrder(order.id);
+    const lineId = order.lines?.[0]?.id ?? '';
+    const after = await commands.voidDish(order.id, lineId, input);
+    const voided = after.lines?.[0]?.void;
+    expect(voided).toMatchObject({ by: MANAGER, authorized_by: null });
+    expect(voided?.authorization_proof ?? null).toBeNull();
+  });
+});
 
 describe('voiding a sent dish (#168)', () => {
   it('stores the void with the manager and a proof made for this line and instant, then forgets the key', async () => {

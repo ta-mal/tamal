@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -62,9 +62,7 @@ async function orderOf(
   await table(page, label).click();
   for (const dish of dishes) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(dish.name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(dish.name) }));
   }
   const total = dishes.reduce((sum, dish) => sum + dish.price, 0);
   await expect(page.getByTestId('order-total')).toHaveText(
@@ -102,6 +100,35 @@ test.describe('payments (#173)', () => {
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $70.00');
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
     // The last payment closes the check (#174): "Listo" goes back to the tables, table free.
+    await leaveClosed(page);
+    await expect(table(page, own)).toContainText('Libre');
+  });
+
+  test('Dividir el pago: Entre 3 fills a third, and a card works with no reference (D21, D22)', async ({
+    page,
+  }) => {
+    const own = await orderOf(page, [{ name: unique('Cochinita'), price: 30000 }]);
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
+    const pay = sheet(page);
+    await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('300.00');
+    await pay.getByRole('button', { name: 'Entre 3' }).click();
+    await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('100.00');
+    await pay.getByRole('button', { name: 'Otro monto' }).click();
+    await expect(pay.getByLabel('Monto a cobrar')).toBeFocused();
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    await expect(pay.getByLabel(/Últimos 4 dígitos/)).toHaveValue('');
+    await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $200.00');
+
+    await page.getByRole('button', { name: 'Cobrar el resto' }).click();
+    await pay.getByRole('button', { name: 'Entre 2' }).click();
+    await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('100.00');
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $100.00');
+    await page.getByRole('button', { name: 'Cobrar el resto' }).click();
+    await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
     await leaveClosed(page);
     await expect(table(page, own)).toContainText('Libre');
   });

@@ -1,5 +1,6 @@
 """One whole push: every document of a `PushRequest`, merged against what the server has."""
 
+import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from uuid import UUID
@@ -19,6 +20,7 @@ from tamal_contracts.sync import (
 )
 from tamal_pos_core.calendar import in_calendar
 from tamal_pos_core.context import UNCHECKED, PushContext
+from tamal_pos_core.copy_of import fold_sources_named
 from tamal_pos_core.flags import in_contract_order
 from tamal_pos_core.identity import proven_sessions
 from tamal_pos_core.merge import (
@@ -47,10 +49,19 @@ class StoredDocuments:
     first wrote this push): their lines are no merge's copies (#626)."""
     shifts: Mapping[UUID, Shift] = field(default_factory=dict)
     cash_movements: Mapping[UUID, CashMovement] = field(default_factory=dict)
+    payments_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when the server first stored each payment of `orders` (its own clock)."""
+    reversals_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when it first stored each of their reversals, by payment id."""
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
     """The PIN sessions of the pushing device: the ones the push names, and the ones that can
     stand behind what it brings (those that started within `pin_session_max` before the
     earliest instant in the push)."""
+    fold_sources: Mapping[UUID, Order] = field(default_factory=dict)
+    """#1444 review: stored orders of the location that the `merged_in` events of `orders` name
+    and the push does not: what ties a void a join carried to a fold the server held. The API
+    reads only those `carried_voids.fold_sources_needed` names (at most `MAX_FOLD_SOURCES`).
+    One also in `orders` may be left out here."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,6 +219,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     ctx = replace(
         ctx,
         sent_at=request.sent_at,
+        payments_received=stored.payments_received,
+        reversals_received=stored.reversals_received,
         closed_shifts={**ctx.closed_shifts, **closed_before},
     )
     results: list[PushResult] = []
@@ -327,7 +340,11 @@ def _in_sight(
         if merged.document is not None:
             after[order.id] = merged.document
     before = {id: stored.orders[id] for id in after if id in stored.orders}
-    return MergeSight(orders=after, held=before)
+    bills = {**stored.fold_sources, **stored.orders}
+    named = fold_sources_named(before.values())
+    return MergeSight(
+        orders=after, held=before, sources={id: bills[id] for id in named if id in bills}
+    )
 
 
 def _merging(

@@ -1,5 +1,13 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, typePin } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 
 /**
  * #1192 and #1193: the pay sheet and the manager's PIN pad (void) fit the screen: no sideways
@@ -69,9 +77,7 @@ async function seat(
   await enter(page, who.name, who.pin);
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   if (send) {
     await ticket(page)
       .getByRole('button', { name: /^Enviar/ })
@@ -246,6 +252,29 @@ for (const size of SIZES) {
   });
 }
 
+// D22: a phone taller than 860 px is not "short", so only the 440 px rule stacks the amount's
+// name above its field. Deleting that rule must fail here.
+for (const size of [
+  { width: 390, height: 932 },
+  { width: 430, height: 932 },
+]) {
+  test(`pay sheet at ${String(size.width)}x${String(size.height)}: the amount takes a whole row (D22)`, async ({
+    page,
+  }) => {
+    await seat(page, { name: 'Beto', pin: '2222' }, size, true);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await expect(pay(page)).toBeVisible();
+    await settled(page);
+    const label = await pay(page).locator('.pos-pay-amount > label').boundingBox();
+    const field = await pay(page).locator('.pos-pay-amount .pos-money-row').boundingBox();
+    expect(label).not.toBeNull();
+    expect(field).not.toBeNull();
+    // Stacked: the field starts under the name, not beside it, and spans the row.
+    expect(field?.y ?? 0).toBeGreaterThanOrEqual((label?.y ?? 0) + (label?.height ?? 0) - 1);
+    expect(field?.width ?? 0).toBeGreaterThanOrEqual((label?.width ?? 0) - 1);
+  });
+}
+
 for (const size of SIZES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
   test(`void: the manager's PIN pad is whole and in view at ${tag} (#1193)`, async ({ page }) => {
@@ -259,7 +288,6 @@ for (const size of SIZES) {
     await settled(page);
     await sheet.getByRole('radio', { name: 'Se acabó' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
     await settled(page);
     await shot(page, '30-void');
     const report = await measure(sheet);
@@ -267,8 +295,8 @@ for (const size of SIZES) {
     expect(report.sideways).toEqual([]);
     // A tablet shows every question and the pad at once; a phone has one column with the pad last.
     if (size.width < 720) {
-      // The pad never lies over the last question's chips.
-      const chip = sheet.getByRole('radio', { name: 'Marisol' });
+      // The pad never lies over the last question (the note: no manager is picked, #1216).
+      const chip = sheet.getByLabel('Nota (opcional)');
       await chip.scrollIntoViewIfNeeded();
       const chipBox = await chip.boundingBox();
       const padBox = await sheet.locator('.pos-void-pad').boundingBox();

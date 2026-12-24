@@ -11,6 +11,9 @@
 
 .pos-floor {
   display: grid;
+  /* One column no wider than the screen: a column sized by its content grew to the widest card of
+     the "Sin mesa" list and pushed the tables off the right edge of a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -104,6 +107,12 @@
   gap: 4px 20px;
   margin: 0;
   color: var(--muted-foreground);
+}
+/* D29: orders that waited over 10 minutes for the internet: quiet, never a modal. */
+.pos-floor-waiting {
+  margin: 0;
+  color: var(--warning-foreground);
+  font-size: 14px;
 }
 .pos-floor-summary b {
   color: var(--foreground);
@@ -212,9 +221,19 @@
 .pos-toasts.is-sent {
   inset: auto auto 16px 16px;
 }
+/* "Deshacer cobro" (#1287): bottom centre, over the Cobrado sheet's scrim too (z-index above it). */
+.pos-toasts.is-undo {
+  z-index: 70;
+  inset: auto 16px 16px 16px;
+  justify-items: center;
+}
+.pos-toast.is-bad {
+  background: var(--danger, #b3261e);
+}
 /* A phone's tab bar is at the bottom: the notices sit over it, never on "Mesas" (#1144). */
 @media (max-width: 599px) {
   .pos-toasts,
+  .pos-toasts.is-undo,
   .pos-toasts.is-sent {
     inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
   }
@@ -223,6 +242,8 @@
    AddedToast measures it (--toast-*), so it lies over no control of the screen: not the search,
    the head or the order's bar (a phone) and not the rail or the ticket (a tablet). */
 .pos-toasts.is-added {
+  /* #1279: above a phone's order sheet (z-index 60), or "Deshacer" after "Repetir" is under it. */
+  z-index: 70;
   inset: auto auto var(--toast-bottom, 16px) var(--toast-left, 16px);
   max-inline-size: var(--toast-width, none);
 }
@@ -232,6 +253,36 @@
     inset: auto auto var(--toast-bottom, calc(80px + env(safe-area-inset-bottom)))
       var(--toast-left, 12px);
   }
+}
+/* #1287 round 9: one row on every size, the words cut with an ellipsis (the full text is the
+   live region's and the tooltip's) and "Deshacer" always whole. A row 44 px high (or the bar's
+   own height, `--toast-height`, over a phone's bar) is the band the order's list gives up. */
+.pos-toasts.is-added .pos-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  block-size: var(--toast-height, auto);
+  padding: 2px 6px 2px 14px;
+}
+.pos-toasts.is-added .pos-toast-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-toasts.is-added .pos-toast-action {
+  flex: none;
+  margin-inline-start: 0;
+  min-block-size: 40px;
+}
+/* #1306: at the top of the dishes or of an open order's lines, when the bottom would cover them. */
+.pos-toasts.is-added[data-at='top'] {
+  inset: var(--toast-top) auto auto var(--toast-left);
+  inline-size: var(--toast-width);
+  /* The row may be narrower than its words: they are cut with an ellipsis. */
+  grid-template-columns: minmax(0, 1fr);
 }
 .pos-toast-action {
   pointer-events: auto;
@@ -339,7 +390,11 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+.pos-card-list > li {
+  min-width: 0;
 }
 .pos-card {
   display: flex;
@@ -387,6 +442,7 @@
 .pos-card-text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 2px;
 }
@@ -425,15 +481,9 @@
 .pos-sheet::backdrop {
   background: rgba(6, 46, 35, 0.45);
 }
-.pos-sheet[open] {
-  animation: pos-sheet-up 220ms var(--ease-out);
-}
-@keyframes pos-sheet-up {
-  from {
-    transform: translateY(28px);
-    opacity: 0;
-  }
-}
+/* No slide or fade on open (TM-1319, #1332): a button that moves or changes under a finger loses
+   the tap (the finger goes down on it and comes up beside it, so no click). The sheet is where
+   it will stay from the first frame, and every button is interactive at once. */
 @media (min-width: 720px) {
   .pos-sheet {
     margin: auto;

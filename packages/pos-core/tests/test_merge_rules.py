@@ -388,6 +388,24 @@ def test_each_fact_of_the_header_follows_its_own_last_change() -> None:
     assert merged.updated_at == at(30)
 
 
+def test_the_name_of_a_table_less_order_has_its_own_clock() -> None:
+    """#1246: a name given on one tablet, another one's change of the note cannot undo it, and
+    the later name wins, whichever order the two arrive in."""
+    base = order([line(1)], channel=p.OrderChannel.takeout)
+    named = edit(base, 10, name="Barra 2")
+    noted = edit(base, 20, note="Sin cebolla")
+    renamed = edit(base, 30, name="Barra 3")
+    merged = any_order(base, named, noted)
+    assert (merged.name, merged.note) == ("Barra 2", "Sin cebolla")
+    assert merged.changed_at.name == at(10) and merged.changed_at.note == at(20)
+    assert any_order(base, named, noted, renamed).name == "Barra 3"
+    # clearing the name is a change like any other
+    cleared = edit(named, 40, name=None)
+    assert any_order(named, cleared, renamed).name is None
+    # an order from before the field has no name and no clock
+    assert any_order(base, noted).name is None and any_order(base, noted).changed_at.name is None
+
+
 def test_the_later_change_of_the_same_fact_wins() -> None:
     base = order([line(1)], table_id=TABLE)
     a = edit(base, 10, table_id=OTHER_TABLE)
@@ -446,6 +464,26 @@ def test_the_split_follows_its_last_change_whole() -> None:
         p.EqualPart(part=n, parts=3) for n in (1, 2, 3)
     ]
     assert [c.totals.total for c in merged.checks] == [3000, 3000, 3000]
+    assert merged.flags == []
+
+
+def test_a_split_by_seat_shares_what_has_no_seat_whatever_the_order_of_arrival() -> None:
+    """#1289: the dish with no seat is divided between the checks of the split; a dish another
+    tablet adds meanwhile joins the shared ones, and every order of arrival ends the same."""
+    seated = [
+        line(1, 1000).model_copy(update={"seat": 1}),
+        line(2, 2000, check_n=2).model_copy(update={"seat": 2}),
+    ]
+    two = [check(1), check(2)]
+    base = order([*seated, line(3, 1001)], checks=two, split_mode=p.SplitMode.by_item)
+    a = edit(base, 10, split_mode=p.SplitMode.by_seat, checks=two)
+    b = edit(base, 20, lines=[*base.lines, line(4, 3, device=1, t=20)])
+    merged = any_order(base, a, b)
+    assert merged.split_mode is p.SplitMode.by_seat
+    assert [c.equal_part for c in merged.checks] == [None, None]
+    # shared: 1001 + 3 = 1004, 502 each; the totals are what the rules give (rate 16 % in 'line')
+    assert [c.totals.total for c in merged.checks] == [1502, 2502]
+    assert sum(c.totals.total for c in merged.checks) == merged.totals.total == 4004
     assert merged.flags == []
 
 

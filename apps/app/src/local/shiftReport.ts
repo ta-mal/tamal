@@ -2,6 +2,7 @@ import type {
   CashMovement,
   Centavos,
   CourtesyItem,
+  HandIn,
   Location,
   Order,
   Payment,
@@ -14,6 +15,7 @@ import { cappedSum, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { withKeptOrders } from './corteKept';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
@@ -117,6 +119,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
+  const hands = handIns(shift, payments);
+  const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
+  for (const h of handsKept) people.add(h.staff_id);
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -180,11 +185,37 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     // needs the server's receipts: the server's corte lists them when the tablet syncs
     moved_sales: [],
     moved_sales_omitted: 0,
+    hand_ins: handsKept,
+    hand_ins_omitted: omittedOf(hands),
   };
 }
 
+/**
+ * D21: the card payments in the shift's money that carry no reference, counted and summed (the
+ * same payments `by_method` sums, so a kept-cash slip shows on the corte). Client-side only:
+ * the server's corte has no such field.
+ */
+export function cardsWithoutReference(input: LocalReportInput): {
+  count: number;
+  amount: Centavos;
+} {
+  const { shift } = input;
+  const weekdays = input.closedWeekdays ?? [];
+  const known = shiftsById([
+    ...input.shifts.filter((s) => s.location_id === shift.location_id),
+    shift,
+  ]);
+  const ours = input.orders.filter((o) => o.location_id === shift.location_id);
+  const taken = ordersTaken(shift, ours, known, weekdays);
+  const reviewIds = qrInReviewIds(ours);
+  const none = countedPayments(shift, taken, known, weekdays).filter(
+    (p) => p.method === 'card' && !reviewIds.has(p.id) && (p.reference ?? '').trim() === '',
+  );
+  return { count: none.length, amount: cappedSum(none.map((p) => p.amount)) };
+}
+
 /** The ids of the `qr` payments of the orders marked `device_qr_fact` (#950; the server's `_in_review_ids`). */
-function qrInReviewIds(orders: readonly Order[]): Set<string> {
+export function qrInReviewIds(orders: readonly Order[]): Set<string> {
   const ids = new Set<string>();
   for (const o of orders) {
     if (!(o.flags ?? []).includes('device_qr_fact')) continue;
@@ -221,6 +252,34 @@ function qrInReview(
       Date.parse(a.created_at) - Date.parse(b.created_at) ||
       (a.payment_id < b.payment_id ? -1 : a.payment_id > b.payment_id ? 1 : 0),
   );
+}
+
+/**
+ * #1250: one line per person for the cash in the shift's money (the counted payments, as in
+ * `by_method`) that she took on a device
+ * other than the one that opened the shift, who did not open it (a waiter's cash at the table),
+ * by person id as text: the server's `_hand_ins`.
+ */
+export function handIns(shift: Shift, payments: readonly Payment[]): HandIn[] {
+  const rows = new Map<string, Payment[]>();
+  for (const p of payments) {
+    if (
+      p.method !== 'cash' ||
+      p.device_id === shift.device_id ||
+      p.created_by === shift.opened_by
+    ) {
+      continue;
+    }
+    rows.set(p.created_by, [...(rows.get(p.created_by) ?? []), p]);
+  }
+  return [...rows.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([staff_id, mine]) => ({
+      staff_id,
+      count: mine.length,
+      amount: cappedSum(mine.map((p) => p.amount)),
+      tips: cappedSum(mine.map((p) => p.tip ?? ZERO)),
+    }));
 }
 
 /** At most `LIST_MAX` rows: the biggest (the earlier of equal ones), still in their own order. */
@@ -319,14 +378,23 @@ export async function readShiftReport(
     (await readState<Parameters<typeof corteReasonWords>[0]>(db, 'settings')) ?? {},
   );
   const location = await readState<Location>(db, 'location');
-  const report = localShiftReport({
+  const input: LocalReportInput = {
     shift,
     shifts: await heldShifts(db),
-    orders: await heldOrders(db),
+    orders: await withKeptOrders(db, shift, await heldOrders(db)), // #1427
     movements,
     names: context.staff,
     locationName: context.location.name,
     closedWeekdays: location?.closed_weekdays ?? [],
-  });
-  return { report, context: { ...context, reasons: { ...context.reasons, ...reasons } } };
+  };
+  const report = localShiftReport(input);
+  const cardsNoReference = cardsWithoutReference(input);
+  return {
+    report,
+    context: {
+      ...context,
+      reasons: { ...context.reasons, ...reasons },
+      ...(cardsNoReference.count > 0 ? { cardsNoReference } : {}),
+    },
+  };
 }

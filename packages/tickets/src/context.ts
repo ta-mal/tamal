@@ -1,4 +1,4 @@
-import type { Location, Order } from '@tamal/api-client';
+import type { Centavos, Location, Order } from '@tamal/api-client';
 import { paper } from './strings';
 
 /**
@@ -24,16 +24,23 @@ export interface TicketContext {
    * weight whatever this holds (#749).
    */
   weightItems?: ReadonlySet<string>;
+  /**
+   * D21: card payments of the shift that carry no reference, as the tablet counts them (the
+   * server's corte has no such field). The corte prints one line when `count` is above 0.
+   */
+  cardsNoReference?: { count: number; amount: Centavos };
 }
 
 /** Where the order goes, as a cook or a customer reads it: "Mesa 4", "Para llevar". */
-export function destinationOf(order: Pick<Order, 'channel' | 'table_label'>): string {
+export function destinationOf(order: Pick<Order, 'channel' | 'table_label' | 'name'>): string {
   const label = order.table_label?.trim();
   if (order.channel === 'dine_in') {
     return label === undefined || label === '' ? paper.channel.dine_in : paper.table(label);
   }
   const channel = paper.channel[order.channel];
-  return label === undefined || label === '' ? channel : `${channel} · ${label}`;
+  // #1246: the name of an order with no table, after its channel ("Para llevar · Ana").
+  const said = label === undefined || label === '' ? order.name?.trim() : label;
+  return said === undefined || said === '' ? channel : `${channel} · ${said}`;
 }
 
 export function staffName(context: TicketContext, id: string | null | undefined): string | null {

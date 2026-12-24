@@ -1,5 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import {
+  Fragment,
   memo,
   type ReactNode,
   useEffect,
@@ -24,7 +25,10 @@ import {
   wholeQty,
 } from './lines';
 import { payTarget } from './payTarget';
+import { RoundHead } from './RoundHead';
+import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { useRevealNewest } from './useRevealNewest';
+import { allowedName } from './voidTrail';
 
 /**
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
@@ -75,9 +79,11 @@ function discountWords(
 }
 
 const TABLET = '(min-width: 721px)';
+/** A list window under this many px (about four lines and a row of buttons) is a short one. */
+const SHORT_LIST = 300;
 
 /** True on a tablet (721 px and wider), where only the selected line shows its buttons (#1191). */
-function useTablet(): boolean {
+export function useTablet(): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const query = window.matchMedia(TABLET);
@@ -114,8 +120,8 @@ function LineBody({
     return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
   });
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
-  // The phone shows every line's buttons: nothing there to select, so no button role either.
-  const pick = useTablet() ? pickOnTablet : undefined;
+  // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
+  const pick = pickOnTablet;
   const byWeight = weight;
   return (
     <span
@@ -309,12 +315,22 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   rows: readonly TicketRow[];
   /** "¿Cuántas personas?" (#1134): the optional guests chips, until the first send. */
   guestChips?: ReactNode;
+  /** #1201: the seat strip under the header, when the location turned seats on. */
+  seatStrip?: ReactNode;
+  /**
+   * #1320: the payments (Efectivo $100.00, Revertir), at the top of the lines on a phone, where
+   * a split's parts already take the strip over the menu. The screen renders it here or in the
+   * strips over the menu, never both.
+   */
+  paymentsInSheet?: ReactNode;
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
   /** Opens the payment sheet; left out for a person without `pos.pay`, so there is no button. */
   onPay?: (() => void) | undefined;
   sending: boolean;
+  /** D11: the station whose ticket is at the printer; the Enviar button names it. */
+  printingAt?: string | null | undefined;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: SendNote | null;
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
@@ -341,6 +357,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onReprintVoid?: (stationId: string, stationName: string) => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
+  /** #1241 "Repetir": the lines of a sent round, to copy as unsent. Left out: no button. */
+  onRepeat?: (lineIds: readonly string[]) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
   voided: readonly OrderLine[];
   /** The ids of the dishes sold by weight: a voided "2" of one of them is 2 kg. */
@@ -359,10 +377,13 @@ export function Ticket({
   order,
   rows,
   guestChips,
+  seatStrip,
+  paymentsInSheet,
   error,
   onDismissError,
   onPay,
   sending,
+  printingAt,
   sendNote,
   offer,
   onSend,
@@ -377,6 +398,7 @@ export function Ticket({
   voidReprints = [],
   onReprintVoid,
   onVoid,
+  onRepeat,
   voided,
   weightItems,
   names,
@@ -397,6 +419,12 @@ export function Ticket({
   }
   // #1144: on a phone the ticket is a bar that opens the order as a sheet (design section 7).
   const [open, setOpen] = useState(false);
+  const [showVoided, setShowVoided] = useState(false);
+  // Another table's order starts with its voids closed.
+  const orderId = order?.id;
+  useEffect(() => {
+    setShowVoided(false);
+  }, [orderId]);
   if (open && rows.length === 0) setOpen(false);
   const barRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -424,11 +452,13 @@ export function Ticket({
   const last = rows[rows.length - 1]?.key ?? null;
   const selectedKey = picked !== null && rows.some((row) => row.key === picked) ? picked : last;
   const selectedSent = rows.some((row) => row.key === selectedKey && isSent(row.line));
+  const tablet = useTablet();
   // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
   useLayoutEffect(() => {
     const list = scrollRef.current;
-    // Tablets only: the phone shows every line's buttons, so nothing opens.
-    if (list === null || selectedKey === null || !window.matchMedia(TABLET).matches) {
+    // A tablet, or a phone's open sheet (#1306): only the selected line shows its buttons. The
+    // phone's bar has no list on screen, so nothing opens there.
+    if (list === null || selectedKey === null || !(window.matchMedia(TABLET).matches || open)) {
       return;
     }
     const li = [...list.querySelectorAll<HTMLElement>('[data-line-key]')].find(
@@ -439,7 +469,19 @@ export function Ticket({
     const at = li.getBoundingClientRect();
     if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
     if (at.top < box.top) list.scrollTop -= box.top - at.top;
-  }, [scrollRef, selectedKey, selectedSent]);
+    // The newest line is the list's end: the buttons that end it (#1303) come into view with it,
+    // when the window is tall enough to hold them and still show lines. In a short one (a 1024 x
+    // 768 tablet with the seats' strip and a notice, #1303 round 8: two lines) they stay under the
+    // fold: the lines come first, a scroll reaches the whole-check buttons.
+    if (tablet && selectedKey === last && list.clientHeight >= SHORT_LIST) {
+      list.scrollTop = list.scrollHeight;
+    }
+  }, [scrollRef, selectedKey, selectedSent, last, tablet, open]);
+  const rounds = roundsOf(rows);
+  const latest = latestRound(rounds);
+  // How many dishes a round holds: what its "Repetir" brings back, and what its header says.
+  const roundPieces = (round: { lineIds: readonly string[] }): number =>
+    pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
   const unsentList = unsentRows(rows);
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
@@ -449,6 +491,104 @@ export function Ticket({
   const noteOf = (line: OrderLine): string | null =>
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   const orderDiscount = order?.discount ?? null;
+  // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
+  // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a
+  // phone's open sheet (the bar has no list, and its foot hides them).
+  const inList = tablet || open;
+  const allSent = (Tag: 'p' | 'span') => (
+    <Tag className="pos-all-sent">
+      <Icon name="check" />
+      {S.pos.ticket.allSent}
+    </Tag>
+  );
+  const wholeCheck = rows.length > 0 && order !== null && order.status === 'open' && (
+    <div className={`pos-order-discount${inList ? ' is-tail' : ''}`}>
+      {orderDiscount === null ? (
+        <button
+          type="button"
+          className="pos-disc-btn"
+          onClick={() => {
+            onDiscount(null);
+          }}
+        >
+          {S.pos.discount.orderButton}
+        </button>
+      ) : (
+        <>
+          <span data-testid="order-discount-note">
+            {S.pos.discount.orderTitle}: {discountWords(orderDiscount, names, discountReasons)}
+          </span>
+          <button
+            type="button"
+            className="pos-disc-btn is-remove"
+            aria-label={S.pos.discount.orderRemove}
+            onClick={() => {
+              onRemoveDiscount(null);
+            }}
+          >
+            {S.pos.discount.remove}
+          </button>
+        </>
+      )}
+      {onSplit !== undefined && splitWords !== undefined && (
+        <button
+          type="button"
+          className="pos-disc-btn pos-split-foot"
+          onClick={() => {
+            // The parts show in the strip above the menu: the sheet gets out of the way.
+            setOpen(false);
+            onSplit();
+          }}
+        >
+          {splitWords}
+        </button>
+      )}
+    </div>
+  );
+  // Reprint sits with the notes, not in the action rows: this part scrolls when the screen is
+  // short, so the copy never pushes Cobrar off screen (#960, #977). Several copies share one
+  // "Reimprimir" button that opens them (#1430), so they never take the lines' room.
+  const kitchenCopies =
+    onReprint === undefined
+      ? []
+      : reprints.filter(
+          (t) => !(sendNote?.items ?? []).some((i) => i.reprint && i.stationId === t.stationId),
+        );
+  const voidCopies = onReprintVoid === undefined ? [] : voidReprints;
+  const reprintButtons = [
+    ...kitchenCopies.map((t) => (
+      <button
+        key={`k-${t.stationId}`}
+        type="button"
+        className="btn btn-outline btn-block pos-reprint-button"
+        data-testid="reprint-kitchen"
+        disabled={sending}
+        onClick={() => {
+          onReprint?.(t.stationId, t.stationName);
+        }}
+      >
+        <Icon name="receipt" />
+        {reprints.length > 1 ? S.pos.ticket.reprintStation(t.stationName) : S.pos.ticket.reprint}
+      </button>
+    )),
+    ...voidCopies.map((t) => (
+      <button
+        key={`v-${t.stationId}`}
+        type="button"
+        className="btn btn-outline btn-block pos-reprint-button"
+        data-testid="reprint-void"
+        disabled={sending}
+        onClick={() => {
+          onReprintVoid?.(t.stationId, t.stationName);
+        }}
+      >
+        <Icon name="receipt" />
+        {voidReprints.length > 1
+          ? S.pos.ticket.reprintVoidStation(t.stationName)
+          : S.pos.ticket.reprintVoid}
+      </button>
+    )),
+  ];
   return (
     <section className={`pos-ticket${open ? ' is-open' : ''}`} aria-label={S.pos.ticket.label}>
       {open && (
@@ -464,6 +604,37 @@ export function Ticket({
         {/* The guests chips take the title's row until the first send: no height of their own. */}
         <h2 className={guestChips === undefined ? undefined : 'pos-sr'}>{S.pos.ticket.label}</h2>
         {guestChips ?? (rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>)}
+        {/* #1430: the voided dishes are one tap in the head, never a block under the lines. */}
+        {voided.length > 0 && (
+          <button
+            type="button"
+            className="pos-voided-toggle"
+            data-testid="voided-toggle"
+            aria-expanded={showVoided}
+            onClick={() => {
+              setShowVoided(!showVoided);
+            }}
+          >
+            {S.pos.ticket.voidedCount(voided.length)}
+            <span aria-hidden="true">{showVoided ? ' ▴' : ' ▾'}</span>
+          </button>
+        )}
+        {/* #1241: "Repetir" for the round that went out last, one tap from the head. */}
+        {latest !== undefined && onRepeat !== undefined && (
+          <button
+            type="button"
+            className="btn btn-outline pos-head-repeat"
+            aria-label={S.pos.ticket.repeatLastSpoken(
+              clockOf(latest.at, timeZone),
+              roundPieces(latest),
+            )}
+            onClick={() => {
+              onRepeat(latest.lineIds);
+            }}
+          >
+            {S.pos.ticket.repeatLastButton}
+          </button>
+        )}
         <button
           type="button"
           ref={closeRef}
@@ -477,6 +648,8 @@ export function Ticket({
         </button>
       </header>
 
+      {seatStrip}
+
       {error !== null && (
         <p className="pos-ticket-error" role="alert">
           <span>{error}</span>
@@ -488,6 +661,9 @@ export function Ticket({
       )}
 
       <div className="pos-ticket-scroll" ref={scrollRef}>
+        {paymentsInSheet !== undefined && (
+          <div className="pos-payments-in-sheet">{paymentsInSheet}</div>
+        )}
         {rows.length === 0 ? (
           <div className="pos-empty">
             <b>{S.pos.ticket.emptyTitle}</b>
@@ -495,46 +671,59 @@ export function Ticket({
           </div>
         ) : (
           <ul className="pos-tlines">
-            {rows.map((row) =>
-              isSent(row.line) ? (
-                <li
-                  key={row.key}
-                  className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
-                  data-line-key={row.key}
-                >
-                  <LineBody
-                    line={row.line}
-                    weight={row.weight}
-                    discountNote={noteOf(row.line)}
-                    pick={{
-                      selected: selectedKey === row.key,
-                      onPick: () => {
-                        setPicked(row.key);
-                      },
-                    }}
-                  />
-                  <span className="pos-sent-mark">
-                    <Icon name="check" />
-                    {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
-                  </span>
-                  <span className="pos-tline-actions is-sent-actions">
-                    <DiscountButton
+            {inRoundOrder(rows, rounds).map((row) => {
+              const round = rounds.get(row.key);
+              return isSent(row.line) ? (
+                <Fragment key={row.key}>
+                  {round !== undefined &&
+                    (round !== latest || rounds.size > 1) &&
+                    onRepeat !== undefined && (
+                      <RoundHead
+                        time={clockOf(round.at, timeZone)}
+                        count={roundPieces(round)}
+                        onRepeat={() => {
+                          onRepeat(round.lineIds);
+                        }}
+                      />
+                    )}
+                  <li
+                    className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
+                    data-line-key={row.key}
+                  >
+                    <LineBody
                       line={row.line}
-                      onDiscount={onDiscount}
-                      onRemoveDiscount={onRemoveDiscount}
-                    />
-                    <button
-                      type="button"
-                      className="pos-void-btn"
-                      aria-label={S.pos.ticket.void(row.line.name)}
-                      onClick={() => {
-                        onVoid(row.line);
+                      weight={row.weight}
+                      discountNote={noteOf(row.line)}
+                      pick={{
+                        selected: selectedKey === row.key,
+                        onPick: () => {
+                          setPicked(row.key);
+                        },
                       }}
-                    >
-                      {S.pos.ticket.voidButton}
-                    </button>
-                  </span>
-                </li>
+                    />
+                    <span className="pos-sent-mark">
+                      <Icon name="check" />
+                      {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
+                    </span>
+                    <span className="pos-tline-actions is-sent-actions">
+                      <DiscountButton
+                        line={row.line}
+                        onDiscount={onDiscount}
+                        onRemoveDiscount={onRemoveDiscount}
+                      />
+                      <button
+                        type="button"
+                        className="pos-void-btn"
+                        aria-label={S.pos.ticket.void(row.line.name)}
+                        onClick={() => {
+                          onVoid(row.line);
+                        }}
+                      >
+                        {S.pos.ticket.voidButton}
+                      </button>
+                    </span>
+                  </li>
+                </Fragment>
               ) : (
                 <UnsentRow
                   key={row.key}
@@ -551,42 +740,45 @@ export function Ticket({
                   onRemoveDiscount={onRemoveDiscount}
                   {...handlers}
                 />
-              ),
-            )}
+              );
+            })}
           </ul>
         )}
 
-        {voided.length > 0 && (
+        {voided.length > 0 && showVoided && (
           <>
-            <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
-            <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
-              {voided.map((line) => (
-                <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
-                  <LineBody line={line} weight={isWeightLine(line, weightItems)} />
-                  <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
-                  <small className="pos-void-trail">
-                    {S.pos.ticket.voidedBy(
-                      names[line.void?.by ?? ''] ?? '',
-                      names[line.void?.authorized_by ?? ''] ?? '',
-                      clockOf(line.void?.at, timeZone),
-                    )}
-                  </small>
-                  <small className="pos-void-trail">
-                    {S.pos.ticket.voidedWhy(
-                      reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
-                      line.void?.was_prepared === true,
-                    )}
-                  </small>
-                  {line.void?.note != null && line.void.note !== '' && (
-                    <small className="pos-void-trail" data-void-note>
-                      {S.pos.ticket.voidedNote(line.void.note)}
+            <div className="pos-voided">
+              <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
+              <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
+                {voided.map((line) => (
+                  <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
+                    <LineBody line={line} weight={isWeightLine(line, weightItems)} />
+                    <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
+                    <small className="pos-void-trail">
+                      {S.pos.ticket.voidedBy(
+                        names[line.void?.by ?? ''] ?? '',
+                        allowedName(line.void?.authorized_by, names),
+                        clockOf(line.void?.at, timeZone),
+                      )}
                     </small>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    <small className="pos-void-trail">
+                      {S.pos.ticket.voidedWhy(
+                        reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
+                        line.void?.was_prepared === true,
+                      )}
+                    </small>
+                    {line.void?.note != null && line.void.note !== '' && (
+                      <small className="pos-void-trail" data-void-note>
+                        {S.pos.ticket.voidedNote(line.void.note)}
+                      </small>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </>
         )}
+        {inList && wholeCheck}
       </div>
 
       <footer className="pos-ticket-foot">
@@ -606,7 +798,7 @@ export function Ticket({
               <ul className="pos-send-list">
                 {sendNote.items.map((item) => (
                   <li key={item.stationId} className="pos-send-item">
-                    <strong>{item.title}</strong>
+                    <strong data-station={item.stationName}>{item.title}</strong>
                     {item.why !== undefined && <span>{item.why}</span>}
                     {item.reprint && onReprint !== undefined && (
                       <button
@@ -629,94 +821,21 @@ export function Ticket({
             </div>
           )}
           {offer}
-          {/* Reprint sits with the notes, not in the action rows: this part scrolls when the
-              screen is short, so the copy never pushes Cobrar off screen (#960, #977). */}
-          {onReprint !== undefined &&
-            reprints
-              .filter(
-                (t) =>
-                  !(sendNote?.items ?? []).some((i) => i.reprint && i.stationId === t.stationId),
-              )
-              .map((ticket) => (
-                <button
-                  key={ticket.stationId}
-                  type="button"
-                  className="btn btn-outline btn-block pos-reprint-button"
-                  data-testid="reprint-kitchen"
-                  disabled={sending}
-                  onClick={() => {
-                    onReprint(ticket.stationId, ticket.stationName);
-                  }}
-                >
-                  <Icon name="receipt" />
-                  {reprints.length > 1
-                    ? S.pos.ticket.reprintStation(ticket.stationName)
-                    : S.pos.ticket.reprint}
-                </button>
-              ))}
-          {onReprintVoid !== undefined &&
-            voidReprints.map((ticket) => (
-              <button
-                key={ticket.stationId}
-                type="button"
-                className="btn btn-outline btn-block pos-reprint-button"
-                data-testid="reprint-void"
-                disabled={sending}
-                onClick={() => {
-                  onReprintVoid(ticket.stationId, ticket.stationName);
-                }}
+          {reprintButtons.length > 1 ? (
+            <details className="pos-reprint-menu">
+              <summary
+                className="btn btn-outline btn-block pos-reprint-summary"
+                data-testid="reprint-menu"
               >
                 <Icon name="receipt" />
-                {voidReprints.length > 1
-                  ? S.pos.ticket.reprintVoidStation(ticket.stationName)
-                  : S.pos.ticket.reprintVoid}
-              </button>
-            ))}
-          {rows.length > 0 && order !== null && order.status === 'open' && (
-            <div className="pos-order-discount">
-              {orderDiscount === null ? (
-                <button
-                  type="button"
-                  className="pos-disc-btn"
-                  onClick={() => {
-                    onDiscount(null);
-                  }}
-                >
-                  {S.pos.discount.orderButton}
-                </button>
-              ) : (
-                <>
-                  <span data-testid="order-discount-note">
-                    {S.pos.discount.orderTitle}:{' '}
-                    {discountWords(orderDiscount, names, discountReasons)}
-                  </span>
-                  <button
-                    type="button"
-                    className="pos-disc-btn is-remove"
-                    aria-label={S.pos.discount.orderRemove}
-                    onClick={() => {
-                      onRemoveDiscount(null);
-                    }}
-                  >
-                    {S.pos.discount.remove}
-                  </button>
-                </>
-              )}
-              {onSplit !== undefined && splitWords !== undefined && (
-                <button
-                  type="button"
-                  className="pos-disc-btn pos-split-foot"
-                  onClick={() => {
-                    // The parts show in the strip above the menu: the sheet gets out of the way.
-                    setOpen(false);
-                    onSplit();
-                  }}
-                >
-                  {splitWords}
-                </button>
-              )}
-            </div>
+                {S.pos.ticket.reprintMenu}
+              </summary>
+              {reprintButtons}
+            </details>
+          ) : (
+            reprintButtons
           )}
+          {!inList && wholeCheck}
           {order !== null && order.totals.discount > 0 && (
             <dl className="pos-paid-lines pos-discount-lines">
               <div>
@@ -736,7 +855,11 @@ export function Ticket({
             <span>{S.pos.order.total}</span>
             <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
           </p>
-          <small>{S.pos.ticket.taxIncluded}</small>
+          <small>
+            {S.pos.ticket.taxIncluded}
+            {/* #1303: on a tablet "Todo enviado" shares the total's row, not a row of its own. */}
+            {tablet && rows.length > 0 && unsent === 0 && allSent('span')}
+          </small>
           {order !== null && order.totals.paid > 0 && (
             <dl className="pos-paid-lines">
               <div>
@@ -760,6 +883,14 @@ export function Ticket({
         </div>
         {/* The buttons sit under the sums and nothing above them can move them: the foot is
             anchored to the bottom of the ticket, and Cobrar is its last row (#953). */}
+        {/* #1306: on a phone an empty order says so and shows its total ($0.00) in the bar's
+            place; there is nothing to open, so it is not a button. */}
+        {rows.length === 0 && (
+          <p className="pos-ticket-bar is-empty" data-testid="order-bar-empty">
+            <span>{S.pos.ticket.barEmpty}</span>
+            <b data-testid="order-bar-amount">{formatCentavos(order?.totals.total ?? 0)}</b>
+          </p>
+        )}
         {rows.length > 0 && (
           <button
             type="button"
@@ -798,17 +929,39 @@ export function Ticket({
               >
                 <Icon name="send" />
                 {sending
-                  ? S.pos.ticket.sending
+                  ? printingAt != null
+                    ? S.pos.ticket.printingAt(printingAt)
+                    : S.pos.ticket.sending
                   : holdable && staying > 0
                     ? S.pos.ticket.sendSome(unsent - staying, staying)
                     : S.pos.ticket.send(unsent)}
               </button>
             ) : (
-              <p className="pos-all-sent">
-                <Icon name="check" />
-                {S.pos.ticket.allSent}
-              </p>
+              !tablet && allSent('p')
             ))}
+          {/* #1324: a waiter's phone has the room in this row for "Repetir última", so it is one
+              tap with the bar collapsed (the head's copy sits in the sheet). A cashier's row is
+              Cobrar's: there it stays in the sheet. */}
+          {!tablet &&
+            !open &&
+            onPay === undefined &&
+            unsent === 0 &&
+            latest !== undefined &&
+            onRepeat !== undefined && (
+              <button
+                type="button"
+                className="btn btn-outline btn-pos pos-foot-repeat"
+                aria-label={S.pos.ticket.repeatLastSpoken(
+                  clockOf(latest.at, timeZone),
+                  roundPieces(latest),
+                )}
+                onClick={() => {
+                  onRepeat(latest.lineIds);
+                }}
+              >
+                {S.pos.ticket.repeatLastButton}
+              </button>
+            )}
           {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
             <button
               type="button"

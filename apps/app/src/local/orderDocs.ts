@@ -11,6 +11,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import { type Births, birthsOf } from './copyOf'; // #1445
 import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
 
@@ -133,10 +134,9 @@ export function noTotals(): Totals {
 /**
  * Lines joined by `replaces_line_id` are one family (contract 5.1 rule 10). In a family a
  * voided line never counts, a sent line counts, and when none was sent the one created last
- * counts; every other line is superseded by the one that counts (the last one). Worked out
- * again after every change, never trusted from before.
+ * counts (a copy as born, #1445); every other line is superseded by it. Worked out anew.
  */
-function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
+function withSupersession(lines: readonly OrderLine[], births: Births): OrderLine[] {
   const root = new Map<string, string>();
   const find = (lineId: string): string => {
     let at = lineId;
@@ -144,8 +144,14 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     return at;
   };
   for (const line of lines) root.set(line.id, line.id);
+  // #1440: lines naming one the order does not hold (a fold's copies) are one family, by that id.
   for (const line of lines) {
-    if (line.replaces_line_id != null && root.has(line.replaces_line_id)) {
+    if (line.replaces_line_id != null && !root.has(line.replaces_line_id)) {
+      root.set(line.replaces_line_id, line.replaces_line_id);
+    }
+  }
+  for (const line of lines) {
+    if (line.replaces_line_id != null) {
       root.set(find(line.id), find(line.replaces_line_id));
     }
   }
@@ -154,15 +160,20 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     const key = find(line.id);
     families.set(key, [...(families.get(key) ?? []), line]);
   }
-  // By the instant, not the text: instants may carry different offsets.
-  const newest = (a: OrderLine, b: OrderLine): number =>
-    Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1);
+  // By the instant, not the text (offsets differ); a copy by its version's birth (#1445).
+  const born = (l: OrderLine) => births.get(l.id) ?? Date.parse(l.created_at);
+  const newest = (a: OrderLine, b: OrderLine) => born(a) - born(b) || (a.id < b.id ? -1 : 1);
   const supersededBy = new Map<string, string | null>();
   for (const family of families.values()) {
     const alive = family.filter((line) => line.void == null);
     const sent = alive.filter((line) => line.sent_at != null);
+    // #1440: a line beats every line it names, whatever their clocks (a copy two tablets wrote
+    // under one id keeps the `created_at` of the push the server got first).
+    const named = new Set(alive.map((line) => line.replaces_line_id));
+    const heads = alive.filter((line) => !named.has(line.id));
+    const newestOnes = heads.length > 0 ? heads : alive;
     const counting =
-      sent.length > 0 ? sent : [[...alive].sort(newest).pop()].filter((l) => l != null);
+      sent.length > 0 ? sent : [[...newestOnes].sort(newest).pop()].filter((l) => l != null);
     const last = [...counting].sort(newest).pop();
     for (const line of family) {
       const counts = counting.includes(line);
@@ -182,12 +193,13 @@ export function saved(
   patch: Partial<Order>,
   events: OrderEvent[] = [],
 ): Order {
-  const lines = withSupersession(patch.lines ?? order.lines ?? []);
+  const all = [...(order.events ?? []), ...events];
+  const lines = withSupersession(patch.lines ?? order.lines ?? [], birthsOf(all));
   return computeOrder({
     ...order,
     ...patch,
     lines,
-    events: [...(order.events ?? []), ...events],
+    events: all,
     updated_at: Date.parse(now) > Date.parse(order.updated_at) ? now : order.updated_at,
   });
 }
@@ -203,6 +215,24 @@ export interface OpenOrder {
   channel?: 'takeout' | 'counter';
   /** How many people sit at the table, when the waiter said (optional). */
   guests?: number | null;
+  /** #1246: the optional name of an order with no table (already cleaned by the caller). */
+  name?: string | null;
+}
+
+/** The longest name of an order with no table (contract `OrderName`). */
+export const MAX_ORDER_NAME = 40;
+
+/**
+ * #1246: a name as typed, cleaned: spaces trimmed and runs of them folded to one; blank is no
+ * name (null). A name over 40 characters is refused, never cut.
+ */
+export function cleanName(name: string | null | undefined): string | null {
+  const clean = (name ?? '').replace(/\s+/gu, ' ').trim();
+  if (clean === '') return null;
+  if (clean.length > MAX_ORDER_NAME) {
+    throw new PosError('bad_name', 'the name of an order is up to 40 characters');
+  }
+  return clean;
 }
 
 /** A dine-in order (or takeout or quick sale with no table) for the person at the screen, with no lines yet. */
@@ -229,12 +259,14 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
     cancelled_at: null,
     merged_into_order_id: null,
     note: null,
+    name: input.table === null ? cleanName(input.name) : null,
     discount: null,
     changed_at: {
       table: null,
       guests: null,
       assigned_to: null,
       note: null,
+      name: null,
       channel: null,
       discount: null,
       split: null,
@@ -370,11 +402,58 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
 }
 
 /** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
-function firstCheck(order: Order): string {
+export function firstCheck(order: Order): string {
   const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const first = inSplit.find((c) => c.status !== 'paid') ?? inSplit[0];
   if (first === undefined) throw new PosError('invalid', 'the order has no check');
   return first.id;
+}
+
+/**
+ * #1289: in a split by seat a new dish with a seat goes on the check that holds that seat's
+ * dishes (a seat the split has no check for yet goes where any new dish goes); otherwise, as
+ * `firstCheck`.
+ */
+function newDishCheck(order: Order, seat: number | null | undefined): string {
+  return seatCheck(order, seat) ?? firstCheck(order);
+}
+
+/**
+ * #1369 item 3 (proposed, recommended default): in a split by seat a dish with no seat is shared
+ * by every check of the split, so once a check is paid it would reopen. Such a dish is put only
+ * on the unpaid checks: it takes the seat of the first unpaid check's dishes and counts whole
+ * there. Before any payment (or with no seat to take) it stays shared. Returns the seat to store
+ * and the check it goes on.
+ */
+export function placeNewDish(
+  order: Order,
+  seat: number | null | undefined,
+): { seat: number | null; check_id: string } {
+  const check_id = newDishCheck(order, seat);
+  if (seat != null) return { seat: wholeQty(seat), check_id };
+  const anyPaid = order.checks.some((c) => c.in_split !== false && c.status === 'paid');
+  if (order.split_mode !== 'by_seat' || !anyPaid) return { seat: null, check_id };
+  const unpaid = order.checks
+    .filter((c) => c.in_split !== false && c.status !== 'paid')
+    .sort((a, b) => a.seq - b.seq);
+  for (const check of unpaid) {
+    const seats = (order.lines ?? [])
+      .filter((l) => l.check_id === check.id && counts(l))
+      .flatMap((l) => (l.seat == null ? [] : [l.seat]));
+    if (seats.length > 0) return { seat: Math.min(...seats), check_id: check.id };
+  }
+  return { seat: null, check_id };
+}
+
+/**
+ * #1289: in a split by seat, the check that holds `seat`'s dishes; undefined when the order is
+ * not split by seat, the dish has no seat, or the split has no check for that seat yet.
+ */
+export function seatCheck(order: Order, seat: number | null | undefined): string | undefined {
+  if (order.split_mode !== 'by_seat' || seat == null) return undefined;
+  return (order.lines ?? []).find(
+    (line) => line.seat === seat && line.void == null && line.superseded_by == null,
+  )?.check_id;
 }
 
 /** A weight is held to the gram, between 1 g and a tonne (contract 5.1, the 1 g floor). */
@@ -497,8 +576,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     tax_rate: item.tax_rate,
     modifiers,
     note: textOrNull(input.note),
-    seat: input.seat == null ? null : wholeQty(input.seat),
-    check_id: firstCheck(order),
+    ...placeNewDish(order, input.seat),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
     created_by: actor.by,
@@ -572,13 +650,39 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     added.replaces_line_id = replaces.id;
     // In a split the new version stays on the check of the dish it replaces (#172).
     added.check_id = replaces.check_id;
+    // #1369: a shared dish that is only edited stays shared (it was placed when it was added).
+    if (replaces.seat == null && input.seat == null) added.seat = null;
+    // #1289: in a split by seat a dish moved to another seat is billed to that seat's check.
+    if (order.split_mode === 'by_seat' && added.seat !== replaces.seat) {
+      added.check_id = newDishCheck(order, added.seat);
+    }
     if (replaces.discount != null) added.discount = replaces.discount;
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).
     const before = Date.parse(replaces.created_at);
     if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
   }
-  return saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+  const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+  if (order.split_mode === 'by_seat') refusePaidMoved(order, result, added);
+  return result;
+}
+
+/**
+ * #1369: in a split by seat a change never moves what a paid check cost; it is refused, never
+ * reopened. A dish on a paid check, or a shared dish (spread over every check), would give it
+ * something to pay again; an order-wide discount is spread over every dish, so any dish added
+ * moves each check's share of it.
+ */
+function refusePaidMoved(order: Order, result: Order, added: OrderLine): void {
+  const paid = order.checks.filter((c) => c.status === 'paid');
+  const moved = paid.some(
+    (c) => result.checks.find((r) => r.id === c.id)?.totals.total !== c.totals.total,
+  );
+  if (!moved) return;
+  if (added.seat == null || paid.some((c) => c.id === added.check_id)) {
+    throw new PosError('check_paid_reopen', 'the change would reopen a check that is paid');
+  }
+  throw new PosError('check_paid_discount', 'the order discount would move a paid check');
 }
 
 /** Adds one line. A merged tap replaces the unsent line it joins. */
@@ -611,12 +715,18 @@ function requireChangeable(line: OrderLine): void {
  * The lines of one station received (contract 5.1: `sent_at` is set once, the earliest stands;
  * the `sent` event is added by id). Only lines that count and were not sent are marked; a send
  * with nothing left to mark returns the order it was given. Nothing else of a line changes.
+ *
+ * `roundId` (#1261) is the id of the "Enviar" that sends them, made once per tap so the lines of
+ * every station of one tap share it; it is stamped with `sent_at` and set once. A function says
+ * it line by line (a line a station could not confirm keeps the round of the tap that tried it);
+ * a line it has no answer for, and a call with no id at all, is a round of its own.
  */
 export function sendLines(
   order: Order,
   lineIds: readonly string[],
   stationId: string | null,
   actor: Actor,
+  roundId?: string | ((lineId: string) => string | undefined),
 ): Order {
   // A paid, closed order may still owe the kitchen a ticket (a counter pays first).
   if (order.status !== 'closed') requireOpen(order);
@@ -627,6 +737,9 @@ export function sendLines(
   if (marked.length === 0) return order;
   const at = instantOf(actor.now);
   const ids = new Set(marked.map((line) => line.id));
+  const own = uuidv7(actor.now);
+  const roundOf = (lineId: string): string =>
+    (typeof roundId === 'function' ? roundId(lineId) : roundId) ?? own;
   const event: OrderEvent = {
     id: uuidv7(actor.now),
     kind: 'sent',
@@ -644,7 +757,11 @@ export function sendLines(
   return saved(
     order,
     at,
-    { lines: (order.lines ?? []).map((l) => (ids.has(l.id) ? { ...l, sent_at: at } : l)) },
+    {
+      lines: (order.lines ?? []).map((l) =>
+        ids.has(l.id) ? { ...l, sent_at: at, round_id: roundOf(l.id) } : l,
+      ),
+    },
     [event],
   );
 }
@@ -1003,7 +1120,12 @@ export function unprintedKitchenLines(order: Order, stationId: string): Set<stri
   const events = [...(order.events ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   for (const event of events) {
     if (event.data?.station_id !== stationId) continue;
-    const ids = Array.isArray(event.data.line_ids) ? event.data.line_ids.map(String) : [];
+    // A dish part-voided since (#1302) is the line that holds the rest, whichever of the two
+    // an event names: a retry made after the void names the rest, the failure names the voided.
+    const ids = liveLineIds(
+      order,
+      Array.isArray(event.data.line_ids) ? event.data.line_ids.map(String) : [],
+    );
     if (
       event.kind === 'print_failed' &&
       event.data.ticket === 'kitchen' &&
@@ -1076,9 +1198,100 @@ export interface VoidInput {
   note?: string | null;
   /** True: the kitchen already made it, so inventory counts it as waste. */
   wasPrepared: boolean;
-  authorizedBy: string;
+  /**
+   * Null with a null proof (#1216): the person voiding holds `pos.void` themselves (contract
+   * 5.1: `by` or `authorized_by` must hold it), so no one else's PIN is asked. The store checks.
+   */
+  authorizedBy: string | null;
   /** Contract 5.7: the manager's proof for this line and this instant (`void.at`). */
-  authorizationProof: string;
+  authorizationProof: string | null;
+  /**
+   * #1302: how many units of a line of several to void (1 up to its quantity); none: all of
+   * them. A line is never rewritten, so fewer than all voids the whole line and adds a line of
+   * the rest, sent the same instant in the same round (contract 5.1 rule 2).
+   */
+  qty?: number;
+}
+
+/**
+ * The whole units a line holds, or null for a weight (kilos are voided whole). The server writes
+ * 2.000 kilos back as "2", so a line that says it is sold by weight (`sold_by_weight`, #760), or
+ * an old one whose dish is in `weightItems`, has no units (#1314).
+ */
+export function wholeUnits(line: OrderLine, weightItems?: ReadonlySet<string>): number | null {
+  if (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true) return null;
+  return qtyUnits(line);
+}
+
+/** The line's quantity read as a whole number alone, or null with decimals. */
+function qtyUnits(line: OrderLine): number | null {
+  return /^\d+$/.test(line.qty) ? Number(line.qty) : null;
+}
+
+/**
+ * The line a partial void left in place of the voided one. The contract (5.3 rule 2) has it
+ * without `replaces_line_id`, so it is found by what it shares with the voided line: made the
+ * instant of the void, by the same person, the same dish sent in the same instant and round.
+ */
+function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
+  if (voided.void == null) return undefined;
+  const at = Date.parse(voided.void.at);
+  return (order.lines ?? []).find(
+    (each) =>
+      each.id !== voided.id &&
+      each.sent_at != null &&
+      each.sent_at === voided.sent_at &&
+      each.round_id === voided.round_id &&
+      each.menu_item_id === voided.menu_item_id &&
+      each.created_by === voided.void?.by &&
+      Date.parse(each.created_at) === at,
+  );
+}
+
+/**
+ * The dishes that stand where these line ids were sent: a line a partial void took part of is
+ * replaced by the line that holds the rest (#1302), so a ticket that never came out, or a copy of
+ * one, lists the rest and not the voided line (the kitchen never saw the new id).
+ */
+export function liveLineIds(order: Order, ids: Iterable<string>): Set<string> {
+  const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const out = new Set<string>();
+  for (const id of ids) {
+    let current = byId.get(id);
+    const seen = new Set<string>();
+    while (current?.void != null && !seen.has(current.id)) {
+      seen.add(current.id);
+      const rest = remainderOf(order, current);
+      if (rest === undefined) break;
+      current = rest;
+    }
+    out.add(current?.id ?? id);
+  }
+  return out;
+}
+
+/**
+ * How many units a void took: the whole line, or what a partial void left out of it (#1302).
+ * A weight has no units: its quantity as it is.
+ */
+export function voidedQty(order: Order, voided: OrderLine): string {
+  const rest = remainderOf(order, voided);
+  // The quantity alone, as the server's rule reads it (`voided_qty.py`): a partial void made
+  // before a line was known as kilos still counts the units it took (#1314).
+  const whole = qtyUnits(voided);
+  const kept = rest === undefined ? null : qtyUnits(rest);
+  // A rest bigger than the line (a malformed document) is no partial void: the line as it is.
+  return whole === null || kept === null || kept > whole ? voided.qty : String(whole - kept);
+}
+
+/**
+ * #1309: what the units a void took are worth: the line's gross, or for a partial void the taken
+ * units at the line's price, rounded once (`tamal_pos_core.voided_qty.voided_gross`).
+ */
+export function voidedGross(order: Order, voided: OrderLine): Centavos {
+  const taken = voidedQty(order, voided);
+  if (taken === voided.qty) return voided.amounts.gross;
+  return lineGross({ ...voided, qty: taken as OrderLine['qty'] });
 }
 
 /**
@@ -1094,7 +1307,21 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
   if (line.sent_at == null) {
     throw new PosError('line_not_sent', `"${line.name}" was not sent: take it off the order`);
   }
-  if (input.authorizedBy === '' || input.authorizationProof === '') {
+  const units = wholeUnits(line);
+  const part = input.qty ?? units;
+  if (part !== null && (units === null || !Number.isInteger(part) || part < 1 || part > units)) {
+    throw new PosError('invalid', `a void takes 1 to ${String(units)} of "${line.name}"`);
+  }
+  const keep = part === null || units === null ? 0 : units - part;
+  // A manager's discount or price approval is proved for this line's id: a new line cannot carry it.
+  if (keep > 0 && (line.discount != null || line.price_approval != null)) {
+    throw new PosError('line_discounted', `"${line.name}" has a discount or price: void all of it`);
+  }
+  if (
+    input.authorizedBy === '' ||
+    input.authorizationProof === '' ||
+    (input.authorizedBy === null) !== (input.authorizationProof === null)
+  ) {
     throw new PosError(
       'authorization_needed',
       'authorization needed: a manager must allow this void with their PIN',
@@ -1108,7 +1335,9 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       at,
       by: actor.by,
       authorized_by: input.authorizedBy,
-      authorization_proof: input.authorizationProof,
+      ...(input.authorizationProof === null
+        ? {}
+        : { authorization_proof: input.authorizationProof }),
       reason_code: input.reasonCode,
       note: textOrNull(input.note),
       was_prepared: input.wasPrepared,
@@ -1128,18 +1357,69 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       was_prepared: false,
     },
   });
+  // #1309: the corte counts the units a void took (`voidedGross`); the stock's waste of a
+  // prepared void still counts the whole line (TODO: #1312, Arturo's depletion SQL).
+  // #1302: a part of the line stays. The kitchen made it already, so the rest is a new line
+  // (no `replaces_line_id`: contract 5.3 rule 2) sent at the same instant and in the same round
+  // and on the same check: no ticket goes out for it, and "Repetir" and the round header still
+  // list it.
+  const rest: OrderLine[] =
+    keep === 0
+      ? []
+      : [
+          {
+            ...line,
+            id: uuidv7(actor.now),
+            qty: String(keep) as DecimalString,
+            replaces_line_id: null,
+            superseded_by: null,
+            created_at: at,
+            created_by: actor.by,
+            device_id: actor.deviceId,
+            changed_at: { check: line.changed_at?.check ?? null, discount: null },
+            amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
+          },
+        ];
   return covered(
     order,
     saved(order, at, {
-      lines: (order.lines ?? []).map((each) =>
-        each.id === lineId
-          ? voided
-          : family.has(each.id) && each.void == null && each.sent_at == null
-            ? offTheOrder(each)
-            : each,
-      ),
+      lines: [
+        ...(order.lines ?? []).map((each) =>
+          each.id === lineId
+            ? voided
+            : family.has(each.id) && each.void == null && each.sent_at == null
+              ? offTheOrder(each)
+              : each,
+        ),
+        ...rest,
+      ],
     }),
   );
+}
+
+/**
+ * #1280: whether voiding this dish would be refused because its check already holds a payment
+ * (`paid_over_total`): the sheet says so before it asks for anything. It tries the void itself,
+ * so the answer is always the rule `voidLine` applies.
+ */
+export function voidWouldOverpay(order: Order, lineId: string): boolean {
+  try {
+    voidLine(
+      order,
+      lineId,
+      {
+        reasonCode: 'x',
+        note: null,
+        wasPrepared: false,
+        authorizedBy: null,
+        authorizationProof: null,
+      },
+      { by: '', deviceId: '', now: Date.now() },
+    );
+    return false;
+  } catch (error) {
+    return error instanceof PosError && error.code === 'paid_over_total';
+  }
 }
 
 /** Another quantity, other options, another note or seat for a line nobody sent. */
@@ -1288,6 +1568,7 @@ function later(previous: string | null | undefined, at: string): string {
 }
 
 /** Takes the discount off a dish. Nobody's permission: it only raises what the table owes. */
+// TODO: #1369 in a split by seat this can reopen a paid check (no `refusePaidMoved` here yet).
 export function removeLineDiscount(order: Order, lineId: string, actor: Actor): Order {
   requireOpen(order);
   const line = findLine(order, lineId);
@@ -1328,6 +1609,7 @@ function removedEvent(
 }
 
 /** Takes the discount off the whole order. */
+// TODO: #1369 in a split by seat this can reopen a paid check (no `refusePaidMoved` here yet).
 export function removeOrderDiscount(order: Order, actor: Actor): Order {
   requireOpen(order);
   if (order.discount == null) return order;

@@ -1,0 +1,162 @@
+/* "Mi turno" (#1245): a waiter's shift as a ledger. Two big figures on top (what I sold, what I
+   earned in tips), the open tables under them, one quiet line about what the server lacks.
+   Tabular figures throughout; colours from tokens.css; every control is 56 px or taller. */
+
+.mine {
+  display: grid;
+  gap: 20px;
+  max-inline-size: 760px;
+}
+.mine h3 {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mine-figures {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+}
+.mine-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.mine-sales {
+  border-inline-start: 6px solid var(--primary);
+}
+.mine-big {
+  margin: 0;
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.mine-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.mine-methods {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--border);
+}
+.mine-methods li {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--border);
+}
+.mine-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.mine-empty {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
+.mine-open {
+  display: grid;
+  gap: 10px;
+}
+.mine-open h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mine-owed {
+  color: var(--foreground);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mine-tables {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 2px solid var(--foreground);
+}
+.mine-table {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 64px;
+  border-block-end: 1px solid var(--border);
+}
+.mine-table-name {
+  display: grid;
+  gap: 2px;
+}
+.mine-table-name strong {
+  font-size: 18px;
+}
+.mine-note,
+.mine-done {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.mine-done {
+  color: var(--success);
+  font-weight: 600;
+}
+.mine-sync p {
+  margin: 0;
+}
+.mine-sync {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.mine-sync.is-pending {
+  padding: 10px 12px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
+
+@container (max-width: 560px) {
+  .mine-figures {
+    grid-template-columns: 1fr;
+  }
+  .mine-table {
+    grid-template-columns: 1fr auto;
+  }
+  .mine-table .btn {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .mine-figures {
+    grid-template-columns: 1fr;
+  }
+  .mine-table {
+    grid-template-columns: 1fr auto;
+    padding-block: 8px;
+  }
+  .mine-table .btn {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+  }
+}

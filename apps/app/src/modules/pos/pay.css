@@ -66,8 +66,9 @@
    under the cashier's finger with no empty room kept for notes that may never come. */
 @media (min-width: 720px) {
   .pos-sheet:has(.pos-closed) {
-    margin: auto auto 0;
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    /* #1287: it floats 24 px above the edge, so "Listo" is never on the bottom edge. */
+    margin: auto auto 24px;
+    border-radius: var(--radius-panel);
   }
 }
 .pos-receipt-note.is-bad {
@@ -189,6 +190,40 @@
 }
 
 /* #1136: the cash buttons pay on their own tap, so they are big and one row (design 6.1). */
+/* D22: "Dividir el pago" and its chips sit under the amount; the label shares the row. */
+.pos-divide {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pos-divide .pos-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.pos-divide-label {
+  flex: 1 1 100%;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+/* "Otro monto" is the longest word: it gets the larger share so it never spills. */
+.pos-divide .pos-chip:last-child {
+  flex-grow: 1.6;
+}
+@media (max-width: 440px) {
+  .pos-divide .pos-chip {
+    padding: 0 2px;
+    font-size: 14px;
+  }
+  /* A tall phone keeps the name above the amount: the amount takes the whole row (D22). */
+  .pos-pay-row.pos-pay-amount {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+}
 .pos-quick-cash {
   flex-wrap: nowrap;
 }
@@ -264,9 +299,29 @@
 .pos-pay-cash .pos-quick-cash {
   gap: 6px;
 }
+/* #1287: "$1,000.00" fits its chip on a 390 px phone with air on both sides (it touched the
+   edge at 17 px); a chip never wraps and never grows past its cell. */
+@media (max-width: 440px) {
+  .pos-pay-cash .pos-quick-cash .pos-chip {
+    padding: 0 2px;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}
 .pos-pay-cash .pos-change {
   min-height: 24px;
   font-size: 16px;
+}
+/* A small phone (360 x 640) with a split table also shows the checks row and Dividir el pago
+   (D22): the bills give back a few pixels, still above the 48 px of a touch target. */
+@media (max-height: 680px) {
+  .pos-item-form.pos-pay {
+    gap: 5px;
+  }
+  .pos-pay-cash .pos-quick-cash .pos-chip {
+    min-height: 48px;
+  }
 }
 .pos-pay-cash .pos-change b {
   font-size: 22px;
@@ -336,12 +391,19 @@
   .pos-pay {
     gap: 8px;
   }
-  .pos-pay-lean > .pos-label {
+  .pos-pay-lean > .pos-label,
+  .pos-divide-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /* D22: with its name left for readers, the amount takes the whole row, so 100.00 shows and
+     the chips below say what it is for. */
+  .pos-pay-row.pos-pay-amount {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
   }
 }

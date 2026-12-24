@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
 
 /**
  * The price floor of an open-price dish (#750, proposed), against the mock: the tablet refuses a
@@ -39,7 +39,7 @@ async function startCounterOrder(page: Page, floor: number | null): Promise<stri
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(fish);
-  await menu.getByRole('button', { name: new RegExp(fish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(fish) }));
   return fish;
 }
 
@@ -76,7 +76,10 @@ test.describe('the price floor of an open-price dish (#750)', () => {
     await sheet(page).getByLabel('Precio', { exact: true }).fill('100');
     await sheet(page).getByRole('button', { name: 'Pedir PIN de gerente' }).click();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
-    await expect(sheet(page)).toContainText('Marisol, escribe tu PIN para autorizar este precio.');
+    // #1295: with one manager on the tablet the box names no one ("Pide a un gerente ...").
+    await expect(sheet(page)).toContainText(
+      'Pide a un gerente que escriba su PIN para autorizar este precio.',
+    );
     await typePin(page, '9999');
     await expect(sheet(page)).toContainText('PIN incorrecto');
     await expect(page.getByTestId('order-total')).not.toHaveText('$100.00');

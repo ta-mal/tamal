@@ -8,6 +8,8 @@ import type {
   ShiftClose,
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
+import { isKitchenVoid } from './foldCopies';
+import { voidedGross } from './orderDocs';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -424,8 +426,10 @@ export function countsAsTicket(order: Order): boolean {
 
 /** The lines voided after a station received them, and the gross they took off. */
 export function kitchenVoids(orders: readonly Order[]): { count: number; amount: Centavos } {
+  // #1309: a void of some units took those units; #1444: a carried take-off counts on its bill.
+  const seen = new Map(orders.map((o) => [o.id, o]));
   const voided = orders.flatMap((o) =>
-    (o.lines ?? []).filter((l) => l.void != null && l.sent_at != null),
+    (o.lines ?? []).filter((l) => isKitchenVoid(o, l, seen)).map((l) => voidedGross(o, l)),
   );
-  return { count: voided.length, amount: cappedSum(voided.map((l) => l.amounts.gross)) };
+  return { count: voided.length, amount: cappedSum(voided) };
 }

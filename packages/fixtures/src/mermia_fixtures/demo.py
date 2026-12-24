@@ -1230,6 +1230,30 @@ RECURRING = [
     )
     for x in t.RECURRING
 ]
+
+
+# TM-1357: sales goals, Monday..Sunday, without IVA. Centro has the whole week; the second branch
+# has no Tuesday, so a screen can show a missing day. (The mock's /locations lists Centro alone.)
+def _goals(amounts: dict[int, int]) -> list[f.SalesGoalDay]:
+    return [f.SalesGoalDay(weekday=day, amount=amount) for day, amount in amounts.items()]
+
+
+SALES_GOALS = [
+    f.SalesGoalWeek(
+        location_id=LOC,
+        goals=_goals(
+            {1: 1_800_000, 2: 2_000_000, 3: 2_200_000, 4: 2_400_000,
+             5: 3_400_000, 6: 4_200_000, 7: 3_000_000}
+        ),
+    ),
+    f.SalesGoalWeek(
+        location_id=_u(t.location_id("L2")),
+        goals=_goals(
+            {1: 1_500_000, 3: 1_800_000, 4: 2_000_000,
+             5: 2_900_000, 6: 3_500_000, 7: 2_600_000}
+        ),
+    ),
+]  # fmt: skip
 WEEK_START, WEEK_END = t.PAYROLL_WEEK
 PAYROLL = [
     f.PayrollEntry(
@@ -1280,6 +1304,29 @@ QUALITY = f.StatementQuality(
 )
 
 
+# the week before had every day's costs: a comparison with it compares everything (#1374)
+PREVIOUS_QUALITY = QUALITY.model_copy(update={"missing_es": QUALITY.missing_es[:2]})
+
+
+# No terminals in the demo: its card fees are all at the general percentage, as they were
+CARD_TERMINALS: list[f.CardTerminal] = []
+
+
+def _card_parts(card_fees: int) -> list[f.CardTerminalFee]:
+    if not card_fees:
+        return []
+    pct = SETTINGS.card_fee_pct
+    return [
+        f.CardTerminalFee(
+            terminal_id=None,
+            name=None,
+            fee_pct=pct,
+            charged=round(card_fees * 100 / (pct * D("1.16"))),
+            fee=card_fees,
+        )
+    ]
+
+
 def _statement_lines(
     net_sales: int,
     cogs: int,
@@ -1293,7 +1340,7 @@ def _statement_lines(
     waste: int,
 ) -> f.StatementLines:
     expenses = rent + utilities + maintenance
-    gross = net_sales - cogs
+    gross = net_sales - cogs - waste
     profit = gross - expenses - payroll - card_fees
     names = {k.key: k.name for k in t.EXPENSE_CATEGORIES}
     return f.StatementLines(
@@ -1310,11 +1357,13 @@ def _statement_lines(
         expenses=expenses,
         payroll=payroll,
         card_fees=card_fees,
+        card_fees_by_terminal=_card_parts(card_fees),
         net_profit=profit,
         net_margin_pct=(D(profit) / D(net_sales) * 100).quantize(D("0.1")) if net_sales else None,
         tips=tips,
         discounts=discounts,
         waste_value=waste,
+        inventory_shortage=0,  # no count closed in the demo week
     )
 
 
@@ -1354,12 +1403,14 @@ def income_statement(
         215000,
         86000,
     )
+    quality = QUALITY
     if start is not None and end is not None and end < dt.date(2026, 11, 30):
+        quality = PREVIOUS_QUALITY
         # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous
         # one": the dashboard's previous figures (sales 171,200, insumos 56,500, profit 79,000),
         # the maintenance taking up the slack. Fixed date, never the real one.
-        payroll, fees = 2450000, 230000
-        spent = 17120000 - 5650000 - 7900000
+        payroll, fees = 2378000, 230000  # less than the week's, so the previous profit stays
+        spent = 17120000 - 5650000 - 72000 - 7900000  # 72000 = that week's waste
         amounts = (
             17120000,
             5650000,
@@ -1373,7 +1424,7 @@ def income_statement(
             72000,
         )
     total = f.StatementPeriod(
-        start=WEEK_START, end=WEEK_END, quality=QUALITY, lines=_statement_lines(*amounts)
+        start=WEEK_START, end=WEEK_END, quality=quality, lines=_statement_lines(*amounts)
     )
     periods = [total]
     if granularity == f.Granularity.day and start is not None and end is not None:
@@ -1385,7 +1436,7 @@ def income_statement(
             f.StatementPeriod(
                 start=d,
                 end=d,
-                quality=QUALITY,
+                quality=quality,
                 lines=_statement_lines(*(share[i] for share in shares)),
             )
             for i, d in enumerate(days)
@@ -1457,10 +1508,8 @@ def dashboard() -> f.Dashboard:
         net_sales=f.Metric(value=lines.net_sales, previous=17120000, change_pct=D("7.8")),
         cost_of_goods=f.Metric(value=lines.cost_of_goods, previous=5650000, change_pct=D("11.2")),
         gross_margin_pct=f.PctMetric(
-            value=(D(lines.net_sales - lines.cost_of_goods) * 100 / lines.net_sales).quantize(
-                D("0.0001")
-            ),
-            previous=D("67"),
+            value=(D(lines.gross_profit) * 100 / lines.net_sales).quantize(D("0.0001")),
+            previous=D("66.5771"),  # (171,200 - 56,500 - 720) / 171,200
         ),
         net_profit=f.Metric(
             value=lines.net_profit,

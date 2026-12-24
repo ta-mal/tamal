@@ -1,5 +1,7 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { formatCentavos, S } from '../../../strings';
+import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
+import { readableReason } from './reopenTrail';
 import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.reversePayment;
@@ -26,13 +28,33 @@ interface Props {
   onRefund?: ((payment: Payment) => void) | undefined;
   /** How the server says each QR payment's refund stands (a payment with none is absent). */
   refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
+  /** #1326: a closed account's read-only list also says who charged, when, and the change given. */
+  detail?: boolean | undefined;
+}
+
+/** "Cobró Beto · 11:10 · Cambio $345.00": who took the payment, when, and the change given. */
+function detailText(payment: Payment, names: Readonly<Record<string, string>>): string {
+  const when = new Date(payment.created_at);
+  const time = Number.isNaN(when.getTime())
+    ? ''
+    : when.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const who = names[payment.created_by];
+  return [
+    who === undefined ? null : T.chargedBy(who),
+    time === '' ? null : time,
+    payment.method === 'cash' && (payment.change ?? 0) > 0
+      ? T.changeGiven(formatCentavos(payment.change ?? 0))
+      : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
 }
 
 /**
  * The payments of an open check (#803): each one with its amount and, when it was reversed, why
  * and who allowed it. A live payment has "Revertir" for a person who may ask for it.
  */
-export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates }: Props) {
+export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates, detail }: Props) {
   const payments = order.payments ?? [];
   const scroll = useScrollStop<HTMLUListElement>();
   if (payments.length === 0) return null;
@@ -55,12 +77,21 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates 
               <span className={reversal === null ? undefined : 'pos-payment-struck'}>
                 {paymentText(payment)}
               </span>
+              {detail === true && (
+                <span className="pos-void-trail" data-testid="payment-detail">
+                  {detailText(payment, names)}
+                </span>
+              )}
               {reversal !== null ? (
                 <span className="pos-void-trail">
-                  {T.reversed(
-                    reasons[reversal.reason_code] ?? reversal.reason_code,
-                    reversal.authorized_by != null ? (names[reversal.authorized_by] ?? null) : null,
-                  )}
+                  {reversal.reason_code === UNDO_CHARGE_REASON
+                    ? T.undone
+                    : T.reversed(
+                        reasons[reversal.reason_code] ?? readableReason(reversal.reason_code),
+                        reversal.authorized_by != null
+                          ? (names[reversal.authorized_by] ?? null)
+                          : null,
+                      )}
                 </span>
               ) : payment.method === 'qr' ? (
                 // Money moved on the provider's page: only a refund asked of the server puts it

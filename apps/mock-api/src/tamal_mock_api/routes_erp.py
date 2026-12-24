@@ -695,6 +695,28 @@ def list_recurring_expenses(
 
 
 @router.get(
+    "/finance/card-terminals",
+    name="list_card_terminals",
+    tags=[FINANCE],
+    summary="List card terminals",
+    **perm(P.finance_read),
+)
+def list_card_terminals(
+    include_inactive: Annotated[bool, Query(description="Also return ended ones.")] = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.CardTerminal]:
+    _location(location_id)
+    rows = [
+        t
+        for t in STATE.card_terminals
+        if include_inactive or t.ends_on is None or t.ends_on >= demo.TODAY
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.get(
     "/finance/payroll",
     name="list_payroll_entries",
     tags=[FINANCE],
@@ -760,6 +782,27 @@ crud(
 )
 crud(
     router,
+    "/finance/card-terminals",
+    "card_terminal",
+    "card_terminals",
+    tag=FINANCE,
+    resource=f.CardTerminal,
+    create=f.CardTerminalCreate,
+    update=f.CardTerminalUpdate,
+    items=lambda: STATE.card_terminals,
+    read=P.finance_read,
+    write=P.settings_manage,
+    listed=False,
+    can_delete=False,
+    can_read=False,
+    what_es="card terminal",
+    changed=lambda row: STATE.change_card_terminal(row),
+    build=lambda b: STATE.save_card_terminal(
+        f.CardTerminal(id=uuid4(), version=1, **b.model_dump())
+    ),
+)
+crud(
+    router,
     "/finance/payroll",
     "payroll_entry",
     "payroll_entries",
@@ -791,6 +834,34 @@ def get_income_statement(
     granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
 ) -> f.IncomeStatement:
     return demo.income_statement(granularity, start, end)
+
+
+@router.get(
+    "/finance/sales-goals",
+    tags=[FINANCE],
+    summary="List the sales goals by branch and weekday",
+    **perm(P.finance_read),
+)
+def list_sales_goals(
+    location_id: OptionalLocation = None, limit: Limit = 100, cursor: CursorParam = None
+) -> Page[f.SalesGoalWeek]:
+    rows = [w for w in demo.SALES_GOALS if location_id in (None, w.location_id)]
+    return page(rows, limit, cursor)
+
+
+@router.put(
+    "/finance/sales-goals/{location_id}",
+    tags=[FINANCE],
+    summary="Replace a branch's sales goals",
+    **perm(P.finance_write),
+)
+def replace_sales_goals(location_id: UUID, body: f.SalesGoalWeekPut) -> f.SalesGoalWeek:
+    # the mock stores nothing: it echoes the week it would have saved
+    if location_id not in [w.location_id for w in demo.SALES_GOALS]:
+        raise not_found("location")
+    return f.SalesGoalWeek(
+        location_id=location_id, goals=sorted(body.goals, key=lambda g: g.weekday)
+    )
 
 
 # Reports and alerts --------------------------------------------------------------------------

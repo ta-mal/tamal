@@ -4,8 +4,17 @@ import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
-import { dateEs, fewerZeros, pesos, topComponents } from './costing';
-import { CostChips } from './DishRows';
+import {
+  costToTarget,
+  dateEs,
+  fewerZeros,
+  marginAgainstGoal,
+  pct1,
+  pesos,
+  pesosRound,
+  topComponents,
+} from './costing';
+import { CostChips, Margin } from './DishRows';
 import { PriceHistory } from './PriceHistory';
 
 /** How many ingredients get their price history shown: the ones that weigh most. */
@@ -20,11 +29,14 @@ export function DishDetail({
   locationId,
   dish,
   onBack,
+  side = false,
 }: {
   admin: AdminContextValue;
   locationId: string;
   dish: DishCost;
   onBack: () => void;
+  /** Open beside the list (laptop): the button closes it instead of going back. */
+  side?: boolean;
 }) {
   const { api, onExpired } = admin;
   const T = S.dishCosts;
@@ -49,12 +61,12 @@ export function DishDetail({
     <div className="stack costing-detail">
       <div>
         <button type="button" className="btn btn-outline" onClick={onBack}>
-          {T.back}
+          {side ? T.close : T.back}
         </button>
       </div>
-      <h3 className="pane-title" tabIndex={-1} ref={heading}>
+      <h2 className="pane-title" tabIndex={-1} ref={heading}>
         {dish.name}
-      </h3>
+      </h2>
       <p className="costing-chips">
         <CostChips dish={d} />
       </p>
@@ -63,24 +75,32 @@ export function DishDetail({
           {T.confidenceHint[d.confidence]}
         </p>
       )}
+      {d.over_target && d.suggested_price != null && (
+        <section className="costing-ways" aria-label={T.waysOut}>
+          <p className="costing-ways-title">{T.waysOut}</p>
+          <p>
+            <strong className="costing-do">{T.charge(pesosRound(d.suggested_price))}</strong>{' '}
+            {T.orLower(pesosRound(costToTarget(d)))}
+          </p>
+        </section>
+      )}
       <dl className="costing-summary" aria-label={T.summary}>
         <Figure label={T.colPrice} value={pesos(d.price)} />
         <Figure label={T.colPriceNet} value={pesos(d.price_net)} />
         <Figure label={T.colCost} value={d.cost == null ? T.noCost : pesos(d.cost)} />
-        <Figure
-          label={T.colPct}
-          value={d.food_cost_pct == null ? T.none : `${d.food_cost_pct} %`}
-        />
-        <Figure label={T.colTarget} value={`${d.target_food_cost_pct} %`} />
-        <Figure label={T.colMargin} value={d.margin == null ? T.none : pesos(d.margin)} />
+        <div>
+          <dt>{T.colMargin}</dt>
+          <dd>
+            <Margin dish={d} withGoal={false} />
+          </dd>
+        </div>
+        <Figure label={T.colGoal} value={marginAgainstGoal(d).goal} />
+        <Figure label={T.colProfit} value={d.margin == null ? T.none : pesos(d.margin)} />
         <Figure
           label={T.colMarginCard}
           value={d.margin_after_card_fee == null ? T.none : pesos(d.margin_after_card_fee)}
         />
       </dl>
-      {d.over_target && d.suggested_price != null && (
-        <p className="notice">{T.suggestedHint(pesos(d.suggested_price))}</p>
-      )}
       {!d.over_target && d.cost != null && <p className="hint">{T.noSuggested}</p>}
       {failed !== null ? (
         <p className="notice notice-error" role="alert">
@@ -111,7 +131,7 @@ function Components({ admin, detail }: { admin: AdminContextValue; detail: DishC
   const top = topComponents(detail.components, HISTORY_OF);
   return (
     <>
-      <h4 className="costing-sub">{T.components}</h4>
+      <h3 className="costing-sub">{T.components}</h3>
       {detail.components.length === 0 ? (
         <p className="hint">{T.noComponents}</p>
       ) : (
@@ -156,7 +176,7 @@ function Components({ admin, detail }: { admin: AdminContextValue; detail: DishC
                     {c.unit_cost == null ? T.none : `$${fewerZeros(c.unit_cost)} / ${c.base_unit}`}
                   </td>
                   <td className="num">{c.cost == null ? T.noCost : pesos(c.cost)}</td>
-                  <td className="num">{c.share_pct == null ? T.none : `${c.share_pct} %`}</td>
+                  <td className="num">{pct1(c.share_pct)}</td>
                 </tr>
               ))}
             </tbody>
@@ -165,7 +185,7 @@ function Components({ admin, detail }: { admin: AdminContextValue; detail: DishC
       )}
       {top.length > 0 && (
         <section className="stack" aria-label={T.history}>
-          <h4 className="costing-sub">{T.history}</h4>
+          <h3 className="costing-sub">{T.history}</h3>
           {top.map((c) => (
             <PriceHistory key={c.ingredient_id} admin={admin} component={c} />
           ))}

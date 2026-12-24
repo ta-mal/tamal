@@ -91,6 +91,15 @@ def test_discount_shape_follows_its_kind() -> None:
             disc(kind, percent=percent, amount=amount)
 
 
+@pytest.mark.parametrize("bad", ["", "   ", "x" * 41])
+def test_an_order_name_is_not_blank_and_at_most_40_characters(bad: str) -> None:
+    """#1246: the name of a table-less order."""
+    good = order([line(1, 1000)])
+    assert p.Order.model_validate(good.model_dump(mode="json") | {"name": "Barra 2"}).name
+    with pytest.raises(ValidationError):
+        p.Order.model_validate(good.model_dump(mode="json") | {"name": bad})
+
+
 def test_a_line_cannot_have_zero_quantity() -> None:
     with pytest.raises(ValidationError):
         line(1, 1000, "0")
@@ -214,6 +223,18 @@ def test_an_equal_split_numbers_its_checks_1_to_n() -> None:
         order([line(1, 1000)], checks=four, split="equal")
 
 
+def test_a_split_by_seat_needs_two_checks_in_the_split_and_no_equal_part() -> None:
+    """#1289 (v0.75.0)."""
+    order([line(1, 1000)], checks=[check(1), check(2)], split="by_seat")
+    with pytest.raises(ValidationError, match="by_seat"):
+        order([line(1, 1000)], checks=[check(1)], split="by_seat")
+    outside = check(2).model_copy(update={"in_split": False})
+    with pytest.raises(ValidationError, match="by_seat"):
+        order([line(1, 1000)], checks=[check(1), outside], split="by_seat")
+    with pytest.raises(ValidationError, match="equal_part"):
+        order([line(1, 1000)], checks=[check(1, (1, 2)), check(2, (2, 2))], split="by_seat")
+
+
 def test_checks_have_unique_numbers_and_one_is_in_the_split() -> None:
     with pytest.raises(ValidationError, match="duplicate check seq"):
         order([line(1, 1000)], checks=[check(1), check(2).model_copy(update={"seq": 1})])
@@ -296,6 +317,7 @@ def test_the_clocks_of_an_order_start_empty() -> None:
         "guests",
         "assigned_to",
         "note",
+        "name",
         "channel",
         "discount",
         "split",
@@ -574,7 +596,11 @@ def test_counts_cannot_be_negative() -> None:
 def test_every_role_has_a_permission_set() -> None:
     assert set(ROLE_PERMISSIONS) == set(Role)
     assert ROLE_PERMISSIONS[Role.owner] == frozenset(Permission)
-    assert permissions_of(Role.waiter) == [Permission.catalog_read, Permission.pos_sell]
+    assert permissions_of(Role.waiter) == [
+        Permission.catalog_read,
+        Permission.pos_kitchen,
+        Permission.pos_sell,
+    ]
 
 
 def test_who_sees_the_money() -> None:

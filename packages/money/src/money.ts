@@ -339,7 +339,9 @@ export function computeOrder(order: Order): Order {
   const orderLines = listOf(order.lines, 'lines');
   const payments = listOf(order.payments, 'payments');
   const splitMode: unknown = order.split_mode;
-  if (![undefined, 'none', 'by_item', 'equal'].includes(splitMode as string | undefined)) {
+  if (
+    ![undefined, 'none', 'by_item', 'equal', 'by_seat'].includes(splitMode as string | undefined)
+  ) {
     throw new MoneyError(`unknown split_mode ${JSON.stringify(splitMode)}`);
   }
   const checkIds = unique(
@@ -347,6 +349,13 @@ export function computeOrder(order: Order): Order {
     'check id',
   );
   if (checkIds.size === 0) throw new MoneyError('an order has at least one check');
+  // #1369: the Python `Order` model refuses it too; the shared dishes would drop out of every check.
+  if (
+    order.split_mode === 'by_seat' &&
+    order.checks.filter((check) => check.in_split !== false).length < 2
+  ) {
+    throw new MoneyError('a by_seat split needs at least two checks in the split');
+  }
   unique(
     order.checks.map((check) => integer(check.seq, `check ${check.id}: seq`, 1n, MAX_COUNT)),
     'check seq',
@@ -386,13 +395,17 @@ export function computeOrder(order: Order): Order {
 
   const amountsOf = new Map<OrderLine, Amounts>();
   const ofCheck = new Map<string, Amounts[]>();
+  // #1289: in a split by seat a dish with no seat is shared by the checks of the split.
+  const bySeat = order.split_mode === 'by_seat';
+  const sharedByAll: Amounts[] = [];
   live.forEach(({ row, ownDiscount }, position) => {
     const discount = ownDiscount + (shared[position] ?? 0n);
     const net = row.gross - discount;
     const amounts = { gross: row.gross, discount, net, tax: taxExact(net, row.facts.rate) };
     amountsOf.set(row.line, amounts);
     const sameCheck = ofCheck.get(row.line.check_id);
-    if (sameCheck) sameCheck.push(amounts);
+    if (bySeat && row.line.seat == null) sharedByAll.push(amounts);
+    else if (sameCheck) sameCheck.push(amounts);
     else ofCheck.set(row.line.check_id, [amounts]);
   });
   const lines: OrderLine[] = rows.map(({ line, gross }) => ({
@@ -429,15 +442,35 @@ export function computeOrder(order: Order): Order {
           discount: splitExact(whole.discount, parts),
         }
       : null;
+  // The shared dishes' total, tax and discount, divided over the checks that are in the split.
+  const members = ordered.filter((check) => check.in_split !== false);
+  const sharedSums = sumOf(sharedByAll);
+  const share =
+    sharedByAll.length > 0 && members.length > 0
+      ? {
+          total: splitExact(sharedSums.total, BigInt(members.length)),
+          tax: splitExact(sharedSums.tax, BigInt(members.length)),
+          discount: splitExact(sharedSums.discount, BigInt(members.length)),
+        }
+      : null;
+  const capped = (value: bigint): bigint => (value > MAX_CENTAVOS ? MAX_CENTAVOS : value);
   const byCheck = new Map<string, Totals>();
   ordered.forEach((check, position) => {
+    const own = sumOf(ofCheck.get(check.id) ?? []);
+    const at = members.indexOf(check);
     const mine = equal
       ? {
           total: equal.total[position] ?? 0n,
           tax: equal.tax[position] ?? 0n,
           discount: equal.discount[position] ?? 0n,
         }
-      : sumOf(ofCheck.get(check.id) ?? []);
+      : share && at >= 0
+        ? {
+            total: capped(own.total + (share.total[at] ?? 0n)),
+            tax: capped(own.tax + (share.tax[at] ?? 0n)),
+            discount: capped(own.discount + (share.discount[at] ?? 0n)),
+          }
+        : own;
     const money = paidOf.get(check.id) ?? { amount: 0n, tip: 0n };
     byCheck.set(check.id, totalsOf(mine.total, mine.tax, mine.discount, money.amount, money.tip));
   });

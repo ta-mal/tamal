@@ -87,7 +87,8 @@
 
 .cash-count {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* One column: − count + needs the room (D23); the sheet scrolls. */
+  grid-template-columns: 1fr;
   gap: 8px 16px;
   margin: 0;
   padding: 0;
@@ -104,9 +105,29 @@
 .cash-count .pos-input {
   text-align: right;
 }
+/* D23: − count + per denomination; the buttons are finger-sized. */
+.cash-step {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 4px;
+  align-items: center;
+}
+.cash-step-btn {
+  min-height: 44px;
+  justify-content: center;
+  padding: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+/* #1426: the running total sits in the sheet's footer, on a row of its own above the buttons,
+   so it stays in view while the rows scroll. */
 .cash-total {
-  margin: 8px 0 0;
+  flex: 1 0 100%;
+  margin: 0;
   font-size: 20px;
+}
+.pos-sheet-foot:has(> .cash-total) {
+  flex-wrap: wrap;
 }
 
 .cash-result {
@@ -129,11 +150,15 @@
   font-variant-numeric: tabular-nums;
   font-weight: 800;
 }
-.cash-result .cash-ok {
+.cash-result .cash-diff-exact {
   background: var(--success-soft);
 }
-.cash-result .cash-off {
+/* D23: a shortfall is in Loss Red; a surplus stays plain. */
+.cash-result .cash-diff-short {
   background: var(--destructive-soft);
+}
+.cash-result .cash-diff-short dd {
+  color: var(--destructive);
 }
 .cash-ticket {
   margin: 0;

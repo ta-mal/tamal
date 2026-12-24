@@ -5,7 +5,8 @@ the real `apply_push` and the job runs after.
 A taco of 2 with a recipe (100 g of A and 2 portions of a sub-recipe) and an option that adds 30 g
 of A takes 260 g of A and 4 of the prepared one; a second run, or the same push again, adds
 nothing; a void before preparation gives it back; after it, the sale becomes waste and on-hand
-stays put; a line with no recipe writes nothing and stops no one.
+stays put; a line with no recipe writes nothing and stops no one. A partial void (#1312) wastes
+only the units it took.
 """
 
 from collections.abc import Iterator
@@ -517,3 +518,207 @@ def test_a_second_worker_gets_none_and_a_busy_tenant_waits(kitchen: Kitchen) -> 
         out = kitchen.run()
         assert out["busy_tenants"] == 1 and out["sold"] == 0
     assert kitchen.run()["sold"] == 1  # the next run takes it
+
+
+@pytest.mark.parametrize(("void", "cost", "waste"), [(None, 520, 0), (False, 0, 0), (True, 0, 520)])
+def test_the_income_statement_counts_a_dish_once(
+    kitchen: Kitchen, void: bool | None, cost: int, waste: int
+) -> None:
+    """TM-1356: waste comes off the profit, so no dish may be in both cost_of_goods and waste_value:
+    a sold dish is cost, a void before preparation is neither, a void after it is waste only."""
+    rig = kitchen.rig
+
+    def statement(day: object) -> tuple[int, int]:
+        with psycopg.connect(rig.db_url) as a:  # the function is the owner's, no client's
+            row = a.execute(
+                "select cost_of_goods, waste_value from app.income_statement_days(%s, %s, %s, %s)",
+                (rig.tenant, [rig.here], day, day),
+            ).fetchone()
+        assert row
+        return int(row[0]), int(row[1])
+
+    day = kitchen.sold(sent=False).business_date
+    cost_before, waste_before = statement(day)
+    order = kitchen.sold()
+    kitchen.run()
+    if void is not None:
+        kitchen.void(order, prepared=void)
+        kitchen.run()
+    # the order's cost counts once it is a fact: closed, with its paid ticket
+    kitchen.admin(
+        "update public.pos_order set status = 'closed', closed_at = opened_at where id = %s",
+        order.id,
+    )
+    kitchen.admin(
+        "insert into public.sale_ticket (tenant_id, location_id, source_id, external_id, batch_id,"
+        " business_date, subtotal, discount, tax, tip, total, status)"
+        " select %s, %s, x.source_id, %s, x.batch_id, %s, 0, 0, 0, 0, 0, 'paid'"
+        " from app.pos_sales_batch(%s, %s, %s) x",
+        rig.tenant, rig.here, str(order.id), day, rig.tenant, rig.here, day,
+    )  # fmt: skip
+    after = statement(day)
+    assert (after[0] - cost_before, after[1] - waste_before) == (cost, waste)
+
+
+def _void_some(
+    k: Kitchen,
+    order: p.Order,
+    line: p.OrderLine,
+    keep: str | None,
+    *,
+    prepared: bool = True,
+    t: float = 8,
+    differs: dict[str, object] | None = None,
+) -> p.OrderLine | None:
+    """What the tablet's `voidLine` writes: the whole line voided and, when `keep`, a line of the
+    units that stay, made at the void's instant by the one who voided (#1309)."""
+    void = p.LineVoid(at=at(t), by=k.waiter, reason_code="equivocado", was_prepared=prepared)
+    lines = [line.model_copy(update={"void": void})]
+    rest = None
+    if keep is not None:
+        made = {"id": uuid4(), "qty": Decimal(keep), "created_at": at(t), "created_by": k.waiter}
+        rest = line.model_copy(update={**made, **(differs or {})})
+        lines.append(rest)
+    again = k.rig.order(
+        k.tablet, k.waiter, lines, check=line.check_id, t=t, id=order.id, folio=order.folio
+    )
+    k.rig.push(k.tablet, orders=[again])
+    return rest
+
+
+def _assert_books(k: Kitchen, *, cooked: str, wasted: str, entries: list[str]) -> None:
+    """A dish takes 130 g of A (2.60 pesos) and 2 of the prepared one (no cost). Stock fell by
+    what was cooked, and cost of goods + waste is exactly that."""
+
+    def total(column: str, ing: UUID, kinds: list[str]) -> Decimal:
+        return Decimal(
+            k.rig.count(
+                f"select coalesce(-sum({column}), 0) from public.stock_movement"
+                " where ingredient_id = %s and kind::text = any(%s)",
+                ing,
+                kinds,
+            )
+        )
+
+    made, lost = Decimal(cooked), Decimal(wasted)
+    sales = ["sale", "sale_return"]
+    for ing, per_unit in ((k.a, 130), (k.prep, 2)):
+        assert k.on_hand(ing) == -per_unit * made
+        assert total("qty_delta", ing, sales) == per_unit * (made - lost)
+        assert total("qty_delta", ing, ["waste"]) == per_unit * lost
+    assert total("value", k.a, sales) == 260 * (made - lost)
+    assert total("value", k.a, ["waste"]) == 260 * lost
+    rows = k.rig.conn.execute(
+        "select w.qty, c.value from public.waste_entry w"
+        " left join public.waste_entry_cost c on c.waste_entry_id = w.id"
+        " join public.pos_order_line l on l.id = w.order_line_id"
+        " where l.device_id = %s order by w.qty",
+        (k.tablet,),
+    ).fetchall()
+    k.rig.conn.rollback()
+    assert [tuple(r) for r in rows] == [(Decimal(q), 260 * Decimal(q)) for q in entries]
+
+
+def _assert_settled(k: Kitchen) -> None:
+    out = k.run()
+    assert (out["sold"], out["returned"], out["wasted"], out["unwasted"]) == (0, 0, 0, 0)
+    assert out["failed_ids"] == []
+
+
+@pytest.mark.parametrize("seen", ["all_at_once", "rest_depleted_first", "void_processed_first"])
+@pytest.mark.parametrize(
+    ("ordered", "keeps", "wasted", "entries"),
+    [
+        ("2", ["1"], "1", ["1"]),
+        ("3", ["1"], "2", ["2"]),
+        ("3", ["2", "1"], "2", ["1", "1"]),  # the rest of a partial void, voided in part again
+        ("2", [None], "2", ["2"]),  # a full void
+    ],
+)
+def test_a_prepared_partial_void_wastes_only_the_units_voided(
+    kitchen: Kitchen,
+    seen: str,
+    ordered: str,
+    keeps: list[str | None],
+    wasted: str,
+    entries: list[str],
+) -> None:
+    order = kitchen.sold(qty=ordered)
+    line: p.OrderLine | None = order.lines[0]
+    for n, keep in enumerate(keeps):
+        assert line is not None
+        if seen != "all_at_once":
+            kitchen.run()  # the line is depleted before its void arrives
+        rest = _void_some(kitchen, order, line, keep, t=8 + n)
+        if seen == "rest_depleted_first":
+            kitchen.run()  # one run depletes the rest, then handles the void
+        elif seen == "void_processed_first":
+            kitchen.admin("select app.void_sale_line(%s)", line.id)  # the rest: not depleted yet
+        line = rest
+    kitchen.run()
+    _assert_books(kitchen, cooked=ordered, wasted=wasted, entries=entries)
+    _assert_settled(kitchen)
+    _assert_books(kitchen, cooked=ordered, wasted=wasted, entries=entries)
+
+
+@pytest.mark.parametrize("depleted_first", [False, True])
+def test_a_partial_void_not_prepared_leaves_only_the_units_that_stayed(
+    kitchen: Kitchen, depleted_first: bool
+) -> None:
+    order = kitchen.sold()
+    if depleted_first:
+        kitchen.run()
+    _void_some(kitchen, order, order.lines[0], "1", prepared=False)
+    kitchen.run()
+    _assert_books(kitchen, cooked="1", wasted="0", entries=[])
+    _assert_settled(kitchen)
+
+
+def test_a_partial_voids_waste_is_undone_exactly(kitchen: Kitchen) -> None:
+    order = kitchen.sold()
+    line = order.lines[0]
+    kitchen.run()
+    _void_some(kitchen, order, line, "1")
+    kitchen.run()
+    flip = "update public.pos_order_line set void_was_prepared = %s where id = %s"
+    kitchen.admin(flip, False, line.id)
+    assert kitchen.run()["unwasted"] == 1
+    _assert_books(kitchen, cooked="1", wasted="0", entries=[])
+    _assert_settled(kitchen)
+    kitchen.admin(flip, True, line.id)
+    assert kitchen.run()["wasted"] == 1
+    _assert_books(kitchen, cooked="2", wasted="1", entries=["1"])
+
+
+def test_a_weight_line_is_wasted_whole(kitchen: Kitchen) -> None:
+    """As `voided_qty`: nothing is subtracted from a quantity that is not whole units."""
+    order = kitchen.sold(qty="1.500")
+    kitchen.run()
+    _void_some(kitchen, order, order.lines[0], "1.500")
+    kitchen.run()
+    _assert_books(kitchen, cooked="3", wasted="1.5", entries=["1.5"])
+    _assert_settled(kitchen)
+
+
+def test_a_rest_as_big_as_the_line_means_the_void_took_nothing(kitchen: Kitchen) -> None:
+    """`voided_qty` says 0 (no tablet writes it): nothing is waste, and it settles."""
+    order = kitchen.sold()
+    kitchen.run()
+    _void_some(kitchen, order, order.lines[0], "2")
+    out = kitchen.run()
+    assert out["returned"] == 1 and out["wasted"] == 0 and out["failed_ids"] == []
+    _assert_books(kitchen, cooked="2", wasted="0", entries=[])
+    _assert_settled(kitchen)
+
+
+@pytest.mark.parametrize("differs", ["created_at", "created_by", "sent_at", "round_id"])
+def test_a_line_that_is_not_the_rest_of_the_void_takes_nothing_from_it(
+    kitchen: Kitchen, differs: str
+) -> None:
+    other = {"created_at": at(7), "created_by": kitchen.rig.person("waiter"),
+             "sent_at": at(2), "round_id": uuid4()}  # fmt: skip
+    order = kitchen.sold()
+    kitchen.run()
+    _void_some(kitchen, order, order.lines[0], "1", differs={differs: other[differs]})
+    kitchen.run()
+    _assert_books(kitchen, cooked="3", wasted="2", entries=["2"])

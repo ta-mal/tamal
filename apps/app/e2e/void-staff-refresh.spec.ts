@@ -5,9 +5,11 @@ import {
   giveOwnTable,
   keepSalesOnTablet,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 import { test } from './scoped';
+import { voidedRows } from './ticket-helpers';
 
 /**
  * The tablet takes the staff list again every 5 minutes. A manager's PIN half typed in the void
@@ -56,7 +58,7 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
   await backToTable(page);
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
@@ -68,7 +70,6 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
     .click();
   await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
   await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
-  await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
   await typePin(page, '111');
   await expect(sheet(page).getByRole('img', { name: '3 de 4 dígitos' })).toBeVisible();
 
@@ -82,5 +83,5 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
 
   await typePin(page, '1');
   await expect(sheet(page)).toHaveCount(0);
-  await expect(ticket(page).locator('.is-voided')).toContainText(name);
+  await expect(await voidedRows(page)).toContainText(name);
 });

@@ -11,7 +11,7 @@ const undone: string[] = [];
 const undoOne = (rowKey: string) => {
   undone.push(rowKey);
 };
-const screen = () => render(() => useAddedNotice(undoOne));
+const screen = () => render(() => useAddedNotice(undoOne, () => undefined));
 const one = (name: string) => (rowKey: string) => ({
   rowKey,
   text: `1 × ${name} en el pedido`,

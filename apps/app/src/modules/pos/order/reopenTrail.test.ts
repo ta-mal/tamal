@@ -59,6 +59,17 @@ describe('who reopened a check, who allowed it and why (#174)', () => {
     expect(parts.join(' · ')).toBe(line);
   });
 
+  it('never shows an internal reason code to the waiter (#1319)', () => {
+    const undone = latestReopenTrail(
+      orderOf(reopened({ reason_code: 'undo_charge', authorized_by: null })),
+      names,
+    );
+    expect(undone?.reason).toBe('Cobro deshecho');
+    expect(reopenTrailLine(undone ?? NOTHING)).not.toContain('undo_charge');
+    const odd = latestReopenTrail(orderOf(reopened({ reason_code: 'some_new_code' })), names);
+    expect(odd?.reason).toBe('Otro motivo');
+  });
+
   it('still says what it knows when a name is unknown to this tablet', () => {
     const trail = latestReopenTrail(orderOf(reopened({ by: 'zz', authorized_by: 'yy' })), names);
     expect(trail).toMatchObject({ by: null, allowedBy: null });

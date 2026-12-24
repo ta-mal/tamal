@@ -4,6 +4,7 @@ import { S } from '../strings';
 import {
   destinationsFor,
   groupDestinations,
+  landingFor,
   posOnly,
   visibleModules,
   visibleSections,
@@ -18,6 +19,7 @@ import { moduleById, MODULES } from './registry';
 const EVERYTHING = [
   'pos.floor',
   'pos.cash',
+  'pos.mine',
   'reports',
   'inventory',
   'purchasing',
@@ -29,6 +31,7 @@ const EVERYTHING = [
   'devices',
   'settings',
   'printers.list',
+  'kitchen.screen',
 ];
 
 const NAVIGATION: Record<Role, string[]> = {
@@ -36,9 +39,9 @@ const NAVIGATION: Record<Role, string[]> = {
   admin: EVERYTHING,
   // Runs the floor and the storeroom, but does not see profit or change settings.
   manager: EVERYTHING.filter((key) => key !== 'finance' && key !== 'settings'),
-  cashier: ['pos.floor', 'pos.cash'],
-  waiter: ['pos.floor'],
-  kitchen: ['inventory'],
+  cashier: ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen'],
+  waiter: ['pos.floor', 'pos.mine', 'kitchen.screen'],
+  kitchen: ['inventory', 'kitchen.screen'],
   // Tamal staff helping a restaurant: reads, never sells and never changes.
   support: ['reports', 'inventory', 'purchasing', 'costing', 'alerts'],
 };
@@ -92,10 +95,31 @@ describe('what each role sees', () => {
   });
 
   it('a POS entry carries its one section; a module entry carries the sections it opens', () => {
-    const [floor, cash, reports] = destinationsFor(ROLE_PERMISSIONS.owner);
+    const [floor, cash, mine, reports] = destinationsFor(ROLE_PERMISSIONS.owner);
     expect(floor?.sections.map((s) => s.id)).toEqual(['floor']);
     expect(cash?.sections.map((s) => s.id)).toEqual(['cash']);
+    expect(mine?.sections.map((s) => s.id)).toEqual(['mine']);
     expect(reports?.sections.map((s) => s.id)).toEqual(['sales', 'orders', 'shifts']);
+  });
+});
+
+describe('a cook (TM-1441)', () => {
+  it('holds no permission that sells, takes money, voids or opens the drawer', () => {
+    const held = ROLE_PERMISSIONS.kitchen.filter((p) => p.startsWith('pos.'));
+    expect(held).toEqual(['pos.kitchen']);
+  });
+
+  it('lands on Cocina, the first place of the POS, not on the stock screens', () => {
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.kitchen))).toBe('kitchen.screen');
+  });
+
+  it('a waiter and a manager still land on the tables', () => {
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.waiter))).toBe('pos.floor');
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.manager))).toBe('pos.floor');
+  });
+
+  it('a person with no POS place has no preferred landing', () => {
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.support))).toBeUndefined();
   });
 });
 
@@ -105,13 +129,20 @@ describe('a tablet before the server answers', () => {
     expect(keys(posOnly(ROLE_PERMISSIONS.manager))).toEqual([
       'pos.floor',
       'pos.cash',
+      'pos.mine',
       'printers.list',
+      'kitchen.screen',
     ]);
-    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual(['pos.floor']);
+    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual([
+      'pos.floor',
+      'pos.mine',
+      'kitchen.screen',
+    ]);
   });
 
   it('shows nothing of the back office, so a PIN never shows more than the server allows', () => {
-    expect(keys(posOnly(ROLE_PERMISSIONS.kitchen))).toEqual([]);
+    // A cook has the Cocina screen from the tablet's own list, and nothing that sells (TM-1441).
+    expect(keys(posOnly(ROLE_PERMISSIONS.kitchen))).toEqual(['kitchen.screen']);
     expect(keys(posOnly(ROLE_PERMISSIONS.owner))).not.toContain('costing');
     expect(keys(posOnly(ROLE_PERMISSIONS.owner))).not.toContain('devices');
   });
@@ -151,10 +182,12 @@ describe('a PIN session, once the server answers', () => {
     expect(keys(pin('manager'))).toEqual([
       'pos.floor',
       'pos.cash',
+      'pos.mine',
       'reports',
       'inventory',
       'alerts',
       'printers.list',
+      'kitchen.screen',
     ]);
   });
 });
@@ -236,7 +269,9 @@ describe('the rail groups (#1110)', () => {
   });
 
   it('a cashier sees only Punto de venta: the empty groups are hidden', () => {
-    expect(groupsOf('cashier')).toEqual([['pos', ['pos.floor', 'pos.cash']]]);
+    expect(groupsOf('cashier')).toEqual([
+      ['pos', ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen']],
+    ]);
   });
 
   it('only Finanzas expands into its sections in the rail', () => {

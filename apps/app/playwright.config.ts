@@ -16,11 +16,22 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'e2e/.results/output',
   globalSetup: './e2e/global-setup.ts',
+  // #1362: about 50 specs pair a tablet, whose waits (the pairing page, the lock screen, the
+  // floor) add up to more than the 30 s default when a runner is slow: the test would end in
+  // its time limit instead of the wait's own message. And a screen that shows what the tablet's
+  // own database wrote or read answers later than 5 s when that database is slow (a 400 ms delay
+  // on every call, `TAMAL_E2E_SLOW_DB`, fails the same specs the loaded runs did).
+  // TODO: #1421 wait on a "local writes landed" signal instead of this 15 s bound.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   fullyParallel: true,
   workers: 4,
   retries: 0,
   // The second reporter archives each test's dishes when it ends, so the shared mock's menu
-  // stays small (#1172).
+  // stays small (#1172). On your own mock (`TAMAL_E2E_BASE_URL`) it needs `TAMAL_E2E_JANITOR=1`,
+  // and a `--reporter=` flag must keep it (`--reporter=dot,./e2e/menu-reporter.ts`): without it
+  // "Tacos" reaches hundreds of dishes, its button widens, the category buttons wrap to a third
+  // row and layout specs (r6, r7, order-*) fail at random.
   reporter: [[process.env.CI ? 'github' : 'line'], ['./e2e/menu-reporter.ts']],
   use: { baseURL, locale: 'es-MX', trace: 'retain-on-failure' },
   projects: [
@@ -55,7 +66,8 @@ export default defineConfig({
         webServer: [
           {
             command: 'uv run uvicorn tamal_mock_api.app:app --port 8600',
-            env: { TAMAL_ENV: 'development' },
+            // The suite's demo keeps its fixed day: the specs read its dates (#1137).
+            env: { TAMAL_ENV: 'development', TAMAL_MOCK_DEMO_CLOCK: 'fixed' },
             url: 'http://127.0.0.1:8600/v1/health',
             reuseExistingServer: false,
             timeout: 120_000,

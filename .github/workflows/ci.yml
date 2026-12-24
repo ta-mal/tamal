@@ -93,14 +93,19 @@ jobs:
   # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
   # TM-824: one job per browser, in parallel, each with its own limit (the single job brushed 20 min).
+  # TM-1254: one job ran the whole suite and took 15 to 23 min in Firefox (12 to 20 in Chromium),
+  # so the 25-minute limit cancelled runs as the suite grew. Each browser is now 3 shards, each
+  # with its own mock and app, so a job runs a third of the tests. To add more tests without the
+  # time creeping back, add a shard here and change the `/3` in the test step below.
   app-e2e-browser:
-    name: App (Playwright, ${{ matrix.project }})
+    name: App (Playwright, ${{ matrix.project }} ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -159,14 +164,14 @@ jobs:
           exit 1
 
       - name: Browser tests
-        run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }}
+        run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/3
 
       # TM-822: traces, screenshots and videos of a failed run were thrown away with the runner.
       - name: Keep the Playwright results of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results-${{ matrix.project }}
+          name: playwright-results-${{ matrix.project }}-${{ matrix.shard }}
           path: apps/app/e2e/.results/output
           retention-days: 7
           # `.results` is a hidden folder, which upload-artifact skips unless told otherwise.

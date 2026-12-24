@@ -28,7 +28,7 @@ def enums() -> list[type]:
 
 
 def test_eighty_three_rows_and_thirty_eight_enums() -> None:
-    assert len(rows()) == 89
+    assert len(rows()) == 91
     assert len(enums()) == 38
 
 
@@ -44,6 +44,9 @@ def test_rows_are_frozen_and_reject_unknown_columns() -> None:
         closed_weekdays=[],
         business_day_cutoff=dt.time(5, 0),
         receipt={},
+        quick_notes=[],
+        seats_enabled=False,
+        waiters_collect=False,
     )
     with pytest.raises(ValidationError):
         row.name = "x"
@@ -65,6 +68,9 @@ def test_required_columns_are_required_and_nullable_ones_default_to_none() -> No
         closed_weekdays=[],
         business_day_cutoff=dt.time(5, 0),
         receipt={},
+        quick_notes=[],
+        seats_enabled=False,
+        waiters_collect=False,
     )
     assert row.address is None and row.sr_version is None
 

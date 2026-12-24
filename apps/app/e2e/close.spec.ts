@@ -4,8 +4,10 @@ import {
   enter,
   giveOwnTable,
   keepSalesOnTablet,
+  lockTablet,
   openPay,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 
@@ -88,7 +90,7 @@ async function sit(
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   for (const dish of dishes) {
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
-    await menu.getByRole('button', { name: new RegExp(dish.name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(dish.name) }));
   }
   const total = dishes.reduce((sum, dish) => sum + dish.price, 0);
   await expect(page.getByTestId('order-total')).toHaveText(
@@ -238,7 +240,6 @@ test.describe('close and print the receipt (#174)', () => {
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
 
     const notice = page.getByTestId('closed-notice');
@@ -270,7 +271,7 @@ test.describe('close and print the receipt (#174)', () => {
     expect(made.ok()).toBe(true);
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(third);
-    await menu.getByRole('button', { name: new RegExp(third) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(third) }));
     // The dish lands a moment after the tap, and the ticket grows under the "Cobrar" button (it
     // moved 184 px in Firefox): a click made before that loses its mouse-up and opens nothing.
     await expect(page.getByTestId('order-total')).toHaveText('$600.00');
@@ -285,7 +286,7 @@ test.describe('close and print the receipt (#174)', () => {
     const stationsBefore = (await printed(page)).filter((p) => p.startsWith('station|')).length;
 
     // A waiter, who has no pos.pay, has the sent $200.00 dish voided: that closes the order.
-    await page.getByRole('button', { name: 'Bloquear' }).click();
+    await lockTablet(page);
     await enter(page, 'Ana', '3333');
     await table(page, own).click();
     // A tablet shows the buttons of the selected line only (#1191): tap the dish first.
@@ -294,7 +295,6 @@ test.describe('close and print the receipt (#174)', () => {
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
 
     const notice = page.getByTestId('closed-notice');

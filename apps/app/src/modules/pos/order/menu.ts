@@ -1,5 +1,7 @@
 import type { MenuItem } from '@tamal/api-client';
 
+export { TOP_SELLERS_SHOWN } from '../../../local/topSellers';
+
 /**
  * The menu as the order screen browses it: by category, and by a search that forgives accents
  * and capitals ("limon" finds "Agua de limón"). Pure functions; the screen keeps the index
@@ -54,6 +56,27 @@ export function search(index: SearchIndex, query: string): MenuItem[] {
     if (every) (prefix ? starts : contains).push(item);
   }
   return [...starts, ...contains];
+}
+
+/**
+ * The "Lo más pedido" tab (#1243): the ranked dish ids as dishes of today's menu, at most
+ * `limit`. A dish that left the menu (archived, gone) is skipped and the next one takes its
+ * place; a sold-out dish stays, greyed like anywhere else. Nothing ranked: no tab.
+ */
+export function topSellerItems(
+  ranked: readonly string[],
+  menu: readonly MenuItem[],
+  limit: number,
+): MenuItem[] {
+  const byId = new Map(menu.map((item) => [item.id, item] as const));
+  const shown: MenuItem[] = [];
+  for (const id of ranked) {
+    const item = byId.get(id);
+    if (item === undefined || shown.includes(item)) continue;
+    shown.push(item);
+    if (shown.length === limit) break;
+  }
+  return shown;
 }
 
 /** A dish that can be tapped onto an order now. The manager marks the others as sold out. */

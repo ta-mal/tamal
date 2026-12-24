@@ -13,6 +13,8 @@ import type {
   Table,
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
+import { clearMarks, keepMarks, refusals } from './availability';
+import { clearSold, pruneSold } from './topSellers';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
@@ -146,10 +148,16 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
   'cash_pending',
   'cash_batch',
   'pin_session_pending', // #168: the proof of who made the sales that wait
+  'availability_pending', // #1244: a manager's mark of a dish, until the server answers it
 ]);
 
-const emptyAll = (): SqlStatement[] =>
+const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
+    // #1427: a snapshot keeps the orders saved for a closed shift's corte (the shifts it no longer
+    // lists lose theirs at its end, `dropKeptOrphans`); leaving the location drops them all.
+    if (table === 'local_state' && keepCorteOrders) {
+      return [{ sql: `DELETE FROM local_state WHERE key NOT LIKE '${KEPT_PREFIX}%'` }];
+    }
     // The new snapshot passes over each waiting order and shift (or leaves it out), and no
     // cursor before it is kept (`refetch.ts`, #720, #734).
     if (table === 'order_pending') return [passedOverBySnapshot(WAITING_ORDERS)];
@@ -211,6 +219,9 @@ const emptyAll = (): SqlStatement[] =>
  */
 // An order in `order_pending` (this device's changes the server has not confirmed, pushed or
 // not: `outbox.ts` removes the row only on the server's answer) is never pruned.
+// #1268: nor is a cancelled bill that was folded away (`merged_into_order_id`) while a dish still
+// stands on it, for a day: the tablet that put the dish there moves it on (`foldRescue.ts`) and
+// only then does the bill go.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
@@ -219,6 +230,17 @@ function pruneOrders(serverTime: string): SqlStatement {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
             AND id NOT IN (SELECT order_id FROM order_pending)
+            AND NOT (
+              status = 'cancelled'
+              AND json_extract(pos_order.doc, '$.merged_into_order_id') IS NOT NULL
+              AND COALESCE(
+                    julianday(?) - julianday(json_extract(pos_order.doc, '$.cancelled_at')), 0
+                  ) <= 1
+              AND EXISTS (
+                SELECT 1 FROM json_each(pos_order.doc, '$.lines') AS stranded
+                WHERE json_extract(stranded.value, '$.void') IS NULL
+                  AND json_extract(stranded.value, '$.superseded_by') IS NULL)
+            )
             AND NOT EXISTS (
               SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
               LEFT JOIN pos_shift AS named
@@ -235,7 +257,7 @@ function pruneOrders(serverTime: string): SqlStatement {
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
-    params: [serverTime, DRAWER_REACH_DAYS + 2],
+    params: [serverTime, serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 
@@ -270,6 +292,16 @@ export function pruneStaleShifts(): SqlStatement[] {
   ];
 }
 
+/** #1427: the `local_state` key of the orders kept for a closed shift's corte (`corteKept.ts`). */
+export const KEPT_PREFIX = 'corte_orders:';
+
+/** The orders kept for a corte go with their shift. */
+const dropKeptOrphans = (): SqlStatement => ({
+  sql: `DELETE FROM local_state
+        WHERE key LIKE '${KEPT_PREFIX}%'
+          AND substr(key, ${KEPT_PREFIX.length + 1}) NOT IN (SELECT id FROM pos_shift)`,
+});
+
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `((status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?)
@@ -287,6 +319,7 @@ function pruneShifts(serverTime: string): SqlStatement[] {
       params,
     },
     { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
+    dropKeptOrphans(),
   ];
 }
 
@@ -298,9 +331,10 @@ function pruneShifts(serverTime: string): SqlStatement[] {
  */
 export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
   await db.batch([
-    ...emptyAll(),
+    ...emptyAll(true),
     ...snapshot.menu_categories.map(category),
     ...snapshot.menu_items.map(menuItem),
+    keepMarks(),
     ...snapshot.modifier_groups.map(named('modifier_group')),
     ...snapshot.areas.map(named('area')),
     ...snapshot.tables.map(floorTable),
@@ -311,6 +345,7 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.open_shifts.map(shift),
     ...(snapshot.payment_shifts ?? []).map(shift),
     ...snapshot.cash_movements.map(cashMovement),
+    dropKeptOrphans(),
     state('location', json(snapshot.location)),
     state('settings', json(snapshot.settings)),
     state('tenant', json(snapshot.tenant)),
@@ -328,6 +363,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
   await db.batch([
     ...(c.menu_categories?.upserts ?? []).map(category),
     ...(c.menu_items?.upserts ?? []).map(menuItem),
+    keepMarks(),
     ...(c.modifier_groups?.upserts ?? []).map(named('modifier_group')),
     ...(c.areas?.upserts ?? []).map(named('area')),
     ...(c.tables?.upserts ?? []).map(floorTable),
@@ -345,7 +381,13 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
-    ...(page.has_more ? [] : [pruneOrders(page.server_time), ...pruneShifts(page.server_time)]),
+    ...(page.has_more
+      ? []
+      : [
+          pruneOrders(page.server_time),
+          ...pruneShifts(page.server_time),
+          pruneSold(page.server_time),
+        ]),
     state('cursor', page.cursor),
   ]);
 }
@@ -386,5 +428,7 @@ export async function readCursor(
  * says how many stayed (`forget`).
  */
 export async function clearLocal(db: LocalDb): Promise<void> {
-  await db.batch(emptyAll());
+  // A mark of a dish belongs to the location it was made at: it never goes to another one.
+  await db.batch([...emptyAll(), clearSold(), clearMarks()]);
+  refusals.say(null); // and so does the notice of a refusal
 }

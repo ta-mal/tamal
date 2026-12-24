@@ -41,7 +41,7 @@ export interface ItemSheetTarget {
   /** The row being changed, with its line as it is now. Left out: a new line. */
   editing?: { rowKey: string; line: OrderLine };
   /** The order's guests and the seats its lines already use, for the seat chooser. */
-  seats?: { guests: number | null; used: readonly number[] };
+  seats?: { guests: number | null; used: readonly number[]; current?: number | null };
 }
 
 /** What the person chose: what `addDish` and `replaceDish` take, apart from the dish. */
@@ -65,6 +65,8 @@ export interface Choice {
 interface ItemSheetProps {
   /** Null while the sheet is closed. */
   target: ItemSheetTarget | null;
+  /** #1201: the one-tap notes: the location's own, or the app's starter list. */
+  quickNotes: readonly string[];
   /** Who may allow a price under the floor with their PIN. Left out: nobody. */
   authority?: Authority | null;
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
@@ -77,13 +79,21 @@ interface ItemSheetProps {
  * and how many. The button at the bottom says what is still missing, or what it adds. The
  * amount on it is a preview of the menu price; the ticket's amounts are the order's.
  */
-export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: ItemSheetProps) {
+export function ItemSheet({
+  target,
+  quickNotes,
+  authority,
+  onSubmit,
+  onRemove,
+  onClose,
+}: ItemSheetProps) {
   if (target === null) return null;
   if (target.mode !== undefined) {
     return (
       <QuickForm
         key={`${target.mode}-${target.editing?.rowKey ?? target.item.id}`}
         target={target}
+        quickNotes={quickNotes}
         onSubmit={onSubmit}
         onClose={onClose}
       />
@@ -94,6 +104,7 @@ export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: It
     <ItemForm
       key={target.editing?.rowKey ?? target.item.id}
       target={target}
+      quickNotes={quickNotes}
       authority={authority ?? null}
       onSubmit={onSubmit}
       onRemove={onRemove}
@@ -104,6 +115,7 @@ export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: It
 
 function ItemForm({
   target,
+  quickNotes,
   authority,
   onSubmit,
   onRemove,
@@ -127,7 +139,10 @@ function ItemForm({
   const [priceText, setPriceText] = useState(() =>
     editing !== undefined && openPrice ? pesosText(editing.line.price) : '',
   );
-  const [seat, setSeat] = useState<number | null>(editing?.line.seat ?? null);
+  // A new dish takes the seat chosen on the order's seat strip (#1201); a line keeps its own.
+  const [seat, setSeat] = useState<number | null>(
+    editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
+  );
   const [tried, setTried] = useState(false);
   // #750 (proposed): the PIN pad of the manager who allows a price under the floor.
   const [asking, setAsking] = useState(false);
@@ -491,7 +506,7 @@ function ItemForm({
             <em>{S.pos.item.optional}</em>
           </label>
           <div className="pos-quick">
-            {S.pos.item.quickNotes.map((quick) => (
+            {quickNotes.map((quick) => (
               <button
                 key={quick}
                 type="button"

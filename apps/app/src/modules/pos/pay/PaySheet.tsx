@@ -3,7 +3,7 @@ import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
-import { readTipPresets } from '../../../local/queries';
+import { type CardTerminal, readCardTerminals, readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { payableChecks } from '../../../local/leftoverChecks';
 import { isBigTipOn } from '../../../local/paymentDocs';
@@ -14,10 +14,16 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
+import { orderTitle } from '../orders';
+import { UndoOnSheet } from '../UndoChargeToast';
+import { offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
+import { terminalsInUse } from './terminals';
+import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
+import { seatCheckName } from '../order/seatChecks';
 import '../orderSheet.css';
 import '../pay.css';
 
@@ -28,6 +34,12 @@ const AUTO_LEAVE_MS = 1200;
 interface PaySheetProps {
   order: Order;
   onClose: () => void;
+  /**
+   * TM-1455: where "Deshacer cobro" goes after it took back the payment that closed the bill: to
+   * Mesas. Whether the order on screen already shows the bill open again or still closed, it is
+   * the same screen; `onClose` alone would stay on a table that just reopened.
+   */
+  onLeaveClosed?: () => void;
 }
 
 /**
@@ -132,12 +144,22 @@ export function ClosedNotice({
   );
 }
 
-export function PaySheet({ order, onClose }: PaySheetProps) {
+export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
   const commands = useOrderCommands();
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
   const current = done?.order ?? order;
+  // TM-1319: a part payment taken back on this sheet asks for the payment again, once the order
+  // on screen shows it reversed (the form reads what is due when it opens).
+  const [undone, setUndone] = useState<string | null>(null);
+  useEffect(() => {
+    if (undone === null) return;
+    if (!(order.payments ?? []).some((p) => p.id === undone && p.reversal != null)) return;
+    setUndone(null);
+    setDone(null);
+    setRound((n) => n + 1);
+  }, [undone, order]);
   // #1136: "Exacto" that closed the check, with the receipt out and nothing to tell: the cashier
   // sees "Cuenta cerrada" for a moment and is back on Mesas with no "Listo" tap.
   const autoLeave =
@@ -180,6 +202,16 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
                 {T.payRest}
               </button>
             )}
+            {/* #1287: beside "Listo", so the sheet does not grow. */}
+            <UndoOnSheet
+              paymentId={payment.id}
+              onUndone={() => {
+                // A bill that closed is open again and the sheet goes; one that never closed
+                // asks for the payment again, so a wrong chip is fixed in place.
+                if (done.order.status === 'closed') (onLeaveClosed ?? onClose)();
+                else setUndone(payment.id);
+              }}
+            />
             <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onClose}>
               {T.finish}
             </button>
@@ -224,6 +256,19 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
       onClose={onClose}
       onDone={(payment, next, quick) => {
         setClean(false);
+        // #1287: a cash payment can be taken back for 10 seconds, a part payment too (TM-1319).
+        if (payment.method === 'cash') {
+          offerUndo({
+            closed: next.status === 'closed',
+            orderId: next.id,
+            paymentId: payment.id,
+            by: payment.created_by,
+            label: orderTitle(next),
+            tableId: next.table_id ?? null,
+            tableLabel: next.table_label ?? null,
+            at: Date.parse(payment.created_at),
+          });
+        }
         setDone({ payment, order: next, quick });
       }}
     />
@@ -243,11 +288,15 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
   const check = checks.find((each) => each.id === checkId) ?? checks[0];
   const [presets, setPresets] = useState<string[]>([]);
+  // #1399: the location's card terminals; those in use on the order's day are offered for a card.
+  // Null until read: a card payment waits for it, or two terminals would pass as none.
+  const [terminalList, setTerminalList] = useState<readonly CardTerminal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const pos = usePosContext();
   const inFlight = useRef(false);
+  const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
   // The payment a quick-cash tap asked a manager to approve (#1136).
   const quickDraft = useRef<Draft | null>(null);
@@ -271,6 +320,17 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         },
         () => undefined,
       );
+    void localDb()
+      .then(readCardTerminals)
+      .then(
+        (found) => {
+          if (!stopped) setTerminalList(found);
+        },
+        // A list that cannot be read never stops a sale: it is taken as no terminals.
+        () => {
+          if (!stopped) setTerminalList([]);
+        },
+      );
     return () => {
       stopped = true;
     };
@@ -290,7 +350,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     setError(null);
   };
   const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
-  const draft = readDraft(form, checkDue);
+  const offered = terminalsInUse(terminalList ?? [], order.business_date);
+  const inUse = terminalList === null ? null : offered.map((t) => t.id);
+  const draft = readDraft(form, checkDue, inUse);
   const problem = draft.ok
     ? null
     : draft.problem === 'cash_short'
@@ -303,7 +365,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
   // The bills follow what is charged (amount plus tip), also while the cash typed is too short.
-  const charge = readDraft({ ...form, tenderedText: '' }, checkDue);
+  const charge = readDraft({ ...form, tenderedText: '' }, checkDue, inUse);
   const need = charge.ok ? charge.charged : (amount ?? 0);
 
   // #858 (proposed): a tip over 30 % of the check is allowed by a person who may discount, or
@@ -375,7 +437,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     set({ tenderedText: tendered });
     setShown(true);
     if (qrHeld || commands === null || inFlight.current) return;
-    const taken = readDraft({ ...form, tenderedText: tendered }, checkDue);
+    const taken = readDraft({ ...form, tenderedText: tendered }, checkDue, inUse);
     if (!taken.ok) return;
     if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
       quickDraft.current = taken;
@@ -465,7 +527,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
                     set({ amountText: pesosText(each.totals.due), tip: 'none', tenderedText: '' });
                   }}
                 >
-                  {each.in_split === false ? T.previousCheck : T.checkName(each.seq)}
+                  {each.in_split === false
+                    ? T.previousCheck
+                    : (seatCheckName(order, each) ?? T.checkName(each.seq))}
                   <small>{formatCentavos(each.totals.due)}</small>
                 </button>
               ))}
@@ -495,7 +559,30 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         </div>
 
-        <div className="pos-group pos-pay-row">
+        {form.method === 'card' && offered.length > 1 && (
+          <div className="pos-group pos-pay-lean" role="radiogroup" aria-label={T.terminal}>
+            <div className="pos-label">
+              <span>{T.terminal}</span>
+            </div>
+            <div className="pos-methods" data-testid="card-terminals">
+              {offered.map((each) => (
+                <label key={each.id} className="pos-method">
+                  <input
+                    type="radio"
+                    name={`${formId}-terminal`}
+                    checked={form.terminalId === each.id}
+                    onChange={() => {
+                      set({ terminalId: each.id });
+                    }}
+                  />
+                  <span>{each.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="pos-group pos-pay-row pos-pay-lean pos-pay-amount">
           <label className="pos-label" htmlFor={`${formId}-amount`}>
             <span>{T.amount}</span>
             <em>{T.amountHint}</em>
@@ -505,6 +592,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
               <span aria-hidden="true">$</span>
               <input
                 id={`${formId}-amount`}
+                ref={amountField}
                 className="pos-input"
                 type="text"
                 inputMode="decimal"
@@ -523,6 +611,31 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
               }}
             >
               {T.all}
+            </button>
+          </div>
+          <div className="pos-quick pos-divide" role="group" aria-label={T.divide}>
+            <span className="pos-divide-label">{T.divide}</span>
+            {DIVIDE_PARTS.map((parts) => (
+              <button
+                key={parts}
+                type="button"
+                className="pos-chip"
+                onClick={() => {
+                  set({ amountText: pesosText(firstShare(check.totals.due, parts)) });
+                }}
+              >
+                {T.divideBy(parts)}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="pos-chip"
+              onClick={() => {
+                amountField.current?.focus();
+                amountField.current?.select();
+              }}
+            >
+              {T.otherAmount}
             </button>
           </div>
         </div>

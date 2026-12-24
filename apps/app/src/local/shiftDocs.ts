@@ -7,6 +7,7 @@ import type {
   Shift,
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
+import { CLOCK_SKEW_MS } from './copyOf';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
@@ -154,7 +155,7 @@ export function expectedCash(
 }
 
 /** The clock tolerance of the server (`DEFAULT_CLOCK_SKEW_TOLERANCE`): further ahead is flagged. */
-const SKEW_MS = 5 * 60_000;
+const SKEW_MS = CLOCK_SKEW_MS;
 
 /**
  * Where a close or recount may be stamped to be no earlier than `wanted` (the newest payment

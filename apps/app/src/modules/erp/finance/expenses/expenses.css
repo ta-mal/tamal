@@ -38,7 +38,7 @@
 }
 .expenses-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto 40px;
+  grid-template-columns: max-content minmax(0, 1fr) auto 40px;
   align-items: center;
   gap: 8px;
   padding: 12px 8px 12px 16px;
@@ -48,6 +48,8 @@
   border-top: 1px solid var(--border);
 }
 .expenses-date {
+  min-width: 3.5rem;
+  white-space: nowrap;
   color: var(--muted-foreground);
   font-weight: 600;
 }
@@ -177,4 +179,10 @@
   max-width: 100%;
   max-height: 70vh;
   border-radius: var(--radius-sm);
+}
+
+/* the photo's column only when some expense has one */
+.expenses-list:not(:has(.expenses-photo)) .expenses-row {
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  padding-right: 16px;
 }

@@ -43,6 +43,24 @@ function holds(order: Order): void {
     expect(Math.max(...parts) - Math.min(...parts)).toBeLessThanOrEqual(1);
     expect(parts).toEqual([...parts].sort((a, b) => b - a));
   }
+  if (result.split_mode === 'by_seat') {
+    // #1289: each check of the split is its seat's own dishes plus an equal share of the dishes
+    // with no seat: the shares differ by one centavo at most, the first checks having more.
+    const members = [...result.checks]
+      .filter((each) => each.in_split !== false)
+      .sort((a, b) => a.seq - b.seq);
+    const shares = members.map((each) => {
+      const own = (result.lines ?? [])
+        .filter((l) => counts(l) && l.seat != null && l.check_id === each.id)
+        .reduce((sum, l) => sum + BigInt(l.amounts.net), 0n);
+      return BigInt(each.totals.total) - own;
+    });
+    const biggest = shares.reduce((a, b) => (a > b ? a : b));
+    const smallest = shares.reduce((a, b) => (a < b ? a : b));
+    expect(biggest - smallest <= 1n).toBe(true);
+    expect(smallest >= 0n).toBe(true);
+    expect(shares.every((share, i) => i === 0 || (shares[i - 1] ?? 0n) >= share)).toBe(true);
+  }
   // computing twice changes nothing, and the result is what the server will accept
   expect(computeOrder(result)).toEqual(result);
   expect(totalsMatch(result)).toBe(true);

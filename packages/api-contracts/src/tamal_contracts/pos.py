@@ -57,6 +57,17 @@ Proof = Annotated[
 ]
 
 
+OrderName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=40,
+        pattern=NOT_BLANK,
+        description="Not empty and not only spaces; up to 40 characters.",
+    ),
+]
+
+
 class OrderChannel(StrEnum):
     dine_in = "dine_in"
     takeout = "takeout"
@@ -74,6 +85,10 @@ class SplitMode(StrEnum):
     none = "none"  # one check
     by_item = "by_item"  # each line belongs to a check
     equal = "equal"  # the order total is divided in N equal checks
+    # Since v0.75.0 (#1289, proposed): a line with a seat belongs to its `check_id`; a line with
+    # no seat is shared by all the checks of the split (its total, tax and discount divided
+    # evenly, the extra centavo to the first checks).
+    by_seat = "by_seat"
 
 
 class DiscountKind(StrEnum):
@@ -243,6 +258,15 @@ class OrderLine(Model):
     sent_at: AwareDatetime | None = Field(
         default=None, description="When it was sent to its station. The earliest one stands."
     )
+    round_id: UUID | None = Field(
+        default=None,
+        description="Since v0.64.0 (#1261, proposed): the round this line went out in. The "
+        'device makes one id per "Enviar" and stamps it, with `sent_at`, on every line that '
+        "tap sends (every station). Set once and travels with `sent_at`: the earliest `sent_at` "
+        'stands, and its round id with it (the same instant: the smaller id). "Repetir" and '
+        "the round headers group by it. Absent or null (a line from before, or sent by an older "
+        "device): the app groups it by the time of `sent_at`, as before.",
+    )
     void: LineVoid | None = Field(default=None, description="The earliest one stands.")
     replaces_line_id: UUID | None = Field(
         default=None,
@@ -376,6 +400,13 @@ class Payment(Model):
         pattern=NOT_BLANK,
         description="Card last digits, transfer ref.",
     )
+    terminal_id: UUID | None = Field(
+        default=None,
+        description="Since v0.78.0 (#1399, proposed): the card terminal the cashier said was "
+        "used (`PosSettings.card_terminals`). Only for a card payment, and only asked when the "
+        "branch has two or more terminals in use that day. Never refuses a sale: an unknown or "
+        "ended terminal is stored and the payment is counted as if it had none.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
@@ -396,7 +427,12 @@ class OrderEventKind(StrEnum):
     table_changed = "table_changed"
     waiter_changed = "waiter_changed"
     split_changed = "split_changed"
-    merged_in = "merged_in"  # another order was merged into this one
+    # Since v0.59.0 (#1271, proposed): both events' `data.automatic: true` marks a join the
+    # tablet's own rule made; with the conditions of section 5.1 rule 2d it needs no manager's PIN.
+    # another order was merged into this one. Since v0.81.0 (#1440, proposed): `data.copy_of`
+    # lists `{copy, dish, line}`, what each copy is (client rule 17); stored as sent. Since
+    # v0.82.0 (#1445, proposed) each entry also has `at`, when the version was born (rule 10).
+    merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
     closed = "closed"
@@ -420,6 +456,11 @@ class OrderEventKind(StrEnum):
     # `QrCheckoutEndedData` (contract section 9).
     qr_checkout_started = "qr_checkout_started"
     qr_checkout_ended = "qr_checkout_ended"
+    # Since v0.74.0 (TM-1407, proposed): a kitchen or bar screen marked dishes of a sent ticket
+    # as ready ("Listo"). `data` is `{station_id, line_ids}`. Added like any event (union by id);
+    # the Cocina screens of the location hide the lines it names. Since v0.80.0 (TM-1441,
+    # proposed) its `by` needs `pos.kitchen`: stored and flagged `permission_missing` without.
+    kitchen_ready = "kitchen_ready"
 
 
 class OrderEvent(Model):
@@ -477,6 +518,9 @@ class OrderChangedAt(Model):
     guests: AwareDatetime | None = Field(default=None, description="Clock of `guests`.")
     assigned_to: AwareDatetime | None = Field(default=None, description="Clock of `assigned_to`.")
     note: AwareDatetime | None = Field(default=None, description="Clock of `note`.")
+    name: AwareDatetime | None = Field(
+        default=None, description="Clock of `name`. Set it too when clearing the name."
+    )
     channel: AwareDatetime | None = Field(default=None, description="Clock of `channel`.")
     discount: AwareDatetime | None = Field(
         default=None, description="Clock of `discount`. Set it too when removing the discount."
@@ -515,6 +559,13 @@ class Order(Model):
     cancelled_at: AwareDatetime | None = Field(default=None, description="Required when cancelled.")
     merged_into_order_id: UUID | None = None
     note: Note | None = None
+    name: OrderName | None = Field(
+        default=None,
+        description="Since v0.60.0 (#1246): the optional name a waiter gives an order with no "
+        "table (takeout, bar, 'Sin mesa'), up to 40 characters of free text typed by staff. Shown "
+        "on the order's card, header, bill and kitchen ticket. It can change: it has its own "
+        "clock, `changed_at.name`.",
+    )
     discount: Discount | None = None
     changed_at: OrderChangedAt = OrderChangedAt()
     lines: list[OrderLine] = []
@@ -548,6 +599,8 @@ class Order(Model):
             raise ValueError("at least one check must be `in_split`")
         if self.split_mode is SplitMode.equal and in_split < 2:
             raise ValueError("an equal split needs at least two checks")
+        if self.split_mode is SplitMode.by_seat and in_split < 2:
+            raise ValueError("a by_seat split needs at least two checks in the split")
         for line in self.lines:
             if line.check_id not in check_ids:
                 raise ValueError(f"line {line.id} points at a check that is not in the order")
@@ -794,6 +847,17 @@ class MethodTotal(Model):
     method: PaymentMethod
     count: int
     amount: NonNegativeCents
+    tips: NonNegativeCents
+
+
+class HandIn(Model):
+    """Since v0.79.0 (#1250, proposed): cash a person took on a device other than the one that
+    opened the shift, who is not the person who opened it: a waiter's cash at the table. It is
+    in the drawer like any cash (`by_method`, `expected_cash`); the line says whose it was."""
+
+    staff_id: UUID
+    count: int
+    amount: NonNegativeCents = Field(description="Cash applied to checks, tips left out.")
     tips: NonNegativeCents
 
 
@@ -1114,4 +1178,20 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.17 (#383): how many moved sales beyond the 50 listed are left "
         "out of `moved_sales`.",
+    )
+    hand_ins: list[HandIn] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.79.0 (#1250, proposed): the cash payments in this shift's "
+        "money (the ones `by_method` counts) taken by a person other than the one who opened "
+        "the shift, on a device other than the one that opened it (a waiter's cash at the "
+        "table), one line per person by `staff_id`, with their name in `staff_names`. "
+        "Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, "
+        "then the lowest "
+        "`staff_id`; `hand_ins_omitted` counts the rest.",
+    )
+    hand_ins_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
+        "left out of `hand_ins`.",
     )

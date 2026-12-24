@@ -26,9 +26,31 @@ import {
 /** More than this many checks does not fit on a tablet screen or a table. */
 export const MAX_CHECKS = 20;
 
-/** True when a payment, reversed or not, points at a check: the split is then fixed. */
+/**
+ * True when a payment that stands (not reversed) points at a check: the split is then fixed. A
+ * reversed payment moves no money, so a table whose payment was undone can be split (#1301).
+ */
 export function splitLocked(order: Order): boolean {
-  return (order.payments ?? []).length > 0;
+  return (order.payments ?? []).some((payment) => payment.reversal == null);
+}
+
+/**
+ * True when a split into `count` checks would drop a check that a reversed payment still points
+ * at: the server keeps such a check outside the split and flags the order (contract 5.3), so the
+ * tablet does not make that split.
+ */
+function dropsPaidCheck(order: Order, count: number): boolean {
+  const all = seqOrdered(order);
+  // A new split keeps the first `count` checks of the split and leaves out every other one,
+  // those the server already kept outside the split too (`checksOf`).
+  const dropped = new Set([
+    ...all.filter((check) => check.in_split === false).map((check) => check.id),
+    ...all
+      .filter((check) => check.in_split !== false)
+      .slice(count)
+      .map((check) => check.id),
+  ]);
+  return (order.payments ?? []).some((payment) => dropped.has(payment.check_id));
 }
 
 /** The seq of the check each counting dish sits on now (1 when the order is not split by dish). */
@@ -60,7 +82,8 @@ export function placeDishes(
   picked: Readonly<Record<string, number>>,
   checks?: number,
 ): Record<string, number> {
-  const stored = order.split_mode === 'by_item' ? currentPlacement(order) : {};
+  const stored =
+    order.split_mode === 'by_item' || order.split_mode === 'by_seat' ? currentPlacement(order) : {};
   const lines = order.lines ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
   // The dishes this one replaced, nearest first (A -> B -> C), however many tablets changed it
@@ -94,10 +117,35 @@ export function placeDishes(
   );
 }
 
-function requireChangeable(order: Order): void {
+/**
+ * #1201 "Por asiento" (design 08 section 5.5): one check per seat in use, in seat order, each dish
+ * on the check of its seat. Seats 1 and 3 make checks 1 and 2. `shared` are the dishes with no
+ * seat: `splitBySeat` saves the split as `by_seat` (#1289), where the money rules divide them
+ * evenly between the checks (the extra centavo to the first). Null with fewer than two seats in
+ * use, or more than `MAX_CHECKS`.
+ */
+export function seatSplit(
+  order: Order,
+): { count: number; placement: Record<string, number>; shared: OrderLine[] } | null {
+  const live = countedLines(order);
+  const seats = [
+    ...new Set(live.map((line) => line.seat).filter((seat): seat is number => seat != null)),
+  ].sort((a, b) => a - b);
+  if (seats.length < 2 || seats.length > MAX_CHECKS) return null;
+  const placement: Record<string, number> = {};
+  for (const line of live) {
+    if (line.seat != null) placement[line.id] = seats.indexOf(line.seat) + 1;
+  }
+  return { count: seats.length, placement, shared: live.filter((line) => line.seat == null) };
+}
+
+function requireChangeable(order: Order, count: number): void {
   requireOpen(order);
   if (splitLocked(order)) {
     throw new PosError('split_locked', 'the order already has a payment: its split is fixed');
+  }
+  if (dropsPaidCheck(order, count)) {
+    throw new PosError('split_locked', 'a reversed payment points at a check this split drops');
   }
 }
 
@@ -143,7 +191,7 @@ function later(previous: string | null | undefined, now: number): string {
 
 function resplit(
   order: Order,
-  mode: 'none' | 'by_item' | 'equal',
+  mode: 'none' | 'by_item' | 'equal' | 'by_seat',
   checks: Check[],
   placement: (line: OrderLine) => string,
   actor: Actor,
@@ -174,7 +222,7 @@ function resplit(
 
 /** The order divided in `parts` equal checks, 2 to `MAX_CHECKS`. Re-splitting needs no payment yet. */
 export function splitEqual(order: Order, parts: number, actor: Actor): Order {
-  requireChangeable(order);
+  requireChangeable(order, parts);
   if (!Number.isInteger(parts) || parts < 2 || parts > MAX_CHECKS) {
     throw new PosError('invalid_parts', `an equal split has 2 to ${MAX_CHECKS} parts`);
   }
@@ -197,7 +245,7 @@ export function splitByItem(
   placement: ReadonlyMap<string, number>,
   actor: Actor,
 ): Order {
-  requireChangeable(order);
+  requireChangeable(order, count);
   if (!Number.isInteger(count) || count < 2 || count > MAX_CHECKS) {
     throw new PosError('invalid_parts', `a split has 2 to ${MAX_CHECKS} checks`);
   }
@@ -226,9 +274,31 @@ export function splitByItem(
   );
 }
 
+/**
+ * #1289 "Por asiento": one check per seat in use, each seated dish on its seat's check, and the
+ * dishes with no seat shared by all the checks (the money rules divide their total, IVA and
+ * discount evenly, the extra centavo to the first checks). They stay on check 1 as their home.
+ */
+export function splitBySeat(order: Order, actor: Actor): Order {
+  const found = seatSplit(order);
+  if (found === null) {
+    throw new PosError('invalid_parts', 'a split by seat needs two or more seats in use');
+  }
+  requireChangeable(order, found.count);
+  const checks = checksOf(order, found.count, actor, false);
+  const idOf = (seq: number): string => checks[seq - 1]?.id ?? '';
+  return resplit(
+    order,
+    'by_seat',
+    checks,
+    (line) => idOf(counts(line) ? (found.placement[line.id] ?? 1) : 1),
+    actor,
+  );
+}
+
 /** Back to one check with every dish on it. Needs no payment yet. */
 export function unsplit(order: Order, actor: Actor): Order {
-  requireChangeable(order);
+  requireChangeable(order, 1);
   if (order.split_mode === 'none' && order.checks.length === 1) return order;
   const checks = checksOf(order, 1, actor, false);
   const home = checks[0]?.id ?? '';

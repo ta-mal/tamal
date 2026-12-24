@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './scoped';
 import { pairByLink, enter } from './helpers';
 import { ALL_PLACES, navigation, openTabletAs, places, signInDemo } from './shell-helpers';
@@ -10,8 +11,9 @@ test.describe('what each person sees (#139)', () => {
   test('the demo waiter sees only the POS', async ({ page }) => {
     await openTabletAs(page, 'Ana', '3333');
     await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
-    expect(await places(page)).toEqual(['Mesas']);
-    await expect(page.getByRole('heading', { name: 'Mesas' })).toBeVisible();
+    expect(await places(page)).toEqual(['Mesas', 'Mi turno', 'Cocina']);
+    // Exact: "Mis mesas" is a heading too once Ana holds a table, and it matches "Mesas" (#1269).
+    await expect(page.getByRole('heading', { name: 'Mesas', exact: true })).toBeVisible();
   });
 
   test('the demo owner sees the POS, the business and the admin areas', async ({ page }) => {
@@ -38,17 +40,30 @@ test.describe('what each person sees (#139)', () => {
   test('a PIN shows only what the PIN session may use: no admin, no costs, no purchases', async ({
     page,
   }) => {
+    test.setTimeout(150_000); // the waits can take 30 s each on a loaded runner (#1345)
     await openTabletAs(page, 'Marisol', '1111');
     // The POS first, from the tablet; the rest once the server answers for this PIN (#648: no
     // purchasing.read by PIN).
     await expect
-      .poll(() => places(page))
-      .toEqual(['Mesas', 'Caja', 'Impresoras', 'Reportes', 'Inventario', 'Alertas']);
+      .poll(() => places(page), { timeout: 30_000 })
+      .toEqual([
+        'Mesas',
+        'Caja',
+        'Mi turno',
+        'Impresoras',
+        'Cocina',
+        'Reportes',
+        'Inventario',
+        'Alertas',
+      ]);
   });
 
-  test('the kitchen opens in the inventory, its only area', async ({ page }) => {
+  test('the kitchen opens on Cocina, with the stock area behind it (TM-1441)', async ({ page }) => {
+    test.setTimeout(150_000); // the waits can take 30 s each on a loaded runner (#1345)
     await openTabletAs(page, 'Chuy', '4444');
-    await expect.poll(() => places(page)).toEqual(['Inventario']);
+    await expect.poll(() => places(page), { timeout: 30_000 }).toEqual(['Cocina', 'Inventario']);
+    await expect(page.getByTestId('cocina')).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Conteos/ })).toBeVisible();
   });
@@ -61,14 +76,45 @@ test.describe('what each person sees (#139)', () => {
     await page.reload();
     await enter(page, 'Beto', '2222');
     await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
-    expect(await places(page)).toEqual(['Mesas', 'Caja']);
+    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Cocina']);
   });
 });
 
+/**
+ * Chuy's list on the tablet with no POS place (the kitchen role had none before TM-1441), so the
+ * empty-places screens of a person with nothing to open stay covered.
+ */
+async function chuyWithNoPosPlaces(page: Page): Promise<void> {
+  await page.route('**/v1/pos/snapshot**', async (route) => {
+    const real = await route.fetch();
+    const body = (await real.json()) as {
+      staff: { display_name: string; permissions: string[] }[];
+    };
+    const staff = body.staff.map((s) =>
+      s.display_name === 'Chuy' ? { ...s, permissions: [] } : s,
+    );
+    await route.fulfill({ response: real, json: { ...body, staff } });
+  });
+}
+
 test.describe('edges of who sees what (#139)', () => {
-  test('a kitchen PIN with no network is told its places come with the connection', async ({
+  test('a kitchen PIN with no network gets Cocina from what the tablet knows (TM-1441)', async ({
     page,
   }) => {
+    await pairByLink(page);
+    await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await enter(page, 'Chuy', '4444');
+    await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
+    // The tablet has no stations to show with no network ever: its own empty state, not a wait.
+    await expect(page.getByRole('region', { name: 'Cocina', exact: true })).toBeVisible();
+    expect(await places(page)).toEqual(['Cocina']);
+  });
+
+  test('a person with no place and no network is told their places come with the connection', async ({
+    page,
+  }) => {
+    await chuyWithNoPosPlaces(page);
     await pairByLink(page);
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
@@ -79,9 +125,10 @@ test.describe('edges of who sees what (#139)', () => {
     ).toBeVisible();
   });
 
-  test('a kitchen PIN whose places the server refuses is not told to wait for a connection', async ({
+  test('a person whose places the server refuses is not told to wait for a connection', async ({
     page,
   }) => {
+    await chuyWithNoPosPlaces(page);
     await pairByLink(page);
     await page.route('**/v1/me', (route) =>
       route.fulfill({
@@ -127,7 +174,7 @@ test.describe('edges of who sees what (#139)', () => {
       }),
     );
     await signInDemo(page, 'gerente');
-    expect(await places(page)).toEqual(['Mesas', 'Caja']);
+    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Cocina']);
     await expect(page.getByRole('heading', { name: 'Mesas', level: 1 })).toBeVisible();
   });
 
@@ -224,8 +271,13 @@ test.describe('moving around (#139)', () => {
   });
 
   test('locking the tablet from any place asks for a PIN again', async ({ page }) => {
+    test.setTimeout(150_000); // the waits can take 30 s each on a loaded runner (#1345)
     await openTabletAs(page, 'Chuy', '4444');
-    await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
+    // The places come from `/v1/me`, which can answer late on a loaded runner (#1345).
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible({
+      timeout: 30_000,
+    });
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
   });

@@ -178,6 +178,12 @@
   .pos-tline.is-sent > .pos-tline-main {
     grid-column: 1;
   }
+  /* A voided line (#1216): its dish, price and trail share one column; the mark sits above them,
+     so the long trail never squeezes the dish's name into a strip with the price in its middle. */
+  .pos-tline.is-voided .pos-sent-mark {
+    grid-column: 1;
+    grid-row: auto;
+  }
 
   /* The foot: "IVA incluido" sits beside "Total", and the notices take a little less room. */
   .pos-ticket-totals {
@@ -283,8 +289,10 @@
     gap: 6px 16px;
     align-content: stretch;
   }
+  /* The bar (back, table, move) is the left column's: the ticket starts at the top, beside it,
+     so its lines have the bar's 60 px too (#1191, round 5). */
   .panel > .pos-order > .pos-order-head {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 1;
   }
   /* Never so short that the ticket has less than 440 px (the bar above it about 66, a 6 px gap): on a short
@@ -320,19 +328,12 @@
   .panel > .pos-order > .pos-order-body {
     display: contents;
   }
-  /* A reopened check's band keeps the whole width above both columns (its words must not be cut
-     in a narrow column), as before; the ticket then starts under it. */
-  .panel > .pos-order:has(.pos-reopen-band) > .pos-order-strips {
-    grid-column: 1 / -1;
-  }
-  .panel > .pos-order:has(.pos-reopen-band) > .pos-order-body > .pos-ticket {
-    grid-row: 3;
-  }
-  .panel
-    > .pos-order:has(> .pos-detail-empty):has(.pos-reopen-band)
-    > .pos-order-body
-    > .pos-ticket {
-    grid-row: 4;
+  /* A reopened check's band stays in the menu's column, like every other strip (round 8, #1320):
+     over both columns it cost the ticket 85 px and left it two lines. Its words wrap there, in
+     up to three lines, so a short trail is still whole (the menu's column has the room). */
+  .pos-order-strips .pos-reopen-text > span {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
   /* The part's Imprimir shows its icon only on a 1024 px tablet (its word stays for a screen
      reader), and the payments' title gives way the same way the parts' one does. */
@@ -363,7 +364,7 @@
   }
   .panel > .pos-order > .pos-order-body > .pos-ticket {
     grid-column: 2;
-    grid-row: 2 / 4;
+    grid-row: 1 / 4;
     min-height: 0;
   }
 }

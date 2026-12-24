@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { APP_VERSION } from './api';
+
+/**
+ * #1369 item 2 (proposed, recommended default): an app that cannot read `split_mode: "by_seat"`
+ * (contract 0.71 and older, app 0.1.x) must not sync once seats are used, so the server's
+ * `TAMAL_MIN_APP_VERSION` is 0.2.0, the first app that reads it; and the app this repo builds is
+ * never below the least the server asks for.
+ */
+const root = path.resolve(__dirname, '../../..');
+const least = /key: TAMAL_MIN_APP_VERSION[^\n]*\n\s+value: ([\d.]+)/.exec(
+  readFileSync(path.join(root, 'render.yaml'), 'utf8'),
+)?.[1];
+
+const numbers = (version: string): number[] => version.split('.').map(Number);
+const atLeast = (version: string, floor: string): boolean => {
+  const [a, b] = [numbers(version), numbers(floor)];
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const [x, y] = [a[i] ?? 0, b[i] ?? 0];
+    if (x !== y) return x > y;
+  }
+  return true;
+};
+
+describe('the least app version the server asks for (#1369)', () => {
+  it('is 0.2.0 or newer, so an app that cannot read a split by seat is stopped', () => {
+    expect(least).toBeDefined();
+    expect(atLeast(least ?? '0', '0.2.0')).toBe(true);
+  });
+
+  it('is never above the version of the app this repo builds', () => {
+    expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
+  });
+});

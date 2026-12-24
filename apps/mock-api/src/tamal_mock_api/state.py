@@ -17,14 +17,17 @@ import datetime as dt
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
+from tamal_contracts.finance import CardTerminal
 from tamal_contracts.identity import Location, TenantSettings
-from tamal_contracts.permissions import Permission
+from tamal_contracts.permissions import Permission, Role
 from tamal_contracts.pos import (
     CashMovement,
     Order,
+    OrderEvent,
+    OrderEventKind,
     OrderStatus,
     PinSession,
     Shift,
@@ -32,6 +35,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
 )
 from tamal_contracts.sync import (
+    CardTerminalRef,
     Changes,
     PosSettings,
     PullChanges,
@@ -39,7 +43,7 @@ from tamal_contracts.sync import (
     PushResult,
     as_json,
 )
-from tamal_mock_api import demo
+from tamal_mock_api import demo, demo_clock
 from tamal_pos_core import (
     UNCHECKED,
     MenuPrices,
@@ -96,6 +100,9 @@ class PosState:
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.new_categories: list[MenuCategory] = []
         self.changed_categories: dict[UUID, MenuCategory] = {}  # demo ones changed (#1236)
+        # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
+        # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
+        self.availability_clock: dict[UUID, dt.datetime] = {}
         # TM-158: modifier groups made or changed in the menu editor, by id (demo ones included
         # once changed), each with the number of its last change.
         self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}
@@ -105,6 +112,7 @@ class PosState:
         # (#383). The demo's own documents have none (stored from the start). One map per kind:
         # a device picks the ids.
         self.payments_received: dict[UUID, dt.datetime] = {}
+        self.reversals_received: dict[UUID, dt.datetime] = {}  # #1334, by payment id
         self.events_received: dict[UUID, dt.datetime] = {}
         self.shifts_received: dict[UUID, dt.datetime] = {}
         self.closes_received: dict[UUID, dt.datetime] = {}
@@ -117,6 +125,8 @@ class PosState:
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # #305: the unsaved-settings token's restaurant, until its first PATCH of the settings
         self.unsaved_settings_saved = False
+        # #1452: the card terminals made through the finance API, after the demo's own (none).
+        self.card_terminals: list[CardTerminal] = list(demo.CARD_TERMINALS)
         self.qr_pay_enabled = True  # #870: `PATCH /v1/locations/{id}/payment-account`
         # The demo documents go through the same merge, so what a device pulls is already in
         # the form the server keeps (lines by time, then id).
@@ -128,6 +138,12 @@ class PosState:
             shifts=as_json([demo.OPEN_SHIFT]),
             cash_movements=as_json(demo.CASH_MOVEMENTS),
         )
+        if demo_clock.moves():
+            # #1137: run by hand, the demo's open table was opened minutes ago, not on a fixed day.
+            delta, days = demo_clock.shift_for(dt.datetime.now(dt.UTC), demo.OPEN_ORDER.opened_at)
+            seed = PushRequest.model_validate(
+                demo_clock.moved(seed.model_dump(mode="json"), delta, days)
+            )
         self.push(
             seed, received_at=None, device_id=demo.DEVICE, proof_keys=UNCHECKED, check_prices=False
         )
@@ -165,9 +181,19 @@ class PosState:
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
             cash_movements={key: movement for key, (_, movement) in self.cash.items()},
             pin_sessions=self.pin_sessions,
+            payments_received=self.payments_received,  # #1334: bound a no-PIN undo
+            reversals_received=self.reversals_received,
         )
+        # #1250: a waiter holds `pos.pay` while the location lets its waiters collect
+        collect = self.location[1].waiters_collect
+        staff = {
+            person.id: frozenset(person.permissions)
+            | ({Permission.pos_pay} if collect and person.role is Role.waiter else set())
+            for person in demo.POS_STAFF
+        } | {QR_ACTOR: frozenset({Permission.pos_pay})}
         context = replace(
             _CONTEXT,
+            staff=staff,
             received_at=received_at,
             device_id=device_id,
             proof_keys=proof_keys,
@@ -191,6 +217,8 @@ class PosState:
             if received_at is not None:
                 for pay in order.payments:
                     self.payments_received.setdefault(pay.id, received_at)
+                    if pay.reversal is not None:
+                        self.reversals_received.setdefault(pay.id, received_at)
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
                 self._stamp_end(order, previous, received_at)
@@ -325,13 +353,64 @@ class PosState:
                 "qr_pay_enabled": self.qr_pay_enabled,
                 "qr_system_actor_id": QR_ACTOR,
                 "qr_system_device_id": QR_DEVICE,
+                # #1399: the terminals the back office made (none in the demo)
+                "card_terminals": [
+                    CardTerminalRef(id=t.id, name=t.name, starts_on=t.starts_on, ends_on=t.ends_on)
+                    for t in self.card_terminals
+                ],
             }
         )
+
+    def change_card_terminal(self, terminal: CardTerminal) -> None:
+        self.save_card_terminal(terminal)
+
+    def save_card_terminal(self, terminal: CardTerminal) -> CardTerminal:
+        """#1452: keeps a terminal made or changed in finance, and marks the settings changed so
+        a tablet that already paired learns of it in its next pull. A terminal that was never in
+        use (made already ended) changes nothing a tablet sells with, so it marks nothing: a
+        browser test can make one without making every tablet of the run pull its settings."""
+
+        def in_use(t: CardTerminal) -> bool:
+            return t.ends_on is None or t.ends_on >= demo.TODAY
+
+        before = next((t for t in self.card_terminals if t.id == terminal.id), None)
+        self.card_terminals = [t for t in self.card_terminals if t.id != terminal.id] + [terminal]
+        if in_use(terminal) or (before is not None and in_use(before)):
+            self.settings = (self._next(), self.settings[1])
+        return terminal
 
     # What a device reads ----------------------------------------------------------------------
 
     def open_orders(self) -> list[Order]:
         return [o for _, o in self.orders.values() if o.status is OrderStatus.open]
+
+    def discard_open_order(self, order_id: UUID, at: dt.datetime) -> Order | None:
+        """Test housekeeping, not a device's push: cancels an order that is still open, so a
+        browser test can take away what it left on the shared mock. The cancelled order gets a
+        new number, so every tablet's next pull brings it and the floor stops listing it.
+        Gives the cancelled order, or None when there is no such open order."""
+        found = self.orders.get(order_id)
+        if found is None or found[1].status is not OrderStatus.open:
+            return None
+        order = found[1]
+        event = OrderEvent(
+            id=uuid4(),
+            kind=OrderEventKind.cancelled,
+            at=at,
+            by=order.assigned_to,
+            device_id=order.device_id,
+            data={"cycle": order.reopen_count},
+        )
+        cancelled = order.model_copy(
+            update={
+                "status": OrderStatus.cancelled,
+                "cancelled_at": at,
+                "updated_at": at,
+                "events": [*order.events, event],
+            }
+        )
+        self.orders[order_id] = (self._next(), cancelled)
+        return cancelled
 
     def open_shifts(self) -> list[Shift]:
         return [s for _, s in self.shifts.values() if s.status is ShiftStatus.open]

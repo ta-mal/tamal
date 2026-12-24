@@ -64,6 +64,14 @@ export function destinationsFor(
   });
 }
 
+/**
+ * Where a person lands after their PIN (TM-1441): the first place of the POS they hold, so a cook
+ * (Cocina, then the stock screens) starts on Cocina with no tap. Undefined with no POS place.
+ */
+export function landingFor(destinations: readonly Destination[]): string | undefined {
+  return destinations.find((d) => d.group === 'pos')?.key;
+}
+
 /** The rail's groups: the families in the registry's order, each with its entries; an empty one is left out. */
 export function groupDestinations(
   destinations: readonly Destination[],

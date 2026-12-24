@@ -8,6 +8,7 @@ import { Sheet } from '../floor/FloorSheet';
 import '../bill.css';
 import '../orderSheet.css';
 import { billView } from './billView';
+import { seatCheckName } from './seatChecks';
 
 /**
  * #1131 (ERMO decided 2026-12-19): "Cuenta" always opens the bill on the screen, so the waiter
@@ -21,6 +22,7 @@ export function BillSheet({
   note,
   busy,
   onPrintAgain,
+  printLabel,
   onClose,
 }: {
   order: Order;
@@ -31,6 +33,8 @@ export function BillSheet({
   note: { tone: 'ok' | 'bad'; text: string } | null;
   busy: boolean;
   onPrintAgain: () => void;
+  /** The print button's words when the bill was not printed yet (#1242); default: "Imprimir otra vez". */
+  printLabel?: string | undefined;
   onClose: () => void;
 }) {
   const T = S.pos.ticket;
@@ -49,7 +53,15 @@ export function BillSheet({
       stopped = true;
     };
   }, []);
-  const view = useMemo(() => billView(order, checkId, presets), [order, checkId, presets]);
+  const view = useMemo(
+    () => billView(order, checkId, presets, weightItems),
+    [order, checkId, presets, weightItems],
+  );
+  // #1429: a check of a split by seat is "Asiento 2", as the strip and Cobrar name it.
+  const seatTitle = useMemo(() => {
+    const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
+    return check === undefined ? null : seatCheckName(order, check);
+  }, [order, checkId]);
   return (
     <Sheet
       onClose={onClose}
@@ -58,11 +70,17 @@ export function BillSheet({
           ? S.pos.split.partOf(view.part.part, view.part.parts)
           : view.seq === null
             ? T.billSheetTitle
-            : T.billSheetCheck(view.seq)
+            : (seatTitle ?? T.billSheetCheck(view.seq))
       }
-      subtitle={order.folio}
+      subtitle={`${view.destination} · ${order.folio}`}
       footer={
         <>
+          {/* "Listo" comes first and never moves: "Imprimir otra vez" joins after it when a late
+              print result says the paper did not come out, so a tap on "Listo" in that moment
+              still lands on it. */}
+          <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
+            {T.billClose}
+          </button>
           {note?.tone === 'bad' && (
             <button
               type="button"
@@ -71,12 +89,9 @@ export function BillSheet({
               onClick={onPrintAgain}
               data-testid="bill-print-again"
             >
-              {T.billPrintAgain}
+              {printLabel ?? T.billPrintAgain}
             </button>
           )}
-          <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
-            {T.billClose}
-          </button>
         </>
       }
     >
@@ -87,11 +102,21 @@ export function BillSheet({
               <span>
                 {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
                 {row.name}
+                {row.choices.length > 0 && (
+                  <small className="pos-bill-extra" data-testid="bill-row-choices">
+                    {row.choices.join(', ')}
+                  </small>
+                )}
                 {row.extras.map((extra, at) => (
                   <small key={`${String(at)}-${extra}`} className="pos-bill-extra">
                     + {extra}
                   </small>
                 ))}
+                {row.note !== null && (
+                  <small className="pos-bill-extra" data-testid="bill-row-note">
+                    “{row.note}”
+                  </small>
+                )}
                 {row.unsent && (
                   <small className="pos-bill-extra pos-bill-unsent" data-testid="bill-row-unsent">
                     {T.billRowUnsent}
@@ -101,75 +126,102 @@ export function BillSheet({
               <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
             </li>
           ))}
+          {/* #1429: the shared dishes are a row of the lines, with their names. */}
+          {view.shared !== null && (
+            <li data-testid="bill-shared">
+              <span>{T.billShared(view.shared.names.join(', '), view.shared.checks)}</span>
+              <span className="pos-bill-money">{formatCentavos(view.shared.amount)}</span>
+            </li>
+          )}
         </ul>
-        <dl className="pos-bill-sums">
-          {view.tableTotal !== null && (
-            <div data-testid="bill-table-total">
-              <dt>{T.billTableTotal}</dt>
-              <dd className="pos-bill-money">{formatCentavos(view.tableTotal)}</dd>
-            </div>
-          )}
-          {view.discount > 0 && (
-            <div>
-              <dt>{T.billDiscount}</dt>
-              <dd className="pos-bill-money">−{formatCentavos(view.discount)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>{T.billSubtotal}</dt>
-            <dd className="pos-bill-money">{formatCentavos(view.subtotal)}</dd>
-          </div>
-          <div>
-            <dt>{T.billTax}</dt>
-            <dd className="pos-bill-money">{formatCentavos(view.tax)}</dd>
-          </div>
-          <div className="pos-bill-total">
-            <dt>{T.billTotal}</dt>
-            <dd className="pos-bill-money" data-testid="bill-total">
-              {formatCentavos(view.total)}
-            </dd>
-          </div>
-          {view.credit !== null && (
-            <>
-              {view.credit.paid !== null && (
-                <div>
-                  <dt>{T.billPaid}</dt>
-                  <dd className="pos-bill-money">{formatCentavos(view.credit.paid)}</dd>
-                </div>
-              )}
+        {/* #1304: the sums, the tips and the notice stay in view whatever the lines' number: beside
+            the lines on a wide screen, under them (pinned) on a narrow one. */}
+        <div className="pos-bill-close">
+          <dl className="pos-bill-sums">
+            {view.tableTotal !== null && (
+              <div data-testid="bill-table-total">
+                <dt>{T.billTableTotal}</dt>
+                <dd className="pos-bill-money">{formatCentavos(view.tableTotal)}</dd>
+              </div>
+            )}
+            {view.discount > 0 && (
               <div>
-                <dt>{T.billCredit}</dt>
-                <dd className="pos-bill-money">−{formatCentavos(view.credit.taken)}</dd>
+                <dt>{T.billDiscount}</dt>
+                <dd className="pos-bill-money">−{formatCentavos(view.discount)}</dd>
               </div>
-              <div className="pos-bill-due">
-                <dt>{T.billDue}</dt>
-                <dd className="pos-bill-money" data-testid="bill-due">
-                  {formatCentavos(view.credit.due)}
-                </dd>
-              </div>
-            </>
+            )}
+            <div className="pos-bill-half">
+              <dt>{T.billSubtotal}</dt>
+              <dd className="pos-bill-money">{formatCentavos(view.subtotal)}</dd>
+            </div>
+            <div className="pos-bill-half">
+              <dt>{T.billTax}</dt>
+              <dd className="pos-bill-money">{formatCentavos(view.tax)}</dd>
+            </div>
+            <div className="pos-bill-total">
+              <dt>{T.billTotal}</dt>
+              <dd className="pos-bill-money" data-testid="bill-total">
+                {formatCentavos(view.total)}
+              </dd>
+            </div>
+            {view.balance !== null && (
+              <>
+                <div data-testid="bill-paid-row">
+                  <dt>{T.billPaid}</dt>
+                  <dd className="pos-bill-money" data-testid="bill-paid">
+                    {formatCentavos(view.balance.paid)}
+                  </dd>
+                </div>
+                <div className="pos-bill-due">
+                  <dt>{T.billDue}</dt>
+                  <dd className="pos-bill-money" data-testid="bill-due">
+                    {formatCentavos(view.balance.due)}
+                  </dd>
+                </div>
+              </>
+            )}
+            {view.credit !== null && (
+              <>
+                {view.credit.paid !== null && (
+                  <div>
+                    <dt>{T.billPaid}</dt>
+                    <dd className="pos-bill-money">{formatCentavos(view.credit.paid)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{T.billCredit}</dt>
+                  <dd className="pos-bill-money">−{formatCentavos(view.credit.taken)}</dd>
+                </div>
+                <div className="pos-bill-due">
+                  <dt>{T.billDue}</dt>
+                  <dd className="pos-bill-money" data-testid="bill-due">
+                    {formatCentavos(view.credit.due)}
+                  </dd>
+                </div>
+              </>
+            )}
+          </dl>
+          {view.tips.length > 0 && (
+            <section aria-label={T.billTips} className="pos-bill-tips" data-testid="bill-tips">
+              <h3>{T.billTips}</h3>
+              <ul>
+                {view.tips.map((tip) => (
+                  <li key={tip.percent}>
+                    {T.billTipLine(formatPercent(tip.percent), formatCentavos(tip.amount))}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </dl>
-        {view.tips.length > 0 && (
-          <section aria-label={T.billTips} className="pos-bill-tips" data-testid="bill-tips">
-            <h3>{T.billTips}</h3>
-            <ul>
-              {view.tips.map((tip) => (
-                <li key={tip.percent}>
-                  {T.billTipLine(formatPercent(tip.percent), formatCentavos(tip.amount))}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {note !== null && (
-          <p
-            className={`pos-send-note is-${note.tone}`}
-            role={note.tone === 'bad' ? 'alert' : 'status'}
-          >
-            {note.text}
-          </p>
-        )}
+          {note !== null && (
+            <p
+              className={`pos-send-note is-${note.tone}`}
+              role={note.tone === 'bad' ? 'alert' : 'status'}
+            >
+              {note.text}
+            </p>
+          )}
+        </div>
       </div>
     </Sheet>
   );

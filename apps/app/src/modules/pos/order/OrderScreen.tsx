@@ -5,7 +5,7 @@ import {
   type OrderLine,
   type Payment,
 } from '@tamal/api-client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
   canCloseAgain,
@@ -13,6 +13,7 @@ import {
   failedVoidStations,
   cancelVoidedLineIds,
   PosError,
+  voidWouldOverpay,
 } from '../../../local/orderDocs';
 import {
   useLocalCatalog,
@@ -21,15 +22,17 @@ import {
   useVoidInfo,
 } from '../../../local/orderStore';
 import { activeQrCheckouts } from '../../../local/qrPay';
-import { useLocalFloor } from '../../../local/store';
+import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
+import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
+import { noteWhere } from '../../../pin/resume';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
-import { ChecksStrip, ChecksStripSpace, splitWords } from './ChecksStrip';
+import { ChecksStrip, ChecksStripSpace, isSplit, splitWords } from './ChecksStrip';
 import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
@@ -42,7 +45,8 @@ import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
-import { AddedToast } from './AddedToast';
+import { AddedToast, type AddedNotice } from './AddedToast';
+import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
@@ -51,20 +55,33 @@ import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
+import { ClosedAccount } from './ClosedAccount';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
+import { quickNotesOf } from './quickNotes';
+import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
+import { OrderTwoBills } from './OrderTwoBills';
+import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
+import { useAutoJoin } from '../floor/useJoinBills';
+import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
+import { useOrderName } from './useOrderName';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
-import { Ticket } from './Ticket';
+import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
 import '../order.css';
 import '../orderTablet.css';
+import '../orderFit.css';
 import '../orderPhone.css';
+import '../orderName.css';
+import '../orderStrip.css';
+import '../orderShort.css';
+import '../orderSheetLines.css';
 
 interface OrderScreenProps {
   /** An order to continue, or the table that gets one with its first dish. */
@@ -82,6 +99,8 @@ interface OrderScreenProps {
     /** Tickets that came out at another printer: the toast names it (#1070). */
     rerouted: SentReroute[];
   }) => void;
+  /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
+  onOpenAnother?: (target: OrderTarget) => void;
 }
 
 /**
@@ -91,12 +110,13 @@ interface OrderScreenProps {
 function seatsOf(
   order: Order | null,
   target: OrderTarget,
-): { guests: number | null; used: number[] } {
+  current: number | null,
+): { guests: number | null; used: number[]; current: number | null } {
   const used = (order?.lines ?? [])
     .filter(counts)
     .map((line) => line.seat)
     .filter((seat): seat is number => seat != null);
-  return { guests: order?.guests ?? target.guests ?? null, used };
+  return { guests: order?.guests ?? target.guests ?? null, used, current };
 }
 
 /**
@@ -107,21 +127,42 @@ function seatsOf(
  *
  * "Enviar" (#166) sends what nobody sent to its stations; payment has no buttons yet.
  */
-export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScreenProps) {
+export function OrderScreen({
+  target,
+  headingLevel,
+  onLeave,
+  onSent,
+  onOpenAnother,
+}: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
+  // D27: an idle lock returns the same person to this order, also one made from a free table.
+  useEffect(() => {
+    noteWhere({ order: { ...target, orderId, pay: false, split: false } });
+  }, [target, orderId]);
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(target.pay === true);
-  const [splitting, setSplitting] = useState(false);
+  const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
+  const [fromBand, setFromBand] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const { floor } = useLocalFloor();
+  const { floor, failed: floorFailed } = useLocalFloor();
+  // #1348: "Mover o unir" tapped before this screen's floor read answered, and the read failed:
+  // no sheet will ever open, so the tap is let go instead of leaving the screen "busy".
+  // `transferring` is a dependency: a second tap after the failure is let go again.
+  useEffect(() => {
+    if (transferring && floorFailed && floor === null) {
+      setTransferring(false);
+      setFromBand(false);
+    }
+  }, [transferring, floorFailed, floor]);
   const [reversing, setReversing] = useState<Payment | null>(null);
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
   const [refunding, setRefunding] = useState<Payment | null>(null);
@@ -174,10 +215,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
   const guestState = useGuests(target, order);
+  // #1246: the optional name of an order with no table.
+  const nameState = useOrderName(guestState.target, order);
+  const [naming, setNaming] = useState(false);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
   const payAfterSend = useRef(false);
   const actions = useOrderActions(
-    guestState.target,
+    nameState.target,
     order,
     setOrderId,
     weightItems,
@@ -213,7 +257,44 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
+  // #1330: "Volver" while a send is still out waits for it; and a question that was up when the
+  // last dish went out is never left asking about "0 platillos": the screen leaves instead.
+  const [leaveAfter, setLeaveAfter] = useState(false);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  // #1362: "Volver" while the first dish is still being saved waits for the order to be read
+  // back: the guests tapped meanwhile are held until then, and leaving first would drop them.
+  // The save of the dish ends before the order is read back: both gaps count as opening.
+  const opening = order === null && (actions.saving || (orderId !== null && !loaded));
+  const [backWhenRead, setBackWhenRead] = useState(false);
+  useEffect(() => {
+    if (backWhenRead && !opening) {
+      setBackWhenRead(false);
+      if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
+      else leave.current();
+      return;
+    }
+    if (leaving && unsentCount === 0) {
+      setLeaving(false);
+      leave.current();
+    } else if (leaveAfter && !actions.sending) {
+      setLeaveAfter(false);
+      if (unsentCount === 0) leave.current();
+      else setLeaving(true);
+    }
+  }, [leaving, leaveAfter, unsentCount, actions.sending, backWhenRead, opening]);
+  // A dish held back from the send goes by its line's id: a join copies it with a new id and the
+  // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
+  const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
+  // seat of every dish added until another is tapped: no extra tap per dish.
+  const [pickedSeat, setPickedSeat] = useState<number | null>(null);
+  // #1306: seats are the chairs of a table; a takeout or a quick sale has none, so no strip.
+  const hasTable = order === null ? target.tableId != null : order.table_id != null;
+  const seatStrip =
+    voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
+  const seatNow = seatStrip ? pickedSeat : null;
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {
     actions.send();
@@ -240,6 +321,68 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     payAfterSend,
   });
   const { disarm } = payAsk;
+  // #1259: the other tablet's bill of this table usually arrives while dishes are still being
+  // added, before anything is sent: this tablet folds its own bill into the older one now, and
+  // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
+  // while a dish is held back from the send.
+  const joinNotice = useJoinNotice(floor);
+  const { joinedAway } = joinNotice;
+  // #1283: the other tablet folded the bill on this screen into an older one: follow it, and say so.
+  const foldedInto = order?.merged_into_order_id ?? null;
+  // Not while a payment is open or money was taken on this bill: those screens have their own
+  // alerts (#1128, #1142), which following the bill would hide.
+  const holdsMoney = order !== null && moneyKeptOn(order) > 0;
+  useEffect(() => {
+    if (foldedInto === null || paying || holdsMoney) return;
+    setOrderId((current) => (current === null ? current : foldedInto));
+    joinedAway(null);
+  }, [foldedInto, paying, holdsMoney, joinedAway]);
+  // The bill that stays: a join leaves a "merged_in" mark on it. The marks it already had when
+  // this screen first read it are old news; a new one is a join made while the waiter looks, and
+  // they are told (a bill that was paid, cancelled or moved leaves no mark, so it says nothing).
+  const thisId = order?.id ?? null;
+  const marks = useRef<{ order: string; known: Set<string> } | null>(null);
+  const { joinedInto: sayJoinedInto } = joinNotice;
+  const deviceId = pos?.deviceId ?? null;
+  useEffect(() => {
+    if (thisId === null || order === null) return;
+    const now = (order.events ?? []).filter((event) => event.kind === 'merged_in');
+    if (marks.current?.order !== thisId) {
+      marks.current = { order: thisId, known: new Set(now.map((event) => event.id)) };
+      return;
+    }
+    const fresh = now.filter((event) => !marks.current?.known.has(event.id));
+    if (fresh.length === 0) return;
+    for (const event of fresh) marks.current.known.add(event.id);
+    // A join this tablet made itself is told by its own words (the floor's and the bill's
+    // `useAutoJoin` notice, or the Unir sheet), never "otra tablet".
+    if (fresh.every((event) => event.device_id === deviceId)) return;
+    // The folded bill may have been of another table (a join from the move sheet), so the words
+    // do not name a table.
+    sayJoinedInto();
+  }, [order, thisId, deviceId, sayJoinedInto]);
+  useAutoJoin(floor, {
+    onNotice: joinNotice.joined,
+    only: order?.table_id ?? null,
+    paused:
+      holding ||
+      sheet !== null ||
+      paying ||
+      splitting ||
+      voiding !== null ||
+      discounting !== null ||
+      reopening ||
+      transferring ||
+      naming ||
+      cancelling ||
+      leaving ||
+      billing !== null ||
+      actions.sending ||
+      payAsk.asking !== null,
+    onJoined: (stays) => {
+      setOrderId((current) => (current === null || current === stays ? current : stays));
+    },
+  });
   // The lines this "Enviar" sends: all of them, or all but the ones held back. A plain Enviar
   // ends any "Enviar y cobrar" still waiting (#1194).
   const sendNow = useCallback(() => {
@@ -258,8 +401,35 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     set: setAdded,
     clear: clearAdded,
     undo: undoAdded,
+    undoRepeat,
     later,
-  } = useAddedNotice(actions.undoOne);
+  } = useAddedNotice(actions.undoOne, actions.undoRows);
+  const tabletScreen = useTablet();
+
+  // #1241 "Repetir": one tap copies a sent round as unsent lines; "Deshacer" takes those off.
+  const { repeat: repeatRound } = actions;
+  const repeatLines = useCallback(
+    (lineIds: readonly string[]) => {
+      setSoldOut(null);
+      // What the notice says is known only when the save lands; a "Deshacer" or a sheet opened
+      // in between still wins (`later`).
+      const box: { notice: AddedNotice } = { notice: { rowKey: '', text: '', kind: 'repeat' } };
+      const notify = later(() => box.notice);
+      repeatRound(lineIds, (result) => {
+        const text = repeatNotice(result);
+        if (result.added.length === 0) {
+          // Nothing came back: there is nothing to undo, so the reason is said where errors are.
+          setSoldOut(text);
+          return;
+        }
+        // The copies are rows of their own (new lines are never merged), keyed by their ids.
+        const first = result.added[0] ?? '';
+        box.notice = { rowKey: first, rowKeys: result.added, text, kind: 'repeat' };
+        notify(first);
+      });
+    },
+    [repeatRound, later],
+  );
 
   const tapItem = useCallback(
     (item: MenuItem) => {
@@ -270,7 +440,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       }
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
-      const seats = seatsOf(order, guestState.target);
+      const seats = seatsOf(order, guestState.target, seatNow);
       // A weight or an open price has to be typed: no tap can add it.
       if (item.sold_by_weight === true || item.open_price === true) {
         setSheet({ item, rules, seats });
@@ -281,13 +451,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         // A plain dish, or one with only optional groups (those are under "+ Extras"): adds one.
         actions.add(
           item,
-          {},
+          seatNow === null ? {} : { seat: seatNow },
           true,
           later((rowKey) => ({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' })),
         );
       }
     },
-    [catalog, actions, order, guestState.target, later],
+    [catalog, actions, order, guestState.target, later, seatNow],
   );
 
   // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
@@ -305,17 +475,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       setSheet({
         item,
         rules,
-        seats: seatsOf(order, guestState.target),
+        seats: seatsOf(order, guestState.target, seatNow),
         ...(typed ? {} : { mode }),
       });
     },
-    [catalog, order, guestState.target],
-  );
-  const openExtras = useCallback(
-    (item: MenuItem) => {
-      openQuick(item, 'extras');
-    },
-    [openQuick],
+    [catalog, order, guestState.target, seatNow],
   );
   const openNote = useCallback(
     (item: MenuItem) => {
@@ -340,10 +504,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         item,
         rules: rulesOf(item, catalog.groups),
         editing: { rowKey, line: row.line },
-        seats: seatsOf(order, guestState.target),
+        seats: seatsOf(order, guestState.target, seatNow),
       });
     },
-    [catalog, rows, items, order, guestState.target],
+    [catalog, rows, items, order, guestState.target, seatNow],
   );
 
   // "Otro extra": the extras sheet again, on the line just added (still unsent).
@@ -359,10 +523,31 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         rules: rulesOf(item, catalog.groups),
         mode: 'extras',
         editing: { rowKey, line: row.line },
-        seats: seatsOf(order, guestState.target),
+        seats: seatsOf(order, guestState.target, seatNow),
       });
     },
-    [catalog, rows, items, order, guestState.target],
+    [catalog, rows, items, order, guestState.target, seatNow],
+  );
+
+  // "+ Extras" on a dish just added plain (its "Deshacer" notice still up, one unit): the extra
+  // goes on that line, not on a second one (#1329: dish, then its extra, billed the dish twice).
+  const openExtras = useCallback(
+    (item: MenuItem) => {
+      if (added?.kind === 'one') {
+        const row = unsentRows(rows).find((each) => each.key === added.rowKey);
+        // Only the same seat's line: another chair's extra is a line of its own.
+        if (
+          row?.line.menu_item_id === item.id &&
+          Number(row.line.qty) === 1 &&
+          (row.line.seat ?? null) === seatNow
+        ) {
+          anotherExtra(added.rowKey);
+          return;
+        }
+      }
+      openQuick(item, 'extras');
+    },
+    [added, rows, anotherExtra, openQuick, seatNow],
   );
 
   const fallbackTitle =
@@ -374,33 +559,66 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           ? S.pos.orderTitle.takeout
           : S.pos.orderTitle.noTable;
   titleRef.current = fallbackTitle;
+  // TM-1346: an order that already exists is read from the tablet's database. While that read is
+  // on its way the header is drawn from the order as the floor showed it, with its buttons in
+  // their final place and not yet pressable, so a tap never lands on a button that then moves.
+  const provisional =
+    order === null && orderId !== null && !loaded && target.orderId !== null
+      ? peekFloorOrder(orderId)
+      : null;
+  const shown = order ?? provisional;
+  const chipOffered =
+    provisional === null
+      ? nameState.offered
+      : provisional.table_id == null && provisional.status === 'open';
+  const chipName = provisional === null ? nameState.name : (provisional.name ?? null);
   const header = (
     <OrderHeader
-      order={order}
+      order={shown}
+      pending={provisional !== null}
       foldGuests={!guestState.offered}
-      fallbackTitle={fallbackTitle}
+      fallbackTitle={
+        nameState.name === null ? fallbackTitle : `${nameState.name} · ${fallbackTitle}`
+      }
+      nameChip={
+        canSell && chipOffered
+          ? {
+              name: chipName,
+              onOpen: () => {
+                setNaming(true);
+              },
+            }
+          : undefined
+      }
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
-        if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
-        else onLeave();
+        // #1330: a send still in flight settles first; the question comes only if dishes remain.
+        if (opening) setBackWhenRead(true);
+        else if (order?.status === 'open' && canSell && unsentCount > 0) {
+          if (actions.sending) setLeaveAfter(true);
+          else setLeaving(true);
+        } else onLeave();
       }}
       headingLevel={headingLevel}
       onTransfer={
-        order?.status === 'open' &&
+        shown?.status === 'open' &&
         pos !== null &&
         hasPermission(pos.permissions, 'pos.sell') &&
-        floor !== null
+        // The floor is read again when this screen opens: the button is there before that
+        // answers, as the sheet opens only once it has (TM-1346).
+        // A failed read lets the tap go again (see `floorFailed` above).
+        (floor !== null || hasSeenFloor())
           ? () => {
               setTransferring(true);
             }
           : undefined
       }
       onCancel={
-        order?.status === 'open' &&
+        shown?.status === 'open' &&
         pos !== null &&
         hasPermission(pos.permissions, 'pos.sell') &&
-        !(order.payments ?? []).some((p) => p.reversal == null) &&
-        activeQrCheckouts(order, Date.now()).length === 0
+        !(shown.payments ?? []).some((p) => p.reversal == null) &&
+        activeQrCheckouts(shown, Date.now()).length === 0
           ? () => {
               setCancelling(true);
             }
@@ -438,6 +656,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // #1142: a cancelled order that still holds a live payment (a part payment the cancelling
   // tablet had not pulled) goes the same way, but money WAS taken: the alert says how much.
   const keptMoney = order?.status === 'cancelled' ? moneyKeptOn(order) : 0;
+  // D32: a check this screen had open that another device closed. A new, empty check on the
+  // same table is one tap away; what this device added stays on the closed one.
+  const closedElsewhere =
+    !paying && !closedHere && sawOpen.current && order !== null && order.status === 'closed';
+  const anotherBill = closedElsewhere ? otherBillTarget(order, floor, target) : null;
   const lostUnderSheet =
     paying && !paidHere.current && (order === null || order.status === 'cancelled');
   if (unavailable !== null) {
@@ -477,10 +700,52 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             </button>
           </div>
         )}
-        {!paying && !closedHere && keptMoney === 0 && (
+        {closedElsewhere && (
+          // D32: another device closed the check this one had open.
+          <div className="pos-empty" role="alert" data-testid="closed-elsewhere">
+            <b>{S.pos.orderScreen.closedElsewhereTitle}</b>
+            <span>
+              {addedHereAfterClose(order, pos?.deviceId)
+                ? S.pos.orderScreen.closedElsewhereSaved
+                : S.pos.orderScreen.closedElsewhereNothing}
+            </span>
+            {anotherBill !== null && onOpenAnother !== undefined && (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos"
+                onClick={() => {
+                  onOpenAnother(anotherBill);
+                }}
+              >
+                {S.pos.orderScreen.openAnother(anotherBill.tableLabel ?? '')}
+              </button>
+            )}
+            <button type="button" className="btn btn-outline btn-pos" onClick={onLeave}>
+              {S.pos.orderScreen.back}
+            </button>
+          </div>
+        )}
+        {!paying &&
+          !closedHere &&
+          keptMoney === 0 &&
+          !closedElsewhere &&
+          order?.status === 'closed' && (
+            <>
+              {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
+              <ClosedAccount
+                order={order}
+                names={voidInfo.names}
+                weightItems={weightItems}
+                onReopen={() => {
+                  setReopening(true);
+                }}
+              />
+            </>
+          )}
+        {!paying && !closedHere && keptMoney === 0 && order?.status !== 'closed' && (
           <div className="pos-empty" role="status">
-            <b>{order?.status === 'closed' ? S.pos.reopen.closedTitle : unavailable.title}</b>
-            <span>{order?.status === 'closed' ? S.pos.reopen.closedBody : unavailable.body}</span>
+            <b>{unavailable.title}</b>
+            <span>{unavailable.body}</span>
             {cancelUnprinted !== null && (
               <>
                 <span role="alert">{cancelUnprinted}</span>
@@ -488,17 +753,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
                   {S.pos.cancelSheet.done}
                 </button>
               </>
-            )}
-            {order?.status === 'closed' && pos !== null && (
-              <button
-                type="button"
-                className="btn btn-outline btn-pos"
-                onClick={() => {
-                  setReopening(true);
-                }}
-              >
-                {S.pos.reopen.button}
-              </button>
             )}
           </div>
         )}
@@ -532,13 +786,67 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     );
   }
 
+  // The payments (#803): over the menu, or, on a phone with a split's parts also over the menu,
+  // at the top of the lines in the order sheet (#1320: two strips were 120 px of a 844 px screen
+  // and the menu kept one row). The parts say which are paid, the bar what is left.
+  const paymentsInSheet =
+    !tabletScreen &&
+    order !== null &&
+    order.status === 'open' &&
+    rows.length > 0 &&
+    isSplit(order) &&
+    (order.payments ?? []).length > 0;
+  const paymentsStrip = order !== null && (
+    <PaymentsStrip
+      order={order}
+      names={voidInfo.names}
+      refundStates={refunds.states}
+      onRefund={
+        pos !== null && hasPermission(pos.permissions, 'pos.pay')
+          ? (payment) => {
+              setRefunding(payment);
+            }
+          : undefined
+      }
+      onReverse={
+        pos !== null && hasPermission(pos.permissions, 'pos.pay')
+          ? (payment) => {
+              setReversing(payment);
+            }
+          : undefined
+      }
+    />
+  );
   return (
     <div className="pos-order">
       {header}
-      {guestState.error !== null && (
+      <JoinNotice text={joinNotice.text} />
+      {order !== null && (
+        <OrderTwoBills
+          order={order}
+          floor={floor}
+          onSheet={(sourceId) => {
+            // The sheet joins the bill on screen into another: start from the one that can go.
+            if (sourceId !== order.id) setOrderId(sourceId);
+            setFromBand(true);
+            setTransferring(true);
+          }}
+          onJoined={setOrderId}
+        />
+      )}
+      {(guestState.error ?? nameState.error) !== null && (
         <p role="alert" className="pos-detail-empty">
-          {guestState.error}
+          {guestState.error ?? nameState.error}
         </p>
+      )}
+      {naming && (
+        <NameSheet
+          name={nameState.name}
+          onSave={nameState.choose}
+          onClose={() => {
+            setNaming(false);
+          }}
+        />
       )}
       {/* The strips share rows on a tablet, so a reopened check keeps the ticket in view (#960). */}
       <div className="pos-order-strips">
@@ -563,27 +871,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           </ReopenBand>
         )}
         {order !== null && <QrNotes order={order} now={now} />}
-        {order !== null && (
-          <PaymentsStrip
-            order={order}
-            names={voidInfo.names}
-            refundStates={refunds.states}
-            onRefund={
-              pos !== null && hasPermission(pos.permissions, 'pos.pay')
-                ? (payment) => {
-                    setRefunding(payment);
-                  }
-                : undefined
-            }
-            onReverse={
-              pos !== null && hasPermission(pos.permissions, 'pos.pay')
-                ? (payment) => {
-                    setReversing(payment);
-                  }
-                : undefined
-            }
-          />
-        )}
+        {!paymentsInSheet && paymentsStrip}
         {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
         {order !== null && order.status === 'open' && rows.length > 0 && (
           <ChecksStrip
@@ -601,6 +889,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       <div className="pos-order-body">
         <MenuPane
           catalog={catalog}
+          entryOrderId={target.orderId}
+          orderId={orderId}
           unsent={unsent}
           onTap={tapItem}
           onExtras={openExtras}
@@ -615,6 +905,12 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               <GuestChips guests={guestState.guests} onChoose={guestState.choose} />
             ) : undefined
           }
+          seatStrip={
+            seatStrip ? (
+              <SeatStrip {...seatsOf(order, guestState.target, seatNow)} onChoose={setPickedSeat} />
+            ) : undefined
+          }
+          paymentsInSheet={paymentsInSheet && paymentsStrip !== false ? paymentsStrip : undefined}
           error={actions.error ?? soldOut}
           onDismissError={() => {
             actions.clearError();
@@ -625,6 +921,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onRemove={actions.remove}
           onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}
           sending={actions.sending}
+          printingAt={actions.printingAt}
           // The bill sheet says it itself while it is open.
           sendNote={billing === null ? actions.sendNote : null}
           offer={
@@ -652,6 +949,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
+          {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
           names={voidInfo.names}
@@ -674,6 +972,12 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           order={order}
           onClose={() => {
             setPaying(false);
+          }}
+          onLeaveClosed={() => {
+            // The undo reopened the bill before this sheet heard of it (TM-1455).
+            sawOpen.current = false;
+            setPaying(false);
+            onLeave();
           }}
         />
       )}
@@ -728,6 +1032,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         <SplitSheet
           order={order}
           weightItems={weightItems}
+          seatsEnabled={voidInfo.seatsEnabled}
           onClose={() => {
             setSplitting(false);
           }}
@@ -736,6 +1041,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           }}
           onByItem={async (count, placement) => {
             await commands.splitByItem(order.id, count, placement);
+          }}
+          onBySeat={async () => {
+            await commands.splitBySeat(order.id);
           }}
           onSingle={async () => {
             await commands.unsplit(order.id);
@@ -779,7 +1087,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           authority={pos.authority}
           canVoid={hasPermission(pos.permissions, 'pos.void')}
           canDiscount={hasPermission(pos.permissions, 'pos.discount')}
+          {...(fromBand ? { initialMode: 'merge' as const } : {})}
           onClose={() => {
+            setFromBand(false);
             setTransferring(false);
           }}
           onMove={async (tableId) => {
@@ -847,7 +1157,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         <VoidSheet
           line={voiding}
           authority={pos.authority}
+          canVoid={hasPermission(pos.permissions, 'pos.void')}
+          paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
+          weightItems={weightItems}
           onClose={() => {
             setVoiding(null);
           }}
@@ -859,6 +1172,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       )}
       <ItemSheet
         target={sheet}
+        quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
         onClose={() => {
           setSheet(null);
@@ -911,10 +1225,18 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       <AddedToast
         // Gone with its line: once it is sent (or taken off), "Otro extra" has nothing to change.
         notice={
-          added !== null && unsentRows(rows).some((row) => row.key === added.rowKey) ? added : null
+          added !== null &&
+          unsentRows(rows).some((row) =>
+            added.kind === 'repeat'
+              ? added.rowKeys?.includes(row.key) === true
+              : row.key === added.rowKey,
+          )
+            ? added
+            : null
         }
         onAnother={anotherExtra}
         onUndo={undoAdded}
+        onUndoRepeat={undoRepeat}
         onGone={clearAdded}
       />
     </div>

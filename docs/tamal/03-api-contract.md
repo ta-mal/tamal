@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.58.0** (`API_VERSION` 0.58.0; v0.58.0, 2026-12-20, #1236, Arturo decided: the food-cost target is per menu category, with an optional override per dish. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`, 32 when unset); clearing a level falls back to the next. New: `DishCost.target_source` (`dish` | `category` | `restaurant`, so `DishCostDetail` too), `target_food_cost_pct` (percent points as a decimal string, 0 to 100, null = none) on `MenuCategory` and `MenuItem` and on `MenuCategoryUpdate` and `MenuItemUpdate` (a null clears it, leaving it out changes nothing, over 100 or not a number is `422`); set by who may change the menu (`catalog.write`); `DishCost.target_food_cost_pct`, `over_target`, `suggested_price` and the cost alerts use the effective target; the restaurant-wide food cost of the agent's `get_food_cost_pct` keeps the restaurant's. A POS device is sent no target (null). Migration `20261220090000`; v0.57.4, 2026-12-20, #1152, proposed: no field changes, no migration; `POST /v1/files` declares `413` `payload_too_large` (a file over 5 MiB) and `415` `validation_error` (the bytes are not a kind kept for the purpose), with the usual error body; the API already answered both; v0.57.3, 2026-12-19, #1130 and #1131, ERMO decided: no field changes, no migration; a kitchen ticket that did not come out (`paper_out`, `offline`, `cover_open`, no printer) no longer holds the lines back: the tablet marks them sent (`sent_at`, set once, earliest kept, and a `sent` event as for a printed ticket) and adds a `print_failed` event (none when the tablet has no printer); a `timeout` still leaves the lines unsent until the waiter answers; a bill shown on the tablet with no paper adds a `precheck_printed` event with `data.on_screen: true` (section 5.6); v0.57.2, 2026-12-18, #1098, proposed: no field changes, no migration; a PIN session stands behind an act new to the server only while the server's own clock at the push is within `pin_session_max` (plus the clock skew tolerance) of the session's `started_at`, so an act stamped inside an order's life or a new order's own `opened_at` cannot be backdated into an old session; an honest act arriving later is flagged `identity_unverified`, never refused (section 5.7); v0.57.1, 2026-12-18, #1092, proposed: no field changes, no migration; an act new to the server on an order it already holds, stamped more than twice the clock skew tolerance before the order's `opened_at`, is flagged `identity_unverified`, never refused (section 5.7); v0.57.0, 2026-12-18, #1090, proposed: no field changes, no migration; a `reopened` or `cancelled` event carries its cycle in `data.cycle` (the `reopen_count` it starts or ends) and the manager's proof signs it (message v3, section 5.7; a v2 proof or an event with no cycle is flagged `identity_unverified`, never refused); an order stored `cancelled` after something came of it counts only a manager's `cancelled` event of its current cycle, with no device clock, and a `sent` event counts as something sent (section 5.1); v0.56.1, 2026-12-18, #1088, proposed: no field changes, no migration; an order stored `cancelled` after a line was sent or a payment taken, with no `cancelled` event of its current cycle, is flagged `permission_missing` (and `identity_unverified` where proofs are checked), never refused (section 5.1); v0.56.0, 2026-12-18, #1082, proposed: a manager's proof of an order event (`reopened`, `cancelled`) signs the event's kind and the order's id (message v2; the v1 proof no longer checks and the order is flagged `identity_unverified`, never refused), so a reopen's proof does not pass for a cancel (section 5.7); no field changes, no migration; v0.55.0, 2026-12-17, #905, proposed: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it (`POST /v1/pos/orders/{order_id}/checks/{check_id}/pay-link`, `CheckPayLink`, header `Tamal-Pay-Link` on the three guest routes), additive, no migration in the mock; v0.54.18, 2026-12-17, #1058, proposed: no field changes; a guest paying by QR is asked what the check still owes, its `due` less what another check of the table was paid above its own due (the credit of a check a later split dropped), never the gross `due`; `GuestCheck.due` is that amount, 0 when the credit covers the check (then `nothing_due`); shared vectors `net_dues.json`; v0.54.17, 2026-12-16, #1026, proposed: no field changes; a void that replaces one the server holds has its far-off manager approval checked as the device wrote it; a new fact that names another device is stored as the pushing device's and its far-off approval stays held `identity_unverified`, never refused; a far-off copy of a PIN session the server holds adds no `clock_skew` to the stored row; v0.54.16, 2026-12-16, #1036, proposed: no field changes; the `reprinted` event's `data` documents `void: true` for a copy of a cancellation ticket; v0.54.15, 2026-12-16, #1026, proposed: no field changes; the 256 KiB limit is measured after far-off instants are held at their 20-character edge, so a document over the limit only because of how long its far-off clock was written is accepted, never refused for its clock; v0.54.14, 2026-12-16, #1032, proposed: no field changes; the cash movement proof (message v2, changed in place: no tablet had shipped the v0.54.13 one) also signs the movement's shift, `created_by`, `corrects_id`, `reason_code`, expense category and note, so an approved correction cannot be pointed at another movement or shift; a movement whose `device_id` is not the pushing device's is stored and held `identity_unverified`, never refused; v0.54.13, 2026-12-16, #1030, proposed: no field changes; a manager's PIN proof for a cash movement signs its kind and amount (message v2, section 5.7), and a v1 proof from a tablet not yet updated is kept, held `identity_unverified`, never refused; the two limits of a recount are written in section 5.1 rule 6; v0.54.12, 2026-12-16, #1028, proposed: no field changes; the tablet and the server share a new corte vector, `shift_recount.json`, for a recount of an expected cash count; v0.54.11, 2026-12-16, #1023, proposed: no field changes; a manager's approval of a far-off document is checked against the instants as the device wrote them; the size limit is measured on the document as the server writes it, on arrival too; a far-off PIN session stored by one push still holds the work of a later push `identity_unverified` (kept, never refused); v0.54.10, 2026-12-15, #1016, proposed: no field changes; the calendar's last instant is 2199-12-31T23:59:59Z (whole seconds), so holding an instant at an edge never makes a document longer; the first 1 KiB of a document's `flags` (`FLAGS_ROOM_BYTES`: the marks the server adds, `clock_skew` among them) does not count toward `MAX_DOCUMENT_BYTES`, so a far-off clock never gets a sale refused as too big; a far-off PIN session's proof is checked against the time as sent; v0.54.9, 2026-12-15, #1009, proposed: no field changes; a document with an instant before 1970 or from the year 2200 on is stored with those instants held at 1970-01-01 or 2199-12-31T23:59:59.999999Z and flagged `clock_skew`, never refused (flag list below); v0.54.8, 2026-12-15, #1008, proposed: no field changes, only a code comment in the permissions (its TODO now names #1010); v0.54.7, 2026-12-15, #989 and #991, proposed: no field changes; the tablet reads the corte's times one way and ranks the corte's long lists with exact integers, with shared vectors `stray_payments_at_the_cap` and `after_close_refunds_at_the_cap`; v0.54.6, 2026-12-15, #970 and #981, proposed: no field changes; the tablet's own corte and its order discount sheet stop every sum at 2^53 - 1 centavos like the server's, and the shared vectors gain a corte of sums past the cap (`sums_past_the_cap`, `cash_out_past_the_cap`) and order totals at the top tax rate and in an equal split (`lines_past_the_cap_taxed`, `lines_past_the_cap_equal_split`); v0.54.5, 2026-12-15, #966, proposed: no field changes; the server is unchanged; the tablet reads the corte's instants to the microsecond as the server compares them, and the shared vectors gain voided rows, equal times, times under a millisecond apart (a refund 0.4 ms after a close included), an order cancelled twice and a device-made `qr` payment around a close; v0.54.4, 2026-12-15, #975, proposed: no field changes; an order whose line sums pass 2^53 - 1 centavos is stored and flagged `totals_mismatch` with `total`, `tax`, `discount` and `gross` of the order or a check at the cap, never refused as `out_of_range`, and the tablet's rules do the same, with shared vectors; v0.54.3, 2026-12-15, #972, proposed: no field changes; an order whose payments together pass 2^53 - 1 centavos is stored and flagged `totals_mismatch` with `paid` and `tip` at the cap, never refused as `out_of_range`; v0.54.2, 2026-12-15, #962, proposed: no field changes; every sum of the corte stops at 2^53 - 1 centavos so a rogue tablet's pushes cannot stop it from building, and the shared `qr_in_review` vectors gain a tip on a left-off row and a payment from another device; v0.54.1, 2026-12-15, #832, proposed: no field changes; the shared corte vectors (`vectors/shift_report.json`) now cover the long lists past their cap, and a tablet must equal the server on every field but `moved_sales`; v0.54.0, 2026-12-15, #954, proposed: `QrInReview.device_id` and `ShiftReport.qr_in_review_tips`, additive, no migration; v0.53.0, 2026-12-15, #950, proposed: `ShiftReport.qr_in_review`, `qr_in_review_omitted` and `qr_in_review_amount`, the `qr` payments of an order marked `device_qr_fact`, listed apart and in no money (section 5.5); additive, no migration; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
+Date: 2026-12-02. Status: **proposed, v0.83.0** (`API_VERSION` 0.83.0; v0.83.0, 2026-12-24, #1236, Arturo decided: the food-cost target is per menu category, with an optional override per dish. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`, 32 when unset); clearing a level falls back to the next. New: `DishCost.target_source` (`dish` | `category` | `restaurant`, so `DishCostDetail` too), `target_food_cost_pct` (percent points as a decimal string, 0 to 100, null = none) on `MenuCategory` and `MenuItem` and on `MenuCategoryUpdate` and `MenuItemUpdate` (a null clears it, leaving it out changes nothing, over 100 or not a number is `422`); set by who may change the menu (`catalog.write`); `DishCost.target_food_cost_pct`, `over_target`, `suggested_price` and the cost alerts use the effective target; the restaurant-wide food cost of the agent's `get_food_cost_pct` keeps the restaurant's. A POS device is sent no target (null). Migration `20261224100000`; v0.82.0, 2026-12-23, #1444 and #1445, proposed (recommended default; ERMO did not answer): no field changes, no migration; a join carries a person's take-off of a dish (whole, or the part a partial void took) to the copy of the same version on the order that stays: on a copy that order holds, a void by the person joining at the join's instant with nobody's authorization, which needs no `pos.void` when the order it came from, merged in at that instant in the same push, holds the take-off, the take-off would be allowed on that copy and the server held the fold that made the copy (section 5.1 rule 2f); otherwise the copy goes over voided and unsent; the corte counts the take-off once, on its own order (5.5); a copy of a superseded version, or of a line taken off, is checked against the line it copies when it charges nothing (no `price_changed`; a line taken off backs only a copy taken off); `data.copy_of` entries gain `at`, when the version was born, and of an unsent family the line born last counts (rule 10); HEADS-UP: main is 0.81.0 and no open PR claims 0.82.0; v0.81.0, 2026-12-23, #1440, proposed (recommended default; ERMO did not answer): no field changes, no migration; lines that name a line the order does not have in `replaces_line_id` are one family keyed by that id (section 5.1 rule 10; before, each was an ordinary line), and of an unsent family only a line no other live line names can count (a line beats the one it replaces whatever their clocks); a join's copies have ids made from each dish's version and the order they go into, a changed version goes with copies of its earlier versions, each naming the one before it, and the `merged_in` event's `data.copy_of` lists each copy's `{copy, dish, line}` (client rule 17); HEADS-UP: 0.80.0 is #1442 (TM-1441), so this takes 0.81.0; v0.80.0, 2026-12-23, TM-1441, proposed (recommended default; ERMO did not answer): additive, permission `pos.kitchen` (Cocina: see the tickets, "Listo" and "Deshacer"), held by owner, admin, manager, cashier, waiter and kitchen, not support; a `kitchen_ready` event by a person without it is stored and flagged `permission_missing`; migration `20261223140000_pos_kitchen_permission.sql`; HEADS-UP: main is 0.79.0 and no open PR claims 0.80.0; v0.79.0, 2026-12-23, #1250, proposed (recommended default; ERMO did not answer the details; he decided on 2026-12-15 that waiters may collect as a location setting and on 2026-12-22 that the cash counts in the cashier tablet's open shift): additive, `Location.waiters_collect` (default false; set with `POST`/`PATCH /v1/locations`, `settings.manage`; read-only on the POS) and `ShiftReport.hand_ins` / `hand_ins_omitted` (`HandIn`: `staff_id`, `count`, `amount`, `tips`: the cash in the shift's money (what `by_method` counts) taken by a person other than the one who opened the shift, on another device; at most 50, the biggest first; already in `by_method` and `expected_cash`); while the setting is on a waiter holds `pos.pay` and only that, for the app and for the push's checks (`permission_missing` otherwise); migration `20261223120000_location_waiters_collect.sql`; HEADS-UP: main is 0.78.0 and no open PR claims 0.79.0; v0.78.0, 2026-12-23, #1399, proposed (recommended default; ERMO did not answer): additive, `Payment.terminal_id` (the card terminal a card payment went through) and `PosSettings.card_terminals` (`CardTerminalRef`: id, name, `starts_on`, `ends_on`); migration `20261223100000_pos_payment_terminal.sql`; HEADS-UP: 0.77.0 is #1417 and no open PR claims 0.78.0; v0.77.0, 2026-12-22, #1393, proposed (recommended default; ERMO did not answer): no field changes, no migration; the automatic join of sent dishes (rule 2d) follows a chain of folds: a bill folded into one that is itself folded away in the same push is accepted when each move is automatic and has its copy; a price changed since the sale is still reviewed as `price_changed`; HEADS-UP: 0.76.0 is #1410 (Cocina), this takes the next number; v0.76.0, 2026-12-22, TM-1407, proposed (recommended default; ERMO did not answer): additive, order event kind `kitchen_ready` (`data` `{station_id, line_ids}`), migration `20261222190000_order_event_kitchen_ready.sql`; HEADS-UP: 0.74.0 was reserved for this PR by #1368, which landed as 0.75.0, so this takes the next free number; v0.75.0, 2026-12-22, #1289, proposed (recommended default; ERMO did not answer): additive, `SplitMode.by_seat`: the dishes with no seat are shared evenly by the checks of the split, the extra centavo to the first checks (section 4 rule 10; vectors `split_by_seat_*`); migration `20261222180000_pos_split_by_seat.sql` (enum value); 0.74.0 is #1410; v0.73.0, 2026-12-22, TM-1400, waits on ERMO's approval: additive, `GET/POST /v1/finance/card-terminals`, `PATCH /v1/finance/card-terminals/{id}` and `StatementLines.card_fees_by_terminal` (0.72.0 unused: #1368 became 0.75.0); v0.71.0, 2026-12-22, TM-1375, decided by Arturo, waits on ERMO's approval: additive, `StatementLines.inventory_shortage` (what the stock counts found missing, at cost; negative for a surplus); `gross_profit` subtracts it, so `net_profit`, `net_margin_pct` and the dashboard follow; migration `20261222110000_income_statement_shortage.sql`; v0.70.0, 2026-12-22, TM-1357, decided by Arturo, waits on ERMO's approval: additive, sales goals per branch and weekday, `GET /v1/finance/sales-goals` (`finance.read`, a page of `SalesGoalWeek`) and `PUT /v1/finance/sales-goals/{location_id}` (`finance.write`, `SalesGoalWeekPut`: the branch's whole week); migration `20261222100000_sales_goals.sql` (`sales_goal`); v0.69.0, 2026-12-22, TM-1356, decided by Arturo, waits on ERMO's approval: no field changes; `StatementLines.gross_profit` is `net_sales - cost_of_goods - waste_value`, so `net_profit`, `net_margin_pct` and the dashboard's `net_profit` and `gross_margin_pct` subtract waste too; `waste_value` stays its own line and `cost_of_goods` does not change; migration `20261222090000_income_statement_waste.sql`; v0.68.0, 2026-12-21, #1334, proposed (recommended default; ERMO did not answer): no field changes; the no-PIN "Deshacer cobro" no longer trusts the tablet's clock alone: a reversal that follows a payment the server already stored is exempt only when the server received it within 60 seconds of receiving the payment, else it is stored and flagged `permission_missing` (section 5.1 rule 2e); v0.67.0, 2026-12-21, TM-1319 (#1287 follow-up), proposed (recommended default; ERMO did not answer): no field changes, no migration; "Deshacer cobro" covers every cash payment of its taker, a part or split-part payment too, as a reversal alone when the bill stayed open (section 5.1 rule 2e); v0.66.0, 2026-12-21, #1309, proposed (recommended default; ERMO did not answer): no field changes; the corte's `voids_amount` and the `voided` rows after the close count the units a void of part of a line took (5.5; vectors case `partial_voids`); v0.65.0, 2026-12-21, #1287, proposed (recommended default; ERMO did not answer): no field changes, no migration; "Deshacer cobro": the person who took a whole cash payment may undo it within about 10 seconds with no manager's PIN, as a `reversal` with `reason_code: "undo_charge"` and a `reopened` event of the same instant, never a delete (section 5.1 rule 2e); v0.64.0, 2026-12-21, #1261, proposed (recommended default; ERMO did not answer): additive, `OrderLine.round_id`, the id of the round (one "Enviar") the line went out in: the device makes one per tap and stamps it with `sent_at` on every line the tap sends; set once with `sent_at` (the earliest `sent_at` stands, and its round id with it), null on a line from before or sent by an older device; migration `20261221090000_pos_line_round_id.sql` (`pos_order_line.round_id`); v0.61.0, 2026-12-21, #1201, proposed (recommended default; ERMO did not answer): additive, `Location.quick_notes` (up to 12 notes of 1 to 40 characters, no comma, none twice; empty means the app's starter list) and `Location.seats_enabled` (default false), also on `LocationCreate` and `LocationUpdate`; they reach the devices in the snapshot's `location`; set with `POST`/`PATCH /v1/locations` (`settings.manage`), read-only on the POS; migration `20261220120000_location_pos_options.sql` (`location.quick_notes`, `location.seats_enabled`); v0.60.0, 2026-12-20, #1246, proposed (recommended default; ERMO did not answer): additive, `Order.name` (up to 40 characters of free text, never blank) and its clock `Order.changed_at.name`, the optional name a waiter gives an order with no table (takeout, bar, "Sin mesa"); shown on the order's card, header, bill and kitchen ticket; migration `20261220110000_pos_order_name.sql` (`pos_order.name`, `name_changed_at`); section 5; v0.59.0, 2026-12-20, #1271, proposed (recommended default; ERMO did not answer): no field changes, no migration; a join of two bills of one table with sent dishes needs no manager's PIN when both join events are marked `data.automatic: true`, the bills were opened at most 5 minutes apart and neither has a payment, discount or split (section 5.1 rule 2d); v0.58.0, 2026-12-20, #1244, proposed (recommended default; ERMO did not answer): `PUT /v1/pos/menu-items/{menu_item_id}/availability` (`ItemAvailabilityRequest`, `ItemAvailability`, module `tamal_contracts.availability`), a manager marks a dish sold out ("agotado") or back from a POS device with their PIN; additive; migration `20261220100000_pos_item_availability.sql` (`menu_item_location.availability_changed_at`); section 5.11; v0.57.4, 2026-12-20, #1152, proposed: no field changes, no migration; `POST /v1/files` declares `413` `payload_too_large` (a file over 5 MiB) and `415` `validation_error` (the bytes are not a kind kept for the purpose), with the usual error body; the API already answered both; v0.57.3, 2026-12-19, #1130 and #1131, ERMO decided: no field changes, no migration; a kitchen ticket that did not come out (`paper_out`, `offline`, `cover_open`, no printer) no longer holds the lines back: the tablet marks them sent (`sent_at`, set once, earliest kept, and a `sent` event as for a printed ticket) and adds a `print_failed` event (none when the tablet has no printer); a `timeout` still leaves the lines unsent until the waiter answers; a bill shown on the tablet with no paper adds a `precheck_printed` event with `data.on_screen: true` (section 5.6); v0.57.2, 2026-12-18, #1098, proposed: no field changes, no migration; a PIN session stands behind an act new to the server only while the server's own clock at the push is within `pin_session_max` (plus the clock skew tolerance) of the session's `started_at`, so an act stamped inside an order's life or a new order's own `opened_at` cannot be backdated into an old session; an honest act arriving later is flagged `identity_unverified`, never refused (section 5.7); v0.57.1, 2026-12-18, #1092, proposed: no field changes, no migration; an act new to the server on an order it already holds, stamped more than twice the clock skew tolerance before the order's `opened_at`, is flagged `identity_unverified`, never refused (section 5.7); v0.57.0, 2026-12-18, #1090, proposed: no field changes, no migration; a `reopened` or `cancelled` event carries its cycle in `data.cycle` (the `reopen_count` it starts or ends) and the manager's proof signs it (message v3, section 5.7; a v2 proof or an event with no cycle is flagged `identity_unverified`, never refused); an order stored `cancelled` after something came of it counts only a manager's `cancelled` event of its current cycle, with no device clock, and a `sent` event counts as something sent (section 5.1); v0.56.1, 2026-12-18, #1088, proposed: no field changes, no migration; an order stored `cancelled` after a line was sent or a payment taken, with no `cancelled` event of its current cycle, is flagged `permission_missing` (and `identity_unverified` where proofs are checked), never refused (section 5.1); v0.56.0, 2026-12-18, #1082, proposed: a manager's proof of an order event (`reopened`, `cancelled`) signs the event's kind and the order's id (message v2; the v1 proof no longer checks and the order is flagged `identity_unverified`, never refused), so a reopen's proof does not pass for a cancel (section 5.7); no field changes, no migration; v0.55.0, 2026-12-17, #905, proposed: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it (`POST /v1/pos/orders/{order_id}/checks/{check_id}/pay-link`, `CheckPayLink`, header `Tamal-Pay-Link` on the three guest routes), additive, no migration in the mock; v0.54.18, 2026-12-17, #1058, proposed: no field changes; a guest paying by QR is asked what the check still owes, its `due` less what another check of the table was paid above its own due (the credit of a check a later split dropped), never the gross `due`; `GuestCheck.due` is that amount, 0 when the credit covers the check (then `nothing_due`); shared vectors `net_dues.json`; v0.54.17, 2026-12-16, #1026, proposed: no field changes; a void that replaces one the server holds has its far-off manager approval checked as the device wrote it; a new fact that names another device is stored as the pushing device's and its far-off approval stays held `identity_unverified`, never refused; a far-off copy of a PIN session the server holds adds no `clock_skew` to the stored row; v0.54.16, 2026-12-16, #1036, proposed: no field changes; the `reprinted` event's `data` documents `void: true` for a copy of a cancellation ticket; v0.54.15, 2026-12-16, #1026, proposed: no field changes; the 256 KiB limit is measured after far-off instants are held at their 20-character edge, so a document over the limit only because of how long its far-off clock was written is accepted, never refused for its clock; v0.54.14, 2026-12-16, #1032, proposed: no field changes; the cash movement proof (message v2, changed in place: no tablet had shipped the v0.54.13 one) also signs the movement's shift, `created_by`, `corrects_id`, `reason_code`, expense category and note, so an approved correction cannot be pointed at another movement or shift; a movement whose `device_id` is not the pushing device's is stored and held `identity_unverified`, never refused; v0.54.13, 2026-12-16, #1030, proposed: no field changes; a manager's PIN proof for a cash movement signs its kind and amount (message v2, section 5.7), and a v1 proof from a tablet not yet updated is kept, held `identity_unverified`, never refused; the two limits of a recount are written in section 5.1 rule 6; v0.54.12, 2026-12-16, #1028, proposed: no field changes; the tablet and the server share a new corte vector, `shift_recount.json`, for a recount of an expected cash count; v0.54.11, 2026-12-16, #1023, proposed: no field changes; a manager's approval of a far-off document is checked against the instants as the device wrote them; the size limit is measured on the document as the server writes it, on arrival too; a far-off PIN session stored by one push still holds the work of a later push `identity_unverified` (kept, never refused); v0.54.10, 2026-12-15, #1016, proposed: no field changes; the calendar's last instant is 2199-12-31T23:59:59Z (whole seconds), so holding an instant at an edge never makes a document longer; the first 1 KiB of a document's `flags` (`FLAGS_ROOM_BYTES`: the marks the server adds, `clock_skew` among them) does not count toward `MAX_DOCUMENT_BYTES`, so a far-off clock never gets a sale refused as too big; a far-off PIN session's proof is checked against the time as sent; v0.54.9, 2026-12-15, #1009, proposed: no field changes; a document with an instant before 1970 or from the year 2200 on is stored with those instants held at 1970-01-01 or 2199-12-31T23:59:59.999999Z and flagged `clock_skew`, never refused (flag list below); v0.54.8, 2026-12-15, #1008, proposed: no field changes, only a code comment in the permissions (its TODO now names #1010); v0.54.7, 2026-12-15, #989 and #991, proposed: no field changes; the tablet reads the corte's times one way and ranks the corte's long lists with exact integers, with shared vectors `stray_payments_at_the_cap` and `after_close_refunds_at_the_cap`; v0.54.6, 2026-12-15, #970 and #981, proposed: no field changes; the tablet's own corte and its order discount sheet stop every sum at 2^53 - 1 centavos like the server's, and the shared vectors gain a corte of sums past the cap (`sums_past_the_cap`, `cash_out_past_the_cap`) and order totals at the top tax rate and in an equal split (`lines_past_the_cap_taxed`, `lines_past_the_cap_equal_split`); v0.54.5, 2026-12-15, #966, proposed: no field changes; the server is unchanged; the tablet reads the corte's instants to the microsecond as the server compares them, and the shared vectors gain voided rows, equal times, times under a millisecond apart (a refund 0.4 ms after a close included), an order cancelled twice and a device-made `qr` payment around a close; v0.54.4, 2026-12-15, #975, proposed: no field changes; an order whose line sums pass 2^53 - 1 centavos is stored and flagged `totals_mismatch` with `total`, `tax`, `discount` and `gross` of the order or a check at the cap, never refused as `out_of_range`, and the tablet's rules do the same, with shared vectors; v0.54.3, 2026-12-15, #972, proposed: no field changes; an order whose payments together pass 2^53 - 1 centavos is stored and flagged `totals_mismatch` with `paid` and `tip` at the cap, never refused as `out_of_range`; v0.54.2, 2026-12-15, #962, proposed: no field changes; every sum of the corte stops at 2^53 - 1 centavos so a rogue tablet's pushes cannot stop it from building, and the shared `qr_in_review` vectors gain a tip on a left-off row and a payment from another device; v0.54.1, 2026-12-15, #832, proposed: no field changes; the shared corte vectors (`vectors/shift_report.json`) now cover the long lists past their cap, and a tablet must equal the server on every field but `moved_sales`; v0.54.0, 2026-12-15, #954, proposed: `QrInReview.device_id` and `ShiftReport.qr_in_review_tips`, additive, no migration; v0.53.0, 2026-12-15, #950, proposed: `ShiftReport.qr_in_review`, `qr_in_review_omitted` and `qr_in_review_amount`, the `qr` payments of an order marked `device_qr_fact`, listed apart and in no money (section 5.5); additive, no migration; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
 (or `closed_at`) is later than its latest `reopened` event is stored and flagged `sync_conflict`; no field changes; v0.52.0, 2026-12-15, #903, proposed: the flag `device_qr_fact`
 (`SyncFlag`), a mark the server sets when a device makes a `qr` fact and keeps with the order, so the
 `permission_missing` hold of that fact ends with it and an unrelated hold on an order with the server's own QR
@@ -409,6 +409,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager marks a dish sold out, or back, from a device (v0.58.0, #1244) | `device token` and a manager's PIN proof |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
@@ -486,7 +487,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
   than an item's own is `422`. A new price or tax rate starts today (the location's business date)
   and never changes past sales: the price row in effect ends yesterday, or one that starts today is
   changed. A null clears `short_name`, `sku`, `station_id` and (since v0.24.0, #477)
-  `min_weight_kg`, (since v0.37.0, #750) `min_price` and (since v0.58.0, #1236) `target_food_cost_pct`, and puts `tax_rate` back to the tenant's default; on any other field it is
+  `min_weight_kg`, (since v0.37.0, #750) `min_price` and (since v0.83.0, #1236) `target_food_cost_pct`, and puts `tax_rate` back to the tenant's default; on any other field it is
   `422`. A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
   alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
   #488). A station needs one location. A category, group
@@ -645,7 +646,7 @@ their tenant at a location they can see, and is not callable over REST: the coun
 
 **Costing**
 
-Each dish's `target_food_cost_pct` is its effective target and `target_source` says where it comes from: `dish` (its own, `PATCH /v1/menu/items/{id}`), `category` (its menu category's, `PATCH /v1/menu/categories/{id}`) or `restaurant` (`PATCH /v1/settings`, 32 when unset). `over_target` and `suggested_price` use it (since v0.58.0, #1236).
+Each dish's `target_food_cost_pct` is its effective target and `target_source` says where it comes from: `dish` (its own, `PATCH /v1/menu/items/{id}`), `category` (its menu category's, `PATCH /v1/menu/categories/{id}`) or `restaurant` (`PATCH /v1/settings`, 32 when unset). `over_target` and `suggested_price` use it (since v0.83.0, #1236).
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
@@ -657,6 +658,9 @@ Each dish's `target_food_cost_pct` is its effective target and `target_source` s
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| GET | `/v1/finance/card-terminals` | List card terminals | `finance.read` |
+| POST | `/v1/finance/card-terminals` | Create a card terminal | `settings.manage` |
+| PATCH | `/v1/finance/card-terminals/{id}` | Update a card terminal | `settings.manage` |
 | GET | `/v1/finance/expense-categories` | List expense categories | `finance.read` |
 | POST | `/v1/finance/expense-categories` | Create a expense category | `finance.write` |
 | GET | `/v1/finance/expense-categories/{id}` | Read a expense category | `finance.read` |
@@ -678,12 +682,59 @@ Each dish's `target_food_cost_pct` is its effective target and `target_source` s
 | GET | `/v1/finance/recurring-expenses/{id}` | Read a recurring expense | `finance.read` |
 | PATCH | `/v1/finance/recurring-expenses/{id}` | Update a recurring expense | `finance.write` |
 | DELETE | `/v1/finance/recurring-expenses/{id}` | Archive a recurring expense | `finance.write` |
+| GET | `/v1/finance/sales-goals` | List the sales goals by branch and weekday | `finance.read` |
+| PUT | `/v1/finance/sales-goals/{location_id}` | Replace a branch's sales goals | `finance.write` |
 
 `Expense.created_by` is the staff member (the movement's `created_by`) when `cash_movement_id` is
 set, and the account that wrote it otherwise. A cash out of a POS drawer makes its expense by
 itself; a correction of that cash out (or of a correction of it) sets the expense to the cash
 out's amount minus every correction that points at it, and an amount of 0 or less removes the
 expense (a later correction can bring it back).
+
+The income statement (v0.69.0, TM-1356; v0.71.0, TM-1375): `gross_profit` = `net_sales` -
+`cost_of_goods` - `waste_value` - `inventory_shortage`; `net_profit` = `gross_profit` - `expenses` - `payroll` - `card_fees`, and
+`net_margin_pct` is it over `net_sales`. Food thrown away is a cost of sales, on its own line. A
+dish voided after it was cooked is in `waste_value` only (its sale is given back).
+`inventory_shortage` is minus the value of the `count_adjustment` movements of the period, by
+their own business day: positive is missing stock, negative a surplus, a movement with no value
+counts 0, and `manual_adjustment` never counts. Waste already left the expected stock, so it is
+not counted again. A cost counted as $0 is always said in `quality.missing_es` (TM-1376), with
+several locations summed over them all: the pesos of the sales of dishes with no recipe (below
+10 %; from 10 % the "Margen poco confiable" sentence says it, never both), how many ingredients
+moved with no price, and how many sold lines were not taken from stock. So is what is not in the profit at all
+(TM-1377): the pesos of confirmed purchase lines with no ingredient, never subtracted (a purchase
+also recorded as an expense would count twice), and how many closed orders held for review add no
+sale and no cost. `tips` and
+`discounts` are memo lines. The dashboard's `net_profit` and `gross_margin_pct` are the
+statement's.
+
+Sales goals (v0.70.0, TM-1357): at most one per branch and weekday (`weekday` 1 = Monday ... 7 =
+Sunday), `amount` in centavos, more than 0, without IVA. A weekday not listed has no goal. The
+list has one item per branch the caller can see, with `goals: []` when it has none. `PUT` replaces
+the branch's whole week in one transaction (an empty list clears it), so sending it again changes
+nothing and it takes no `Idempotency-Key`; a repeated weekday, a weekday outside 1 to 7 or an
+amount of 0 or less is `422`; a branch out of the caller's scope is `404`. There is no history:
+a changed goal also changes how past weeks read.
+
+Card terminals (v0.73.0, TM-1400): a branch's terminals, each with one `fee_pct` (credit and debit
+not apart), `starts_on` and `ends_on` (the last day it is used; both included). Writing needs
+`settings.manage`; there is no delete. A card payment is of the only terminal in use at its branch on
+the order's business day; with none, or two or more, it is of none. `lines.card_fees_by_terminal`
+gives per terminal `charged` (card amounts plus tips) and `fee`; the fees add up to `card_fees`
+exactly at every granularity, `terminal_id: null` is what had no terminal (at the general
+`card_fee_pct`), and it is empty with no card payments. A change of a terminal also changes past
+days. `margin_after_card_fee` of a dish stays on the general percentage.
+
+Which terminal took a card payment (v0.78.0, #1399): `Payment.terminal_id`, set once with the
+payment and never changed after (null on cash and on a card payment of a tablet that did not say).
+The tablet knows the branch's terminals from `PosSettings.card_terminals` (all of them, ended ones
+too, oldest first; a change of one is a `settings` change in a pull). On a card payment it takes
+the terminals in use on the order's `business_date`: none, it asks nothing and sends none; one, it
+sends that one with no extra tap; two or more, the cashier picks, also offline. The server never
+refuses a sale for it: an id it does not know, of another branch or outside its days is stored as
+sent. The card fee line counts a payment under the terminal it names when that terminal belongs to
+the branch and is in use that day; otherwise as if it named none (the only terminal in use that
+day, else the general `card_fee_pct`).
 
 **Reports**
 
@@ -762,6 +813,14 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
     in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
     the `part` values in `seq` order are exactly 1..N (what the receipt prints: "1 de 3");
     any other numbering does not pass the models.
+    **Split by seat** (`split_mode` = `by_seat`, since v0.75.0, #1289, proposed): a line with a
+    `seat` belongs to its `check_id`, as in a split by item; a line with no seat is shared. Add
+    up the amounts of the shared lines that count (after rule 6's discounts), divide their
+    `total`, `tax` and `discount` each by the number of checks that are `in_split`, the
+    leftover centavos to the first of them in `seq` order, and add each part to that check's
+    own lines. A check left out of the split (`in_split: false`) gets no share and keeps the
+    lines that point at it. It needs at least two checks in the split; no check carries
+    `equal_part`. With no shared line it equals a split by item.
 11. **Tips are not sales.** `tip` is the sum of the tips of the live payments; never taxed.
 12. **Paid and due**: `paid` = sum of live payment amounts (a payment's `amount` is what was
     applied to the check, without tip and without change); `due` = `total - paid`.
@@ -856,8 +915,8 @@ holds because every part of an order has a rule that does not look at who arrive
 | Kind of fact | Which | When two versions meet |
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
-| **Set once** | A line's `sent_at` and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -940,6 +999,129 @@ The details:
    first stays, flagged), and so do two different voids of a line in the same millisecond, even
    by different people (the first to arrive stays; the other is flagged). Proven voids at
    different milliseconds do not.
+2d. **An automatic join of sent dishes needs no manager's PIN** (v0.59.0, proposed, #1271;
+   recommended default, ERMO did not answer). Two tablets that open one free table make two
+   bills, and the tablet that made the newer one joins it into the older (rule 17). A void of a
+   sent dish and the cancel of the bill are `pos.void` acts (section 5.2 `permission_missing`),
+   so a waiter's join was held. The server leaves out of that check exactly these acts, and no
+   others, when all of this holds for the pushed bill and the one it is merged into (both in
+   the same push, as rule 17 asks, and the other bill still open): both have a `table_id` and the same one; their `opened_at`
+   (set once) differ by at most 5 minutes; neither has any payment (a reversed one too), any
+   discount (the order's or a dish's) or a split (`split_mode` not `none`); the bill's
+   `merged_out` event (`data.into_order_id` the other bill) and the other's `merged_in` event
+   (`data.from_order_id` this bill) of one instant both carry `data.automatic: true` (the
+   tablet writes it when its own rule joined the bills with no one's choice and no manager's
+   proof, also when the waiter's tap on "Unir" runs that rule); the void is of a dish voided at
+   that instant of which the other bill holds a copy this push brings: a line the server did not
+   hold, created exactly at that instant, live, with the same item, quantity, price, tax rate
+   and options and the dish's `sent_at` (one copy covers one dish, across every bill of the push
+   merged into that one); and the cancel is the `cancelled` event with `data.reason: "merged"`
+   and `data.into_order_id` the other bill, with no sent dish left live on the bill. A bill's
+   cancel after a reopening is still held by the cancel-cycle rule (v0.57.0, #1090). The
+   join's own acts the server already holds are not asked again: a sent dish's void by nobody's
+   authorization at the bill's automatic `merged_out` instant, and the `merged` cancel, in a
+   document held with no `permission_missing` (the cancel only while no sent dish is live on
+   the bill and no payment is new), so a push repeated after a lost answer, or one that follows
+   a payment on the other bill, does not hold what was clean. No other void or cancel is
+   covered by this. Every other case keeps the rule above: a join
+   someone chose, bills opened more than 5 minutes apart, a payment, discount or split on
+   either, another table, a dish with no new copy. The join is audit-logged as automatic by its
+   events. No field changes: `data` is free-form; no migration.
+   **A chain of folds** (v0.77.0, #1393, proposed, recommended default). Three tablets that open
+   one table in the same moment can fold a bill into one that another tablet is folding away (B
+   into A, C into B); the tablet that made C's dishes then moves them on from B to A (the app's
+   rescue, #1268). The join rule above also accepts the first hop (C into B) although B is
+   already cancelled and merged into another bill of the push, when the copy of the dish on B was
+   itself moved on by an exempt void of B's own (the second hop, judged by this rule, at most 8
+   bills deep): one dish, two voids, one copy that stands live on the bill that stays. Every bill of the
+   chain was opened within 5 minutes of the bill that stays, not only of its neighbour. The
+   pushes of a chain may reach the server one by one: a bill held `permission_missing` for
+   its join is judged again by each later push, and its copies the server already held count
+   again (a held bill's voids were never accepted, so its copies are not used up). A live copy
+   on a cancelled bill covers nothing. A menu price changed since the sale is not covered: the
+   copies are new lines the server checks against the menu, so a manager reviews them as
+   `price_changed` (the rule of section 5.2), never a lost sale.
+2e. **"Deshacer cobro" needs no manager's PIN** (v0.65.0, proposed, #1287; recommended
+   default, ERMO did not answer). After a whole cash payment closes a bill, the person who took
+   it may take it back for about 10 seconds. The undo is two new facts, never a delete: the
+   payment's `reversal` with `reason_code: "undo_charge"` (no `authorized_by`, no proof) and a
+   `reopened` event of the same instant with `reason_code: "undo_charge"`, no `authorized_by`,
+   `data.cycle` (rule 3) and `data.payment_id`. They merge like any reversal and reopening
+   (set once; the higher `reopen_count` wins), so the undo is the same offline, after the
+   payment synced, and when a second tablet still pushes the closed copy. A reversal is a
+   `pos.void` act and a reopening a `pos.reopen` act (`permission_missing`, section 5.2); the
+   server leaves out of that check exactly these two acts, and no others, when: the payment is
+   `cash` and `reversal.by` is its `created_by`; the reversal has no `authorized_by` and is
+   dated 0 to 30 seconds after the payment's `created_at` (the tablet offers the button for
+   10); and either (a) the bill did not close with this payment (no `closed` event or
+   `closed_at` from 5 seconds before it up to the reversal with no `reopened` event between
+   that close and the reversal, the undo of the payment that closed the bill included: a part
+   payment, a split part with others still owing, an undo after an earlier cycle's close or
+   after a reopening lifted this payment's close; the dates are the tablet's word, like every
+   fact): the reversal alone is the undo, the bill being open
+   already, and a `reopened` event naming it is not exempt; or (b) it closed the bill: no
+   other payment was taken from this payment's moment up to the reversal (it is the one that
+   closed the bill), and the event is by the same person at the same instant and names the
+   payment in `data.payment_id`, each of the two acts exempt only with the other. From
+   v0.67.0 (TM-1319, proposed, recommended default; ERMO did not answer) (a) covers every
+   payment, not only the one that closed the bill. Anything else (a card payment, someone
+   else's payment, later, an earlier payment of a closed bill, no event for a closing one)
+   keeps the manager rule and is stored and flagged, never refused. From v0.68.0 (#1334,
+   proposed, recommended default; ERMO did not answer) the dates are not enough: the
+   server's own clock decides. The exemption holds only if the server received the reversal
+   at most 60 seconds (`RECEIPT_BOUND`) after it first stored the payment (the database
+   records both instants itself, `pos_payment.created_at` and `reversal_received_at`, set
+   once, never from a device). A later one is stored, never refused, the payment never
+   rewritten, and flagged `permission_missing`, as an act without its permission is, from
+   the stored receipts on every push after. A payment and its undo that arrive in one push
+   (offline) are 0 apart: the dates, at most 30 seconds apart, are all there is, as before
+   (the undo then equals never having charged). A tablet that was offline between the charge
+   and the undo, or whose push waits more than a minute, needs the manager. The undone payment
+   leaves every total (`paid`, the corte, "Mi turno") like any reversed payment, and the two
+   facts are the audit trail. No field changes; no migration.
+
+2f. **A join carries a take-off to the other copy of the dish** (v0.82.0, proposed, #1444;
+   recommended default, ERMO did not answer). Two tablets that fold one bill into two bills of
+   a table leave a copy of its dish on each, with one id per bill (client rule 17). When a
+   person takes the copy off one bill (whole, or part of it: the voided line of a partial void)
+   and that bill then joins the other, the join writes the take-off on the other copy too: a
+   void at the join's instant, `by` the person joining, no `authorized_by`, the take-off's
+   `reason_code`, not prepared; on a copy the order that stays does not hold yet, the copy
+   goes over voided with no `sent_at`. On a sent copy that void is a `pos.void` act; the server
+   leaves it out of that check, and no other, when the order's `merged_in` event from the bill
+   S is at that instant and by that person; S as the push leaves it is merged into the order
+   with a `merged_out` event at that instant, and the server held S open and unmerged or never
+   held it (the join brings both bills); S is on the order's table as the server held both;
+   the server did not hold the copy voided (the void is new with the join); S holds a line
+   voided before that instant (or up to the clock tolerance after it, unless it is the join's
+   own void of a line it moves), with a void the server already held or the push proves, that
+   would be allowed on the copy (its `by` or `authorized_by` holds `pos.void`); the copy is
+   that line's dish (item, quantity, price, tax rate, options) with the id a join gives that
+   line's version on the order (`stableId("line", version, order)`), the line itself a fold
+   copy (S's `copy_of` names its version and its own id is that version's on S: a dish rung on
+   S backs nothing), sent at the same instant as that line (by the devices' stamps: a dish sent
+   apart was cooked apart); and the server held that
+   copy on the order before the push, with the same dish and `sent_at`, named as that
+   version's copy in the `copy_of` of a `merged_in` event it held there, from a bill it holds
+   merged into the order or into S, holding a line of that version (to tie it, the push reads
+   only for a void it brings that a join may have carried, only the bills those events name
+   for that copy, of the device's location, and at most 50: past that none). Ids and
+   `copy_of` are the device's, so they prove nothing until the server holds the fold.
+   Otherwise the order is held `permission_missing`.
+   Held unchanged by an order not flagged `permission_missing`, it stays accepted on later
+   pushes; an order held for it stays held whatever arrives later. The corte counts the
+   take-off once, on its own bill (5.5). Known limits: a take-off of a dish not sent on S at
+   the instant its copy was sent on the order that stays (unsent there, or sent apart), a
+   sent copy that reaches the server after the join carried a void onto it, and a second fold
+   of a bill the server already holds merged into the same order, carrying a take-off the
+   first fold had not seen, are held `permission_missing` for a manager (never refused, the
+   dish is off on every bill). Left open: the fold the server holds behind a copy may have
+   reached it after the take-off, and a device can write a line with the copy's id and a
+   `merged_in` naming it, so once a dish that came by a fold is taken off, a modified device
+   can take a new line of that dish off on another bill of the table with no PIN and no void in
+   the corte; closing it needs the server's own receive times (#1447). No field changes; no
+   migration.
+
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -1053,7 +1235,15 @@ The details:
     - a voided line never counts;
     - a line a station received (`sent_at`) counts: the kitchen made it, so it is charged;
     - when no line of the family was sent, the one created last counts (by `created_at`,
-      then `id`);
+      then `id`) of the lines that no other live line of the family names in
+      `replaces_line_id` (since v0.81.0, #1440, proposed: a line beats the one it replaces
+      whatever their clocks, so the count never depends on which device's copy of a line
+      the server got first); since v0.82.0 (#1445, proposed) a join's copy is compared by
+      when its version was born, the `at` its `merged_in` event's `data.copy_of` names for
+      it (none: its `created_at`), so of two unsent changes two devices folded apart, the
+      one made last counts, not the one folded last; an `at` counts only with its offset, no
+      later than its own event plus the clock tolerance, and for a copy whose id is its
+      version's on the order;
     - every other line is **superseded**: `superseded_by` names the line that counts in its
       place (the last one, when several do), and the line counts for nothing in the money
       rules.
@@ -1068,8 +1258,11 @@ The details:
     because both were made, and the order gets `sync_conflict`: a person voids one. If one
     device sent the line while another replaced it, the line that was sent counts and the
     replacement is superseded: the kitchen has the first version, and after the next pull
-    the waiter sees that and adds what is missing. A replacement of a line the order does
-    not have is an ordinary line.
+    the waiter sees that and adds what is missing. Since v0.81.0 (#1440, proposed): lines
+    that name a line the order does not have are one family keyed by that id (before, each
+    was an ordinary line). A join's copies of the changed versions of one dish name the
+    dish's first copy on the order, which no join may have brought (client rule 17), so
+    they count once.
 
 **What "never changed" means for a broken client.** The contract forbids sending a second,
 different version of a line, a payment, an event, an order header or a check label. If a
@@ -1312,7 +1505,15 @@ Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter
 numbers a manager reads say exactly that: `OrderSummary.voided_lines` and a shift report's
 `voids_count` count the voided lines that have `sent_at`, and `voids_amount` is their gross. A line
 voided before anyone sent it (a waiter's correction) and a superseded line are in the order's
-trail and in no count. `tamal_pos_core.kitchen_voids` is the sum.
+trail and in no count, nor (v0.82.0, #1444) a take-off a join carried to another copy of the
+dish (rule 2f: a void by the person joining at one of the order's `merged_in` instants, no
+`authorized_by`), counted once on its own bill: only when the corte has that bill (merged into
+the order at that instant, of its table, holding the dish sent at the copy's instant and
+voided before, or up to
+the clock tolerance after; on the server also the copy's id is that dish's version's and the
+corte has the bill of the fold behind the copy, as rule 2f reads it) and the order is not flagged
+`permission_missing`. Otherwise the void counts, twice if need be: never hidden.
+`tamal_pos_core.kitchen_voids` is the sum.
 
 ### 5.3 What the client must do
 
@@ -1340,7 +1541,10 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    already had if the device's time is behind it. Removing a discount moves its clock too.
    Also set `updated_at` on every change.
 4. **Set-once facts are set once.** `sent_at`, a void, a reversal, a close: write them and
-   never clear them. If a pull brings a different one (another device was earlier), keep the
+   never clear them. A line's `round_id` (since v0.64.0) is part of the `sent_at` fact: make
+   one id per "Enviar", write it on every line that tap sends (every station) together with
+   `sent_at`, and keep the id of the earliest `sent_at` (the same instant: the smaller id).
+   A line with no `round_id` was sent before it existed: group it by the time of `sent_at`. If a pull brings a different one (another device was earlier), keep the
    server's. A close carries the float its `expected_cash` was summed from (`opening_float`,
    since v0.43): the float that stands on the device then, a clearance it pulled included.
 5. **Changing the split** is one action: set `split_mode`, decide `in_split` for every check
@@ -1350,7 +1554,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    action changes the split, send `in_split` back as it came.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
-   lines in order (`created_at`, then `id`), `equal_part` as position by `seq` over the
+   lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
    number of checks, every amount, every check's `status`. Otherwise the server answers
    `totals_mismatch`.
 7. **A closed order has `closed_at`, a cancelled one `cancelled_at`.** A reopening raises
@@ -1396,7 +1600,28 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     an unsent copy would leave the dish out of stock counts), in one local transaction, and
     push both orders in one push (the copies are checked against the lines they came from only
     then, section 5.2 `price_changed`). The server stores a merge's void as not prepared anyway
-    (section 5.1, rule 2b). What goes with the copies (#850, proposed, text only): a line's
+    (section 5.1, rule 2b). The ids of the copies (v0.81.0, #1440, proposed): every dish has
+    an origin, the line it was first rung as; a copy of a version of it (the dish as rung, a
+    changed version or the rest of a partial void) on order T has the id made from that
+    version's first line and T (a named UUID, the same on every device), whichever orders it
+    went through, so two devices that join the same dish onto T in any order write one copy,
+    which the server adds once; a copy whose id T already holds is not added again (the dish
+    is there, as it is: one taken off stays off). With a changed version go the copies of
+    every earlier version of the dish on the source (the lines it replaced, oldest first),
+    each naming in `replaces_line_id` the copy of the version before it, so the versions
+    chain on T as on the source and the newest counts whatever the join's clock (rule 10); a
+    version taken off on the source goes taken off (a void at the join's instant, by the
+    person joining). A chain that does not start at the dish as first rung (the rest of a
+    partial void) names the dish's first copy on T. The `merged_in` event's `data.copy_of` is a list of `{copy, dish, line}`, one
+    per copy the join added: the copy's id, the dish's first line and the version's first
+    line (canonical ids, values only: the server masks text in keys), so a later join knows
+    them without the orders the dish came from; since v0.82.0 (#1445, proposed) also `at`,
+    when that version was born (its own `created_at`, or its own `at` when it was itself a
+    copy), by which rule 10 compares the copy. Since v0.82.0 (#1444, proposed) a line taken
+    off on the source (whole, or the voided line of a partial void) goes over too: its copy,
+    voided and unsent, or on a copy T already holds a void (rule 2f), so the dish is off on
+    T whatever the joining device had pulled; a copy of an earlier version taken off goes
+    unsent the same way. The server stores `copy_of` and reads it only for these rules. What goes with the copies (#850, proposed, text only): a line's
     discount or courtesy goes with its copy as a new discount of the join: the same kind, value
     and reason, `by` the person joining, `at` the merge's instant (also the copy's
     `changed_at.discount`), and, when that person may not discount, `authorized_by` a manager
@@ -1758,6 +1983,16 @@ line's or the order's discount or courtesy adds an `OrderEvent` of kind `discoun
 `line_id` (the line's; left out for the order's), `kind`, `percent` or `amount` (the one the discount
 had) and `reason_code` of what was taken off. It needs no permission (taking a discount off only
 raises the price) and is added like any event.
+
+**Dishes ready** (since v0.76.0, TM-1407, proposed): a kitchen or bar screen ("Cocina") that taps
+"Listo" on a sent ticket adds an `OrderEvent` of kind `kitchen_ready` with `by`, `at` and `data`:
+`station_id` and `line_ids` (the lines of that ticket). It is added like any event (union by id, on
+an order in any status), so every Cocina screen of the location agrees once they
+sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line.
+Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role, the waiter, the
+cashier, the manager, the admin and the owner hold it; support does not): without it the order is
+stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
+cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
@@ -2466,6 +2701,43 @@ the server's own facts go through `tamal_pos_core.merge_server_facts`).
   server's own QR facts clears with that cause. A person's clearance acts on the hold as for any other flag
   (section 5.9: the order is held again on its next flagged change). The app only reads `flags` as a list of
   names; the order already carries `permission_missing`, so nothing in it depends on knowing the new one.
+
+### 5.11 A dish sold out from a device (v0.58.0, #1244, proposed)
+
+`MenuItem.is_available` is per location. A manager marks a dish "agotado" (or "hay de nuevo") on a
+tablet with `PUT /v1/pos/menu-items/{menu_item_id}/availability`, device token, body
+`ItemAvailabilityRequest` (`is_available`, `changed_at`, `authorized_by`, `authorization_proof`),
+answer `200 ItemAvailability` (`menu_item_id`, `is_available`, `changed_at`, `applied`). Decision D4:
+a manager's PIN every time, no new waiter permission.
+
+- **The proof** (section 5.7) signs `authorization_message(authorized_by, device, subject,
+  menu_item_id, changed_at)` with the subject `item_sold_out` for `is_available: false` and
+  `item_available` for `true`: a proof that marked a dish never puts it back, and no other proof
+  (a void's, a discount's) marks one. `authorized_by` needs `pos.void` at the device's location. A proof
+  that does not check, or a person who may not: `403 forbidden`, nothing changes. A dish that is not sold
+  at the device's location: `404`.
+- **The clock decides.** `changed_at` is when the PIN was typed, by the device's clock, and it is this
+  fact's own clock (like `changed_at` of an order's facts, section 5): the change with the latest one
+  wins, whatever the order of arrival. A change with an older clock than the one that stands answers
+  `applied: false` with what stands, and the tablet shows that. At an equal clock, sold out wins,
+  so the answer does not depend on the order of arrival. The back office's `PATCH /v1/menu/items/{id}`
+  counts as a change at the server's clock. A `changed_at` more than 5 minutes ahead of the server's
+  clock is refused with `422 validation_error`, never moved to the server's clock (a moved clock would
+  let one old proof beat every later mark each time it is resent), so a wrong tablet clock cannot pin a
+  dish for good. There is no limit on how old a `changed_at` may be: a
+  mark made offline goes whenever the tablet is back, and may lose.
+- **Safe to send twice** (the same change gives the same answer); no `Idempotency-Key`. Every applied
+  change of the value writes one audit row (`menu_item.availability_set`: who authorized it, on which
+  device, the clocks); a repeat or a loser writes none. The dish reaches every device's next pull
+  through the menu item's `is_available` (the `menu_item_location` sync trigger).
+- **What the client does.** It marks the dish on its own screen at once and keeps the mark, with the
+  manager's proof, until the server answers (any `200`, applied or not: the answer's `is_available`
+  stands), sending it with the other pending work, one request at a time per dish in clock order. It
+  keeps showing its own mark over a pull's older copy while the mark waits. A dish already on an unsent
+  order stays on it (only new additions are refused). An answer of `403`, `404` or `422` drops the mark
+  and puts the dish back as it was, telling the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
+  per device (`429` with `Retry-After`).
+- Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
 ## 6. Alert data
 

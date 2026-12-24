@@ -24,7 +24,15 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { messageOf } from '../useOrderActions';
-import { countTotal, DENOMINATIONS, type Counts, toCounted } from './count';
+import {
+  countTotal,
+  DENOMINATIONS,
+  type Counts,
+  differenceOf,
+  nextDenomination,
+  stepCount,
+  toCounted,
+} from './count';
 import '../orderSheet.css';
 import '../pay.css';
 import './cash.css';
@@ -417,6 +425,8 @@ interface SaveSheetProps {
   disabled?: boolean;
   /** A manager's PIN saves it (#1028): there is no save button. */
   noSave?: boolean;
+  /** A line pinned in the footer above the buttons, so a long form never hides it (#1426). */
+  footerNote?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -428,6 +438,7 @@ function SaveSheet(props: SaveSheetProps) {
       onClose={props.onClose}
       footer={
         <>
+          {props.footerNote}
           <button type="button" className="btn btn-outline btn-pos" onClick={props.onClose}>
             {T.cancel}
           </button>
@@ -681,6 +692,11 @@ function CloseSheet(props: {
       error={props.tooBig ? T.tooBig : save.error}
       busy={save.busy}
       saveLabel={recount ? T.recountConfirm : T.closeConfirm}
+      footerNote={
+        <p className="cash-total" data-testid="counted-total">
+          {T.countedTotal}: <b>{formatCentavos(total)}</b>
+        </p>
+      }
       disabled={props.tooBig || toCounted(counts).length === 0 || (recount && reason.trim() === '')}
       onClose={props.onClose}
       onSave={() => {
@@ -691,25 +707,61 @@ function CloseSheet(props: {
         {DENOMINATIONS.map((denomination) => (
           <li key={denomination}>
             <label htmlFor={`count-${String(denomination)}`}>{formatCentavos(denomination)}</label>
-            <input
-              id={`count-${String(denomination)}`}
-              className="pos-input"
-              inputMode="numeric"
-              autoComplete="off"
-              aria-label={`${T.howMany} ${formatCentavos(denomination)}`}
-              placeholder="0"
-              value={counts[denomination] ?? ''}
-              onChange={(event) => {
-                const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
-                setCounts({ ...counts, [denomination]: digits });
-              }}
-            />
+            <div className="cash-step">
+              <button
+                type="button"
+                className="pos-chip cash-step-btn"
+                aria-label={`${T.less} ${formatCentavos(denomination)}`}
+                onClick={() => {
+                  setCounts({
+                    ...counts,
+                    [denomination]: stepCount(counts[denomination] ?? '', -1),
+                  });
+                }}
+              >
+                −
+              </button>
+              <input
+                id={`count-${String(denomination)}`}
+                className="pos-input"
+                inputMode="numeric"
+                enterKeyHint="next"
+                autoComplete="off"
+                aria-label={`${T.howMany} ${formatCentavos(denomination)}`}
+                placeholder="0"
+                value={counts[denomination] ?? ''}
+                onFocus={(event) => {
+                  event.currentTarget.select();
+                }}
+                onKeyDown={(event) => {
+                  // The pad moves to the next row on its own (design 6.2).
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  const next = nextDenomination(denomination);
+                  if (next !== null) document.getElementById(`count-${String(next)}`)?.focus();
+                }}
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
+                  setCounts({ ...counts, [denomination]: digits });
+                }}
+              />
+              <button
+                type="button"
+                className="pos-chip cash-step-btn"
+                aria-label={`${T.more} ${formatCentavos(denomination)}`}
+                onClick={() => {
+                  setCounts({
+                    ...counts,
+                    [denomination]: stepCount(counts[denomination] ?? '', 1),
+                  });
+                }}
+              >
+                +
+              </button>
+            </div>
           </li>
         ))}
       </ul>
-      <p className="cash-total" data-testid="counted-total">
-        {T.countedTotal}: <b>{formatCentavos(total)}</b>
-      </p>
       {recount && (
         <>
           <label htmlFor={reasonId} className="cash-label">
@@ -782,7 +834,8 @@ function Closed({
       });
   }, [shiftId, recounts, version]);
   if (view === null) return null;
-  const verdict = view.difference > 0 ? T.over : view.difference < 0 ? T.short : T.exact;
+  const diff = differenceOf(view.difference);
+  const verdict = diff.kind === 'over' ? T.over : T.short;
   return (
     <section className="cash cash-closed" aria-labelledby="cash-title">
       <h2 id="cash-title">{T.closedTitle}</h2>
@@ -795,10 +848,10 @@ function Closed({
           <dt>{T.counted}</dt>
           <dd data-testid="result-counted">{formatCentavos(view.counted)}</dd>
         </div>
-        <div className={view.difference === 0 ? 'cash-ok' : 'cash-off'}>
-          <dt>{verdict}</dt>
+        <div className={`cash-diff-${diff.kind}`}>
+          <dt>{T.difference}</dt>
           <dd data-testid="result-difference">
-            {view.difference === 0 ? formatCentavos(0) : formatCentavos(Math.abs(view.difference))}
+            {diff.kind === 'exact' ? T.exact : `${verdict} ${formatCentavos(diff.amount)}`}
           </dd>
         </div>
       </dl>

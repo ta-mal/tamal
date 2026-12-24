@@ -12,6 +12,42 @@ const form = (more: Partial<Form> = {}): Form => ({
   ...more,
 });
 
+describe('the card terminal (#1399)', () => {
+  const card = (more: Partial<Form> = {}) => form({ method: 'card', ...more });
+  it('none in use: the payment names none and nothing is asked', () => {
+    const draft = readDraft(card(), CHECK, []);
+    expect(draft).toMatchObject({ ok: true });
+    expect(draft.ok && draft.input).not.toHaveProperty('terminalId');
+  });
+  it('one in use: it is the one, with no tap', () => {
+    expect(readDraft(card(), CHECK, ['t1'])).toMatchObject({
+      ok: true,
+      input: { terminalId: 't1' },
+    });
+  });
+  it('two in use: asks until one is picked, and an id not in use does not count', () => {
+    expect(readDraft(card(), CHECK, ['t1', 't2'])).toEqual({
+      ok: false,
+      problem: 'terminal_missing',
+    });
+    expect(readDraft(card({ terminalId: 'old' }), CHECK, ['t1', 't2'])).toMatchObject({
+      ok: false,
+      problem: 'terminal_missing',
+    });
+    expect(readDraft(card({ terminalId: 't2' }), CHECK, ['t1', 't2'])).toMatchObject({
+      ok: true,
+      input: { terminalId: 't2' },
+    });
+  });
+  it('terminals not read yet: a card waits, never reads as none; cash does not wait', () => {
+    expect(readDraft(card(), CHECK, null)).toEqual({ ok: false, problem: 'terminals_loading' });
+    expect(readDraft(form(), CHECK, null)).toMatchObject({ ok: true });
+  });
+  it('cash never asks', () => {
+    expect(readDraft(form(), CHECK, ['t1', 't2'])).toMatchObject({ ok: true });
+  });
+});
+
 describe('what the cashier typed, read as a payment', () => {
   it('cash left blank is the exact amount, with no change', () => {
     expect(readDraft(form(), CHECK)).toEqual({
@@ -87,11 +123,15 @@ describe('what the cashier typed, read as a payment', () => {
     expect(draft).toMatchObject({ ok: true, input: { amount: 1000, tip: 7500 } });
   });
 
-  it('a card payment needs its reference, and not a card number', () => {
-    expect(readDraft(form({ method: 'card', reference: '  ' }), CHECK)).toMatchObject({
-      ok: false,
-      problem: 'reference_bad',
-    });
+  it('a card payment works with no reference (D21), but never with a card number', () => {
+    for (const blank of ['', '  ']) {
+      expect(readDraft(form({ method: 'card', reference: blank }), CHECK)).toEqual({
+        ok: true,
+        input: { method: 'card', amount: 43000, tip: 0, reference: null },
+        charged: 43000,
+        change: null,
+      });
+    }
     expect(
       readDraft(form({ method: 'card', reference: '4242 4242 4242 4242' }), CHECK),
     ).toMatchObject({ ok: false, problem: 'reference_bad' });

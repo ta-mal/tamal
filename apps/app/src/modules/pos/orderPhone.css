@@ -96,6 +96,8 @@
   }
   .pos-order-body .pos-menu {
     overflow-y: auto;
+    /* #1287 round 9: the "added" notice lies over the bar or the order's lines, never the menu. */
+    padding-block-end: 8px;
     align-content: start;
     /* Every row keeps its own height (#1210): an auto row of a grid shorter than its content
        let the category tabs (an overflow box) shrink to a 2 px sliver; the menu scrolls. */
@@ -287,6 +289,12 @@
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-send .icon {
     display: none;
   }
+  /* #1306: "Todo enviado" is one line (the tick, then two words), not "Todo / enviado". */
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-all-sent {
+    padding-inline: 0;
+    font-size: 14px;
+    white-space: nowrap;
+  }
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button {
     grid-column: auto;
     flex-direction: column;
@@ -352,10 +360,10 @@
   /* The title and count are for a screen reader; the guests' chips (before the first send) are
      taps. Once a number is chosen and a dish is on the order, the row leaves the bar (#1219) and
      the sheet has it; on an empty order there is no bar to open the sheet from, so it stays. */
-  .pos-ticket:not(.is-open):has(.pos-ticket-bar) .pos-guest-chips[data-chosen] {
+  .pos-ticket:not(.is-open):has(button.pos-ticket-bar) .pos-guest-chips[data-chosen] {
     display: none;
   }
-  .pos-ticket:not(.is-open):has(.pos-ticket-bar)
+  .pos-ticket:not(.is-open):has(button.pos-ticket-bar)
     > .pos-ticket-head:has(.pos-guest-chips[data-chosen]) {
     position: absolute;
     width: 1px;
@@ -396,6 +404,13 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+  /* #1306: an empty order's bar is a line, not a button: the words and $0.00, slim. */
+  .pos-ticket:not(.is-open) .pos-ticket-bar.is-empty {
+    min-height: 36px;
+    margin-block: 0 4px;
+    border-color: transparent;
+    cursor: default;
   }
   .pos-ticket-bar > span {
     flex: 1;
@@ -525,6 +540,13 @@
 /* A short phone (360 x 640): "Pedido, 4 artículos" is only for a screen reader, which gives the
    lines and the foot (Cobrar included, after a send adds "Reimprimir comanda") the 36 px. */
 @media (max-width: 720px) and (max-height: 700px) {
+  /* #1260: a dish's tile is as short as it can be, so a whole row shows above the order's bar
+     (the notice of a printer, the sums and the buttons take the rest of this short screen). */
+  .pos-order-body .pos-item {
+    min-height: 64px;
+    padding: 8px 12px;
+    gap: 2px;
+  }
   /* Not the head that holds the guests' chips (before the first send): they are taps. */
   .pos-ticket:not(.is-open) > .pos-ticket-head:not(:has(.pos-guest-chips)) {
     position: absolute;

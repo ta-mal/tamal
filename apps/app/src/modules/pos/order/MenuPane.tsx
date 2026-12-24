@@ -1,10 +1,39 @@
 import type { MenuItem } from '@tamal/api-client';
-import { memo, useDeferredValue, useId, useMemo, useState } from 'react';
+import {
+  memo,
+  type PointerEvent,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { markAvailability, refusals } from '../../../local/availability';
 import type { Catalog } from '../../../local/queries';
+import { onServerClock } from '../../../local/serverClock';
+import { localDb } from '../../../local/store';
+import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
-import { indexMenu, isAvailable, search } from './menu';
+import { usePosContext } from '../PosContext';
+import { MarkSheet } from './MarkSheet';
+import { rankingOf, rememberRanking } from './rankingMemory';
+import { useCatsFade } from './useCatsFade';
+import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
+
+/** How long a finger rests on a dish before it counts as a long press. */
+const HOLD_MS = 500;
+/** How long after a mouse press ends a contextmenu event still counts as that mouse's (Windows sends it on release). */
+const MOUSE_GRACE_MS = 150;
+/** A finger that moves this far (px) is scrolling, not holding. */
+const HOLD_SLOP = 10;
+
+/** The id of the "Lo más pedido" tab among the categories' ids (they are uuids). */
+const TOP_TAB = 'top';
 
 interface MenuPaneProps {
   catalog: Catalog;
@@ -15,6 +44,10 @@ interface MenuPaneProps {
   onExtras: (item: MenuItem) => void;
   /** The tile's "Nota" button. */
   onNote: (item: MenuItem) => void;
+  /** #1323: the order this screen was entered with (null: a new one); its ranking is kept. */
+  entryOrderId?: string | null | undefined;
+  /** #1323: the order now (a new order has an id once its first dish is added). */
+  orderId?: string | null | undefined;
 }
 
 /** What a dish's button says under its name: what must be chosen, or that there are options. */
@@ -34,6 +67,91 @@ interface ItemCardProps {
   onTap: (item: MenuItem) => void;
   onExtras: (item: MenuItem) => void;
   onNote: (item: MenuItem) => void;
+  /** A long press on the face (#1244): a manager marks the dish sold out, or back. Absent: none. */
+  onHold?: ((item: MenuItem) => void) | undefined;
+}
+
+/**
+ * Handlers for a press held for `HOLD_MS`: it calls `onHold` once, and the tap that ends it is
+ * swallowed (`wasHeld`), so letting go does not also add the dish. A touch screen's own
+ * context menu (a long press on Android) counts as the same hold.
+ */
+function useHold(onHold: (() => void) | undefined) {
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const pressing = useRef(false);
+  /** The last press was a mouse's (until the next press, or the pointer leaves the card). */
+  const mouse = useRef(false);
+  const grace = useRef<number | null>(null);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+  };
+  /** The press ended (or left the card): the mouse flag stays for a moment for a contextmenu that follows. */
+  const letGo = () => {
+    pressing.current = false;
+    stop();
+    if (grace.current !== null) window.clearTimeout(grace.current);
+    grace.current = window.setTimeout(() => {
+      mouse.current = false;
+      grace.current = null;
+    }, MOUSE_GRACE_MS);
+  };
+  if (onHold === undefined) return null;
+  const fire = () => {
+    stop();
+    if (held.current) return;
+    held.current = true;
+    onHold();
+  };
+  return {
+    onPointerDown: (event: PointerEvent) => {
+      // TM-1346: a mouse press is never a long press (a mouse reaches "Marcar agotado" by the
+      // card's "⋯"); a finger or a pen is.
+      if (grace.current !== null) window.clearTimeout(grace.current);
+      grace.current = null;
+      mouse.current = event.pointerType === 'mouse';
+      if (mouse.current) {
+        held.current = false;
+        return;
+      }
+      pressing.current = true;
+      held.current = false;
+      stop();
+      start.current = { x: event.clientX, y: event.clientY };
+      timer.current = window.setTimeout(fire, HOLD_MS);
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const from = start.current;
+      if (from === null) return;
+      if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP) stop();
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    // #1348: a mouse released outside the card never reaches its pointerup: without this the
+    // flag would stay set and the keyboard's context-menu key on this card would be ignored.
+    onPointerLeave: letGo,
+    onContextMenu: (event: { preventDefault: () => void }) => {
+      event.preventDefault();
+      // A mouse's right click is a mouse press too: its contextmenu comes with the press (Mac,
+      // Linux) or right after its release (Windows), inside the grace of `letGo`. Not the
+      // event's `button`: a keyboard's context-menu key says 2 in some browsers (#1348).
+      // Android's long press has no mouse press. Ctrl+click on a Mac follows a mouse press.
+      if (mouse.current) return;
+      // A right click with no press of ours going on is a new hold; one that follows our own
+      // timer (Android's long press) is the same hold.
+      if (!pressing.current) held.current = false;
+      fire();
+    },
+    /** True once, right after a hold: the click that follows it is not a tap. */
+    wasHeld: () => {
+      const was = held.current;
+      held.current = false;
+      return was;
+    },
+  };
 }
 
 /**
@@ -49,9 +167,17 @@ const ItemCard = memo(function ItemCard({
   onTap,
   onExtras,
   onNote,
+  onHold,
 }: ItemCardProps) {
   const available = isAvailable(item);
   const nameId = useId();
+  const hold = useHold(
+    onHold === undefined
+      ? undefined
+      : () => {
+          onHold(item);
+        },
+  );
   return (
     <div className={available ? 'pos-tile' : 'pos-tile is-out'}>
       <button
@@ -60,13 +186,30 @@ const ItemCard = memo(function ItemCard({
         data-item-id={item.id}
         // Still a button: tapping a sold-out dish says why nothing was added.
         aria-disabled={!available}
+        onPointerDown={hold?.onPointerDown}
+        onPointerMove={hold?.onPointerMove}
+        onPointerUp={hold?.onPointerUp}
+        onPointerCancel={hold?.onPointerCancel}
+        onPointerLeave={hold?.onPointerLeave}
+        onContextMenu={hold?.onContextMenu}
         onClick={() => {
+          if (hold?.wasHeld() === true) return;
           onTap(item);
         }}
       >
         <b id={nameId}>{item.name}</b>
         {available ? (
-          hint !== null && <span className="pos-item-hint">{hint}</span>
+          hint !== null && (
+            <span
+              className={
+                // "Con opciones" (nothing required): "+ Extras" says it, so a phone's tile may
+                // drop it; "Elige ..." (a required choice) is the cue that a tap opens the sheet.
+                hint === S.pos.menu.optional ? 'pos-item-hint is-optional' : 'pos-item-hint'
+              }
+            >
+              {hint}
+            </span>
+          )
         ) : (
           <span className="pos-item-hint">
             <span className="pos-pill is-out">{S.pos.menu.soldOut}</span>
@@ -80,8 +223,25 @@ const ItemCard = memo(function ItemCard({
           </span>
         )}
       </button>
+      {/* #1278: the way to mark a dish sold out, or back, is on the card (the long press stays). */}
+      {!available && onHold !== undefined && (
+        <div className="pos-tile-acts is-one">
+          <button
+            type="button"
+            className="pos-tile-act"
+            aria-describedby={nameId}
+            onClick={() => {
+              onHold(item);
+            }}
+          >
+            {S.pos.menu.mark.back}
+          </button>
+        </div>
+      )}
       {available && (
-        <div className={hasExtras ? 'pos-tile-acts' : 'pos-tile-acts is-one'}>
+        <div
+          className={`pos-tile-acts${hasExtras ? '' : ' is-one'}${onHold === undefined ? '' : ' has-more'}`}
+        >
           {hasExtras && (
             <button
               type="button"
@@ -104,6 +264,20 @@ const ItemCard = memo(function ItemCard({
           >
             {S.pos.item.noteButton}
           </button>
+          {onHold !== undefined && (
+            <button
+              type="button"
+              className="pos-tile-act is-more"
+              aria-label={S.pos.menu.mark.out}
+              aria-describedby={nameId}
+              data-testid="mark-out"
+              onClick={() => {
+                onHold(item);
+              }}
+            >
+              <Icon name="more" />
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -115,10 +289,49 @@ const ItemCard = memo(function ItemCard({
  * (or of the search) as buttons. The list follows the text a moment later
  * (`useDeferredValue`), so typing never waits for it.
  */
-export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneProps) {
+export function MenuPane({
+  catalog,
+  unsent,
+  onTap,
+  onExtras,
+  onNote,
+  entryOrderId = null,
+  orderId = null,
+}: MenuPaneProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const deferredQuery = useDeferredValue(query);
+  // #1244: a long press on a dish asks a manager's PIN to mark it sold out, or back.
+  const pos = usePosContext();
+  const canMark = pos !== null;
+  const [marking, setMarking] = useState<MenuItem | null>(null);
+  const [marked, setMarked] = useState<string | null>(null);
+  // What the server refused of a mark made here (even offline, minutes ago): read it.
+  const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
+  const confirmMark = useCallback(
+    async (who: { id: string }, keys: PinKeys) => {
+      const item = marking;
+      if (pos === null || item === null) return;
+      const back = !isAvailable(item);
+      try {
+        await markAvailability(await localDb(), {
+          itemId: item.id,
+          isAvailable: back,
+          deviceId: pos.deviceId,
+          authorizer: { staffId: who.id, keys },
+          // The server's clock: it refuses a mark dated over 5 minutes ahead of it (#908).
+          nowMs: onServerClock(Date.now()),
+        });
+      } catch {
+        throw new Error(S.pos.menu.mark.failed);
+      }
+      setMarked(
+        back ? S.pos.menu.mark.markedBack(item.name) : S.pos.menu.mark.markedOut(item.name),
+      );
+      setMarking(null);
+    },
+    [pos, marking],
+  );
 
   const sections = useMemo(
     () => catalog.sections.filter((section) => section.items.length > 0),
@@ -149,10 +362,44 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   );
 
   const searching = deferredQuery.trim() !== '';
-  const current = sections.find((section) => section.id === sectionId) ?? sections[0];
+  // "Lo más pedido" (#1243): the first tab and the one the menu opens on, when the device has
+  // sales to rank. The ranking is read once when the menu opens: tiles never move under a
+  // waiter's thumb because a sync landed. No sales yet: no tab, the first category is shown.
+  // #1323: coming back to the same order (the next round) keeps the ranking it was entered with.
+  const [frozen, setFrozen] = useState(() => ({
+    ranked: rankingOf(entryOrderId, Date.now()) ?? catalog.topSellers,
+    withMenu: sections.length > 0,
+  }));
+  // A menu that was empty when this opened (the tablet's download not landed) takes the ranking
+  // of the menu that arrives: nothing has moved under anyone's thumb yet.
+  if (!frozen.withMenu && sections.length > 0) {
+    setFrozen({
+      ranked: rankingOf(entryOrderId, Date.now()) ?? catalog.topSellers,
+      withMenu: true,
+    });
+  }
+  const ranked = frozen.ranked;
+  useEffect(() => {
+    if (orderId !== null && frozen.withMenu) rememberRanking(orderId, frozen.ranked, Date.now());
+  }, [orderId, frozen]);
+  const top = useMemo(
+    () =>
+      topSellerItems(
+        ranked,
+        sections.flatMap((section) => section.items),
+        TOP_SELLERS_SHOWN,
+      ),
+    [ranked, sections],
+  );
+  const onTop = top.length > 0 && (sectionId === null || sectionId === TOP_TAB);
+  const current = onTop
+    ? undefined
+    : (sections.find((section) => section.id === sectionId) ?? sections[0]);
+  const catsRow = useRef<HTMLDivElement>(null);
+  const moreCats = useCatsFade(catsRow, searching ? '' : onTop ? TOP_TAB : (current?.id ?? ''));
   const shown = useMemo(
-    () => (searching ? search(index, deferredQuery) : (current?.items ?? [])),
-    [searching, index, deferredQuery, current],
+    () => (searching ? search(index, deferredQuery) : onTop ? top : (current?.items ?? [])),
+    [searching, index, deferredQuery, current, onTop, top],
   );
 
   return (
@@ -188,23 +435,71 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
       <p className="pos-sr" role="status">
         {searching ? S.pos.menu.results(shown.length) : ''}
       </p>
+      <span className="pos-sr" role="status" data-testid="mark-notice">
+        {marked ?? ''}
+      </span>
+      {refusal !== null && (
+        <div className="pos-ticket-error" role="alert" data-testid="mark-refused">
+          <span>{refusal}</span>
+          <button
+            type="button"
+            className="pos-chip"
+            onClick={() => {
+              refusals.say(null);
+            }}
+          >
+            {S.pos.menu.mark.refusedOk}
+          </button>
+        </div>
+      )}
 
       {sections.length > 0 && (
-        <div className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
-          {sections.map((section) => (
+        <div className="pos-cats-bar">
+          <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
+            {top.length > 0 && (
+              <button
+                type="button"
+                className="pos-chip"
+                data-tab="top"
+                aria-pressed={!searching && onTop}
+                onClick={() => {
+                  setSectionId(TOP_TAB);
+                  setQuery('');
+                }}
+              >
+                {S.pos.menu.topSellers} <small>{top.length}</small>
+              </button>
+            )}
+            {sections.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                className="pos-chip"
+                aria-pressed={!searching && section.id === current?.id}
+                onClick={() => {
+                  setSectionId(section.id);
+                  setQuery('');
+                }}
+              >
+                {section.name} <small>{section.items.length}</small>
+              </button>
+            ))}
+          </div>
+          {/* #1284: tabs cut at the right say so with an arrow; one tap brings the next ones. */}
+          {moreCats && (
             <button
-              key={section.id}
               type="button"
-              className="pos-chip"
-              aria-pressed={!searching && section.id === current?.id}
+              className="pos-cats-next"
+              data-testid="cats-next"
+              aria-label={S.pos.menu.moreCategories}
               onClick={() => {
-                setSectionId(section.id);
-                setQuery('');
+                const row = catsRow.current;
+                row?.scrollBy({ left: Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' });
               }}
             >
-              {section.name} <small>{section.items.length}</small>
+              <Icon name="back" />
             </button>
-          ))}
+          )}
         </div>
       )}
 
@@ -234,10 +529,22 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
                 onTap={onTap}
                 onExtras={onExtras}
                 onNote={onNote}
+                onHold={canMark ? setMarking : undefined}
               />
             </li>
           ))}
         </ul>
+      )}
+      {marking !== null && pos !== null && (
+        <MarkSheet
+          item={marking}
+          available={isAvailable(marking)}
+          authority={pos.authority}
+          onConfirm={confirmMark}
+          onClose={() => {
+            setMarking(null);
+          }}
+        />
       )}
     </section>
   );

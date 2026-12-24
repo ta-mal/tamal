@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, leaveOrder, openPay, pairByLink } from './helpers';
+import { enter, leaveOrder, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * Two tablets on one table (#1128). A restaurant has several tablets: what each adds to the
@@ -72,9 +72,7 @@ const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: tr
 
 async function add(page: Page, dish: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(dish) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
 }
 
 interface ServerOrder {

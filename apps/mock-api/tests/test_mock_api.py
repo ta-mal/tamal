@@ -118,6 +118,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/finance/payroll", {}),
     (f"/v1/finance/payroll/{demo.PAYROLL[0].id}", {}),
     ("/v1/finance/income-statement", WEEK),
+    ("/v1/finance/card-terminals", {}),
     ("/v1/reports/dashboard", WEEK),
     ("/v1/reports/sales", {**WEEK, "group_by": "item"}),
     ("/v1/alerts", {}),
@@ -125,6 +126,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/locations/{LOC}/pay-tokens", {}),
     (f"/v1/locations/{LOC}/payment-account", {}),
     (f"/v1/locations/{LOC}/qr-pay", {}),
+    ("/v1/finance/sales-goals", {}),
 ]
 # #870: the GETs that need what a test makes first (a table token, a checkout, a refund);
 # test_mock_qr_guest.py and test_mock_qr_restaurant.py call each of them.
@@ -265,7 +267,7 @@ def test_me_follows_the_role() -> None:
     owner = client.get("/v1/me").json()
     waiter = client.get("/v1/me", headers={"Authorization": "Bearer mock-waiter"}).json()
     assert "finance.read" in owner["permissions"]
-    assert waiter["permissions"] == ["catalog.read", "pos.sell"]
+    assert waiter["permissions"] == ["catalog.read", "pos.kitchen", "pos.sell"]
     assert waiter["staff_id"] == str(demo.ANA)
 
 
@@ -337,6 +339,11 @@ def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> No
     assert before["net_profit"] == dashboard["net_profit"]["previous"]
     assert (
         before["expenses"] >= 0
+        and before["gross_profit"]
+        == before["net_sales"]
+        - before["cost_of_goods"]
+        - before["waste_value"]
+        - before["inventory_shortage"]
         and before["gross_profit"] - before["expenses"] - before["payroll"] - before["card_fees"]
         == before["net_profit"]
     )
@@ -360,7 +367,26 @@ def test_the_daily_profits_of_any_current_window_add_up_to_the_dashboards() -> N
 
 def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
-    assert statement["gross_profit"] == statement["net_sales"] - statement["cost_of_goods"]
+    # TM-1356: waste is a cost of sales; the dashboard's gross margin is the statement's
+    assert statement["waste_value"] > 0
+    assert statement["gross_profit"] == (
+        statement["net_sales"]
+        - statement["cost_of_goods"]
+        - statement["waste_value"]
+        - statement["inventory_shortage"]
+    )
+    # the mock's dashboard is the current window's, the demo WEEK its previous one
+    home = client.get("/v1/reports/dashboard", params=WEEK).json()
+    current = client.get(
+        "/v1/finance/income-statement", params={"start": "2026-11-30", "end": "2026-12-01"}
+    ).json()["total"]["lines"]
+    assert home["net_profit"]["value"] == current["net_profit"]
+    assert float(home["gross_margin_pct"]["value"]) == round(
+        100 * current["gross_profit"] / current["net_sales"], 4
+    )
+    assert float(home["gross_margin_pct"]["previous"]) == round(
+        100 * statement["gross_profit"] / statement["net_sales"], 4
+    )
     assert statement["expenses"] == sum(x["amount"] for x in statement["expenses_by_category"])
     # the seed opens every day: the demo week (23-29 November, 7 of November's 30 open days)
     # charges 7/30 of the 30,000.00 rent (100000 a day) and the light by the same rule
@@ -384,6 +410,25 @@ def test_the_demo_adds_up() -> None:
     assert (
         variance["lines"][0]["name"] == "Bistec de res"
         and variance["lines"][0]["difference_value"] == -42000  # 2 kg of bistec at $210/kg
+    )
+
+
+def test_the_demo_has_one_branch_with_a_whole_week_of_goals_and_one_missing_a_day() -> None:
+    items = client.get("/v1/finance/sales-goals").json()["items"]
+    days = [[g["weekday"] for g in w["goals"]] for w in items]
+    assert items[0]["location_id"] == LOC and days == [[1, 2, 3, 4, 5, 6, 7], [1, 3, 4, 5, 6, 7]]
+    one = client.get("/v1/finance/sales-goals", params={"location_id": LOC}).json()["items"]
+    assert one == items[:1]
+    put = client.put(
+        f"/v1/finance/sales-goals/{LOC}",
+        json={"goals": [{"weekday": 7, "amount": 5}, {"weekday": 1, "amount": 3}]},
+    )
+    assert [g["weekday"] for g in put.json()["goals"]] == [1, 7]
+    twice = {"goals": [{"weekday": 1, "amount": 3}, {"weekday": 1, "amount": 4}]}
+    assert client.put(f"/v1/finance/sales-goals/{LOC}", json=twice).status_code == 422
+    assert (
+        client.put(f"/v1/finance/sales-goals/{uuid4()}", json=twice | {"goals": []}).status_code
+        == 404
     )
 
 
@@ -1131,7 +1176,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.58.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.83.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1572,3 +1617,20 @@ def test_the_food_cost_target_is_per_category_with_a_dish_override() -> None:
     finally:
         client.patch(f"/v1/menu/categories/{bebidas}", json={"target_food_cost_pct": "20"})
     assert costs()["Agua de jamaica"] == ("20", "category")
+
+
+def test_the_demo_has_no_terminals_and_its_card_fees_are_all_at_the_general_percentage() -> None:
+    lines = client.get(
+        "/v1/finance/income-statement",
+        params={"start": "2026-11-30", "end": "2026-12-06"},
+    ).json()["total"]["lines"]
+    [part] = lines["card_fees_by_terminal"]
+    assert (part["terminal_id"], part["name"], part["fee"]) == (None, None, lines["card_fees"])
+    assert client.get("/v1/finance/card-terminals").json()["items"] == []
+
+
+def test_a_card_terminal_is_created_with_a_percentage_from_0_to_100() -> None:
+    body = {"location_id": str(demo.LOC), "name": "Clip", "starts_on": "2026-12-01"}
+    for pct, status in (("3.6", 201), ("101", 422), ("-1", 422)):
+        r = client.post("/v1/finance/card-terminals", json=body | {"fee_pct": pct})
+        assert r.status_code == status, r.text

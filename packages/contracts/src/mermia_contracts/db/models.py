@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: b9b8c042e5d6470bf8a72bc0f89efa840b2f9d53af7f1f3d657965877c92c125
+migrations_sha256: a06e37142106733232bf0e80f57ec17bd992c5a66dfce0c1b6b7be6783395ee9
 """
 
 import datetime as dt
@@ -169,6 +169,7 @@ class OrderEventKind(StrEnum):
     reopened = "reopened"
     cancelled = "cancelled"
     discount_removed = "discount_removed"
+    kitchen_ready = "kitchen_ready"
 
 
 class OrderStatus(StrEnum):
@@ -258,6 +259,7 @@ class SplitMode(StrEnum):
     none = "none"
     by_item = "by_item"
     equal = "equal"
+    by_seat = "by_seat"
 
 
 class StationKind(StrEnum):
@@ -388,6 +390,21 @@ class CaptureUsageRow(RowModel):
     period: str
     kind: str
     used: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class CardTerminalRow(RowModel):
+    """Row of public.card_terminal. rls_class=L;loc_col=location_id;perm=finance.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    name: str
+    fee_pct: PercentPoints
+    starts_on: dt.date
+    ends_on: dt.date | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -790,6 +807,9 @@ class LocationRow(RowModel):
     closed_weekdays: list[int]
     business_day_cutoff: dt.time
     receipt: JsonValue
+    quick_notes: JsonValue
+    seats_enabled: bool
+    waiters_collect: bool
 
 
 class MembershipRow(RowModel):
@@ -865,6 +885,7 @@ class MenuItemLocationRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    availability_changed_at: AwareDatetime | None = None
 
 
 class MenuItemMinWeightChangeRow(RowModel):
@@ -1176,6 +1197,8 @@ class PosOrderRow(RowModel):
     merged_seq: int | None = None
     end_received_at: AwareDatetime | None = None
     end_history: JsonValue
+    name: str | None = None
+    name_changed_at: AwareDatetime | None = None
 
 
 class PosOrderEventRow(RowModel):
@@ -1243,6 +1266,7 @@ class PosOrderLineRow(RowModel):
     price_approved_by: UUID | None = None
     price_authorization_proof: str | None = None
     price_approval_verified: bool
+    round_id: UUID | None = None
 
 
 class PosPaymentRow(RowModel):
@@ -1274,6 +1298,8 @@ class PosPaymentRow(RowModel):
     reversal_authorization_proof: str | None = None
     tip_authorized_by: UUID | None = None
     tip_authorization_proof: str | None = None
+    reversal_received_at: AwareDatetime | None = None
+    terminal_id: UUID | None = None
 
 
 class PosPinSessionRow(RowModel):
@@ -1696,6 +1722,19 @@ class SaleTicketRow(RowModel):
     updated_at: AwareDatetime
     version: int
     voids_only: bool
+
+
+class SalesGoalRow(RowModel):
+    """Row of public.sales_goal. rls_class=L;loc_col=location_id;perm=finance.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    weekday: int
+    amount: Cents
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
 
 
 class SourceRow(RowModel):

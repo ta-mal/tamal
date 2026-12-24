@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * #1129: when Enviar goes through but two stations' tickets did not print (a tablet with no
@@ -61,20 +61,21 @@ for (const size of SIZES) {
   test(`two stations that did not print are two short notices, clear of the order at ${tag}`, async ({
     page,
   }) => {
+    test.setTimeout(150_000); // the waits below can take 30 s each on a loaded runner (#1345)
     await page.setViewportSize(size);
     const { names } = await setUp(page);
     for (const name of names) {
       await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-      await menu(page)
-        .getByRole('button', { name: new RegExp(name) })
-        .click();
+      await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
     }
-    await ticket(page)
-      .getByRole('button', { name: /^Enviar/ })
-      .click();
+    // Send only when both dishes are on the order, and give the notices time: they come after
+    // local writes and the print attempts (#1345).
+    const send = ticket(page).getByRole('button', { name: /^Enviar/ });
+    await expect(send).toContainText(`(${names.length})`, { timeout: 30_000 });
+    await send.click();
 
     const alert = ticket(page).getByRole('alert');
-    await expect(alert).toBeVisible();
+    await expect(alert).toBeVisible({ timeout: 30_000 });
     // One entry per station, each with its own copy button.
     const entries = alert.getByRole('listitem');
     await expect(entries).toHaveCount(2);
@@ -139,9 +140,7 @@ test('each station has its own copy button, and printing one leaves the other no
   const { names } = await setUp(page);
   for (const name of names) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   }
   await ticket(page)
     .getByRole('button', { name: /^Enviar/ })

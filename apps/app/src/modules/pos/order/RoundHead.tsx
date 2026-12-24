@@ -1,0 +1,33 @@
+import { S } from '../../../strings';
+
+/**
+ * The header of a sent round (design 08 section 5.2, #1241): "Repetir" for that round, and how
+ * many dishes it holds, so two sends of one minute are told apart (#1261). An order with a single
+ * round spends no row of the ticket on it; with two or more, each has its header, the latest too,
+ * so the dishes under a header are exactly the ones its button brings back.
+ */
+export function RoundHead({
+  time,
+  count,
+  onRepeat,
+}: {
+  time: string;
+  count: number;
+  onRepeat: () => void;
+}) {
+  return (
+    <li className="pos-round" data-testid="round-head">
+      <span>
+        {S.pos.ticket.roundOf(time)} · {S.pos.ticket.pieces(count)}
+      </span>
+      <button
+        type="button"
+        className="btn btn-outline pos-round-repeat"
+        aria-label={S.pos.ticket.roundSpoken(time, count)}
+        onClick={onRepeat}
+      >
+        {S.pos.ticket.repeatButton}
+      </button>
+    </li>
+  );
+}

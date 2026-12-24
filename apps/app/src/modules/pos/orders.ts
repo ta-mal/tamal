@@ -1,5 +1,5 @@
 import type { Centavos, Order, OrderLine } from '@tamal/api-client';
-import { cappedSum, creditShares } from '@tamal/money';
+import { amountLeft as moneyAmountLeft } from '@tamal/money';
 import { isPaidInFull } from '../../local/orderDocs';
 import { activeQrCheckouts, isOverpaid } from '../../local/qrPay';
 import { formatCentavos, S } from '../../strings';
@@ -48,14 +48,7 @@ export function billRequested(order: Order): boolean {
  * owe); an order with no checks owes its own `totals.due`. Null when nothing was paid yet, when
  * all is paid, or when the figure equals the total: the screen then shows the total alone.
  */
-export function amountLeft(order: Order): Centavos | null {
-  if (order.totals.paid <= 0) return null;
-  const left =
-    order.checks.length === 0
-      ? Math.max(0, order.totals.due)
-      : cappedSum([...creditShares(order.checks).values()].map((share) => share.net as Centavos));
-  return left > 0 && left < order.totals.total ? (left as Centavos) : null;
-}
+export const amountLeft = moneyAmountLeft;
 
 /** What an amount on the floor, a sheet or the phone bar shows: the total and, partly paid, what is left. */
 export function amountShown(order: Order): { total: Centavos; left: Centavos | null } {
@@ -79,12 +72,19 @@ export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
 }
 
 /** "Mesa 4", "Para llevar", "Venta rápida": what the order is called on every screen. */
-export function orderTitle(order: Pick<Order, 'channel' | 'table_label'>): string {
+export function orderTitle(order: Pick<Order, 'channel' | 'table_label' | 'name'>): string {
   const text = S.pos.orderTitle;
   if (order.table_label != null) return text.table(order.table_label);
-  if (order.channel === 'takeout') return text.takeout;
-  if (order.channel === 'counter') return text.counter;
-  if (order.channel === 'delivery') return text.delivery;
+  const base = channelTitle(order.channel);
+  // #1246: the name of an order with no table comes first, so a card tells it from the others.
+  return order.name == null || order.name === '' ? base : `${order.name} · ${base}`;
+}
+
+function channelTitle(channel: Order['channel']): string {
+  const text = S.pos.orderTitle;
+  if (channel === 'takeout') return text.takeout;
+  if (channel === 'counter') return text.counter;
+  if (channel === 'delivery') return text.delivery;
   return text.noTable;
 }
 

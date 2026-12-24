@@ -12,10 +12,17 @@ interface OrderHeaderProps {
   /** The chips are gone (the first send): the count of people is folded into the title (5.1). */
   foldGuests?: boolean;
   headingLevel: 1 | 2;
+  /** #1246: the optional name chip of an order with no table; left out: no chip. */
+  nameChip?: { name: string | null; onOpen: () => void } | undefined;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
   onCancel?: (() => void) | undefined;
+  /**
+   * TM-1346: the order is still being read, and `order` is what the floor showed. The chip and
+   * the two buttons are already in their place but cannot be pressed yet.
+   */
+  pending?: boolean;
 }
 
 /** The bar at the top of an order: the way back to the floor, which order it is, its folio. */
@@ -25,27 +32,52 @@ export function OrderHeader({
   onBack,
   foldGuests = false,
   headingLevel,
+  nameChip,
   onTransfer,
   onCancel,
+  pending = false,
 }: OrderHeaderProps) {
   const Title = headingLevel === 1 ? 'h1' : 'h2';
   const people = foldGuests && order?.guests != null ? ` · ${S.pos.guests(order.guests)}` : '';
   return (
-    <header className="pos-order-head">
+    <header
+      className={`pos-order-head${nameChip?.name != null ? ' has-name' : ''}`}
+      data-has-name={nameChip?.name != null ? 'true' : undefined}
+    >
       <button type="button" className="pos-back-button" onClick={onBack}>
         <Icon name="back" />
         <span>{S.pos.orderScreen.back}</span>
       </button>
       <Title>{order === null ? fallbackTitle : orderTitle(order) + people}</Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
+      {nameChip !== undefined && (
+        // #1328: a pencil is "the name" and two arrows are "move or join", each with its words as
+        // its name and as a tip, so the two never read alike when the bar shows only icons.
+        <button
+          type="button"
+          className="pos-name-chip"
+          disabled={pending}
+          title={
+            nameChip.name === null ? S.pos.orderScreen.name.chip : S.pos.orderScreen.name.change
+          }
+          onClick={nameChip.onOpen}
+        >
+          <Icon name="edit" />
+          <span>
+            {nameChip.name === null ? S.pos.orderScreen.name.chip : S.pos.orderScreen.name.change}
+          </span>
+        </button>
+      )}
       {onTransfer !== undefined && (
         <button
           type="button"
           className="pos-transfer-button"
+          disabled={pending}
           aria-label={S.pos.transferSheet.open}
+          title={S.pos.transferSheet.open}
           onClick={onTransfer}
         >
-          <Icon name="edit" />
+          <Icon name="swap" />
           <span>{S.pos.transferSheet.open}</span>
         </button>
       )}
@@ -53,6 +85,7 @@ export function OrderHeader({
         <button
           type="button"
           className="pos-transfer-button pos-cancel-button"
+          disabled={pending}
           aria-label={S.pos.cancelSheet.open}
           title={S.pos.cancelSheet.open}
           onClick={onCancel}

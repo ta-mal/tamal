@@ -1,0 +1,169 @@
+-- TM-1356: food that was thrown away is a cost of sales (decision of 2026-12-22).
+--   gross_profit = net_sales - cost_of_goods - waste_value; net_profit (and so net_margin_pct) follows.
+-- waste_value stays its own line and cost_of_goods does not change: a voided dish that was cooked gives its 'sale' back
+-- ('sale_return') and is written as 'waste', so it is in one line only. app.read_income_statement is re-created as it was
+-- (20261215120000_income_statement_api.sql) but for those three expressions; `create or replace` keeps its grants.
+
+create or replace function app.read_income_statement(p_start date, p_end date, p_location uuid, p_granularity text)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  w record;
+  locs uuid[];
+  result jsonb;
+begin
+  w := app.finance_actor('finance.read');
+  if p_start is null or p_end is null or p_granularity not in ('day', 'week', 'month', 'total') then
+    raise exception 'The date range is not valid.' using errcode = '22023';
+  end if;
+  if p_end < p_start then
+    raise exception 'The date range is not valid.' using errcode = '22023', detail = 'end',
+      hint = 'La fecha final no puede ser anterior a la inicial.';
+  end if;
+  if p_end - p_start + 1 > 366 then
+    raise exception 'The date range is longer than 366 days.' using errcode = '22023', detail = 'end',
+      hint = 'Pide como máximo 366 días.';
+  end if;
+  if p_location is not null then
+    perform app.floor_check_scope(w.tenant_id, w.all_locations, w.location_ids, p_location);
+    locs := array[p_location];
+  else
+    select coalesce(array_agg(l.id), '{}') into locs from public.location l
+    where l.tenant_id = w.tenant_id and app.menu_in_scope(w.tenant_id, w.all_locations, w.location_ids, l.id);
+  end if;
+
+  with r as (select * from app.income_statement_days(w.tenant_id, locs, p_start, p_end)),
+  loc_info as (
+    select l.id, l.name, app.menu_business_day(w.tenant_id, l.id) as today
+    from public.location l where l.tenant_id = w.tenant_id and l.id = any (locs)
+  ),
+  day_rows as (
+    -- every day of the range has a row, even with no location in scope (the answer always has its total)
+    select g.d::date as day, coalesce(sum(r.net_sales), 0)::bigint as net_sales,
+           coalesce(sum(r.discounts), 0)::bigint as discounts, coalesce(sum(r.cost_of_goods), 0)::bigint as cogs,
+           coalesce(sum(r.expenses), 0)::bigint as expenses, coalesce(sum(r.payroll), 0)::bigint as payroll,
+           coalesce(sum(r.card_fees), 0)::bigint as card_fees, coalesce(sum(r.tips), 0)::bigint as tips,
+           coalesce(sum(r.waste_value), 0)::bigint as waste, coalesce(sum(r.sales_no_recipe), 0)::bigint as no_recipe
+    from generate_series(p_start, p_end, interval '1 day') g (d) left join r on r.day = g.d::date
+    group by g.d
+  ), cat_rows as (
+    select r.day, c.key::uuid as category_id, sum(c.value::bigint)::bigint as amount
+    from r cross join lateral jsonb_each_text(r.expense_cats) c (key, value) group by r.day, c.key
+  ), buckets as (
+    -- 'p': the periods of the granularity; 't': the whole range, always
+    select 'p' as kind, g.day,
+           case p_granularity when 'day' then g.day when 'week' then greatest(date_trunc('week', g.day)::date, p_start)
+                              when 'month' then greatest(date_trunc('month', g.day)::date, p_start) else p_start end as ps,
+           case p_granularity when 'day' then g.day when 'week' then least(date_trunc('week', g.day)::date + 6, p_end)
+                              when 'month' then least((date_trunc('month', g.day) + interval '1 month - 1 day')::date, p_end)
+                              else p_end end as pe
+    from day_rows g
+    union all
+    select 't', g.day, p_start, p_end from day_rows g
+  ), sums as (
+    select b.kind, b.ps, b.pe, sum(d.net_sales) as net_sales, sum(d.discounts) as discounts, sum(d.cogs) as cogs,
+           sum(d.expenses) as expenses, sum(d.payroll) as payroll, sum(d.card_fees) as card_fees, sum(d.tips) as tips,
+           sum(d.waste) as waste, sum(d.no_recipe) as no_recipe
+    from buckets b join day_rows d on d.day = b.day group by b.kind, b.ps, b.pe
+  ), cat_sums as (
+    select b.kind, b.ps, b.pe, c.category_id, sum(c.amount) as amount
+    from buckets b join cat_rows c on c.day = b.day group by b.kind, b.ps, b.pe, c.category_id having sum(c.amount) <> 0
+  ), cat_json as (
+    select s.kind, s.ps, s.pe,
+           jsonb_agg(jsonb_build_object('category_id', s.category_id, 'name', ec.name, 'amount', s.amount)
+                     order by s.amount desc, ec.name, s.category_id) as cats
+    from cat_sums s join public.expense_category ec on ec.tenant_id = w.tenant_id and ec.id = s.category_id
+    group by s.kind, s.ps, s.pe
+  ), open_days as (
+    -- each location's open days of each period up to its business today; a run of them with no payroll is one island, a day with
+    -- payroll starts the next
+    select b.kind, b.ps, b.pe, li.id as location_id, li.name, b.day, r.payroll = 0 as missing,
+           count(*) filter (where r.payroll > 0) over (partition by b.kind, b.ps, b.pe, li.id order by b.day) as island
+    from buckets b
+    join r on r.day = b.day
+    join loc_info li on li.id = r.location_id
+    where r.is_open and b.day <= li.today
+  ), runs as (
+    select o.kind, o.ps, o.pe,
+           jsonb_agg(case when cardinality(locs) = 1 then 'Falta la nómina ' || app.payroll_dates_es(o.first_day, o.last_day)
+                          else 'Falta la nómina de ' || o.name || ' ' || app.payroll_dates_es(o.first_day, o.last_day) end
+                     order by o.first_day, o.name, o.location_id) as sentences
+    from (select x.kind, x.ps, x.pe, x.location_id, x.name, min(x.day) as first_day, max(x.day) as last_day
+          from open_days x where x.missing group by x.kind, x.ps, x.pe, x.location_id, x.name, x.island) o
+    group by o.kind, o.ps, o.pe
+  ), import_days as (
+    select b.kind, b.ps, b.pe, li.id as location_id, li.name, b.day, r.is_import,
+           count(*) filter (where not r.is_import) over (partition by b.kind, b.ps, b.pe, li.id order by b.day) as island
+    from buckets b
+    join r on r.day = b.day
+    join loc_info li on li.id = r.location_id
+    where r.is_open or r.is_import  -- a closed weekday with imported sales is in the run, one with none does not break it
+  ), import_runs as (
+    select o.kind, o.ps, o.pe,
+           jsonb_agg('Sin costo de lo vendido ni comisiones '
+                     || case when cardinality(locs) = 1 then '' else 'de ' || o.name || ' ' end
+                     || app.payroll_dates_es(o.first_day, o.last_day) || ' (ventas importadas de Soft Restaurant)'
+                     order by o.first_day, o.name, o.location_id) as sentences
+    from (select x.kind, x.ps, x.pe, x.location_id, x.name, min(x.day) as first_day, max(x.day) as last_day
+          from import_days x where x.is_import group by x.kind, x.ps, x.pe, x.location_id, x.name, x.island) o
+    group by o.kind, o.ps, o.pe
+  ), neg_days as (
+    select b.kind, b.ps, b.pe, li.id as location_id, li.name, b.day, r.is_negative,
+           count(*) filter (where not r.is_negative) over (partition by b.kind, b.ps, b.pe, li.id order by b.day) as island
+    from buckets b
+    join r on r.day = b.day
+    join loc_info li on li.id = r.location_id
+  ), neg_runs as (
+    select o.kind, o.ps, o.pe,
+           jsonb_agg('Ventas negativas '
+                     || case when cardinality(locs) = 1 then '' else 'de ' || o.name || ' ' end
+                     || case when o.first_day = o.last_day then regexp_replace(app.payroll_dates_es(o.first_day, o.last_day), '^del ', 'el ')
+                             else app.payroll_dates_es(o.first_day, o.last_day) end
+                     || ': revisa la importación' order by o.first_day, o.name, o.location_id) as sentences
+    from (select x.kind, x.ps, x.pe, x.location_id, x.name, min(x.day) as first_day, max(x.day) as last_day
+          from neg_days x where x.is_negative group by x.kind, x.ps, x.pe, x.location_id, x.name, x.island) o
+    group by o.kind, o.ps, o.pe
+  ), shaped as (
+    select s.kind, s.ps, s.pe,
+           s.net_sales, s.cogs, s.expenses, s.payroll, s.card_fees, s.tips, s.discounts, s.waste,
+           s.net_sales - s.cogs - s.waste as gross_profit,
+           s.net_sales - s.cogs - s.waste - s.expenses - s.payroll - s.card_fees as net_profit,
+           case when s.net_sales > 0 then round(100.0 * s.no_recipe / s.net_sales, 4) else 0 end as no_recipe_pct,
+           case when s.net_sales > 0
+                then round(100.0 * (s.net_sales - s.cogs - s.waste - s.expenses - s.payroll - s.card_fees) / s.net_sales, 4) end as margin,
+           coalesce(cj.cats, '[]'::jsonb) as cats, coalesce(ru.sentences, '[]'::jsonb) || coalesce(ir.sentences, '[]'::jsonb) || coalesce(ng.sentences, '[]'::jsonb)
+             || coalesce((select to_jsonb('Estoy recalculando las ventas ' || x.w || ' por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.')
+                          from (select app.sales_recounting_words(locs, s.ps, s.pe) as w) x where x.w is not null), '[]'::jsonb) as sentences
+    from sums s
+    left join cat_json cj on (cj.kind, cj.ps, cj.pe) = (s.kind, s.ps, s.pe)
+    left join runs ru on (ru.kind, ru.ps, ru.pe) = (s.kind, s.ps, s.pe)
+    left join import_runs ir on (ir.kind, ir.ps, ir.pe) = (s.kind, s.ps, s.pe)
+    left join neg_runs ng on (ng.kind, ng.ps, ng.pe) = (s.kind, s.ps, s.pe)
+  ), periods as (
+    select z.kind, z.ps,
+           jsonb_build_object(
+             'start', z.ps, 'end', z.pe,
+             'lines', jsonb_build_object(
+               'net_sales', z.net_sales, 'cost_of_goods', z.cogs, 'gross_profit', z.gross_profit,
+               'expenses_by_category', z.cats, 'expenses', z.expenses, 'payroll', z.payroll, 'card_fees', z.card_fees,
+               'net_profit', z.net_profit,
+               -- a margin the contract's percent cannot hold is left out, as a dish's food cost %: judged on the ROUNDED value (-999.99995
+               -- rounds to -1000.0000, which Pct refuses)
+               'net_margin_pct', case when z.margin between -999.9999 and 999.9999 then z.margin::text end,
+               'tips', z.tips, 'discounts', z.discounts, 'waste_value', z.waste),
+             'quality', jsonb_build_object(
+               'cogs_basis', 'theoretical', 'sales_without_recipe_pct', z.no_recipe_pct::text,
+               'missing_es', z.sentences || case when z.no_recipe_pct >= 10
+                 then to_jsonb('Margen poco confiable: ' || round(z.no_recipe_pct)::int || ' % de las ventas no tiene receta')
+                 else '[]'::jsonb end)) as j
+    from shaped z
+  )
+  select jsonb_build_object(
+           'location_id', p_location, 'start', p_start, 'end', p_end, 'granularity', p_granularity,
+           'periods', coalesce((select jsonb_agg(p.j order by p.ps) from periods p where p.kind = 'p'), '[]'::jsonb),
+           'total', (select p.j from periods p where p.kind = 't'))
+  into result;
+  return result;
+end
+$$;

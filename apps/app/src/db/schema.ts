@@ -130,6 +130,63 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 8. #1019: a shift the server answered `wrong_device` or `wrong_location` keeps waiting for a
   // pairing fix; `misplaced` holds that code so a recount can say so instead of "wait".
   [`ALTER TABLE shift_pending ADD COLUMN misplaced TEXT`],
+  // 9. #1243: what this device sold, kept past the orders. The device drops closed orders once
+  // their shift is gone, so "Lo más pedido" (the last 14 days) reads this table instead: one row
+  // per sent line, written by a trigger each time an order document is stored (by the server's
+  // copy or this device's own), so a line is counted once however often its order comes back.
+  // `live` is 0 once the line is voided or replaced. A weight counts as one sale, not its kilos.
+  // It is not in DATA_TABLES (a snapshot keeps it); `clearLocal` empties it.
+  [
+    `CREATE TABLE sold_line (
+       line_id TEXT PRIMARY KEY, location_id TEXT NOT NULL, menu_item_id TEXT NOT NULL,
+       qty REAL NOT NULL, sent_at TEXT NOT NULL, live INTEGER NOT NULL) STRICT`,
+    `CREATE INDEX sold_line_by_location ON sold_line (location_id, sent_at)`,
+    `INSERT OR REPLACE INTO sold_line (line_id, location_id, menu_item_id, qty, sent_at, live)
+       SELECT json_extract(l.value, '$.id'), json_extract(o.doc, '$.location_id'),
+              json_extract(l.value, '$.menu_item_id'),
+              CASE WHEN json_extract(l.value, '$.sold_by_weight') = 1 THEN 1.0
+                   ELSE CAST(json_extract(l.value, '$.qty') AS REAL) END,
+              json_extract(l.value, '$.sent_at'),
+              json_extract(l.value, '$.void') IS NULL
+                AND json_extract(l.value, '$.superseded_by') IS NULL
+         FROM (SELECT doc FROM pos_order
+                WHERE json_valid(doc) AND json_type(doc, '$.lines') = 'array') o,
+              json_each(o.doc, '$.lines') l
+        WHERE json_type(l.value, '$.sent_at') = 'text'
+          AND json_type(l.value, '$.id') = 'text'
+          AND json_type(l.value, '$.menu_item_id') = 'text'
+          AND json_type(l.value, '$.qty') IN ('text', 'integer', 'real')
+          AND json_type(o.doc, '$.location_id') = 'text'`,
+    // A document of an odd shape is left alone: it must never stop an order from being saved.
+    `CREATE TRIGGER pos_order_sold AFTER INSERT ON pos_order
+       WHEN json_valid(NEW.doc) AND json_type(NEW.doc, '$.lines') = 'array' BEGIN
+       INSERT OR REPLACE INTO sold_line (line_id, location_id, menu_item_id, qty, sent_at, live)
+       SELECT json_extract(l.value, '$.id'), json_extract(NEW.doc, '$.location_id'),
+              json_extract(l.value, '$.menu_item_id'),
+              CASE WHEN json_extract(l.value, '$.sold_by_weight') = 1 THEN 1.0
+                   ELSE CAST(json_extract(l.value, '$.qty') AS REAL) END,
+              json_extract(l.value, '$.sent_at'),
+              json_extract(l.value, '$.void') IS NULL
+                AND json_extract(l.value, '$.superseded_by') IS NULL
+         FROM json_each(NEW.doc, '$.lines') l
+        WHERE json_type(l.value, '$.sent_at') = 'text'
+          AND json_type(l.value, '$.id') = 'text'
+          AND json_type(l.value, '$.menu_item_id') = 'text'
+          AND json_type(l.value, '$.qty') IN ('text', 'integer', 'real')
+          AND json_type(NEW.doc, '$.location_id') = 'text';
+     END`,
+  ],
+  // 10. #1244: a dish a manager marked agotado (or back) on this device and the server has not
+  // answered. One row per dish: a newer mark replaces the older (the latest clock wins on the
+  // server anyway). `was_available` is the dish as it stood before the first unanswered mark, to
+  // put back if the server refuses it. The proof is for one mark and goes with it.
+  [
+    `CREATE TABLE availability_pending (
+       item_id TEXT PRIMARY KEY, is_available INTEGER NOT NULL CHECK (is_available IN (0, 1)),
+       changed_ms INTEGER NOT NULL, authorized_by TEXT NOT NULL, proof TEXT NOT NULL,
+       was_available INTEGER NOT NULL CHECK (was_available IN (0, 1)), queued_at INTEGER NOT NULL
+     ) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -154,6 +211,7 @@ export const DATA_TABLES = [
   'cash_pending',
   'cash_batch',
   'pin_session_pending',
+  'availability_pending',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

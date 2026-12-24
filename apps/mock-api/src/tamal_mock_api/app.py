@@ -26,6 +26,7 @@ from tamal_contracts.permissions import (
     permissions_of,
 )
 from tamal_mock_api import (
+    routes_availability,
     routes_core,
     routes_erp,
     routes_pos,
@@ -254,6 +255,8 @@ app.include_router(routes_core.public)
 app.include_router(routes_core.router)
 app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
+app.include_router(routes_pos.mock)
+app.include_router(routes_availability.device)
 app.include_router(sales_review.router)
 app.include_router(routes_erp.router)
 app.include_router(routes_qr_pay.guest)

@@ -55,6 +55,21 @@ export const P = {
   none: 'Sin impresora',
   noStations:
     'Esta tablet aún no tiene estaciones. Conéctala a internet una vez para descargarlas.',
+  browser: {
+    title: 'Imprimir desde el navegador',
+    help: 'Esta computadora imprime las comandas y la cuenta con la ventana de impresión del navegador, en cualquier impresora que tenga.',
+    enabled: 'Imprimir en esta computadora',
+    // DECISION (proposed, recommended default, 2026-12-23, #1428): the steps are on the screen,
+    // not a path in the repo; one send opens one window, a page per station.
+    silent: 'Imprimir directo, sin ventana (Chrome con impresión directa)',
+    silentHelp:
+      'Sin esta opción, al enviar a cocina sale una ventana de impresión, una sola con una hoja por estación: elige la impresora y toca Imprimir. Para que salga directo: cierra Chrome, ábrelo con la opción --kiosk-printing (en Windows, agrégala al final del acceso directo), pon la impresora de tickets como predeterminada y marca esta casilla.',
+    stations: 'Comandas que salen aquí',
+    bill: 'Cuenta y recibos',
+    test: 'Probar impresión',
+    testing: 'Imprimiendo…',
+    testName: 'Navegador',
+  },
   jobsTitle: 'Impresiones',
   jobsEmpty: 'No hay impresiones guardadas.',
   jobStates: {

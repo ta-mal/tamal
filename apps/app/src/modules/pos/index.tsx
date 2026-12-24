@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { claimOrder, noteWhere } from '../../pin/resume';
+import { usePosContext } from './PosContext';
 import { SentToast, sentText, type SentNotice } from './SentToast';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
@@ -6,21 +8,35 @@ import { useSyncState } from '../../local/store';
 import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
+import { CocinaScreen } from './kitchen/CocinaScreen';
+import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { QrToast } from './QrToast';
+import { UndoChargeToast } from './UndoChargeToast';
 import type { OrderTarget } from './useOrderActions';
 
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
 export default function PosModule(props: ModuleScreenProps) {
   if (props.moduleId === 'printers') return <PrintersPlace {...props} />;
+  if (props.moduleId === 'kitchen') return <KitchenPlace {...props} />;
   const floor = props.sections.some((s) => s.id === 'floor');
   const cash = props.sections.some((s) => s.id === 'cash');
   // Only a paired tablet holds a local database; the manager's browser has none.
   const paired = useSyncState().active;
   // The order being taken: it replaces the floor until the person goes back to the tables.
-  const [ordering, setOrdering] = useState<OrderTarget | null>(null);
+  // D27: an idle lock keeps the order the waiter had open for their own PIN.
+  const staffId = usePosContext()?.staffId ?? '';
+  const [ordering, setOrdering] = useState<OrderTarget | null>(() => claimOrder(staffId));
+  useEffect(() => {
+    // The sheets a tap opened with (Cobrar, Dividir) are not part of where the person was.
+    noteWhere({ order: ordering === null ? null : { ...ordering, pay: false, split: false } });
+    return () => {
+      noteWhere({ order: null });
+    };
+  }, [ordering]);
   // #1038: after "Enviar" the waiter is back on Mesas for 5 s with a way back to the table.
   const [sentNotice, setSentNotice] = useState<SentNotice | null>(null);
+  const [fresh, setFresh] = useState(0);
   const noticeGone = useCallback(() => {
     setSentNotice(null);
   }, []);
@@ -28,20 +44,27 @@ export default function PosModule(props: ModuleScreenProps) {
     return (
       <>
         <OrderScreen
+          key={fresh}
           target={ordering}
           headingLevel={props.headingLevel}
           onLeave={() => {
             setOrdering(null);
           }}
+          onOpenAnother={(target) => {
+            // D32: a new check on the table starts a new screen, not the closed order's state.
+            setFresh((n) => n + 1);
+            setOrdering(target);
+          }}
           onSent={({ orderId, title, stations, rerouted }) => {
             setSentNotice({
-              target: { ...ordering, orderId, pay: false },
+              target: { ...ordering, orderId, pay: false, split: false },
               text: sentText(title, stations, rerouted),
             });
             setOrdering(null);
           }}
         />
         <QrToast />
+        <UndoChargeToast onOpen={setOrdering} />
       </>
     );
   }
@@ -58,10 +81,12 @@ export default function PosModule(props: ModuleScreenProps) {
     );
   }
   if (paired && cash) built.cash = <CashScreen />;
+  if (paired && props.sections.some((s) => s.id === 'mine')) built.mine = <MineScreen />;
   return (
     <>
       <ModulePlaceholder {...props} built={built} />
       {paired && floor && <QrToast />}
+      {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
       {paired && floor && (
         <SentToast
           notice={sentNotice}
@@ -74,6 +99,12 @@ export default function PosModule(props: ModuleScreenProps) {
       )}
     </>
   );
+}
+
+/** TM-1407: the kitchen's tickets, a place of its own in the POS family. */
+function KitchenPlace(props: ModuleScreenProps) {
+  const paired = useSyncState().active;
+  return <ModulePlaceholder {...props} built={paired ? { screen: <CocinaScreen /> } : {}} />;
 }
 
 /** The printers of this tablet (#167): a place of its own in the POS family. */

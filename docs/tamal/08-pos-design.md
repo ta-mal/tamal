@@ -352,7 +352,9 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   guess N times likelier.
 - **Anular** (a sent dish): reasons as chips, then `¿Ya se preparó? Sí (merma) / No`, then the
   PIN. Tap the line, Anular, reason, prepared: 4 + PIN (+1 with the picker). The trail is
-  today's (who, who allowed, why, prepared).
+  today's (who, who allowed, why, prepared). Built in #1216: no picker with one approver or with
+  approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
+  no PIN, the second answer voids and the trail names only them.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
 
 ### 5.7 Move, join, hand over (rows 17 to 19)

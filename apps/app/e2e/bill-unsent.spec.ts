@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * #1214: Cuenta with dishes nobody sent asks once, as Cobrar does (#1194): "Enviar y ver cuenta"
@@ -46,9 +46,7 @@ async function unsentOrder(page: Page, printer: boolean): Promise<void> {
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await expect(page.getByTestId('order-total')).toHaveText('$210.00');
 }
 
@@ -82,14 +80,18 @@ test.describe('Cuenta with dishes unsent (#1214)', () => {
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 
-  test('with no printer the dish is sent anyway, the notice stays up and Cuenta then opens at once', async ({
+  test('with no printer the dish is sent anyway and the bill opens, carrying the notice (#1322)', async ({
     page,
   }) => {
     await unsentOrder(page, false);
     await cuenta(page).click();
     await question(page).getByRole('button', { name: 'Enviar y ver cuenta' }).click();
+    await expect(bill(page)).toBeVisible();
+    await expect(bill(page).getByRole('alert')).toBeVisible();
+    await expect(page.getByTestId('bill-row-unsent')).toHaveCount(0);
+    await bill(page).getByRole('button', { name: 'Listo' }).click();
+    // The notice is still on the order, and Cuenta opens at once now.
     await expect(ticket(page).getByRole('alert')).toBeVisible();
-    await expect(bill(page)).toHaveCount(0);
     await cuenta(page).click();
     await expect(bill(page)).toBeVisible();
     await expect(question(page)).toHaveCount(0);

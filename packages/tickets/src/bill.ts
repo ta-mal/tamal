@@ -8,7 +8,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { type CreditShare, creditShares } from '@tamal/money';
+import { billBalance, type CreditShare, creditShares } from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
   formatCentavos,
@@ -115,13 +115,15 @@ function lineBlocks(order: Order, line: OrderLine, context: TicketContext): Tick
       formatCentavos(line.amounts.gross),
     ),
   ];
-  // A modifier that costs something is why the line is not qty x price. The free ones
-  // ("sin cebolla") are for the kitchen, not for the customer.
+  // #1286: every choice is printed, so a guest checks the bill against what they asked for: a
+  // modifier that costs something with a "+", a free one ("Maíz") plain, then the dish's note.
   for (const modifier of line.modifiers ?? []) {
-    if (modifier.price_delta === undefined || modifier.price_delta === 0) continue;
     const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
-    blocks.push(row(`   + ${times}${modifier.name}`, ''));
+    const costs = modifier.price_delta !== undefined && modifier.price_delta !== 0;
+    blocks.push(row(`   ${costs ? '+ ' : ''}${times}${modifier.name}`, ''));
   }
+  const note = line.note?.trim();
+  if (note !== undefined && note !== '') blocks.push(row(`   ${paper.bill.note(note)}`, ''));
   const discount = line.discount;
   if (discount) {
     const label =
@@ -214,8 +216,13 @@ function build(input: BillInput, paid: boolean): Ticket {
   const equal = order.split_mode === 'equal';
   const allLines = (order.lines ?? []).filter(live);
   // In an equal split every check shares every line; otherwise a check owns its lines.
+  // #1289: in a split by seat a dish with no seat is no check's own: each check prints its part.
+  const bySeat = order.split_mode === 'by_seat';
   const lines =
-    check === undefined || equal ? allLines : allLines.filter((line) => line.check_id === check.id);
+    check === undefined || equal
+      ? allLines
+      : allLines.filter((line) => line.check_id === check.id && !(bySeat && line.seat == null));
+  const sharedLines = bySeat ? allLines.filter((line) => line.seat == null) : [];
   const totals = check === undefined ? order.totals : check.totals;
   // What a payment on another check of the table covers of this one (#1058).
   const shares = creditShares(order.checks);
@@ -224,18 +231,54 @@ function build(input: BillInput, paid: boolean): Ticket {
 
   const blocks = header(input, paid ? paper.bill.receipt : paper.bill.bill, when);
   if (check !== undefined && checks.length > 1) {
-    blocks.push(center(paper.bill.checkOf(check.seq, checks.length), { bold: true }));
+    // #1429: a check split by seat is the seat's ("Asiento 2"), as the strip names it.
+    const seats = new Set(lines.map((line) => line.seat));
+    const [seat] = [...seats];
+    blocks.push(
+      center(
+        bySeat && seats.size === 1 && seat != null
+          ? paper.bill.seat(seat)
+          : paper.bill.checkOf(check.seq, checks.length),
+        { bold: true },
+      ),
+    );
   }
   blocks.push(rule());
   for (const line of lines) blocks.push(...lineBlocks(order, line, input.context));
+  if (check !== undefined && sharedLines.length > 0 && check.in_split !== false) {
+    // What is left of the check once its own dishes are taken out is its part of the shared
+    // ones (#1429: said with their names, so the guest knows what the amount is for).
+    const own = lines.reduce((sum, line) => sum + line.amounts.net, 0);
+    const names = [...new Set(sharedLines.map((line) => line.name))].join(', ');
+    blocks.push(
+      row(
+        paper.bill.sharedPart(names, checks.length),
+        formatCentavos((check.totals.total - own) as Centavos),
+      ),
+    );
+  }
   blocks.push(rule());
 
   if (check !== undefined && equal) {
     // The lines above are the table's; this bill is one equal part of them.
     blocks.push(row(paper.bill.tableTotal, formatCentavos(order.totals.total)));
   }
-  blocks.push(...totalsBlocks(totals, lines));
-  if (!paid) blocks.push(...creditBlocks(share, false, totals.paid));
+  // #1369: on a check split by seat the IVA label reads its own dishes and the shared ones.
+  const taxed =
+    check !== undefined && check.in_split !== false ? [...lines, ...sharedLines] : lines;
+  blocks.push(...totalsBlocks(totals, taxed));
+  if (!paid) {
+    blocks.push(...creditBlocks(share, false, totals.paid));
+    // #1266: a part payment on the order or on this check, as the bill on screen says it. A
+    // check that another check's credit covers already printed its own lines above.
+    const balance = billBalance(order, input.checkId);
+    if (balance !== null) {
+      blocks.push(
+        row(paper.bill.paid, formatCentavos(balance.paid)),
+        row(paper.bill.due, formatCentavos(balance.due), { bold: true }),
+      );
+    }
+  }
 
   if (check === undefined && checks.length > 1) {
     blocks.push(rule());

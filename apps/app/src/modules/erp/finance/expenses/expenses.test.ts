@@ -67,10 +67,17 @@ const exp = (
 ) => ({ category_id, business_date, created_at }) satisfies ExpenseLike;
 
 describe('top categories', () => {
-  it('ranks by how often recent expenses used them, then API order, max 6', () => {
+  it('ranks by how often recent expenses used them, then API order, max 5', () => {
     const cats = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => cat(id));
     const used = [exp('h'), exp('h'), exp('g'), exp('c'), exp('c'), exp('c')];
-    expect(topCategories(cats, used).map((c) => c.id)).toEqual(['c', 'h', 'g', 'a', 'b', 'd']);
+    expect(topCategories(cats, used).map((c) => c.id)).toEqual(['c', 'h', 'g', 'a', 'b']);
+  });
+  it('always ends with "Otros", however little or much it is used', () => {
+    const cats = ['Otros', 'a', 'b', 'c', 'd', 'e', 'f'].map((id) => cat(id));
+    const ends = ['a', 'b', 'c', 'd', 'e', 'Otros'];
+    expect(topCategories(cats, []).map((c) => c.id)).toEqual(ends);
+    expect(topCategories(cats, [exp('Otros')]).map((c) => c.id)).toEqual(ends);
+    expect(topCategories([cat('Otros', false), cat('a')], []).map((c) => c.id)).toEqual(['a']);
   });
   it('falls back to the API order with no expenses, and skips archived ones', () => {
     const cats = [cat('a', false), cat('b'), cat('c')];

@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { navigation, signInDemo } from './shell-helpers';
+import { pickPeriod, viewPill } from './finance-helpers';
 
 /**
  * Finanzas › Desglose (#1114) against the mock API: the demo week's statement against the previous
@@ -29,12 +30,17 @@ async function goFinance(page: Page): Promise<void> {
 async function openBreakdown(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByTestId('profit')).toHaveText('$80,383');
+  await expect(page.getByTestId('profit')).toHaveText('$79,523');
   await page.getByRole('tab', { name: 'Desglose' }).click();
   await expect(page.getByTestId('breakdown')).toBeVisible();
 }
 
+// columns after "Concepto": this period, % de ventas, previous, effect on profit
 const cell = (page: Page, row: string, n: number) => page.locator(`[data-row="${row}"] td`).nth(n);
+const NOW = 0;
+const PCT = 1;
+const BEFORE = 2;
+const EFFECT = 3;
 
 for (const [name, size] of [
   ['phone', { width: 390, height: 844 }],
@@ -43,46 +49,57 @@ for (const [name, size] of [
   test.describe(`desglose at ${name}`, () => {
     test.use({ viewport: size });
 
-    test('shows the statement, current against previous, with no page scroll', async ({ page }) => {
+    test('shows the income statement with % of sales and effects on profit', async ({ page }) => {
       await openBreakdown(page);
-      const head = await page.locator('.finance-table thead th').allTextContents();
-      expect(head).toEqual([
-        'Renglón',
-        'Esta semana',
-        'Semana pasada',
-        'Diferencia',
-        'De cada $100',
+      const head = await page.locator('.finance-table thead th:visible').allTextContents();
+      expect(head).toEqual(
+        name === 'phone'
+          ? ['Concepto', 'Esta semana', 'Efecto']
+          : ['Concepto', 'Esta semana', '% de ventas', 'Semana pasada', 'Efecto'],
+      );
+      await expect(page.locator('.finance-table tbody tr[data-row]')).toHaveCount(9);
+      await expect(cell(page, 'net_sales', NOW)).toContainText('$184,500');
+      await expect(cell(page, 'net_sales', PCT)).toHaveText('100.0%');
+      await expect(cell(page, 'net_sales', BEFORE)).toHaveText('$171,200');
+      await expect(cell(page, 'net_sales', EFFECT)).toHaveText('+$13,300');
+      // a cost that rose takes from the profit: minus, and the loss tone
+      await expect(cell(page, 'cost_of_goods', EFFECT)).toHaveText('−$6,300');
+      await expect(cell(page, 'cost_of_goods', EFFECT)).toHaveClass(/tone-bad/);
+      await expect(cell(page, 'cost_of_goods', PCT)).toHaveText('34.0%');
+      if (name === 'phone')
+        await expect(page.locator('[data-row="cost_of_goods"] th')).toContainText('34.0% ventas');
+      await expect(cell(page, 'waste_value', NOW)).toContainText('$860');
+      await expect(cell(page, 'waste_value', EFFECT)).toHaveText('−$140');
+      // waste is under the gross profit: 184,500 − 62,800 − 860
+      await expect(cell(page, 'gross_profit', NOW)).toContainText('$120,840');
+      await expect(cell(page, 'gross_profit', EFFECT)).toHaveText('+$6,860');
+      await expect(cell(page, 'fixed', NOW)).toContainText('$8,517');
+      await expect(cell(page, 'variable', NOW)).toContainText('$1,200');
+      await expect(cell(page, 'net_profit', EFFECT)).toHaveText('+$523');
+      await expect(page.getByTestId('result')).toHaveText('$79,523');
+      await expect(page.getByTestId('share').locator('li')).toHaveText([
+        'Insumos y merma34.5%',
+        'Nómina15.4%',
+        'Gastos5.3%',
+        'Comisiones1.7%',
+        'Utilidad43.1%',
       ]);
-      await expect(cell(page, 'net_sales', 0)).toHaveText('$184,500');
-      await expect(cell(page, 'net_sales', 1)).toHaveText('$171,200');
-      await expect(cell(page, 'net_sales', 2)).toContainText('+$13,300');
-      // whole pesos of every $100 on screen; the exact share is read out to a screen reader
-      await expect(cell(page, 'net_sales', 3)).toContainText('$100');
-      await expect(cell(page, 'net_sales', 3).locator('.sr-only')).toHaveText(' (100.0%)');
-      // a cost that rose is amber; the word "Revisa" is only for screen readers, not on screen
-      await expect(cell(page, 'cost_of_goods', 2)).toContainText('+$6,300');
-      await expect(cell(page, 'cost_of_goods', 2).locator('.sr-only')).toHaveText(' · Revisa');
-      await expect(cell(page, 'cost_of_goods', 2).locator('.finance-review')).toHaveCount(0);
-      await expect(cell(page, 'cost_of_goods', 2).locator('.finance-change')).toHaveAttribute(
-        'data-tone',
-        'watch',
-      );
-      await expect(cell(page, 'net_sales', 2).locator('.finance-change')).toHaveAttribute(
-        'data-tone',
-        'good',
-      );
-      if (name === 'phone') {
-        const card = await page.locator('.finance').boundingBox();
-        const select = await page.getByLabel('Sucursal').boundingBox();
-        if (card === null || select === null) throw new Error('missing boxes');
-        expect(select.x + select.width).toBeLessThanOrEqual(card.x + card.width);
-      }
+      await expect(page.getByTestId('break-even')).toHaveText('$58,603');
+      await expect(page.getByText('Lo pasaste por $125,897')).toBeVisible();
+      await expect(page.getByTestId('prime')).toHaveText('50.0%');
+      await expect(page.getByText('Subió 2.7 pts · antes 47.3%')).toBeVisible();
+      await expect(page.getByText(/de cada \$100/i)).toHaveCount(0);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(overflow).toBeLessThanOrEqual(0);
+      // nor does the table scroll inside its own box with the demo's figures
+      const inner = await page
+        .locator('.finance-table-wrap')
+        .evaluate((e) => e.scrollWidth - e.clientWidth);
+      expect(inner).toBeLessThanOrEqual(0);
       if (SHOTS !== undefined)
-        await page.screenshot({ path: `${SHOTS}/desglose-${name}.png`, fullPage: true });
+        await page.screenshot({ path: `${SHOTS}/1354-desglose-${name}.png`, fullPage: true });
     });
 
     test('is axe clean', async ({ page }) => {
@@ -96,7 +113,7 @@ for (const [name, size] of [
 test.describe('desglose rules', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('Ganancia equals Ganaste in Resumen and the API', async ({ page }) => {
+  test('the profit is the same in Desglose, in Resumen and in the API', async ({ page }) => {
     const statement = page.waitForResponse(
       (r) =>
         r.url().includes('income-statement') &&
@@ -105,15 +122,14 @@ test.describe('desglose rules', () => {
     );
     await signInDemo(page, 'dueño');
     await goFinance(page);
-    const ganaste = await page.getByTestId('profit').innerText();
+    const inSummary = await page.getByTestId('profit').innerText();
     await page.getByRole('tab', { name: 'Desglose' }).click();
     const api = ((await (await statement).json()) as { total: { lines: { net_profit: number } } })
       .total.lines.net_profit;
-    expect(api).toBe(8038338);
-    // Resumen says whole pesos (option B), the Desglose keeps the centavos: the same number
-    expect(ganaste).toBe('$80,383');
-    await expect(cell(page, 'net_profit', 0)).toHaveText('$80,383.38');
-    await expect(cell(page, 'net_profit', 0)).not.toHaveClass(/is-loss/);
+    expect(api).toBe(7952338);
+    expect(inSummary).toBe('$79,523');
+    await expect(cell(page, 'net_profit', NOW)).toContainText('$79,523');
+    await expect(cell(page, 'net_profit', NOW)).not.toHaveClass(/is-loss/);
   });
 
   test('both periods are asked for, the previous with the same window rule as Resumen', async ({
@@ -133,37 +149,53 @@ test.describe('desglose rules', () => {
 
   test('a period or branch picked in one tab holds in the other', async ({ page }) => {
     await openBreakdown(page);
-    await page.getByLabel('Periodo').selectOption({ label: 'Día' });
+    await pickPeriod(page, 'Día');
     await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('Hoy');
-    await expect(page.locator('.finance-table thead th').nth(2)).toHaveText('Martes pasado');
+    await expect(page.locator('.finance-table thead th').nth(3)).toHaveText('Martes pasado');
     const branch = page.getByLabel('Sucursal');
     const options = await branch.locator('option').count();
     if (options > 1) await branch.selectOption({ index: 1 });
     const chosen = await branch.inputValue();
     await page.getByRole('tab', { name: 'Resumen' }).click();
-    const periods = page.getByLabel('Periodo');
-    await expect(periods).toHaveValue('day');
+    const periods = viewPill(page);
+    await expect(periods).toHaveAccessibleName('Ver Día');
     await expect(branch).toHaveValue(chosen);
-    await periods.selectOption({ label: 'Mes' });
+    await pickPeriod(page, 'Mes');
     await page.getByRole('tab', { name: 'Desglose' }).click();
-    await expect(periods).toHaveValue('month');
+    await expect(periods).toHaveAccessibleName('Ver Mes');
     await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('Este mes');
     await expect(branch).toHaveValue(chosen);
   });
 
-  test('only Gastos expands, into its categories', async ({ page }) => {
+  test('fixed and variable expenses open into their categories', async ({ page }) => {
     await openBreakdown(page);
-    await expect(page.locator('.finance-expander')).toHaveCount(1);
-    const gastos = page.locator('.finance-expander');
-    await expect(gastos).toHaveAttribute('aria-expanded', 'false');
-    await gastos.click();
-    await expect(gastos).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('.is-detail').first()).toContainText('Renta');
-    await gastos.click();
+    await expect(page.locator('.finance-expander')).toHaveCount(2);
+    const fixed = page.getByRole('button', { name: /Gastos fijos/ });
+    await expect(fixed).toHaveAttribute('aria-expanded', 'false');
+    await fixed.press('Enter');
+    await expect(fixed).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.is-detail th')).toHaveText(['Renta', 'Luz, agua y gas']);
+    await fixed.press('Enter');
     await expect(page.locator('.is-detail')).toHaveCount(0);
+    await page.getByRole('button', { name: /Gastos variables/ }).click();
+    await expect(page.locator('.is-detail th')).toHaveText(['Mantenimiento']);
   });
 
-  test('a loss is red only in the Ganancia value, and says so with the minus', async ({ page }) => {
+  test('without the categories there is one Gastos row and no break-even', async ({ page }) => {
+    await page.route('**/v1/finance/expense-categories*', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: '{"error":{"code":"internal","message":"x","message_es":"Algo falló"}}',
+      }),
+    );
+    await openBreakdown(page);
+    await expect(page.locator('[data-row="expenses"] th')).toContainText('Gastos');
+    await expect(page.locator('[data-row="fixed"]')).toHaveCount(0);
+    await expect(page.getByTestId('break-even-none')).toContainText('No se puede calcular');
+  });
+
+  test('a loss reads as a loss, in the table and the result card', async ({ page }) => {
     await page.route('**/v1/finance/income-statement*', async (route) => {
       const res = await route.fetch();
       const body = (await res.json()) as {
@@ -177,13 +209,17 @@ test.describe('desglose rules', () => {
       await route.fulfill({ response: res, json: body });
     });
     await openBreakdownLoose(page);
-    await expect(cell(page, 'net_profit', 0)).toHaveText('−$2,500');
-    await expect(cell(page, 'net_profit', 0)).toHaveClass(/is-loss/);
+    await expect(cell(page, 'net_profit', NOW)).toContainText('−$2,500');
+    await expect(cell(page, 'net_profit', NOW)).toHaveClass(/is-loss/);
     await expect(page.locator('.finance-table .is-loss')).toHaveCount(1);
-    const tableRed = await cell(page, 'net_profit', 0).evaluate((e) => getComputedStyle(e).color);
+    await expect(page.getByRole('region', { name: 'Pérdida de operación' })).toContainText(
+      '$2,500',
+    );
+    const tableRed = await cell(page, 'net_profit', NOW).evaluate((e) => getComputedStyle(e).color);
     await page.getByRole('tab', { name: 'Resumen' }).click();
     // the month legend says the worst day in the loss colour
-    await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+    await pickPeriod(page, 'Mes');
+    await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
     const resumenRed = await page
       .locator('.is-loss-value')
       .first()
@@ -249,33 +285,3 @@ async function openBreakdownLoose(page: Page): Promise<void> {
   await goFinance(page);
   await page.getByRole('tab', { name: 'Desglose' }).click();
 }
-
-test.describe('desglose: qué cambió (#1234)', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
-
-  test('explains the change line by line, with the prime cost and the expenses that moved', async ({
-    page,
-  }) => {
-    await openBreakdown(page);
-    // mock week: profit $80,383.38 against $79,000
-    await expect(page.getByTestId('why-profit')).toHaveText('$80,383');
-    await expect(page.getByRole('heading', { name: '¿Por qué ganaste $1,383 más?' })).toBeVisible();
-    const why = page.getByTestId('why');
-    await expect(why.locator('[data-line="net_sales"]')).toContainText('Vendiste más');
-    await expect(why.locator('[data-line="net_sales"]')).toContainText('+$13,300');
-    await expect(why.locator('[data-line="cost_of_goods"]')).toContainText(
-      'Gastaste más en insumos',
-    );
-    // a cost that rose takes from the profit: its bar grows left and its amount is the cost colour
-    await expect(why.locator('[data-line="cost_of_goods"] .finance-why-bar')).toHaveClass(
-      /is-minus/,
-    );
-    await expect(why.locator('[data-line="cost_of_goods"] .finance-why-amount')).toHaveClass(
-      /tone-watch/,
-    );
-    await expect(why.locator('[data-line="net_profit"]')).toContainText('+$1,383');
-    await expect(page.getByRole('heading', { name: 'Costo primo' })).toBeVisible();
-    await expect(page.getByTestId('prime')).toHaveText(/^\d+\.\d%$/);
-    await expect(page.getByRole('heading', { name: 'Lo que más cambió en gastos' })).toBeVisible();
-  });
-});

@@ -9,6 +9,7 @@ import {
   replaceLine,
   sendLines,
   voidLine,
+  voidWouldOverpay,
 } from './orderDocs';
 import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
 
@@ -101,6 +102,18 @@ describe('a cash payment', () => {
 });
 
 describe('a card payment', () => {
+  it('keeps the terminal it went through, and only a card does (#1399)', () => {
+    const order = orderOf90();
+    const TERMINAL = '0190aaaa-0000-7000-8000-000000000001';
+    const base = { checkId: checkOf(order), amount: 9000, tip: 0, terminalId: TERMINAL };
+    const card = addPayment(order, { ...base, method: 'card' }, ana(10), SHIFT);
+    expect(card.payments?.[0]).toMatchObject({ terminal_id: TERMINAL });
+    const cash = addPayment(order, { ...base, method: 'cash', tendered: 9000 }, ana(10), SHIFT);
+    expect(cash.payments?.[0]).not.toHaveProperty('terminal_id');
+    const none = addPayment(order, { ...base, method: 'card', terminalId: null }, ana(10), SHIFT);
+    expect(none.payments?.[0]).not.toHaveProperty('terminal_id');
+  });
+
   it('keeps the reference and has no change', () => {
     const order = orderOf90();
     const paid = addPayment(
@@ -122,10 +135,12 @@ describe('a card payment', () => {
       SHIFT,
     );
 
-  it('needs a reference: a card payment with none could hide cash that was kept', () => {
+  it('keeps no reference when there is none (D21); the corte lists such a payment', () => {
     const order = orderOf90();
     for (const none of ['   ', '', null, undefined]) {
-      expect(refusal(() => card(order, none))).toBe('reference_invalid');
+      const paid = card(order, none).payments?.[0];
+      expect(paid).toMatchObject({ method: 'card', amount: 9000 });
+      expect(paid?.reference ?? null).toBeNull();
     }
   });
 
@@ -356,6 +371,19 @@ describe('changing the dishes of an order that has been paid', () => {
         ),
       ),
     ).toBe('paid_over_total');
+  });
+
+  it('says before the PIN that a void would be refused: voidWouldOverpay (#1280)', () => {
+    const order = orderOf90();
+    const ids = (order.lines ?? []).map((line) => line.id);
+    const sent = sendLines(order, ids, null, ana(5));
+    const first = sent.lines?.[0]?.id ?? '';
+    expect(voidWouldOverpay(sent, first)).toBe(false);
+    const paid = addPayment(sent, cash(sent, {}), ana(10), SHIFT);
+    expect(voidWouldOverpay(paid, first)).toBe(true);
+    // A part payment that the cheaper check still covers does not block the void.
+    const part = addPayment(sent, cash(sent, { amount: 2500, tendered: 2500 }), ana(10), SHIFT);
+    expect(voidWouldOverpay(part, part.lines?.[1]?.id ?? '')).toBe(false);
   });
 
   it('can still add dishes, and change one when the payment stays covered', () => {

@@ -6,6 +6,7 @@ import {
   keepSalesOnTablet,
   openPay,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 
@@ -36,7 +37,7 @@ const bill = (page: Page) => ticket(page).getByRole('button', { name: 'Cuenta', 
 /** A dish tap: each dish is a new line, so the ticket grows with every one. */
 async function tap(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await dishButton(page, name).click();
+  await tapDish(dishButton(page, name));
 }
 
 /** A table of its own with an order that already has one dish, and the names of 7 more dishes. */
