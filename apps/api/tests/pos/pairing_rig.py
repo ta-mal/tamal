@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import psycopg
 from fastapi.testclient import TestClient
 from route_rig import SECRETS, Clock, client
-from v1_rig import VERIFIER, token
+from v1_rig import VERIFIER, linked_accounts, token
 
 from mermia_api.main import app
 from mermia_api.v1.pos_device import code_hash, new_pairing_token
@@ -124,10 +124,6 @@ class Pairing:
         self.admin.execute("delete from public.membership where user_id = any(%s)", (self.users,))
         self.admin.execute("delete from public.app_user where id = any(%s)", (self.users,))
         self.admin.execute("set session_replication_role = origin")
-        for user in (OWNER, MANAGER):
-            self.admin.execute(
-                "update public.app_user set auth_user_id = null where id = %s", (user,)
-            )
 
 
 @contextmanager
@@ -136,13 +132,10 @@ def pairing(db_url: str, clock: Clock | None = None) -> Iterator[Pairing]:
         app.dependency_overrides[token_verifier] = lambda: VERIFIER
         rig = Pairing(api=api, admin=admin)
         admin.execute("delete from public.device_pairing_failure where address = %s", (ADDRESS,))
-        for user in (OWNER, MANAGER):
-            rig.auth[user] = uuid4()
-            admin.execute(
-                "update public.app_user set auth_user_id = %s where id = %s", (rig.auth[user], user)
-            )
-        try:
-            yield rig
-        finally:
-            app.dependency_overrides.pop(token_verifier, None)
-            rig.cleanup()
+        with linked_accounts(admin, OWNER, MANAGER) as linked:
+            rig.auth.update(linked)
+            try:
+                yield rig
+            finally:
+                app.dependency_overrides.pop(token_verifier, None)
+                rig.cleanup()
