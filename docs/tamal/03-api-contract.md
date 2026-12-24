@@ -2798,7 +2798,7 @@ whoever only shows text.
 |---|---|---|
 | `low_stock` | The stock is under the ingredient's minimum at that location (never at it) | `name`, `base_unit`, `on_hand`, `min_qty`, `suggested_qty` (up to the maximum, else to the minimum) |
 | `price_increase` | The cost rose 20 % or more against the one before it. No location. It lasts until the cost is less than 20 % over `old_unit_price` | `name`, `base_unit`, `since` (the day the rise began), `old_unit_price`, `new_unit_price`, `change_pct`, `affected_menu_item_ids`, `dishes` (`menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name) |
-| `inventory_variance` | The location's last closed count has shortages over the tolerance worth money | `count_id`, `closed_at`, `difference_value`, `over_tolerance_value` (as the variance route), `missing_value` (the "Faltó" of Conteos), `missing` (`ingredient_id`, `name`, `value`; the biggest first) |
+| `inventory_variance` | A closed count has shortages over the tolerance worth money, of ingredients not counted again there since (counting the salt does not end the alert of the beef) | `count_id`, `closed_at`, `difference_value`, `over_tolerance_value` (as the variance route), `missing_value` (the "Faltó" of Conteos, less what was counted again or archived), `missing` (`ingredient_id`, `name`, `value`; the biggest first) |
 | `margin_breach` | A dish is over its effective food cost target at that location, as `GET /v1/costing/dishes` says it today | `name`, `food_cost_pct`, `target_food_cost_pct`, `suggested_price` (null when no price reaches it) |
 
 One alert per problem, not per day: while it lasts the same alert is updated, and `last_seen_at` is

@@ -73,15 +73,16 @@ def problems(
             "new_unit_price": _text(now), "change_pct": _text(round((now / was - 1) * 100, 2)),
             "affected_menu_item_ids": [d["menu_item_id"] for d in used], "dishes": list[JsonValue](used)})  # fmt: skip
     closed = [c for c in state.counts.values() if c.closed_at is not None]
-    if closed:
-        last = max(closed, key=lambda c: c.closed_at or dt.datetime.min)
-        told = state.variance(last.id)
-        gone = [x for x in told.lines if x.over_tolerance and (x.difference_value or 0) < 0
+    counted: set[UUID] = set()  # again, in a newer count
+    for c in sorted(closed, key=lambda c: c.closed_at or dt.datetime.min, reverse=True):
+        told = state.variance(c.id)
+        gone = [x for x in told.lines if x.over_tolerance and (x.difference_value or 0) < 0 and x.ingredient_id not in counted
                 and x.difference_qty <= (D("-0.05") if x.base_unit == "pza" else D("-0.5"))]  # fmt: skip
+        counted |= {x.ingredient_id for x in told.lines}
         gone.sort(key=lambda x: (x.difference_value or 0, x.name))
         if gone:
-            found[f.AlertKind.inventory_variance, last.id] = (last.location_id, f.AlertSubjectKind.stock_count, D(0), {
-                "count_id": str(last.id), "closed_at": told.closed_at.isoformat(), "difference_value": told.difference_value,
+            found[f.AlertKind.inventory_variance, c.id] = (c.location_id, f.AlertSubjectKind.stock_count, D(0), {
+                "count_id": str(c.id), "closed_at": told.closed_at.isoformat(), "difference_value": told.difference_value,
                 "over_tolerance_value": told.over_tolerance_value, "missing_value": -sum(x.difference_value or 0 for x in gone),
                 "missing": [{"ingredient_id": str(x.ingredient_id), "name": x.name, "value": -(x.difference_value or 0)} for x in gone]})  # fmt: skip
     for d in dishes:

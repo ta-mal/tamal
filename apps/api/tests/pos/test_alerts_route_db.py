@@ -349,6 +349,26 @@ def test_a_new_count_replaces_the_one_before_and_a_late_sale_changes_it(b: Bell)
     assert b.alerts() == []
 
 
+def test_counting_one_ingredient_does_not_end_the_alert_of_another(b: Bell) -> None:
+    beef, rice, salt = (b.ingredient(n, "0.10", "1000") for n in ("Res", "Arroz", "Sal"))
+    first = b.count((beef, "900"), (rice, "950"))
+    b.see(b.one())
+    b.count((salt, "1000"))
+    assert (b.one()["subject_id"], b.one()["status"]) == (first, "acknowledged")
+
+    third = b.count((salt, "800"), (rice, "950"))  # the rice is right now: only the beef is left
+    old, new = sorted(b.alerts(), key=lambda a: a["status"])
+    assert (old["subject_id"], old["status"], old["data"]["missing_value"]) == (
+        first, "acknowledged", 1000)  # fmt: skip
+    assert [x["name"] for x in old["data"]["missing"]] == ["Res"]
+    assert (new["subject_id"], new["status"], new["data"]["missing_value"]) == (third, "open", 2000)
+
+    b.count((beef, "900"))
+    assert b.one()["subject_id"] == third
+    b.ok("PATCH", f"/v1/ingredients/{salt}", json={"is_active": False})
+    assert b.alerts() == []
+
+
 def test_an_undone_count_takes_its_alert_and_a_clean_one_ends_it(b: Bell) -> None:
     beef = b.ingredient("Res", "0.10", "1000")
     first = b.count((beef, "900"))

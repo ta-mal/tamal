@@ -114,7 +114,8 @@ def test_a_low_stock_comes_back_when_it_runs_out_and_a_count_replaces_the_one_be
     id = room.count(AVOCADO, "0")
     low = room.about("low_stock", str(AVOCADO))
     assert low and low["status"] == "open"
-    (now,) = room.alerts(kind="inventory_variance")
-    assert (now["subject_id"], now["status"]) == (id, "open")
+    rows = {a["subject_id"]: a["status"] for a in room.alerts(kind="inventory_variance")}
+    # the beef of the count before was not counted again
+    assert before and rows == {before["subject_id"]: "acknowledged", id: "open"}
     room.ok("DELETE", f"/v1/inventory/counts/{id}")
-    assert room.alerts(kind="inventory_variance")[0]["subject_id"] != id
+    assert id not in {a["subject_id"] for a in room.alerts(kind="inventory_variance")}

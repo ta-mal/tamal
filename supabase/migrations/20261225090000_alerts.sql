@@ -36,8 +36,8 @@ alter table public.alert
                     when 'inventory_variance' then stock_count_id is not null and location_id is not null end
     end, false));
 
--- one alert per problem; of the counts of a branch, only the last one
-create unique index alert_live_key on public.alert (tenant_id, kind, location_id, (coalesce(ingredient_id, menu_item_id)))
+-- one alert per problem
+create unique index alert_live_key on public.alert (tenant_id, kind, location_id, (coalesce(ingredient_id, menu_item_id, stock_count_id)))
   nulls not distinct where data is not null and status <> 'resolved';
 
 comment on column public.alert.data is
@@ -141,20 +141,26 @@ language sql stable set search_path = '' as $$
   from rise r join public.ingredient i on i.id = r.ingredient_id left join dish d on d.ingredient_id = r.ingredient_id)
 
   union all
-  -- the last count of each branch, with the differences and the "Faltó" of the Conteos screen (v1/stock_entries.py; the app leaves out
+  -- each count that is still the last one of something it found missing there, until that is counted again; with the differences and the "Faltó" of the Conteos screen (v1/stock_entries.py; the app leaves out
   -- half a gram or a twentieth of a piece as rounding)
   select 'inventory_variance', c.location_id, null::uuid, null::uuid, c.id, 0,
          jsonb_build_object('count_id', c.id, 'closed_at', c.closed_at, 'difference_value', x.difference, 'over_tolerance_value', x.over_tolerance,
                             'missing_value', x.missing, 'missing', x.lines)
-  from (select distinct on (k.location_id) k.* from public.stock_count k
-        where k.tenant_id = p_tenant and k.status = 'closed' order by k.location_id, k.closed_at desc, k.id desc) c
+  from (select k.*, last.ingredients from public.stock_count k
+        join (select o.id, array_agg(o.ingredient_id) as ingredients
+              from (select distinct on (n.location_id, l.ingredient_id) n.id, l.ingredient_id
+                    from public.stock_count n join public.stock_count_line l on l.tenant_id = n.tenant_id and l.count_id = n.id
+                    where n.tenant_id = p_tenant and n.status = 'closed' and l.counted_qty is not null
+                    order by n.location_id, l.ingredient_id, n.closed_at desc, n.id desc) o
+              group by o.id) last on last.id = k.id) c
   cross join lateral (
     select sum(d.money)::bigint as difference, coalesce(sum(d.money) filter (where d.is_over), 0)::bigint as over_tolerance,
            -coalesce(sum(d.money) filter (where d.is_missing), 0)::bigint as missing,
            jsonb_agg(jsonb_build_object('ingredient_id', d.id, 'name', d.name, 'value', -d.money) order by d.money, d.name, d.id)
              filter (where d.is_missing and d.money < 0) as lines
     from (
-      select i.id, i.name, o.is_over, o.is_over and m.qty <= case i.base_unit when 'pza' then -0.05 else -0.5 end as is_missing,
+      select i.id, i.name, o.is_over,
+             o.is_over and i.is_active and i.id = any (c.ingredients) and m.qty <= case i.base_unit when 'pza' then -0.05 else -0.5 end as is_missing,
              case when e.unit_cost is null then 0 else coalesce(m.money, 0) end as money
       from public.stock_count_line l
       join public.tenant t on t.id = l.tenant_id
@@ -248,12 +254,13 @@ begin
   from jsonb_populate_recordset(null::public.alert, wrong) p
   where a.tenant_id = t and a.data is not null and a.status <> 'resolved' and p.kind = a.kind
     and p.location_id is not distinct from a.location_id and p.ingredient_id is not distinct from a.ingredient_id
-    and p.menu_item_id is not distinct from a.menu_item_id and (a.data, a.value) is distinct from (p.data, p.value);
+    and p.menu_item_id is not distinct from a.menu_item_id and p.stock_count_id is not distinct from a.stock_count_id
+    and (a.data, a.value) is distinct from (p.data, p.value);
 
   insert into public.alert (tenant_id, location_id, kind, ingredient_id, menu_item_id, stock_count_id, value, data)
   select t, p.location_id, p.kind, p.ingredient_id, p.menu_item_id, p.stock_count_id, p.value, p.data
   from jsonb_populate_recordset(null::public.alert, wrong) p
-  on conflict (tenant_id, kind, location_id, (coalesce(ingredient_id, menu_item_id))) where data is not null and status <> 'resolved' do nothing;
+  on conflict (tenant_id, kind, location_id, (coalesce(ingredient_id, menu_item_id, stock_count_id))) where data is not null and status <> 'resolved' do nothing;
   update public.tenant x set alerts_read_at = now() where x.id = t and x.alerts_read_at is null;
 exception when foreign_key_violation or deadlock_detected then
   -- a count or an import was being undone: the rows stay as they were and the next read makes them match, if there was ever one
