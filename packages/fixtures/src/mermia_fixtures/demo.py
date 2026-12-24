@@ -1532,7 +1532,7 @@ def dashboard() -> f.Dashboard:
         top_items=top,
         bottom_items=bottom,
         open_alerts=0,  # the mock's route counts them (TM-212)
-        detected_losses=None,  # and works these out (TM-210)
+        detected_losses=None,  # TM-210: in its own report
         quality=QUALITY,
     )
 

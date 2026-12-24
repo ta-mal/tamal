@@ -1,8 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
 Date: 2026-12-02. Status: **proposed, v0.88.0** (`API_VERSION` 0.88.0; v0.88.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
-in some days with its lines, additive, and `Dashboard.detected_losses` is no longer null (section 4,
-"Money lost"); no migration; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
+in some days with its lines, additive (section 4, "Money lost"); `Dashboard.detected_losses` stays null; no migration; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
 seen, additive; a seen alert is open again only when its problem gets worse;
 `Alert.level` and `AlertAck.level` say how bad it was on the person's screen, and `support` marks none; v0.86.1, 2026-12-24, #208: the sums of a
 count's variance live in `tamal_contracts.variance`, no field changes; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
@@ -894,13 +893,21 @@ surplus in one never pays for a shortage in another.
 - `waste`: the income statement's `waste_value` of the same days, by ingredient.
 - `price_rises`: each standing purchase that raised an ingredient's cost 20 % or more over the one
   just before (the ratio to four decimals, as the alerts), for the paid quantity: what was paid less
-  that quantity at the old cost, both without IVA. What was missing or wasted since then, at that
-  location, is taken off the quantity (`counted_elsewhere_qty`), never below zero: it is in the other
-  parts at the new cost already. A typed or imported cost is no purchase and adds nothing.
+  that quantity at the old cost, both without IVA.
+  - The cost just before is the last one set, by an invoice, a receipt (of that same morning too) or
+    a person. A typed or imported cost is no purchase and adds nothing. An invoice dated the day a
+    person typed a cost before it does not become the cost, so it raised nothing.
+  - What was missing or wasted since then, at that location, is taken off the quantity
+    (`counted_elsewhere_qty`), never below zero: it is in the other parts at the new cost already.
+    What a later count found again is not missing.
+  - Only what was lost at more than the old cost (its value over its quantity) is taken off: lost at
+    the old cost, it holds nothing of the rise.
+  - Each lost quantity comes off one rise, the newest first; what is left of it goes on to the rise
+    before.
 - `total` is the sum of the parts, and each part the sum of its lines. What has no cost adds nothing.
 - `uncounted_location_ids` says which locations have no count in those days: their shortage is not
-  known, so the total is not complete. `Dashboard.detected_losses` has the same totals for its range;
-  with no count `has_count` is false and its `total` is the waste and the rises alone.
+  known, so the total is not complete. This figure lives here alone:
+  `Dashboard.detected_losses` is always null.
 
 ## 5. POS sync
 

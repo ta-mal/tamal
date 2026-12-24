@@ -44,6 +44,10 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 - What it means:
   - The parts are the net shortages over tolerance of the month's counts, the income statement's waste, and what was paid over the cost before by each purchase that raised it 20 % or more. The rules are in the contract, section 4, "Money lost".
   - A kilo bought at the new cost and then missing or wasted is already in the other parts at the new cost, so it leaves the rise. Beef from $0.10 to $0.15 the gram, 1,000 g bought, 200 missing and 200 wasted since: the rise is 600 g, $30.00.
+  - Each lost kilo comes off one rise, the newest purchase first; only what is left goes on to the rise before. From $0.10, 1,000 g at $0.15 and 1,000 g at $0.20, then 1,000 g missing at $0.20: the second rise is all in the shortage and the first keeps its $50.00.
+  - A kilo lost at the old cost or less holds nothing of the rise and takes nothing off it.
+  - A purchase is compared with the last cost set before it, a receipt of the same morning included: a receipt is a purchase, not a cost typed by hand. A cost really typed by hand still wins over an invoice of that day.
+  - The figure has its own route and is not in the dashboard's answer (`detected_losses` stays null), so Resumen never waits for it.
   - The rise is taken from what was paid, not from the unit cost, which is rounded.
   - Only the days asked are looked at: what is missing or wasted next month does not change this month's rise.
   - With no count there is no total and no zero, but an invitation to count. With some branches counted the total says it is incomplete.

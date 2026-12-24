@@ -164,6 +164,39 @@ test('a branch nobody counted is said, and Ver conteos opens Conteos', async ({ 
   await expect(page.getByText('Faltó $420.00')).toBeVisible();
 });
 
+test('Ver conteos shows the counts, and a half typed one is still there', async ({ page }) => {
+  await openFinance(page);
+  const seeCounts = async () => {
+    await part(page, 'Faltó al contar').click();
+    await page.getByRole('button', { name: 'Ver conteos' }).click();
+    await expect(page.getByText('Faltó $420.00')).toBeVisible();
+  };
+  const typed = page.getByLabel('¿Cuánto hay de Bistec de res? En kg');
+  await seeCounts();
+  await page.getByRole('button', { name: 'Contar', exact: true }).click();
+  await typed.fill('3');
+  await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
+  await seeCounts();
+  await expect(typed).toHaveCount(0);
+  await page.getByRole('button', { name: 'Contar', exact: true }).click();
+  await expect(typed).toHaveValue('3');
+});
+
+test('a long name without spaces stays clear of its amount', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const line = { ingredient_id: 'x', base_unit: 'g', qty: '500', times: 1, value: 123456789 };
+  await answer(page, { waste: { value: line.value, lines: [{ ...line, name: 'Ñ'.repeat(120) }] } });
+  await openFinance(page);
+  await part(page, 'Merma').click();
+  const row = page.getByRole('dialog').getByRole('listitem');
+  const fits = await row.evaluate((li) => li.firstElementChild?.scrollWidth ?? 0);
+  const box = await row.locator('span').first().boundingBox();
+  const amount = await row.locator('.mono').boundingBox();
+  if (box === null || amount === null) throw new Error('missing boxes');
+  expect(box.x + Math.max(box.width, fits)).toBeLessThanOrEqual(amount.x);
+  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/nombre-largo-360.png` });
+});
+
 test('while it loads, or when it fails, the rest of Resumen is there', async ({ page }) => {
   let go = (): void => undefined;
   const held = new Promise<void>((done) => {

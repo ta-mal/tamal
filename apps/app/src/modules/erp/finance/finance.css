@@ -1661,6 +1661,10 @@
   min-height: 52px;
   padding: 8px 0;
 }
+.finance-lost-lines li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .finance-lost-lines small {
   display: block;
   font-size: 0.875rem;

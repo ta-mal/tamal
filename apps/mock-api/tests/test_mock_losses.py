@@ -1,7 +1,5 @@
 """TM-210: the mock's money lost comes from its own counts, waste and purchases."""
 
-# ruff: noqa: E501
-
 import datetime as dt
 from typing import Any
 from uuid import uuid4
@@ -41,11 +39,6 @@ def test_the_demo_month_by_hand(room: Room) -> None:  # noqa: F811
     assert lines(got["price_rises"]) == [("Suadero", "10000", 37000)]
     assert got["price_rises"]["lines"][0]["counted_elsewhere_qty"] == "0"
     assert got["total"] == 85250
-    # and the dashboard says the same
-    told = room.ok("GET", "/v1/reports/dashboard",
-                   params={"start": "2026-12-01", "end": "2026-12-01"})["detected_losses"]  # fmt: skip
-    assert told == {"variance_over_tolerance": 42000, "waste": 6250,
-                    "price_increases_caught": 37000, "total": 85250, "has_count": True}  # fmt: skip
 
 
 def test_november_has_its_count_and_october_none(room: Room) -> None:  # noqa: F811
@@ -71,6 +64,28 @@ def test_what_was_wasted_since_the_rise_is_counted_once(room: Room) -> None:  # 
     (rise,) = after["price_rises"]["lines"]
     room.ok("POST", f"/v1/purchases/{rise['purchase_id']}/reverse")
     assert month(room, "2026-12-01", max(until, "2026-12-02"))["price_rises"]["lines"] == []
+
+
+def test_two_rises_of_one_ingredient(room: Room) -> None:  # noqa: F811
+    """The real API's case: 1,000 g at $0.15 and 1,000 g at $0.20 where it cost $0.10, and 1,000 g
+    missing at $0.20. The second rise is all in the $200.00 missing; the first keeps its $50.00."""
+    until = max(str(dt.datetime.now(dt.UTC).date() + dt.timedelta(1)), "2026-12-02")
+    beef = room.ok(
+        "POST", "/v1/ingredients", json={"name": "Res", "base_unit": "g", "unit_cost": "0.10"}
+    )["id"]
+    for paid in (15000, 20000):
+        room.ok("POST", "/v1/inventory/receipts", json={
+            "location_id": str(demo.LOC), "ingredient_id": beef, "qty": "1000", "unit": "g",
+            "paid": paid, "includes_iva": False})  # fmt: skip
+    room.count(beef, "1000")
+    got = month(room, "2026-12-01", until)
+    mine = [
+        x
+        for p in ("shortage", "price_rises")
+        for x in got[p]["lines"]
+        if x["ingredient_id"] == beef
+    ]
+    assert [x["value"] for x in mine] == [20000, 5000]
 
 
 @pytest.mark.parametrize(

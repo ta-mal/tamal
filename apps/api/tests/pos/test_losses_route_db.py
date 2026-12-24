@@ -97,11 +97,6 @@ def test_every_peso_once_on_the_real_ledger(b: Lost) -> None:
     assert -r["shortage"]["value"] == sum(
         b.variance(id)["over_tolerance_value"] for id in (first, second)
     )
-    # and the dashboard has the same totals
-    dashboard = b.ok("GET", "/v1/reports/dashboard", params=b.days)
-    assert dashboard["detected_losses"] == {
-        "variance_over_tolerance": 3000, "waste": 4000, "price_increases_caught": 3000,
-        "total": 10000, "has_count": True}  # fmt: skip
 
 
 @pytest.mark.parametrize(("paid", "value"), [(12000, 2000), (11999, 0), (9000, 0)])
@@ -242,6 +237,50 @@ def test_an_invoice_counts_on_its_own_day_and_loses_to_a_cost_typed_that_day(w: 
         (w.mine.tenant, UUID(shop.tomato), day, w.mine.user),
     )
     assert b.report()["price_rises"]["lines"] == []
+
+
+def test_a_dearer_invoice_is_compared_with_the_receipt_of_that_morning(w: World) -> None:
+    """A receipt has who typed it, and is a purchase all the same: 1,000 g at $0.01, then 20 kg for
+    $400.00 at $0.02: $200.00 more. Another receipt at $0.02, that day or the next, rose nothing."""
+    shop, b = Shop(w), Lost(w)
+    w.admin.execute(
+        "delete from public.ingredient_price where ingredient_id = %s", (UUID(shop.tomato),)
+    )
+    b.price(shop.tomato, "0.01", 9)
+    b.buy(shop.tomato, "1000", 1000)
+    doc = shop.draft(ago=0)
+    assert shop.usual(doc).status_code == 200
+    (rise,) = b.report()["price_rises"]["lines"]
+    assert (rise["purchase_id"], rise["old_unit_cost"], rise["value"]) == (doc["id"], "0.01", 20000)
+    b.buy(shop.tomato, "20000", 40000)
+    assert [x["purchase_id"] for x in b.report()["price_rises"]["lines"]] == [doc["id"]]
+    for sql in (
+        "update public.ingredient_price set effective_from = effective_from - 1"
+        " where ingredient_id = %s",
+        "update public.purchase_doc set document_date = document_date - 1 where tenant_id ="
+        " (select tenant_id from public.ingredient where id = %s)",
+    ):
+        w.admin.execute(sql, (UUID(shop.tomato),))
+    b.buy(shop.tomato, "20000", 40000)
+    assert [x["purchase_id"] for x in b.report()["price_rises"]["lines"]] == [doc["id"]]
+
+
+def test_two_rises_and_the_cost_of_what_was_lost(b: Lost) -> None:
+    """1,000 g at $0.15 and 1,000 g at $0.20 where it cost $0.10, then 1,000 g missing at $0.20:
+    they are the second purchase's, and the first rise keeps its $50.00."""
+    beef = b.stocked("Res", "0")
+    first = b.buy(beef, "1000", 15000)
+    b.buy(beef, "1000", 20000)
+    b.count((beef, "1000"))
+    assert b.money() == (20000, 0, 5000, 25000)
+    (rise,) = b.report()["price_rises"]["lines"]
+    assert (rise["purchase_id"], rise["counted_elsewhere_qty"]) == (first, "0")
+    # the cost was typed back to what it was: 500 g wasted at $0.10 carry no rise
+    lime = b.stocked("Limón", "0")
+    b.buy(lime, "1000", 15000)
+    b.ok("PATCH", f"/v1/ingredients/{lime}", json={"unit_cost": "0.10"})
+    b.waste(lime, "500")
+    assert b.money() == (20000, 5000, 10000, 35000)
 
 
 def test_the_range_is_checked(b: Lost) -> None:

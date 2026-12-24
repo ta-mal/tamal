@@ -70,6 +70,23 @@ class Bought:
     new_unit_cost: Decimal
 
 
+@dataclass
+class _Lost:
+    """Missing in a count (or found again, below zero) or wasted, and what no rise has taken yet."""
+
+    at: dt.datetime
+    qty: Decimal
+    value: int
+    left: Decimal
+
+    def carries(self, b: Bought) -> bool:
+        """Lost since that purchase and at more than the cost before it, so its rise is in `value`.
+        In centavos: the unit cost of 3 g is off by the rounding of its value."""
+        return self.at >= b.at and abs(self.value) > round_half_up(
+            b.old_unit_cost * abs(self.qty) * 100
+        )
+
+
 def is_rise(old: Decimal, new: Decimal) -> bool:
     """20 % or more, the ratio rounded to four decimals because a cost is: as the alerts."""
     return old > 0 and (new / old).quantize(Decimal("0.0001"), ROUND_HALF_UP) >= RISE
@@ -113,27 +130,30 @@ def losses(
         and sum(c.difference_value or 0 for c in found) < 0
     }
 
+    lost: dict[tuple[UUID, UUID], list[_Lost]] = {}
+    for key, found in short.items():
+        lost[key] = [
+            _Lost(c.closed_at, -c.difference_qty, -c.difference_value, -c.difference_qty)
+            for c in found
+            if c.difference_value is not None
+        ]
+    for w in wasted:
+        if w.value:
+            row = _Lost(w.at, w.qty, w.value, w.qty)
+            lost.setdefault((w.location_id, w.ingredient_id), []).append(row)
+
     rises = []
-    for b in bought:
+    # the newest first: what is lost is of the last goods in, and only what is left of it goes on to
+    # the rise before
+    for b in sorted(bought, key=lambda b: b.at, reverse=True):
         if not is_rise(b.old_unit_cost, b.new_unit_cost):
             continue
-        # Missing or wasted at the new cost, so the rise of those units is in the other parts. What
-        # a later count found again was taken off there, so here too.
-        gone = sum(
-            (
-                -c.difference_qty
-                for c in short.get((b.location_id, b.ingredient_id), [])
-                if c.closed_at >= b.at and c.difference_value is not None
-            ),
-            _NONE,
-        ) + sum(
-            w.qty
-            for w in wasted
-            if (w.location_id, w.ingredient_id) == (b.location_id, b.ingredient_id)
-            and w.at >= b.at
-            and w.value
-        )
-        elsewhere = min(b.qty, max(_NONE, gone))
+        carry = [x for x in lost.get((b.location_id, b.ingredient_id), []) if x.carries(b)]
+        elsewhere = rest = min(b.qty, max(_NONE, sum((x.left for x in carry), _NONE)))
+        for x in carry:
+            used = min(rest, max(_NONE, x.left))
+            x.left -= used
+            rest -= used
         left = b.qty - elsewhere
         # from what was paid, not from the rounded unit cost: 30 kg for $1,000 is $1,000
         value = round_half_up(b.paid * left / b.qty - b.old_unit_cost * left * 100)
@@ -180,16 +200,4 @@ def losses(
         shortage=shortage if has_count else None,
         waste=waste,
         price_rises=price_rises,
-    )
-
-
-def detected(report: f.LossReport) -> f.DetectedLosses:
-    """The dashboard's totals: with no count, only what is known without one."""
-    short = report.shortage.value if report.shortage else 0
-    return f.DetectedLosses(
-        variance_over_tolerance=short,
-        waste=report.waste.value,
-        price_increases_caught=report.price_rises.value,
-        total=short + report.waste.value + report.price_rises.value,
-        has_count=report.shortage is not None,
     )

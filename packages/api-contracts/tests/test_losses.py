@@ -1,6 +1,8 @@
 """TM-210: the money lost, each peso once. Every figure is worked out by hand in its test."""
 
 import datetime as dt
+import time
+from dataclasses import replace
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID, uuid5
@@ -9,7 +11,7 @@ import pytest
 
 from tamal_contracts import finance as f
 from tamal_contracts.common import BaseUnit
-from tamal_contracts.losses import Bought, Counted, Wasted, detected, losses
+from tamal_contracts.losses import Bought, Counted, Wasted, losses
 from tamal_contracts.variance import over_tolerance
 
 NS = UUID(int=210)
@@ -89,9 +91,6 @@ def test_every_peso_is_counted_once() -> None:
     assert (short.qty, short.times) == (D(200), 2)
     assert (wasted.qty, wasted.times) == (D(300), 2)
     assert (rise.qty, rise.counted_elsewhere_qty) == (D(1000), D(400))
-    assert detected(got).model_dump() == {
-        "variance_over_tolerance": 3000, "waste": 4000, "price_increases_caught": 3000,
-        "total": 10000, "has_count": True}  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -179,8 +178,6 @@ def test_no_count_has_no_total_and_no_zero() -> None:
     got = report(waste("Sal", 6, "100"), buy("Res", 5, "10", "0.10", "0.20"), places=(A, B))
     assert (got.total, got.shortage, got.waste.value) == (None, None, 1000)
     assert (got.counted_location_ids, got.uncounted_location_ids) == ([], [A, B])
-    told = detected(got)
-    assert (told.has_count, told.variance_over_tolerance, told.total) == (False, 0, 1100)
 
 
 def test_with_one_branch_counted_the_total_is_what_is_known() -> None:
@@ -198,3 +195,71 @@ def test_without_a_cost_it_adds_nothing() -> None:
 def test_the_most_money_goes_first() -> None:
     got = report(*(waste(n, 5, q) for n, q in (("Ajo", "10"), ("Res", "90"), ("Col", "90"))))
     assert [x.name for x in got.waste.lines] == ["Col", "Res", "Ajo"]
+
+
+def rises(got: f.LossReport) -> dict[str, tuple[D, int]]:
+    """By the new cost: the quantity in the other parts, and the money left."""
+    return {str(x.new_unit_cost): (x.counted_elsewhere_qty, x.value) for x in got.price_rises.lines}
+
+
+TWO = (buy("Res", 2, "1000", "0.10", "0.15"), buy("Res", 4, "1000", "0.15", "0.20"))
+
+
+def test_a_lost_kilo_comes_off_one_rise_the_newest_first() -> None:
+    """1,000 g at $0.15 and 1,000 g at $0.20, where it cost $0.10: $50.00 more, and $50.00 more.
+
+    1,000 g missing at $0.20 are the second purchase's: $200.00 missing, and the first rise's
+    $50.00. In all $250.00: the $350.00 paid less the 1,000 g that are left at $0.10.
+    """
+    assert rises(report(EMPTY, *TWO)) == {"0.15": (D(0), 5000), "0.20": (D(0), 5000)}
+    missing = count("Res", 6, "2000", "1000", "0.20")
+    got = report(*TWO, missing)
+    assert money(got) == (20000, 0, 5000, 25000)
+    assert rises(got) == {"0.15": (D(0), 5000)}
+    # 1,400 g, some of them wasted: 1,000 g off the second and 400 g off the first, 600 x $0.05
+    got = report(*TWO, count("Res", 6, "2000", "1000", "0.20"), waste("Res", 5, "400", "0.20"))
+    assert rises(got) == {"0.15": (D(400), 3000)}
+    # all of it: nothing is left of either
+    assert rises(report(*TWO, count("Res", 6, "2000", "0", "0.20"))) == {}
+
+
+def test_what_was_lost_at_the_old_cost_is_not_in_the_rise() -> None:
+    rise = buy("Res", 5, "1000", "0.10", "0.15")
+    # 500 g wasted after it, still at $0.10 (a dish made before): $50.00, and the rise is whole
+    got = report(EMPTY, rise, waste("Res", 6, "500", "0.10"))
+    assert money(got) == (0, 5000, 5000, 10000)
+    assert report(rise, count("Res", 6, "1000", "500", "0.10")).price_rises.value == 5000
+    # 3 g at $0.185 are 55.5 centavos, kept as 56: the centavo is no dearer cost
+    rise = buy("Res", 5, "1000", "0.185", "0.222")
+    old = replace(waste("Res", 6, "3", "0.185"), value=56)
+    assert rises(report(EMPTY, rise, old)) == {"0.222": (D(0), 3700)}
+
+
+def test_a_loss_goes_to_the_rise_it_carries() -> None:
+    """100 g wasted at $0.15 after both rises carry the first ($0.10 to $0.15), not the second:
+    900 g x $0.05 = $45.00 and the whole $50.00. And the $15.00 of the waste."""
+    got = report(EMPTY, *TWO, waste("Res", 6, "100", "0.15"))
+    assert rises(got) == {"0.15": (D(100), 4500), "0.20": (D(0), 5000)}
+    assert got.total == 1500 + 4500 + 5000
+
+
+def test_what_was_found_again_is_off_every_rise_once() -> None:
+    """1,500 g missing at $0.20 and 700 g found again: 800 g, all of the second purchase, of which
+    200 g x $0.05 = $10.00 are left; the first keeps its $50.00."""
+    got = report(
+        *TWO, count("Res", 6, "2000", "500", "0.20"), count("Res", 8, "500", "1200", "0.20")
+    )
+    assert rises(got) == {"0.20": (D(800), 1000), "0.15": (D(0), 5000)}
+    # and with 300 g found, 1,200 g: the second whole and 200 g of the first, 800 x $0.05
+    got = report(
+        *TWO, count("Res", 6, "2000", "500", "0.20"), count("Res", 8, "500", "800", "0.20")
+    )
+    assert rises(got) == {"0.15": (D(200), 4000)}
+
+
+def test_a_year_of_five_branches_takes_no_time() -> None:
+    wasted = [waste(f"i{n % 200}", 1 + n % 28, "10") for n in range(36_000)]
+    bought = [buy(f"i{n % 200}", 1 + n % 28, "1000", "0.10", "0.15") for n in range(1_700)]
+    began = time.perf_counter()
+    report(EMPTY, *wasted, *bought)
+    assert time.perf_counter() - began < 2  # 4.5 s when each rise read all the waste

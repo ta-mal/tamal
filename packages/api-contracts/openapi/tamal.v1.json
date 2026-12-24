@@ -2182,7 +2182,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Always null: the money lost is in `GET /v1/reports/losses`."
           },
           "end": {
             "format": "date",
@@ -2281,7 +2282,7 @@
       },
       "DetectedLosses": {
         "additionalProperties": false,
-        "description": "The 'pays for itself' number: the totals of `LossReport` for the same days.",
+        "description": "The 'pays for itself' number.",
         "properties": {
           "has_count": {
             "description": "False: no closed count in the period, so no variance.",

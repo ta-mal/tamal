@@ -856,7 +856,7 @@ export interface ItemPerformance {
 }
 
 /**
- * The 'pays for itself' number: the totals of `LossReport` for the same days.
+ * The 'pays for itself' number.
  */
 export interface DetectedLosses {
   /** False: no closed count in the period, so no variance. */
@@ -891,6 +891,7 @@ export interface Dashboard {
   average_ticket: Metric;
   bottom_items: ItemPerformance[];
   cost_of_goods: Metric;
+  /** Always null: the money lost is in `GET /v1/reports/losses`. */
   detected_losses?: DetectedLosses | null;
   end: string;
   /** The statement's gross_profit (waste subtracted) over its net_sales. */

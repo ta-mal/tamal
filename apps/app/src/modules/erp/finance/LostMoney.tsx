@@ -6,7 +6,7 @@ import { useServerData } from '../../admin/kit';
 import { Sheet } from '../../pos/floor/FloorSheet';
 import '../../pos/floor.css';
 import { pesos } from '../costing/costing';
-import { type Asked, askInventory, NEW_COUNT } from '../inventory/ask';
+import { type Asked, askInventory, LAST_COUNT, NEW_COUNT } from '../inventory/ask';
 import { lostGap, lostPeriod, lostRange, lostRows, type Part, PARTS } from './losses';
 import { LOST_ES as T, SUMMARY_ES } from './summaryStrings';
 
@@ -182,7 +182,7 @@ function Lines({
             <button
               type="button"
               className="btn btn-outline"
-              onClick={go({ tab: 'counts', id: null, place }, onInventory)}
+              onClick={go({ tab: 'counts', id: LAST_COUNT, place }, onInventory)}
             >
               {T.verConteos}
             </button>

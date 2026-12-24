@@ -451,7 +451,7 @@ class ItemPerformance(Model):
 
 
 class DetectedLosses(Model):
-    """The 'pays for itself' number: the totals of `LossReport` for the same days."""
+    """The 'pays for itself' number."""
 
     variance_over_tolerance: NonNegativeCents
     waste: NonNegativeCents
@@ -534,7 +534,9 @@ class Dashboard(Model):
     top_items: list[ItemPerformance]
     bottom_items: list[ItemPerformance]
     open_alerts: int
-    detected_losses: DetectedLosses | None = None
+    detected_losses: DetectedLosses | None = Field(
+        default=None, description="Always null: the money lost is in `GET /v1/reports/losses`."
+    )
     quality: StatementQuality
 
 

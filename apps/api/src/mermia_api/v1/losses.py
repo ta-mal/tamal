@@ -80,12 +80,12 @@ group by m.location_id, i.id, i.name, i.base_unit, m.source_type, m.source_id
 having sum(m.value) <> 0
 """
 
-# The cost a standing purchase set (a cancelled one has none) and the one it replaced: the cost of
-# record then, as `app.price_of_record` would say it. One that did not become the cost of its day,
-# because a person had typed another, raised nothing.
+# The cost each standing purchase set (a cancelled one has none) and the one it replaced. A purchase
+# is compared with the last cost set before it, a receipt of the same morning too (`source_ref`
+# tells it from a cost typed by hand: both have `entered_by`). An invoice after a cost typed that
+# day did not become the cost, so it raised nothing and nothing is compared with it.
 _BOUGHT = """
-select b.*, was.unit_price_net, p.unit_price_net
-from (
+with b as materialized (
   select m.location_id, d.id as purchase_id, least(d.document_date, m.business_date) as day,
     m.created_at, i.id as ingredient_id, i.name, i.base_unit::text, sum(m.qty_delta) as qty,
     sum(m.value)::bigint as paid
@@ -99,20 +99,23 @@ from (
     and (%(loc)s::uuid is null or m.location_id = %(loc)s)
   group by m.location_id, d.id, d.document_date, m.business_date, m.created_at, i.id, i.name,
     i.base_unit
-) b
-join public.ingredient_price p on p.tenant_id = %(tenant)s and p.ingredient_id = b.ingredient_id
-  and p.source_ref = 'purchase:' || b.purchase_id
-cross join lateral (
-  select q.unit_price_net, q.effective_from, q.entered_by from public.ingredient_price q
-  where q.tenant_id = p.tenant_id and q.ingredient_id = p.ingredient_id and q.source <> 'benchmark'
-    and (q.effective_from < p.effective_from
-      or q.effective_from = p.effective_from and q.created_at < p.created_at)
-  order by q.effective_from desc, q.entered_by is null, array_position(
-    array['cfdi', 'nota', 'sr_import', 'manual']::app.ingredient_price_source[], q.source),
-    q.created_at desc
-  limit 1
-) was
-where p.effective_from > was.effective_from or p.entered_by is not null or was.entered_by is null
+), price as (
+  select ingredient_id, source_ref, unit_price_net, effective_from, created_at, entered_by,
+    bool_or(entered_by is not null and coalesce(source_ref, '') not like 'purchase:%%')
+      over (partition by ingredient_id, effective_from order by created_at) as typed
+  from public.ingredient_price
+  where tenant_id = %(tenant)s and source <> 'benchmark'
+    and ingredient_id in (select ingredient_id from b)
+), cost as (
+  select *, lag(unit_price_net) over (
+    partition by ingredient_id order by effective_from, created_at, entered_by is not null
+  ) as was
+  from price where entered_by is not null or not typed
+)
+select b.*, c.was, c.unit_price_net
+from b join cost c on c.ingredient_id = b.ingredient_id
+  and c.source_ref = 'purchase:' || b.purchase_id
+where c.was is not null
 """
 
 
@@ -123,7 +126,6 @@ def _counted(r: tuple[Any, ...]) -> Counted:
 
 
 def read_losses(s: Session, start: dt.date, end: dt.date, location_id: UUID | None) -> f.LossReport:
-    """The one computation; the dashboard's totals are its own."""
     args: dict[str, Any] = {
         "tenant": s.caller.tenant_id,
         "loc": location_id,
