@@ -11,6 +11,7 @@ import { test as playwright } from '@playwright/test';
  * handlers throw from then on; a handler that fails while the test still runs fails it as before.
  * Specs that route with such a handler import `test` from here (or from `./scoped`, built on it).
  */
+// TODO: #1480 a lint rule so every spec takes `test` from here, not from '@playwright/test'.
 export const test = playwright.extend({
   page: async ({ page }, use) => {
     await use(page);
