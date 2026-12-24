@@ -81,14 +81,14 @@
 }
 .inv-tabs {
   display: flex;
-  gap: 26px;
+  gap: clamp(14px, 4.4vw, 26px); /* three tabs fit from 320 px on */
 }
 .inventory .inv-tabs button {
   min-height: 48px;
   padding: 0;
   border-bottom: 3px solid transparent;
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: clamp(21px, 6.6vw, 26px);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -101,6 +101,7 @@
 }
 .inv-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
 }
@@ -606,6 +607,12 @@
 }
 .is-counts .admin-place {
   order: -1;
+  min-width: 0;
+  max-width: 100%;
+}
+.is-counts .admin-place select {
+  width: 100%;
+  min-width: 0;
 }
 .is-counts .inv-when {
   gap: 4px;

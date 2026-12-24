@@ -268,3 +268,115 @@ def test_a_pin_session_reads_no_money(pins: Pins) -> None:
     listed = pins.api.get(COUNTS, headers=pin, params={"location_id": str(pins.rig.here)})
     assert listed.status_code == 200  # the demo's count is there, without its money
     assert [x["difference_value"] for x in listed.json()["items"]] == [None]
+
+
+def _receipt(b: Books, ing: str, paid: int) -> str:
+    return str(b.ok("POST", "/v1/inventory/receipts", 201, json={
+        "location_id": str(b.w.loc), "ingredient_id": ing, "qty": "5", "unit": "kg",
+        "paid": paid})["id"])  # fmt: skip
+
+
+def test_a_wrong_price_taken_back_does_not_stay_in_the_count(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    wrong = _receipt(b, beef, 10_000_000)  # $100,000 instead of $1,000: $20 a gram
+    id = b.count((beef, "5900"))
+    assert (b.line(id, beef)["difference_value"], b.shortage()) == (-200_000, 200_000)
+    b.ok("POST", f"/v1/purchases/{wrong}/reverse")
+    line = b.line(id, beef)  # 4,900 g more than the 1,000 there were, at $0.20
+    assert Decimal(line["unit_cost"]) == Decimal("0.2")
+    assert (line["difference_qty"], line["difference_value"]) == ("4900", 98_000)
+    assert b.shortage() == -98_000
+    assert b.listed()["items"][0]["difference_value"] == 98_000
+    assert b.w.one("select on_hand from public.stock_level where ingredient_id = %s",
+                   UUID(beef)) == 5900  # fmt: skip
+    b.move(beef, "sale", "-100", _now() - dt.timedelta(hours=1))  # late: at the right cost too
+    assert b.line(id, beef)["difference_value"] == 100_000
+    b.ok("DELETE", f"{COUNTS}/{id}", 204)
+    assert b.shortage() == 0
+
+
+def test_only_the_counts_that_used_the_price_change(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    before = b.count((beef, "900"))
+    first = _receipt(b, beef, 150_000)  # $0.30
+    between = b.count((beef, "5800"))
+    second = _receipt(b, beef, 200_000)  # $0.40
+    after = b.count((beef, "10700"))
+    b.ok("POST", f"/v1/purchases/{second}/reverse")
+    costs = [Decimal(b.line(x, beef)["unit_cost"]) for x in (before, between, after)]
+    assert costs == [Decimal("0.2"), Decimal("0.3"), Decimal("0.3")]
+    b.ok("POST", f"/v1/purchases/{first}/reverse")
+    costs = [Decimal(b.line(x, beef)["unit_cost"]) for x in (before, between, after)]
+    assert costs == [Decimal("0.2")] * 3
+    total = sum(x["difference_value"] for x in b.listed()["items"])
+    assert total == -b.shortage()
+
+
+def test_with_no_price_left_the_difference_has_no_cost(b: Books) -> None:
+    salt = b.ingredient("Sal", None, "100")
+    wrong = _receipt(b, salt, 10_000_000)
+    id = b.count((salt, "5000"))
+    b.ok("POST", f"/v1/purchases/{wrong}/reverse")
+    line = b.line(id, salt)
+    assert (line["unit_cost"], line["difference_value"]) == (None, None)
+    assert b.shortage() == 0
+
+
+def test_waste_at_a_wrong_price_is_corrected_and_can_still_be_undone(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    wrong = _receipt(b, beef, 10_000_000)
+    kept, undone, after = (
+        b.ok("POST", "/v1/inventory/waste", 201, json={
+            "location_id": str(b.w.loc), "subject_kind": "ingredient", "subject_id": beef,
+            "qty": qty, "unit": "g", "reason_code": "other",
+            "occurred_at": _now().isoformat()})["id"]
+        for qty in ("100", "50", "10")
+    )  # fmt: skip
+    b.ok("DELETE", f"/v1/inventory/waste/{undone}", 204)
+
+    def wasted() -> int:
+        return int(b.w.one("select -sum(value) from public.stock_movement where kind = 'waste'"
+                           " and ingredient_id = %s", UUID(beef)))  # fmt: skip
+
+    assert wasted() == 220_000
+    b.ok("POST", f"/v1/purchases/{wrong}/reverse")
+    assert wasted() == 2_200
+    assert b.w.one("select value from public.waste_entry_cost where waste_entry_id = %s",
+                   UUID(kept)) == 2_000  # fmt: skip
+    b.ok("DELETE", f"/v1/inventory/waste/{after}", 204)
+    assert wasted() == 2_000
+
+
+def _throw(b: Books, ing: str, qty: str = "100") -> str:
+    return str(b.ok("POST", "/v1/inventory/waste", 201, json={
+        "location_id": str(b.w.loc), "subject_kind": "ingredient", "subject_id": ing,
+        "qty": qty, "unit": "g", "reason_code": "other",
+        "occurred_at": _now().isoformat()})["id"])  # fmt: skip
+
+
+def _waste_cost(b: Books, entry: str) -> int:
+    return int(b.w.one("select value from public.waste_entry_cost where waste_entry_id = %s",
+                       UUID(entry)))  # fmt: skip
+
+
+@pytest.mark.parametrize("second", [15_000_000, 10_000_000], ids=["another price", "the same"])
+def test_two_wrong_purchases_cancelled_in_the_order_they_came(b: Books, second: int) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    first = _receipt(b, beef, 10_000_000)
+    waste, id = _throw(b, beef), b.count((beef, "5000"))
+    later = _receipt(b, beef, second)
+    for x in (first, later):
+        b.ok("POST", f"/v1/purchases/{x}/reverse")
+    assert _waste_cost(b, waste) == 2_000
+    assert Decimal(b.line(id, beef)["unit_cost"]) == Decimal("0.2")
+
+
+def test_a_duplicate_cancelled_leaves_what_the_standing_one_explains(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    twice = _receipt(b, beef, 150_000)
+    _receipt(b, beef, 150_000)  # $0.30 again: this one stands
+    waste, id = _throw(b, beef), b.count((beef, "5000"))
+    _receipt(b, beef, 250_000)  # $0.50, after them
+    b.ok("POST", f"/v1/purchases/{twice}/reverse")
+    assert _waste_cost(b, waste) == 3_000
+    assert Decimal(b.line(id, beef)["unit_cost"]) == Decimal("0.3")

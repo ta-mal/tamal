@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useShowBranch } from '../../../shell/branch';
 import { LocationPicker } from '../../admin/kit';
 import type { SectionDefinition } from '../../types';
@@ -34,15 +34,21 @@ export function InventoryHome({
   useShowBranch(access.locations.find((l) => l.id === place)?.name);
   const open = (Object.keys(TABS) as Tab[]).filter((t) => sections.some((s) => s.id === t));
   const [tab, setTab] = useState<Tab>(asked?.tab ?? open[0] ?? 'stock');
+  const nav = useRef<HTMLElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current) nav.current?.querySelector<HTMLElement>('[aria-current]')?.focus();
+  }, [tab]); // each section draws the tabs again, so the one pressed is gone
   if (place === '') return <p className="notice">{T.shell.sinSucursal}</p>;
   const tabs: ReactNode = (
-    <nav className="inv-tabs" aria-label={T.a11y.secciones}>
+    <nav ref={nav} className="inv-tabs" aria-label={T.a11y.secciones}>
       {open.map((t) => (
         <button
           key={t}
           type="button"
           aria-current={t === tab ? 'page' : undefined}
           onClick={() => {
+            moved.current = true;
             setTab(t);
             setAsked(null);
           }}

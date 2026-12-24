@@ -109,7 +109,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #912: a payment's provider reference is masked whoever writes it
                               'mask_provider_ref',
                               -- #1244: a back-office change of a dish's is_available is stamped at the server's clock
-                              'stamp_item_availability')), 0::bigint,
+                              'stamp_item_availability',
+                              -- TM-1470: only a movement's cost can be corrected, and a price taken back leaves what used it
+                              'block_movement_change', 'recost_movements')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -126,6 +128,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'dining_area:sync_catalog',
             'dining_table:sync_catalog',
             'import_batch:pos_batch_stays_applied,pos_sales_sr_guard',
+            'ingredient_price:recost_movements',
             'location:sync_location_changed',
             'menu_category:sync_catalog',
             'menu_item:record_min_weight_change,sync_catalog',
