@@ -19,6 +19,9 @@ import { type OperationName, operations, type OperationTypes } from './generated
 /** The mock API of `apps/mock-api`: where a development build looks unless told otherwise. */
 export const MOCK_API_BASE_URL = 'http://127.0.0.1:8600';
 
+/** An answer that is a file (the .xlsx template), not JSON nor a page some network put in between. */
+const A_FILE = /^application\/(?!json)/i;
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 /**
@@ -224,6 +227,9 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       });
       ({ status, ok } = response);
       retryAfter = response.headers.get('Retry-After');
+      if (ok && A_FILE.test(response.headers.get('Content-Type') ?? '')) {
+        return await response.blob();
+      }
       text = await response.text();
     } catch (cause) {
       const code = stopped.byTimeout

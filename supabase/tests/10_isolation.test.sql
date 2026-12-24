@@ -233,13 +233,13 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 91::bigint, 'the matrix has all 91 tables');
+select is((select count(*) from cls), 92::bigint, 'the matrix has all 92 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
           'alert=alerts.read,audit_log=reports.read,card_terminal=finance.read,daily_location_metrics=reports.read,daily_sales_agg=reports.read,'
           'dish_cost_snapshot=costing.read,expense=finance.read,import_batch=reports.read,ingredient=inventory.read,'
-          'ingredient_alias=purchasing.read,ingredient_location=inventory.read,ingredient_price=costing.read,'
+          'ingredient_alias=purchasing.read,ingredient_import=inventory.read,ingredient_location=inventory.read,ingredient_price=costing.read,'
           'item_sales_agg=reports.read,modifier_option_effect=costing.read,payment=reports.read,'
           'payroll_entry=finance.read,pending_change=reports.read,'
           'pos_cash_movement=reports.read,pos_check=reports.read,pos_device=devices.manage,pos_order=reports.read,'
@@ -273,15 +273,15 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   T purchasing: 4 tables, 4 pairs, 6 shapes                                =  96
 --   T costing: 4 tables, 4 pairs, 6 shapes                                   =  96
 --     (TM-555: modifier_option_effect is the fourth costing table)
---   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
+--   T inventory.read: 3 tables, 10 pairs, 6 shapes                           = 180
 --   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
 -- TM-122: 2 pairs hold finance.read (owner, admin, by account only):
 --   L inventory.read: 7 tables, 10 pairs, 3 shapes                           = 210
 --     (TM-562: stock_movement left for costing.read)
 --   L finance.read: 5 tables, 2 pairs, 3 shapes                              =  30
-select is((select count(*) from result where perm is not null and expected <> '0'), 1113::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1173::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1113::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1173::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')

@@ -12,6 +12,7 @@ shifts and sales review routes run in the seed's restaurant through the rigs the
 """
 
 import datetime as dt
+import io
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -22,6 +23,7 @@ import pytest
 from conformance_rig import Account, Walk
 from contract_rig import Op
 from files_rig import MemoryStorage
+from openpyxl import load_workbook
 from pairing_rig import CENTRO, RETRY_SECRET, Pairing
 from push_rig import Rig
 from review_rig import Review, pinned_url
@@ -33,6 +35,7 @@ from v1_rig import VERIFIER, linked_accounts
 
 from mermia_api.main import app
 from mermia_api.v1.files import storage
+from mermia_api.v1.ingredient_import import XLSX
 from mermia_api.v1.session import token_verifier
 from tamal_contracts import pin
 
@@ -228,6 +231,35 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("GET", "/v1/recipes/{id}", 200, who, id=recipe["id"])
     w.call("GET", "/v1/recipes", 200, who)
+    # TM-186: the template (not JSON, so its answer is checked here), read, corrected, saved, undone
+    template = "/v1/ingredients/import/template"
+    book = w.api.get(template, headers=who)
+    assert (book.status_code, book.headers["content-type"]) == (200, XLSX)
+    w.hits.add(("GET", template, "200"))
+    w.call(  # as it comes it has only examples
+        "POST", "/v1/ingredients/import/read", 422, who, files={"file": ("a.xlsx", book.content)}
+    )
+    filled = load_workbook(io.BytesIO(book.content))
+    cells: dict[str, tuple[Any, ...]] = {
+        "Insumos": ("Harina TM-186", "kg", 20),
+        "Recetas": ("Taco 2", "Harina TM-186", 40, "gramitos"),
+    }
+    for sheet, row_cells in cells.items():
+        for column, value in enumerate(row_cells, start=1):
+            filled[sheet].cell(6, column).value = value
+    out = io.BytesIO()
+    filled.save(out)
+    rows = w.call(
+        "POST", "/v1/ingredients/import/read", 200, who, files={"file": ("a.xlsx", out.getvalue())}
+    )
+    assert [p["code"] for p in rows["problems"]] == ["unknown_unit"]
+    draft = {"location_id": loc["id"], "draft": rows["draft"]}
+    w.call("POST", "/v1/ingredients/import", 422, who, body=draft)
+    rows["draft"]["recipes"][0]["unit"] = "g"
+    w.call("POST", "/v1/ingredients/import/check", 200, who, body=rows["draft"])
+    done = w.call("POST", "/v1/ingredients/import", 201, who, body=draft)
+    w.call("DELETE", "/v1/ingredients/import/{id}", 204, who, id=done["id"])
+    w.call("DELETE", "/v1/ingredients/import/{id}", 404, who, id=done["id"])
     w.call("GET", "/v1/costing/dishes", 200, who, params={"location_id": loc["id"]})
     w.call(
         "GET", "/v1/costing/dishes/{menu_item_id}", 200, who,

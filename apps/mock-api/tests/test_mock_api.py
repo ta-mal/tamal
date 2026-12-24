@@ -151,13 +151,16 @@ def test_a_dish_without_a_category_is_costed_and_the_category_filter_leaves_it_o
     assert only.json()["items"] and all(d["category_id"] == cat for d in only.json()["items"])
 
 
+SHEET_GETS = {"/v1/ingredients/import/template"}  # an .xlsx: test_ingredient_import.py
+
+
 def test_no_get_of_the_contract_is_left_untested() -> None:
     def shape(path: str) -> str:
         return "/".join(
             "{}" if len(part) == 36 and part.count("-") == 4 else part for part in path.split("/")
         )
 
-    tested = {shape(path) for path, _ in GETS} | QR_GETS
+    tested = {shape(path) for path, _ in GETS} | QR_GETS | SHEET_GETS
     declared = {
         "/".join("{}" if part.startswith("{") else part for part in path.split("/"))
         for method, path, _ in OPERATIONS
@@ -1176,7 +1179,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.84.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.85.0"
     assert health.min_app_version == "0.1.0"
 
 

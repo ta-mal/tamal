@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.84.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.85.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -172,6 +172,11 @@ export interface BodyImportPurchasePhoto {
   file: Blob | File;
   location_id: string;
   supplier_id?: string | null;
+}
+
+export interface BodyReadImport {
+  /** The .xlsx. */
+  file: Blob | File;
 }
 
 export type FilePurpose = 'purchase_photo' | 'purchase_cfdi' | 'expense_receipt' | 'waste_photo';
@@ -1363,6 +1368,142 @@ export type HoldCause =
   | 'price_changed'
   | 'merged_into'
   | 'totals_mismatch';
+/**
+ * A row of "Insumos", as it was read or as the person corrected it: text, not yet valid.
+ */
+export interface IngredientImportRow {
+  /**
+   * Pesos per `unit`, without IVA.
+   * @maxLength 200
+   */
+  cost?: string;
+  /**
+   * In `unit`. Empty = no minimum.
+   * @maxLength 200
+   */
+  min_qty?: string;
+  /** @maxLength 200 */
+  name?: string;
+  /**
+   * Its row in the spreadsheet.
+   * @minimum 1
+   */
+  row: number;
+  /**
+   * kg, l or pza (also g or ml).
+   * @maxLength 200
+   */
+  unit?: string;
+  /** For an ingredient you already have: take this row's cost. */
+  use_file_cost?: boolean;
+  /**
+   * Above 1, to 100. Empty = 100.
+   * @maxLength 200
+   */
+  yield_pct?: string;
+}
+
+/**
+ * A row of "Recetas": one ingredient of one dish.
+ */
+export interface RecipeImportRow {
+  /**
+   * As the menu names it.
+   * @maxLength 200
+   */
+  dish?: string;
+  /** @maxLength 200 */
+  ingredient?: string;
+  /**
+   * For one portion.
+   * @maxLength 200
+   */
+  qty?: string;
+  /**
+   * Its row in the spreadsheet.
+   * @minimum 1
+   */
+  row: number;
+  /** @maxLength 200 */
+  unit?: string;
+}
+
+/**
+ * What would be saved. A row that is left out is not imported.
+ */
+export interface ImportDraft {
+  /** @maxItems 1000 */
+  ingredients?: IngredientImportRow[];
+  /** @maxItems 5000 */
+  recipes?: RecipeImportRow[];
+}
+
+/**
+ * An ingredient you already have. Its cost stays unless the row says `use_file_cost`.
+ */
+export interface ImportExisting {
+  base_unit: BaseUnit;
+  /** Per base unit. */
+  current_cost?: DecimalString | null;
+  /** Per base unit. */
+  file_cost?: DecimalString | null;
+  ingredient_id: string;
+  name: string;
+  row: number;
+}
+
+export type ImportProblemCode =
+  | 'missing'
+  | 'unknown_unit'
+  | 'other_unit'
+  | 'not_a_number'
+  | 'out_of_range'
+  | 'repeated'
+  | 'unknown_dish'
+  | 'unknown_ingredient'
+  | 'not_allowed';
+export type ImportSheet = 'ingredients' | 'recipes';
+export interface ImportProblem {
+  code: ImportProblemCode;
+  /** The field of the row to correct, e.g. `unit`. */
+  field: string;
+  message_es: string;
+  row: number;
+  sheet: ImportSheet;
+  /** What was written. */
+  value?: string;
+}
+
+/**
+ * The draft with what is wrong in it. Nothing is saved while `problems` is not empty.
+ */
+export interface ImportCheck {
+  changed_ingredients: number;
+  draft: ImportDraft;
+  /** Only those whose cost differs. */
+  existing: ImportExisting[];
+  new_ingredients: number;
+  problems: ImportProblem[];
+  /** Dishes that get a recipe or a new version of it. */
+  recipes: number;
+  /** Dishes that already have another recipe: this one replaces it. */
+  replaced_recipes?: string[];
+}
+
+export interface ImportCreate {
+  draft: ImportDraft;
+  /** The minimums are for this location. */
+  location_id: string;
+}
+
+export interface ImportResult {
+  changed_ingredients: number;
+  /** To undo it. */
+  id: string;
+  new_ingredients: number;
+  recipes: number;
+}
+
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
@@ -4076,6 +4217,11 @@ export type ListIngredientsParams = {
 };
 
 export type CreateIngredientHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type CreateImportHeaders = {
   /** Send the same key when you retry a create; the first answer is replayed. */
   'idempotency-key'?: string | null;
 };

@@ -1,17 +1,17 @@
 """The ERP half: inventory, purchasing, costing, finance, reports and alerts."""
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import costs, demo
+from tamal_mock_api import costs, demo, ingredient_import
 from tamal_mock_api.costs import SeesCosts
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
@@ -42,6 +42,7 @@ def _now() -> dt.datetime:
 # Ingredients and recipes ---------------------------------------------------------------------
 
 INVENTORY = "Inventory"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NO_BATCHES_ES = "Las preparaciones no llevan existencias: al vender se descuentan sus ingredientes."
 
 crud(
@@ -59,6 +60,82 @@ crud(
     what_es="storage area",
     build=lambda b: inv.StorageArea(id=uuid4(), version=1, **b.model_dump()),
 )
+IMPORT = "/ingredients/import"
+_FILE_REFUSED: dict[int | str, dict[str, Any]] = {
+    422: {"model": ErrorResponse, "description": "Not the template, or too big."}
+}
+
+
+@router.get(
+    f"{IMPORT}/template",
+    tags=[INVENTORY],
+    summary="The spreadsheet to fill",
+    description='An .xlsx with the sheets "Insumos" and "Recetas" and the allowed units.',
+    response_class=Response,
+    responses={200: {"content": {XLSX: {"schema": {"type": "string", "format": "binary"}}}}},
+    **perm(P.inventory_read),
+)
+def get_import_template() -> Response:
+    return Response(
+        ingredient_import.template([m.name for m in STATE.full_menu() if m.is_active]),
+        media_type=XLSX,
+    )
+
+
+@router.post(
+    f"{IMPORT}/read",
+    tags=[INVENTORY],
+    summary="Read a filled spreadsheet",
+    description="Answers its rows and what is wrong in them. Saves nothing, the file included.",
+    responses=_FILE_REFUSED,
+    **perm(P.inventory_write),
+)
+def read_import(file: Annotated[UploadFile, File(description="The .xlsx.")]) -> inv.ImportCheck:
+    return _import_check(ingredient_import.read(file.file.read()))
+
+
+@router.post(
+    f"{IMPORT}/check",
+    tags=[INVENTORY],
+    summary="Check corrected rows",
+    description="The same check as the save. Saves nothing.",
+    **perm(P.inventory_write),
+)
+def check_import(body: inv.ImportDraft) -> inv.ImportCheck:
+    return _import_check(body)
+
+
+@router.post(
+    IMPORT,
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Import ingredients and recipes",
+    description="All or nothing: with a problem left, nothing is saved (`422`).",
+    **perm(P.inventory_write),
+)
+def create_import(
+    body: inv.ImportCreate, idempotency_key: IdempotencyKey = None
+) -> inv.ImportResult:
+    return ingredient_import.save(STATE.inventory, STATE.full_menu(), body, idempotency_key)
+
+
+@router.delete(
+    f"{IMPORT}/{{id}}",
+    tags=[INVENTORY],
+    status_code=204,
+    summary="Undo an import",
+    description="Takes back what it created and the costs it changed. `409` once something of it "
+    "was used (stock, a sale, a recipe made or edited later).",
+    **perm(P.inventory_write),
+)
+def undo_import(id: UUID) -> None:
+    ingredient_import.undo(STATE.inventory, id)
+
+
+def _import_check(draft: inv.ImportDraft) -> inv.ImportCheck:
+    return ingredient_import.plan(STATE.inventory, STATE.full_menu(), draft).check
+
+
 crud(
     router,
     "/ingredients",

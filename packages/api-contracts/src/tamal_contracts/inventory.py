@@ -14,7 +14,7 @@ Draft: Arturo owns this half of the contract.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
@@ -198,6 +198,106 @@ class RecipeUpsert(Model):
     yield_qty: Qty
     status: RecipeStatus = RecipeStatus.confirmed
     lines: list[RecipeLineInput] = Field(min_length=1)
+
+
+# Import from a spreadsheet -------------------------------------------------------------------
+
+
+class ImportSheet(StrEnum):
+    ingredients = "ingredients"  # the sheet "Insumos"
+    recipes = "recipes"  # the sheet "Recetas"
+
+
+ImportText = Annotated[str, Field(max_length=200)]
+
+
+class IngredientImportRow(Model):
+    """A row of "Insumos", as it was read or as the person corrected it: text, not yet valid."""
+
+    row: int = Field(ge=1, description="Its row in the spreadsheet.")
+    name: ImportText = ""
+    unit: ImportText = Field(default="", description="kg, l or pza (also g or ml).")
+    cost: ImportText = Field(default="", description="Pesos per `unit`, without IVA.")
+    min_qty: ImportText = Field(default="", description="In `unit`. Empty = no minimum.")
+    yield_pct: ImportText = Field(default="", description="Above 1, to 100. Empty = 100.")
+    use_file_cost: bool = Field(
+        default=False, description="For an ingredient you already have: take this row's cost."
+    )
+
+
+class RecipeImportRow(Model):
+    """A row of "Recetas": one ingredient of one dish."""
+
+    row: int = Field(ge=1, description="Its row in the spreadsheet.")
+    dish: ImportText = Field(default="", description="As the menu names it.")
+    ingredient: ImportText = ""
+    qty: ImportText = Field(default="", description="For one portion.")
+    unit: ImportText = ""
+
+
+class ImportDraft(Model):
+    """What would be saved. A row that is left out is not imported."""
+
+    ingredients: list[IngredientImportRow] = Field(default=[], max_length=1000)
+    recipes: list[RecipeImportRow] = Field(default=[], max_length=5000)
+
+
+class ImportProblemCode(StrEnum):
+    missing = "missing"
+    unknown_unit = "unknown_unit"
+    other_unit = "other_unit"  # it does not measure what the ingredient is measured in
+    not_a_number = "not_a_number"
+    out_of_range = "out_of_range"
+    repeated = "repeated"
+    unknown_dish = "unknown_dish"
+    unknown_ingredient = "unknown_ingredient"
+    not_allowed = "not_allowed"  # e.g. the cost of a prepared ingredient
+
+
+class ImportProblem(Model):
+    sheet: ImportSheet
+    row: int
+    field: str = Field(description="The field of the row to correct, e.g. `unit`.")
+    code: ImportProblemCode
+    value: str = Field(default="", description="What was written.")
+    message_es: str
+
+
+class ImportExisting(Model):
+    """An ingredient you already have. Its cost stays unless the row says `use_file_cost`."""
+
+    row: int
+    ingredient_id: UUID
+    name: str
+    base_unit: BaseUnit
+    current_cost: UnitPrice | None = Field(default=None, description="Per base unit.")
+    file_cost: UnitPrice | None = Field(default=None, description="Per base unit.")
+
+
+class ImportCheck(Model):
+    """The draft with what is wrong in it. Nothing is saved while `problems` is not empty."""
+
+    draft: ImportDraft
+    problems: list[ImportProblem]
+    existing: list[ImportExisting] = Field(description="Only those whose cost differs.")
+    new_ingredients: int
+    changed_ingredients: int
+    recipes: int = Field(description="Dishes that get a recipe or a new version of it.")
+    replaced_recipes: list[str] = Field(
+        default=[], description="Dishes that already have another recipe: this one replaces it."
+    )
+
+
+class ImportCreate(Model):
+    location_id: UUID = Field(description="The minimums are for this location.")
+    draft: ImportDraft
+
+
+class ImportResult(Model):
+    id: UUID = Field(description="To undo it.")
+    new_ingredients: int
+    changed_ingredients: int
+    recipes: int
 
 
 # Stock ---------------------------------------------------------------------------------------
