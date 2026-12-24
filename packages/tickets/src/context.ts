@@ -1,6 +1,9 @@
 import type { Centavos, Location, Order } from '@tamal/api-client';
 import { paper } from './strings';
 
+/** The reason code of a `cash_in` that receives a waiter's cash at the table (#1449). */
+export const HAND_IN_REASON = 'waiter_hand_in';
+
 /**
  * What a ticket needs that is not on the document being printed: whose restaurant this is
  * and what the ids on the document are called. All of it is in the POS snapshot
@@ -49,5 +52,7 @@ export function staffName(context: TicketContext, id: string | null | undefined)
 }
 
 export function reasonLabel(context: TicketContext, code: string): string {
+  // #1449: the cashier's "Recibir" has a reason of its own, whatever the restaurant's list says
+  if (code === HAND_IN_REASON) return context.reasons?.[code] ?? paper.shift.handInReason;
   return context.reasons?.[code] ?? code;
 }

@@ -33,6 +33,8 @@ export interface PaymentInput {
   mayAllowBigTip?: boolean | undefined;
   /** A manager's PIN for a big tip: who, and the proof for this payment's id, `at` and tip. */
   tipApproval?: { authorizedBy: string; proof: string } | undefined;
+  /** #1449: a waiter takes this cash at the table: it is hers to hand over (`at_table`). Cash only. */
+  atTable?: boolean | undefined;
   /** The payment's id and instant, when the caller must know them to make the proof. */
   fixed?: { id: string; at: string } | undefined;
 }
@@ -264,6 +266,8 @@ export function addPayment(
     ...(input.method === 'card' && input.terminalId != null
       ? { terminal_id: input.terminalId }
       : {}),
+    // #1449: set once with the payment; only a cash payment can be a waiter's to hand over
+    ...(input.method === 'cash' && input.atTable === true ? { at_table: true } : {}),
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,

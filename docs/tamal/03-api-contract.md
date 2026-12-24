@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.86.0** (`API_VERSION` 0.86.0; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
+Date: 2026-12-02. Status: **proposed, v0.87.0** (`API_VERSION` 0.87.0; v0.87.0, 2026-12-24, #1449, proposed, recommended default "entrega-caja":
+the cash a waiter takes at the table (`Location.waiters_collect`) belongs to the cashier's open shift once the waiter hands it over. Additive:
+`Payment.at_table` (set once by the device, cash only; the server keeps it only on cash taken by a waiter of a location whose waiters collect, else
+stores the payment as plain drawer cash), `CashMovement.from_staff_id` (only a `cash_in`: the cashier's "Recibir"), `HandIn.received`. Section 5.5:
+a payment with `at_table` is in no `expected_cash` (nor in the cash after a close that a recount adds), so it is no `difference`; it stays in
+`by_method`, `tips` and the sales. `hand_ins` lists it per person (`amount + tips - received` is still to hand over, never below 0); a `cash_in`
+that names her, with the corrections that point at it, moves what it says into `expected_cash`. Migration `20261225100000_pos_waiter_cash_handin.sql`;
+v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
 `POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
 expense), `PurchaseLine` says what we would do with it, `Purchase.cancel` what cancelling would change, `PurchaseImportResult.already_saved`
 replaces the `409` of an invoice imported twice; v0.85.0, 2026-12-24, #186, Arturo decided: import ingredients and recipes from a

@@ -49,6 +49,7 @@ from tamal_contracts.pos import (
     OrderLine,
     OrderStatus,
     Payment,
+    PaymentMethod,
     PinSession,
     Shift,
     ShiftStatus,
@@ -249,6 +250,32 @@ def _without_facts_before_their_subject(
     if not flagged:
         return pushed, False
     return pushed.model_copy(update={"lines": lines, "payments": payments}), True
+
+
+def _table_cash_checked(stored: Order | None, pushed: Order, ctx: PushContext) -> Order:
+    """#1449 (proposed): a payment the server does not hold yet keeps `at_table` only when it is
+    cash taken by someone whose cash at the table is theirs to hand over (`ctx.table_cash_staff`).
+    Otherwise it is stored as plain drawer cash, so the cashier's count shows it. A payment the
+    server holds keeps what it has (a set-once fact, `_merge_payment`)."""
+    allowed = ctx.table_cash_staff
+    if allowed is None:
+        return pushed
+    held = {pay.id for pay in stored.payments} if stored is not None else set()
+    bad = [
+        pay
+        for pay in pushed.payments
+        if pay.at_table
+        and pay.id not in held
+        and (pay.method is not PaymentMethod.cash or pay.created_by not in allowed)
+    ]
+    if not bad:
+        return pushed
+    ids = {pay.id for pay in bad}
+    payments = [
+        pay.model_copy(update={"at_table": False}) if pay.id in ids else pay
+        for pay in pushed.payments
+    ]
+    return pushed.model_copy(update={"payments": payments})
 
 
 def _fields(*names: str) -> Callable[[BaseModel], object]:
@@ -572,6 +599,7 @@ def merge_order(
     if stored is not None:
         stored, held_one = redact_order_texts(stored)
         redacted = redacted or held_one
+    pushed = _table_cash_checked(stored, pushed, ctx)
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:

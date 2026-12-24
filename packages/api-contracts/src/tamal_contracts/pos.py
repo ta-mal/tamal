@@ -407,6 +407,15 @@ class Payment(Model):
         "branch has two or more terminals in use that day. Never refuses a sale: an unknown or "
         "ended terminal is stored and the payment is counted as if it had none.",
     )
+    at_table: bool = Field(
+        default=False,
+        description="Since v0.87.0 (#1449, proposed): a waiter took this cash at the table "
+        "(`Location.waiters_collect`). It belongs to the shift's cashier only once the waiter "
+        "hands it over: until a `cash_in` with `from_staff_id` receives it, it is in no "
+        "`expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. "
+        "The server keeps it only on a payment of a waiter of a location whose waiters "
+        "collect, else stores the payment as plain drawer cash.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
@@ -826,6 +835,12 @@ class CashMovement(Model):
         default=None, description="Makes a cash-out an expense."
     )
     corrects_id: UUID | None = None
+    from_staff_id: UUID | None = Field(
+        default=None,
+        description="Since v0.87.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at "
+        'the table (`Payment.at_table`) this receives: the cashier\'s "Recibir". It moves that '
+        "cash into the drawer's count and takes it off the waiter's \"por entregar\".",
+    )
     created_at: AwareDatetime
     created_by: UUID
     authorized_by: UUID | None = None
@@ -840,6 +855,8 @@ class CashMovement(Model):
                 raise ValueError("a correction needs `corrects_id` and a non-zero amount")
         elif self.corrects_id is not None or self.amount <= 0:
             raise ValueError("amount must be above 0 and `corrects_id` is only for corrections")
+        if self.from_staff_id is not None and self.kind is not CashMovementKind.cash_in:
+            raise ValueError("`from_staff_id` is only for a cash_in")
         return self
 
 
@@ -851,14 +868,22 @@ class MethodTotal(Model):
 
 
 class HandIn(Model):
-    """Since v0.79.0 (#1250, proposed): cash a person took on a device other than the one that
-    opened the shift, who is not the person who opened it: a waiter's cash at the table. It is
-    in the drawer like any cash (`by_method`, `expected_cash`); the line says whose it was."""
+    """Since v0.79.0 (#1250, proposed): a waiter's cash at the table, one line per person. Since
+    v0.87.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and
+    it is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):
+    what is still to hand over is `amount + tips - received` (never below 0; the report lists
+    it as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale."""
 
     staff_id: UUID
     count: int
     amount: NonNegativeCents = Field(description="Cash applied to checks, tips left out.")
     tips: NonNegativeCents
+    received: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.87.0: what the cashier has received from this person in this "
+        "shift (`cash_in` with `from_staff_id`, its corrections applied), already in "
+        "`expected_cash`.",
+    )
 
 
 class StrayPayment(Model):

@@ -189,6 +189,29 @@ def counted_payments_of(
     ]
 
 
+def at_table(payment: Payment) -> bool:
+    """#1449 (proposed): cash a waiter took at the table and has not handed over: it is in no
+    drawer count until the cashier receives it (`received_from`, a `cash_in` that names her)."""
+    return payment.method is PaymentMethod.cash and payment.at_table
+
+
+def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
+    """#1449 (proposed): what the shift's cashier received from each waiter: her `cash_in`
+    movements that name the person (`from_staff_id`) plus the corrections that point at them
+    (a correction's amount is its signed effect). Already in `expected_cash_of`, as any
+    movement is. Below 0 never: a correction cannot take back more than was received."""
+    movements = [m for m in cash_movements if m.shift_id == shift_id]
+    fixes: dict[UUID, int] = {}
+    for m in movements:
+        if m.kind is CashMovementKind.correction and m.corrects_id is not None:
+            fixes[m.corrects_id] = fixes.get(m.corrects_id, 0) + m.amount
+    got: dict[UUID, int] = {}
+    for m in movements:
+        if m.kind is CashMovementKind.cash_in and m.from_staff_id is not None:
+            got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount + fixes.get(m.id, 0)
+    return {who: max(0, amount) for who, amount in got.items()}
+
+
 def expected_cash_of(
     shift: Shift,
     orders: Iterable[Order],
@@ -207,7 +230,7 @@ def expected_cash_of(
         for payment in counted_payments_of(
             shift, orders, shifts=shifts, closed_weekdays=closed_weekdays
         )
-        if payment.method is PaymentMethod.cash
+        if payment.method is PaymentMethod.cash and not at_table(payment)
     )
     by_kind = dict.fromkeys(CashMovementKind, 0)
     for movement in cash_movements:

@@ -8,6 +8,7 @@ import type {
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
 import { CLOCK_SKEW_MS } from './copyOf';
+import { atTable } from './handIn';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
@@ -71,6 +72,8 @@ export interface MovementInput {
   amount: number;
   reasonCode: string;
   note?: string | null;
+  /** #1449: only a `cash_in`: the waiter whose cash at the table this receives ("Recibir"). */
+  fromStaffId?: string | null;
 }
 
 export function recordMovement(input: MovementInput, actor: Actor): CashMovement {
@@ -78,6 +81,9 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
     throw new PosError('invalid', 'a correction is made with correctMovement');
   }
   if (input.reasonCode.trim() === '') throw new PosError('reason_required', 'a reason is needed');
+  if (input.fromStaffId != null && input.kind !== 'cash_in') {
+    throw new PosError('invalid', 'only a cash in can receive a waiter’s cash');
+  }
   const note = cleanNote(input.note);
   return {
     id: uuidv7(actor.now),
@@ -85,6 +91,7 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
     kind: input.kind,
     amount: cents(input.amount, 'the amount', 1),
     reason_code: input.reasonCode,
+    ...(input.fromStaffId == null ? {} : { from_staff_id: input.fromStaffId }),
     ...(note === null ? {} : { note }),
     created_at: iso(actor.now),
     created_by: actor.by,
@@ -145,7 +152,11 @@ export function expectedCash(
   movements: readonly CashMovement[],
 ): Centavos {
   const cash = payments.filter(
-    (p) => p.method === 'cash' && p.shift_id === shift.id && (p.reversal ?? null) === null,
+    (p) =>
+      p.method === 'cash' &&
+      !atTable(p) && // #1449: a waiter's cash counts once the cashier receives it
+      p.shift_id === shift.id &&
+      (p.reversal ?? null) === null,
   );
   return sumCentavos([
     shift.opening_float,

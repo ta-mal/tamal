@@ -433,7 +433,10 @@ export interface SendResult {
   unprinted: { stationId: string; stationName: string; reason: PrintFailure; lineIds: string[] }[];
 }
 
-export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix' | 'permissions'>;
+export type Who = Pick<
+  PosContextValue,
+  'staffId' | 'deviceId' | 'folioPrefix' | 'permissions' | 'collectsAtTable'
+>;
 
 /** Taking a payment and printing the receipt are for people whose role holds `pos.pay` (#727). */
 function requirePay(who: Who): void {
@@ -1444,9 +1447,17 @@ export function createOrderCommands(
           requirePay(who);
           const shift = await readPaymentShift(db, who.deviceId);
           if (shift === null) {
-            throw new PosError('no_open_shift', 'no cash shift is open on this location');
+            // #1449: a waiter's cash needs a cashier's shift to be handed over to
+            throw new PosError(
+              who.collectsAtTable === true ? 'no_open_shift_waiter' : 'no_open_shift',
+              'no cash shift is open on this location',
+            );
           }
-          const asked = { ...base, mayAllowBigTip: hasPermission(who.permissions, 'pos.discount') };
+          const asked = {
+            ...base,
+            mayAllowBigTip: hasPermission(who.permissions, 'pos.discount'),
+            atTable: who.collectsAtTable === true,
+          };
           if (authorizer === undefined || !isBigTipOn(order, asked) || asked.mayAllowBigTip) {
             return addPayment(order, asked, actor, shift.id);
           }

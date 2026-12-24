@@ -89,6 +89,15 @@ function handInBlocks(report: ShiftReport): TicketBlock[] {
     blocks.push(row(paper.shift.handInRow(who, entry.count), formatCentavos(entry.amount)));
     if (entry.tips > 0)
       blocks.push(row(`   ${paper.shift.methodTips}`, formatCentavos(entry.tips)));
+    const received = entry.received ?? 0;
+    if (received > 0)
+      blocks.push(row(`   ${paper.shift.handInReceived}`, formatCentavos(centavos(received))));
+    const pending = Math.max(0, entry.amount + entry.tips - received);
+    if (pending > 0) {
+      blocks.push(
+        row(paper.shift.handInPending(who), formatCentavos(centavos(pending)), { bold: true }),
+      );
+    }
   }
   if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
   return blocks;

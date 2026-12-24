@@ -135,9 +135,16 @@ export const paper = {
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
     // Wording proposed (#950), not yet approved.
     // Wording proposed (#1250), not yet approved.
-    handIns: 'EFECTIVO QUE ENTREGARON MESEROS',
-    handInsNote: 'Ya está en el efectivo esperado.',
+    // Wording proposed (#1449), not yet approved: the cash a waiter took at the table is in the
+    // expected cash only once the cashier received it, and what is still to hand over is no
+    // shortage.
+    handIns: 'EFECTIVO DE MESEROS',
+    handInsNote:
+      'Entra al efectivo esperado cuando se recibe. Lo que falta por entregar no es faltante.',
     handInRow: (name: string, count: number) => `${name} (${count})`,
+    handInReceived: 'Recibido',
+    handInPending: (name: string) => `Por entregar: ${name}`,
+    handInReason: 'Entrega de mesero',
     qrInReview: 'COBROS QR EN REVISIÓN',
     qrInReviewNote: 'No se cuentan como cobrados.',
     qrInReviewTotal: 'Total en revisión',

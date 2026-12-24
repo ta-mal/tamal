@@ -22,8 +22,11 @@ import {
   recordMovement,
   recountShift,
 } from './shiftDocs';
+import { type PendingHandIn, pendingHandIns } from './handIn';
+import { HAND_IN_REASON } from '@tamal/tickets';
 import {
   cashAfterClose,
+  countedPayments,
   expectedCashOf,
   latestCounted,
   mayRecount,
@@ -56,6 +59,16 @@ export interface CashDesk {
    * the sum passes the money cap (#994): Caja says so and the close stays refused.
    */
   expected: Centavos | null;
+  /**
+   * #1449: the waiters' cash at the table not yet handed over, each with her name ("Por
+   * entregar"; only those with something pending). Never in `expected`; "Recibir" moves it.
+   */
+  handIns: DeskHandIn[];
+}
+
+export interface DeskHandIn extends PendingHandIn {
+  /** The waiter's name, or null when this tablet does not know her. */
+  name: string | null;
 }
 
 /**
@@ -73,6 +86,12 @@ export interface ShiftCommands {
   record(
     input: Omit<MovementInput, 'shiftId'> & { approval?: CashApproval },
   ): Promise<CashMovement>;
+  /**
+   * #1449 "Recibir": the cashier receives what a waiter still has to hand over, all of it as it
+   * stands now: a `cash_in` that names her, which moves it into the drawer's count. Nothing
+   * pending is refused (`nothing_to_receive`).
+   */
+  receiveHandIn(staffId: string): Promise<CashMovement>;
   correct(
     movementId: string,
     input: {
@@ -206,14 +225,37 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const shift = await myShift(db, deviceId);
   if (shift === null) return null;
   const movements = await movementsOf(db, shift.id);
+  const handIns = await handInsOf(db, shift, movements);
   try {
-    return { shift, movements, expected: await expectedOf(db, shift, movements) };
+    return { shift, movements, handIns, expected: await expectedOf(db, shift, movements) };
   } catch (error) {
     // A sum past the money cap is not a number to show or to close with (#970): the screen says
     // so in words (#994) instead of staying blank.
-    if (error instanceof MoneyError) return { shift, movements, expected: null };
+    if (error instanceof MoneyError) return { shift, movements, handIns, expected: null };
     throw error;
   }
+}
+
+/** #1449: what each waiter still has to hand over in this shift's money, by name. */
+async function handInsOf(
+  db: LocalDb,
+  shift: Shift,
+  movements: CashMovement[],
+): Promise<DeskHandIn[]> {
+  const known = shiftsById([...(await heldShifts(db)), shift]);
+  const weekdays = (await readState<Location>(db, 'location'))?.closed_weekdays ?? [];
+  const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+  const taken = ordersTaken(shift, ours, known, weekdays);
+  const owing = pendingHandIns(
+    shift.id,
+    countedPayments(shift, taken, known, weekdays),
+    movements,
+  ).filter((h) => h.pending > 0);
+  if (owing.length === 0) return [];
+  const names = new Map(
+    (await db.query(`SELECT id, name FROM staff`)).map((r) => [String(r.id), String(r.name)]),
+  );
+  return owing.map((h) => ({ ...h, name: names.get(h.staffId) ?? null }));
 }
 
 function saveShift(shift: Shift, nowMs: number): SqlStatement[] {
@@ -343,6 +385,30 @@ export function createShiftCommands(
         },
         approval,
       ),
+
+    receiveHandIn: (staffId) =>
+      onOpenShift('pos.cash_movement', async (db, shift, actor) => {
+        // worked out here, in the same serial step as the save, so two taps receive it once
+        const waiting = (await handInsOf(db, shift, await movementsOf(db, shift.id))).find(
+          (h) => h.staffId === staffId,
+        );
+        if (waiting === undefined) {
+          throw new PosError('nothing_to_receive', `nothing is waiting from ${staffId}`);
+        }
+        const movement = recordMovement(
+          {
+            shiftId: shift.id,
+            kind: 'cash_in',
+            amount: waiting.pending,
+            reasonCode: HAND_IN_REASON,
+            fromStaffId: staffId,
+          },
+          actor,
+        );
+        await db.batch(saveMovement(movement, actor.now));
+        notifyWrite();
+        return movement;
+      }),
 
     correct: (movementId, { approval, ...input }) =>
       onOpenShift(

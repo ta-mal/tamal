@@ -83,11 +83,13 @@ from tamal_pos_core.sale_shift import first_end as first_end
 from tamal_pos_core.sale_shift import first_end_of
 from tamal_pos_core.sale_shift import sale_shift_id as sale_shift_id
 from tamal_pos_core.shifts import (
+    at_table,
     counted,
     counted_payments_of,
     drawer_of,
     expected_cash_of,
     kitchen_voids,
+    received_from,
     standing_count,
     standing_float,
 )
@@ -112,25 +114,26 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     return lines or paid
 
 
-def _hand_ins(shift: Shift, payments: Iterable[Payment]) -> list[HandIn]:
-    """#1250 (proposed): one line per person for the cash in the shift's money (the counted
-    payments, so a refund that left the money leaves this too, as it leaves `by_method`) that
-    she took on a device other than the one that opened the shift, who did not open it (a
-    waiter's cash at the table). By person id as text, so any order of payments ends the same."""
+def _hand_ins(
+    shift: Shift, payments: Iterable[Payment], movements: Iterable[CashMovement]
+) -> list[HandIn]:
+    """#1250, #1449 (proposed): one line per person for the cash in the shift's money (the counted
+    payments, so a refund that left the money leaves this too, as it leaves `by_method`) that a
+    waiter took at the table (`Payment.at_table`). It is in no `expected_cash` until the cashier
+    receives it: `received` is what she did (`received_from`). By person id as text, so any
+    order of payments ends the same."""
     rows: dict[UUID, list[Payment]] = {}
     for pay in payments:
-        if (
-            pay.method is PaymentMethod.cash
-            and pay.device_id != shift.device_id
-            and pay.created_by != shift.opened_by
-        ):
+        if at_table(pay):
             rows.setdefault(pay.created_by, []).append(pay)
+    got = received_from(shift.id, movements)
     return [
         HandIn(
             staff_id=who,
             count=len(mine),
             amount=capped(pay.amount for pay in mine),
             tips=capped(pay.tip for pay in mine),
+            received=min(got.get(who, 0), MAX_CENTS),
         )
         for who, mine in sorted(rows.items(), key=lambda item: str(item[0]))
     ]
@@ -332,7 +335,7 @@ def shift_report(
     moved_kept = _kept(moved, [-m.amount for m in moved])
     people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
     people |= {r.created_by for r in _kept(in_review, [-(r.amount + r.tip) for r in in_review])}
-    hands = _hand_ins(shift, payments)
+    hands = _hand_ins(shift, payments, movements)
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
     people |= {h.staff_id for h in hands_kept}
     courtesies = _courtesies(closed)
@@ -465,7 +468,12 @@ def _counted_cash(
     then shows; a card payment is not in the expected cash, so it never counts here. An order's
     cash goes only to its latest row of each kind (#418), since one order's many rows cost that
     cash once."""
-    cash = {p.id: p.amount + p.tip for p in payments if p.method is PaymentMethod.cash}
+    # cash a waiter has not handed over (#1449) was never in the counted drawer
+    cash = {
+        p.id: p.amount + p.tip
+        for p in payments
+        if p.method is PaymentMethod.cash and not at_table(p)
+    }
     of_order = {o.id: sum(cash.get(p.id, 0) for p in o.payments) for o in taken}
     # #418: one order's many rows of a kind cost its cash once, so only its latest row of each
     # kind (by `at`, then list order) takes the order's cash; its older rows rank with the rest

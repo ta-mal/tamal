@@ -1,9 +1,17 @@
-import type { Centavos, Location, Order, PaymentMethod, Shift } from '@tamal/api-client';
+import type {
+  CashMovement,
+  Centavos,
+  Location,
+  Order,
+  PaymentMethod,
+  Shift,
+} from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
 import { amountLeft } from '../modules/pos/orders';
 import { heldOrders, heldShifts } from './shiftStore';
-import { countsAsTicket, isCounted, saleShiftId, shiftsById } from './shiftRules';
+import { pendingHandIns } from './handIn';
+import { countedPayments, countsAsTicket, isCounted, saleShiftId, shiftsById } from './shiftRules';
 import { readState } from './orderStore';
 import { qrInReviewIds } from './shiftReport';
 
@@ -55,6 +63,11 @@ export interface MyShift {
   pendingOrders: number;
   /** The person's orders the server refused: kept here, not sent again as they are. */
   refusedOrders: number;
+  /**
+   * #1449: the cash she took at the table (`at_table`) in the open shift that she has not handed
+   * over to the cashier yet ("Traes $X por entregar"): what she took less what was received.
+   */
+  toHandIn: Centavos;
 }
 
 export interface MyShiftInput {
@@ -69,6 +82,8 @@ export interface MyShiftInput {
   refusedOrderIds?: ReadonlySet<string>;
   /** `Location.closed_weekdays`, for the drawer of a payment taken after its shift closed. */
   closedWeekdays?: readonly number[];
+  /** The cash movements the device holds (the cashier's receipts of a waiter's cash, #1449). */
+  movements?: readonly CashMovement[];
 }
 
 const ZERO = 0 as Centavos;
@@ -163,6 +178,19 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // Every order of this person (any status) or with a tip of theirs: what could be unsynced.
   const involved = new Set([...mine, ...tipped.map((t) => t.order)].map((o) => o.id));
   const refused = input.refusedOrderIds ?? new Set<string>();
+  // #1449: her cash at the table in each open shift's money, less what its cashier received
+  const toHandIn = hasShift
+    ? cappedSum(
+        openList.map(
+          (s) =>
+            pendingHandIns(
+              s.id,
+              countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
+              input.movements ?? [],
+            ).find((h) => h.staffId === staffId)?.pending ?? ZERO,
+        ),
+      )
+    : ZERO;
 
   return {
     hasShift,
@@ -175,17 +203,19 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     openOwed: cappedSum(open.map((t) => t.owed)),
     pendingOrders: [...involved].filter((id) => input.pendingOrderIds.has(id)).length,
     refusedOrders: [...involved].filter((id) => refused.has(id)).length,
+    toHandIn,
   };
 }
 
 /** Reads what `myShiftOf` needs from the device's database. */
 export async function readMyShift(db: LocalDb, staffId: string): Promise<MyShift> {
-  const [orders, shifts, pending, where, location] = await Promise.all([
+  const [orders, shifts, pending, where, location, moves] = await Promise.all([
     heldOrders(db),
     heldShifts(db),
     db.query(`SELECT order_id AS id, refused IS NOT NULL AS refused FROM order_pending`),
     db.query(`SELECT value FROM local_state WHERE key = 'location_id'`),
     readState<Location>(db, 'location'),
+    db.query(`SELECT doc FROM pos_cash_movement`),
   ]);
   const locationId = String(where[0]?.value ?? '');
   const ids = (refused: boolean) =>
@@ -198,5 +228,6 @@ export async function readMyShift(db: LocalDb, staffId: string): Promise<MyShift
     pendingOrderIds: ids(false),
     refusedOrderIds: ids(true),
     closedWeekdays: location?.closed_weekdays ?? [],
+    movements: moves.map((row) => JSON.parse(String(row.doc)) as CashMovement),
   });
 }

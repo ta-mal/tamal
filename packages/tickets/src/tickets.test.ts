@@ -496,15 +496,47 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
     const report: ShiftReport = {
       ...SAMPLE_SHIFT_REPORT,
       staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
-      hand_ins: [{ staff_id: waiter, count: 2, amount: centavos(42000), tips: centavos(2000) }],
+      hand_ins: [
+        {
+          staff_id: waiter,
+          count: 2,
+          amount: centavos(42000),
+          tips: centavos(2000),
+          received: centavos(30000),
+        },
+      ],
       hand_ins_omitted: 1,
     };
     const printed = lines(
       shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
     );
-    expect(printed).toMatch(/EFECTIVO QUE ENTREGARON MESEROS/);
+    expect(printed).toMatch(/EFECTIVO DE MESEROS/);
     expect(printed).toMatch(/Mari \(2\) +\$420\.00/);
+    expect(printed).toMatch(/Recibido +\$300\.00/);
+    // 420.00 + 20.00 tips - 300.00 received: still to hand over, never a shortage
+    expect(printed).toMatch(/Por entregar: Mari +\$140\.00/);
     expect(printed).toMatch(/Y 1 más sin listar/);
+  });
+
+  it('prints no "Por entregar" line once everything was received', () => {
+    const waiter = '00000000-0000-0000-0000-00000000000b';
+    const report: ShiftReport = {
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
+      hand_ins: [
+        {
+          staff_id: waiter,
+          count: 1,
+          amount: centavos(13000),
+          tips: centavos(0),
+          received: centavos(13000),
+        },
+      ],
+    };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).not.toMatch(/Por entregar/);
   });
 
   it('prints no hand-in section when nobody handed cash in', () => {
@@ -515,7 +547,7 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
         context: SAMPLE_CONTEXT,
       }),
     );
-    expect(printed).not.toMatch(/ENTREGARON MESEROS/);
+    expect(printed).not.toMatch(/EFECTIVO DE MESEROS/);
   });
 
   it('prints a report with no list (an older server) as before', () => {
