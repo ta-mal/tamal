@@ -687,6 +687,9 @@ Functions to write with these tables (SQL, in centavos):
   effects, to stock movements. A preparation has no stock (#184): what it holds is discounted, at any
   depth, by `app.explode_to_bought`, which the waste of a dish or a preparation uses too. Lines
   depleted before keep their movements and a void gives back exactly those.
+  What was counted wins (#1463): a sale, its void or waste from before a count but written after it
+  gets the opposite `count_adjustment` in the first count after it (trigger `app.keep_counted_stock`),
+  so the stock stays as counted and that count's shortage changes instead.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `read_sales_goals(location, after, limit)` and `replace_sales_goals(location, goals)` over
   `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and
