@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0, migration): an invoice line saved as an expense is subtracted once and leaves the "compras sin insumo" sentence (entry below, proposed).
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
 - 2026-12-15: #994 (in progress, branch `TM-994-caja-cap-message`, no contract change): Caja shows a plain Spanish notice and keeps the close off when the drawer sum passes the money cap (entry below, proposed).
@@ -31,6 +32,19 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-24 · An invoice line can be saved as an expense: TM-202
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #202, comment "Approved by Arturo (2026-12-24): expense lines and "Cancelar compra""). How each case below behaves was filled in by his agent.
+- Why: an invoice brings chlorine and napkins next to the tomato; since TM-1377 the statement only said they were left out.
+- What it means:
+  - The line makes one expense without IVA, on the invoice's date, linked by `expense.purchase_line_id`. It is subtracted as that expense and is no longer in the "compras sin insumo" sentence.
+  - A line left out of both still counts only in the purchase's total and is still said (TM-1377 holds for it). So is a line whose expense was later deleted by hand.
+  - Cancelling the purchase deletes its expenses, its costs and its stock together, or nothing. Both need `finance.write` when there is an expense.
+  - What was counted wins (#1463) over a cancelled purchase too: with a count after it came in, the stock stays as counted and that count's shortage shrinks by the purchase (it may become a surplus).
+  - An ingredient's cost is its paid lines' total without IVA over their quantity, rounded once; a free line adds stock and leaves the cost.
+- Links: #202, `supabase/migrations/20261224230000_supplier_invoices.sql`, `apps/api/tests/pos/test_purchases_route_db.py`.
 
 ### 2026-12-22 · One percentage per card terminal: TM-1400
 

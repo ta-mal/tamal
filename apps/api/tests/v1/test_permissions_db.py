@@ -147,6 +147,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "unit": "g",
         "paid": 100,
     },
+    # A purchase that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/purchases/{id}/confirm"): {"lines": [{"line_id": str(uuid4())}]},
     ("POST", "/v1/inventory/waste"): {
         "location_id": str(uuid4()),
         "subject_kind": "ingredient",
@@ -249,6 +251,9 @@ def _call(client: TestClient, auth_id: UUID, method: str, path: str) -> Any:
     body = BODIES.get((method, path), {})
     if path == "/v1/ingredients/import/read":  # a file, not JSON: a holder gets 422
         return client.post(url, headers=_as(auth_id), files={"file": b"x"})
+    if path == "/v1/purchases/import/cfdi":  # not an invoice: a holder gets 422
+        form = {"location_id": str(uuid4())}
+        return client.post(url, headers=_as(auth_id), data=form, files={"file": b"x"})
     return client.request(
         method, url, headers=_as(auth_id), json=body, params=PARAMS.get((method, path))
     )

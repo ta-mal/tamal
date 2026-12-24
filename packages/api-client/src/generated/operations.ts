@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.85.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.86.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -181,6 +181,7 @@ import type {
   PullPosChangesParams,
   PullResponse,
   Purchase,
+  PurchaseConfirm,
   PurchaseCreate,
   PurchaseImportResult,
   PurchaseUpdate,
@@ -756,7 +757,10 @@ export const operations = {
       deepObject: [],
       explodeOnly: true,
     },
-    body: null,
+    body: {
+      contentType: 'application/json',
+      required: false,
+    },
     mock: null,
     deprecated: false,
   },
@@ -4441,7 +4445,7 @@ export type OperationTypes = {
   confirmPurchase: {
     pathParams: { id: string };
     query: never;
-    body: never;
+    body: PurchaseConfirm | null;
     headers: never;
     response: Purchase;
     error: ErrorResponse;

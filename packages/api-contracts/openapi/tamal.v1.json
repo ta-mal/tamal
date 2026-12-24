@@ -582,6 +582,71 @@
         "title": "Body_upload_file",
         "type": "object"
       },
+      "CancelPreview": {
+        "additionalProperties": false,
+        "description": "What `POST /v1/purchases/{id}/reverse` would change, to say it before doing it.",
+        "properties": {
+          "below_zero": {
+            "description": "Ingredients whose stock would go below zero.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Below Zero",
+            "type": "array"
+          },
+          "costs": {
+            "description": "Only the ingredients whose cost changes.",
+            "items": {
+              "$ref": "#/components/schemas/CostAfterCancel"
+            },
+            "title": "Costs",
+            "type": "array"
+          },
+          "expenses": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CancelledExpense"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The expenses it made that are still there. Null = without `finance.read`.",
+            "title": "Expenses"
+          }
+        },
+        "required": [
+          "costs",
+          "below_zero"
+        ],
+        "title": "CancelPreview",
+        "type": "object"
+      },
+      "CancelledExpense": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "As it is now, edits included.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category_name",
+          "amount"
+        ],
+        "title": "CancelledExpense",
+        "type": "object"
+      },
       "CaptureMethod": {
         "enum": [
           "manual",
@@ -1384,6 +1449,48 @@
         ],
         "title": "CogsBasis",
         "type": "string"
+      },
+      "CostAfterCancel": {
+        "additionalProperties": false,
+        "properties": {
+          "base_unit": {
+            "$ref": "#/components/schemas/BaseUnit"
+          },
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
+                "examples": [
+                  "0.185"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per base unit. Null = it has no other cost.",
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "name",
+          "base_unit",
+          "unit_cost"
+        ],
+        "title": "CostAfterCancel",
+        "type": "object"
       },
       "CostComponent": {
         "additionalProperties": false,
@@ -10485,6 +10592,17 @@
       "Purchase": {
         "additionalProperties": false,
         "properties": {
+          "cancel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancelPreview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only `GET /v1/purchases/{id}` of a confirmed purchase."
+          },
           "capture": {
             "$ref": "#/components/schemas/CaptureMethod"
           },
@@ -10546,6 +10664,18 @@
             ],
             "description": "The XML or the photo it came from.",
             "title": "File Id"
+          },
+          "folio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The invoice's own number, e.g. A-1042.",
+            "title": "Folio"
           },
           "id": {
             "format": "uuid",
@@ -10670,6 +10800,38 @@
         "title": "Purchase",
         "type": "object"
       },
+      "PurchaseConfirm": {
+        "additionalProperties": false,
+        "description": "Everything the person decided, saved in one step and learned for the supplier's next one.",
+        "properties": {
+          "lines": {
+            "description": "Every line of the draft, once.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseLineDecision"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it was paid. Needed when a line is an expense."
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "PurchaseConfirm",
+        "type": "object"
+      },
       "PurchaseCreate": {
         "additionalProperties": false,
         "properties": {
@@ -10748,6 +10910,23 @@
       "PurchaseImportResult": {
         "additionalProperties": false,
         "properties": {
+          "already_saved": {
+            "default": false,
+            "description": "This invoice was already saved: `purchase` is that one and nothing was made.",
+            "title": "Already Saved",
+            "type": "boolean"
+          },
+          "last_payment_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the last invoice with an expense, to preselect it."
+          },
           "purchase": {
             "$ref": "#/components/schemas/Purchase"
           },
@@ -10781,10 +10960,45 @@
       "PurchaseLine": {
         "additionalProperties": false,
         "properties": {
+          "base_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaseUnit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ingredient's."
+          },
           "description": {
             "description": "As the supplier wrote it.",
             "title": "Description",
             "type": "string"
+          },
+          "expense_category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not an ingredient: saved (in a draft, to be saved) as an expense.",
+            "title": "Expense Category Id"
+          },
+          "expense_category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Category Name"
           },
           "id": {
             "format": "uuid",
@@ -10802,6 +11016,34 @@
               }
             ],
             "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Name"
+          },
+          "last_unit_cost": {
+            "anyOf": [
+              {
+                "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
+                "examples": [
+                  "0.185"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A draft's: the ingredient's cost now, per base unit.",
+            "title": "Last Unit Cost"
           },
           "line_total": {
             "description": "Without IVA.",
@@ -10856,6 +11098,23 @@
             "description": "In the ingredient's base unit, once matched.",
             "title": "Qty Base"
           },
+          "qty_per_unit": {
+            "anyOf": [
+              {
+                "description": "Quantity as a decimal string, up to 6 decimals.",
+                "examples": [
+                  "1.5"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What one `unit` holds, in the ingredient's base unit (a 10 kg box = 10000). Null = it has to be asked.",
+            "title": "Qty Per Unit"
+          },
           "unit": {
             "title": "Unit",
             "type": "string"
@@ -10880,6 +11139,63 @@
           "line_total"
         ],
         "title": "PurchaseLine",
+        "type": "object"
+      },
+      "PurchaseLineDecision": {
+        "additionalProperties": false,
+        "description": "What a line of a draft is: an ingredient, an expense, or (neither) something left out, which\ncounts in the total and nowhere else.",
+        "properties": {
+          "expense_category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Category Id"
+          },
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "qty_per_unit": {
+            "anyOf": [
+              {
+                "description": "Quantity as a decimal string, up to 6 decimals.",
+                "examples": [
+                  "1.5"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What one `unit` of the line holds, in the ingredient's base unit. Needed when the unit is not one of the ingredient's.",
+            "title": "Qty Per Unit"
+          }
+        },
+        "required": [
+          "line_id"
+        ],
+        "title": "PurchaseLineDecision",
         "type": "object"
       },
       "PurchaseLineInput": {
@@ -10978,10 +11294,30 @@
             "title": "Document Date",
             "type": "string"
           },
+          "folio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folio"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "ingredient_names": {
+            "default": [],
+            "description": "To name and find a purchase with no supplier.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ingredient Names",
+            "type": "array"
           },
           "location_id": {
             "format": "uuid",
@@ -16607,7 +16943,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.85.0"
+    "version": "0.86.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -35911,7 +36247,7 @@
     },
     "/v1/purchases/import/cfdi": {
       "post": {
-        "description": "Lines are matched with the aliases learned so far. A CFDI that was already imported is refused (409).",
+        "description": "Lines are matched with what earlier invoices of the supplier taught. Importing again an invoice that is still a draft answers that draft; one already saved answers it with `already_saved`. Drafts move nothing.",
         "operationId": "import_purchase_cfdi",
         "requestBody": {
           "content": {
@@ -36498,7 +36834,7 @@
     },
     "/v1/purchases/{id}/confirm": {
       "post": {
-        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. Every line must be matched (409 otherwise). Confirming twice does nothing.",
+        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing.",
         "operationId": "confirm_purchase",
         "parameters": [
           {
@@ -36512,6 +36848,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PurchaseConfirm"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -36644,7 +36997,7 @@
     },
     "/v1/purchases/{id}/reverse": {
       "post": {
-        "description": "Creates a reversing document that takes the stock back out. The original stays.",
+        "description": "Creates a reversing document that takes the stock back out. The original stays, its costs go back and the expenses it made are removed. Its invoice can be imported again.",
         "operationId": "reverse_purchase",
         "parameters": [
           {

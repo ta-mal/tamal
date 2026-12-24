@@ -1,0 +1,410 @@
+import { readFileSync } from 'node:fs';
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Page, test } from './scoped';
+import { navigation, signInDemo } from './shell-helpers';
+
+/**
+ * Compras (#202), against the mock API, which really reads the XML and remembers. The invented
+ * invoice A-1042 has one line it knows (Cebolla blanca) and three to ask: a guess (Jitomate), one
+ * it does not know (HASS) and one that is no ingredient (CLORO). A-1057 repeats those three.
+ */
+const xml = (folio: '1042' | '1057') =>
+  readFileSync(new URL(`../../mock-api/tests/cfdi/factura_a_${folio}.xml`, import.meta.url));
+
+const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+const list = (page: Page) => page.getByRole('list', { name: 'Compras', exact: true });
+const row = (page: Page, name: string) => list(page).getByRole('button', { name });
+const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+const card = (page: Page, text: string) =>
+  page.locator('.buy-cards > li').filter({ hasText: text });
+
+async function go(page: Page, place: string): Promise<void> {
+  const more = navigation(page).getByRole('button', { name: 'Más' });
+  if (await more.isVisible()) {
+    await more.click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: new RegExp(`^${place}`) })
+      .click();
+  } else await navigation(page).getByRole('button', { name: place }).click();
+}
+async function openPurchases(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // axe reads a sheet that is still fading in
+  await signInDemo(page, who);
+  await go(page, 'Compras');
+  await expect(row(page, 'Carnes Selectas')).toBeVisible();
+}
+const upload = (page: Page, buffer: Buffer, name = 'factura.xml') =>
+  page.getByTestId('invoice-file').last().setInputFiles({ name, mimeType: 'text/xml', buffer });
+
+/** No sideways scroll, 44 px targets, axe; and a picture when `TAMAL_SHOTS` says where. */
+async function look(page: Page, name: string): Promise<void> {
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll('html, .panel, .pos-sheet, .pos-sheet-body')].some(
+      (e) => e.scrollWidth > e.clientWidth + 1,
+    ),
+  );
+  expect(wide, name).toBe(false);
+  const small = await page.locator('.purchasing').evaluate((e) =>
+    [...e.querySelectorAll('button, input:not([hidden])')]
+      .filter((b) => {
+        const { height, width } = b.getBoundingClientRect();
+        return width > 0 && height < 44;
+      })
+      .map((b) => b.outerHTML),
+  );
+  expect(small, name).toEqual([]);
+  const { violations } = await new AxeBuilder({ page }).include('.purchasing').analyze();
+  expect(
+    violations.map((v) => `${v.id}: ${v.nodes[0]?.html ?? ''}`),
+    name,
+  ).toEqual([]);
+  const dir = process.env.TAMAL_SHOTS;
+  if (dir !== undefined) await page.screenshot({ path: `${dir}/${name}.png` });
+}
+
+/** Part of what came in is already thrown away: cancelling will leave less than nothing. */
+async function wasteJitomate(page: Page): Promise<void> {
+  const headers = { Authorization: 'Bearer mock-owner' };
+  interface Named {
+    id: string;
+    name: string;
+  }
+  const read = async (path: string) =>
+    ((await (await page.request.get(path, { headers })).json()) as { items: Named[] }).items;
+  const [place] = await read('/v1/locations');
+  const jitomate = (await read('/v1/ingredients?limit=200')).find((i) => i.name === 'Jitomate');
+  const made = await page.request.post('/v1/inventory/waste', {
+    headers,
+    data: {
+      location_id: place?.id,
+      subject_kind: 'ingredient',
+      subject_id: jitomate?.id,
+      qty: '15',
+      unit: 'kg',
+      reason_code: 'expired',
+    },
+  });
+  expect(made.ok()).toBe(true);
+}
+
+/** Answers the three doubtful lines of A-1042 and how it was paid. */
+async function answerAll(page: Page): Promise<void> {
+  await click(page, 'Sí, es Jitomate');
+  await card(page, 'HASS').getByRole('searchbox').fill('aguacate');
+  await card(page, 'HASS').getByRole('searchbox').press('Enter');
+  await page.getByLabel('¿Cuánto trae cada caja? kg').fill('9');
+  await click(page, 'Listo');
+  await click(page, 'No es insumo');
+  await click(page, 'Sí, es gasto');
+  await page.getByRole('radio', { name: 'Transferencia' }).check();
+}
+async function saveFirst(page: Page): Promise<void> {
+  await upload(page, xml('1042'));
+  await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeFocused();
+  await answerAll(page);
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+}
+
+for (const [size, width, height] of [
+  ['cel', 390, 844],
+  ['lap', 1280, 800],
+] as const) {
+  test(`${size}: 3 doubtful lines, one an expense; saved, it adds up, then cancelled`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPurchases(page);
+    await expect(row(page, 'Carnes Selectas')).toHaveText(/Escrita a mano.*1 dic.*\$2,220\.00/);
+    await expect(list(page).getByRole('button')).toHaveCount(1); // the demo's draft is not one
+    await look(page, `${size}-0lista`);
+
+    await upload(page, xml('1042'));
+    await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeFocused();
+    await expect(page.getByText('Verduras La Huerta, 1 dic')).toBeVisible();
+    await expect(page.getByText('Falta aclarar 3 productos')).toBeVisible();
+    await expect(page.getByText('10 kg a $24.00 por kg')).toBeVisible();
+    await expect(page.getByText('20 kg a $31.00 por kg, antes $28.00')).toBeVisible();
+    await expect(page.getByText('¿Cómo la pagaste?')).toHaveCount(0);
+    await look(page, `${size}-1revisar`);
+
+    // saving too soon goes to the first question
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Responde esta pregunta para guardar.')).toHaveCount(3);
+    await expect(page.getByLabel('¿Cuánto trae cada caja? kg')).toBeFocused();
+    await look(page, `${size}-2error`);
+
+    await click(page, 'Sí, es Jitomate');
+    const hass = card(page, 'HASS');
+    await expect(hass.getByRole('searchbox')).toBeFocused();
+    await expect(hass.getByRole('listitem')).toHaveCount(0); // waits for a letter
+    await hass.getByRole('searchbox').fill('aguacate');
+    await hass.getByRole('button', { name: 'Aguacate Hass' }).click();
+    const holds = page.getByLabel('¿Cuánto trae cada caja? kg');
+    await expect(holds).toBeFocused();
+    await click(page, 'Listo');
+    await expect(page.getByText('Escribe cuánto trae cada caja.')).toBeVisible();
+    await holds.fill('9');
+    await expect(page.getByText('9 kg a $89.00 por kg', { exact: true })).toBeVisible();
+    await look(page, `${size}-3cuanto`);
+    await holds.press('Enter');
+
+    await click(page, 'No es insumo');
+    await expect(page.getByRole('radio', { name: 'Insumos varios' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Renta' })).toBeVisible();
+    await look(page, `${size}-4gasto`);
+    await click(page, 'Sí, es gasto');
+    await expect(
+      page.getByText('Se guarda como gasto de Insumos varios, $75.00 sin IVA'),
+    ).toBeVisible();
+
+    await expect(page.getByText('Falta elegir cómo la pagaste')).toBeVisible();
+    await click(page, 'Guardar compra');
+    await expect(page.getByText('Elige cómo la pagaste.')).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Efectivo' })).toBeFocused();
+    await page.getByRole('radio', { name: 'Transferencia' }).check();
+    await expect(page.getByText('Todo aclarado')).toBeVisible();
+    await look(page, `${size}-5listo`);
+    await click(page, 'Guardar compra');
+
+    await expect(page.getByText('Compra guardada')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Subir factura' })).toBeFocused();
+    const mine = row(page, 'Verduras La Huerta');
+    await expect(mine).toHaveText(/Factura A-1042.*1 dic.*\$1,748\.00/);
+    await look(page, `${size}-6guardada`);
+    await mine.click();
+    const detail = sheet(page, 'Verduras La Huerta');
+    await expect(detail.locator('dl')).toHaveText(
+      /inventario ?\$1,661\.00.*Insumos varios ?\$75\.00.*IVA.*\$12\.00.*pagado ?\$1,748\.00/,
+    );
+    await expect(detail.getByText('Se guardó como gasto de Insumos varios')).toBeVisible();
+    await look(page, `${size}-7detalle`);
+
+    await wasteJitomate(page); // with the sheet open: the question reads it again
+    await click(page, 'Cancelar compra');
+    const ask = sheet(page, '¿Cancelar esta compra?');
+    await expect(ask.getByRole('listitem')).toHaveText([
+      'Lo que entró se resta de tu inventario.',
+      'El costo de Jitomate regresa a $28.00 por kg.',
+      'Se borra el gasto de Insumos varios por $75.00.',
+      /^La compra se queda en la lista.*Puedes volver a subir su factura\.$/,
+    ]);
+    await expect(ask).toContainText(
+      'Ya usaste parte de Jitomate. Vas a ver una cantidad negativa hasta que cuentes.',
+    );
+    await look(page, `${size}-8cancelar`);
+    await click(page, 'Conservar compra');
+    await expect(detail.getByRole('button', { name: 'Cancelar compra' })).toBeFocused();
+    await click(page, 'Cancelar compra');
+    await click(page, 'Sí, cancelar compra');
+    await expect(page.getByText('Compra cancelada')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+    await expect(mine).toHaveText(/Cancelada/);
+    await expect(mine.locator('s')).toHaveText('$1,748.00');
+    await look(page, `${size}-9cancelada`);
+    await mine.click();
+    await expect(detail.getByText('Se borró el gasto de Insumos varios')).toBeVisible();
+    await expect(detail.getByText('Total de la compra')).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Cancelar compra' })).toHaveCount(0);
+    await look(page, `${size}-9detalle`);
+  });
+}
+
+test('the second invoice remembers; the first one again says it is already there', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  await upload(page, xml('1057'));
+  await expect(page.getByRole('heading', { name: 'Factura A-1057' })).toBeFocused();
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await expect(page.getByText('Por aclarar')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Transferencia' })).toBeChecked();
+  await expect(page.getByText('30 kg a $31.00 por kg', { exact: true })).toBeVisible();
+
+  // a known line can be changed; its question takes the focus
+  await click(page, 'Cambiar HASS 1A CJ');
+  await expect(page.getByLabel('¿Cuánto trae cada caja? kg')).toBeFocused();
+  await page.getByLabel('¿Cuánto trae cada caja? kg').fill('10');
+  await click(page, 'Listo');
+  await expect(page.getByText('20 kg a $80.10 por kg, antes $89.00')).toBeVisible();
+  await click(page, 'Guardar compra');
+  await expect(row(page, 'A-1057')).toBeVisible();
+
+  await upload(page, xml('1042'));
+  const box = sheet(page, 'Subir factura');
+  await expect(box.getByText('Esta factura ya está registrada')).toBeVisible();
+  await expect(box.getByText(/^La guardaste el .*, por \$1,748\.00\. No se guardó/)).toBeVisible();
+  await look(page, 'lap-repetida');
+  await click(page, 'Ver esa compra');
+  await expect(sheet(page, 'Verduras La Huerta').getByText(/^Factura A-1042/)).toBeVisible();
+
+  // the storeroom has what came in the two: 0.7 + 9 + 20 kg
+  await page.keyboard.press('Escape');
+  await go(page, 'Inventario');
+  await expect(
+    page.getByRole('list', { name: 'Insumos', exact: true }).getByRole('button', {
+      name: /^Aguacate/,
+    }),
+  ).toHaveText(/29\.7 kg.*\$80\.10 por kg/);
+});
+
+test('two lines with the same text are each asked, and notes of the server are read first', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const note = 'Contaste Jitomate después de la fecha de esta factura.';
+  await page.route('**/v1/purchases/import/cfdi', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as object;
+    await route.fulfill({ response: answer, json: { ...json, warnings: [note] } });
+  });
+  const twice = xml('1042').toString().replace('HASS 1A CJ', 'JITOM SALAD 10K');
+  await upload(page, Buffer.from(twice));
+  await expect(page.getByText(note)).toBeVisible();
+  await look(page, 'lap-aviso');
+  await expect(card(page, 'JITOM')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Sí, es Jitomate' }).first().click();
+  await expect(card(page, 'JITOM')).toHaveCount(1);
+  await expect(page.getByLabel('¿Cuánto trae cada caja? kg')).toBeFocused();
+  await expect(page.getByText('Falta aclarar 2 productos')).toBeVisible();
+});
+
+test('the cancel question reads the expenses as they are now', async ({ page }) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  type Told = { category_name: string; amount: number }[] | null;
+  let expenses: Told = [{ category_name: 'Limpieza', amount: 9000 }];
+  await page.route('**/v1/purchases/*', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as { cancel: object };
+    const cancel = { ...json.cancel, expenses };
+    await route.fulfill({ response: answer, json: { ...json, cancel } });
+  });
+  await row(page, 'A-1042').click();
+  await click(page, 'Cancelar compra');
+  const ask = sheet(page, '¿Cancelar esta compra?');
+  await expect(ask.getByText('Se borra el gasto de Limpieza por $90.00.')).toBeVisible();
+  await click(page, 'Conservar compra');
+  expenses = null; // who may not see them
+  await click(page, 'Cancelar compra');
+  await expect(ask.getByText('Se borran los gastos que guardó esta factura.')).toBeVisible();
+  await click(page, 'Conservar compra');
+  expenses = []; // deleted in Finanzas
+  await click(page, 'Cancelar compra');
+  await expect(ask.getByText(/en la lista como cancelada/)).toBeVisible();
+  await expect(ask.getByText(/gasto/)).toHaveCount(0);
+  await click(page, 'Conservar compra');
+  const detail = sheet(page, 'Verduras La Huerta');
+  await expect(detail.getByText('Su gasto ya no está en Finanzas')).toBeVisible();
+  await expect(detail.getByText(/Se guardó como gasto/)).toHaveCount(0);
+});
+
+test('Deshacer of the notice takes the purchase back', async ({ page }) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  await click(page, 'Deshacer');
+  await expect(page.getByText('Compra deshecha')).toBeVisible();
+  await expect(row(page, 'Verduras La Huerta')).toHaveText(/Cancelada/);
+});
+
+test('another file says so, and the right one can be chosen there', async ({ page }) => {
+  await openPurchases(page);
+  await upload(page, Buffer.from('%PDF-1.7'), 'factura.pdf');
+  const box = sheet(page, 'Subir factura');
+  await expect(box.getByRole('alert')).toHaveText(
+    'Ese archivo no es una factura XML. Pídele el XML a tu proveedor.',
+  );
+  await look(page, 'lap-malo');
+  const chooser = page.waitForEvent('filechooser');
+  await box.getByRole('button', { name: 'Elegir otro archivo' }).click();
+  await (
+    await chooser
+  ).setFiles({ name: 'factura.xml', mimeType: 'text/xml', buffer: xml('1042') });
+  await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeFocused();
+  await expect(box).toHaveCount(0);
+});
+
+test('a failure keeps the answers, a double tap saves once, and leaving asks', async ({ page }) => {
+  await openPurchases(page);
+  let fail = true;
+  let calls = 0;
+  await page.route('**/v1/purchases/*/confirm', async (route) => {
+    calls += 1;
+    if (fail) await route.abort();
+    else {
+      await new Promise((r) => setTimeout(r, 300));
+      await route.continue();
+    }
+  });
+  await upload(page, xml('1042'));
+  await page.locator('.buy-back').click(); // nothing answered: nothing to ask
+  await upload(page, xml('1042'));
+  await answerAll(page);
+  await click(page, 'Guardar compra');
+  await expect(page.getByText(/^No se pudo guardar\. Revisa tu conexión/)).toBeVisible();
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+
+  // another module and back: the answers are still there
+  await go(page, 'Inventario');
+  await go(page, 'Compras');
+  await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeVisible();
+  await expect(page.getByText('Todo aclarado')).toBeVisible();
+  await page.locator('.buy-back').click();
+  await expect(sheet(page, '¿Salir sin guardar?')).toBeVisible();
+  await click(page, 'Seguir aquí');
+
+  fail = false;
+  await page.getByRole('button', { name: 'Guardar compra' }).dblclick();
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  expect(calls).toBe(2);
+  await upload(page, xml('1057'));
+  await click(page, 'Cambiar CLORO LIQ 5L');
+  await page.locator('.buy-back').click();
+  await click(page, 'Salir sin guardar');
+  await expect(row(page, 'A-1057')).toHaveCount(0);
+  await expect(row(page, 'A-1042')).toBeVisible();
+});
+
+test('a manager, who cannot save expenses, only leaves out what is no ingredient', async ({
+  page,
+}) => {
+  await openPurchases(page, 'gerente');
+  await upload(page, xml('1042'));
+  await card(page, 'CLORO').getByRole('button', { name: 'No es insumo' }).click();
+  await expect(page.getByText('No entra al inventario ni a tus gastos')).toBeVisible();
+  await expect(page.getByText('¿Cómo la pagaste?')).toHaveCount(0);
+});
+
+test('no purchases yet, and a list that could not load', async ({ page }) => {
+  let fail = true;
+  await page.route('**/v1/purchases?*', (route) =>
+    fail ? route.abort() : route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await signInDemo(page, 'dueño');
+  await go(page, 'Compras');
+  await expect(page.getByText(/^No se pudo cargar\./)).toBeVisible();
+  fail = false;
+  await click(page, 'Intentar de nuevo');
+  await expect(page.getByText('Todavía no hay compras')).toBeVisible();
+  await look(page, 'lap-vacio');
+});
+
+test('goods typed by hand are in the list, and are found by what came', async ({ page }) => {
+  await openPurchases(page);
+  await click(page, 'Llegó mercancía');
+  const box = sheet(page, 'Llegó mercancía');
+  await box.getByRole('searchbox').fill('limon');
+  await box.getByRole('searchbox').press('Enter');
+  await box.getByLabel('¿Cuánto llegó? kg').fill('3');
+  await box.getByLabel('¿Cuánto pagaste?').fill('105');
+  await box.getByRole('button', { name: 'Guardar llegada' }).click();
+  await expect(row(page, 'Limón')).toHaveText(/Escrita a mano.*Hoy.*\$105\.00/);
+  await page.getByRole('searchbox', { name: 'Buscar compra' }).fill('limon');
+  await expect(list(page).getByRole('button')).toHaveCount(1);
+  await page.getByRole('searchbox', { name: 'Buscar compra' }).fill('zzz');
+  await expect(page.getByText('No hay resultados para “zzz”')).toBeVisible();
+});

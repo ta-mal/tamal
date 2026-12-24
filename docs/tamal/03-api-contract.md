@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.85.0** (`API_VERSION` 0.85.0; v0.85.0, 2026-12-24, #186, Arturo decided: import ingredients and recipes from a
+Date: 2026-12-02. Status: **proposed, v0.86.0** (`API_VERSION` 0.86.0; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
+`POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
+expense), `PurchaseLine` says what we would do with it, `Purchase.cancel` what cancelling would change, `PurchaseImportResult.already_saved`
+replaces the `409` of an invoice imported twice; v0.85.0, 2026-12-24, #186, Arturo decided: import ingredients and recipes from a
 spreadsheet, additive: `GET /v1/ingredients/import/template`, `POST .../import/read` (the file, answers the rows and what is wrong),
 `POST .../import/check` (the rows again, corrected), `POST /v1/ingredients/import` (all or nothing) and `DELETE .../import/{id}` (undo);
 an ingredient you already have keeps its cost unless its row says otherwise; v0.84.0, 2026-12-24, #184, Arturo decided: the simple Inventario. Goods in is one call,

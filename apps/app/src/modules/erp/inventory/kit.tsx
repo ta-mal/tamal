@@ -153,13 +153,15 @@ export function FormSheet({
         {T.avisos.quedarse}
       </button>
     </div>
-  ) : main === undefined ? undefined : (
+  ) : main === undefined && second === undefined ? undefined : (
     <>
       {second}
-      <button type="submit" form={id} className="btn btn-primary" disabled={saving}>
-        {saving && <Spinner />}
-        {saving ? T.shell.guardando : main}
-      </button>
+      {main !== undefined && (
+        <button type="submit" form={id} className="btn btn-primary" disabled={saving}>
+          {saving && <Spinner />}
+          {saving ? T.shell.guardando : main}
+        </button>
+      )}
     </>
   );
   return (
@@ -396,6 +398,7 @@ export function Choose({
   chosen,
   onPick,
   error,
+  waits = false,
 }: {
   label: string;
   find: string;
@@ -403,6 +406,8 @@ export function Choose({
   chosen: Choice | null;
   onPick: (id: string | null) => void;
   error: string | undefined;
+  /** The options wait for the first letter: there are several of these on the page. */
+  waits?: boolean;
 }) {
   const [text, setText] = useState('');
   if (chosen !== null) {
@@ -440,7 +445,7 @@ export function Choose({
       <span className="sr-only" role="status">
         {text === '' ? '' : T.a11y.resultados(found.length)}
       </span>
-      {found.length > 0 ? (
+      {waits && text === '' ? null : found.length > 0 ? (
         <ul className="inv-options">
           {found.slice(0, 5).map((c) => (
             <li key={c.id}>
@@ -471,6 +476,19 @@ export function Mark({ item }: { item: Item }) {
       {have < 0n ? T.insumos.negativo : have === 0n ? T.insumos.seAcabo : T.insumos.quedaPoco}
     </span>
   );
+}
+
+const DAY = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const before = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T12:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+/** "19 dic" */
+export const dateText = (date: string): string =>
+  DAY.format(new Date(`${date}T12:00:00Z`)).replace('.', '');
+/** "Hoy", "Ayer" or the date. */
+export function dayText(date: string, today: string): string {
+  if (date === today) return T.insumo.hoy;
+  if (date === before(today, 1)) return T.insumo.ayer;
+  return dateText(date);
 }
 
 export const costText = (i: Ingredient): string =>

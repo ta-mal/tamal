@@ -43,6 +43,7 @@ from tamal_mock_api.devices import DEVICES
 from tamal_mock_api.state import STATE
 from tamal_pos_core import expected_cash_of
 
+INVOICE = Path(__file__).parent / "cfdi/factura_a_1042.xml"
 client = TestClient(app)
 SPEC: dict[str, Any] = app.openapi()
 OPERATIONS = [
@@ -302,7 +303,8 @@ def test_uploads_use_multipart() -> None:
     cfdi = client.post(
         "/v1/purchases/import/cfdi",
         data={"location_id": LOC},
-        files={"file": ("factura.xml", b"<cfdi/>", "application/xml")},
+        files={"file": ("factura.xml", INVOICE.read_bytes(), "application/xml")},
+        headers={"X-Mock-Scope": "uploads"},
     )
     assert cfdi.status_code == 201 and cfdi.json()["purchase"]["status"] == "draft"
     photo = client.post(
@@ -1179,7 +1181,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.85.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.86.0"
     assert health.min_app_version == "0.1.0"
 
 

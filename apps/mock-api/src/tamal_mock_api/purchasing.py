@@ -1,0 +1,308 @@
+"""TM-202: a supplier's invoice becomes a purchase, over the storeroom of `inventory`.
+
+Reads a real CFDI 4.0 simply (the API's parser is the strict one), remembers what each supplier's
+words mean, and on confirm brings the goods in and makes the expenses.
+"""
+
+import datetime as dt
+import re
+import unicodedata
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from uuid import UUID, uuid4, uuid5
+from xml.etree import ElementTree
+
+from tamal_contracts import finance as f
+from tamal_contracts import inventory as inv
+from tamal_contracts import purchasing as pu
+from tamal_contracts.common import ErrorCode
+from tamal_mock_api import demo
+from tamal_mock_api.inventory import InventoryState
+from tamal_mock_api.kit import ApiError, find
+
+D = Decimal
+MAX_BYTES, MAX_LINES = 1024 * 1024, 500
+CFDI = "{http://www.sat.gob.mx/cfd/4}"
+TFD = "{http://www.sat.gob.mx/TimbreFiscalDigital}"
+UNITS = {
+    "KGM": "kg", "GRM": "g", "LTR": "l", "MLT": "ml", "H87": "pza", "EA": "pza", "XUN": "pza",
+    "XBX": "caja",
+}  # fmt: skip
+_KILOS = re.compile(r"\b(\d+(?:\.\d+)?) ?KG?S?\b", re.IGNORECASE)  # "JITOM SALAD 10K"
+# The demo has no "Limpieza": its nearest category.
+_EXPENSES = {
+    "Insumos varios": re.compile(r"clor|jabon|deterg|limpi|desinf|escob|trapead"),
+    "Luz, agua y gas": re.compile(r"\bgas\b"),
+    "Mantenimiento": re.compile(r"foco|refacc|reparac"),
+}
+
+
+def _bad(message: str, message_es: str) -> ApiError:
+    return ApiError(422, ErrorCode.validation_error, message, message_es)
+
+
+def _not_an_invoice() -> ApiError:
+    return _bad(
+        "not a CFDI 4.0 invoice",
+        "Ese archivo no es una factura XML. Pídele el XML a tu proveedor.",
+    )
+
+
+def _plain(text: str) -> str:
+    bare = unicodedata.normalize("NFD", text)
+    return " ".join("".join(c for c in bare if not unicodedata.combining(c)).lower().split())
+
+
+def _cents(text: str | None) -> int:
+    return int((D(text or "0") * 100).quantize(D(1), rounding=ROUND_HALF_UP))
+
+
+def _root(data: bytes) -> ElementTree.Element:
+    # No DOCTYPE, so no entities: nothing expands and nothing is fetched.
+    if len(data) > MAX_BYTES or b"\x00" in data or b"<!DOCTYPE" in data.upper():
+        raise _not_an_invoice()
+    try:
+        root = ElementTree.fromstring(data.decode("utf-8-sig"))
+    except (ElementTree.ParseError, UnicodeDecodeError) as error:
+        raise _not_an_invoice() from error
+    if root.tag != f"{CFDI}Comprobante" or root.get("TipoDeComprobante") != "I":
+        raise _not_an_invoice()
+    return root
+
+
+def read(
+    held: InventoryState, data: bytes, location_id: UUID, spends: bool
+) -> pu.PurchaseImportResult:
+    root = _root(data)
+    try:
+        return _draft(held, root, location_id, spends)
+    except (KeyError, ValueError, InvalidOperation, ZeroDivisionError, AttributeError) as error:
+        raise _not_an_invoice() from error
+
+
+def _draft(
+    held: InventoryState, root: ElementTree.Element, location_id: UUID, spends: bool
+) -> pu.PurchaseImportResult:
+    stamp = root.find(f"{CFDI}Complemento/{TFD}TimbreFiscalDigital")
+    issuer = root.find(f"{CFDI}Emisor")
+    concepts = root.findall(f"{CFDI}Conceptos/{CFDI}Concepto")
+    if stamp is None or issuer is None or not 0 < len(concepts) <= MAX_LINES:
+        raise ValueError("incomplete invoice")
+    cfdi_uuid, rfc = UUID(stamp.attrib["UUID"]), issuer.attrib["Rfc"]
+    same = [p for p in held.purchases.values() if p.cfdi_uuid == cfdi_uuid]
+    paid = held.last_payment_method
+    for old in same:
+        if old.status is pu.PurchaseStatus.confirmed:
+            return pu.PurchaseImportResult(
+                purchase=old, already_saved=True, last_payment_method=paid
+            )
+    draft = next((p.id for p in same if p.status is pu.PurchaseStatus.draft), None)
+    supplier = next((s for s in demo.SUPPLIERS if s.rfc == rfc), None)
+    id = draft or uuid4()
+    lines = [_line(held, id, n, rfc, c) for n, c in enumerate(concepts)]
+    if not spends:  # never offered an expense
+        no = {"expense_category_id": None, "expense_category_name": None}
+        ask = {**no, "match": pu.LineMatch.unmatched}
+        lines = [x.model_copy(update=ask) if x.expense_category_id else x for x in lines]
+    subtotal, total = sum(x.line_total for x in lines), _cents(root.attrib["Total"])
+    purchase = pu.Purchase(
+        id=id,
+        location_id=location_id,
+        supplier_id=supplier.id if supplier else None,
+        supplier_name=supplier.name if supplier else issuer.attrib["Nombre"].title(),
+        status=pu.PurchaseStatus.draft,
+        capture=pu.CaptureMethod.cfdi,
+        document_date=dt.datetime.fromisoformat(root.attrib["Fecha"]).date(),
+        cfdi_uuid=cfdi_uuid,
+        lines=lines,
+        subtotal=subtotal,
+        tax=total - subtotal,
+        total=total,
+        created_by=demo.MARISOL,
+        version=1,
+        folio="-".join(x for x in (root.get("Serie"), root.get("Folio")) if x) or None,
+    )
+    held.purchases[id] = purchase
+    held.issuers[id] = rfc
+    return pu.PurchaseImportResult(purchase=purchase, last_payment_method=paid)
+
+
+def _line(
+    held: InventoryState, purchase_id: UUID, n: int, rfc: str, x: ElementTree.Element
+) -> pu.PurchaseLine:
+    text, qty = " ".join(x.attrib["Descripcion"].split()), D(x.attrib["Cantidad"])
+    total = _cents(x.attrib["Importe"]) - _cents(x.get("Descuento"))
+    unit = UNITS.get(x.attrib["ClaveUnidad"]) or x.get("Unidad", "unidad").lower()
+    line = pu.PurchaseLine(
+        id=uuid5(purchase_id, str(n)),
+        description=text,
+        match=pu.LineMatch.unmatched,
+        qty=qty,
+        unit=unit,
+        unit_price=(D(total) / 100 / qty).quantize(D("0.000001")),
+        line_total=total,
+    )
+    taught = held.learned.get((rfc, _plain(text)))
+    if taught and (known := taught[-1][1]) is not None:
+        return _decided(held, line, known)
+    words = _plain(text)
+    bought = [i for i in held.raw() if not i.is_prepared]
+    exact = next((i for i in bought if _plain(i.name) == words), None)
+    alike = exact or next(
+        (i for w in words.split() if len(w) >= 5
+         for i in bought if any(part.startswith(w) for part in _plain(i.name).split())),
+        None,
+    )  # fmt: skip
+    if alike is None:
+        category = next((n for n, says in _EXPENSES.items() if says.search(words)), None)
+        found = next((c for c in demo.EXPENSE_CATEGORIES if c.name == category), None)
+        return line.model_copy(update=_category(found))
+    kilos = _KILOS.search(text)
+    per = _per_unit(held, alike, unit)
+    if per is None and kilos is not None and alike.base_unit == "g":
+        per = D(kilos[1]) * 1000
+    match = pu.LineMatch.matched if exact else pu.LineMatch.suggested
+    return line.model_copy(update={**_ingredient(line, alike, per), "match": match})
+
+
+def _per_unit(held: InventoryState, row: inv.Ingredient, unit: str) -> Decimal | None:
+    try:
+        return held.base(row, D(1), unit)
+    except ApiError:
+        return None
+
+
+def _ingredient(
+    line: pu.PurchaseLine, row: inv.Ingredient, per: Decimal | None
+) -> dict[str, object]:
+    base = None if per is None else line.qty * per
+    now, change = row.current_cost, None
+    if base and now:
+        new = D(line.line_total) / 100 / base
+        change = min((new / now - 1) * 100, D(999)).quantize(D("0.1"))
+    return {
+        "ingredient_id": row.id,
+        "ingredient_name": row.name,
+        "base_unit": row.base_unit,
+        "qty_per_unit": per,
+        "qty_base": base,
+        "last_unit_cost": now,
+        "price_change_pct": change,
+    }
+
+
+def _category(row: f.ExpenseCategory | None) -> dict[str, object]:
+    if row is None:
+        return {}
+    return {"expense_category_id": row.id, "expense_category_name": row.name}
+
+
+def _decided(
+    held: InventoryState, line: pu.PurchaseLine, says: pu.PurchaseLineDecision
+) -> pu.PurchaseLine:
+    """The line with what a person said of it, now or in an earlier invoice."""
+    blank = line.model_copy(
+        update={
+            **dict.fromkeys(("ingredient_id", "ingredient_name", "base_unit", "qty_per_unit")),
+            **dict.fromkeys(("qty_base", "last_unit_cost", "price_change_pct")),
+            **dict.fromkeys(("expense_category_id", "expense_category_name")),
+            "match": pu.LineMatch.matched,
+        }
+    )
+    if says.ingredient_id is not None:
+        row = held.ingredient(says.ingredient_id)
+        per = says.qty_per_unit or _per_unit(held, row, line.unit)
+        return blank.model_copy(update=_ingredient(line, row, per))
+    if says.expense_category_id is not None:
+        found = find(demo.EXPENSE_CATEGORIES, says.expense_category_id, "expense category")
+        return blank.model_copy(update=_category(found))
+    return blank.model_copy(update={"match": pu.LineMatch.unmatched})
+
+
+def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
+    draft = find(list(held.purchases.values()), id, "purchase")
+    if draft.status is pu.PurchaseStatus.confirmed:
+        return draft
+    if draft.status is pu.PurchaseStatus.reversed:
+        raise ApiError(409, ErrorCode.conflict, "reversed", "Esa compra ya se canceló.")
+    lines = draft.lines
+    if body is None:
+        if any(x.match is not pu.LineMatch.matched for x in lines):
+            raise ApiError(409, ErrorCode.conflict, "unmatched lines", "Falta aclarar un producto.")
+    else:
+        says = {x.line_id: x for x in body.lines}
+        if len(says) != len(body.lines) or says.keys() != {x.id for x in lines}:
+            raise _bad("every line, once", "Falta aclarar un producto.")
+        lines = [_decided(held, x, says[x.id]) for x in lines]
+    if any(x.ingredient_id is not None and not (x.qty_base or 0) > 0 for x in lines):
+        raise _bad("qty_per_unit is needed", "Escribe cuánto trae cada unidad.")
+    spent = [x for x in lines if x.expense_category_id is not None]
+    method = body.payment_method if body else None
+    if spent and method is None:
+        raise _bad("payment_method is needed", "Elige cómo la pagaste.")
+    now = dt.datetime.now(dt.UTC)
+    made = draft.model_copy(
+        update={
+            "lines": lines,
+            "status": pu.PurchaseStatus.confirmed,
+            "confirmed_by": demo.MARISOL,
+            "confirmed_at": now,
+            "received_at": now,
+            "version": draft.version + 1,
+        }
+    )
+    held.purchases[id] = made
+    held.enter(made)
+    for x in spent:
+        if method is None or x.expense_category_id is None or x.line_total == 0:
+            continue
+        expense = f.Expense(
+            id=uuid4(),
+            location_id=made.location_id,
+            category_id=x.expense_category_id,
+            amount=x.line_total,
+            business_date=made.document_date,
+            payment_method=method,
+            description=x.description,
+            supplier_id=made.supplier_id,
+            created_by=demo.MARISOL,
+            created_at=now,
+            version=1,
+        )
+        held.expenses.append(expense)
+        held.purchase_expenses.setdefault(id, set()).add(expense.id)
+        held.last_payment_method = method
+    if id in held.issuers and body is not None:
+        taught: dict[str, list[pu.PurchaseLineDecision]] = {}
+        for line in draft.lines:
+            taught.setdefault(_plain(line.description), []).append(says[line.id])
+        for words, answers in taught.items():
+            first = answers[0]
+            same = all(x == first.model_copy(update={"line_id": x.line_id}) for x in answers)
+            clear = same and (first.ingredient_id or first.expense_category_id)
+            held.learned.setdefault((held.issuers[id], words), []).append(
+                (id, first if clear else None)
+            )
+    return made
+
+
+def shown(held: InventoryState, id: UUID, spends: bool) -> pu.Purchase:
+    purchase = find(list(held.purchases.values()), id, "purchase")
+    if purchase.status is not pu.PurchaseStatus.confirmed:
+        return purchase
+    return purchase.model_copy(update={"cancel": held.cancel_preview(purchase, spends)})
+
+
+def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
+    """The newest first."""
+    rows = sorted(
+        reversed(list(held.purchases.values())), key=lambda p: p.document_date, reverse=True
+    )
+    return [
+        demo.purchase_summary(p).model_copy(
+            update={
+                "folio": p.folio,
+                "ingredient_names": [x.ingredient_name for x in p.lines if x.ingredient_name],
+            }
+        )
+        for p in rows
+    ]

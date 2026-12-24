@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from _cfdi_builder import cfdi
 from conformance_rig import Account, Walk
 from contract_rig import Op
 from files_rig import MemoryStorage
@@ -179,6 +180,21 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("POST", "/v1/purchases/{id}/reverse", 200, who, id=bought["id"])
     w.call("POST", "/v1/purchases/{id}/reverse", 409, who, id=bought["id"])
+    read = w.call(  # TM-202: a supplier's invoice, a draft, then a purchase
+        "POST", "/v1/purchases/import/cfdi", 201, who,
+        files={"file": ("factura.xml", cfdi())}, form={"location_id": loc["id"]},
+    )["purchase"]  # fmt: skip
+    w.call(
+        "POST", "/v1/purchases/import/cfdi", 422, who,
+        files={"file": ("a.xml", b"no")}, form={"location_id": loc["id"]},
+    )  # fmt: skip
+    w.call("POST", "/v1/purchases/{id}/confirm", 409, who, id=read["id"])
+    w.call(
+        "POST", "/v1/purchases/{id}/confirm", 200, who, id=read["id"],
+        body={"lines": [{"line_id": read["lines"][0]["id"], "ingredient_id": flour["id"]}]},
+    )  # fmt: skip
+    w.call("GET", "/v1/purchases/{id}", 200, who, id=read["id"])
+    w.call("GET", "/v1/purchases", 200, who)
     wasted = w.call(
         "POST", "/v1/inventory/waste", 201, who,
         body={

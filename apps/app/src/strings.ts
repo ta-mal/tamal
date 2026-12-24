@@ -79,14 +79,6 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         description:
           'Las compras del restaurante. Se capturan a mano, con la factura (CFDI) o con una foto de la nota.',
       },
-      suppliers: {
-        label: 'Proveedores',
-        description: 'Tus proveedores y lo que le compras a cada uno.',
-      },
-      reorder: {
-        label: 'Qué pedir',
-        description: 'La sugerencia de pedido para cada proveedor, según lo que queda.',
-      },
     },
   },
   costing: {

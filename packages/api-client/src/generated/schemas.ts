@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.85.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.86.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -183,6 +183,32 @@ export type FilePurpose = 'purchase_photo' | 'purchase_cfdi' | 'expense_receipt'
 export interface BodyUploadFile {
   file: Blob | File;
   purpose: FilePurpose;
+}
+
+export interface CostAfterCancel {
+  base_unit: BaseUnit;
+  ingredient_id: string;
+  name: string;
+  /** Per base unit. Null = it has no other cost. */
+  unit_cost: DecimalString | null;
+}
+
+export interface CancelledExpense {
+  /** As it is now, edits included. */
+  amount: Centavos;
+  category_name: string;
+}
+
+/**
+ * What `POST /v1/purchases/{id}/reverse` would change, to say it before doing it.
+ */
+export interface CancelPreview {
+  /** Ingredients whose stock would go below zero. */
+  below_zero: string[];
+  /** Only the ingredients whose cost changes. */
+  costs: CostAfterCancel[];
+  /** The expenses it made that are still there. Null = without `finance.read`. */
+  expenses?: CancelledExpense[] | null;
 }
 
 export type CaptureMethod = 'manual' | 'cfdi' | 'photo';
@@ -2578,7 +2604,10 @@ export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
 export interface PurchaseSummary {
   capture: CaptureMethod;
   document_date: string;
+  folio?: string | null;
   id: string;
+  /** To name and find a purchase with no supplier. */
+  ingredient_names?: string[];
   location_id: string;
   status: PurchaseStatus;
   supplier_name?: string | null;
@@ -3211,10 +3240,18 @@ export interface PullResponse {
 }
 
 export interface PurchaseLine {
+  /** The ingredient's. */
+  base_unit?: BaseUnit | null;
   /** As the supplier wrote it. */
   description: string;
+  /** Not an ingredient: saved (in a draft, to be saved) as an expense. */
+  expense_category_id?: string | null;
+  expense_category_name?: string | null;
   id: string;
   ingredient_id?: string | null;
+  ingredient_name?: string | null;
+  /** A draft's: the ingredient's cost now, per base unit. */
+  last_unit_cost?: DecimalString | null;
   /** Without IVA. */
   line_total: Centavos;
   match: LineMatch;
@@ -3224,12 +3261,16 @@ export interface PurchaseLine {
   qty: DecimalString;
   /** In the ingredient's base unit, once matched. */
   qty_base?: DecimalString | null;
+  /** What one `unit` holds, in the ingredient's base unit (a 10 kg box = 10000). Null = it has to be asked. */
+  qty_per_unit?: DecimalString | null;
   unit: string;
   /** Pesos per `unit`, without IVA. */
   unit_price: DecimalString;
 }
 
 export interface Purchase {
+  /** Only `GET /v1/purchases/{id}` of a confirmed purchase. */
+  cancel?: CancelPreview | null;
   capture: CaptureMethod;
   cfdi_uuid?: string | null;
   confirmed_at?: string | null;
@@ -3238,6 +3279,8 @@ export interface Purchase {
   document_date: string;
   /** The XML or the photo it came from. */
   file_id?: string | null;
+  /** The invoice's own number, e.g. A-1042. */
+  folio?: string | null;
   id: string;
   lines: PurchaseLine[];
   location_id: string;
@@ -3255,6 +3298,32 @@ export interface Purchase {
   /** Centavos, >= 0. */
   total: Centavos;
   version: number;
+}
+
+/**
+ * What a line of a draft is: an ingredient, an expense, or (neither) something left out, which
+ * counts in the total and nowhere else.
+ */
+export interface PurchaseLineDecision {
+  expense_category_id?: string | null;
+  ingredient_id?: string | null;
+  line_id: string;
+  /** What one `unit` of the line holds, in the ingredient's base unit. Needed when the unit is not one of the ingredient's. */
+  qty_per_unit?: DecimalString | null;
+}
+
+/**
+ * Everything the person decided, saved in one step and learned for the supplier's next one.
+ */
+export interface PurchaseConfirm {
+  /**
+   * Every line of the draft, once.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: PurchaseLineDecision[];
+  /** How it was paid. Needed when a line is an expense. */
+  payment_method?: PaymentMethod | null;
 }
 
 export interface PurchaseLineInput {
@@ -3282,6 +3351,10 @@ export interface PurchaseCreate {
 }
 
 export interface PurchaseImportResult {
+  /** This invoice was already saved: `purchase` is that one and nothing was made. */
+  already_saved?: boolean;
+  /** Of the last invoice with an expense, to preselect it. */
+  last_payment_method?: PaymentMethod | null;
   purchase: Purchase;
   /** Only for photo captures. */
   usage?: CaptureUsage | null;

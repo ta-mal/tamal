@@ -514,6 +514,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       <AdminContext.Provider value={adminContext}>{screen}</AdminContext.Provider>
       {keepDevices && devices}
       <Toaster
+        mobileOffset={{ bottom: 'calc(80px + env(safe-area-inset-bottom))' }} // over the phone's bar, not on it
         position="bottom-right"
         style={
           {

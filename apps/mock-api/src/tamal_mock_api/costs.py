@@ -29,6 +29,14 @@ def sees_costs(auth: UserAuth) -> bool:
 SeesCosts = Annotated[bool, Depends(sees_costs)]
 
 
+def spends(auth: UserAuth) -> bool:
+    """#202: who may save a line of an invoice as an expense, and cancel one that was."""
+    return Permission.finance_write in me_of(auth.credentials if auth else "").permissions
+
+
+Spends = Annotated[bool, Depends(spends)]
+
+
 def ingredient(row: inv.Ingredient, auth: UserAuth) -> inv.Ingredient:
     """For the CRUD factory, which hands over the caller's token."""
     return row if sees_costs(auth) else row.model_copy(update={"current_cost": None})
