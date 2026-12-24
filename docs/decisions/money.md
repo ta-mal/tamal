@@ -41,7 +41,7 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 - Recorded by: the TM-212 PR (author p0sin; no review yet). The rules and the screen ("Lista corta") were approved by Arturo (issue #212).
 - Why: an alert a day per problem is noise, and an alert that disagrees with Conteos or Costos is not believed.
 - What it means:
-  - Four kinds: a stock under its minimum (not at it), a cost that rose 20 % or more against the one before it (falls say nothing), the shortages over tolerance of a location's last count (the "Faltó" of Conteos, not every difference), and a dish over its effective food cost target (the figures of Costos).
+  - Four kinds: a stock under its minimum (not at it), a cost that rose 20 % or more against the one before it (falls say nothing), the shortages over tolerance of a count (the "Faltó" of Conteos, not every difference), each ingredient until it is counted again there (Arturo, 2026-12-24), and a dish over its effective food cost target (the figures of Costos).
   - The cost of a day is the last one set for it, so a purchase corrected the same day is not a rise. The ratio is rounded to four decimals, because a cost is (0.666667 to 0.8 is 20 %). A rise lasts until the cost is less than 20 % over what it was; another rise of 20 % meanwhile is the same alert, told against the newer cost.
   - One alert per problem. Seen, it is open again only when worse as people read it: more centavos per kg, L or piece, a margin a tenth of a point lower, or a low stock at 0 or less. A count's shortage that changes with a late sale does not reopen it.
   - What ended is forgotten: the next time is a new alert, also when a stock recovered and fell again between two reads (the ledger says so).
