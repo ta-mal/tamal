@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- INVENTED for the mock's tests (TM-202): no real company, the SAT's own test RFCs, no seal. -->
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="A" Folio="1057" Fecha="2026-12-01T08:10:00" FormaPago="01" SubTotal="2682.00" Moneda="MXN" Total="2706.00" TipoDeComprobante="I" Exportacion="01" MetodoPago="PUE" LugarExpedicion="06000">
+  <cfdi:Emisor Rfc="AAA010101AAA" Nombre="VERDURAS LA HUERTA" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="XAXX010101000" Nombre="TAQUERIA EL GUERO" DomicilioFiscalReceptor="06000" RegimenFiscalReceptor="616" UsoCFDI="G01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="50000000" Cantidad="3" ClaveUnidad="XBX" Unidad="Caja" Descripcion="JITOM SALAD 10K" ValorUnitario="310.00" Importe="930.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="930.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.000000" Importe="0.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="50000000" Cantidad="2" ClaveUnidad="XBX" Unidad="Caja" Descripcion="HASS 1A CJ" ValorUnitario="801.00" Importe="1602.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="1602.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.000000" Importe="0.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="50000000" Cantidad="2" ClaveUnidad="H87" Unidad="Pieza" Descripcion="CLORO LIQ 5L" ValorUnitario="75.00" Importe="150.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="150.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="24.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="24.00"/>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital Version="1.1" UUID="7C0E2B52-1B1A-4E57-9D0C-2F6A5B8E1057" FechaTimbrado="2026-12-01T08:11:00"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

@@ -26,6 +26,7 @@ from . import (
     pos_report,
     pos_sessions,
     pos_sync,
+    purchases,
     recipes,
     sales_review,
     staff,
@@ -59,6 +60,8 @@ router.include_router(ingredient_import.upload)
 router.include_router(recipes.router)  # TM-180: recipes and sub-recipes
 router.include_router(stock.router)  # TM-181: stock on hand, the ledger and adjustments
 router.include_router(stock_entries.router)  # TM-184: goods in, waste and quick counts
+router.include_router(purchases.router)  # TM-202: purchases and a supplier's CFDI
+router.include_router(purchases.upload)
 router.include_router(costing.router)  # TM-188: what each dish costs
 router.include_router(dashboard.router)  # TM-1111: the owner's dashboard
 router.include_router(finance.router)  # TM-193: expense categories and expenses

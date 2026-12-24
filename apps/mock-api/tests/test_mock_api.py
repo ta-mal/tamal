@@ -43,6 +43,7 @@ from tamal_mock_api.devices import DEVICES
 from tamal_mock_api.state import STATE
 from tamal_pos_core import expected_cash_of
 
+INVOICE = Path(__file__).parent / "cfdi/factura_a_1042.xml"
 client = TestClient(app)
 SPEC: dict[str, Any] = app.openapi()
 OPERATIONS = [
@@ -302,7 +303,8 @@ def test_uploads_use_multipart() -> None:
     cfdi = client.post(
         "/v1/purchases/import/cfdi",
         data={"location_id": LOC},
-        files={"file": ("factura.xml", b"<cfdi/>", "application/xml")},
+        files={"file": ("factura.xml", INVOICE.read_bytes(), "application/xml")},
+        headers={"X-Mock-Scope": "uploads"},
     )
     assert cfdi.status_code == 201 and cfdi.json()["purchase"]["status"] == "draft"
     photo = client.post(

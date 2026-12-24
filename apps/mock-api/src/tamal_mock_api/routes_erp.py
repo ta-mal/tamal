@@ -11,8 +11,8 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import costs, demo, ingredient_import
-from tamal_mock_api.costs import SeesCosts
+from tamal_mock_api import costs, demo, ingredient_import, purchasing
+from tamal_mock_api.costs import SeesCosts, Spends
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
     ApiError,
@@ -21,6 +21,7 @@ from tamal_mock_api.kit import (
     Limit,
     crud,
     find,
+    forbidden,
     not_found,
     page,
     perm,
@@ -565,8 +566,16 @@ def list_purchases(
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[pu.PurchaseSummary]:
-    rows = [x for x in demo.PURCHASES if status is None or x.status is status]
-    return page([demo.purchase_summary(x) for x in rows], limit, cursor)
+    held = STATE.inventory
+    rows = [
+        x
+        for x in purchasing.summaries(held)
+        if status in (None, x.status)
+        and supplier_id in (None, held.purchases[x.id].supplier_id)
+        and (start is None or x.document_date >= start)
+        and (end is None or x.document_date <= end)
+    ]
+    return page(rows, limit, cursor)
 
 
 @router.post(
@@ -584,7 +593,7 @@ def create_purchase(body: pu.PurchaseCreate, idempotency_key: IdempotencyKey = N
     "/purchases/{id}", tags=[PURCHASING], summary="Read a purchase", **perm(P.purchasing_read)
 )
 def get_purchase(id: UUID) -> pu.Purchase:
-    return find(demo.PURCHASES, id, "purchase")
+    return purchasing.shown(STATE.inventory, id)
 
 
 @router.patch(
@@ -608,16 +617,12 @@ def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
     "that is an expense makes one, without IVA. Confirming twice does nothing.",
     **perm(P.purchasing_write),
 )
-def confirm_purchase(id: UUID, body: pu.PurchaseConfirm | None = None) -> pu.Purchase:
-    purchase = find(demo.PURCHASES, id, "purchase")
-    return purchase.model_copy(
-        update={
-            "status": pu.PurchaseStatus.confirmed,
-            "confirmed_by": demo.MARISOL,
-            "confirmed_at": _now(),
-            "received_at": _now(),
-        }
-    )
+def confirm_purchase(
+    id: UUID, spends: Spends, body: pu.PurchaseConfirm | None = None
+) -> pu.Purchase:
+    if body and not spends and any(x.expense_category_id for x in body.lines):
+        raise forbidden()
+    return purchasing.confirm(STATE.inventory, id, body)
 
 
 @router.post(
@@ -628,18 +633,10 @@ def confirm_purchase(id: UUID, body: pu.PurchaseConfirm | None = None) -> pu.Pur
     "its costs go back and the expenses it made are removed. Its invoice can be imported again.",
     **perm(P.purchasing_write),
 )
-def reverse_purchase(id: UUID) -> pu.Purchase:
-    received = STATE.inventory.reverse(id)
-    if received is not None:
-        return received
-    purchase = find(demo.PURCHASES, id, "purchase")
-    return purchase.model_copy(
-        update={
-            "id": uuid4(),
-            "status": pu.PurchaseStatus.reversed,
-            "reverses_purchase_id": purchase.id,
-        }
-    )
+def reverse_purchase(id: UUID, spends: Spends) -> pu.Purchase:
+    if not spends and STATE.inventory.purchase_expenses.get(id):
+        raise forbidden()
+    return STATE.inventory.reverse(id)
 
 
 @router.post(
@@ -655,11 +652,10 @@ def reverse_purchase(id: UUID) -> pu.Purchase:
 def import_purchase_cfdi(
     location_id: Annotated[UUID, Form()],
     file: Annotated[UploadFile, File(description="CFDI 4.0 XML")],
+    spends: Spends,
 ) -> pu.PurchaseImportResult:
-    return pu.PurchaseImportResult(
-        purchase=demo.PURCHASES[1],
-        warnings=["No reconocimos 'HIELO BOLSA 5KG'. Elige a qué insumo corresponde."],
-    )
+    data = file.file.read(purchasing.MAX_BYTES + 1)
+    return purchasing.read(STATE.inventory, data, location_id, spends)
 
 
 @router.post(
@@ -804,7 +800,7 @@ def list_expenses(
     _in_order(start, end)
     rows = [
         e
-        for e in demo.EXPENSES
+        for e in STATE.inventory.expenses
         if (start is None or e.business_date >= start)
         and (end is None or e.business_date <= end)
         and (category_id is None or e.category_id == category_id)
@@ -895,7 +891,7 @@ crud(
     resource=f.Expense,
     create=f.ExpenseCreate,
     update=f.ExpenseUpdate,
-    items=lambda: demo.EXPENSES,
+    items=lambda: STATE.inventory.expenses,
     read=P.finance_read,
     write=P.finance_write,
     listed=False,

@@ -41,7 +41,7 @@ export function wire(value: bigint): DecimalString {
 }
 
 /** Half away from zero; `by` is positive. */
-function divide(value: bigint, by: bigint): bigint {
+export function divide(value: bigint, by: bigint): bigint {
   const size = value < 0n ? -value : value;
   const out = (2n * size + by) / (2n * by);
   return value < 0n ? -out : out;

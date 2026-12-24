@@ -52,7 +52,9 @@ insert into pins values
   -- TM-161
   ('sync_change', '{"entity_type": "''table''"}'),
   -- TM-291
-  ('pos_sales_gap', '{"reason": "''refused''"}');
+  ('pos_sales_gap', '{"reason": "''refused''"}'),
+  -- TM-202
+  ('ingredient_alias', '{"ingredient_id": "gen_random_uuid()"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')

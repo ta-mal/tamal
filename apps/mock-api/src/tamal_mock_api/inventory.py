@@ -6,6 +6,7 @@ restaurant and lives in `state.PosState`, so it resets with it. A caller that se
 
 import datetime as dt
 from contextvars import ContextVar
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
@@ -16,6 +17,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode
+from tamal_contracts.pos import PaymentMethod
 from tamal_mock_api import demo
 from tamal_mock_api.kit import ApiError, find, not_found, patched
 
@@ -47,6 +49,26 @@ def _today() -> dt.date:
     return dt.datetime.now(demo.TZ).date()
 
 
+def _goods(purchase: pu.Purchase) -> dict[UUID, tuple[Decimal, int]]:
+    """What a purchase brought: base units and centavos of each ingredient."""
+    out: dict[UUID, tuple[Decimal, int]] = {}
+    for x in purchase.lines:
+        if x.ingredient_id is not None and x.qty_base is not None:
+            qty, paid = out.get(x.ingredient_id, (D(0), 0))
+            out[x.ingredient_id] = (qty + x.qty_base, paid + x.line_total)
+    return out
+
+
+@dataclass
+class Price:
+    """The cost a purchase gave an ingredient, and what it replaced (its IVA box too)."""
+
+    purchase_id: UUID
+    before: Decimal | None
+    after: Decimal | None
+    iva_before: bool
+
+
 class InventoryState:
     def __init__(self) -> None:
         self.ingredients: dict[UUID, inv.Ingredient] = {i.id: i for i in demo.INGREDIENTS}
@@ -61,9 +83,21 @@ class InventoryState:
         )
         self.movements: list[inv.StockMovement] = list(demo.MOVEMENTS)
         self.waste: list[inv.WasteEntry] = list(demo.WASTE)
-        self.receipts: dict[UUID, pu.Purchase] = {}
-        # What each receipt replaced: the ingredient's cost and its IVA box.
-        self.before_receipt: dict[UUID, tuple[Decimal | None, bool]] = {}
+        self.purchases: dict[UUID, pu.Purchase] = {p.id: self._named(p) for p in demo.PURCHASES}
+        # Every price a purchase set, in order, by ingredient. The demo's first one set today's.
+        first = demo.PURCHASES[0]
+        self.prices: dict[UUID, list[Price]] = {}
+        for line in first.lines:
+            row = self.ingredients[line.ingredient_id or first.id]
+            old = next(k for k, id in demo.ING.items() if id == row.id)
+            was = demo.unit_cost(old, demo.TODAY - dt.timedelta(days=1))
+            self.prices[row.id] = [Price(first.id, was, row.current_cost, False)]
+        # What each supplier's words mean, by its RFC and the words (`purchasing`).
+        self.learned: dict[tuple[str, str], pu.PurchaseLineDecision] = {}
+        self.issuers: dict[UUID, str] = {}
+        self.last_payment_method: PaymentMethod | None = None
+        self.expenses: list[f.Expense] = list(demo.EXPENSES)
+        self.purchase_expenses: dict[UUID, set[UUID]] = {}
         self.counts: dict[UUID, inv.Count] = {}
         # What each import (`ingredient_import`) changed, by id: before and after. And its answer
         # by `Idempotency-Key`: a retry is the same import.
@@ -333,8 +367,8 @@ class InventoryState:
     # Goods in ---------------------------------------------------------------------------------
 
     def receive(self, body: inv.ReceiptCreate) -> pu.Purchase:
-        if body.id is not None and body.id in self.receipts:
-            return self.receipts[body.id]
+        if body.id is not None and body.id in self.purchases:
+            return self.purchases[body.id]
         row = self.ingredient(body.ingredient_id)
         if row.is_prepared:
             raise _refused("a preparation is not bought", "Una preparación no se compra.")
@@ -361,6 +395,8 @@ class InventoryState:
                     unit_price=_six(net / body.qty),
                     line_total=_cents(net),
                     qty_base=qty,
+                    ingredient_name=row.name,
+                    base_unit=row.base_unit,
                 )
             ],
             subtotal=_cents(net),
@@ -371,39 +407,99 @@ class InventoryState:
             confirmed_at=now,
             version=1,
         )
-        self.receipts[id] = made
-        self.before_receipt[id] = (row.current_cost, row.buys_with_iva)
-        update: dict[str, object] = {"buys_with_iva": body.includes_iva}
-        if body.paid:
-            update["current_cost"] = _six(net / qty)
-        self.ingredients[row.id] = self.ingredients[row.id].model_copy(update=update)
+        self.purchases[id] = made
+        price = _six(net / qty) if body.paid else row.current_cost
+        self._set_price(id, row.id, price, body.includes_iva)
         self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
         return made
 
-    def reverse(self, id: UUID) -> pu.Purchase | None:
-        """Takes a receipt back out; None when it is not one of the mock's own."""
-        made = self.receipts.get(id)
-        if made is None:
-            return None
-        if made.status is pu.PurchaseStatus.reversed:
-            raise ApiError(409, ErrorCode.conflict, "reversed", "Esa llegada ya se deshizo.")
-        self.receipts[id] = made.model_copy(update={"status": pu.PurchaseStatus.reversed})
-        line = made.lines[0]
-        assert line.ingredient_id is not None and line.qty_base is not None
-        kind, source = inv.MovementKind.purchase_reversal, inv.MovementSource.purchase
-        self._move(kind, source, id, line.ingredient_id, -line.qty_base)
-        cost, iva = self.before_receipt[id]
-        row = self.ingredients[line.ingredient_id]
-        self.ingredients[row.id] = row.model_copy(
-            update={"current_cost": cost, "buys_with_iva": iva}
-        )
-        return made.model_copy(
-            update={
-                "id": uuid4(),
-                "status": pu.PurchaseStatus.reversed,
-                "reverses_purchase_id": id,
-            }
-        )
+    def _named(self, purchase: pu.Purchase) -> pu.Purchase:
+        """The demo's purchase with what its lines say since v0.86.0."""
+        lines = []
+        for x in purchase.lines:
+            row = self.ingredients.get(x.ingredient_id) if x.ingredient_id else None
+            if row is not None and x.qty_base is not None:
+                each = _six(x.qty_base / x.qty)
+                more = {
+                    "ingredient_name": row.name, "base_unit": row.base_unit, "qty_per_unit": each,
+                }  # fmt: skip
+                x = x.model_copy(update=more)
+            lines.append(x)
+        return purchase.model_copy(update={"lines": lines})
+
+    def _set_price(
+        self, purchase_id: UUID, id: UUID, cost: Decimal | None, iva: bool | None = None
+    ) -> None:
+        """`iva` None: an invoice says its IVA, so the box of the typed form stays."""
+        row = self.ingredients[id]
+        price = Price(purchase_id, row.current_cost, cost, row.buys_with_iva)
+        self.prices.setdefault(id, []).append(price)
+        update = {"current_cost": cost, "buys_with_iva": row.buys_with_iva if iva is None else iva}
+        self.ingredients[id] = row.model_copy(update=update)
+
+    def enter(self, purchase: pu.Purchase) -> None:
+        """A confirmed invoice: its ingredients come in, each at what all its lines paid for it."""
+        for id, (qty, paid) in _goods(purchase).items():
+            cost = _six(D(paid) / 100 / qty) if paid else self.ingredients[id].current_cost
+            self._set_price(purchase.id, id, cost)
+            kind, source = inv.MovementKind.purchase, inv.MovementSource.purchase
+            self._move(kind, source, purchase.id, id, qty)
+
+    def _price_after_cancel(self, purchase_id: UUID, id: UUID) -> Price | None:
+        """The price to take back: the last one set, and nobody typed another since."""
+        last = self.prices[id][-1] if self.prices.get(id) else None
+        now = self.ingredients[id].current_cost
+        return last if last and last.purchase_id == purchase_id and last.after == now else None
+
+    def cancel_preview(self, purchase: pu.Purchase) -> pu.CancelPreview:
+        costs, below = [], []
+        for id, (qty, _) in _goods(purchase).items():
+            row, price = self.ingredients[id], self._price_after_cancel(purchase.id, id)
+            if price is not None and price.before != price.after:
+                costs.append(
+                    pu.CostAfterCancel(
+                        ingredient_id=id,
+                        name=row.name,
+                        base_unit=row.base_unit,
+                        unit_cost=price.before,
+                    )
+                )
+            if self.on_hand(id) < qty:
+                below.append(row.name)
+        return pu.CancelPreview(costs=costs, below_zero=below)
+
+    def reverse(self, id: UUID) -> pu.Purchase:
+        """Takes a purchase back out: its stock, its costs and its expenses."""
+        made = find(list(self.purchases.values()), id, "purchase")
+        if made.status is not pu.PurchaseStatus.confirmed:
+            already = made.status is pu.PurchaseStatus.reversed
+            raise ApiError(
+                409, ErrorCode.conflict, "not a confirmed purchase",
+                "Esa compra ya se canceló." if already else "Esa compra todavía no se guarda.",
+            )  # fmt: skip
+        gone = {"status": pu.PurchaseStatus.reversed}
+        self.purchases[id] = made.model_copy(update=gone)
+        for key, (qty, _) in _goods(made).items():
+            kind, source = inv.MovementKind.purchase_reversal, inv.MovementSource.purchase
+            self._move(kind, source, id, key, -qty)
+            price = self._price_after_cancel(id, key)
+            if price is not None:
+                back = {"current_cost": price.before, "buys_with_iva": price.iva_before}
+                self.ingredients[key] = self.ingredients[key].model_copy(update=back)
+            self._forget_price(id, key)
+        mine = self.purchase_expenses.pop(id, set())
+        self.expenses = [e for e in self.expenses if e.id not in mine]
+        return made.model_copy(update={**gone, "id": uuid4(), "reverses_purchase_id": id})
+
+    def _forget_price(self, purchase_id: UUID, id: UUID) -> None:
+        """A later purchase no longer goes back to the price of one that was cancelled."""
+        held = self.prices.get(id, [])
+        for n, price in enumerate(held):
+            if price.purchase_id == purchase_id:
+                if n + 1 < len(held):
+                    held[n + 1].before = price.before
+                del held[n]
+                return
 
     # Waste ------------------------------------------------------------------------------------
 
