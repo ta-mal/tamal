@@ -169,11 +169,9 @@ class InventoryState:
         # by `Idempotency-Key`: a retry is the same import.
         self.imports: dict[UUID, tuple[Changes[inv.Ingredient], Changes[inv.Recipe]]] = {}
         self.import_keys: dict[str, inv.ImportResult] = {}
-        # The alerts (`alerts`), by kind, subject and, for a price, when its rise began; how bad
-        # each is, and how bad it was when it was seen.
-        self.alerts: dict[tuple[f.AlertKind, UUID, str], f.Alert] = {}
-        self.worth: dict[UUID, Decimal] = {}
-        self.seen_worth: dict[UUID, Decimal] = {}
+        # The alerts (`alerts`), by kind and subject, and how bad each was when it was seen.
+        self.alerts: dict[tuple[f.AlertKind, UUID], f.Alert] = {}
+        self.seen_level: dict[UUID, Decimal] = {}
 
     # Ingredients ------------------------------------------------------------------------------
 

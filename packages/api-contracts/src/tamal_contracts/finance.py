@@ -15,6 +15,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, JsonValue, field_validator
 
 from tamal_contracts.common import (
+    AlertLevel,
     BaseUnit,
     Cents,
     Model,
@@ -612,6 +613,10 @@ class Alert(Model):
         default={},
         description="Figures behind the text, by kind (see docs/tamal/03-api-contract.md).",
     )
+    level: AlertLevel | None = Field(
+        default=None,
+        description="How bad it is, higher is worse. Only to send back in `AlertAck.level`.",
+    )
     first_seen_at: AwareDatetime
     last_seen_at: AwareDatetime
     acknowledged_by: UUID | None = None
@@ -620,6 +625,11 @@ class Alert(Model):
 
 class AlertAck(Model):
     note: Note | None = None
+    level: AlertLevel | None = Field(
+        default=None,
+        description="`Alert.level` of the alert on screen. If it is worse than that by now, it is "
+        "left `open` and answered as it is.",
+    )
 
 
 # Files -----------------------------------------------------------------------------------------

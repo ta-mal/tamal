@@ -85,6 +85,23 @@ def test_a_price_is_seen_worse_better_and_new(room: Room) -> None:
     assert room.about("price_increase", str(BEEF)) is None
 
 
+def test_what_got_worse_on_the_way_stays_open_and_support_marks_nothing(room: Room) -> None:
+    room.cost(BEEF, "0.10")
+    room.cost(BEEF, "0.13")
+    shown = room.about("price_increase", str(BEEF))
+    assert shown and shown["level"] == "130"
+    room.cost(BEEF, "0.30")
+    room.alerts()
+    url = f"/v1/alerts/{shown['id']}/ack"
+    left = room.ok("POST", url, json={"level": shown["level"]})
+    assert (left["status"], left["data"]["new_unit_price"]) == ("open", "0.3")
+    assert room.ok("POST", url, json={"level": left["level"]})["status"] == "acknowledged"
+    support = {"Authorization": "Bearer mock-support"}
+    assert room.api.get("/v1/alerts", headers=support).status_code == 200
+    assert room.api.post(url, headers=support, json={}).status_code == 403
+    assert room.api.delete(url, headers=support).status_code == 403
+
+
 def test_a_low_stock_comes_back_when_it_runs_out_and_a_count_replaces_the_one_before(
     room: Room,
 ) -> None:

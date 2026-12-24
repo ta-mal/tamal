@@ -167,6 +167,114 @@ test('the navigation says how many wait, and follows what is seen', async ({ pag
   await expect(place).toHaveAccessibleName('Alertas 15 pendientes');
 });
 
+test('two marked quickly are both seen', async ({ page }) => {
+  await page.route('**/ack', async (route) => {
+    await new Promise((done) => setTimeout(done, 600));
+    await route.continue();
+  });
+  await openAlerts(page);
+  await mark(page, 'Suadero').click();
+  await mark(page, 'Aguacate Hass').click();
+  await expect(left(page)).toHaveText('14 pendientes');
+  await expect(page.getByText('Ya vistas (2)')).toBeVisible();
+});
+
+test('Deshacer works after leaving, and after coming back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await openAlerts(page);
+  const place = navigation(page).getByRole('button', { name: /^Alertas/ });
+  await mark(page, 'Suadero').click();
+  await expect(place).toHaveAccessibleName('Alertas 15 pendientes');
+  const counted = page.waitForResponse((r) => r.url().includes('/v1/alerts?'));
+  await go(page, 'Inventario');
+  await counted;
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(place).toHaveAccessibleName('Alertas 16 pendientes');
+
+  await go(page, 'Alertas');
+  await mark(page, 'Suadero').click();
+  await expect(left(page)).toHaveText('15 pendientes');
+  await go(page, 'Inventario');
+  await go(page, 'Alertas');
+  await expect(left(page)).toHaveText('15 pendientes');
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(left(page)).toHaveText('16 pendientes');
+  await expect(place).toHaveAccessibleName('Alertas 16 pendientes');
+});
+
+test('the list waits for the count of the navigation, or it would miss the last change', async ({
+  page,
+}) => {
+  const seen: string[] = [];
+  await page.route('**/v1/alerts?*', async (route) => {
+    const what = route.request().url().includes('status=open') ? 'count' : 'list';
+    seen.push(what);
+    if (what === 'count') await new Promise((done) => setTimeout(done, 500));
+    const got = await route.fetch();
+    seen.push(`${what} sent on`);
+    await route.fulfill({ response: got });
+  });
+  await openAlerts(page);
+  expect(seen).toContain('count');
+  expect(seen.indexOf('list')).toBeGreaterThan(seen.lastIndexOf('count sent on'));
+});
+
+test('one that got worse while on screen stays, and says so', async ({ page }) => {
+  await openAlerts(page);
+  // the list on screen is from when the suadero cost $200
+  await page.route('**/v1/alerts?*', async (route) => {
+    const got = await route.fetch();
+    const body = (await got.json()) as { items: { kind: string; level: string; data: object }[] };
+    const rise = body.items.find((a) => a.kind === 'price_increase');
+    if (rise) Object.assign(rise, { level: '200', data: { ...rise.data, new_unit_price: '0.2' } });
+    await route.fulfill({ json: body });
+  });
+  await go(page, 'Inventario');
+  await go(page, 'Alertas');
+  await expect(row(page, 'Subió de precio')).toHaveText(/a \$200\.00 por kg/);
+  await mark(page, 'Suadero').click();
+  await expect(page.getByText('Empeoró hace un momento. Sigue pendiente.')).toBeVisible();
+  await expect(row(page, 'Subió de precio')).toHaveText(/a \$222\.00 por kg/);
+  await expect(left(page)).toHaveText('16 pendientes');
+  await mark(page, 'Suadero').click();
+  await expect(left(page)).toHaveText('15 pendientes');
+});
+
+test('support reads: nothing to mark, and no recipe to edit', async ({ page }) => {
+  await page.route('**/v1/me', async (route) => {
+    const me = (await (await route.fetch()).json()) as object;
+    const permissions = ['inventory.read', 'costing.read', 'reports.read', 'alerts.read'];
+    await route.fulfill({ json: { ...me, role: 'support', permissions } });
+  });
+  await openAlerts(page);
+  await expect(page.getByRole('button', { name: /^Marcar como vista/ })).toHaveCount(0);
+  await row(page, 'Torta de pastor').getByRole('button').click();
+  await expect(panel(page).getByRole('heading', { name: 'Torta de pastor' })).toBeVisible();
+  await expect(panel(page).getByRole('button', { name: 'Abrir platillo' })).toHaveCount(0);
+});
+
+test('a long name without spaces fits its panel', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const name = 'Paquete_Mantequilla_Rancho_90g';
+  await page.route('**/v1/alerts?*', async (route) => {
+    const body = (await (await route.fetch()).json()) as { items: { data: { name?: string } }[] };
+    for (const a of body.items) if (a.data.name) a.data.name = name;
+    await route.fulfill({ json: body });
+  });
+  await openAlerts(page);
+  await row(page, 'Queda poco').first().getByRole('button').first().click();
+  const title = panel(page).getByRole('heading', { name });
+  await expect(title).toBeVisible();
+  expect(
+    await panel(page).evaluate((d) =>
+      [d, ...d.querySelectorAll('h2, .pos-sheet-head, form')].every(
+        (e) => e.scrollWidth <= e.clientWidth + 1,
+      ),
+    ),
+  ).toBe(true);
+  await expect(panel(page).getByRole('button', { name: 'Cerrar' })).toBeInViewport({ ratio: 1 });
+});
+
 test('loading, a failure with a retry, and nothing pending', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signInDemo(page, 'dueño');

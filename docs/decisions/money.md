@@ -60,6 +60,8 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
   - The cost of a day is the last one set for it, so a purchase corrected the same day is not a rise. The ratio is rounded to four decimals, because a cost is (0.666667 to 0.8 is 20 %). A rise lasts until the cost is less than 20 % over what it was; another rise of 20 % meanwhile is the same alert, told against the newer cost.
   - One alert per problem. Seen, it is open again only when worse as people read it: more centavos per kg, L or piece, a margin a tenth of a point lower, or a low stock at 0 or less. A count's shortage that changes with a late sale does not reopen it.
   - What ended is forgotten: the next time is a new alert, also when a stock recovered and fell again between two reads (the ledger says so).
+  - The day a price rose is not the problem: an invoice entered late or cancelled moves it and a seen alert stays seen. It is a new one only if the cost went under the line and rose again with prices entered after the row was last written.
+  - Marking as seen says what was on screen (`level`); if it is worse by then, it stays open. A manager of one branch may mark a price, which is the whole restaurant's; `support` marks nothing.
   - The rules run when the alerts are read (`GET /v1/alerts`, the dashboard), never on a sale. The earlier plan's rules (15 % either way, one row a day) stay in the database unused, and their rows are not shown.
 - Links: #212, `supabase/migrations/20261225090000_alerts.sql`, `apps/api/tests/pos/test_alerts_route_db.py`, `docs/tamal/03-api-contract.md` section 6.
 

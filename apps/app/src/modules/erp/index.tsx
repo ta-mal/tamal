@@ -93,7 +93,7 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.inbox = (
       <AlertsHome
         access={stock}
-        canMark={admin !== null}
+        canMark={admin !== null && admin.role !== 'support'}
         onInventory={props.toModule?.('inventory')}
       />
     );

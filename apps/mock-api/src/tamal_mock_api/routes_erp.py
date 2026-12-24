@@ -1083,10 +1083,16 @@ def list_alerts(
 
 
 @router.post(
-    "/alerts/{id}/ack", tags=["Alerts"], summary="Mark an alert as seen", **perm(P.alerts_read)
+    "/alerts/{id}/ack",
+    tags=["Alerts"],
+    summary="Mark an alert as seen",
+    description="For everybody who sees it. If it is worse by now than the `level` sent, it is "
+    "left `open` and answered as it is. `support` only reads: `403`.",
+    dependencies=[Depends(costs.not_support)],
+    **perm(P.alerts_read),
 )
 def acknowledge_alert(id: UUID, body: f.AlertAck) -> f.Alert:
-    return alerts.mark(STATE.inventory, id, True)
+    return alerts.mark(STATE.inventory, id, True, body.level)
 
 
 @router.delete(
@@ -1094,6 +1100,7 @@ def acknowledge_alert(id: UUID, body: f.AlertAck) -> f.Alert:
     tags=["Alerts"],
     summary="Mark an alert as not seen",
     description="Undoes `POST .../ack`: the alert is open again if its problem still lasts.",
+    dependencies=[Depends(costs.not_support)],
     **perm(P.alerts_read),
 )
 def reopen_alert(id: UUID) -> f.Alert:

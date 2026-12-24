@@ -60,6 +60,14 @@ describe('the words of an alert come from its figures (#212)', () => {
     });
   });
 
+  it('never says the same amount twice', () => {
+    const lead = (base_unit: string, on_hand: string, min_qty: string) =>
+      tell(alert('low_stock', { name: 'Arroz', base_unit, on_hand, min_qty })).lead;
+    expect(lead('g', '9998', '10000')).toBe('Hay 9,998 g. Tu mínimo es 10,000 g.');
+    expect(lead('ml', '999.8', '1000')).toBe('Hay 999.8 ml. Tu mínimo es 1,000 ml.');
+    expect(lead('pza', '4.98', '5')).toBe('Hay 4.98 pza. Tu mínimo es 5 pza.');
+  });
+
   it('says a price that rose and the dishes that use it', () => {
     expect(tell(price(1)).lead).toBe('De $100.00 a $125.50 por kg, 26% más.');
     expect(tell(price(0))).toMatchObject({ more: '', list: null });

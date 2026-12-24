@@ -27,9 +27,19 @@ def _tenth(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.1"), ROUND_HALF_UP)
 
 
+def _have_and_least(have: str, least: str, unit: str) -> tuple[str, str]:
+    """As people read them; with the decimals it takes when rounded they would say the same."""
+    a, b, places = _qty(have, unit), _qty(least, unit), 0
+    while a == b and places <= 6:
+        a, b = (f"{_number(Decimal(q), places)} {unit}" for q in (have, least))
+        places += 1
+    return a, b
+
+
 def _qty(text: str, unit: str) -> str:
     value = Decimal(text)
-    if unit != "pza" and abs(value) >= 1000:
+    # the unit follows the rounded number: 999.6 g is "1 kg", as in the app
+    if unit != "pza" and abs(value).quantize(Decimal(1), ROUND_HALF_UP) >= 1000:
         return f"{_number(value / 1000, 2)} {_big(unit)}"
     return f"{_number(value, 1 if unit == 'pza' else 0)} {unit}"
 
@@ -66,7 +76,7 @@ def alert_text(kind: AlertKind, data: dict[str, Any]) -> tuple[str, str]:
         )
     unit = data["base_unit"]
     if kind is AlertKind.low_stock:
-        have, least = _qty(data["on_hand"], unit), _qty(data["min_qty"], unit)
+        have, least = _have_and_least(data["on_hand"], data["min_qty"], unit)
         return title, f"Hay {have}. Tu mínimo es {least}."
     each = 100 if unit == "pza" else 100_000  # centavos per piece, kg or L
     old, new = (_money(Decimal(data[k]) * each) for k in ("old_unit_price", "new_unit_price"))

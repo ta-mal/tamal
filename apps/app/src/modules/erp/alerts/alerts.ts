@@ -1,7 +1,7 @@
 import type { Alert, DecimalString } from '@tamal/api-client';
 import { pesos } from '../costing/costing';
 import { businessDay } from '../finance/businessDay';
-import { big, bigCost, micro, qtyText, savedMargin, shortDay } from '../inventory/rules';
+import { big, bigCost, haveAndLeast, micro, savedMargin, shortDay } from '../inventory/rules';
 import type { Asked } from '../inventory/ask';
 import { ALERTS_ES as T } from './alertsStrings';
 
@@ -41,14 +41,14 @@ export interface Told {
   list: { title: string; rows: { id: string; name: string; money: string | null }[] } | null;
 }
 
-const qty = (text: string, unit: Unit) => qtyText(micro(text) ?? 0n, unit);
-
 /** The words of an alert, from its figures. */
 export function tell(alert: Alert): Told {
   const data = alert.data as unknown;
   if (alert.kind === 'low_stock') {
     const d = data as Data['low_stock'];
-    const lead = T.poco(qty(d.on_hand, d.base_unit), qty(d.min_qty, d.base_unit));
+    const lead = T.poco(
+      ...haveAndLeast(micro(d.on_hand) ?? 0n, micro(d.min_qty) ?? 0n, d.base_unit),
+    );
     return { title: d.name, lead, more: '', list: null };
   }
   if (alert.kind === 'price_increase') {

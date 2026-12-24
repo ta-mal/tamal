@@ -258,6 +258,23 @@
             "title": "Last Seen At",
             "type": "string"
           },
+          "level": {
+            "anyOf": [
+              {
+                "description": "How bad an alert is, higher is worse, as a decimal string.",
+                "examples": [
+                  "222"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How bad it is, higher is worse. Only to send back in `AlertAck.level`.",
+            "title": "Level"
+          },
           "location_id": {
             "anyOf": [
               {
@@ -308,6 +325,23 @@
       "AlertAck": {
         "additionalProperties": false,
         "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "description": "How bad an alert is, higher is worse, as a decimal string.",
+                "examples": [
+                  "222"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`Alert.level` of the alert on screen. If it is worse than that by now, it is left `open` and answered as it is.",
+            "title": "Level"
+          },
           "note": {
             "anyOf": [
               {
@@ -17590,6 +17624,7 @@
         "x-permission": "alerts.read"
       },
       "post": {
+        "description": "For everybody who sees it. If it is worse by now than the `level` sent, it is left `open` and answered as it is. `support` only reads: `403`.",
         "operationId": "acknowledge_alert",
         "parameters": [
           {

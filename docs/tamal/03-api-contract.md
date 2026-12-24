@@ -3,7 +3,8 @@
 Date: 2026-12-02. Status: **proposed, v0.88.0** (`API_VERSION` 0.88.0; v0.88.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
 in some days with its lines, additive, and `Dashboard.detected_losses` is no longer null (section 4,
 "Money lost"); no migration; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
-seen, additive; a seen alert is open again only when its problem gets worse; v0.86.1, 2026-12-24, #208: the sums of a
+seen, additive; a seen alert is open again only when its problem gets worse;
+`Alert.level` and `AlertAck.level` say how bad it was on the person's screen, and `support` marks none; v0.86.1, 2026-12-24, #208: the sums of a
 count's variance live in `tamal_contracts.variance`, no field changes; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
 `POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
 expense), `PurchaseLine` says what we would do with it, `Purchase.cancel` what cancelling would change, `PurchaseImportResult.already_saved`
@@ -2794,10 +2795,17 @@ whoever only shows text.
 | `margin_breach` | A dish is over its effective food cost target at that location, as `GET /v1/costing/dishes` says it today | `name`, `food_cost_pct`, `target_food_cost_pct`, `suggested_price` (null when no price reaches it) |
 
 One alert per problem, not per day: while it lasts the same alert is updated, and `last_seen_at` is
-now. Its rows are made to match what is wrong when they are read, so the list is never behind. A
+now. Its rows are made to match what is wrong when they are read, by one read at a time: another that
+arrives meanwhile does not wait and shows the rows as they are, except before the restaurant's first
+read ever. Past 10 s `GET /v1/alerts` is a `503` with `Retry-After`; the dashboard then counts the
+rows as they are and keeps its figures. A
 seen alert (`acknowledged`) is `open` again only if the problem got worse than when it was seen: a
 higher price, a lower margin, or a low stock that ran out (0 or less), each as it is shown (centavos
-per kg, L or piece; tenths of a point). A problem that ended is `resolved` for good: if it happens
+per kg, L or piece; tenths of a point). A late invoice or a cancelled one that only moves the day a
+price rose changes nothing. `level` says how bad an alert is; `POST .../ack` may send back the one on
+the person's screen (`AlertAck.level`), and an alert that is worse by then stays `open` and is
+answered as it is. Seen is for everybody: a manager of one branch also marks a price, which is every
+branch's. `support` reads the alerts and marks none (`403`). A problem that ended is `resolved` for good: if it happens
 again it is a new alert. A new count replaces the alert of the one before, and an undone count or
 import takes its alert with it. Without `status`, `GET /v1/alerts` leaves out the `resolved` ones;
 with `location_id` it keeps the prices, which are every location's.

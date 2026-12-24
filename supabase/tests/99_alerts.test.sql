@@ -50,6 +50,7 @@ select set_config('t.here', (select id::text from public.alert where tenant_id =
 
 set local role authenticated;
 select pg_temp.act(:TA, 'account', :ONLYA);
+select throws_ok($$ update public.tenant set alerts_read_at = null $$, '42501', null, 'nobody says the alerts were never read');
 select throws_ok($$ insert into public.alert (tenant_id, kind, ingredient_id, value, data)
   values ('aaaaaaaa-0000-7000-8000-000000000212', 'price_increase', '11111111-0000-7000-8000-000000000212', 1, '{}') $$, '42501', null, 'nobody writes an alert directly');
 select throws_ok($$ update public.alert set status = 'resolved' $$, '42501', null, 'nor changes one');
@@ -57,6 +58,15 @@ select throws_ok($$ delete from public.alert $$, '42501', null, 'nor deletes one
 select throws_ok($$ select * from app.alert_problems('bbbbbbbb-0000-7000-8000-000000000212') $$, '42501', null,
                  'nor asks what is wrong in a restaurant by its id');
 select throws_ok($$ select * from app.price_rises('bbbbbbbb-0000-7000-8000-000000000212', current_date) $$, '42501', null, 'nor its prices');
+reset role;
+update public.membership set role = 'support' where user_id = :UA;
+set local role authenticated;
+select throws_ok($$ select app.set_alert_seen(current_setting('t.here')::uuid, true) $$, '42501', null, 'support marks none');
+reset role;
+update public.membership set role = 'manager' where user_id = :UA;
+set local role authenticated;
+select lives_ok($$ select app.set_alert_seen(current_setting('t.here')::uuid, true, p_level => -1) $$, 'a level lower than the row''s');
+select is((select status from public.alert where id = current_setting('t.here')::uuid), 'open', 'leaves it open: it got worse on the way');
 select throws_ok($$ select app.set_alert_seen(current_setting('t.there')::uuid, true) $$, 'P0002', null, 'the alert of a branch they do not see is not found');
 select lives_ok($$ select app.set_alert_seen(current_setting('t.here')::uuid, true) $$, 'the one of theirs is marked as seen');
 select is((select status from public.alert where id = current_setting('t.here')::uuid), 'acknowledged', 'and it is');
@@ -66,7 +76,7 @@ select pg_temp.act(:TB, 'account');
 select throws_ok($$ select app.set_alert_seen(current_setting('t.price')::uuid, true) $$, '42501', null, 'nor does who is not a member there');
 reset role;
 select ok(not has_function_privilege('anon', 'app.refresh_alerts()', 'execute')
-          and not has_function_privilege('anon', 'app.set_alert_seen(uuid, boolean, text, text)', 'execute'), 'anon runs neither function');
+          and not has_function_privilege('anon', 'app.set_alert_seen(uuid, boolean, text, text, numeric)', 'execute'), 'anon runs neither function');
 
 -- what a row may be
 select throws_ok($$ insert into public.alert (tenant_id, location_id, kind, ingredient_id, value, data)

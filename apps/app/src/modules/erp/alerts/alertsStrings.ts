@@ -34,6 +34,7 @@ export const ALERTS_ES = {
   vista: 'Marcar como vista',
   verVista: (nombre: string) => `Marcar como vista: ${nombre}`,
   visto: 'Alerta marcada como vista',
+  empeoro: 'Empeoró hace un momento. Sigue pendiente.',
   noVisto: 'Alerta pendiente otra vez',
   lista: 'Alertas pendientes',
   vacio: 'No hay alertas pendientes',
