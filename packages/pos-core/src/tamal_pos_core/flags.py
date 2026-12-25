@@ -424,7 +424,7 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     closed, waiter = movement.from_shift_id, movement.from_staff_id
     if closed is None or waiter is None:
         return False
-    shift = ctx.closed_shifts.get(closed)
+    shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
     left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
     owed = sum(h.amount for h in left if h.staff_id == waiter)
     return ctx.left_received.get((closed, waiter), 0) + movement.amount > owed

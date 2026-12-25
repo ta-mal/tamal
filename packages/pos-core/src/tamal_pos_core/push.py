@@ -294,6 +294,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             orders[order.id] = changed_orders[order.id] = merged_order.document
             if merged_order.backed_by:  # an id named twice: what either copy relied on
                 backed_by[order.id] = backed_by.get(order.id, frozenset()) | merged_order.backed_by
+    # #1496: what a receipt's closed shift left, that shift closed in this push too
+    ctx = replace(ctx, left_closes={k: s for k, s in shifts.items() if s.close is not None})
     for movement in checked.cash_movements:
         if isinstance(movement, PushResult):
             results.append(movement)

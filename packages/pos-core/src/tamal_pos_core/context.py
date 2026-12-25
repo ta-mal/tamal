@@ -142,8 +142,15 @@ class PushContext:
     the cash that closed shift left with her received (`CashMovement.from_shift_id`,
     `from_staff_id`; their corrections applied, never below 0: `table_cash.left_received_of`). A
     new receipt of a pair here that takes the total above what the close left with her
-    (`ShiftClose.hand_ins_left` of the shift in `closed_shifts`; 0 when it is not there) is stored
-    and flagged `duplicate_hand_in`. `merge_push` adds each new receipt of the push."""
+    (`ShiftClose.hand_ins_left` of the shift in `left_closes`, else `closed_shifts`; 0 when it is
+    in neither) is stored and flagged `duplicate_hand_in`. `merge_push` adds each new receipt of
+    the push."""
+
+    left_closes: Mapping[UUID, Shift] = field(default_factory=dict)
+    """#1496: the closed shifts held once this push's shifts are merged, by id: what a receipt's
+    closed shift left, even when that shift was closed in the same push (an offline device that
+    closed it, opened the next and received the cash). `merge_push` sets it before the cash; the
+    late-cash checks keep `closed_shifts`, the shifts closed before the push."""
 
     table_ids: Collection[UUID] | None = None
     """TM-850: every table of the location, archived ones too. An order on a table not here is

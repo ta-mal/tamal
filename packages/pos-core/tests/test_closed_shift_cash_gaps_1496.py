@@ -94,6 +94,24 @@ def test_a_receipt_of_cash_another_receipt_already_received_is_stored_and_flagge
         assert SyncFlag.duplicate_hand_in in merge_cash_movement(None, odd, first).result.flags
 
 
+def test_a_receipt_of_a_shift_closed_in_the_same_push_is_not_flagged() -> None:
+    """Security round 2: an offline tablet closes its shift, opens the next and receives the
+    cash the close left, then syncs it all at once."""
+    receipt = _receipt(1)
+    merged = merge_push(
+        push(CLOSED, OPEN, receipt, device_id=DEVICE0),
+        StoredDocuments(shifts={}),
+        KNOWS,
+    )
+    flags = {r.id: r.flags for r in merged.results}
+    assert SyncFlag.duplicate_hand_in not in flags[receipt.id]
+    over = _receipt(2, t=41).model_copy(update={"amount": 1})
+    again = merge_push(
+        push(CLOSED, OPEN, receipt, over, device_id=DEVICE0), StoredDocuments(shifts={}), KNOWS
+    )
+    assert SyncFlag.duplicate_hand_in in {r.id: r.flags for r in again.results}[over.id]
+
+
 def test_receive_correct_and_receive_the_rest_in_one_push_flags_nothing() -> None:
     """Skeptic round 1: a correction in the same push lowers what its receipt received."""
     first = _receipt(1)
