@@ -1,4 +1,10 @@
-import { type CashMovement, centavos, type PosStaff, type Shift } from '@tamal/api-client';
+import {
+  type CashMovement,
+  centavos,
+  type PosStaff,
+  type PushResult,
+  type Shift,
+} from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -75,17 +81,22 @@ async function leftWithAna() {
 }
 
 /** The cash push carries what waits; the server refuses `movementId` with `code`. */
-async function serverRefuses(db: LocalDb, now: number, movementId: string, code: string) {
+async function serverRefuses(
+  db: LocalDb,
+  now: number,
+  movementId: string,
+  code: 'invalid' | 'out_of_range',
+) {
   const batch = await nextCashBatch(db, LOCATION_ID, now);
   if (batch === null) throw new Error('nothing waits to be pushed');
   expect(batch.movements.map((m) => m.id)).toContain(movementId);
   const report = await settleCash(
     db,
     batch,
-    batch.movements.map((m) =>
+    batch.movements.map((m): PushResult =>
       m.id === movementId
-        ? { entity: 'cash_movement' as const, id: m.id, outcome: 'rejected' as const, code }
-        : { entity: 'cash_movement' as const, id: m.id, outcome: 'applied' as const },
+        ? { entity: 'cash_movement', id: m.id, outcome: 'rejected', code }
+        : { entity: 'cash_movement', id: m.id, outcome: 'applied' },
     ),
   );
   expect(report.refused).toBeGreaterThanOrEqual(1);
