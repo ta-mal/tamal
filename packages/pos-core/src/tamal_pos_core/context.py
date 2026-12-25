@@ -146,6 +146,12 @@ class PushContext:
     in neither) is stored and flagged `duplicate_hand_in`. `merge_push` adds each new receipt of
     the push."""
 
+    covered_payments: Mapping[UUID, UUID] = field(default_factory=dict)
+    """#1511 (proposed): by payment id, a receipt the server already holds that covers it
+    (`CashMovement.covers_payment_ids`, in any shift of the location): a new receipt that covers
+    one of them is stored and flagged `duplicate_hand_in` (two drawers count that cash).
+    `merge_push` adds each new receipt of the push."""
+
     left_closes: Mapping[UUID, Shift] = field(default_factory=dict)
     """#1496: the closed shifts held once this push's shifts are merged, by id: what a receipt's
     closed shift left, even when that shift was closed in the same push (an offline device that

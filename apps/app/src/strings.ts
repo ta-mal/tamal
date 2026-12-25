@@ -1419,6 +1419,12 @@ export const S = {
       toHandInParts: { before: 'Traes', after: 'por entregar' },
       toHandInHint:
         'Es el efectivo que cobraste en las mesas. Entrégaselo al cajero para que lo reciba.',
+      // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): the open
+      // shift her cash counts in, named by who opened it; any cashier can receive it.
+      toHandInShift: (amount: string, cashier: string | null) =>
+        cashier === null
+          ? `En otra caja abierta: ${amount}`
+          : `En la caja de ${cashier}: ${amount}`,
       // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
       // her stays on Mi turno. #1487 ("siguiente-turno", 2026-12-25): the next cashier receives it
       // with a manager's PIN, and then it goes.
@@ -1507,6 +1513,12 @@ export const S = {
       receiveAria: (name: string) => `Recibir el efectivo de ${name}`,
       handInReason: 'Entrega de mesero',
       handInsHint: 'No cuenta en el cajón hasta que lo recibas.',
+      // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): her tablet
+      // charged it into another open shift; "Recibir" here takes it into this drawer's count.
+      handInElsewhere: (amount: string, cashier: string | null) =>
+        cashier === null
+          ? `${amount} los cobró en otra caja abierta.`
+          : `${amount} los cobró en la caja de ${cashier}.`,
       // DECISION (proposed, recommended default, 2026-12-25, #1487 "siguiente-turno"): the cash a
       // closed corte left with a waiter is received here, in the next open shift, with a
       // manager's PIN; it enters this drawer's count.

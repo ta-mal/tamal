@@ -903,17 +903,28 @@ class CashMovement(Model):
     )
     from_shift_id: UUID | None = Field(
         default=None,
-        description="Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with "
-        "`covers_payment_ids`. The closed shift of the location whose close left this waiter's "
-        "cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash "
-        "enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this "
-        "shift, and the closed shift's report counts it as received after the close "
-        "(`HandIn.received_after_close`). A manager's: when neither `created_by` nor "
+        description="Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and without "
+        "`covers_payment_ids` (with them: #1511 below). The closed shift of the location whose "
+        "close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in "
+        "a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it "
+        "is no hand-in of this shift, and the closed shift's report counts it as received "
+        "after the close (`HandIn.received_after_close`). A manager's: when neither "
+        "`created_by` nor "
         "`authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an "
         "`authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, "
         "proposed) a `write_off` names the closed shift and the waiter too (both required): what "
         "it writes off is out of what she still owes there, in no drawer (`shift_id` is the "
-        "device's open shift it was recorded in), with the same manager's rule and proof.",
+        "device's open shift it was recorded in), with the same manager's rule and proof. "
+        'Since v0.98.0 (#1511, proposed, "cualquier-turno"): a `cash_in` that names it WITH '
+        "`covers_payment_ids` receives a waiter's cash she took at the table in another OPEN "
+        "shift of the location (the shift her tablet charged into): the cash enters this "
+        "movement's drawer as any cash-in, it is no hand-in of this shift, and in the named "
+        "shift the covered payments are hers to hand over no more (`HandIn.pending`); they stay "
+        "that shift's sales. Not a manager's: `pos.cash_movement` is enough. It is never "
+        "counted as received after a close (`HandIn.received_after_close`). A receipt that "
+        "covers a payment another receipt the server holds already covers is stored and "
+        "flagged `duplicate_hand_in`; one naming another location's shift is refused "
+        "`wrong_location`.",
     )
     created_at: AwareDatetime
     created_by: UUID
@@ -938,14 +949,15 @@ class CashMovement(Model):
             raise ValueError("a write_off names the waiter and the closed shift")
         if self.covers_payment_ids is not None and self.from_staff_id is None:
             raise ValueError("`covers_payment_ids` is only for a cash_in with `from_staff_id`")
+        # #1511: with `covers_payment_ids` it is a receipt of another open shift's cash
         if self.from_shift_id is not None and (
             self.from_staff_id is None
-            or self.covers_payment_ids is not None
+            or (self.covers_payment_ids is not None and self.kind is not CashMovementKind.cash_in)
             or self.from_shift_id == self.shift_id
         ):
             raise ValueError(
-                "`from_shift_id` is only for a cash_in with `from_staff_id`, with no "
-                "`covers_payment_ids`, naming another shift"
+                "`from_shift_id` is only for a cash_in or a write_off with `from_staff_id`, "
+                "naming another shift (with `covers_payment_ids` only a cash_in)"
             )
         return self
 

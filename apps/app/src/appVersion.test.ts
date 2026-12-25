@@ -59,6 +59,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.6.0')).toBe(true);
   });
 
+  // #1511 (proposed, recommended default): an app from before 0.7.0 ignores a receipt another open
+  // shift made of a waiter's cash (`from_shift_id` with `covers_payment_ids`): her Mi turno and her
+  // shift's Caja keep showing it as owed, and its cashier could receive it a second time; 0.7.0 is
+  // the first that knows.
+  it('is 0.7.0 or newer, so a tablet that misreads cash received in another open shift is stopped', () => {
+    expect(atLeast(least ?? '0', '0.7.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

@@ -298,6 +298,19 @@ def load_left_received(
     return {(shift_id, staff_id): int(received) for shift_id, staff_id, received in rows}
 
 
+def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> dict[UUID, UUID]:
+    """TM-1511: by payment, the earliest stored receipt covering it
+    (`PushContext.covered_payments`): a new receipt of a payment another receipt covers is
+    flagged `duplicate_hand_in`."""
+    wanted = sorted(set(payment_ids))
+    if not wanted:
+        return {}
+    rows = conn.execute(
+        "select payment_id, movement_id from app.pos_push_covered(%s, %s)", (device_id, wanted)
+    ).fetchall()
+    return {payment_id: movement_id for payment_id, movement_id in rows}
+
+
 def permissions_of_role(role: str, *, waiters_collect: bool = False) -> frozenset[Permission]:
     """What the role holds for the push's checks. #1250 (proposed): a waiter of a location that
     lets its waiters collect (`Location.waiters_collect`) also holds `pos.pay`, and only that."""

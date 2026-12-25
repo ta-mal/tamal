@@ -255,7 +255,12 @@ export function CashScreen() {
           {T.newOut}
         </button>
       </div>
-      <HandIns handIns={desk.handIns} onReceive={(staffId) => commands.receiveHandIn(staffId)} />
+      <HandIns
+        handIns={desk.handIns}
+        others={desk.otherHandIns}
+        staffNames={desk.staffNames}
+        onReceive={(staffId) => commands.receiveHandIn(staffId)}
+      />
       <LeftHandIns
         rows={desk.leftHandIns}
         mayReopen={pos?.permissions.includes('pos.reopen') === true}

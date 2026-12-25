@@ -336,6 +336,7 @@ const LEFT_RECEIVED = `MAX(0, COALESCE((
           AND ${NOT_REFUSED('c')}), 0))
       FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'cash_in'
+        AND json_extract(r.doc, '$.covers_payment_ids') IS NULL /* #1511: no receipt of an open shift */
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
         AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
         AND ${NOT_REFUSED('r')}), 0))`;

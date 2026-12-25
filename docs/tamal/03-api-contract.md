@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.97.0** (`API_VERSION` 0.97.0; v0.97.0, 2026-12-25, #1507, proposed, recommended default "dia-de-negocio-mi-turno":
+Date: 2026-12-02. Status: **proposed, v0.98.0** (`API_VERSION` 0.98.0; v0.98.0, 2026-12-25, #1511, proposed, recommended default
+"cualquier-turno": additive, a `cash_in` with `from_staff_id` may name another OPEN shift of the location in `from_shift_id` together with
+`covers_payment_ids`: a cashier receives a waiter's cash her tablet charged into that shift (one nobody closed, another register's drawer); the
+cash enters the receiving drawer's `expected_cash` as any cash-in and is no hand-in there, the covered payments are hers to hand over no more
+in the named shift (`HandIn.pending`) and stay its sales; `pos.cash_movement` is enough (no `pos.reopen`); such a receipt never counts as received
+after a close (`HandIn.received_after_close`, `left_shifts`); one that covers a payment another stored receipt covers is stored and flagged
+`duplicate_hand_in`; one naming another location's shift is refused `wrong_location`; `PosSnapshot.cash_movements` also carries every receipt
+naming an open shift with its corrections; minimum app version 0.7.0; v0.97.0, 2026-12-25, #1507, proposed, recommended default "dia-de-negocio-mi-turno":
 additive, `PosSnapshot.shift_orders` also carries every order no longer open of the location's business today, whatever shift it was paid in, so
 a waiter's "Mi turno" keeps her day's sales and tips after a cashier's close; v0.96.0, 2026-12-25, #1502, proposed, recommended default
 "dar-por-perdido": additive, `CashMovementKind.write_off`: a manager writes off the cash a closed shift left with a waiter that nobody will hand

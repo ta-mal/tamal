@@ -91,6 +91,11 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # manager's, `WRITE_OFF_HELD_BY`), so a shift all received or written off leaves the snapshot once
 # older than `LEFT_SHIFTS_DAYS`. Only shifts whose close left cash are looked at, and the
 # receipts and corrections by the indexed `(tenant_id, from_shift_id)` and `(tenant_id, shift_id)`.
+# Since v0.97.0 (TM-1511, proposed) a receipt that covers payments (`covers_payment_ids`) is a
+# cross receipt of at-table cash, not a receipt of a closed shift's left cash: `_RECEIVED` leaves it
+# out, and the receipts naming an open shift are sent in `cash_movements` too (with their
+# corrections), since the open shift's report counts them as received
+# (`tamal_pos_core.table_cash.is_cross_receipt`).
 _HELD = ", ".join(f"'{flag.value}'" for flag in sorted(WRITE_OFF_HELD_BY))
 _RECEIVED = """greatest(0, coalesce((
         select sum(m.amount + coalesce((
@@ -99,7 +104,7 @@ _RECEIVED = """greatest(0, coalesce((
                    and c.corrects_id = m.id and c.kind = 'correction'), 0))
         from public.pos_cash_movement m
         where m.tenant_id = z.tenant_id and m.location_id = z.location_id
-          and m.from_shift_id = z.id and m.kind = 'cash_in'
+          and m.from_shift_id = z.id and m.kind = 'cash_in' and m.covers_payment_ids is null
           and m.from_staff_id = (h ->> 'staff_id')::uuid), 0))"""
 _WRITTEN_OFF = f"""coalesce((
         select sum(m.amount) from public.pos_cash_movement m
@@ -382,7 +387,11 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
     documents["payment_shifts"] = [row[0] for row in conn.execute(_PAYMENT_SHIFTS, params)]
     left = [row[0] for row in conn.execute(_LEFT_SHIFTS, params)]
     documents["left_shifts"] = left
-    late = [row[0] for row in conn.execute(_LEFT_RECEIPTS, {**params, "left": left})]
+    # TM-1511: a receipt naming an OPEN shift (a cashier received a waiter's at-table cash of it in
+    # another open shift) travels the same way, so the snapshot after the receiving shift closed
+    # still shows that cash as received
+    named = sorted({*left, *documents["open_shifts"]})
+    late = [row[0] for row in conn.execute(_LEFT_RECEIPTS, {**params, "left": named})]
     documents["cash_movements"] = sorted({*documents["cash_movements"], *late})
     # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
     return SnapshotScope(

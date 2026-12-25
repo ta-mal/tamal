@@ -55,6 +55,12 @@ export function MineScreen() {
           {T.toHandInParts.after}
         </h3>
         {shift.toHandIn > shift.toHandInClosed && <p className="mine-hint">{T.toHandInHint}</p>}
+        {/* #1511: the open shift her cash counts in, so the cashier knows where to look */}
+        {shift.toHandInShifts.map((s) => (
+          <p key={s.shiftId} className="mine-hint" data-testid="mine-hand-in-shift">
+            {T.toHandInShift(formatCentavos(s.amount), s.cashier)}
+          </p>
+        ))}
         {shift.toHandInClosed > 0 && (
           <p className="mine-hint" data-testid="mine-hand-in-closed">
             {T.toHandInClosed(formatCentavos(shift.toHandInClosed))}

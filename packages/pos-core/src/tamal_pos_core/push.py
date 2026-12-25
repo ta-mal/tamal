@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from tamal_contracts.common import Model
-from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
+from tamal_contracts.pos import CashMovement, CashMovementKind, Order, PinSession, Shift, SyncFlag
 from tamal_contracts.sync import (
     PushEntity,
     PushOutcome,
@@ -325,6 +325,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 held = ctx.left_received.get(pair, 0)
                 change = amount if fixed is None else amount - fixed.amount
                 ctx = replace(ctx, left_received={**ctx.left_received, pair: max(0, held + change)})
+            # #1511: a later receipt in this push of a payment this one covers is flagged too
+            if merged.kind is CashMovementKind.cash_in and merged.covers_payment_ids:
+                ctx = replace(
+                    ctx,
+                    covered_payments={
+                        **{i: merged.id for i in merged.covers_payment_ids},
+                        **ctx.covered_payments,
+                    },
+                )
 
     return PushMerge(
         results=results,

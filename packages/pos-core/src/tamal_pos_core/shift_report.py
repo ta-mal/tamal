@@ -359,8 +359,14 @@ def shift_report(
     people |= {r.created_by for r in _kept(in_review, [-(r.amount + r.tip) for r in in_review])}
     hands = _hand_ins(
         payments,
+        # #1511: with the receipts of other open shifts that name this one (`is_cross_receipt`)
         table_cash_of(
-            shift, taken, movements, shifts=known.values(), closed_weekdays=week, in_money=payments
+            shift,
+            taken,
+            listed_movements,
+            shifts=known.values(),
+            closed_weekdays=week,
+            in_money=payments,
         ),
         # #1487: what later shifts received of what this one's close left (their movements)
         received_after_close(shift.id, listed_movements),

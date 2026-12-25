@@ -20,6 +20,7 @@ from tamal_contracts.money import is_big_tip, line_gross
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
+    CashMovementKind,
     LineVoid,
     Order,
     OrderEventKind,
@@ -33,6 +34,7 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
+from tamal_pos_core.table_cash import is_cross_receipt
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -57,6 +59,7 @@ STICKY = frozenset(
         # #1474: a payment marked at the table was stored as plain drawer cash when it arrived.
         SyncFlag.table_cash_cleared,
         # #1496: a receipt of a closed shift's cash arrived after another of the same cash.
+        # #1511: or a receipt covering a payment another stored receipt covers.
         SyncFlag.duplicate_hand_in,
     }
 )
@@ -424,12 +427,22 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     #1502: a write-off of that cash is judged the same way, and counts as accounted for in
     `ctx.left_received` (`table_cash.left_received_of`)."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
-    if closed is None or waiter is None:
-        return False
+    if closed is None or waiter is None or movement.covers_payment_ids is not None:
+        return False  # #1511: an open shift's receipt is judged by what it covers
     shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
     left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
     owed = sum(h.amount for h in left if h.staff_id == waiter)
     return ctx.left_received.get((closed, waiter), 0) + movement.amount > owed
+
+
+def _covered_twice(movement: CashMovement, ctx: PushContext) -> bool:
+    """#1511 (proposed): a receipt that covers a payment another receipt the server holds
+    already covers (`ctx.covered_payments`): most often a waiter's cash received in two drawers,
+    her shift's and another open shift's. Its own id is not another receipt."""
+    if movement.kind is not CashMovementKind.cash_in or movement.covers_payment_ids is None:
+        return False
+    held = ctx.covered_payments
+    return any(held.get(i, movement.id) != movement.id for i in movement.covers_payment_ids)
 
 
 def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
@@ -458,11 +471,16 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
         # #1487 (proposed): receiving what a closed shift left with a waiter is a manager's, as
         # the close that left it was (`state_flags_of_shift`); #1502: so is writing it off (a
         # `write_off` always names the closed shift)
-        if movement.from_shift_id is not None and not _allowed(
-            ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
+        # #1511: receiving another OPEN shift's cash (it names the payments) is a cashier's
+        if (
+            movement.from_shift_id is not None
+            and not is_cross_receipt(movement)
+            and not _allowed(
+                ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
+            )
         ):
             flags.add(SyncFlag.permission_missing)
-    if _received_twice(movement, ctx):
+    if _received_twice(movement, ctx) or _covered_twice(movement, ctx):
         flags.add(SyncFlag.duplicate_hand_in)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)

@@ -211,7 +211,9 @@ class PosSnapshot(Model):
     )
     cash_movements: list[CashMovement] = Field(
         description="Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every "
-        "receipt that names one of `left_shifts` (`CashMovement.from_shift_id`)."
+        "receipt that names one of `left_shifts` (`CashMovement.from_shift_id`), and since "
+        "v0.98.0 (#1511) every receipt that names one of `open_shifts` (another drawer received "
+        "a waiter's cash of that shift), each with the corrections of those receipts."
     )
     left_shifts: list[Shift] = Field(
         default=[],

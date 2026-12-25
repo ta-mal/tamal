@@ -350,7 +350,9 @@ export async function readCardTerminals(db: LocalDb): Promise<CardTerminal[]> {
 /**
  * The shift a payment taken here goes into: an open shift of this location opened on this
  * tablet, else the latest one opened (then the lowest id). Null when none is open: the cash
- * has no drawer to go to.
+ * has no drawer to go to. #1511 (proposed, "cualquier-turno"): kept, so the charge never waits:
+ * a waiter's cash at the table charged into an older open shift is received by any open shift's
+ * cashier (`crossHandIns.ts`), and her Mi turno names the shift it counts in.
  */
 export async function readPaymentShift(db: LocalDb, deviceId: string): Promise<Shift | null> {
   const rows = await db.query(
