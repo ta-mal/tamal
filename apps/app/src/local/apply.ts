@@ -357,31 +357,9 @@ const LEFT_WRITTEN_OFF = `COALESCE((
         AND NOT EXISTS (SELECT 1 FROM json_each(r.doc, '$.flags') AS f
                         WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))
     ), 0)`;
-// #1521: what other open shifts' drawers received of her cash in the shift (`receivedElsewhereOf`:
-// standing receipts naming it with `covers_payment_ids` and their standing corrections, none the
-// server held), above what its close knew of, is not left with her (`leftByClose`)
-const HELD_BY = (
-  alias: string,
-) => `NOT EXISTS (SELECT 1 FROM json_each(${alias}.doc, '$.flags') AS f
-    WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))`;
-const LEFT_CROSS = `MAX(0, COALESCE((
-      SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
-        SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
-        WHERE json_extract(c.doc, '$.kind') = 'correction'
-          AND json_extract(c.doc, '$.corrects_id') = r.id
-          AND ${NOT_REFUSED('c')} AND ${HELD_BY('c')}), 0))
-      FROM pos_cash_movement AS r
-      WHERE json_extract(r.doc, '$.kind') = 'cash_in'
-        AND json_extract(r.doc, '$.covers_payment_ids') IS NOT NULL
-        AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
-        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
-        AND ${NOT_REFUSED('r')} AND ${HELD_BY('r')}), 0))`;
-const LEFT_LATE = `(CASE WHEN json_extract(h.value, '$.received_elsewhere') IS NULL THEN 0
-    ELSE MAX(0, ${LEFT_CROSS} - json_extract(h.value, '$.received_elsewhere')) END)`;
 const LEFT_OWED = `EXISTS (
     SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
-    WHERE json_extract(h.value, '$.amount') - ${LEFT_LATE}
-      > ${LEFT_RECEIVED} + ${LEFT_WRITTEN_OFF})`;
+    WHERE json_extract(h.value, '$.amount') > ${LEFT_RECEIVED} + ${LEFT_WRITTEN_OFF})`;
 
 function pruneShifts(serverTime: string): SqlStatement[] {
   // #1496: a closed shift whose left cash is still owed stays, whatever its age, as the

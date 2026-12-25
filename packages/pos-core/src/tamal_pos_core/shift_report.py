@@ -154,7 +154,7 @@ def _hand_ins(
                 pending=min(owed - after - gone, MAX_CENTS),
                 received_after_close=min(after, MAX_CENTS),
                 written_off=min(gone, MAX_CENTS),
-                # #1522: what other open shifts' drawers received of it (`received_elsewhere_of`)
+                # #1522: what other open shifts' drawers received of it (`WaiterCash.elsewhere`)
                 received_elsewhere=min(held.elsewhere if held else 0, MAX_CENTS),
             )
         )

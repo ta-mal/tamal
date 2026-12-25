@@ -65,11 +65,38 @@ def test_the_real_api_hands_over_the_receipt_it_corrects() -> None:
     assert SyncFlag.permission_missing in flags
 
 
+def test_a_correction_sent_before_its_receipt_is_still_a_managers() -> None:
+    """Security review: a device that puts the correction first in the push, or pushes it
+    before the receipt, gets no pass."""
+    got = _receipt(1, 13000, [uid(9, 1)]).model_copy(update={"authorized_by": MANAGER})
+    fix = _fix(2, got, -3000)
+    merged = merge_push(
+        push(fix, got, device_id=DEVICE0),
+        StoredDocuments(shifts={s.id: s for s in (CLOSED, NEW)}),
+        KNOWS,
+    )
+    flags = {r.id: r.flags for r in merged.results}
+    assert SyncFlag.permission_missing not in flags[got.id]
+    assert SyncFlag.permission_missing in flags[fix.id]
+    # the receipt not on the server at all: it cannot tell, so a manager's too
+    assert SyncFlag.permission_missing in _flags_of(fix, stored=[])
+    managed = fix.model_copy(update={"authorized_by": MANAGER})
+    assert SyncFlag.permission_missing not in _flags_of(managed, stored=[])
+
+
 def test_a_correction_while_the_named_shift_is_open_is_a_cashiers() -> None:
     got = _receipt(1, 13000, [uid(9, 1)])
     merged = merge_push(
         push(_fix(2, got, -3000), device_id=DEVICE0),
         StoredDocuments(shifts={s.id: s for s in (OLD, NEW)}, cash_movements={got.id: got}),
+        KNOWS,
+    )
+    assert all(SyncFlag.permission_missing not in r.flags for r in merged.results)
+    # sent ahead of the receipt in the same push: still a cashier's
+    fix = _fix(2, got, -3000)
+    merged = merge_push(
+        push(fix, got, device_id=DEVICE0),
+        StoredDocuments(shifts={s.id: s for s in (OLD, NEW)}),
         KNOWS,
     )
     assert all(SyncFlag.permission_missing not in r.flags for r in merged.results)

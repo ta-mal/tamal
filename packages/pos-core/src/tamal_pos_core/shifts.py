@@ -28,9 +28,7 @@ from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
 from tamal_pos_core.copy_of import CarriedInCorte
 from tamal_pos_core.table_cash import (
     TableCash,
-    left_by_close,
     received_after_close,
-    received_elsewhere_of,
     table_cash,
     written_off_after_close,
 )
@@ -346,16 +344,16 @@ def left_owed(shift: Shift, cash_movements: Iterable[CashMovement]) -> bool:
     """#1496 (proposed): some of the cash the close of `shift` left with a waiter
     (`ShiftClose.hand_ins_left`) is not received yet: her amount there is above what the receipts
     among `cash_movements` that name the shift received (`received_after_close`) and (#1502) what
-    a manager wrote off of it (`written_off_after_close`). #1521: her amount less what other open
-    shifts' drawers received of her cash there that the closing device had not pulled
-    (`left_by_close`)."""
+    a manager wrote off of it (`written_off_after_close`)."""
     if shift.close is None or not shift.close.hand_ins_left:
         return False
     moves = list(cash_movements)
     got = received_after_close(shift.id, moves)
     off = written_off_after_close(shift.id, moves)
-    left = left_by_close(shift.close, received_elsewhere_of(shift.id, moves))
-    return any(amount > got.get(who, 0) + off.get(who, 0) for who, amount in left.items())
+    return any(
+        h.amount > got.get(h.staff_id, 0) + off.get(h.staff_id, 0)
+        for h in shift.close.hand_ins_left
+    )
 
 
 def left_shifts(

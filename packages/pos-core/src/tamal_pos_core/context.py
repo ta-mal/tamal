@@ -152,13 +152,6 @@ class PushContext:
     one of them is stored and flagged `duplicate_hand_in` (two drawers count that cash).
     `merge_push` adds each new receipt of the push."""
 
-    cross_received: Mapping[tuple[UUID, UUID], int] = field(default_factory=dict)
-    """#1521 (proposed): by (shift charged in, waiter), what the standing receipts of her cash
-    there the server already holds in other open shifts received (`table_cash.cross_received_of`).
-    Of what a close of that shift left with her, what these received above what the close knew
-    of (`HandInLeft.received_elsewhere`) is not left: a receipt of the closed corte's cash above
-    the rest is `duplicate_hand_in` (`table_cash.left_by_close`). `merge_push` adds the push's."""
-
     corrected: Mapping[UUID, CashMovement] = field(default_factory=dict)
     """#1524: the stored movements the push's corrections point at (`corrects_id`), by id, as the
     server holds them (with their flags): a correction of a receipt of another open shift's cash

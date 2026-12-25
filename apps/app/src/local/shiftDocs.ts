@@ -370,17 +370,10 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
       // the float `expected` was summed from (`shiftStore` sums with `standingFloat` too)
       opening_float: standingFloat(shift),
       ...(note === null ? {} : { note }),
-      // #1474: set once with the close; nothing left leaves the field out. #1521: with what other
-      // open shifts' drawers had received of her cash here, as this tablet knows it
+      // #1474: set once with the close; nothing left leaves the field out
       ...(left.length === 0
         ? {}
-        : {
-            hand_ins_left: left.map((h) => ({
-              staff_id: h.staff_id,
-              amount: h.amount,
-              ...(h.received_elsewhere == null ? {} : { received_elsewhere: h.received_elsewhere }),
-            })),
-          }),
+        : { hand_ins_left: left.map((h) => ({ staff_id: h.staff_id, amount: h.amount })) }),
     },
   };
 }

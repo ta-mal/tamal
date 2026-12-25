@@ -34,7 +34,7 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
-from tamal_pos_core.table_cash import is_cross_receipt, left_by_close
+from tamal_pos_core.table_cash import is_cross_receipt
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -425,15 +425,14 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     second receipt of what is still owed after a correction lowered the first is no such thing;
     one for a waiter the close left nothing with, or above what it left, is (security review).
     #1502: a write-off of that cash is judged the same way, and counts as accounted for in
-    `ctx.left_received` (`table_cash.left_received_of`). #1521: what the close left less what
-    other open shifts' drawers received of her cash there that the closing device had not pulled
-    (`table_cash.left_by_close`, `ctx.cross_received`)."""
+    `ctx.left_received` (`table_cash.left_received_of`)."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
+    # TODO: #1521 a close made before another drawer's receipt of its cash arrived leaves it owed
     if closed is None or waiter is None or movement.covers_payment_ids is not None:
         return False  # #1511: an open shift's receipt is judged by what it covers
     shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
-    elsewhere = {waiter: ctx.cross_received.get((closed, waiter), 0)}
-    owed = left_by_close(shift.close if shift is not None else None, elsewhere).get(waiter, 0)
+    left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
+    owed = sum(h.amount for h in left if h.staff_id == waiter)
     return ctx.left_received.get((closed, waiter), 0) + movement.amount > owed
 
 
@@ -460,7 +459,8 @@ def flags_of_cash_movement(
     received is `duplicate_hand_in` (#1496, `_received_twice`). One that names another device
     than the one pushing it is held `identity_unverified` (#1032): its manager proof is of the
     pushing device's, and the drawer it says it came from is not vouched for. #1524: `target` is
-    the movement a correction points at, when the server holds it. Stored, never refused."""
+    the movement a correction points at, when the server holds it (None: it does not, and the
+    correction is a manager's). Stored, never refused."""
     flags: set[SyncFlag] = set()
     if movement.device_id != ctx.device_id:
         flags.add(SyncFlag.identity_unverified)
@@ -486,15 +486,15 @@ def flags_of_cash_movement(
         manager = named is not None and (_held_closed(named, ctx) or not is_cross_receipt(movement))
         # #1524: correcting such a receipt once the server holds the named shift closed changes
         # that closed corte, so it is a manager's too; it changes nothing there while flagged
-        # (`table_cash.CROSS_HELD_BY`)
-        if (
-            movement.kind is CashMovementKind.correction
-            and target is not None
-            and target.id == movement.corrects_id
-            and is_cross_receipt(target)
-            and _held_closed(target.from_shift_id, ctx)
-        ):
-            manager = True
+        # (`table_cash.CROSS_HELD_BY`). One whose target the server does not hold (it arrived
+        # first, or names a movement it never had) cannot be told apart from such a correction,
+        # so it is a manager's too (security review); a tablet pushes the receipt first.
+        if movement.kind is CashMovementKind.correction:
+            aimed = target if target is not None and target.id == movement.corrects_id else None
+            if aimed is None or (
+                is_cross_receipt(aimed) and _held_closed(aimed.from_shift_id, ctx)
+            ):
+                manager = True
         if manager and not _allowed(
             ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
         ):

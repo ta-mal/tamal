@@ -112,24 +112,6 @@ _WRITTEN_OFF = f"""coalesce((
           and m.from_shift_id = z.id and m.kind = 'write_off'
           and not (m.flags && array[{_HELD}]::text[])
           and m.from_staff_id = (h ->> 'staff_id')::uuid), 0)"""
-# Since v0.99.0 (#1521, proposed): what other open shifts' drawers received of her cash in the
-# shift that its close did not know of (above `HandInLeft.received_elsewhere`; nothing for a close
-# from before v0.99.0) is not left with her (`tamal_pos_core.table_cash.left_by_close`): the
-# location's standing receipts naming it with `covers_payment_ids`, their standing corrections in
-# the receipt's shift applied (`cross_received_of`, `app.pos_push_cross_received`).
-_CROSS = f"""greatest(0, coalesce((
-        select sum(m.amount + coalesce((
-                 select sum(c.amount) from public.pos_cash_movement c
-                 where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
-                   and c.corrects_id = m.id and c.kind = 'correction'
-                   and not (c.flags && array[{_HELD}]::text[])), 0))
-        from public.pos_cash_movement m
-        where m.tenant_id = z.tenant_id and m.location_id = z.location_id
-          and m.from_shift_id = z.id and m.kind = 'cash_in' and m.covers_payment_ids is not null
-          and not (m.flags && array[{_HELD}]::text[])
-          and m.from_staff_id = (h ->> 'staff_id')::uuid), 0))"""
-_LATE = f"""(case when h ->> 'received_elsewhere' is null then 0
-        else greatest(0, {_CROSS} - (h ->> 'received_elsewhere')::bigint) end)"""
 _LEFT_SHIFTS = f"""
 with z as (
   select z.id, z.closed_at, z.close_hand_ins_left, z.tenant_id, z.location_id
@@ -144,7 +126,7 @@ with z as (
   where z.closed_at < now() - interval '{LEFT_SHIFTS_DAYS} days'
     and exists (
       select 1 from jsonb_array_elements(z.close_hand_ins_left) h
-      where (h ->> 'amount')::bigint - {_LATE}
+      where (h ->> 'amount')::bigint
         > {_RECEIVED} + {_WRITTEN_OFF})
   order by z.closed_at desc, z.id
   limit {LEFT_SHIFTS_OWED_MAX}

@@ -17,7 +17,7 @@ amount against what she still has, as #1449 did, and what it received above that
 drawer with a refund. Pure: the server's corte and the tablet's work it out alike.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -27,7 +27,6 @@ from tamal_contracts.pos import (
     Payment,
     PaymentMethod,
     Shift,
-    ShiftClose,
     SyncFlag,
 )
 
@@ -180,45 +179,6 @@ def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UU
     return got
 
 
-def cross_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID, UUID], int]:
-    """#1521, #1522 (proposed): by (shift charged in, waiter), what other open shifts' drawers
-    received of her cash there: the standing receipts of another shift's cash (`is_cross_receipt`,
-    `cross_stands`) plus their standing corrections among `cash_movements`, never below 0 per
-    pair. `PushContext.cross_received`, `HandIn.received_elsewhere`."""
-    listed = list(cash_movements)
-    fixes = _fixes(m for m in listed if cross_stands(m))
-    got: dict[tuple[UUID, UUID], int] = {}
-    for m in listed:
-        if is_cross_receipt(m) and cross_stands(m):
-            assert m.from_shift_id is not None and m.from_staff_id is not None
-            pair = (m.from_shift_id, m.from_staff_id)
-            got[pair] = got.get(pair, 0) + m.amount + fixes.get(m.id, 0)
-    return {pair: max(0, amount) for pair, amount in sorted(got.items(), key=str)}
-
-
-def received_elsewhere_of(
-    shift_id: UUID, cash_movements: Iterable[CashMovement]
-) -> dict[UUID, int]:
-    """#1522 (proposed): by waiter, what other open shifts' drawers received of her cash in
-    `shift_id` (`cross_received_of`)."""
-    return {w: v for (s, w), v in cross_received_of(cash_movements).items() if s == shift_id}
-
-
-def left_by_close(close: ShiftClose | None, elsewhere: Mapping[UUID, int]) -> dict[UUID, int]:
-    """#1521 (proposed): by waiter, the cash a close left with her (`ShiftClose.hand_ins_left`)
-    less what other open shifts' drawers received of her cash in that shift that the closing
-    device had not pulled yet: what they received now (`elsewhere`, `received_elsewhere_of`)
-    above what the close knew of (`HandInLeft.received_elsewhere`). Never below 0; a close from
-    before v0.99.0 (that field null) loses nothing."""
-    # TODO: #1526 a late receipt of a payment the closing device never saw comes out of it too
-    owed: dict[UUID, int] = {}
-    for h in close.hand_ins_left if close is not None else ():
-        known = h.received_elsewhere
-        late = 0 if known is None else max(0, elsewhere.get(h.staff_id, 0) - known)
-        owed[h.staff_id] = owed.get(h.staff_id, 0) + max(0, h.amount - late)
-    return owed
-
-
 def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
     """#1449 (proposed): what the shift's cashier received from each waiter: her `cash_in`
     movements that name the person (`from_staff_id`) plus the corrections that point at them
@@ -251,7 +211,7 @@ class WaiterCash:
     payments either, so both are counted by their amounts."""
     elsewhere: int = 0
     """#1522: what other open shifts' drawers received of her cash here (never below 0): in
-    their counts, already out of `pending` (`received_elsewhere_of`)."""
+    their counts, already out of `pending` (`HandIn.received_elsewhere`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,7 +299,7 @@ def table_cash(
         away -= covered
         held = {i: v for i, v in mine.items() if i not in covered and i not in away}
         held |= {i: v for i, v in refunded.items() if i not in covered and i not in away}
-        # #1522: what other drawers received of it, as the corte says (`received_elsewhere_of`)
+        # #1522: what other drawers received of it, as the corte says (`WaiterCash.elsewhere`)
         away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
         away_worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in away)
         base = sum(held.values())

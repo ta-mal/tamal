@@ -298,22 +298,6 @@ def load_left_received(
     return {(shift_id, staff_id): int(received) for shift_id, staff_id, received in rows}
 
 
-def load_cross_received(
-    conn: Conn, device_id: UUID, shifts: Iterable[UUID]
-) -> dict[tuple[UUID, UUID], int]:
-    """#1521: by (shift charged in, waiter), what the standing stored receipts of her cash there
-    in other open shifts received (`PushContext.cross_received`): what of it a close of that
-    shift did not know of is not left with her."""
-    wanted = sorted(set(shifts))
-    if not wanted:
-        return {}
-    rows = conn.execute(
-        "select from_shift_id, from_staff_id, received from app.pos_push_cross_received(%s, %s)",
-        (device_id, wanted),
-    ).fetchall()
-    return {(shift_id, staff_id): int(received) for shift_id, staff_id, received in rows}
-
-
 def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> dict[UUID, UUID]:
     """TM-1511: by payment, the earliest stored receipt covering it
     (`PushContext.covered_payments`): a new receipt of a payment another receipt covers is
