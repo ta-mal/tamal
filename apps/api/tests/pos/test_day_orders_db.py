@@ -5,6 +5,7 @@ tablet that downloads one after a cashier's close keeps her day's sales and tips
 `payment_shifts` names the closed shift they were paid into. An order of another day is not sent.
 """
 
+import datetime as dt
 from collections.abc import Iterator
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,7 +14,7 @@ import psycopg
 import pytest
 from pairing_rig import CENTRO
 from push_rig import T0, Rig, at
-from route_rig import auth
+from route_rig import TODAY, auth
 from sales_rig import edited
 from shift_rig import SENT, Day, push_day, restaurant
 
@@ -41,8 +42,8 @@ def _card_sale(rig: Rig, device: UUID, waiter: UUID, shift: UUID) -> p.Order:
     )
 
 
-def _sold_then_closed(day: Day, waiter: UUID) -> tuple[p.Order, p.Shift]:
-    """A Centro shift with the waiter's paid sale, then closed by the cashier."""
+def _sold_then_closed(day: Day, waiter: UUID) -> tuple[p.Order, p.Order, p.Shift]:
+    """A Centro shift with two of the waiter's paid sales, then closed by the cashier."""
     rig, device = day.rig, day.centro
     shift = p.Shift(
         id=uuid4(), location_id=CENTRO, device_id=device, business_date=T0.date(),
@@ -50,6 +51,7 @@ def _sold_then_closed(day: Day, waiter: UUID) -> tuple[p.Order, p.Shift]:
         status=p.ShiftStatus.open, updated_at=at(-50),
     )  # fmt: skip
     sale = _card_sale(rig, device, waiter, shift.id)
+    other = _card_sale(rig, device, waiter, shift.id)
     close = p.ShiftClose(
         at=at(120), by=day.cashier, counted=[p.DenominationCount(denomination=100000, count=1)],
         counted_cash=100000, expected_cash=100000, difference=0, opening_float=100000,
@@ -57,22 +59,21 @@ def _sold_then_closed(day: Day, waiter: UUID) -> tuple[p.Order, p.Shift]:
     closed = shift.model_copy(
         update={"status": p.ShiftStatus.closed, "close": close, "updated_at": at(120)}
     )
-    answer = rig.push(device, orders=[sale], shifts=[shift], sent=SENT)
+    answer = rig.push(device, orders=[sale, other], shifts=[shift], sent=SENT)
     assert all(r.code is None for r in answer.results), answer
     answer = rig.push(device, shifts=[closed], sent=SENT)
     assert all(r.code is None for r in answer.results), answer
-    return sale, closed
+    return sale, other, closed
 
 
-def _move_to_today(day: Day, order: p.Order) -> None:
-    """The rig's day is fixed in the past: the order is moved to the location's business today
-    (triggers off, as `menu_rig` does), as a sale of today would be stored."""
+def _move_to_the_day_before(day: Day, order: p.Order) -> None:
+    """The order is moved to the business day before the app's pinned today (`route_rig.TODAY`,
+    the rig's day), as yesterday's sale would be stored (triggers off, as `menu_rig` does)."""
     with psycopg.connect(day.rig.db_url) as admin:
         admin.execute("set session_replication_role = replica")
         admin.execute(
-            "update public.pos_order set business_date = app.business_today(location_id) "
-            "where id = %s",
-            (order.id,),
+            "update public.pos_order set business_date = %s where id = %s",
+            (TODAY - dt.timedelta(days=1), order.id),
         )
 
 
@@ -89,15 +90,13 @@ def _snapshot(day: Day) -> PosSnapshot:
 @pytest.mark.db
 def test_a_snapshot_after_the_close_carries_the_days_closed_orders(day: Day) -> None:
     waiter = day.rig.person("waiter")
-    sale, closed = _sold_then_closed(day, waiter)
-
-    # of another business day (the rig's, in the past): not sent once its shift closed
+    sale, yesterday, closed = _sold_then_closed(day, waiter)
+    _move_to_the_day_before(day, yesterday)
     snap = _snapshot(day)
-    assert sale.id not in {o.id for o in snap.shift_orders}
 
+    # of another business day: not sent once its shift closed
+    assert yesterday.id not in {o.id for o in snap.shift_orders}
     # of today: sent with its tip, and the closed shift it was paid into
-    _move_to_today(day, sale)
-    snap = _snapshot(day)
     (sent,) = [o for o in snap.shift_orders if o.id == sale.id]
     assert sent.status is p.OrderStatus.closed and sent.assigned_to == waiter
     assert [pay.tip for pay in sent.payments] == [2600]

@@ -1793,7 +1793,8 @@ report lists no payment into a closed shift as a stray, and decides each sale as
 does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does not carry: an
 order with no payment into a shift of the location (a courtesy, a cancelled order, an order
 paid only into another location's shift), and anything else of a shift that is already closed;
-the back office has those. From the snapshot's cursor on, pulls keep all of it up to date.
+the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
+is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
@@ -2899,7 +2900,8 @@ with `location_id` it keeps the prices, which are every location's.
   orders with a payment for an open shift (`shift_orders`) and, since v0.10, the closed shifts
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the
   location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
-  order, an order paid only into another location's shift). Its own printed sum can lack their
+  order, an order paid only into another location's shift; since v0.97.0, #1507, only those of
+  an earlier business day: the day's closed orders are in `shift_orders`). Its own printed sum can lack their
   sales, courtesies, voids and cancellations, and their stray payments; the server's report
   (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid
   and was later reopened and paid (rule 1 sends it there by rule 2) when no payment names that
