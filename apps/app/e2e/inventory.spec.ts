@@ -1,4 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './scoped';
 import { navigation, signInDemo } from './shell-helpers';
 
@@ -187,6 +188,29 @@ test.describe('Insumos (#184)', () => {
     await expect(row(page, 'Aguacate Hass')).toContainText('1.5 kg');
     await click(page, 'Deshacer');
     await expect(page.getByText('Conteo deshecho')).toBeVisible();
+    await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
+  });
+
+  test('a count lives through no network and a reload (#207)', async ({ page }) => {
+    const cut = (route: Route) => route.abort('internetdisconnected');
+    await openInventory(page);
+    await click(page, 'Contar');
+    const hay = (name: string) => page.getByLabel(new RegExp(`^¿Cuánto hay de ${name}`));
+    await hay('Aguacate').fill('1.5');
+    await page.route('**/v1/**', cut);
+    await hay('Aceite vegetal').fill('3');
+    await click(page, 'Revisar conteo');
+    await expect(page.getByRole('alert')).toContainText('Revisa tu conexión');
+    await page.unroute('**/v1/**', cut);
+    await page.reload();
+    await signInDemo(page, 'dueño');
+    await openPlace(page);
+    await expect(hay('Aguacate')).toHaveValue('1.5');
+    await expect(hay('Aceite vegetal')).toHaveValue('3');
+    await click(page, 'Cancelar');
+    await click(page, 'Salir sin guardar');
+    await page.reload();
+    await openInventory(page);
     await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
   });
 
