@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { DEMO, enter, lockTablet, pairByLink, typePin } from './helpers';
 
 test.describe('pairing a tablet (contract 5.8)', () => {

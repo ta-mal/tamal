@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { enter, lockTablet, openOrder, orderOpened, typePin } from './helpers';
 import { floorAsAna, makeDishes, openOwnTable, shot, tapFace, ticket, unique } from './r6-helpers';
 

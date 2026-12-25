@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 /**
  * #1207: an engine without CSS `:has()` gets a Spanish "update the tablet" screen, not a broken

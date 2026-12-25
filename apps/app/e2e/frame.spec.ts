@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { navigation, places, signInDemo, SIZE_NAMES, SIZES } from './shell-helpers';
 
 /**

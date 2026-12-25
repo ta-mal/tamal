@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type BrowserContext, expect, test } from '@playwright/test';
+import { type BrowserContext, expect, test } from './base';
 import { add, billsOnServer, makeDish, tablet, tile, unique } from './two-tablets';
 
 /**

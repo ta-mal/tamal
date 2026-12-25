@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { makeDishes, menu, ticket, unique } from './r6-helpers';
 import { SIZES } from './r7-helpers';

@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Page, test } from './base';
 import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { makeDishes, menu, ticket, unique } from './r6-helpers';
 

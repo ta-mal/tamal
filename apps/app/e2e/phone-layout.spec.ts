@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, tapDish } from './helpers';
 import { bottomEdge, navigation } from './shell-helpers';
 

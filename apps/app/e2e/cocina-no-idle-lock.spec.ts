@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { enter, keepSalesOnTablet, pairByLink } from './helpers';
 import { floorAsAna } from './r6-helpers';
 import { navigation } from './shell-helpers';
