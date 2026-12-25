@@ -332,6 +332,7 @@ def load_known(
             k: permissions_of_role(v, waiters_collect=collect) for k, v in found["staff"].items()
         },
         table_ids=frozenset(found["table"]),
+        # TODO: #1485 a waiter deactivated before her phone synced is not here (active staff only)
         table_cash_staff=frozenset(
             k for k, v in found["staff"].items() if collect and v == Role.waiter.value
         ),

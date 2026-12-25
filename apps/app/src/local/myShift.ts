@@ -66,8 +66,14 @@ export interface MyShift {
   /**
    * #1449: the cash she took at the table (`at_table`) in the open shift that she has not handed
    * over to the cashier yet ("Traes $X por entregar"): what she took less what was received.
+   * #1474: plus what a closed shift's close left with her (`toHandInClosed`).
    */
   toHandIn: Centavos;
+  /**
+   * #1474: the part of `toHandIn` that closed shifts left with her (`ShiftClose.hand_ins_left`,
+   * the closes this device still holds): no cashier receives it in Caja, a manager follows up.
+   */
+  toHandInClosed: Centavos;
 }
 
 export interface MyShiftInput {
@@ -191,6 +197,15 @@ export function myShiftOf(input: MyShiftInput): MyShift {
         ),
       )
     : ZERO;
+  // #1474: the device drops a closed shift's orders, so what its close left with her is read
+  // from the close (the first close stands, so a recount does not change it)
+  // TODO: #1487 nothing records that she handed it over later, so this stays until the shift goes
+  const toHandInClosed = cappedSum(
+    shifts
+      .filter((s) => s.status === 'closed')
+      .flatMap((s) => (s.close?.hand_ins_left ?? []).filter((h) => h.staff_id === staffId))
+      .map((h) => h.amount),
+  );
 
   return {
     hasShift,
@@ -203,7 +218,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     openOwed: cappedSum(open.map((t) => t.owed)),
     pendingOrders: [...involved].filter((id) => input.pendingOrderIds.has(id)).length,
     refusedOrders: [...involved].filter((id) => refused.has(id)).length,
-    toHandIn,
+    toHandIn: cappedSum([toHandIn, toHandInClosed]),
+    toHandInClosed,
   };
 }
 

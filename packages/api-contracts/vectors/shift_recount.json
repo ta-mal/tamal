@@ -29,6 +29,7 @@
       "difference": 0,
       "opening_float": null,
       "note": null,
+      "hand_ins_left": [],
       "recount_reason": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
@@ -423,6 +424,7 @@
       "difference": 0,
       "opening_float": null,
       "note": null,
+      "hand_ins_left": [],
       "recount_reason": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
@@ -641,6 +643,7 @@
       "difference": 0,
       "opening_float": null,
       "note": null,
+      "hand_ins_left": [],
       "recount_reason": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
@@ -963,6 +966,7 @@
       "difference": 0,
       "opening_float": null,
       "note": null,
+      "hand_ins_left": [],
       "recount_reason": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
@@ -1371,6 +1375,7 @@
       "difference": 0,
       "opening_float": null,
       "note": null,
+      "hand_ins_left": [],
       "recount_reason": "Conté mal"
      },
      "updated_at": "2026-12-01T14:00:00-06:00",

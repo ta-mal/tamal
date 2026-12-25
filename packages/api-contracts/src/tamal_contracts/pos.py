@@ -514,6 +514,10 @@ class SyncFlag(StrEnum):
     # `qr` payment (only the server may, section 5.10). Set by the server, never read from a push,
     # and it stays with the order: while it is there the order is also `permission_missing`.
     device_qr_fact = "device_qr_fact"
+    # Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as
+    # plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect).
+    # It tells the device its copy differs; the next pull brings the server's. Holds nothing.
+    table_cash_cleared = "table_cash_cleared"
 
 
 class OrderChangedAt(Model):
@@ -684,6 +688,14 @@ class DenominationCount(Model):
     count: CountOrZero
 
 
+class HandInLeft(Model):
+    """Since v0.92.0 (#1474, proposed): cash one waiter still held at the table when a shift was
+    closed: what its corte listed as "Por entregar" for her."""
+
+    staff_id: UUID
+    amount: PositiveCents = Field(description="Cash and tips she took less what was received.")
+
+
 class ShiftClose(Model):
     at: AwareDatetime
     by: UUID
@@ -702,6 +714,16 @@ class ShiftClose(Model):
         "cleared with a count as not.",
     )
     note: Note | None = None
+    hand_ins_left: list[HandInLeft] = Field(
+        default=[],
+        max_length=200,
+        description="Since v0.92.0 (#1474, proposed): the cash each waiter still held at the "
+        "table (`Payment.at_table`) when the device closed, as its corte listed it, one entry "
+        "per person. Set once with the close. A close that leaves any is a manager's: when "
+        "`by` does not hold `pos.reopen`, the shift is stored and flagged "
+        '`permission_missing`. A waiter\'s "Mi turno" keeps showing it after the close. Empty: '
+        "nothing left, or a close from before v0.92.0.",
+    )
     recount_reason: Note | None = Field(
         default=None,
         description="Set on a recount: the person who closed the shift, or one who may "

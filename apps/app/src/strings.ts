@@ -1418,6 +1418,10 @@ export const S = {
       toHandIn: (amount: string) => `Traes ${amount} por entregar`,
       toHandInHint:
         'Es el efectivo que cobraste en las mesas. Entrégaselo al cajero para que lo reciba.',
+      // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
+      // her stays on Mi turno; the cashier no longer receives it, a manager follows up.
+      toHandInClosed: (amount: string) =>
+        `${amount} son de un corte ya cerrado: entrégaselo a un gerente.`,
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
         `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
@@ -1490,8 +1494,12 @@ export const S = {
       receiveAria: (name: string) => `Recibir el efectivo de ${name}`,
       handInReason: 'Entrega de mesero',
       handInsHint: 'No cuenta en el cajón hasta que lo recibas.',
-      handInsAtClose:
-        'Todavía falta recibir efectivo de meseros. No cuenta en el cajón: no lo incluyas al contar.',
+      // DECISION (proposed, recommended default, 2026-12-24, #1474): the close sheet receives it
+      // too; a close that leaves some is a manager's.
+      handInsCloseBlocked:
+        'Recibe el efectivo de meseros antes de cerrar. Si un mesero ya no está, pide a un gerente que cierre la caja con su PIN.',
+      handInsCloseLeaves: (amount: string) =>
+        `Si cierras así, ${amount} quedan por entregar en el corte. No cuenta en el cajón: no lo incluyas al contar.`,
       amount: 'Monto',
       reason: 'Motivo',
       reasonPick: 'Elige un motivo',
@@ -1674,6 +1682,9 @@ export const S = {
       no_open_shift_waiter:
         'No hay un turno de caja abierto. Pídele al cajero que abra la caja y vuelve a cobrar.',
       nothing_to_receive: 'Ya no hay efectivo por recibir de esa persona.',
+      // DECISION (proposed, recommended default, 2026-12-24, #1474)
+      hand_ins_pending:
+        'Todavía hay efectivo de meseros por recibir. Recíbelo antes de cerrar, o pide a un gerente que cierre la caja con su PIN.',
       over_due: 'Es más de lo que falta por cobrar.',
       amount_invalid: 'Revisa el monto: debe ser en pesos y centavos.',
       tip_invalid: 'Revisa la propina: debe ser en pesos y centavos.',

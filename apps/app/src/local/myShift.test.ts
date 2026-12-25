@@ -187,6 +187,36 @@ describe('myShiftOf, cash at the table (#1449)', () => {
     expect(base(orders, { staffId: ANA }).toHandIn).toBe(0);
     expect(base(orders, { staffId: TAKER, shifts: [] }).toHandIn).toBe(0);
   });
+
+  // #1474: the device drops a closed shift's orders, so what a close left with her is read from
+  // the close itself (`hand_ins_left`)
+  const closedLeaving = (n: number, amount: number, who = TAKER) =>
+    shiftOf(n, {
+      status: 'closed',
+      close: {
+        at: T1,
+        by: BETO,
+        counted: [],
+        counted_cash: centavos(0),
+        expected_cash: centavos(0),
+        difference: centavos(0),
+        hand_ins_left: [{ staff_id: who, amount: centavos(amount) }],
+      },
+    });
+
+  it('keeps showing what a closed shift left with her, with no shift open too', () => {
+    const left = closedLeaving(701, 2500);
+    const alone = base([], { staffId: TAKER, shifts: [left] });
+    expect(alone).toMatchObject({ hasShift: false, toHandIn: 2500, toHandInClosed: 2500 });
+    const both = base(orders, { staffId: TAKER, shifts: [SHIFT, left] });
+    expect(both).toMatchObject({ toHandIn: 16000, toHandInClosed: 2500 });
+  });
+
+  it('what a close left with someone else, or at another location, is not hers', () => {
+    expect(base([], { staffId: TAKER, shifts: [closedLeaving(702, 2500, ANA)] }).toHandIn).toBe(0);
+    const elsewhere = { ...closedLeaving(703, 2500), location_id: id(999) };
+    expect(base([], { staffId: TAKER, shifts: [elsewhere] }).toHandIn).toBe(0);
+  });
 });
 
 describe('myShiftOf', () => {

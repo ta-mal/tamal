@@ -42,21 +42,33 @@ export function MineScreen() {
   }
   const others = (floor?.waiters ?? []).filter((person) => person.id !== pos.staffId);
 
+  // #1449, #1474: what she still holds, the open shift's and what a closed corte left with her
+  const handIn =
+    shift.toHandIn > 0 ? (
+      <div className="mine-card mine-hand-in" data-testid="mine-hand-in">
+        <h3>{T.toHandIn(formatCentavos(shift.toHandIn))}</h3>
+        {shift.toHandIn > shift.toHandInClosed && <p className="mine-hint">{T.toHandInHint}</p>}
+        {shift.toHandInClosed > 0 && (
+          <p className="mine-hint" data-testid="mine-hand-in-closed">
+            {T.toHandInClosed(formatCentavos(shift.toHandInClosed))}
+          </p>
+        )}
+      </div>
+    ) : null;
+
   return (
     <section className="mine" data-testid="mine" aria-label={T.title}>
       {!shift.hasShift ? (
-        <div className="mine-empty" data-testid="mine-no-shift">
-          <strong>{T.noShiftTitle}</strong>
-          <span>{T.noShiftBody}</span>
-        </div>
+        <>
+          {handIn}
+          <div className="mine-empty" data-testid="mine-no-shift">
+            <strong>{T.noShiftTitle}</strong>
+            <span>{T.noShiftBody}</span>
+          </div>
+        </>
       ) : (
         <div className="mine-figures">
-          {shift.toHandIn > 0 && (
-            <div className="mine-card mine-hand-in" data-testid="mine-hand-in">
-              <h3>{T.toHandIn(formatCentavos(shift.toHandIn))}</h3>
-              <p className="mine-hint">{T.toHandInHint}</p>
-            </div>
-          )}
+          {handIn}
           <div className="mine-card mine-sales">
             <h3>{T.sales}</h3>
             <p className="mine-big" data-testid="mine-sales">

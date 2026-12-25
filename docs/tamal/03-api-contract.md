@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.91.0** (`API_VERSION` 0.91.0; v0.91.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
+Date: 2026-12-02. Status: **proposed, v0.92.0** (`API_VERSION` 0.92.0; v0.92.0, 2026-12-24, #1474, proposed, recommended default:
+additive, `ShiftClose.hand_ins_left` (`HandInLeft`: `staff_id`, `amount`), the cash each waiter still held at the table when the shift closed, as the
+closing device's corte listed it, set once with the close; a close that leaves some by someone without `pos.reopen` is stored and flagged
+`permission_missing`, a waiter it names the server does not know `unknown_staff`; a `cash_in` whose `from_staff_id` the server does not know is
+flagged `unknown_staff`; the flag `table_cash_cleared` (a new payment marked `at_table` stored as plain drawer cash; it stays and holds nothing).
+Migration `20261225120000_pos_close_hand_ins_left.sql`; v0.91.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
 in some days with its lines, additive (section 4, "Money lost"); `Dashboard.detected_losses` stays null; no migration;
 v0.90.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
 seen, additive; a seen alert is open again only when its problem gets worse;
@@ -1363,7 +1368,8 @@ Everything else is stored and flagged:
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
-| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. |
+| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. |
+| `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |

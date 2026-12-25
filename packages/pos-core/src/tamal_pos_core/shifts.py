@@ -215,6 +215,7 @@ def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dic
 def collected_at_table(payments: Iterable[Payment]) -> dict[UUID, int]:
     """#1449: the cash and tips each person took at the table in `payments` (the shift's counted
     payments: a refunded one is gone)."""
+    # TODO: #1485 a refund before "Recibir" that the cashier paid from the drawer reads as hers
     taken: dict[UUID, int] = {}
     for pay in payments:
         if at_table(pay):

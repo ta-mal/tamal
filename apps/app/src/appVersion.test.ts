@@ -30,6 +30,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.2.0')).toBe(true);
   });
 
+  // #1474 (proposed, recommended default): an app from before the waiter's cash hand-in (#1449)
+  // reads a payment's `at_table` as plain drawer cash, so its cashier tablet would count a
+  // waiter's cash as a shortage and close without asking for it; 0.3.0 is the first that knows.
+  it('is 0.3.0 or newer, so a tablet that counts a waiter’s cash as drawer cash is stopped', () => {
+    expect(atLeast(least ?? '0', '0.3.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });
