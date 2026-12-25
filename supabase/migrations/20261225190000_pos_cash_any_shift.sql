@@ -1,4 +1,4 @@
--- TM-1511 (contract v0.98.0, proposed): a cashier receives a waiter's at-table cash charged in
+-- TM-1511 (contract v0.97.0, proposed): a cashier receives a waiter's at-table cash charged in
 -- another open shift of the same location.
 --
 -- The receipt is a `cash_in` in the receiving shift B with from_staff_id (the waiter),
