@@ -80,7 +80,8 @@ export interface MovementInput {
   /** #1475: only with `fromStaffId`: the payments of hers this receives (may be empty). */
   coversPaymentIds?: string[] | null;
   /** #1487: only with `fromStaffId` and no `coversPaymentIds`: the closed shift whose left cash
-   * this receives in this (later) shift. */
+   * this receives in this (later) shift. #1511: with `coversPaymentIds`, the other OPEN shift her
+   * tablet charged that cash into (`isCrossReceipt`). */
   fromShiftId?: string | null;
 }
 
@@ -90,11 +91,14 @@ export interface MovementInput {
  * payments are received in several, each worth its own payments, the last with what earlier
  * receipts fell short of. When a receipt from before v0.93.0 (naming none) already received from
  * her in this shift, the new one names none either: both are then counted by their amounts.
+ * #1511: `fromShiftId` is the other open shift the cash was charged in (`isCrossReceipt`): its
+ * receipts always name the payments.
  */
 export function handInReceipts(
   shiftId: string,
   hand: PendingHandIn,
   actor: Actor,
+  fromShiftId: string | null = null,
 ): [CashMovement, ...CashMovement[]] {
   const one = (amount: number, covers: string[] | null): CashMovement =>
     recordMovement(
@@ -105,10 +109,11 @@ export function handInReceipts(
         reasonCode: HAND_IN_REASON,
         fromStaffId: hand.staffId,
         coversPaymentIds: covers,
+        fromShiftId,
       },
       actor,
     );
-  if (hand.legacy) return [one(hand.pending, null)];
+  if (hand.legacy && fromShiftId === null) return [one(hand.pending, null)];
   const chunks: { id: string; amount: Centavos }[][] = [];
   for (let i = COVERS_MAX; i < hand.uncovered.length; i += COVERS_MAX) {
     chunks.push(hand.uncovered.slice(i, i + COVERS_MAX));
@@ -142,7 +147,8 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
   if (
     input.fromShiftId != null &&
     (input.fromStaffId == null ||
-      input.coversPaymentIds != null ||
+      // #1511: with the payments it covers, a cash in of another open shift's cash
+      (input.coversPaymentIds != null && input.kind !== 'cash_in') ||
       input.fromShiftId === input.shiftId)
   ) {
     throw new PosError('invalid', 'a receipt of a closed shift’s cash names her and another shift');

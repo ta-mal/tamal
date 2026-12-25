@@ -26,6 +26,7 @@ import {
 import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/tickets';
 import type { PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
+import { allStandingMovements, type OtherHandIn, otherHandInsOf } from './crossHandIns';
 import {
   cashAfterClose,
   expectedCashOf,
@@ -72,6 +73,12 @@ export interface CashDesk {
    */
   handIns: DeskHandIn[];
   /**
+   * #1511 (proposed, "cualquier-turno"): what waiters still hold of the cash their tablets charged
+   * into the location's other open shifts. Caja's "Recibir" takes it with hers of this shift, into
+   * this drawer's count; never in `expected` before that, never a reason to wait at the close.
+   */
+  otherHandIns: OtherHandIn[];
+  /**
    * #1487: what closed cortes of the location left with each waiter and no later shift received
    * ("De un corte cerrado"). Never in `expected`, never a reason to wait at the close; its
    * "Recibir" needs `pos.reopen` (`receiveLeftHandIn`).
@@ -110,7 +117,8 @@ export interface ShiftCommands {
   /**
    * #1449 "Recibir": the cashier receives what a waiter still has to hand over, all of it as it
    * stands now: a `cash_in` that names her, which moves it into the drawer's count. Nothing
-   * pending is refused (`nothing_to_receive`).
+   * pending is refused (`nothing_to_receive`). #1511: with what her tablet charged into the
+   * location's other open shifts (`otherHandIns`), one receipt per shift naming it.
    */
   receiveHandIn(staffId: string): Promise<CashMovement>;
   /**
@@ -271,8 +279,17 @@ async function sumOf(
   const weekdays = location?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
+  // #1511: with other shifts' receipts that name this one and their corrections (`tableCash`
+  // reads what they fell short of); only this shift's own movements move its drawer
+  const all = await allStandingMovements(db);
+  const ids = new Set(
+    all.filter((m) => m.shift_id !== shift.id && m.from_shift_id === shift.id).map((m) => m.id),
+  );
+  const named = all.filter(
+    (m) => ids.has(m.id) || (m.corrects_id != null && ids.has(m.corrects_id)),
+  );
   return {
-    expected: expectedCashOf(shift, taken, movements, known, weekdays),
+    expected: expectedCashOf(shift, taken, [...movements, ...named], known, weekdays),
     latest: latestCounted(shift, taken, known, weekdays),
   };
 }
@@ -285,13 +302,23 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const allRefused = await refusedMovementIds(db);
   const refused = new Set(movements.filter((m) => allRefused.has(m.id)).map((m) => m.id));
   const standing = movements.filter((m) => !refused.has(m.id));
-  const handIns = await handInsOf(db, shift, standing);
+  const handIns = await handInsOf(db, shift);
   const left = await readLeftHandIns(db, shift.location_id);
   const leftHandIns = left.desk;
   const mine = new Set(movements.map((m) => m.id));
   const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));
   const staffNames = await staffNamesOf(db);
-  const desk = { shift, movements, refused, handIns, leftHandIns, receivedTwice, staffNames };
+  const otherHandIns = await otherHandInsOf(db, shift);
+  const desk = {
+    shift,
+    movements,
+    refused,
+    handIns,
+    otherHandIns,
+    leftHandIns,
+    receivedTwice,
+    staffNames,
+  };
   try {
     return { ...desk, expected: await expectedOf(db, shift, standing) };
   } catch (error) {
@@ -304,16 +331,17 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   }
 }
 
-/** #1449: what each waiter still has to hand over in this shift's money, by name. */
-async function handInsOf(
-  db: LocalDb,
-  shift: Shift,
-  movements: CashMovement[],
-): Promise<DeskHandIn[]> {
+/**
+ * #1449: what each waiter still has to hand over in this shift's money, by name. #1511: with
+ * every standing movement the device holds, so what another open shift's drawer received of it
+ * (`isCrossReceipt`) is hers no more.
+ */
+async function handInsOf(db: LocalDb, shift: Shift): Promise<DeskHandIn[]> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const weekdays = (await readState<Location>(db, 'location'))?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
+  const movements = await allStandingMovements(db);
   const owing = tableCashOf(shift, taken, movements, known, weekdays).hands.filter(
     (h) => h.pending > 0,
   );
@@ -531,17 +559,23 @@ export function createShiftCommands(
     receiveHandIn: (staffId) =>
       onOpenShift('pos.cash_movement', async (db, shift, actor) => {
         // worked out here, in the same serial step as the save, so two taps receive it once
-        const waiting = (await handInsOf(db, shift, await standingOf(db, shift.id))).find(
-          (h) => h.staffId === staffId,
+        const waiting = (await handInsOf(db, shift)).find((h) => h.staffId === staffId);
+        // #1511: and what her tablet charged into other open shifts, one receipt per shift
+        const elsewhere = (await otherHandInsOf(db, shift)).filter(
+          (o) => o.hand.staffId === staffId,
         );
-        if (waiting === undefined) {
+        // #1475: the receipt names the payments it covers (several past COVERS_MAX)
+        const receipts = [
+          ...(waiting === undefined ? [] : handInReceipts(shift.id, waiting, actor)),
+          ...elsewhere.flatMap((o) => handInReceipts(shift.id, o.hand, actor, o.shiftId)),
+        ];
+        const [first] = receipts;
+        if (first === undefined) {
           throw new PosError('nothing_to_receive', `nothing is waiting from ${staffId}`);
         }
-        // #1475: the receipt names the payments it covers (several past COVERS_MAX)
-        const receipts = handInReceipts(shift.id, waiting, actor);
         await db.batch(receipts.flatMap((m) => saveMovement(m, actor.now)));
         notifyWrite();
-        return receipts[0];
+        return first;
       }),
 
     receiveLeftHandIn: (staffId, approval) =>
@@ -674,7 +708,7 @@ export function createShiftCommands(
         // manager's, and it names what it leaves so her Mi turno keeps showing it. The server
         // holds a close that leaves some by anyone else `permission_missing`. #1487: the next open
         // shift receives what it leaves (`receiveLeftHandIn`, with a manager).
-        const left = await handInsOf(db, shift, movements);
+        const left = await handInsOf(db, shift);
         if (left.length > 0) {
           try {
             await can(db, actor.by, 'pos.reopen');

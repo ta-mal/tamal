@@ -58,20 +58,39 @@ def _receipts(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> list[Ca
     ]
 
 
+def is_cross_receipt(m: CashMovement) -> bool:
+    """#1511 (proposed, "cualquier-turno"): a receipt in one open shift of a waiter's cash she
+    took at the table in another open shift of the location (`from_shift_id` with
+    `covers_payment_ids`). Plain cash-in where it is; in the named shift the payments it covers
+    are hers to hand over no more. Never a receipt of a closed shift's left cash."""
+    return (
+        m.kind is CashMovementKind.cash_in
+        and m.from_staff_id is not None
+        and m.from_shift_id is not None
+        and m.covers_payment_ids is not None
+    )
+
+
+def _left_receipt(m: CashMovement) -> bool:
+    """#1487: a receipt of the cash a closed shift's close left with a waiter (names no payment)."""
+    return (
+        m.kind is CashMovementKind.cash_in
+        and m.from_shift_id is not None
+        and not (is_cross_receipt(m))
+    )
+
+
 def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
     """#1487 (proposed): what later shifts received from each waiter of the cash this shift's
     close left with her: the `cash_in` movements of any shift that name this one
     (`from_shift_id`) plus the corrections that point at them, never below 0 per person. In the
-    later drawer's expected cash (it is its movement), never in this one's."""
+    later drawer's expected cash (it is its movement), never in this one's. #1511: a receipt of
+    the cash while the shift was open (`is_cross_receipt`) is no such receipt."""
     listed = list(cash_movements)
     fixes = _fixes(listed)
     got: dict[UUID, int] = {}
     for m in listed:
-        if (
-            m.kind is CashMovementKind.cash_in
-            and m.from_shift_id == shift_id
-            and m.from_staff_id is not None
-        ):
+        if _left_receipt(m) and m.from_shift_id == shift_id and m.from_staff_id is not None:
             got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount + fixes.get(m.id, 0)
     return {who: max(0, amount) for who, amount in got.items()}
 
@@ -81,6 +100,13 @@ WRITE_OFF_HELD_BY = frozenset(
 )
 """#1502 (security review): a write-off the server flagged with one of these is not known to be a
 manager's: it is stored, and writes off nothing (the cash stays owed) while the flag stands."""
+
+
+CROSS_HELD_BY = WRITE_OFF_HELD_BY
+"""#1511 (security review): a receipt of another shift's cash (`is_cross_receipt`) the server
+flagged with one of these (made without the permission, by an unknown person, unverified, or
+naming a shift it holds closed without a manager) still puts its cash in its own drawer, but
+receives nothing in the shift it names while the flag stands: the cash stays owed there."""
 
 
 def write_off_stands(movement: CashMovement) -> bool:
@@ -110,7 +136,8 @@ def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID,
     at them applied, never below 0 (`received_after_close`, for every closed shift at once):
     `PushContext.left_received`. #1502: a standing write-off of it counts too
     (`written_off_after_close`: no correction applied, never a held one), so cash received and
-    written off is accounted for twice."""
+    written off is accounted for twice. #1511: an open shift's receipt (`is_cross_receipt`) is
+    none of these."""
     listed = list(cash_movements)
     fixes = _fixes(listed)
     got: dict[tuple[UUID, UUID], int] = {}
@@ -119,13 +146,26 @@ def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID,
         if m.from_shift_id is None or m.from_staff_id is None:
             continue
         pair = (m.from_shift_id, m.from_staff_id)
-        if m.kind is CashMovementKind.cash_in:
+        if _left_receipt(m):
             got[pair] = got.get(pair, 0) + m.amount + fixes.get(m.id, 0)
         elif write_off_stands(m):
             off[pair] = off.get(pair, 0) + m.amount
     return {
         pair: max(0, got.get(pair, 0)) + off.get(pair, 0) for pair in sorted({*got, *off}, key=str)
     }
+
+
+def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UUID]:
+    """#1511 (proposed): by payment id, the receipt that covers it (`covers_payment_ids` of a
+    `cash_in`), the earliest by (`created_at`, id) when several do: `PushContext.covered_payments`,
+    as the real API's `app.pos_push_covered` reads it."""
+    # TODO: #1524 leave out receipts flagged with `CROSS_HELD_BY` (a manager's redo is no duplicate)
+    got: dict[UUID, UUID] = {}
+    receipts = [m for m in cash_movements if m.kind is CashMovementKind.cash_in]
+    for m in sorted(receipts, key=lambda m: (m.created_at, str(m.id))):
+        for i in m.covers_payment_ids or ():
+            got.setdefault(i, m.id)
+    return got
 
 
 def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
@@ -191,12 +231,26 @@ def table_cash(
     for pay in reversed_out:
         if at_table(pay) and pay.reversal is not None:
             out.setdefault(pay.created_by, {})[pay.id] = pay
-    movements = [m for m in cash_movements if m.shift_id == shift.id]
+    listed = list(cash_movements)
+    movements = [m for m in listed if m.shift_id == shift.id]
     fixes = _fixes(movements)
     by_receipt: dict[UUID, list[CashMovement]] = {}
     for m in _receipts(shift.id, movements):
         assert m.from_staff_id is not None
         by_receipt.setdefault(m.from_staff_id, []).append(m)
+    # #1511: what other open shifts' drawers received of her cash here, with their corrections
+    # (in the receiving shift); one the server flagged as not a cashier's receives nothing here
+    away_fixes = _fixes(listed)
+    by_away: dict[UUID, list[CashMovement]] = {}
+    for m in listed:
+        if (
+            is_cross_receipt(m)
+            and m.from_shift_id == shift.id
+            and m.shift_id != shift.id
+            and CROSS_HELD_BY.isdisjoint(m.flags)
+        ):
+            assert m.from_staff_id is not None
+            by_away.setdefault(m.from_staff_id, []).append(m)
     got = received_from(shift.id, movements)
     people = sorted({*live, *out, *by_receipt}, key=str)
     rows: dict[UUID, WaiterCash] = {}
@@ -222,17 +276,43 @@ def table_cash(
 
         refunded = {i: _value(p) for i, p in gone.items() if from_drawer(p)}
         taken_back += sum(refunded.values())
-        held = {i: v for i, v in mine.items() if i not in covered}
-        held |= {i: v for i, v in refunded.items() if i not in covered}
+        # #1511: handed over in another open shift's drawer: hers no more. A payment this
+        # shift's own receipt covers too is read as that receipt says (`duplicate_hand_in`).
+        # TODO: #1489 one reversed after it was received elsewhere reads as this drawer's refund
+        aways = by_away.get(who, [])
+        away = {i for r in aways for i in (r.covers_payment_ids or ())} & {*mine, *gone}
+        away -= covered
+        held = {i: v for i, v in mine.items() if i not in covered and i not in away}
+        held |= {i: v for i, v in refunded.items() if i not in covered and i not in away}
+        # TODO: #1522 the corte says how much of her cash another drawer received
+        away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
+        away_worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in away)
         base = sum(held.values())
         named = sum(
             r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is not None
         )
         worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in covered)
         short = max(0, worth - named)
+        # #1511: what other drawers' receipts fell short of what they cover is still hers, and
+        # what they received above it makes up `short`; a receipt here above what it covers
+        # first makes up their shortfall (her cash received here after all); only a receipt that
+        # names none but her payments here does (security review: one naming a payment the server
+        # stored as plain drawer cash would count that cash twice)
+        away_gap = away_worth - away_named
+        clean = [
+            r
+            for r in receipts
+            if r.covers_payment_ids is not None
+            and all(i in mine or i in refunded for i in r.covers_payment_ids)
+        ]
+        clean_ids = {i for r in clean for i in r.covers_payment_ids or ()}
+        clean_over = sum(r.amount + fixes.get(r.id, 0) for r in clean) - sum(
+            mine.get(i, 0) + refunded.get(i, 0) for i in clean_ids
+        )
+        fill = min(max(0, named - worth), max(0, clean_over), max(0, away_gap))
         # received above what it covers (a payment the server stored as plain drawer cash,
         # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
-        taken_back += max(0, named - worth)
+        taken_back += max(0, named - worth) - fill
         # Receipts from before v0.93.0 next to ones that name payments are not read together
         # right; a tablet never writes that mix (`WaiterCash.legacy`), and only the shift's own
         # register receives its waiters' cash.
@@ -244,7 +324,7 @@ def table_cash(
         rows[who] = WaiterCash(
             collected=sum(mine.values()),
             received=got.get(who, 0),
-            pending=base - used + short,
+            pending=base - used + max(0, short + away_gap - fill),
             uncovered=tuple(sorted(held, key=str)),
             legacy=any(r.covers_payment_ids is None for r in receipts),
         )

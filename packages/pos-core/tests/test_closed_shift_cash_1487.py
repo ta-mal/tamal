@@ -248,7 +248,7 @@ def test_the_message_of_any_other_movement_is_what_it_was() -> None:
     "update",
     [
         {"from_staff_id": None},
-        {"covers_payment_ids": []},
+        # #1511: with `covers_payment_ids` it is an open shift's receipt (its own test file)
         {"from_shift_id": OPEN.id},
         {"kind": p.CashMovementKind.cash_out, "from_staff_id": None},
     ],

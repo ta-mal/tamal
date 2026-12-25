@@ -51,6 +51,53 @@ function receipt(n: number, amount: number, covers: string[] | null): CashMoveme
 
 const pending = (cash: ReturnType<typeof tableCash>): number => cash.hands[0]?.pending ?? 0;
 
+describe('a waiter’s cash received in another open shift (#1511)', () => {
+  const OTHER = id(2);
+  const away = (n: number, amount: number, covers: string[]): CashMovement => ({
+    ...receipt(n, amount, covers),
+    shift_id: OTHER,
+    from_shift_id: SHIFT.id,
+  });
+
+  it('what it covers is hers no more here, and it is no money of this drawer', () => {
+    const cash = tableCash(SHIFT, [paid(1, 10000), paid(2, 5000)], [], [away(1, 10000, [id(601)])]);
+    expect(pending(cash)).toBe(5000);
+    expect(cash.takenBack).toBe(0);
+  });
+
+  it('one the server flagged as not a cashier’s receives nothing here', () => {
+    const held = { ...away(1, 10000, [id(601)]), flags: ['permission_missing' as const] };
+    expect(pending(tableCash(SHIFT, [paid(1, 10000)], [], [held]))).toBe(10000);
+  });
+
+  it('a correction that lowers it leaves the rest hers; it makes up an own receipt’s shortfall', () => {
+    const got = away(1, 10000, [id(601)]);
+    const fix: CashMovement = {
+      id: id(702),
+      shift_id: OTHER,
+      kind: 'correction',
+      amount: centavos(-3000),
+      reason_code: 'counted_wrong',
+      corrects_id: got.id,
+      created_at: T0,
+      created_by: id(300),
+      device_id: TABLET,
+    };
+    expect(pending(tableCash(SHIFT, [paid(1, 10000)], [], [got, fix]))).toBe(3000);
+    // this shift's own receipt fell 30.00 short; another drawer receives the 30.00, naming none
+    const own = receipt(3, 7000, [id(601)]);
+    expect(pending(tableCash(SHIFT, [paid(1, 10000)], [], [own, away(4, 3000, [])]))).toBe(0);
+    // and the other way round: this shift's cashier receives what the other drawer fell short of
+    const rest = receipt(5, 3000, []);
+    const both = tableCash(SHIFT, [paid(1, 10000)], [], [got, fix, rest]);
+    expect([pending(both), both.takenBack]).toEqual([0, 0]);
+    // but not one that names a payment stored as drawer cash: taken back, still hers
+    const drawer = receipt(6, 3000, [id(699)]);
+    const naming = tableCash(SHIFT, [paid(1, 10000)], [], [got, fix, drawer]);
+    expect([pending(naming), naming.takenBack]).toEqual([3000, -3000]);
+  });
+});
+
 describe('a waiter’s cash with a refund (#1475, #1485)', () => {
   it('a refund after a covering receipt comes out of the drawer; a newer payment stays hers', () => {
     // Pedro takes 100.00, the cashier receives it naming it, Pedro takes 50.00, the 100.00 is refunded

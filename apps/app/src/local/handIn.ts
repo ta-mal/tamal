@@ -37,6 +37,23 @@ function isReceipt(m: CashMovement): m is CashMovement & { from_staff_id: string
 }
 
 /**
+ * #1511 (proposed, "cualquier-turno"): a receipt in one open shift of a waiter's cash she took
+ * at the table in another open shift (`from_shift_id` with `covers_payment_ids`). Plain cash in
+ * where it is; in the named shift the payments it covers are hers to hand over no more. Never a
+ * receipt of a closed shift's left cash. The server's `is_cross_receipt`.
+ */
+export function isCrossReceipt(
+  m: CashMovement,
+): m is CashMovement & { from_staff_id: string; from_shift_id: string } {
+  return (
+    m.kind === 'cash_in' &&
+    m.from_staff_id != null &&
+    m.from_shift_id != null &&
+    m.covers_payment_ids != null
+  );
+}
+
+/**
  * #1487 (proposed, "siguiente-turno"): what later shifts received from each waiter of what the
  * close of `shiftId` left with her: the `cash_in` movements of any shift that name it
  * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. The
@@ -50,6 +67,7 @@ export function receivedAfterClose(
   const got = new Map<string, number>();
   for (const m of movements) {
     if (m.kind !== 'cash_in' || m.from_shift_id !== shiftId || m.from_staff_id == null) continue;
+    if (isCrossReceipt(m)) continue; // #1511: received while the shift was open
     got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
   }
   for (const [who, amount] of got) got.set(who, Math.max(0, amount));
@@ -172,6 +190,15 @@ export function tableCash(
     receipts.set(m.from_staff_id, [...(receipts.get(m.from_staff_id) ?? []), m]);
   }
   const got = receivedFrom(shift.id, ours);
+  // #1511: what other open shifts' drawers received of her cash here, with their corrections
+  const awayFixes = fixesOf(movements);
+  const aways = new Map<string, CashMovement[]>();
+  for (const m of movements) {
+    if (!isCrossReceipt(m) || m.from_shift_id !== shift.id || m.shift_id === shift.id) continue;
+    // one the server flagged as not a cashier's receives nothing here (`CROSS_HELD_BY`)
+    if ((m.flags ?? []).some((flag) => WRITE_OFF_HELD_BY.includes(flag))) continue;
+    aways.set(m.from_staff_id, [...(aways.get(m.from_staff_id) ?? []), m]);
+  }
   const people = [...new Set([...live.keys(), ...out.keys(), ...receipts.keys()])].sort((a, b) =>
     a < b ? -1 : a > b ? 1 : 0,
   );
@@ -198,9 +225,20 @@ export function tableCash(
         refunded.set(id, value(p));
     }
     for (const v of refunded.values()) takenBack += v;
+    // #1511: handed over in another open shift's drawer: hers no more. A payment this shift's
+    // own receipt covers too is read as that receipt says (`duplicate_hand_in`).
+    const elsewhere = aways.get(staffId) ?? [];
+    const away = new Set(
+      elsewhere
+        .flatMap((r) => r.covers_payment_ids ?? [])
+        .filter((id) => (mine.has(id) || gone.has(id)) && !covered.has(id)),
+    );
     const held = new Map<string, number>();
-    for (const [id, v] of mine) if (!covered.has(id)) held.set(id, v);
-    for (const [id, v] of refunded) if (!covered.has(id)) held.set(id, v);
+    for (const [id, v] of mine) if (!covered.has(id) && !away.has(id)) held.set(id, v);
+    for (const [id, v] of refunded) if (!covered.has(id) && !away.has(id)) held.set(id, v);
+    const awayNamed = elsewhere.reduce((a, r) => a + r.amount + (awayFixes.get(r.id) ?? 0), 0);
+    let awayWorth = 0;
+    for (const id of away) awayWorth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
     const base = [...held.values()].reduce((a, b) => a + b, 0);
     const amountOf = (r: CashMovement): number => r.amount + (fixes.get(r.id) ?? 0);
     const named = theirs
@@ -209,8 +247,20 @@ export function tableCash(
     let worth = 0;
     for (const id of covered) worth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
     const short = Math.max(0, worth - named);
+    // #1511: what other drawers' receipts fell short of what they cover is still hers, and what
+    // they received above it makes up `short`; a receipt here above what it covers first makes
+    // up their shortfall (her cash received here after all); only a receipt that names none but
+    // her payments here does (one naming a payment stored as drawer cash would count it twice)
+    const awayGap = awayWorth - awayNamed;
+    const clean = theirs.filter(
+      (r) => r.covers_payment_ids?.every((id) => mine.has(id) || refunded.has(id)) === true,
+    );
+    const cleanIds = new Set(clean.flatMap((r) => r.covers_payment_ids ?? []));
+    let cleanOver = clean.reduce((a, r) => a + amountOf(r), 0);
+    for (const id of cleanIds) cleanOver -= (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
+    const fill = Math.min(Math.max(0, named - worth), Math.max(0, cleanOver), Math.max(0, awayGap));
     // received above what it covers (a payment the server stored as drawer cash): taken back
-    takenBack += Math.max(0, named - worth);
+    takenBack += Math.max(0, named - worth) - fill;
     const old = Math.max(
       0,
       theirs.filter((r) => r.covers_payment_ids == null).reduce((a, r) => a + amountOf(r), 0),
@@ -221,7 +271,7 @@ export function tableCash(
       staffId,
       collected: cappedSum([...mine.values()] as Centavos[]),
       received: (got.get(staffId) ?? 0) as Centavos,
-      pending: cappedSum([(base - used + short) as Centavos]),
+      pending: cappedSum([(base - used + Math.max(0, short + awayGap - fill)) as Centavos]),
       uncovered: [...held.entries()]
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([id, amount]) => ({ id, amount: amount as Centavos })),

@@ -279,6 +279,7 @@ def _merge_and_write(
     paid_into = {payment.shift_id for order in orders for payment in order.payments}
     # #1496: the closed shifts receipts name, for what each close left (`duplicate_hand_in`)
     left_from = {m.from_shift_id for m in cash if m.from_shift_id is not None}
+    covered_ids = {pid for m in cash for pid in m.covers_payment_ids or ()}
     stored = push_store.load_documents(
         conn,
         device.device_id,
@@ -355,6 +356,8 @@ def _merge_and_write(
         table_ids=known.table_ids,
         # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`
         left_received=push_store.load_left_received(conn, device.device_id, left_from),
+        # TM-1511: a second receipt of a payment another receipt covers is `duplicate_hand_in`
+        covered_payments=push_store.load_covered(conn, device.device_id, covered_ids),
         business_date_of=day_of,
         proof_keys=keys,
     )
@@ -373,7 +376,14 @@ def _merge_and_write(
         elif doc_id in stored.broken:
             first[(entity, doc_id)] = (PushRejection.out_of_range, _BROKEN)
     for m in cash:
-        if m.shift_id in stored.elsewhere:
+        # TM-1511: a cross receipt (it covers payments) naming another location's shift is refused
+        # too (`left_from` is loaded with the rest). A receipt of a closed shift's left cash that
+        # names one is stored and flagged (#1496), as before.
+        if m.shift_id in stored.elsewhere or (
+            m.covers_payment_ids is not None
+            and m.from_shift_id is not None
+            and m.from_shift_id in stored.elsewhere
+        ):
             first[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
 
     # #655: an order merged into is refused only when written (by the database, or past the

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.97.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.98.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -338,7 +338,7 @@ export interface CashMovement {
   expense_category_id?: string | null;
   /** Set by the server; ignored on push. */
   flags?: SyncFlag[];
-  /** Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, proposed) a `write_off` names the closed shift and the waiter too (both required): what it writes off is out of what she still owes there, in no drawer (`shift_id` is the device's open shift it was recorded in), with the same manager's rule and proof. */
+  /** Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and without `covers_payment_ids` (with them: #1511 below). The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, proposed) a `write_off` names the closed shift and the waiter too (both required): what it writes off is out of what she still owes there, in no drawer (`shift_id` is the device's open shift it was recorded in), with the same manager's rule and proof. Since v0.98.0 (#1511, proposed, "cualquier-turno"): a `cash_in` that names it WITH `covers_payment_ids` receives a waiter's cash she took at the table in another OPEN shift of the location (the shift her tablet charged into): the cash enters this movement's drawer as any cash-in, it is no hand-in of this shift, and in the named shift the covered payments are hers to hand over no more (`HandIn.pending`); they stay that shift's sales. Not a manager's: `pos.cash_movement` is enough, unless the server holds the named shift closed (then `pos.reopen`, as above). One flagged `permission_missing`, `unknown_staff` or `identity_unverified` still puts its cash in its own drawer but receives nothing in the named shift. It is never counted as received after a close (`HandIn.received_after_close`). A receipt that covers a payment another receipt the server holds already covers is stored and flagged `duplicate_hand_in`; one naming another location's shift is refused `wrong_location`. */
   from_shift_id?: string | null;
   /** Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". */
   from_staff_id?: string | null;
@@ -3297,7 +3297,7 @@ export interface PosSettings {
  */
 export interface PosSnapshot {
   areas: Area[];
-  /** Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every receipt that names one of `left_shifts` (`CashMovement.from_shift_id`). */
+  /** Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every receipt that names one of `left_shifts` (`CashMovement.from_shift_id`), and since v0.98.0 (#1511) every receipt that names one of `open_shifts` (another drawer received a waiter's cash of that shift), each with the corrections of those receipts. */
   cash_movements: CashMovement[];
   /** Where the snapshot stands in the location's sequence of changes: the first pull starts here and misses nothing. */
   cursor: string;

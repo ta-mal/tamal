@@ -51,10 +51,11 @@ select is(pg_temp.from_shift('f1487000-0000-7000-8000-00000000e002'), 'null'::js
 select throws_ok($$select app.pos_push_write_cash_movement('f1487000-0000-7000-8000-0000000000d1',
                    pg_temp.receipt('f1487000-0000-7000-8000-00000000e003', 'f1487000-0000-7000-8000-00000000c001', null))$$,
                  '23514', null, 'only a waiter''s receipt names a closed shift');
-select throws_ok($$select app.pos_push_write_cash_movement('f1487000-0000-7000-8000-0000000000d1',
+-- TM-1511: a cash_in may name another open shift together with the payments it covers
+select lives_ok($$select app.pos_push_write_cash_movement('f1487000-0000-7000-8000-0000000000d1',
                    pg_temp.receipt('f1487000-0000-7000-8000-00000000e004', 'f1487000-0000-7000-8000-00000000c001',
                      covers => '[]'))$$,
-                 '23514', null, 'and never with the payments it covers');
+                 'and, since TM-1511, with the payments it covers');
 select throws_ok($$select app.pos_push_write_cash_movement('f1487000-0000-7000-8000-0000000000d1',
                    pg_temp.receipt('f1487000-0000-7000-8000-00000000e005', 'f1487000-0000-7000-8000-00000000c002'))$$,
                  '23514', null, 'and never its own shift');

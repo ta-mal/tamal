@@ -213,6 +213,38 @@ describe('a stale shift (#763)', () => {
     expect(await count(db, 'cash_pending')).toBe(1);
   });
 
+  it('keeps its receipt of a held shift’s cash, and its correction, when it goes (#1511)', async () => {
+    const db = await staleWith([800]);
+    const held = shift(710);
+    const got = {
+      ...{ id: id(802), shift_id: id(700), kind: 'cash_in', amount: 500 },
+      ...{ from_staff_id: id(900), from_shift_id: held.id, covers_payment_ids: [id(901)] },
+    };
+    const fix = {
+      id: id(803),
+      shift_id: id(700),
+      kind: 'cash_in',
+      amount: -100,
+      corrects_id: got.id,
+    };
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_shift (id, status, doc) VALUES (?, 'open', ?)`,
+        params: [held.id, JSON.stringify(held)],
+      },
+      ...[got, fix].map((m) => ({
+        sql: `INSERT INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
+        params: [m.id, m.shift_id, JSON.stringify(m)],
+      })),
+    ]);
+    const batch = await nextCashBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settleCash(db, batch, [applied('cash_movement', id(800))]);
+    const left = await db.query(`SELECT id FROM pos_cash_movement ORDER BY id`);
+    expect(left.map((r) => r.id)).toEqual([id(802), id(803)]);
+    expect((await db.query(`SELECT id FROM pos_shift`)).map((r) => r.id)).toEqual([held.id]);
+  });
+
   it('stays while an order the device keeps has a payment into it', async () => {
     const db = await staleWith([800]);
     const doc = { id: id(520), status: 'closed', payments: [{ shift_id: id(700) }] };

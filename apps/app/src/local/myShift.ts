@@ -83,6 +83,12 @@ export interface MyShift {
    */
   toHandInClosed: Centavos;
   /**
+   * #1511 (proposed, "cualquier-turno"): the open shifts her cash of `toHandIn` counts in, each
+   * with what she still holds of it and who opened it (its drawer's cashier, by name when the
+   * device knows it), the latest opened first. Any open shift's cashier can receive all of it.
+   */
+  toHandInShifts: { shiftId: string; cashier: string | null; amount: Centavos }[];
+  /**
    * #1502 (proposed, "dar-por-perdido"): what a manager wrote off of what closed shifts left with
    * her (the closes this device still holds): shown as written off, never in `toHandIn`.
    */
@@ -114,6 +120,8 @@ export interface MyShiftInput {
    * (`STANDING_MOVEMENTS`).
    */
   refusedMovementIds?: ReadonlySet<string>;
+  /** #1511: the people the device knows, by id, to name the cashier of each open shift. */
+  staffNames?: ReadonlyMap<string, string>;
 }
 
 const ZERO = 0 as Centavos;
@@ -204,22 +212,25 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // none of it
   const refusedMoves = input.refusedMovementIds ?? new Set<string>();
   const standing = (input.movements ?? []).filter((m) => !refusedMoves.has(m.id));
-  // #1449: her cash at the table in each open shift's money, less what its cashier received
-  const toHandIn = hasShift
-    ? cappedSum(
-        openList.map(
-          (s) =>
-            tableCashOf(
-              s,
-              here,
-              standing,
-              known,
-              weekdays,
-              countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
-            ).hands.find((h) => h.staffId === staffId)?.pending ?? ZERO,
-        ),
-      )
-    : ZERO;
+  // #1449: her cash at the table in each open shift's money, less what its cashier received;
+  // #1511: and less what another open shift's drawer received of it, by shift
+  const toHandInShifts = [...openList]
+    .sort((a, b) => Date.parse(b.opened_at) - Date.parse(a.opened_at) || (a.id < b.id ? -1 : 1))
+    .map((s) => ({
+      shiftId: s.id,
+      cashier: input.staffNames?.get(s.opened_by) ?? null,
+      amount:
+        tableCashOf(
+          s,
+          here,
+          standing,
+          known,
+          weekdays,
+          countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
+        ).hands.find((h) => h.staffId === staffId)?.pending ?? ZERO,
+    }))
+    .filter((s) => s.amount > 0);
+  const toHandIn = cappedSum(toHandInShifts.map((s) => s.amount));
   // #1474: the device drops a closed shift's orders, so what its close left with her is read
   // from the close (the first close stands, so a recount does not change it); #1487: less what a
   // later shift received of it (`from_shift_id`), so it goes once she handed it over (#1505: a
@@ -245,6 +256,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     refusedOrders: [...involved].filter((id) => refused.has(id)).length,
     toHandIn: cappedSum([toHandIn, toHandInClosed]),
     toHandInClosed,
+    toHandInShifts,
     writtenOffClosed,
   };
 }
@@ -259,7 +271,7 @@ export async function readMyShift(
   staffId: string,
   tabletNowMs: number = Date.now(),
 ): Promise<MyShift> {
-  const [orders, shifts, pending, where, location, moves] = await Promise.all([
+  const [orders, shifts, pending, where, location, moves, people] = await Promise.all([
     heldOrders(db),
     heldShifts(db),
     db.query(`SELECT order_id AS id, refused IS NOT NULL AS refused FROM order_pending`),
@@ -269,6 +281,7 @@ export async function readMyShift(
       `SELECT doc, id IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)
          AS refused FROM pos_cash_movement`,
     ),
+    db.query(`SELECT id, name FROM staff`), // #1511: who opened each open shift
   ]);
   const locationId = String(where[0]?.value ?? '');
   const ids = (refused: boolean) =>
@@ -293,5 +306,6 @@ export async function readMyShift(
         .filter((row) => Boolean(row.refused))
         .map((row) => (JSON.parse(String(row.doc)) as CashMovement).id),
     ),
+    staffNames: new Map(people.map((row) => [String(row.id), String(row.name)])),
   });
 }

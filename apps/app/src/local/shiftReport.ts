@@ -116,14 +116,17 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const afterKept = keptAfterClose(after, taken, payments);
   const intoClosed = paidIntoClosed(shift, taken, known, weekdays, reviewIds);
   const expected =
-    countedAgainst(shift) ?? expectedCashOf(shift, taken, movements, known, weekdays, true);
+    countedAgainst(shift) ??
+    // #1511: with other shifts' receipts that name this one (`tableCash`)
+    expectedCashOf(shift, taken, input.movements, known, weekdays, true);
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
   const hands = handIns(
     payments,
-    tableCashOf(shift, taken, movements, known, weekdays, payments),
+    // #1511: with the receipts of other open shifts that name this one (`isCrossReceipt`)
+    tableCashOf(shift, taken, input.movements, known, weekdays, payments),
     receivedAfterClose(shift.id, input.movements), // #1487: later shifts' receipts naming it
     writtenOffAfterClose(shift.id, input.movements), // #1502: managers' write-offs naming it
   );
@@ -391,7 +394,8 @@ export async function readShiftReport(
   if (shiftRow === undefined || context === null) return null;
   const shift = JSON.parse(String(shiftRow.doc)) as Shift;
   const movements =
-    // #1487: and a later shift's receipts of what this one's close left, with their corrections;
+    // #1487: and a later shift's receipts of what this one's close left, with their corrections
+    // (#1511: or of a waiter's cash of it received in another open shift);
     // #1505: none the server refused (`cash_pending.refused`): it stored none of them
     (
       await db.query(

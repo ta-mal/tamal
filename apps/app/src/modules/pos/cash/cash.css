@@ -77,6 +77,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* #1511: the part of her cash another open shift took, on its own line under her amount */
+.cash-handins .cash-what small {
+  display: block;
+  margin: 2px 0 0;
+}
 /* A phone has no room for the words and two buttons side by side: the words take the row, the
    buttons sit under them, on the right. */
 @media (max-width: 560px) {

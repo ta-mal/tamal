@@ -264,11 +264,13 @@ def expected_cash_of(
         if payment.method is PaymentMethod.cash and not at_table(payment)
     )
     by_kind = dict.fromkeys(CashMovementKind, 0)
-    movements = [m for m in cash_movements if m.shift_id == shift.id]
+    every = list(cash_movements)
+    movements = [m for m in every if m.shift_id == shift.id]
     for movement in movements:
         by_kind[movement.kind] += movement.amount
     out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
-    back = table_cash(shift, counted, out, movements).taken_back
+    # #1511: with other shifts' receipts that name this one (what they fell short of)
+    back = table_cash(shift, counted, out, every).taken_back
     return expected_cash(
         standing_float(shift),
         cash,

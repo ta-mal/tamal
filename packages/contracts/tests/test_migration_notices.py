@@ -191,5 +191,6 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "pos_duplicate_hand_in.sql",
         "pos_write_off_kind.sql",
         "pos_write_off.sql",
+        "pos_cash_any_shift.sql",
     ]
     assert all(n.split("_", 1)[0].isdigit() and len(n.split("_", 1)[0]) == 14 for n in names)

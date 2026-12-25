@@ -61,7 +61,7 @@ from tamal_pos_core import (
 )
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
-from tamal_pos_core.table_cash import left_received_of
+from tamal_pos_core.table_cash import covered_payments_of, left_received_of
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
@@ -216,6 +216,8 @@ class PosState:
             menu_prices=self.menu_prices() if check_prices else None,
             # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
             left_received=left_received_of(m for _, m in self.cash.values()),
+            # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`
+            covered_payments=covered_payments_of(m for _, m in self.cash.values()),
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,
@@ -481,10 +483,12 @@ class PosState:
         )
 
     def snapshot_cash(self, left: list[Shift]) -> list[CashMovement]:
-        """The open shifts' movements and (#1487) every receipt that names one of `left`."""
+        """The open shifts' movements and (#1487) every receipt that names one of `left`, and
+        (#1511) one of the open shifts (another drawer received a waiter's cash of it)."""
         mine = self.cash_of_open_shifts()
         seen = {m.id for m in mine}
-        late = left_receipts((m for _, m in self.cash.values()), left)
+        named = [*left, *self.open_shifts()]
+        late = left_receipts((m for _, m in self.cash.values()), named)
         return mine + [m for m in late if m.id not in seen]
 
     def pull(self, cursor: str, limit: int) -> PullPage:
