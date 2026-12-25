@@ -201,6 +201,8 @@ for (const size of SIZES) {
       // Same name, unticked: the word says the dish waits.
       await expect(box).not.toBeChecked();
       await expect(box).toContainText('Espera');
+      // The held dish (Cocina's) no longer counts: Enviar goes to Barra only.
+      await expect(ticket(page).getByTestId('send-target')).toHaveText('Va a Barra');
       await shot(page, `${size.name}-hold-box-held`);
     });
   });

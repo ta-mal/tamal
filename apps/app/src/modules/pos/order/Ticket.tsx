@@ -922,10 +922,7 @@ export function Ticket({
         )}
         {/* TM-1451: where Enviar goes, and a station with no printer here, before the tap. */}
         {unsent > 0 && !sending && sendTo != null && sendTo.names.length > 0 && (
-          <p
-            className={`pos-send-target${sendTo.noPrinter.length > 0 ? ' is-warn' : ''}`}
-            data-testid="send-target"
-          >
+          <p className="pos-send-target" data-testid="send-target">
             <span>{S.pos.ticket.sendTo(joinNames(sendTo.names))}</span>{' '}
             {sendTo.noPrinter.length > 0 && (
               <span className="pos-send-target-warn">
