@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 from fastapi import Request
 
+from mermia_fixtures import tamal as t
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
@@ -46,8 +47,19 @@ def _six(value: Decimal) -> Decimal:
     return value.quantize(D("0.000001"), rounding=ROUND_HALF_UP)
 
 
+def business_day(at: dt.datetime) -> dt.date:
+    """The business date of an instant, as the real API's `app.menu_business_day`: the demo's zone,
+    and the day ends at its cutoff (05:00), not at midnight (#1495)."""
+    local, cutoff = at.astimezone(demo.TZ), t.BUSINESS_DAY_CUTOFF
+    return (local - dt.timedelta(hours=cutoff.hour, minutes=cutoff.minute)).date()
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
 def _today() -> dt.date:
-    return dt.datetime.now(demo.TZ).date()
+    return business_day(_now())
 
 
 # (name, grams expected, grams counted, pesos per gram): the count of a week before the demo's.
@@ -376,7 +388,7 @@ class InventoryState:
                 qty_delta=_six(qty).normalize() + 0,
                 unit_cost=cost,
                 value=None if cost is None else _cents(qty * cost),
-                occurred_at=dt.datetime.now(dt.UTC),
+                occurred_at=_now(),
                 business_date=_today(),
                 source=source,
                 source_id=source_id,
@@ -448,7 +460,7 @@ class InventoryState:
         if qty <= 0:
             raise _refused("qty must be above 0", "Escribe una cantidad mayor que 0.")
         net = D(body.paid) / 100 / (D("1.16") if body.includes_iva else 1)
-        now, id = dt.datetime.now(dt.UTC), body.id or uuid4()
+        now, id = _now(), body.id or uuid4()
         made = pu.Purchase(
             id=id,
             location_id=body.location_id,
@@ -628,8 +640,8 @@ class InventoryState:
             note=body.note,
             photo_file_id=body.photo_file_id,
             value=_cents(value),
-            occurred_at=body.occurred_at or dt.datetime.now(dt.UTC),
-            business_date=_today(),
+            occurred_at=body.occurred_at or _now(),
+            business_date=business_day(body.occurred_at or _now()),
             created_by=demo.MARISOL,
             source=inv.WasteSource.erp,
         )
@@ -651,7 +663,7 @@ class InventoryState:
     def count_now(self, body: inv.QuickCountCreate) -> inv.Count:
         if body.id is not None and body.id in self.counts:
             return self.counts[body.id]
-        id, now = body.id or uuid4(), dt.datetime.now(dt.UTC)
+        id, now = body.id or uuid4(), _now()
         typed = [(self.ingredient(x.ingredient_id), x.entries) for x in body.lines]
         lines = []
         for row, entries in typed:

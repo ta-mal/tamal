@@ -69,7 +69,8 @@ def recipe(
 
 
 def today(i: Inv) -> date:
-    got: date = i.m.qr.one("select app.tenant_today(%s)", (TENANT,))
+    # a recipe's today: the business day, with its cutoff (#1495)
+    got: date = i.m.qr.one("select app.price_today(%s)", (TENANT,))
     return got
 
 

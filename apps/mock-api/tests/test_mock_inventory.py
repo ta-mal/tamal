@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from tamal_mock_api import demo
+from tamal_mock_api import demo, inventory
 from tamal_mock_api.app import app
 
 client = TestClient(app)
@@ -135,8 +135,27 @@ def test_each_scope_has_its_own_storeroom(room: Room) -> None:
     assert Room().ingredient(AGUACATE.id)["current_cost"] == "0.089"
 
 
+@pytest.mark.parametrize(
+    ("at", "day"),
+    [
+        ("2026-12-25T06:30:00+00:00", "2026-12-24"),  # 00:30 local: before the 05:00 cutoff
+        ("2026-12-25T10:59:00+00:00", "2026-12-24"),
+        ("2026-12-25T11:00:00+00:00", "2026-12-25"),  # the cutoff starts the new day
+    ],
+)
+def test_goods_in_are_of_the_business_day(
+    room: Room, monkeypatch: pytest.MonkeyPatch, at: str, day: str
+) -> None:
+    """#1495: as the real API (app.menu_business_day), and the app's "Hoy"."""
+    monkeypatch.setattr(inventory, "_now", lambda: dt.datetime.fromisoformat(at))
+    made = room.call("POST", "/inventory/receipts", 201, json=_receipt())
+    assert made["document_date"] == day
+    path = f"/inventory/movements?location_id={LOC}&ingredient_id={AGUACATE.id}&kind=purchase"
+    assert room.call("GET", path)["items"][-1]["business_date"] == day
+
+
 def test_the_ledger_is_filtered(room: Room) -> None:
-    today = dt.datetime.now(demo.TZ).date()
+    today = inventory.business_day(dt.datetime.now(dt.UTC))
     room.call("POST", "/inventory/receipts", 201, json=_receipt())
     path = f"/inventory/movements?location_id={LOC}&ingredient_id={AGUACATE.id}&kind=purchase"
     rows = room.call("GET", path)["items"]
