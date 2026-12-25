@@ -139,9 +139,16 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   // An area archived while it was chosen: back to every area.
   const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
   const summary = useMemo(() => summarize(floor), [floor]);
+  // #1535: under "Mis mesas" the line counts only her tables and what her orders still owe.
+  const shown = useMemo(
+    () => (listAll ? summary : summarize(floor, staffId)),
+    [listAll, summary, floor, staffId],
+  );
   const elsewhere = useMemo(() => byAttention(floor.elsewhere), [floor.elsewhere]);
   const open = useMemo(() => openOrdersOf(floor).length, [floor]);
-  const occupied = S.pos.floor.occupied(summary.occupied, summary.tables);
+  const occupied = listAll
+    ? S.pos.floor.occupied(summary.occupied, summary.tables)
+    : S.pos.floor.occupiedMine(shown.occupied);
 
   const openTable = useCallback(
     (floorTable: FloorTable) => {
@@ -291,9 +298,9 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <b>{occupied.figure}</b> {occupied.rest}
         </span>
         <span>
-          <b>{formatCentavos(summary.due)}</b> {S.pos.floor.due}
+          <b>{formatCentavos(shown.due)}</b> {S.pos.floor.due}
         </span>
-        {summary.bills > 0 && <span>{S.pos.floor.bills(summary.bills)}</span>}
+        {shown.bills > 0 && <span>{S.pos.floor.bills(shown.bills)}</span>}
       </p>
 
       {floor.areas.length === 0 && (

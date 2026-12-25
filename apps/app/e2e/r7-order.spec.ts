@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { ordered, SIZES, shot } from './r7-helpers';
 import { expectFootWhole, wholeLines } from './ticket-helpers';
 

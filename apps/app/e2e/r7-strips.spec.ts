@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { openPay, typePin } from './helpers';
 import { withLocationLock } from './locationLock';
 import { floorAsBeto, layoutProblems, makeReal, openTable, shot, SIZES } from './r7-helpers';

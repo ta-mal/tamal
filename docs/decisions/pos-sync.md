@@ -3103,6 +3103,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Ana took $100.00 and $50.00 at the table in Beto's shift; Carla's drawer received the $100.00 one with $120.00 while Beto's tablet was offline, and Beto's manager closed leaving $150.00. The next shift's Caja now asks Ana for $50.00, and a second receipt above that is flagged. If a manager later lowers Carla's receipt to $70.00, Caja asks for $80.00.
 - Links: issue #1521, PR #1525's review; `packages/pos-core/src/tamal_pos_core/left_cash.py`, `table_cash.py` (`WaiterCash.open_payments`, `short`, `spare`), `flags.py` (`_received_twice`, `_taken_from_received`), `push.py`, `shifts.py` (`left_owed`); `apps/api/src/mermia_api/pos/push_store.py` (`load_cross_receipts`), `push_apply.py`, `sync_read.py` (`_LEFT_NOW`); `apps/app/src/local/handIn.ts` (`leftPending`, `leftByClose`), `leftHandIns.ts`, `apply.ts`, `shiftStore.ts`; tests `packages/pos-core/tests/test_late_cross_receipt_1521.py`, `test_left_cash_1521.py`, `apps/api/tests/pos/test_late_cross_receipt_db.py`, `apps/app/src/local/lateCrossReceipt.test.ts`, `shiftStore.handInClose.test.ts`.
 
+### 2026-12-25 · The floor summary follows "Mis mesas" (#1535, proposed, recommended default)
+
+- Status: proposed, recommended default picked by the lane (ERMO did not decide it).
+- Recorded by: the TM-1535 PR, author Guillermo's build lane. The design (`docs/tamal/08-pos-design.md`) says nothing about the summary line.
+- Why: under "Mis mesas" the line still counted the whole floor ("2 de 9 mesas ocupadas", "$685.00 por cobrar") while the waiter's own table was $85.00 (waiter loop, round 2).
+- DECISION (proposed): the line follows the chip. "Todas": as before. "Mis mesas": her tables, what her open orders (counter orders included) still owe and her bills asked. Spanish (proposed): "N mesas tuyas" in place of "N de M mesas ocupadas" ("1 mesa tuya" for one).
+- What it means: Ana holds one table with $85.00 owed and Beto's table owes $600.00: Mis mesas says "1 mesa tuya · $85.00 por cobrar", Todas says "2 de 9 mesas ocupadas · $685.00 por cobrar". The area chips still count the whole floor.
+- Links: issue #1535; `apps/app/src/modules/pos/floor/floor.ts` (`summarize`), `FloorScreen.tsx`; tests `floor.test.ts`, `apps/app/e2e/floor-mine-summary.spec.ts`.
+
 ### 2026-12-25 · A correction of a closed corte's left-cash receipt is a manager's (#1527, proposed, recommended default)
 
 - Status: proposed

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { enter, floorDrawn, giveOwnTable, leaveOrder, pairByLink } from './helpers';
 import { expectNoSideScroll, makeDishes, menu, shot, tapFace, unique } from './r6-helpers';
 

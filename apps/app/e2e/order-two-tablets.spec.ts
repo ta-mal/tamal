@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Page, test } from './base';
 import { enter, leaveOrder, openPay, pairByLink, tapDish } from './helpers';
 
 /**

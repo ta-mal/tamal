@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { enter, pairByLink, typePin } from './helpers';
 
 test.describe('the wrong-PIN wait (#627)', () => {

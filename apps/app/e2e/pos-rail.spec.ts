@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { orderOpened } from './helpers';
 import { expectNoSideScroll, floorAsAna, openOwnTable, shot } from './r6-helpers';
 import { navigation, signInDemo } from './shell-helpers';

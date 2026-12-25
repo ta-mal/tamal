@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, type Route, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from './base';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**

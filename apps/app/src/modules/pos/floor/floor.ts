@@ -87,9 +87,20 @@ export interface FloorSummary {
   bills: number;
 }
 
-export function summarize(floor: Floor): FloorSummary {
-  const tables = floor.areas.flatMap((area) => area.tables);
-  const orders = openOrdersOf(floor);
+/**
+ * The numbers at the top. With a `staffId` ("Mis mesas", #1535) they are that person's only: the
+ * tables they hold (`tables` and `occupied` both count those) and the open orders assigned to
+ * them, counter orders included.
+ */
+export function summarize(floor: Floor, staffId?: string | null): FloorSummary {
+  const all = floor.areas.flatMap((area) => area.tables);
+  const own = staffId !== undefined && staffId !== null;
+  const tables = own
+    ? all.filter((table) => table.orders.some((order) => order.assigned_to === staffId))
+    : all;
+  const orders = own
+    ? openOrdersOf(floor).filter((order) => order.assigned_to === staffId)
+    : openOrdersOf(floor);
   return {
     tables: tables.length,
     occupied: tables.filter((table) => table.orders.length > 0).length,

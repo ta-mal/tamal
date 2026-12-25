@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { openOrder, tapDish } from './helpers';
 import { fullTable } from './r8-helpers';
 import { clearSearch, isPhone, shot, SIZES } from './r7-helpers';

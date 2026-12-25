@@ -479,6 +479,12 @@ export const S = {
         figure: `${taken} de ${tables}`,
         rest: tables === 1 ? 'mesa ocupada' : 'mesas ocupadas',
       }),
+      // DECISION (proposed, recommended default, 2026-12-25, #1535): under "Mis mesas" the
+      // count is hers: "1 mesa tuya" / "2 mesas tuyas" (no "de N").
+      occupiedMine: (n: number) => ({
+        figure: String(n),
+        rest: n === 1 ? 'mesa tuya' : 'mesas tuyas',
+      }),
       due: 'por cobrar',
       // DECISION (proposed, recommended default, 2026-12-22, #1396): design 9 and 10 word for
       // many; for one: "1 pedido espera internet. Se guarda en este equipo."

@@ -35,9 +35,9 @@ function holdPresses(page: Page): void {
  * context then disposes that answer, the handler throws "Response has been disposed", and a test
  * whose steps all passed fails. `unrouteAll({ behavior: 'ignoreErrors' })` drops what those
  * handlers throw from then on; a handler that fails while the test still runs fails it as before.
- * Specs that route with such a handler import `test` from here (or from `./scoped`, built on it).
+ * Every spec imports `test` from here (or from `./scoped`, built on it); `src/e2e-specs-use-base.test.ts`
+ * fails when one takes it from '@playwright/test' (#1480).
  */
-// TODO: #1480 a lint rule so every spec takes `test` from here, not from '@playwright/test'.
 export const test = playwright.extend({
   page: async ({ page }, use) => {
     holdPresses(page);
