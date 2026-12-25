@@ -91,7 +91,7 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # manager's, `WRITE_OFF_HELD_BY`), so a shift all received or written off leaves the snapshot once
 # older than `LEFT_SHIFTS_DAYS`. Only shifts whose close left cash are looked at, and the
 # receipts and corrections by the indexed `(tenant_id, from_shift_id)` and `(tenant_id, shift_id)`.
-# Since v0.97.0 (TM-1511, proposed) a receipt that covers payments (`covers_payment_ids`) is a
+# Since v0.98.0 (TM-1511, proposed) a receipt that covers payments (`covers_payment_ids`) is a
 # cross receipt of at-table cash, not a receipt of a closed shift's left cash: `_RECEIVED` leaves it
 # out, and the receipts naming an open shift are sent in `cash_movements` too (with their
 # corrections), since the open shift's report counts them as received

@@ -65,6 +65,11 @@ describe('a waiter’s cash received in another open shift (#1511)', () => {
     expect(cash.takenBack).toBe(0);
   });
 
+  it('one the server flagged as not a cashier’s receives nothing here', () => {
+    const held = { ...away(1, 10000, [id(601)]), flags: ['permission_missing' as const] };
+    expect(pending(tableCash(SHIFT, [paid(1, 10000)], [], [held]))).toBe(10000);
+  });
+
   it('a correction that lowers it leaves the rest hers; it makes up an own receipt’s shortfall', () => {
     const got = away(1, 10000, [id(601)]);
     const fix: CashMovement = {
@@ -82,6 +87,10 @@ describe('a waiter’s cash received in another open shift (#1511)', () => {
     // this shift's own receipt fell 30.00 short; another drawer receives the 30.00, naming none
     const own = receipt(3, 7000, [id(601)]);
     expect(pending(tableCash(SHIFT, [paid(1, 10000)], [], [own, away(4, 3000, [])]))).toBe(0);
+    // and the other way round: this shift's cashier receives what the other drawer fell short of
+    const rest = receipt(5, 3000, []);
+    const both = tableCash(SHIFT, [paid(1, 10000)], [], [got, fix, rest]);
+    expect([pending(both), both.takenBack]).toEqual([0, 0]);
   });
 });
 

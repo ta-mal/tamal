@@ -1,4 +1,4 @@
-"""TM-1511 (contract v0.97.0, proposed), in the database: a cashier receives a waiter's at-table
+"""TM-1511 (contract v0.98.0, proposed), in the database: a cashier receives a waiter's at-table
 cash charged in ANOTHER open shift of the location.
 
 - The receipt is a `cash_in` in the receiving shift B naming the waiter, the shift A the cash was

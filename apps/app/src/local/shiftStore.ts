@@ -279,8 +279,17 @@ async function sumOf(
   const weekdays = location?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
+  // #1511: with other shifts' receipts that name this one and their corrections (`tableCash`
+  // reads what they fell short of); only this shift's own movements move its drawer
+  const all = await allStandingMovements(db);
+  const ids = new Set(
+    all.filter((m) => m.shift_id !== shift.id && m.from_shift_id === shift.id).map((m) => m.id),
+  );
+  const named = all.filter(
+    (m) => ids.has(m.id) || (m.corrects_id != null && ids.has(m.corrects_id)),
+  );
   return {
-    expected: expectedCashOf(shift, taken, movements, known, weekdays),
+    expected: expectedCashOf(shift, taken, [...movements, ...named], known, weekdays),
     latest: latestCounted(shift, taken, known, weekdays),
   };
 }

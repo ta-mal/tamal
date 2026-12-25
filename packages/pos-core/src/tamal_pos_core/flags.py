@@ -472,10 +472,14 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
         # #1487 (proposed): receiving what a closed shift left with a waiter is a manager's, as
         # the close that left it was (`state_flags_of_shift`); #1502: so is writing it off (a
         # `write_off` always names the closed shift)
-        # #1511: receiving another OPEN shift's cash (it names the payments) is a cashier's
+        # #1511: receiving another OPEN shift's cash (it names the payments) is a cashier's; one
+        # that names a shift the server holds closed is still a manager's (security review), and
+        # it receives nothing there while flagged (`table_cash.CROSS_HELD_BY`)
+        named = movement.from_shift_id
+        closed = named is not None and (named in ctx.left_closes or named in ctx.closed_shifts)
         if (
-            movement.from_shift_id is not None
-            and not is_cross_receipt(movement)
+            named is not None
+            and (closed or not is_cross_receipt(movement))
             and not _allowed(
                 ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
             )

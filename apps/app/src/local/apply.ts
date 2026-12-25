@@ -297,11 +297,18 @@ const NOTHING_KEEPS_SHIFT = `id NOT IN (SELECT shift_id FROM shift_pending)
  */
 export function pruneStaleShifts(): SqlStatement[] {
   const stale = `status = 'stale' AND ${NOTHING_KEEPS_SHIFT}`;
+  // #1511 (skeptic review): as `pruneShifts`, a receipt that names a shift staying here stays,
+  // with its corrections: without it the device would show that cash as owed again
+  const staying = `SELECT id FROM pos_shift WHERE NOT (${stale})`;
+  const named = `SELECT r.id FROM pos_cash_movement AS r
+                 WHERE json_extract(r.doc, '$.from_shift_id') IN (${staying})`;
   return [
     {
       sql: `DELETE FROM pos_cash_movement
             WHERE id NOT IN (SELECT movement_id FROM cash_pending)
-              AND shift_id IN (SELECT id FROM pos_shift WHERE ${stale})`,
+              AND shift_id IN (SELECT id FROM pos_shift WHERE ${stale})
+              AND COALESCE(json_extract(doc, '$.from_shift_id'), '') NOT IN (${staying})
+              AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})`,
     },
     { sql: `DELETE FROM pos_shift WHERE ${stale}` },
   ];

@@ -195,6 +195,8 @@ export function tableCash(
   const aways = new Map<string, CashMovement[]>();
   for (const m of movements) {
     if (!isCrossReceipt(m) || m.from_shift_id !== shift.id || m.shift_id === shift.id) continue;
+    // one the server flagged as not a cashier's receives nothing here (`CROSS_HELD_BY`)
+    if ((m.flags ?? []).some((flag) => WRITE_OFF_HELD_BY.includes(flag))) continue;
     aways.set(m.from_staff_id, [...(aways.get(m.from_staff_id) ?? []), m]);
   }
   const people = [...new Set([...live.keys(), ...out.keys(), ...receipts.keys()])].sort((a, b) =>
@@ -234,8 +236,6 @@ export function tableCash(
     const held = new Map<string, number>();
     for (const [id, v] of mine) if (!covered.has(id) && !away.has(id)) held.set(id, v);
     for (const [id, v] of refunded) if (!covered.has(id) && !away.has(id)) held.set(id, v);
-    // what those receipts received below the payments they cover is still hers; above them it
-    // makes up what this shift's own receipts fell short of (`short` below)
     const awayNamed = elsewhere.reduce((a, r) => a + r.amount + (awayFixes.get(r.id) ?? 0), 0);
     let awayWorth = 0;
     for (const id of away) awayWorth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
@@ -247,8 +247,13 @@ export function tableCash(
     let worth = 0;
     for (const id of covered) worth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
     const short = Math.max(0, worth - named);
+    // #1511: what other drawers' receipts fell short of what they cover is still hers, and what
+    // they received above it makes up `short`; a receipt here above what it covers first makes
+    // up their shortfall (her cash received here after all)
+    const awayGap = awayWorth - awayNamed;
+    const fill = Math.min(Math.max(0, named - worth), Math.max(0, awayGap));
     // received above what it covers (a payment the server stored as drawer cash): taken back
-    takenBack += Math.max(0, named - worth);
+    takenBack += Math.max(0, named - worth) - fill;
     const old = Math.max(
       0,
       theirs.filter((r) => r.covers_payment_ids == null).reduce((a, r) => a + amountOf(r), 0),
@@ -259,7 +264,7 @@ export function tableCash(
       staffId,
       collected: cappedSum([...mine.values()] as Centavos[]),
       received: (got.get(staffId) ?? 0) as Centavos,
-      pending: cappedSum([(base - used + Math.max(0, short + awayWorth - awayNamed)) as Centavos]),
+      pending: cappedSum([(base - used + Math.max(0, short + awayGap - fill)) as Centavos]),
       uncovered: [...held.entries()]
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([id, amount]) => ({ id, amount: amount as Centavos })),

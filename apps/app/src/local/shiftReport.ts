@@ -116,7 +116,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const afterKept = keptAfterClose(after, taken, payments);
   const intoClosed = paidIntoClosed(shift, taken, known, weekdays, reviewIds);
   const expected =
-    countedAgainst(shift) ?? expectedCashOf(shift, taken, movements, known, weekdays, true);
+    countedAgainst(shift) ??
+    // #1511: with other shifts' receipts that name this one (`tableCash`)
+    expectedCashOf(shift, taken, input.movements, known, weekdays, true);
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);

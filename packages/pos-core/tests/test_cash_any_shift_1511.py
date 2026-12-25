@@ -21,6 +21,7 @@ from pos_documents import (
     CTX,
     DEVICE0,
     ITEMS,
+    MANAGER,
     STAFF,
     WAITER,
     at,
@@ -30,6 +31,7 @@ from pos_documents import (
     order,
     payment,
     shift,
+    shift_close,
     uid,
 )
 from pydantic import ValidationError
@@ -151,6 +153,19 @@ def test_it_makes_up_what_the_shifts_own_receipt_fell_short_of() -> None:
     assert _report(NEW, [held], [mine, lowered, rest]).expected_cash == 153000
 
 
+def test_the_shifts_own_receipt_makes_up_what_it_fell_short_of() -> None:
+    """Skeptic round 1: the other drawer's receipt is corrected down; the old shift's own cashier
+    receives the 30.00 still owed (naming no payment): it stays in the old drawer, she owes 0."""
+    held = _paid(1, 13000, OLD, 25)
+    got = _receipt(1, 13000, [_pay_id(held)])
+    lowered = _fix(2, got, -3000)
+    assert _pending(_report(OLD, [held], [got, lowered])) == 3000
+    own = _receipt(3, 3000, [], t=45).model_dump() | {"shift_id": OLD.id, "from_shift_id": None}
+    rest = p.CashMovement.model_validate(own)
+    after = _report(OLD, [held], [got, lowered, rest])
+    assert (_pending(after), after.expected_cash) == (0, 153000)
+
+
 def test_it_is_never_received_after_a_close() -> None:
     got = _receipt(1, 13000, [uid(9, 1)])
     assert received_after_close(OLD.id, [got]) == {}
@@ -161,6 +176,28 @@ def test_it_is_a_cashiers_not_a_managers() -> None:
     flags = merge_cash_movement(None, _receipt(1, 13000, [uid(9, 1)]), KNOWS).result.flags
     assert SyncFlag.permission_missing not in flags
     assert SyncFlag.duplicate_hand_in not in flags
+
+
+def test_naming_a_shift_the_server_holds_closed_is_still_a_managers() -> None:
+    """Security review: a closed corte's cash keeps #1487's manager rule, payments named or not."""
+    closed = shift(1, t=60, close=shift_close(60, 150000))
+    held = replace(KNOWS, closed_shifts={OLD.id: closed})
+    alone = merge_cash_movement(None, _receipt(1, 13000, [uid(9, 1)]), held).result.flags
+    assert SyncFlag.permission_missing in alone
+    with_manager = _receipt(2, 13000, [uid(9, 1)]).model_copy(update={"authorized_by": MANAGER})
+    assert SyncFlag.permission_missing not in (
+        merge_cash_movement(None, with_manager, held).result.flags
+    )
+
+
+def test_one_flagged_as_not_a_cashiers_receives_nothing_in_the_shift_it_names() -> None:
+    held = _paid(1, 13000, OLD, 25)
+    got = _receipt(1, 13000, [_pay_id(held)]).model_copy(
+        update={"flags": [SyncFlag.permission_missing]}
+    )
+    assert _pending(_report(OLD, [held], [got])) == 13000
+    # its cash is still in its own drawer
+    assert _report(NEW, [held], [got]).expected_cash == 163000
 
 
 def test_a_payment_another_receipt_covers_is_flagged_received_twice() -> None:

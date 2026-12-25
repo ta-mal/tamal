@@ -102,6 +102,13 @@ WRITE_OFF_HELD_BY = frozenset(
 manager's: it is stored, and writes off nothing (the cash stays owed) while the flag stands."""
 
 
+CROSS_HELD_BY = WRITE_OFF_HELD_BY
+"""#1511 (security review): a receipt of another shift's cash (`is_cross_receipt`) the server
+flagged with one of these (made without the permission, by an unknown person, unverified, or
+naming a shift it holds closed without a manager) still puts its cash in its own drawer, but
+receives nothing in the shift it names while the flag stands: the cash stays owed there."""
+
+
 def write_off_stands(movement: CashMovement) -> bool:
     """#1502: a `write_off` that writes off what it says: none of `WRITE_OFF_HELD_BY` on it."""
     return movement.kind is CashMovementKind.write_off and WRITE_OFF_HELD_BY.isdisjoint(
@@ -231,11 +238,16 @@ def table_cash(
         assert m.from_staff_id is not None
         by_receipt.setdefault(m.from_staff_id, []).append(m)
     # #1511: what other open shifts' drawers received of her cash here, with their corrections
-    # (in the receiving shift)
+    # (in the receiving shift); one the server flagged as not a cashier's receives nothing here
     away_fixes = _fixes(listed)
     by_away: dict[UUID, list[CashMovement]] = {}
     for m in listed:
-        if is_cross_receipt(m) and m.from_shift_id == shift.id and m.shift_id != shift.id:
+        if (
+            is_cross_receipt(m)
+            and m.from_shift_id == shift.id
+            and m.shift_id != shift.id
+            and CROSS_HELD_BY.isdisjoint(m.flags)
+        ):
             assert m.from_staff_id is not None
             by_away.setdefault(m.from_staff_id, []).append(m)
     got = received_from(shift.id, movements)
@@ -271,8 +283,6 @@ def table_cash(
         away -= covered
         held = {i: v for i, v in mine.items() if i not in covered and i not in away}
         held |= {i: v for i, v in refunded.items() if i not in covered and i not in away}
-        # what those receipts received below the payments they cover is still hers; above them
-        # it makes up what this shift's own receipts fell short of (`short` below)
         # TODO: #1522 the corte says how much of her cash another drawer received
         away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
         away_worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in away)
@@ -282,9 +292,14 @@ def table_cash(
         )
         worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in covered)
         short = max(0, worth - named)
+        # #1511: what other drawers' receipts fell short of what they cover is still hers, and
+        # what they received above it makes up `short`; a receipt here above what it covers
+        # first makes up their shortfall (her cash received here after all)
+        away_gap = away_worth - away_named
+        fill = min(max(0, named - worth), max(0, away_gap))
         # received above what it covers (a payment the server stored as plain drawer cash,
         # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
-        taken_back += max(0, named - worth)
+        taken_back += max(0, named - worth) - fill
         # Receipts from before v0.93.0 next to ones that name payments are not read together
         # right; a tablet never writes that mix (`WaiterCash.legacy`), and only the shift's own
         # register receives its waiters' cash.
@@ -296,7 +311,7 @@ def table_cash(
         rows[who] = WaiterCash(
             collected=sum(mine.values()),
             received=got.get(who, 0),
-            pending=base - used + max(0, short + away_worth - away_named),
+            pending=base - used + max(0, short + away_gap - fill),
             uncovered=tuple(sorted(held, key=str)),
             legacy=any(r.covers_payment_ids is None for r in receipts),
         )

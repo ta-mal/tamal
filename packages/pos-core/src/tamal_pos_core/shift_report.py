@@ -341,7 +341,10 @@ def shift_report(
         -MAX_CENTS,
         min(
             MAX_CENTS,
-            expected_cash_of(shift, taken, movements, shifts=known.values(), closed_weekdays=week),
+            # #1511: with other shifts' receipts that name this one
+            expected_cash_of(
+                shift, taken, listed_movements, shifts=known.values(), closed_weekdays=week
+            ),
         ),
     )
     count = standing_count(shift)
