@@ -33,6 +33,7 @@ function readyIds(order: Order): Set<string> {
  * The kitchen's state for the orders of one table, or null when no dish is out (nothing sent, or
  * what was sent is voided or older than a shift, which Cocina no longer lists either).
  */
+// TODO: #1543 a served mark ends "ready"; only kitchen-kind stations should count here.
 export function kitchenWaitOf(orders: readonly Order[], nowMs: number): KitchenWait | null {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   let oldest: number | null = null;

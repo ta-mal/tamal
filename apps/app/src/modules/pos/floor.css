@@ -340,7 +340,7 @@
   color: var(--muted-foreground);
   white-space: nowrap;
 }
-/* #1541: food waiting longer than Cocina's amber: the design's warning wash, words as well. */
+/* #1541: food waiting longer than Cocina's amber: the design's warning wash; the minutes are in words beside it. */
 .pos-table-time.is-slow {
   padding: 0 8px;
   border: 1px solid var(--warning-line);
