@@ -71,11 +71,13 @@ def test_a_cashier_receives_a_waiters_cash_charged_in_another_open_shift(day: Da
     before = _report(day, a)
     assert _hand_in(day, a, waiter).pending == LEFT
 
+    # the tablet pushes the cashier's PIN session, as the app does (`pushSessions`)
     cross = _receipt(b, waiter, day.cashier, pay.id, a.id)
-    (result,) = day.rig.push(day.centro, cash=[cross], sent=SENT).results
+    sessions = [day.rig.session(day.centro, day.cashier, at(135))]
+    answer = day.rig.push(day.centro, cash=[cross], sessions=sessions, sent=SENT)
+    (result,) = [r for r in answer.results if r.id == cross.id]
     assert result.outcome.value == "applied", result
-    assert p.SyncFlag.permission_missing not in result.flags
-    assert p.SyncFlag.duplicate_hand_in not in result.flags
+    assert result.flags == [], result
 
     after = _report(day, a)
     assert _hand_in(day, a, waiter).pending == 0
@@ -83,6 +85,22 @@ def test_a_cashier_receives_a_waiters_cash_charged_in_another_open_shift(day: Da
     in_b = _report(day, b)
     assert in_b.expected_cash == b.opening_float + LEFT
     assert [h for h in in_b.hand_ins if h.staff_id == waiter] == []
+
+
+@pytest.mark.db
+def test_one_the_server_cannot_tie_to_the_cashier_receives_nothing_in_the_older_shift(
+    day: Day,
+) -> None:
+    """Review round 1 (`table_cash.CROSS_HELD_BY`): no PIN session of hers, so it is stored,
+    flagged `identity_unverified`, and the cash stays owed in A; B's drawer still holds it."""
+    waiter = day.rig.person("waiter")
+    a, b, pay = _two_shifts(day, waiter)
+    unproven = _receipt(b, waiter, day.cashier, pay.id, a.id)
+    (result,) = day.rig.push(day.centro, cash=[unproven], sent=SENT).results
+    assert result.outcome.value == "applied", result
+    assert p.SyncFlag.identity_unverified in result.flags
+    assert _hand_in(day, a, waiter).pending == LEFT
+    assert _report(day, b).expected_cash == b.opening_float + LEFT
 
 
 @pytest.mark.db
