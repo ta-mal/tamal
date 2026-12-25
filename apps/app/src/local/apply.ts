@@ -307,20 +307,21 @@ const dropKeptOrphans = (): SqlStatement => ({
  * #1496 (proposed): the cash the close of this `pos_shift` row left with a waiter
  * (`ShiftClose.hand_ins_left`) is not all received: her amount there is above what the receipts
  * the device holds that name the shift received, their corrections applied, never below 0
- * (`leftHandIns`, the server's `left_owed`).
+ * (`leftHandIns`, the server's `left_owed`). #1502 (proposed): plus what a manager wrote off of it
+ * (`write_off`, never below 0 either), so a shift whose cash is all written off goes too.
  */
-// TODO: #1502 a written-off amount is owed no more, so its shift goes
-const LEFT_OWED = `EXISTS (
-    SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
-    WHERE json_extract(h.value, '$.amount') > MAX(0, COALESCE((
+const leftSum = (kind: 'cash_in' | 'write_off'): string => `MAX(0, COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
         WHERE json_extract(c.doc, '$.kind') = 'correction'
           AND json_extract(c.doc, '$.corrects_id') = r.id), 0))
       FROM pos_cash_movement AS r
-      WHERE json_extract(r.doc, '$.kind') = 'cash_in'
+      WHERE json_extract(r.doc, '$.kind') = '${kind}'
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
-        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0)))`;
+        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0))`;
+const LEFT_OWED = `EXISTS (
+    SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
+    WHERE json_extract(h.value, '$.amount') > ${leftSum('cash_in')} + ${leftSum('write_off')})`;
 
 function pruneShifts(serverTime: string): SqlStatement[] {
   // #1496: a closed shift whose left cash is still owed stays, whatever its age, as the

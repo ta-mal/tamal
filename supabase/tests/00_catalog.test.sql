@@ -147,7 +147,7 @@ select is((
     ('base_unit', 'g,ml,pza'),
     ('batch_quality', 'file,push,ocr'),
     ('batch_status', 'received,rejected,parsed,needs_review,applied,rolled_back,superseded'),
-    ('cash_movement_kind', 'cash_in,cash_out,withdrawal,correction'),
+    ('cash_movement_kind', 'cash_in,cash_out,withdrawal,correction,write_off'),
     ('channel', 'whatsapp,web,pos'),
     ('check_status', 'open,paid'),
     ('cost_confidence', 'confirmed,estimated,missing'),

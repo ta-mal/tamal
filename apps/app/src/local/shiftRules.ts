@@ -337,8 +337,12 @@ export function ordersTaken(
   );
 }
 
-/** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
+/**
+ * What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed,
+ * and (#1502) a write-off of a closed corte's cash nothing: it is in no drawer.
+ */
 export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): Centavos {
+  if (movement.kind === 'write_off') return 0 as Centavos;
   if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
   return negateCentavos(movement.amount);
 }

@@ -1,6 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.95.0** (`API_VERSION` 0.95.0; v0.95.0, 2026-12-25, #1496, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.96.0** (`API_VERSION` 0.96.0; v0.96.0, 2026-12-25, #1502, proposed, recommended default
+"dar-por-perdido": additive, `CashMovementKind.write_off`: a manager writes off the cash a closed shift left with a waiter that nobody will hand
+over, a movement in the device's open shift that names her (`from_staff_id`) and the closed shift (`from_shift_id`), both required, with its
+reason (`reason_code`: `write_off_left` or `write_off_mistake` from the app); it moves no drawer (not in `expected_cash`) and is never corrected;
+when neither `created_by` nor `authorized_by` holds `pos.reopen` it is stored and flagged `permission_missing`, and the manager's proof signs the
+waiter and the closed shift as a late receipt's does; `HandIn.written_off` (what was written off of what she still owed there, after what later
+shifts received, at most that; out of `pending`); a closed shift whose left cash is all received or written off is owed no more, so it leaves
+`PosSnapshot.left_shifts` once past `LEFT_SHIFTS_DAYS`; `duplicate_hand_in` counts a write-off as accounted for beside the receipts. An app
+before 0.6.0 would read a write-off as cash out of its drawer: the minimum app version is 0.6.0. Migrations
+`20261225180000_pos_write_off_kind.sql`, `20261225180100_pos_write_off.sql`; v0.95.0, 2026-12-25, #1496, proposed, recommended default
 "marcar-y-corregir": additive, the flag `duplicate_hand_in` (a receipt of a closed shift's left cash, `from_shift_id`, that takes what the
 receipts of that closed shift and waiter the server held, or earlier ones in the same push, received above what the close's `hand_ins_left` gave
 her, nothing for a waiter it does not list or a closed shift of another location: stored and counted in its drawer as sent, set when it arrives,
@@ -1390,7 +1399,7 @@ Everything else is stored and flagged:
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
 | `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. |
-| `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. |
+| `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. Since v0.96.0 (#1502, proposed) a manager's write-off of that cash (`write_off`) counts as accounted for beside the receipts, so a write-off of cash already received, or a receipt of cash already written off, is flagged the same way. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |

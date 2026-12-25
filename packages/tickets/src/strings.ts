@@ -146,6 +146,12 @@ export const paper = {
     handInReceivedLater: 'Recibido en otro turno',
     handInPending: (name: string) => `Por entregar: ${name}`,
     handInReason: 'Entrega de mesero',
+    // #1502 (proposed, "dar-por-perdido"): what a manager wrote off; never counted as owed
+    handInWrittenOff: 'Dado por perdido',
+    writeOffReason: {
+      write_off_left: 'Ya no trabaja aquí',
+      write_off_mistake: 'Se anotó por error',
+    },
     qrInReview: 'COBROS QR EN REVISIÓN',
     qrInReviewNote: 'No se cuentan como cobrados.',
     qrInReviewTotal: 'Total en revisión',
@@ -172,6 +178,7 @@ export const paper = {
       cash_out: 'Salida',
       withdrawal: 'Retiro',
       correction: 'Corrección',
+      write_off: 'Dado por perdido',
     } satisfies Record<CashMovementKind, string>,
     by: (name: string) => `Registró ${name}`,
     authorizedBy: (name: string) => `Autorizó ${name}`,

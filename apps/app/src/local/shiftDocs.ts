@@ -70,7 +70,8 @@ export function openShift(input: OpenShiftInput, actor: Actor): Shift {
 
 export interface MovementInput {
   shiftId: string;
-  kind: 'cash_in' | 'cash_out' | 'withdrawal';
+  /** #1502: `write_off` only with `fromStaffId` and `fromShiftId` (`WRITE_OFF_REASONS`). */
+  kind: 'cash_in' | 'cash_out' | 'withdrawal' | 'write_off';
   amount: number;
   reasonCode: string;
   note?: string | null;
@@ -125,12 +126,15 @@ export function handInReceipts(
 }
 
 export function recordMovement(input: MovementInput, actor: Actor): CashMovement {
-  if (!['cash_in', 'cash_out', 'withdrawal'].includes(input.kind)) {
+  if (!['cash_in', 'cash_out', 'withdrawal', 'write_off'].includes(input.kind)) {
     throw new PosError('invalid', 'a correction is made with correctMovement');
   }
   if (input.reasonCode.trim() === '') throw new PosError('reason_required', 'a reason is needed');
-  if (input.fromStaffId != null && input.kind !== 'cash_in') {
+  if (input.fromStaffId != null && input.kind !== 'cash_in' && input.kind !== 'write_off') {
     throw new PosError('invalid', 'only a cash in can receive a waiter’s cash');
+  }
+  if (input.kind === 'write_off' && (input.fromStaffId == null || input.fromShiftId == null)) {
+    throw new PosError('invalid', 'a write-off names the waiter and the closed shift');
   }
   if (input.coversPaymentIds != null && input.fromStaffId == null) {
     throw new PosError('invalid', 'only a waiter’s receipt names the payments it covers');
@@ -177,6 +181,10 @@ export function correctMovement(
 ): CashMovement {
   if (original.kind === 'correction') {
     throw new PosError('invalid', 'a correction is fixed by correcting the movement it points at');
+  }
+  // #1502: a write-off is in no drawer, so a correction (a signed effect on the drawer) cannot fix it
+  if (original.kind === 'write_off') {
+    throw new PosError('invalid', 'a write-off moves no drawer, so it is never corrected');
   }
   if (input.reasonCode.trim() === '') throw new PosError('reason_required', 'a reason is needed');
   const right = cents(input.rightAmount, 'the amount', 0);

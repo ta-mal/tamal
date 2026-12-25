@@ -420,7 +420,9 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     the receipts of it received (`ctx.left_received`, those already held) above what the close
     left with her: most often a second receipt of the same cash, two drawers counting it. A
     second receipt of what is still owed after a correction lowered the first is no such thing;
-    one for a waiter the close left nothing with, or above what it left, is (security review)."""
+    one for a waiter the close left nothing with, or above what it left, is (security review).
+    #1502: a write-off of that cash is judged the same way, and counts as accounted for in
+    `ctx.left_received` (`table_cash.left_received_of`)."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
     if closed is None or waiter is None:
         return False
@@ -454,7 +456,8 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
         ):
             flags.add(SyncFlag.permission_missing)
         # #1487 (proposed): receiving what a closed shift left with a waiter is a manager's, as
-        # the close that left it was (`state_flags_of_shift`)
+        # the close that left it was (`state_flags_of_shift`); #1502: so is writing it off (a
+        # `write_off` always names the closed shift)
         if movement.from_shift_id is not None and not _allowed(
             ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
         ):

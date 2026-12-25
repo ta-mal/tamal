@@ -586,6 +586,48 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
     expect(printed).toMatch(/Por entregar: Mari +\$30\.00/);
   });
 
+  it('prints what a manager wrote off as written off, not owed (#1502)', () => {
+    const waiter = '00000000-0000-0000-0000-00000000000b';
+    const report: ShiftReport = {
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
+      hand_ins: [
+        {
+          staff_id: waiter,
+          count: 1,
+          amount: centavos(13000),
+          tips: centavos(0),
+          received: centavos(0),
+          pending: centavos(0),
+          received_after_close: centavos(3000),
+          written_off: centavos(10000),
+        },
+      ],
+      cash_movements: [
+        {
+          id: '00000000-0000-0000-0000-0000000000f1',
+          shift_id: SAMPLE_SHIFT_REPORT.shift.id,
+          kind: 'write_off',
+          amount: centavos(10000),
+          reason_code: 'write_off_left',
+          from_staff_id: waiter,
+          from_shift_id: '00000000-0000-0000-0000-0000000000f2',
+          created_at: '2026-12-01T22:00:00Z',
+          created_by: SAMPLE_SHIFT_REPORT.shift.opened_by,
+          device_id: SAMPLE_SHIFT_REPORT.shift.device_id,
+          flags: [],
+        },
+      ],
+    };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/Dado por perdido +\$100\.00/);
+    // the movement line, its reason cut to the paper's width
+    expect(printed).toMatch(/Dado por perdido Ya no trabaja +\$100\.00/);
+    expect(printed).not.toMatch(/Por entregar: Mari/);
+  });
+
   it('prints no hand-in section when nobody handed cash in', () => {
     const printed = lines(
       shiftReportTicket({

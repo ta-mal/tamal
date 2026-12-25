@@ -57,6 +57,25 @@ export function receivedAfterClose(
 }
 
 /**
+ * #1502 (proposed, "dar-por-perdido"): what managers wrote off of the cash the close of `shiftId`
+ * left with each waiter: the `write_off` movements of any shift that name it, never below 0 per
+ * person. In no drawer. The server's `written_off_after_close`.
+ */
+export function writtenOffAfterClose(
+  shiftId: string,
+  movements: readonly CashMovement[],
+): Map<string, number> {
+  const fixes = fixesOf(movements);
+  const got = new Map<string, number>();
+  for (const m of movements) {
+    if (m.kind !== 'write_off' || m.from_shift_id !== shiftId || m.from_staff_id == null) continue;
+    got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
+  }
+  for (const [who, amount] of got) got.set(who, Math.max(0, amount));
+  return got;
+}
+
+/**
  * What the shift's cashier received from each person: the `cash_in` movements that name her plus
  * the corrections that point at them, never below 0 per person (`received_from`).
  */

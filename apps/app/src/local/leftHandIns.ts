@@ -1,7 +1,7 @@
 import type { CashMovement, Centavos, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
-import { receivedAfterClose } from './handIn';
+import { receivedAfterClose, writtenOffAfterClose } from './handIn';
 
 /**
  * #1487 (proposed, recommended default "siguiente-turno"): the cash a closed shift left with a
@@ -18,11 +18,22 @@ export interface LeftHandIn {
   pending: Centavos;
 }
 
-/** Each closed shift's cash still with a waiter, oldest close first (then shift id). */
-export function leftHandIns(
-  shifts: readonly Shift[],
-  movements: readonly CashMovement[],
-): LeftHandIn[] {
+/** One waiter's left cash of one closed shift, received or not. */
+interface LeftCash {
+  shiftId: string;
+  staffId: string;
+  /** What she still has to hand over of it (0 or more). */
+  pending: number;
+  /** #1502: what a manager wrote off of it, at most what the receipts left (0 or more). */
+  writtenOff: number;
+}
+
+/**
+ * Each closed shift's left cash by waiter, oldest close first (then shift id): what the close
+ * left, less what later shifts received (a receipt is real cash, so it counts first), less what
+ * a manager wrote off (#1502, `writtenOffAfterClose`): the server's `left_owed` and corte.
+ */
+function leftCash(shifts: readonly Shift[], movements: readonly CashMovement[]): LeftCash[] {
   const closed = shifts
     .filter((s) => s.status === 'closed' && (s.close?.hand_ins_left ?? []).length > 0)
     .sort(
@@ -32,13 +43,41 @@ export function leftHandIns(
     );
   return closed.flatMap((s) => {
     const got = receivedAfterClose(s.id, movements);
-    return (s.close?.hand_ins_left ?? []).flatMap((h): LeftHandIn[] => {
-      const pending = h.amount - (got.get(h.staff_id) ?? 0);
-      return pending > 0
-        ? [{ shiftId: s.id, staffId: h.staff_id, pending: cappedSum([pending as Centavos]) }]
-        : [];
+    const off = writtenOffAfterClose(s.id, movements);
+    return (s.close?.hand_ins_left ?? []).map((h): LeftCash => {
+      const left = Math.max(0, h.amount - (got.get(h.staff_id) ?? 0));
+      const writtenOff = Math.min(off.get(h.staff_id) ?? 0, left);
+      return { shiftId: s.id, staffId: h.staff_id, pending: left - writtenOff, writtenOff };
     });
   });
+}
+
+/** Each closed shift's cash still with a waiter, oldest close first (then shift id). */
+export function leftHandIns(
+  shifts: readonly Shift[],
+  movements: readonly CashMovement[],
+): LeftHandIn[] {
+  return leftCash(shifts, movements).flatMap((c): LeftHandIn[] =>
+    c.pending > 0
+      ? [{ shiftId: c.shiftId, staffId: c.staffId, pending: cappedSum([c.pending as Centavos]) }]
+      : [],
+  );
+}
+
+/**
+ * #1502 (proposed, "dar-por-perdido"): what managers wrote off of the cash closed shifts the
+ * device holds left with `staffId`: her Mi turno shows it as written off, not as owed.
+ */
+export function leftWrittenOff(
+  shifts: readonly Shift[],
+  movements: readonly CashMovement[],
+  staffId: string,
+): Centavos {
+  return cappedSum(
+    leftCash(shifts, movements)
+      .filter((c) => c.staffId === staffId && c.writtenOff > 0)
+      .map((c) => c.writtenOff as Centavos),
+  );
 }
 
 /** One waiter's cash from closed cortes, as Caja lists it on the open shift. */

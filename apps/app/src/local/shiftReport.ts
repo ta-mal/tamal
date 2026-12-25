@@ -16,7 +16,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { withKeptOrders } from './corteKept';
-import { atTable, receivedAfterClose, type TableCash } from './handIn';
+import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
@@ -125,6 +125,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     payments,
     tableCashOf(shift, taken, movements, known, weekdays, payments),
     receivedAfterClose(shift.id, input.movements), // #1487: later shifts' receipts naming it
+    writtenOffAfterClose(shift.id, input.movements), // #1502: managers' write-offs naming it
   );
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);
@@ -271,6 +272,8 @@ export function handIns(
   cash: TableCash,
   /** #1487: what later shifts received of what she still had here; at most that leaves `pending`. */
   later: ReadonlyMap<string, number> = new Map(),
+  /** #1502: what managers wrote off of it; at most what the receipts left leaves `pending`. */
+  off: ReadonlyMap<string, number> = new Map(),
 ): HandIn[] {
   const rows = new Map<string, Payment[]>();
   for (const p of payments) {
@@ -284,14 +287,16 @@ export function handIns(
     .map(([staff_id, mine]) => {
       const owed = byPerson.get(staff_id)?.pending ?? ZERO;
       const after = Math.min(later.get(staff_id) ?? 0, owed) as Centavos;
+      const gone = Math.min(off.get(staff_id) ?? 0, owed - after) as Centavos;
       return {
         staff_id,
         count: mine.length,
         amount: cappedSum(mine.map((p) => p.amount)),
         tips: cappedSum(mine.map((p) => p.tip ?? ZERO)),
         received: cappedSum([byPerson.get(staff_id)?.received ?? ZERO]),
-        pending: cappedSum([(owed - after) as Centavos]),
+        pending: cappedSum([(owed - after - gone) as Centavos]),
         received_after_close: cappedSum([after]),
+        written_off: cappedSum([gone]),
       };
     });
 }

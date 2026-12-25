@@ -23,7 +23,7 @@ import {
   recordMovement,
   recountShift,
 } from './shiftDocs';
-import { HAND_IN_REASON } from '@tamal/tickets';
+import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/tickets';
 import type { PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import {
@@ -113,6 +113,18 @@ export interface ShiftCommands {
    * Nothing pending is refused (`nothing_to_receive`).
    */
   receiveLeftHandIn(staffId: string, approval?: CashApproval): Promise<CashMovement[]>;
+  /**
+   * #1502 (proposed, "dar-por-perdido"): a manager writes off all that closed cortes left with a
+   * waiter and nobody will hand over, with a reason (`WRITE_OFF_REASONS`): one `write_off` per
+   * closed shift naming it, recorded in this tablet's open shift, in no drawer. The same rule as
+   * "Recibir": a person who may not reopen needs a manager's PIN (`approval`). Nothing pending is
+   * refused (`nothing_to_receive`).
+   */
+  writeOffLeftHandIn(
+    staffId: string,
+    reason: WriteOffReason,
+    approval?: CashApproval,
+  ): Promise<CashMovement[]>;
   correct(
     movementId: string,
     input: {
@@ -385,6 +397,70 @@ export function createShiftCommands(
     return { ...movement, authorized_by: approval.staffId, authorization_proof: proof };
   }
 
+  /**
+   * #1487 "Recibir" (`cash_in`) and #1502 "Dar por perdido" (`write_off`) of what closed cortes
+   * left with a waiter: one movement per closed shift naming it, in this tablet's open shift, by
+   * a person who may reopen or with a manager's PIN, one proof per movement.
+   */
+  function settleLeftHandIn(
+    staffId: string,
+    kind: 'cash_in' | 'write_off',
+    reasonCode: string,
+    approval: CashApproval | undefined,
+  ): Promise<CashMovement[]> {
+    return onOpenShift(
+      'pos.reopen',
+      async (db, shift, actor, allowedBy) => {
+        // it is a cash movement too: the person or the manager may record one
+        try {
+          await can(db, who.staffId, 'pos.cash_movement');
+        } catch (refused) {
+          if (allowedBy === null) throw refused;
+          try {
+            await can(db, allowedBy.staffId, 'pos.cash_movement');
+          } catch {
+            throw new PosError('approver_not_allowed', 'that person may not allow this');
+          }
+        }
+        // worked out here, in the same serial step as the save, so two taps settle it once
+        const waiting = (await readLeftHandIns(db, shift.location_id)).rows.filter(
+          (h) => h.staffId === staffId,
+        );
+        if (waiting.length === 0) {
+          throw new PosError('nothing_to_receive', `nothing is waiting from ${staffId}`);
+        }
+        const moves: CashMovement[] = [];
+        for (const h of waiting) {
+          const valid = recordMovement(
+            {
+              shiftId: shift.id,
+              kind,
+              amount: h.pending,
+              reasonCode,
+              fromStaffId: staffId,
+              fromShiftId: h.shiftId,
+            },
+            actor,
+          );
+          // one PIN typed, one proof per movement: each signs with its own copy of the key,
+          // and `onOpenShift` zeroes the typed one at the end
+          const copy =
+            allowedBy === null
+              ? null
+              : {
+                  staffId: allowedBy.staffId,
+                  keys: { proofKey: allowedBy.keys.proofKey.slice() },
+                };
+          moves.push(await approved(valid, copy, actor));
+        }
+        await db.batch(moves.flatMap((m) => saveMovement(m, actor.now)));
+        notifyWrite();
+        return moves;
+      },
+      approval,
+    );
+  }
+
   return {
     open: (openingFloat) =>
       serially(async () => {
@@ -431,57 +507,14 @@ export function createShiftCommands(
       }),
 
     receiveLeftHandIn: (staffId, approval) =>
-      onOpenShift(
-        'pos.reopen',
-        async (db, shift, actor, allowedBy) => {
-          // the receipt is a cash movement too: the person or the manager may record one
-          try {
-            await can(db, who.staffId, 'pos.cash_movement');
-          } catch (refused) {
-            if (allowedBy === null) throw refused;
-            try {
-              await can(db, allowedBy.staffId, 'pos.cash_movement');
-            } catch {
-              throw new PosError('approver_not_allowed', 'that person may not allow this');
-            }
-          }
-          // worked out here, in the same serial step as the save, so two taps receive it once
-          const waiting = (await readLeftHandIns(db, shift.location_id)).rows.filter(
-            (h) => h.staffId === staffId,
-          );
-          if (waiting.length === 0) {
-            throw new PosError('nothing_to_receive', `nothing is waiting from ${staffId}`);
-          }
-          const receipts: CashMovement[] = [];
-          for (const h of waiting) {
-            const valid = recordMovement(
-              {
-                shiftId: shift.id,
-                kind: 'cash_in',
-                amount: h.pending,
-                reasonCode: HAND_IN_REASON,
-                fromStaffId: staffId,
-                fromShiftId: h.shiftId,
-              },
-              actor,
-            );
-            // one PIN typed, one proof per receipt: each signs with its own copy of the key,
-            // and `onOpenShift` zeroes the typed one at the end
-            const copy =
-              allowedBy === null
-                ? null
-                : {
-                    staffId: allowedBy.staffId,
-                    keys: { proofKey: allowedBy.keys.proofKey.slice() },
-                  };
-            receipts.push(await approved(valid, copy, actor));
-          }
-          await db.batch(receipts.flatMap((m) => saveMovement(m, actor.now)));
-          notifyWrite();
-          return receipts;
-        },
-        approval,
-      ),
+      settleLeftHandIn(staffId, 'cash_in', HAND_IN_REASON, approval),
+
+    writeOffLeftHandIn: (staffId, reason, approval) => {
+      if (!(WRITE_OFF_REASONS as readonly string[]).includes(reason)) {
+        return Promise.reject(new PosError('reason_required', 'a write-off needs its reason'));
+      }
+      return settleLeftHandIn(staffId, 'write_off', reason, approval);
+    },
 
     correct: (movementId, { approval, ...input }) =>
       onOpenShift(
