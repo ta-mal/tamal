@@ -189,10 +189,19 @@ for (const [name, size] of [
   });
 }
 
-test('the goals window rises as it opens, and stays still with reduced motion (#1372)', async ({
+test('the goals window fades as it opens and never moves, and stays still with reduced motion (#1372, #1520)', async ({
   page,
 }) => {
   await openSummary(page);
+  // #1520: a window that rises moves its buttons under a tap, which is then lost
+  const keyframes = await page.evaluate(() =>
+    [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule) => rule instanceof CSSKeyframesRule && rule.name === 'goals-in')
+      .map((rule) => rule.cssText),
+  );
+  expect(keyframes).toHaveLength(1);
+  expect(keyframes[0]).not.toMatch(/transform|translate/);
   const motion = async () => {
     await page.getByRole('button', { name: 'Metas', exact: true }).click();
     const form = page.getByRole('dialog', { name: 'Metas de venta' });
