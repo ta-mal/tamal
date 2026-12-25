@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { applyPull, applySnapshot } from './apply';
+import { leftPending } from './handIn';
 import { ANA, id, pullOf, shiftOf, snapshotOf, T0 } from './fixtures.testing';
 import { readMyShift } from './myShift';
 import { readCashDesk } from './shiftStore';
@@ -182,5 +183,46 @@ describe('an older closed shift goes once its cash is all received, as the corte
     const all = await deviceWith([closed], [got, lowered, left(810, closed, 8000)]);
     await applyPull(all, pullOf('11'));
     expect((await all.query(`SELECT id FROM pos_shift WHERE id = ?`, [closed.id])).length).toBe(0);
+  });
+});
+
+describe('the listed figures never ask more than the close could say (security review)', () => {
+  const kept = async (closed: Shift, cash: CashMovement[]) => {
+    const db = await deviceWith([closed], cash);
+    await applyPull(db, pullOf('11'));
+    return (await db.query(`SELECT id FROM pos_shift WHERE id = ?`, [closed.id])).length === 1;
+  };
+  const docOf = (closed: Shift) => {
+    const doc = closed.close?.hand_ins_left?.[0];
+    if (doc == null) throw new Error('the close left nothing');
+    return doc;
+  };
+
+  it('a close saying less than its payments asks for what it says, plus what was lowered', async () => {
+    const closed = closedShift(710, ago(30), 100);
+    const doc = docOf(closed);
+    expect(leftPending(closed.id, doc, [])).toBe(100);
+    expect(await kept(closed, [left(810, closed, 100)])).toBe(false);
+    const got = cross(800, closed);
+    const lowered = fix(801, got, -5000);
+    expect(leftPending(closed.id, doc, [got, lowered])).toBe(5100);
+    expect(await kept(closed, [got, lowered, left(810, closed, 5099)])).toBe(true);
+    expect(await kept(closed, [got, lowered, left(810, closed, 5100)])).toBe(false);
+  });
+
+  it('a close saying more than its payments and short could make is read by its amount', async () => {
+    const closed = closedShift(710, ago(30), 20000);
+    const doc = docOf(closed);
+    expect(leftPending(closed.id, doc, [cross(800, closed)])).toBe(20000);
+    expect(await kept(closed, [cross(800, closed), left(810, closed, 19999)])).toBe(true);
+  });
+
+  it('a correction counts in its receipt’s shift only', async () => {
+    const closed = closedShift(710, ago(30), 15000);
+    const doc = docOf(closed);
+    const got = cross(800, closed);
+    const elsewhere = { ...fix(801, got, -5000), shift_id: OPEN.id };
+    expect(leftPending(closed.id, doc, [got, elsewhere])).toBe(5000);
+    expect(await kept(closed, [got, elsewhere, left(810, closed, 5000)])).toBe(false);
   });
 });

@@ -369,8 +369,9 @@ def _merge_and_write(
         table_cash_staff=known.table_cash_staff,
         former_staff=known.former_staff,
         table_ids=known.table_ids,
-        # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`
-        left_received=push_store.load_left_received(conn, device.device_id, left_from),
+        # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`;
+        # #1521: a correction names no shift, so the shifts its target names are read too
+        left_received=push_store.load_left_received(conn, device.device_id, left_from | aimed_at),
         # TM-1511: a second receipt of a payment another receipt covers is `duplicate_hand_in`
         covered_payments=push_store.load_covered(conn, device.device_id, covered_ids),
         corrected=corrected,

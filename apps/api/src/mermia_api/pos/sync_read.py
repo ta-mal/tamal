@@ -125,13 +125,20 @@ _AWAY = f"""m.tenant_id = z.tenant_id and m.location_id = z.location_id
           and m.covers_payment_ids is not null
           and not (m.flags && array[{_HELD}]::text[])
           and m.from_staff_id = (h ->> 'staff_id')::uuid"""
+_AWAY_FIX = f"""c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
+                   and c.corrects_id = m.id and c.kind = 'correction'
+                   and not (c.flags && array[{_HELD}]::text[])"""
 _AWAY_NAMED = f"""coalesce((
         select sum(m.amount + coalesce((
                  select sum(c.amount) from public.pos_cash_movement c
-                 where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
-                   and c.corrects_id = m.id and c.kind = 'correction'
-                   and not (c.flags && array[{_HELD}]::text[])), 0))
+                 where {_AWAY_FIX}), 0))
         from public.pos_cash_movement m where {_AWAY}), 0)"""
+# Security review: never more than the close said plus what such corrections lowered, and a close
+# that says more than its payments and `short` could make is read by its `amount`.
+_AWAY_LOWERED = f"""coalesce((
+        select sum(-c.amount) from public.pos_cash_movement m
+        join public.pos_cash_movement c on {_AWAY_FIX}
+        where {_AWAY} and c.amount < 0), 0)"""
 _AWAY_WORTH = f"""coalesce((
         select sum((x ->> 'amount')::bigint) from jsonb_array_elements(h -> 'payments') x
         where exists (
@@ -140,11 +147,14 @@ _AWAY_WORTH = f"""coalesce((
 _LISTED = """coalesce((
         select sum((x ->> 'amount')::bigint) from jsonb_array_elements(h -> 'payments') x), 0)"""
 _GAP = f"({_AWAY_WORTH} - {_AWAY_NAMED})"
-_LEFT_NOW = f"""(case when jsonb_typeof(h -> 'payments') = 'array'
-        then greatest(0, {_LISTED} - {_AWAY_WORTH} + greatest(0,
+_LEFT_NOW = f"""(case when jsonb_typeof(h -> 'payments') is distinct from 'array'
+          then (h ->> 'amount')::bigint
+        when (h ->> 'amount')::bigint > {_LISTED} + coalesce((h ->> 'short')::bigint, 0)
+          then (h ->> 'amount')::bigint
+        else greatest(0, least((h ->> 'amount')::bigint + {_AWAY_LOWERED},
+          {_LISTED} - {_AWAY_WORTH} + greatest(0,
           coalesce((h ->> 'short')::bigint, 0) + {_GAP}
-          - least(coalesce((h ->> 'spare')::bigint, 0), greatest(0, {_GAP}))))
-        else (h ->> 'amount')::bigint end)"""
+          - least(coalesce((h ->> 'spare')::bigint, 0), greatest(0, {_GAP}))))) end)"""
 _LEFT_SHIFTS = f"""
 with z as (
   select z.id, z.closed_at, z.close_hand_ins_left, z.tenant_id, z.location_id

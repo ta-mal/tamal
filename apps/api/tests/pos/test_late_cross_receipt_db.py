@@ -59,9 +59,11 @@ def _close(
     return closed
 
 
-def _cross(b: p.Shift, a: p.Shift, waiter: UUID, by: UUID, pay: UUID) -> p.CashMovement:
+def _cross(
+    b: p.Shift, a: p.Shift, waiter: UUID, by: UUID, pay: UUID, amount: int = OVER
+) -> p.CashMovement:
     return p.CashMovement(
-        id=uuid4(), shift_id=b.id, kind=p.CashMovementKind.cash_in, amount=OVER,
+        id=uuid4(), shift_id=b.id, kind=p.CashMovementKind.cash_in, amount=amount,
         reason_code="waiter_hand_in", from_staff_id=waiter, from_shift_id=a.id,
         covers_payment_ids=[pay], created_at=at(100), created_by=by, device_id=b.device_id,
     )  # fmt: skip
@@ -148,3 +150,49 @@ def test_a_correction_lowering_a_known_receipt_puts_the_cash_back(day: Day) -> N
     assert p.SyncFlag.duplicate_hand_in in _flags(
         day, manager, _left(c, closed, waiter, manager, 1)
     )
+
+
+@pytest.mark.db
+def test_a_correction_raising_a_receipt_of_cash_already_received_is_flagged(day: Day) -> None:
+    """Skeptic review: B received P1 with 100.00 before the close, which left P2 and the 37.00
+    P1 fell short of; C received that. A manager's +37.00 correction of B's receipt then takes
+    what is left below what C received: the same cash twice, flagged on the correction (the push
+    holds only it, so the server reads C's receipt by the shift B's receipt names)."""
+    manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
+    a, b, pays = _two_sales(day, waiter)
+    cross = _cross(b, a, waiter, day.cashier, pays[0].id, amount=10000)
+    assert _flags(day, day.cashier, cross) == []
+    short = LEFT - 10000
+    closed = _close(day, a, manager, waiter, pays, LEFT + short)
+    c = _following(day)
+    got = _flags(day, manager, _left(c, closed, waiter, manager, LEFT + short))
+    assert p.SyncFlag.duplicate_hand_in not in got
+    raised = p.CashMovement(
+        id=uuid4(), shift_id=b.id, kind=p.CashMovementKind.correction, amount=short,
+        reason_code="counted_wrong", corrects_id=cross.id, created_at=at(145),
+        created_by=manager, device_id=b.device_id,
+    )  # fmt: skip
+    assert p.SyncFlag.duplicate_hand_in in _flags(day, manager, raised)
+
+
+@pytest.mark.db
+def test_the_listed_payments_never_ask_more_than_the_close_said(day: Day) -> None:
+    """Security review: a close that says it left 1.00 while listing both payments leaves 1.00
+    in the snapshot's SQL (and C's receipt of 1.01 is a second one); a close that says more than
+    its payments could make is read by what it says."""
+    manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
+    a, _b, pays = _two_sales(day, waiter)
+    closed = _close(day, a, manager, waiter, pays, 100)
+    c = _following(day)
+    _closed_days_ago(day, closed, 30)
+    assert closed.id in {s.id for s in _snapshot(day).left_shifts}
+    assert _flags(day, manager, _left(c, closed, waiter, manager, 100)) == []
+    assert closed.id not in {s.id for s in _snapshot(day).left_shifts}
+    assert p.SyncFlag.duplicate_hand_in in _flags(
+        day, manager, _left(c, closed, waiter, manager, 1)
+    )
+    a2, _b2, pays2 = _two_sales(day, waiter)
+    more = _close(day, a2, manager, waiter, pays2, 2 * LEFT + 1)
+    _closed_days_ago(day, more, 30)
+    assert _flags(day, manager, _left(c, more, waiter, manager, 2 * LEFT)) == []
+    assert more.id in {s.id for s in _snapshot(day).left_shifts}

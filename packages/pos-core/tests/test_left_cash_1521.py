@@ -104,6 +104,33 @@ def test_a_close_from_before_v0_100_leaves_what_it_says() -> None:
     assert left_by_close(OLD, [AWAY]) == {}
 
 
+def test_the_listed_figures_never_ask_more_than_the_close_could_say() -> None:
+    """Security review: a close whose `amount` disagrees with its payments is read by `amount`
+    when it says more than they could make, and never above `amount` plus what standing
+    corrections of such receipts lowered them by when it says less."""
+    huge = [p.LeftPayment(payment_id=ONE, amount=9_000_000_000)]
+    small = p.HandInLeft(staff_id=WAITER, amount=100, payments=huge)
+    assert left_pending(OLD.id, small, []) == 100
+    assert left_pending(OLD.id, small, [_away(1, 50, [ONE])]) == 100
+    lowered = _fix(5, _away(1, 50, [ONE]), -30).model_copy(update={"authorized_by": MANAGER})
+    assert left_pending(OLD.id, small, [_away(1, 50, [ONE]), lowered]) == 130
+    nothing = p.HandInLeft(staff_id=WAITER, amount=50000, payments=[])
+    assert left_pending(OLD.id, nothing, []) == 50000
+    assert left_pending(OLD.id, nothing.model_copy(update={"short": 50000}), []) == 50000
+
+
+def test_a_correction_counts_in_its_receipts_shift_only() -> None:
+    """Security review: as the snapshot sends them, a correction of another drawer's receipt
+    made in some other shift changes nothing."""
+    row = table_cash_of(OLD, ORDERS, [], shifts=[OLD, NEW]).by_person[WAITER]
+    left = hand_in_left(WAITER, row)
+    assert left is not None
+    fix = _fix(5, AWAY, -5000).model_copy(update={"authorized_by": MANAGER})
+    assert left_pending(OLD.id, left, [AWAY, fix]) == 10000
+    elsewhere = fix.model_copy(update={"shift_id": uid(9, 99)})
+    assert left_pending(OLD.id, left, [AWAY, elsewhere]) == 7000
+
+
 def test_a_payment_is_listed_once() -> None:
     twice = [p.LeftPayment(payment_id=ONE, amount=100)] * 2
     with pytest.raises(ValueError, match="listed once"):

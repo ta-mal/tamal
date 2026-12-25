@@ -79,14 +79,23 @@ def _left(n: int, amount: int) -> p.CashMovement:
 def _flags(
     closed: p.Shift, stored: list[p.CashMovement], *pushed: p.CashMovement
 ) -> dict[UUID, list[SyncFlag]]:
-    """The flags the server gives `pushed`, holding `closed`, `NEW`, `LATER` and `stored`."""
+    """The flags the server gives `pushed`, holding `closed`, `NEW`, `LATER` and `stored`, read
+    as the real API reads them (`push_apply`, skeptic review): only what names the shifts the
+    push's movements name, or that the movements its corrections point at name."""
+    aims = {m.corrects_id for m in pushed if m.corrects_id is not None}
+    corrected = {m.id: m for m in stored if m.id in aims}
+    named = {m.from_shift_id for m in [*pushed, *corrected.values()] if m.from_shift_id}
+    naming = {m.id for m in stored if m.from_shift_id in named}
+    loaded = [m for m in stored if m.id in naming or m.corrects_id in naming]
     merged = merge_push(
         push(*pushed, device_id=DEVICE0),
-        StoredDocuments(
-            shifts={s.id: s for s in (closed, NEW, LATER)},
-            cash_movements={m.id: m for m in stored},
+        StoredDocuments(shifts={s.id: s for s in (closed, NEW, LATER)}),
+        replace(
+            KNOWS,
+            left_received=left_received_of(loaded),
+            cross_receipts={m.id: m for m in loaded},
+            corrected=corrected,
         ),
-        replace(KNOWS, left_received=left_received_of(stored)),
     )
     return {r.id: r.flags for r in merged.results}
 
@@ -138,6 +147,21 @@ def test_a_correction_lowering_a_known_receipt_puts_the_cash_back() -> None:
     held = _fix(3, late, -5000)
     assert _twice(_flags(KNEW, [late], held, _left(2, 8000))[uid(7, 2)])
     assert SyncFlag.permission_missing in _flags(KNEW, [late], held)[held.id]
+
+
+def test_a_correction_raising_a_receipt_of_cash_already_received_is_flagged() -> None:
+    """Skeptic review: the close knew of a 70.00 receipt of P1, so 80.00 was left, and a manager
+    received it. A manager's +50.00 correction of that receipt then takes what is left to 50.00:
+    the same cash received twice, whichever arrives first."""
+    seventy = _late(amount=7000)
+    close = _closed(8000)
+    raised = _fix(3, seventy, 5000).model_copy(update={"authorized_by": MANAGER})
+    got = _left(2, 8000)
+    assert _twice(_flags(close, [seventy, got], raised)[raised.id])
+    assert _twice(_flags(close, [seventy, raised], got)[got.id])
+    # one that lowers it takes nothing off: no flag
+    lowered = _fix(3, seventy, -1000).model_copy(update={"authorized_by": MANAGER})
+    assert not _twice(_flags(close, [seventy, got], lowered)[lowered.id])
 
 
 def test_an_older_shift_leaves_the_snapshot_once_its_cash_is_all_received() -> None:

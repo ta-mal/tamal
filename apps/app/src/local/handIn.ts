@@ -128,7 +128,10 @@ type HandInLeftDoc = NonNullable<NonNullable<Shift['close']>['hand_ins_left']>[n
  * those receipts, their standing corrections applied, fell short of and what the shift's own
  * receipts fell short of (`short`), less what the own ones received above theirs (`spare`). A
  * late receipt takes off at most the worth of what it covers; a correction lowering one puts the
- * cash back. A close from before v0.100.0 (no `payments`) leaves `amount`. The server's
+ * cash back. A close from before v0.100.0 (no `payments`) leaves `amount`. A correction counts
+ * only in its receipt's shift (as the snapshot sends it); never more than `amount` plus what
+ * standing corrections lowered those receipts by, and `amount` for a close that says more than
+ * its payments and `short` could make (security review). The server's
  * `tamal_pos_core.left_cash.left_pending`.
  */
 export function leftPending(
@@ -137,26 +140,41 @@ export function leftPending(
   movements: readonly CashMovement[],
 ): number {
   if (left.payments == null) return left.amount;
-  const fixes = fixesOf(movements.filter(crossStands));
-  const aways = movements.filter(
-    (m) =>
+  const worth = new Map(left.payments.map((x) => [x.payment_id, x.amount]));
+  const all = cappedSum([...worth.values()]);
+  const short = left.short ?? 0;
+  if (left.amount > all + short) return left.amount;
+  const aways = new Map<string, CashMovement>();
+  for (const m of movements) {
+    if (
       isCrossReceipt(m) &&
       m.from_shift_id === shiftId &&
       m.shift_id !== shiftId &&
       m.from_staff_id === left.staff_id &&
+      crossStands(m)
+    ) {
+      aways.set(m.id, m);
+    }
+  }
+  const fixes = movements.filter(
+    (m) =>
+      m.kind === 'correction' &&
+      m.corrects_id != null &&
+      aways.get(m.corrects_id)?.shift_id === m.shift_id &&
       crossStands(m),
   );
-  const worth = new Map(left.payments.map((x) => [x.payment_id, x.amount as number]));
+  const fixed = fixesOf(fixes);
+  const lowered = fixes.reduce((a, m) => a + Math.max(0, 0 - m.amount), 0);
   const away = new Set(
-    aways.flatMap((r) => r.covers_payment_ids ?? []).filter((i) => worth.has(i)),
+    [...aways.values()].flatMap((r) => r.covers_payment_ids ?? []).filter((i) => worth.has(i)),
   );
-  let awayWorth = 0;
-  for (const i of away) awayWorth += worth.get(i) ?? 0;
-  const gap = awayWorth - aways.reduce((a, r) => a + r.amount + (fixes.get(r.id) ?? 0), 0);
+  const awayWorth = cappedSum([...away].map((i) => worth.get(i) ?? (0 as Centavos)));
+  let named = 0;
+  for (const r of aways.values()) named += r.amount + (fixed.get(r.id) ?? 0);
+  const gap = awayWorth - named;
   const fill = Math.min(left.spare ?? 0, Math.max(0, gap));
-  let all = 0;
-  for (const v of worth.values()) all += v;
-  return Math.max(0, all - awayWorth + Math.max(0, (left.short ?? 0) + gap - fill));
+  const now = all - awayWorth + Math.max(0, short + gap - fill);
+  return Math.max(0, Math.min(now, left.amount + lowered));
 }
 
 /**

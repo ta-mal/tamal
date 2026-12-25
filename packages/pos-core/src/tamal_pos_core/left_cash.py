@@ -18,7 +18,14 @@ the tablet's Caja (`leftHandIns.ts`, its pruning SQL) read it alike.
 from collections.abc import Iterable
 from uuid import UUID
 
-from tamal_contracts.pos import COVERS_MAX, CashMovement, HandInLeft, LeftPayment, Shift
+from tamal_contracts.pos import (
+    COVERS_MAX,
+    CashMovement,
+    CashMovementKind,
+    HandInLeft,
+    LeftPayment,
+    Shift,
+)
 from tamal_pos_core.table_cash import WaiterCash, _fixes, cross_stands, is_cross_receipt
 
 
@@ -46,26 +53,44 @@ def left_pending(shift_id: UUID, left: HandInLeft, cash_movements: Iterable[Cash
     one held: `cross_stands`), plus what those receipts, their standing corrections applied,
     fell short of the payments they cover and what the shift's own receipts fell short of, less
     what the own receipts received above theirs (`table_cash`'s `pending`). Ids that are not
-    listed count for nothing. `left.amount` when the close lists no payments."""
+    listed count for nothing. `left.amount` when the close lists no payments.
+
+    A correction counts only in its receipt's shift, as the snapshot sends it (security review).
+    Security review: the listed figures never let more be asked than the close said plus what
+    standing corrections lowered such receipts by (an honest close: a later receipt only takes
+    off, a lowering correction puts back at most what it lowers), and a close that says more
+    than its payments and `short` could make (`amount` above them) is read by its `amount`."""
     if left.payments is None:
         return left.amount
+    worth = {x.payment_id: x.amount for x in left.payments}
+    if left.amount > sum(worth.values()) + left.short:
+        return left.amount
     listed = list(cash_movements)
-    fixes = _fixes(m for m in listed if cross_stands(m))
-    aways = [
-        m
+    aways = {
+        m.id: m
         for m in listed
         if is_cross_receipt(m)
         and m.from_shift_id == shift_id
         and m.shift_id != shift_id
         and m.from_staff_id == left.staff_id
         and cross_stands(m)
+    }
+    fixes = [
+        m
+        for m in listed
+        if m.kind is CashMovementKind.correction
+        and m.corrects_id in aways
+        and m.shift_id == aways[m.corrects_id].shift_id
+        and cross_stands(m)
     ]
-    worth = {x.payment_id: x.amount for x in left.payments}
-    away = {i for r in aways for i in r.covers_payment_ids or ()} & worth.keys()
+    fixed = _fixes(fixes)
+    lowered = sum(-m.amount for m in fixes if m.amount < 0)
+    away = {i for r in aways.values() for i in r.covers_payment_ids or ()} & worth.keys()
     away_worth = sum(worth[i] for i in away)
-    gap = away_worth - sum(r.amount + fixes.get(r.id, 0) for r in aways)
+    gap = away_worth - sum(r.amount + fixed.get(r.id, 0) for r in aways.values())
     fill = min(left.spare, max(0, gap))
-    return max(0, sum(worth.values()) - away_worth + max(0, left.short + gap - fill))
+    now = sum(worth.values()) - away_worth + max(0, left.short + gap - fill)
+    return max(0, min(now, left.amount + lowered))
 
 
 def left_by_close(shift: Shift, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:

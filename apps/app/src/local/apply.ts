@@ -374,13 +374,20 @@ const AWAY = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'cash_in
         AND ${alias}.shift_id <> pos_shift.id
         AND json_extract(${alias}.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
         AND ${NOT_REFUSED(alias)} AND ${HELD(alias)}`;
+// a standing correction of such a receipt, in the receipt's shift (as the snapshot sends it)
+const AWAY_FIX = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'correction'
+          AND json_extract(${alias}.doc, '$.corrects_id') = r.id AND ${alias}.shift_id = r.shift_id
+          AND ${NOT_REFUSED(alias)} AND ${HELD(alias)}`;
 const AWAY_NAMED = `COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
-        WHERE json_extract(c.doc, '$.kind') = 'correction'
-          AND json_extract(c.doc, '$.corrects_id') = r.id
-          AND ${NOT_REFUSED('c')} AND ${HELD('c')}), 0))
+        WHERE ${AWAY_FIX('c')}), 0))
       FROM pos_cash_movement AS r WHERE ${AWAY('r')}), 0)`;
+// security review: never more than the close said plus what such corrections lowered
+const AWAY_LOWERED = `COALESCE((
+      SELECT SUM(-json_extract(c.doc, '$.amount'))
+      FROM pos_cash_movement AS r JOIN pos_cash_movement AS c ON ${AWAY_FIX('c')}
+      WHERE ${AWAY('r')} AND json_extract(c.doc, '$.amount') < 0), 0)`;
 const AWAY_WORTH = `COALESCE((
       SELECT SUM(json_extract(x.value, '$.amount')) FROM json_each(h.value, '$.payments') AS x
       WHERE EXISTS (
@@ -389,10 +396,14 @@ const AWAY_WORTH = `COALESCE((
 const LISTED = `COALESCE((
       SELECT SUM(json_extract(x.value, '$.amount')) FROM json_each(h.value, '$.payments') AS x), 0)`;
 const GAP = `(${AWAY_WORTH} - ${AWAY_NAMED})`;
+// a close that says more than its payments and `short` could make is read by its amount
 const LEFT_NOW = `(CASE WHEN json_type(h.value, '$.payments') = 'array'
-    THEN MAX(0, ${LISTED} - ${AWAY_WORTH} + MAX(0,
+      AND json_extract(h.value, '$.amount')
+        <= ${LISTED} + COALESCE(json_extract(h.value, '$.short'), 0)
+    THEN MAX(0, MIN(json_extract(h.value, '$.amount') + ${AWAY_LOWERED},
+      ${LISTED} - ${AWAY_WORTH} + MAX(0,
       COALESCE(json_extract(h.value, '$.short'), 0) + ${GAP}
-      - MIN(COALESCE(json_extract(h.value, '$.spare'), 0), MAX(0, ${GAP}))))
+      - MIN(COALESCE(json_extract(h.value, '$.spare'), 0), MAX(0, ${GAP})))))
     ELSE json_extract(h.value, '$.amount') END)`;
 const LEFT_OWED = `EXISTS (
     SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
