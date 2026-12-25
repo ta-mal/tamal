@@ -335,12 +335,17 @@ const dropKeptOrphans = (): SqlStatement => ({
  */
 const NOT_REFUSED = (alias: string) =>
   `${alias}.id NOT IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)`;
+// none of the server's hold flags on it (`crossStands`, `writeOffStands`)
+const HELD = (alias: string) =>
+  `NOT EXISTS (SELECT 1 FROM json_each(${alias}.doc, '$.flags') AS f
+    WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))`;
+// #1527: a correction the server held as not a manager's changes nothing (`receivedAfterClose`)
 const LEFT_RECEIVED = `MAX(0, COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
         WHERE json_extract(c.doc, '$.kind') = 'correction'
           AND json_extract(c.doc, '$.corrects_id') = r.id
-          AND ${NOT_REFUSED('c')}), 0))
+          AND ${NOT_REFUSED('c')} AND ${HELD('c')}), 0))
       FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'cash_in'
         AND json_extract(r.doc, '$.covers_payment_ids') IS NULL /* #1511: no receipt of an open shift */
@@ -365,9 +370,6 @@ const LEFT_WRITTEN_OFF = `COALESCE((
  * (`short`), less what the own ones received above theirs (`spare`). A close from before v0.100.0
  * (no payments) leaves its amount.
  */
-const HELD = (alias: string) =>
-  `NOT EXISTS (SELECT 1 FROM json_each(${alias}.doc, '$.flags') AS f
-    WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))`;
 const AWAY = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'cash_in'
         AND json_extract(${alias}.doc, '$.covers_payment_ids') IS NOT NULL
         AND json_extract(${alias}.doc, '$.from_shift_id') = pos_shift.id

@@ -96,12 +96,15 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # out, and the receipts naming an open shift are sent in `cash_movements` too (with their
 # corrections), since the open shift's report counts them as received
 # (`tamal_pos_core.table_cash.is_cross_receipt`).
+# #1527: a correction of such a receipt the server flagged as not a manager's
+# (`WRITE_OFF_HELD_BY`) changes nothing (`tamal_pos_core.table_cash.received_after_close`).
 _HELD = ", ".join(f"'{flag.value}'" for flag in sorted(WRITE_OFF_HELD_BY))
-_RECEIVED = """greatest(0, coalesce((
+_RECEIVED = f"""greatest(0, coalesce((
         select sum(m.amount + coalesce((
                  select sum(c.amount) from public.pos_cash_movement c
                  where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
-                   and c.corrects_id = m.id and c.kind = 'correction'), 0))
+                   and c.corrects_id = m.id and c.kind = 'correction'
+                   and not (c.flags && array[{_HELD}]::text[])), 0))
         from public.pos_cash_movement m
         where m.tenant_id = z.tenant_id and m.location_id = z.location_id
           and m.from_shift_id = z.id and m.kind = 'cash_in' and m.covers_payment_ids is null

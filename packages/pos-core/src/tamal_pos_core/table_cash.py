@@ -71,8 +71,9 @@ def is_cross_receipt(m: CashMovement) -> bool:
     )
 
 
-def _left_receipt(m: CashMovement) -> bool:
-    """#1487: a receipt of the cash a closed shift's close left with a waiter (names no payment)."""
+def is_left_receipt(m: CashMovement) -> bool:
+    """#1487: a receipt of the cash a closed shift's close left with a waiter (names no payment).
+    A manager's (`pos.reopen`), and so is a correction of one (#1527)."""
     return (
         m.kind is CashMovementKind.cash_in
         and m.from_shift_id is not None
@@ -85,13 +86,14 @@ def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement])
     close left with her: the `cash_in` movements of any shift that name this one
     (`from_shift_id`) plus the corrections that point at them, never below 0 per person. In the
     later drawer's expected cash (it is its movement), never in this one's. #1511: a receipt of
-    the cash while the shift was open (`is_cross_receipt`) is no such receipt."""
-    # TODO: #1527 a correction of such a receipt is a manager's, and a held one changes nothing
+    the cash while the shift was open (`is_cross_receipt`) is no such receipt. #1527: a correction
+    of such a receipt is a manager's, and one the server flagged as not known to be a manager's
+    (`WRITE_OFF_HELD_BY`) changes nothing here (it stays in its own drawer's count)."""
     listed = list(cash_movements)
-    fixes = _fixes(listed)
+    fixes = _fixes(m for m in listed if cross_stands(m))
     got: dict[UUID, int] = {}
     for m in listed:
-        if _left_receipt(m) and m.from_shift_id == shift_id and m.from_staff_id is not None:
+        if is_left_receipt(m) and m.from_shift_id == shift_id and m.from_staff_id is not None:
             got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount + fixes.get(m.id, 0)
     return {who: max(0, amount) for who, amount in got.items()}
 
@@ -146,6 +148,7 @@ def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID,
     written off is accounted for twice. #1511: an open shift's receipt (`is_cross_receipt`) is
     none of these."""
     listed = list(cash_movements)
+    # TODO: #1529 leave held corrections out (`received_after_close`), with the real API's SQL
     fixes = _fixes(listed)
     got: dict[tuple[UUID, UUID], int] = {}
     off: dict[tuple[UUID, UUID], int] = {}
@@ -153,7 +156,7 @@ def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID,
         if m.from_shift_id is None or m.from_staff_id is None:
             continue
         pair = (m.from_shift_id, m.from_staff_id)
-        if _left_receipt(m):
+        if is_left_receipt(m):
             got[pair] = got.get(pair, 0) + m.amount + fixes.get(m.id, 0)
         elif write_off_stands(m):
             off[pair] = off.get(pair, 0) + m.amount

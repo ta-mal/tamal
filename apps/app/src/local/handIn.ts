@@ -65,14 +65,15 @@ export function crossStands(movement: Pick<CashMovement, 'flags'>): boolean {
 /**
  * #1487 (proposed, "siguiente-turno"): what later shifts received from each waiter of what the
  * close of `shiftId` left with her: the `cash_in` movements of any shift that name it
- * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. The
- * server's `received_after_close`.
+ * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. #1527: a
+ * correction of such a receipt is a manager's; one the server held (`crossStands` false) changes
+ * nothing here (it stays in its own drawer's count). The server's `received_after_close`.
  */
 export function receivedAfterClose(
   shiftId: string,
   movements: readonly CashMovement[],
 ): Map<string, number> {
-  const fixes = fixesOf(movements);
+  const fixes = fixesOf(movements.filter(crossStands));
   const got = new Map<string, number>();
   for (const m of movements) {
     if (m.kind !== 'cash_in' || m.from_shift_id !== shiftId || m.from_staff_id == null) continue;
