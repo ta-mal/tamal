@@ -183,6 +183,40 @@ describe('a refused receipt or write-off of a closed corte’s cash settles noth
     expect(after?.expected).toBe((before?.expected ?? 0) + 3500);
     expect(await readMyShift(db, ANA.id)).toMatchObject({ toHandIn: 3500, toHandInClosed: 3500 });
   });
+
+  it('#1513: a manager’s close leaves it out of the drawer and names it as still owed', async () => {
+    const { db, as, atTable, now } = await leftWithAna();
+    await atTable(401);
+    const before = (await readCashDesk(db, DEVICE))?.expected;
+    const receipt = await as(BETO).receiveHandIn(ANA.id);
+    await serverRefuses(db, now(), receipt.id, 'invalid');
+    const closed = await as(GERENTE).close({ counted: COUNT, note: null });
+    expect(closed.close?.expected_cash).toBe(before);
+    expect(closed.close?.hand_ins_left).toEqual([{ staff_id: ANA.id, amount: 3500 }]);
+  });
+
+  it('#1513: a refused correction moves nothing; a refused movement has none', async () => {
+    const { db, as, now } = await leftWithAna();
+    const base = (await readCashDesk(db, DEVICE))?.expected ?? 0;
+    const out = await as(BETO).record({ kind: 'cash_out', amount: 10000, reasonCode: 'supplies' });
+    const fix = await as(BETO).correct(out.id, { rightAmount: 5000, reasonCode: 'typo' });
+    expect((await readCashDesk(db, DEVICE))?.expected).toBe(base - 5000);
+    await serverRefuses(db, now(), fix.id, 'invalid');
+    expect((await readCashDesk(db, DEVICE))?.expected).toBe(base - 10000);
+    // the next correction starts from what the server holds: the 100.00 out, uncorrected
+    const again = await as(BETO).correct(out.id, { rightAmount: 6000, reasonCode: 'typo' });
+    expect(again.amount).toBe(4000);
+    expect((await readCashDesk(db, DEVICE))?.expected).toBe(base - 6000);
+    const stray = await as(BETO).record({
+      kind: 'cash_in',
+      amount: 2000,
+      reasonCode: 'change_fund',
+    });
+    await serverRefuses(db, now(), stray.id, 'out_of_range');
+    await expect(
+      as(BETO).correct(stray.id, { rightAmount: 0, reasonCode: 'typo' }),
+    ).rejects.toMatchObject({ code: 'not_found' });
+  });
 });
 
 describe('a closed shift whose receipt or write-off was refused stays on the device (#1505)', () => {
