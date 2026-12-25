@@ -24,6 +24,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
+from tamal_contracts.sync import LEFT_SHIFTS_DAYS
 from tamal_pos_core.copy_of import CarriedInCorte
 from tamal_pos_core.table_cash import TableCash, table_cash
 from tamal_pos_core.table_cash import at_table as at_table
@@ -317,6 +318,39 @@ def payment_shifts(
         (s for s in held if s.id in wanted and s.status is not ShiftStatus.open),
         key=lambda s: s.id,
     )
+
+
+def left_shifts(shifts: Iterable[Shift], *, now: dt.datetime) -> list[Shift]:
+    """What a snapshot sends as `left_shifts` (since v0.94.0, #1487, proposed): the closed
+    shifts among `shifts` (the location's) whose close left a waiter's cash with her
+    (`ShiftClose.hand_ins_left`) and that closed at most `LEFT_SHIFTS_DAYS` days before `now`
+    (the server's clock), by id. A device keeps a closed shift as long, so after a snapshot it
+    still shows what a later shift has to receive (with the receipts that name them)."""
+    reach = dt.timedelta(days=LEFT_SHIFTS_DAYS)
+    return sorted(
+        (
+            s
+            for s in shifts
+            if s.status is ShiftStatus.closed
+            and s.close is not None
+            and s.close.hand_ins_left
+            and now - s.close.at <= reach
+        ),
+        key=lambda s: s.id,
+    )
+
+
+def left_receipts(
+    cash_movements: Iterable[CashMovement], left: Iterable[Shift]
+) -> list[CashMovement]:
+    """#1487: the receipts that name one of the `left` shifts (`from_shift_id`), and the
+    corrections of those receipts (in the receiving shift, naming no closed shift), which a
+    snapshot sends with them in `cash_movements`: without a correction, a device that downloads
+    one after the receiving shift closed would read the receipt's whole amount as received."""
+    ids = {s.id for s in left}
+    moves = list(cash_movements)
+    receipts = {m.id for m in moves if m.from_shift_id is not None and m.from_shift_id in ids}
+    return [m for m in moves if m.id in receipts or m.corrects_id in receipts]
 
 
 def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:

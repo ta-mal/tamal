@@ -39,13 +39,34 @@ def _fixes(movements: Iterable[CashMovement]) -> dict[UUID, int]:
 
 
 def _receipts(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> list[CashMovement]:
+    """The shift's receipts of its waiters' cash. #1487: one that receives what a closed shift
+    left with her (`from_shift_id`) is plain cash-in here, no receipt of this shift's cash."""
     return [
         m
         for m in cash_movements
         if m.shift_id == shift_id
         and m.kind is CashMovementKind.cash_in
         and m.from_staff_id is not None
+        and m.from_shift_id is None
     ]
+
+
+def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
+    """#1487 (proposed): what later shifts received from each waiter of the cash this shift's
+    close left with her: the `cash_in` movements of any shift that name this one
+    (`from_shift_id`) plus the corrections that point at them, never below 0 per person. In the
+    later drawer's expected cash (it is its movement), never in this one's."""
+    listed = list(cash_movements)
+    fixes = _fixes(listed)
+    got: dict[UUID, int] = {}
+    for m in listed:
+        if (
+            m.kind is CashMovementKind.cash_in
+            and m.from_shift_id == shift_id
+            and m.from_staff_id is not None
+        ):
+            got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount + fixes.get(m.id, 0)
+    return {who: max(0, amount) for who, amount in got.items()}
 
 
 def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:

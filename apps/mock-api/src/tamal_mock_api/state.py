@@ -51,6 +51,8 @@ from tamal_pos_core import (
     PushContext,
     StoredDocuments,
     Unchecked,
+    left_receipts,
+    left_shifts,
     merge_push,
     orders_of_open_shifts,
     payment_shifts,
@@ -452,6 +454,18 @@ class PosState:
     def cash_of_open_shifts(self) -> list[CashMovement]:
         open_ids = {shift.id for shift in self.open_shifts()}
         return [m for _, m in self.cash.values() if m.shift_id in open_ids]
+
+    def left_shifts(self, now: dt.datetime) -> list[Shift]:
+        """#1487: the closed shifts whose close left a waiter's cash, as the server sends them."""
+        here = self.location[1].id
+        return left_shifts((s for _, s in self.shifts.values() if s.location_id == here), now=now)
+
+    def snapshot_cash(self, left: list[Shift]) -> list[CashMovement]:
+        """The open shifts' movements and (#1487) every receipt that names one of `left`."""
+        mine = self.cash_of_open_shifts()
+        seen = {m.id for m in mine}
+        late = left_receipts((m for _, m in self.cash.values()), left)
+        return mine + [m for m in late if m.id not in seen]
 
     def pull(self, cursor: str, limit: int) -> PullPage:
         """What changed after `cursor`, oldest first, at most `limit` things, and where that

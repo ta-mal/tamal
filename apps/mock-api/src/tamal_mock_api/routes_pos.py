@@ -113,10 +113,12 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
     middle of a shift gets what the open shifts are made of: their cash movements and the
     orders already paid in them. The PIN verifiers are made for the device that asks."""
     snap = demo.snapshot()
+    now = _now()
+    left = STATE.left_shifts(now)
     return snap.model_copy(
         update={
             "cursor": str(STATE.seq),
-            "generated_at": _now(),
+            "generated_at": now,
             "location": STATE.location[1],
             "settings": STATE.pos_settings(),
             "menu_items": STATE.menu_items(),
@@ -125,8 +127,9 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "open_orders": STATE.open_orders(),
             "open_shifts": STATE.open_shifts(),
             "shift_orders": STATE.shift_orders(),
-            "cash_movements": STATE.cash_of_open_shifts(),
+            "cash_movements": STATE.snapshot_cash(left),
             "payment_shifts": STATE.payment_shifts(),
+            "left_shifts": left,
         }
     )
 

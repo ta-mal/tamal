@@ -92,6 +92,10 @@ function handInBlocks(report: ShiftReport): TicketBlock[] {
     const received = entry.received ?? 0;
     if (received > 0)
       blocks.push(row(`   ${paper.shift.handInReceived}`, formatCentavos(centavos(received))));
+    // #1487: what a later shift received of what this close left (it is in that drawer)
+    const later = entry.received_after_close ?? 0;
+    if (later > 0)
+      blocks.push(row(`   ${paper.shift.handInReceivedLater}`, formatCentavos(centavos(later))));
     // #1475, #1485: the report says what she still owes (a refund can change it); a report from
     // before v0.93.0 has no `pending`
     const pending = entry.pending ?? Math.max(0, entry.amount + entry.tips - received);

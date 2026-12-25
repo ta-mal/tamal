@@ -415,7 +415,8 @@ def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
 
 def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
-    needs `pos.cash_movement`. One that names another device than the one pushing it is held
+    needs `pos.cash_movement`, and `pos.reopen` too for a receipt of a closed shift's cash
+    (`from_shift_id`, #1487). One that names another device than the one pushing it is held
     `identity_unverified` (#1032): its manager proof is of the pushing device's, and the drawer
     it says it came from is not vouched for. Stored, never refused."""
     flags: set[SyncFlag] = set()
@@ -431,6 +432,12 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
             flags.add(SyncFlag.unknown_staff)
         if not _allowed(
             ctx.staff, Permission.pos_cash_movement, movement.created_by, movement.authorized_by
+        ):
+            flags.add(SyncFlag.permission_missing)
+        # #1487 (proposed): receiving what a closed shift left with a waiter is a manager's, as
+        # the close that left it was (`state_flags_of_shift`)
+        if movement.from_shift_id is not None and not _allowed(
+            ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
         ):
             flags.add(SyncFlag.permission_missing)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):

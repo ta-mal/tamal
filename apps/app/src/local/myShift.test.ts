@@ -212,6 +212,44 @@ describe('myShiftOf, cash at the table (#1449)', () => {
     expect(both).toMatchObject({ toHandIn: 16000, toHandInClosed: 2500 });
   });
 
+  // #1487 (proposed, "siguiente-turno"): a later shift received it, naming the closed one
+  const lateReceipt = (n: number, amount: number, closed: string): CashMovement => ({
+    id: id(800 + n),
+    shift_id: SHIFT.id,
+    kind: 'cash_in',
+    amount: centavos(amount),
+    reason_code: 'waiter_hand_in',
+    from_staff_id: TAKER,
+    from_shift_id: closed,
+    created_at: T1,
+    created_by: BETO,
+    device_id: id(900),
+  });
+
+  it('stops showing what a closed shift left once a later shift received it (#1487)', () => {
+    const left = closedLeaving(704, 2500);
+    const got = base([], {
+      staffId: TAKER,
+      shifts: [left],
+      movements: [lateReceipt(1, 2500, left.id)],
+    });
+    expect(got).toMatchObject({ toHandIn: 0, toHandInClosed: 0 });
+    // part of it: the rest is still hers; a receipt of another closed shift is not this one's
+    const part = base([], {
+      staffId: TAKER,
+      shifts: [left],
+      movements: [lateReceipt(2, 1000, left.id), lateReceipt(3, 2500, id(799))],
+    });
+    expect(part).toMatchObject({ toHandIn: 1500, toHandInClosed: 1500 });
+    // and it is no receipt of her cash at the table in the open shift
+    const both = base(orders, {
+      staffId: TAKER,
+      shifts: [SHIFT, left],
+      movements: [lateReceipt(4, 2500, left.id)],
+    });
+    expect(both).toMatchObject({ toHandIn: 13500, toHandInClosed: 0 });
+  });
+
   it('what a close left with someone else, or at another location, is not hers', () => {
     expect(base([], { staffId: TAKER, shifts: [closedLeaving(702, 2500, ANA)] }).toHandIn).toBe(0);
     const elsewhere = { ...closedLeaving(703, 2500), location_id: id(999) };

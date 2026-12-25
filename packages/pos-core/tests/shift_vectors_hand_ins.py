@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pos_documents import (
     CASHIER,
+    MANAGER,
     WAITER,
     at,
     cash,
@@ -17,6 +18,7 @@ from pos_documents import (
     payment,
     reversal,
     shift,
+    shift_close,
     uid,
 )
 
@@ -210,6 +212,57 @@ def hand_ins_covered() -> list[tuple[Any, ...]]:
                    table=False)],
             [_receipt(1, 10000, [uid(6, 1, 1)])],
             [],
+        ),
+    ]  # fmt: skip
+
+
+def hand_ins_after_close() -> list[tuple[Any, ...]]:
+    """#1487 (proposed): the cash a closed shift left with Pedro is received in the next open
+    shift (a `cash_in` naming the closed shift, `from_shift_id`), and then corrected."""
+    left = p.HandInLeft(staff_id=WAITER, amount=13000)
+    closed = shift(
+        1,
+        close=shift_close(25, 150000, by=MANAGER).model_copy(update={"hand_ins_left": [left]}),
+        t=25,
+    )
+    following = shift(2, t=26)
+    sales = [
+        _at_table(1, 13000),
+        _sale(2, payment(2, 5000, method="cash", t=27, shift_id=following.id, device=1), WAITER),
+    ]
+    late = cash(
+        1,
+        13000,
+        shift_id=following.id,
+        t=30,
+        kind=p.CashMovementKind.cash_in,
+        reason_code="waiter_hand_in",
+        from_staff_id=WAITER,
+        from_shift_id=S1,
+        created_by=MANAGER,
+    )
+    fix = cash(
+        2,
+        -3000,
+        shift_id=following.id,
+        t=31,
+        kind=p.CashMovementKind.correction,
+        reason_code="typo",
+        corrects_id=uid(5, 1),
+    )
+    return [
+        (
+            "hand_ins_received_after_close",
+            "A manager closed the shift leaving Pedro's 130.00; the next shift received it and "
+            "then corrected the receipt by -30.00: the closed corte says 100.00 received after "
+            "the close and 30.00 still to hand over, and its drawer's sum is unchanged.",
+            S1, [closed, following], sales, [late, fix], [],
+        ),
+        (
+            "hand_ins_received_from_a_closed_shift",
+            "The next shift: the 130.00 from the closed corte, corrected to 100.00, is in its "
+            "drawer's sum and is no receipt of Pedro's 50.00 taken at a table in it.",
+            following.id, [closed, following], sales, [late, fix], [],
         ),
     ]  # fmt: skip
 

@@ -16,7 +16,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { withKeptOrders } from './corteKept';
-import { atTable, type TableCash } from './handIn';
+import { atTable, receivedAfterClose, type TableCash } from './handIn';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
@@ -121,7 +121,11 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
-  const hands = handIns(payments, tableCashOf(shift, taken, movements, known, weekdays, payments));
+  const hands = handIns(
+    payments,
+    tableCashOf(shift, taken, movements, known, weekdays, payments),
+    receivedAfterClose(shift.id, input.movements), // #1487: later shifts' receipts naming it
+  );
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);
   const courtesies = courtesyItems(closed);
@@ -262,7 +266,12 @@ function qrInReview(
  * the cashier has received from her and (#1475, #1485) what she still has to hand over, also for
  * a person whose only cash left is a refund the drawer paid: the server's `_hand_ins`.
  */
-export function handIns(payments: readonly Payment[], cash: TableCash): HandIn[] {
+export function handIns(
+  payments: readonly Payment[],
+  cash: TableCash,
+  /** #1487: what later shifts received of what she still had here; at most that leaves `pending`. */
+  later: ReadonlyMap<string, number> = new Map(),
+): HandIn[] {
   const rows = new Map<string, Payment[]>();
   for (const p of payments) {
     if (!atTable(p)) continue;
@@ -272,14 +281,19 @@ export function handIns(payments: readonly Payment[], cash: TableCash): HandIn[]
   for (const h of cash.hands) if (h.pending > 0 && !rows.has(h.staffId)) rows.set(h.staffId, []);
   return [...rows.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([staff_id, mine]) => ({
-      staff_id,
-      count: mine.length,
-      amount: cappedSum(mine.map((p) => p.amount)),
-      tips: cappedSum(mine.map((p) => p.tip ?? ZERO)),
-      received: cappedSum([byPerson.get(staff_id)?.received ?? ZERO]),
-      pending: cappedSum([byPerson.get(staff_id)?.pending ?? ZERO]),
-    }));
+    .map(([staff_id, mine]) => {
+      const owed = byPerson.get(staff_id)?.pending ?? ZERO;
+      const after = Math.min(later.get(staff_id) ?? 0, owed) as Centavos;
+      return {
+        staff_id,
+        count: mine.length,
+        amount: cappedSum(mine.map((p) => p.amount)),
+        tips: cappedSum(mine.map((p) => p.tip ?? ZERO)),
+        received: cappedSum([byPerson.get(staff_id)?.received ?? ZERO]),
+        pending: cappedSum([(owed - after) as Centavos]),
+        received_after_close: cappedSum([after]),
+      };
+    });
 }
 
 /** At most `LIST_MAX` rows: the biggest (the earlier of equal ones), still in their own order. */
@@ -371,9 +385,18 @@ export async function readShiftReport(
   const context = await readTicketContext(db);
   if (shiftRow === undefined || context === null) return null;
   const shift = JSON.parse(String(shiftRow.doc)) as Shift;
-  const movements = (
-    await db.query(`SELECT doc FROM pos_cash_movement WHERE shift_id = ?`, [shiftId])
-  ).map((row) => JSON.parse(String(row.doc)) as CashMovement);
+  const movements =
+    // #1487: and a later shift's receipts of what this one's close left, with their corrections
+    (
+      await db.query(
+        `SELECT doc FROM pos_cash_movement
+        WHERE shift_id = ?
+           OR json_extract(doc, '$.from_shift_id') = ?
+           OR json_extract(doc, '$.corrects_id') IN (
+                SELECT id FROM pos_cash_movement WHERE json_extract(doc, '$.from_shift_id') = ?)`,
+        [shiftId, shiftId, shiftId],
+      )
+    ).map((row) => JSON.parse(String(row.doc)) as CashMovement);
   const reasons = corteReasonWords(
     (await readState<Parameters<typeof corteReasonWords>[0]>(db, 'settings')) ?? {},
   );

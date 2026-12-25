@@ -143,6 +143,7 @@ export const paper = {
       'Entra al efectivo esperado cuando se recibe. Lo que falta por entregar no es faltante.',
     handInRow: (name: string, count: number) => `${name} (${count})`,
     handInReceived: 'Recibido',
+    handInReceivedLater: 'Recibido en otro turno',
     handInPending: (name: string) => `Por entregar: ${name}`,
     handInReason: 'Entrega de mesero',
     qrInReview: 'COBROS QR EN REVISIÓN',

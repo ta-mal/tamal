@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.93.0** (`API_VERSION` 0.93.0; v0.93.0, 2026-12-24, #1475, #1485, #1487, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.94.0** (`API_VERSION` 0.94.0; v0.94.0, 2026-12-25, #1487, proposed, recommended default
+"siguiente-turno": additive, `CashMovement.from_shift_id` (only with `from_staff_id`, never with `covers_payment_ids`, never its own shift: the
+closed shift whose `hand_ins_left` cash a receipt in a later open shift receives; it counts in that shift's `expected_cash` as any cash-in and is no
+receipt of her table cash there; one by someone who holds no `pos.reopen`, neither `created_by` nor `authorized_by`, is `permission_missing`; a
+manager's `authorization_proof` signs `from_staff_id` and `from_shift_id`), `HandIn.received_after_close` (what later shifts received of the
+waiter's pending cash, taken off `pending`) and `PosSnapshot.left_shifts` (the location's closed shifts of the last `LEFT_SHIFTS_DAYS` = 16 days
+whose close left cash with a waiter; the receipts that name them come in `cash_movements`). Migration `20261225150000_pos_closed_shift_cash.sql`;
+v0.93.0, 2026-12-24, #1475, #1485, #1487, proposed, recommended
 default: additive, `CashMovement.covers_payment_ids` (only with `from_staff_id`, at most 500: the payments at the table a waiter's receipt receives;
 null is a receipt from before v0.93.0, counted by its amount as before), `PaymentReversal.device_id` (set by the server: the device whose push
 brought a reversal it did not hold) and `HandIn.pending` (what she still has to hand over). Section 5.5: a covered payment reversed later comes out

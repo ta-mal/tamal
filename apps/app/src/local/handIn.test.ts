@@ -1,7 +1,7 @@
 import { type CashMovement, centavos, type Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, shiftOf, T0 } from './fixtures.testing';
-import { COVERS_MAX, tableCash } from './handIn';
+import { COVERS_MAX, receivedFrom, tableCash } from './handIn';
 import { handInReceipts } from './shiftDocs';
 
 /**
@@ -158,5 +158,15 @@ describe('the receipts of a Recibir (#1475)', () => {
     const out = handInReceipts(SHIFT.id, { ...hand, pending: total, uncovered: many }, actor);
     expect(out.map((m) => m.covers_payment_ids?.length)).toEqual([COVERS_MAX, 1]);
     expect(out.map((m) => m.amount)).toEqual([100 * COVERS_MAX, 100 + 700]);
+  });
+});
+
+describe('a receipt of what a closed shift left (#1487)', () => {
+  it('is plain cash in for the open shift, never a receipt of her cash at its tables', () => {
+    const late: CashMovement = { ...receipt(1, 13000, null), from_shift_id: id(1999) };
+    const cash = tableCash(SHIFT, [paid(1, 5000)], [], [late]);
+    expect(cash.hands).toMatchObject([{ staffId: PEDRO, received: 0, pending: 5000 }]);
+    expect(cash.takenBack).toBe(0);
+    expect(receivedFrom(SHIFT.id, [late]).size).toBe(0);
   });
 });

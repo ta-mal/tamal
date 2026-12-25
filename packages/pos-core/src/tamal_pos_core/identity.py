@@ -383,6 +383,9 @@ def all_proven(
                 corrects_id=moved.corrects_id,
                 expense_category_id=moved.expense_category_id,
                 note=moved.note,
+                # #1487: a receipt of a closed shift's cash signs the waiter and that shift too
+                from_staff_id=moved.from_staff_id,
+                from_shift_id=moved.from_shift_id,
             )
         elif act.subject == "event":
             # #1082, #1090: only the message that signs the event's kind, its order and its

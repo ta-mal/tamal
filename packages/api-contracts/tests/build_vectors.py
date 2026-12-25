@@ -466,18 +466,26 @@ def build_pin() -> str:
         # #1030 (proposed, v0.54.13): a cash movement signs its kind and signed amount
         # #1032 (proposed, v0.54.14): and its shift, the movement it corrects, its reason, its
         # expense category and its note
+        # #1487 (proposed, v0.94.0): a receipt of a closed shift's cash also signs the waiter and
+        # that shift, at the end; every other movement signs what it did before
         moved = []
-        for kind, amount, corrects, category, note in (
-            ("cash_out", 4_500 + n, None, _id(6, n), "Tortillas\nde Ana: 50 % 🌮"),
-            ("correction", -300 - n, _id(5, n), None, None),
+        for kind, amount, corrects, category, note, late in (
+            ("cash_out", 4_500 + n, None, _id(6, n), "Tortillas\nde Ana: 50 % 🌮", False),
+            ("correction", -300 - n, _id(5, n), None, None, False),
+            ("cash_in", 13_000 + n, None, None, None, True),
         ):
+            reason = "supplies" if corrects is None else "counted_wrong"
+            reason = "waiter_hand_in" if late else reason
+            waiter, closed = (_id(11, n), _id(12, n)) if late else (None, None)
             fields = {
                 "shift_id": _id(9, n),
                 "created_by": _id(10, n),
                 "corrects_id": corrects,
-                "reason_code": "supplies" if corrects is None else "counted_wrong",
+                "reason_code": reason,
                 "expense_category_id": category,
                 "note": note,
+                "from_staff_id": waiter,
+                "from_shift_id": closed,
             }
             message = pin.cash_movement_authorization_message(
                 staff,
@@ -488,10 +496,12 @@ def build_pin() -> str:
                 amount,
                 shift_id=_id(9, n),
                 created_by=_id(10, n),
-                reason_code="supplies" if corrects is None else "counted_wrong",
+                reason_code=reason,
                 corrects_id=corrects,
                 expense_category_id=category,
                 note=note,
+                from_staff_id=waiter,
+                from_shift_id=closed,
             )
             moved.append((kind, amount, fields, message))
         # #920: the percent as a person may type it, and the same value in its shortest form

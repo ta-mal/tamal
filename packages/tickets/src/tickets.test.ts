@@ -562,6 +562,30 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
     expect(printed).toMatch(/Por entregar: Mari +\$50\.00/);
   });
 
+  it('prints what a later shift received of what the close left (#1487)', () => {
+    const waiter = '00000000-0000-0000-0000-00000000000b';
+    const report: ShiftReport = {
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
+      hand_ins: [
+        {
+          staff_id: waiter,
+          count: 1,
+          amount: centavos(13000),
+          tips: centavos(0),
+          received: centavos(0),
+          pending: centavos(3000),
+          received_after_close: centavos(10000),
+        },
+      ],
+    };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/Recibido en otro turno +\$100\.00/);
+    expect(printed).toMatch(/Por entregar: Mari +\$30\.00/);
+  });
+
   it('prints no hand-in section when nobody handed cash in', () => {
     const printed = lines(
       shiftReportTicket({

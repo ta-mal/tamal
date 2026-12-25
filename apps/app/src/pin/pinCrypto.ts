@@ -288,6 +288,9 @@ export interface CashMovementSigned {
   correctsId: string | null;
   expenseCategoryId: string | null;
   note: string | null;
+  /** #1487: a receipt of a closed shift's cash (`from_shift_id`) signs the waiter and the shift. */
+  fromStaffId?: string | null;
+  fromShiftId?: string | null;
 }
 
 /**
@@ -310,6 +313,14 @@ export function cashMovementAuthorizationMessage(
   if (!/^[a-z0-9_]{1,60}$/.test(moved.reasonCode)) {
     throw new Error("a cash movement's reason is 1 to 60 of a-z, 0-9 and _");
   }
+  // #1487 (v0.94.0): two more parts at the end, only for a receipt of a closed shift's cash; any
+  // other movement signs what it did before
+  const late = moved.fromShiftId == null ? [] : [moved.fromShiftId.toLowerCase()];
+  if (late.length > 0) {
+    if (moved.fromStaffId == null)
+      throw new Error('a receipt from a closed shift names its waiter');
+    late.unshift(moved.fromStaffId.toLowerCase());
+  }
   return [
     'tamal/pin-authorization/v2',
     staffId.toLowerCase(),
@@ -325,6 +336,7 @@ export function cashMovementAuthorizationMessage(
     moved.reasonCode,
     moved.expenseCategoryId === null ? '-' : moved.expenseCategoryId.toLowerCase(),
     moved.note === null ? '-' : toBase64(utf8(moved.note)),
+    ...late,
   ].join('\n');
 }
 

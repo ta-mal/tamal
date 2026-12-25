@@ -167,8 +167,8 @@ const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
       return [
         {
           // A waiting movement keeps its shift: the cash push finds the location through it
-          // (`cashOutbox.ts`), so without it the movement would never be pushed (#748).
-          // TODO: #1487 a closed shift whose close left a waiter's cash goes too, and Mi turno with it
+          // (`cashOutbox.ts`), so without it the movement would never be pushed (#748). A closed
+          // shift whose close left a waiter's cash comes back in `left_shifts` (#1487).
           sql: `DELETE FROM pos_shift
                 WHERE id NOT IN (SELECT shift_id FROM shift_pending)
                   AND id NOT IN (SELECT m.shift_id FROM cash_pending p
@@ -345,6 +345,9 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.shift_orders.map(order),
     ...snapshot.open_shifts.map(shift),
     ...(snapshot.payment_shifts ?? []).map(shift),
+    // #1487: the closed shifts that left a waiter's cash, so Caja and her Mi turno keep it (the
+    // receipts that name them come in `cash_movements`)
+    ...(snapshot.left_shifts ?? []).map(shift),
     ...snapshot.cash_movements.map(cashMovement),
     dropKeptOrphans(),
     state('location', json(snapshot.location)),

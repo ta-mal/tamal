@@ -734,7 +734,8 @@ class ShiftClose(Model):
         "table (`Payment.at_table`) when the device closed, as its corte listed it, one entry "
         "per person. Set once with the close. A close that leaves any is a manager's: when "
         "`by` does not hold `pos.reopen`, the shift is stored and flagged "
-        '`permission_missing`. A waiter\'s "Mi turno" keeps showing it after the close. Empty: '
+        '`permission_missing`. A waiter\'s "Mi turno" keeps showing it after the close, until a '
+        "later shift receives it (`CashMovement.from_shift_id`, since v0.94.0). Empty: "
         "nothing left, or a close from before v0.92.0.",
     )
     recount_reason: Note | None = Field(
@@ -886,6 +887,17 @@ class CashMovement(Model):
         "that are not her cash at the table of this shift count for nothing. Null: a receipt "
         "from before v0.93.0, counted by its amount alone.",
     )
+    from_shift_id: UUID | None = Field(
+        default=None,
+        description="Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with "
+        "`covers_payment_ids`. The closed shift of the location whose close left this waiter's "
+        "cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash "
+        "enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this "
+        "shift, and the closed shift's report counts it as received after the close "
+        "(`HandIn.received_after_close`). A manager's: when neither `created_by` nor "
+        "`authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an "
+        "`authorization_proof` signs `from_staff_id` and this id too.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     authorized_by: UUID | None = None
@@ -904,6 +916,15 @@ class CashMovement(Model):
             raise ValueError("`from_staff_id` is only for a cash_in")
         if self.covers_payment_ids is not None and self.from_staff_id is None:
             raise ValueError("`covers_payment_ids` is only for a cash_in with `from_staff_id`")
+        if self.from_shift_id is not None and (
+            self.from_staff_id is None
+            or self.covers_payment_ids is not None
+            or self.from_shift_id == self.shift_id
+        ):
+            raise ValueError(
+                "`from_shift_id` is only for a cash_in with `from_staff_id`, with no "
+                "`covers_payment_ids`, naming another shift"
+            )
         return self
 
 
@@ -938,6 +959,13 @@ class HandIn(Model):
         "what a refund paid from the drawer before a receipt took back, plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
         "received. Null: a report from before v0.93.0 (`amount + tips - received`).",
+    )
+    received_after_close: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.94.0 (#1487, proposed): what later shifts received from her of what "
+        "she still had to hand over here (`CashMovement.from_shift_id` naming this shift, its "
+        "corrections applied), at most that; already out of `pending`. In the later drawer's "
+        "`expected_cash`, never in this one's.",
     )
 
 

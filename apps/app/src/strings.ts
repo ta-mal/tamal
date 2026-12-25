@@ -1419,9 +1419,10 @@ export const S = {
       toHandInHint:
         'Es el efectivo que cobraste en las mesas. Entrégaselo al cajero para que lo reciba.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
-      // her stays on Mi turno; the cashier no longer receives it, a manager follows up.
+      // her stays on Mi turno. #1487 ("siguiente-turno", 2026-12-25): the next cashier receives it
+      // with a manager's PIN, and then it goes.
       toHandInClosed: (amount: string) =>
-        `${amount} son de un corte ya cerrado: entrégaselo a un gerente.`,
+        `${amount} son de un corte ya cerrado: entrégaselo al cajero; lo recibe con el PIN de un gerente.`,
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
         `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
@@ -1494,6 +1495,17 @@ export const S = {
       receiveAria: (name: string) => `Recibir el efectivo de ${name}`,
       handInReason: 'Entrega de mesero',
       handInsHint: 'No cuenta en el cajón hasta que lo recibas.',
+      // DECISION (proposed, recommended default, 2026-12-25, #1487 "siguiente-turno"): the cash a
+      // closed corte left with a waiter is received here, in the next open shift, with a
+      // manager's PIN; it enters this drawer's count.
+      leftOwes: (name: string, amount: string) => `De un corte cerrado: ${name} ${amount}`,
+      leftAria: (name: string) => `Recibir el efectivo de ${name} de un corte cerrado`,
+      leftTitle: 'Recibir de un corte cerrado',
+      leftHint: (name: string, amount: string) =>
+        `${name} entrega ${amount} de un corte ya cerrado. Entra al conteo de este cajón.`,
+      leftTypePin: (name: string) => pinAsk(name, 'para recibir este efectivo'),
+      leftNoApprovers:
+        'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo reciba.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474): the close sheet receives it
       // too; a close that leaves some is a manager's.
       handInsCloseBlocked:

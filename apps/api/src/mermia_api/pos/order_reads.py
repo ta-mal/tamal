@@ -264,7 +264,17 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
              from public.pos_cash_movement m
              where m.tenant_id = s.tenant_id and m.location_id = s.location_id
                and m.shift_id = s.id
-             order by m.created_at_device, m.id),
+             order by m.created_at_device, m.id)
+       -- #1487: a later shift's receipt of what this one's close left, and its corrections
+       || array(select app.pos_cash_movement_document(m.tenant_id, m.id)::text
+                from public.pos_cash_movement m
+                where m.tenant_id = s.tenant_id and m.location_id = s.location_id
+                  and m.shift_id <> s.id
+                  and (m.from_shift_id = s.id
+                       or m.corrects_id in (select r.id from public.pos_cash_movement r
+                                            where r.tenant_id = s.tenant_id
+                                              and r.from_shift_id = s.id))
+                order by m.created_at_device, m.id),
        array(select app.pos_shift_document(z.tenant_id, z.id)::text from near z order by z.id),
        s.close_received_at,
        (select coalesce(jsonb_object_agg(y.id, y.created_at), '{{}}')::text from ours o
