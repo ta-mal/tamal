@@ -127,6 +127,7 @@ export function tableCash(
       // she reverses herself (a "Deshacer cobro") she gave back from her hand. The device is
       // the server's stamp; the payment's own device is never asked.
       // TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
+      // TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
       const back = p.reversal;
       const byCashier = back != null && back.by !== p.created_by;
       if (covered.has(id) || (byCashier && back.device_id === shift.device_id))

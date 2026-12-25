@@ -338,6 +338,7 @@ def load_known(
         },
         table_ids=frozenset(found["table"]),
         # #1485: a waiter deactivated before her phone synced still hands over what she took
+        # TODO: #1490 cash taken after she was deactivated is plain drawer cash
         table_cash_staff=frozenset(
             k
             for k, v in (found["staff"] | found["former_staff"]).items()

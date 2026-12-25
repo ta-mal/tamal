@@ -133,6 +133,7 @@ def table_cash(
             # she gave back from her hand. Both facts are the server's or the register's: the
             # device is stamped by the server, and the payment's own device is never asked.
             # TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
+            # TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
             back = pay.reversal
             if pay.id in covered:
                 return True

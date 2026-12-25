@@ -70,6 +70,7 @@ select is((select pg_get_constraintdef(oid) from pg_constraint
           'CHECK (((reversal_device_id IS NULL) OR (reversal_at IS NOT NULL)))',
           'a payment with no reversal names no reversal device');
 
+-- TODO: #1490 a deactivated waiter of another tenant is never in this location's context
 select is((select array_agg(id order by id) from app.pos_push_context('f1475000-0000-7000-8000-0000000000d1',
              '{}'::uuid[], now(), now()) where kind = 'former_staff'),
           array['f1475000-0000-7000-8000-0000000000b2'::uuid],
