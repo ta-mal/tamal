@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import {
   enter,
@@ -43,6 +44,16 @@ async function makeDish(page: Page, name: string): Promise<void> {
   expect(made.ok()).toBe(true);
 }
 
+/** Whole inside the tile: nothing the tile's rounded edge would cut off. */
+async function expectInside(target: Locator, frameOf: Locator): Promise<void> {
+  const at = await target.boundingBox();
+  const frame = await frameOf.boundingBox();
+  if (at === null || frame === null) throw new Error('The tile is not drawn.');
+  expect(at.x).toBeGreaterThanOrEqual(frame.x - 0.5);
+  expect(at.x + at.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+  expect(at.y + at.height).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+}
+
 for (const size of SIZES) {
   test(`${size.name}px: the tile counts the food's wait and shows "Lista para servir" after Listo`, async ({
     page,
@@ -73,6 +84,8 @@ for (const size of SIZES) {
     const wait = tile(page, label).getByTestId('tile-kitchen-wait');
     await expect(wait).toHaveText(/En cocina \d+ min/);
     await expect(tile(page, label).getByTestId('tile-kitchen-ready')).toHaveCount(0);
+    await expectInside(tile(page, label).locator('.pos-table-time'), tile(page, label));
+    await expectInside(tile(page, label).locator('.pos-table-amount'), tile(page, label));
     if (SHOTS !== undefined && info.project.name === 'chromium') {
       await page.screenshot({ path: path.join(SHOTS, `after-waiting-${size.name}.png`) });
     }
@@ -92,11 +105,8 @@ for (const size of SIZES) {
     await expect(tile(page, label).getByTestId('tile-kitchen-wait')).toHaveCount(0);
 
     // The chip stays inside its tile.
-    const chip = await ready.boundingBox();
-    const frame = await tile(page, label).boundingBox();
-    if (chip === null || frame === null) throw new Error('The tile is not drawn.');
-    expect(chip.x).toBeGreaterThanOrEqual(frame.x - 0.5);
-    expect(chip.x + chip.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+    await expectInside(ready, tile(page, label));
+    await expectInside(tile(page, label).locator('.pos-table-amount'), tile(page, label));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       size.viewport.width,
     );
