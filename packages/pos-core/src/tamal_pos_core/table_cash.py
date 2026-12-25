@@ -86,6 +86,7 @@ def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement])
     (`from_shift_id`) plus the corrections that point at them, never below 0 per person. In the
     later drawer's expected cash (it is its movement), never in this one's. #1511: a receipt of
     the cash while the shift was open (`is_cross_receipt`) is no such receipt."""
+    # TODO: #1527 a correction of such a receipt is a manager's, and a held one changes nothing
     listed = list(cash_movements)
     fixes = _fixes(listed)
     got: dict[UUID, int] = {}
@@ -107,6 +108,12 @@ CROSS_HELD_BY = WRITE_OFF_HELD_BY
 flagged with one of these (made without the permission, by an unknown person, unverified, or
 naming a shift it holds closed without a manager) still puts its cash in its own drawer, but
 receives nothing in the shift it names while the flag stands: the cash stays owed there."""
+
+
+def cross_stands(movement: CashMovement) -> bool:
+    """#1511, #1524: a receipt of another open shift's cash (`is_cross_receipt`), or a correction,
+    that counts in the shift it names: none of `CROSS_HELD_BY` on it."""
+    return CROSS_HELD_BY.isdisjoint(movement.flags)
 
 
 def write_off_stands(movement: CashMovement) -> bool:
@@ -158,10 +165,15 @@ def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID,
 def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UUID]:
     """#1511 (proposed): by payment id, the receipt that covers it (`covers_payment_ids` of a
     `cash_in`), the earliest by (`created_at`, id) when several do: `PushContext.covered_payments`,
-    as the real API's `app.pos_push_covered` reads it."""
-    # TODO: #1524 leave out receipts flagged with `CROSS_HELD_BY` (a manager's redo is no duplicate)
+    as the real API's `app.pos_push_covered` reads it. #1524: never a receipt of another shift's
+    cash held as not a cashier's (`cross_stands`): it receives nothing there, so a manager's redo
+    of it is no second receipt. The shift's own receipt covers what it names, flagged or not."""
     got: dict[UUID, UUID] = {}
-    receipts = [m for m in cash_movements if m.kind is CashMovementKind.cash_in]
+    receipts = [
+        m
+        for m in cash_movements
+        if m.kind is CashMovementKind.cash_in and (cross_stands(m) or not is_cross_receipt(m))
+    ]
     for m in sorted(receipts, key=lambda m: (m.created_at, str(m.id))):
         for i in m.covers_payment_ids or ():
             got.setdefault(i, m.id)
@@ -198,6 +210,9 @@ class WaiterCash:
     legacy: bool
     """A receipt from before v0.93.0 received from her in this shift: a new one names no
     payments either, so both are counted by their amounts."""
+    elsewhere: int = 0
+    """#1522: what other open shifts' drawers received of her cash here (never below 0): in
+    their counts, already out of `pending` (`HandIn.received_elsewhere`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,15 +254,16 @@ def table_cash(
         assert m.from_staff_id is not None
         by_receipt.setdefault(m.from_staff_id, []).append(m)
     # #1511: what other open shifts' drawers received of her cash here, with their corrections
-    # (in the receiving shift); one the server flagged as not a cashier's receives nothing here
-    away_fixes = _fixes(listed)
+    # (in the receiving shift); one the server flagged as not a cashier's receives nothing here,
+    # and (#1524) a correction so flagged changes nothing here (it stays in its own drawer)
+    away_fixes = _fixes(m for m in listed if cross_stands(m))
     by_away: dict[UUID, list[CashMovement]] = {}
     for m in listed:
         if (
             is_cross_receipt(m)
             and m.from_shift_id == shift.id
             and m.shift_id != shift.id
-            and CROSS_HELD_BY.isdisjoint(m.flags)
+            and cross_stands(m)
         ):
             assert m.from_staff_id is not None
             by_away.setdefault(m.from_staff_id, []).append(m)
@@ -284,7 +300,7 @@ def table_cash(
         away -= covered
         held = {i: v for i, v in mine.items() if i not in covered and i not in away}
         held |= {i: v for i, v in refunded.items() if i not in covered and i not in away}
-        # TODO: #1522 the corte says how much of her cash another drawer received
+        # #1522: what other drawers received of it, as the corte says (`WaiterCash.elsewhere`)
         away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
         away_worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in away)
         base = sum(held.values())
@@ -309,6 +325,7 @@ def table_cash(
         clean_over = sum(r.amount + fixes.get(r.id, 0) for r in clean) - sum(
             mine.get(i, 0) + refunded.get(i, 0) for i in clean_ids
         )
+        # TODO: #1526 an own receipt's excess after a later clearing makes up the gap
         fill = min(max(0, named - worth), max(0, clean_over), max(0, away_gap))
         # received above what it covers (a payment the server stored as plain drawer cash,
         # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
@@ -327,5 +344,6 @@ def table_cash(
             pending=base - used + max(0, short + away_gap - fill),
             uncovered=tuple(sorted(held, key=str)),
             legacy=any(r.covers_payment_ids is None for r in receipts),
+            elsewhere=max(0, away_named),
         )
     return TableCash(by_person=rows, taken_back=taken_back)

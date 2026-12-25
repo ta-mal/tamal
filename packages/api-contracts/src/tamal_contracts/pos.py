@@ -1010,6 +1010,14 @@ class HandIn(Model):
         "had to hand over here (`CashMovementKind.write_off` naming this shift), at most what "
         "`received_after_close` left of it; already out of `pending`. In no drawer.",
     )
+    received_elsewhere: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.99.0 (#1522, proposed): what other open shifts' drawers received "
+        "of her cash in this shift (`CashMovement.from_shift_id` with `covers_payment_ids`, "
+        "their corrections applied; never one the server flagged as not a cashier's or a "
+        "correction flagged as not a manager's), never below 0. In those drawers' "
+        "`expected_cash`, never in this one's; already out of `pending`.",
+    )
 
 
 class StrayPayment(Model):

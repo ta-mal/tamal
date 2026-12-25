@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from tamal_contracts.common import Model
-from tamal_contracts.pos import CashMovement, CashMovementKind, Order, PinSession, Shift, SyncFlag
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
 from tamal_contracts.sync import (
     PushEntity,
     PushOutcome,
@@ -32,7 +32,7 @@ from tamal_pos_core.merge import (
 )
 from tamal_pos_core.merge_copies import sources_of
 from tamal_pos_core.merge_voids import MergeSight
-from tamal_pos_core.table_cash import left_received_of
+from tamal_pos_core.table_cash import covered_payments_of, left_received_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -300,6 +300,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         if isinstance(movement, PushResult):
             results.append(movement)
             continue
+        # #1524: the movement a correction points at, as held (with its flags): one sent later in
+        # this push is not read, nor one the server refuses (security review), so a correction
+        # sent ahead of its receipt, or of a refused one, is a manager's (`flags_of_cash_movement`)
+        aim = movement.corrects_id
+        target = (
+            None
+            if aim is None or aim in ctx.refused_cash
+            else cash.get(aim) or ctx.corrected.get(aim)
+        )
         merged_cash = _skewed(
             PushEntity.cash_movement,
             merge_cash_movement(
@@ -308,6 +317,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 ctx,
                 shifts.get(movement.shift_id),
                 signed=sent_cash.pop(movement.id, None),  # #1026: first copy only, as orders
+                target=target,
             ),
             skewed,
         )
@@ -325,15 +335,11 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 held = ctx.left_received.get(pair, 0)
                 change = amount if fixed is None else amount - fixed.amount
                 ctx = replace(ctx, left_received={**ctx.left_received, pair: max(0, held + change)})
-            # #1511: a later receipt in this push of a payment this one covers is flagged too
-            if merged.kind is CashMovementKind.cash_in and merged.covers_payment_ids:
-                ctx = replace(
-                    ctx,
-                    covered_payments={
-                        **{i: merged.id for i in merged.covers_payment_ids},
-                        **ctx.covered_payments,
-                    },
-                )
+            # #1511: a later receipt in this push of a payment this one covers is flagged too;
+            # #1524: not after one held as not a cashier's (`covered_payments_of`)
+            covered = covered_payments_of([merged])
+            if covered:
+                ctx = replace(ctx, covered_payments={**covered, **ctx.covered_payments})
 
     return PushMerge(
         results=results,

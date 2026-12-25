@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.98.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.99.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1390,6 +1390,8 @@ export interface HandIn {
   received?: Centavos;
   /** Since v0.94.0 (#1487, proposed): what later shifts received from her of what she still had to hand over here (`CashMovement.from_shift_id` naming this shift, its corrections applied), at most that; already out of `pending`. In the later drawer's `expected_cash`, never in this one's. */
   received_after_close?: Centavos;
+  /** Since v0.99.0 (#1522, proposed): what other open shifts' drawers received of her cash in this shift (`CashMovement.from_shift_id` with `covers_payment_ids`, their corrections applied; never one the server flagged as not a cashier's or a correction flagged as not a manager's), never below 0. In those drawers' `expected_cash`, never in this one's; already out of `pending`. */
+  received_elsewhere?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */
   tips: Centavos;

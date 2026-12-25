@@ -54,6 +54,15 @@ export function isCrossReceipt(
 }
 
 /**
+ * #1511, #1524: a receipt of another open shift's cash, or a correction, that counts in the shift
+ * it names: none of the server's `CROSS_HELD_BY` (`WRITE_OFF_HELD_BY`) on it. The server's
+ * `cross_stands`.
+ */
+export function crossStands(movement: Pick<CashMovement, 'flags'>): boolean {
+  return !(movement.flags ?? []).some((flag) => WRITE_OFF_HELD_BY.includes(flag));
+}
+
+/**
  * #1487 (proposed, "siguiente-turno"): what later shifts received from each waiter of what the
  * close of `shiftId` left with her: the `cash_in` movements of any shift that name it
  * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. The
@@ -143,6 +152,9 @@ export interface PendingHandIn {
   uncovered: { id: string; amount: Centavos }[];
   /** A receipt from before v0.93.0 (no payments named) received from her in this shift. */
   legacy: boolean;
+  /** #1522: what other open shifts' drawers received of her cash here, their standing
+   * corrections applied: in their counts, already out of `pending`. */
+  elsewhere: Centavos;
 }
 
 export interface TableCash {
@@ -190,13 +202,15 @@ export function tableCash(
     receipts.set(m.from_staff_id, [...(receipts.get(m.from_staff_id) ?? []), m]);
   }
   const got = receivedFrom(shift.id, ours);
-  // #1511: what other open shifts' drawers received of her cash here, with their corrections
-  const awayFixes = fixesOf(movements);
+  // #1511: what other open shifts' drawers received of her cash here, with their corrections;
+  // #1524: a correction the server flagged as not a manager's changes nothing here
+  const awayFixes = fixesOf(movements.filter(crossStands));
   const aways = new Map<string, CashMovement[]>();
   for (const m of movements) {
     if (!isCrossReceipt(m) || m.from_shift_id !== shift.id || m.shift_id === shift.id) continue;
     // one the server flagged as not a cashier's receives nothing here (`CROSS_HELD_BY`)
-    if ((m.flags ?? []).some((flag) => WRITE_OFF_HELD_BY.includes(flag))) continue;
+    // TODO: #1526 one this tablet made, not synced yet, counts before the server can flag it
+    if (!crossStands(m)) continue;
     aways.set(m.from_staff_id, [...(aways.get(m.from_staff_id) ?? []), m]);
   }
   const people = [...new Set([...live.keys(), ...out.keys(), ...receipts.keys()])].sort((a, b) =>
@@ -276,6 +290,7 @@ export function tableCash(
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([id, amount]) => ({ id, amount: amount as Centavos })),
       legacy: theirs.some((r) => r.covers_payment_ids == null),
+      elsewhere: cappedSum([Math.max(0, awayNamed) as Centavos]),
     };
   });
   return { hands, takenBack: (0 - takenBack) as Centavos };

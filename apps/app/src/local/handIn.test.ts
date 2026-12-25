@@ -96,6 +96,23 @@ describe('a waiter’s cash received in another open shift (#1511)', () => {
     const naming = tableCash(SHIFT, [paid(1, 10000)], [], [got, fix, drawer]);
     expect([pending(naming), naming.takenBack]).toEqual([3000, -3000]);
   });
+
+  it('#1524: a correction the server flagged as not a manager’s changes nothing here', () => {
+    const got = away(1, 10000, [id(601)]);
+    const lowered: CashMovement = {
+      id: id(702),
+      shift_id: OTHER,
+      kind: 'correction',
+      amount: centavos(-3000),
+      reason_code: 'counted_wrong',
+      corrects_id: got.id,
+      created_at: T0,
+      created_by: id(300),
+      device_id: TABLET,
+      flags: ['permission_missing'],
+    };
+    expect(pending(tableCash(SHIFT, [paid(1, 10000)], [], [got, lowered]))).toBe(0);
+  });
 });
 
 describe('a waiter’s cash with a refund (#1475, #1485)', () => {
@@ -168,6 +185,7 @@ describe('the receipts of a Recibir (#1475)', () => {
       { id: id(602), amount: centavos(5000) },
     ],
     legacy: false,
+    elsewhere: centavos(0),
   };
 
   it('one cash-in for all she owes, naming the payments it covers', () => {

@@ -17,7 +17,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import PinSession, Shift
+from tamal_contracts.pos import CashMovement, PinSession, Shift
 
 DEFAULT_CLOCK_SKEW_TOLERANCE = dt.timedelta(minutes=5)
 # How long after a PIN was typed the server still takes that person's work on that device as
@@ -151,6 +151,17 @@ class PushContext:
     (`CashMovement.covers_payment_ids`, in any shift of the location): a new receipt that covers
     one of them is stored and flagged `duplicate_hand_in` (two drawers count that cash).
     `merge_push` adds each new receipt of the push."""
+
+    corrected: Mapping[UUID, CashMovement] = field(default_factory=dict)
+    """#1524: the stored movements the push's corrections point at (`corrects_id`), by id, as the
+    server holds them (with their flags): a correction of a receipt of another open shift's cash
+    (`table_cash.is_cross_receipt`) that names a shift the server holds closed is a manager's.
+    `merge_push` also looks among the stored and pushed movements it is given."""
+
+    refused_cash: frozenset[UUID] = frozenset()
+    """#1524: the push's cash movements the server refuses before writing (another location's,
+    out of range). A correction pointing at one has no target the server holds, so it is a
+    manager's, though the merge read the refused copy earlier in the push (security review)."""
 
     left_closes: Mapping[UUID, Shift] = field(default_factory=dict)
     """#1496: the closed shifts held once this push's shifts are merged, by id: what a receipt's

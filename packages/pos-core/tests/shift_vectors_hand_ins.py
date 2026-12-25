@@ -318,6 +318,36 @@ def hand_ins_written_off() -> list[tuple[Any, ...]]:
     ]  # fmt: skip
 
 
+def hand_ins_elsewhere() -> list[tuple[Any, ...]]:
+    """#1522 (proposed): another open shift's drawer received Pedro's 130.00 charged into this
+    shift (`from_shift_id` with `covers_payment_ids`) and corrected it down by 30.00; a second
+    receipt there the server held as not a cashier's receives nothing here. The corte says 100.00
+    received elsewhere, and 30.00 plus his uncovered 50.00 still to hand over."""
+    following = shift(2, t=26, device_id=UUID(int=21))
+    sales = [_at_table(1, 13000), _at_table(2, 5000)]
+    away: dict[str, Any] = {
+        "shift_id": following.id, "kind": p.CashMovementKind.cash_in,
+        "reason_code": "waiter_hand_in", "from_staff_id": WAITER, "from_shift_id": S1,
+    }  # fmt: skip
+    got = cash(1, 13000, t=30, covers_payment_ids=[sales[0].payments[0].id], **away)
+    lowered = cash(
+        2, -3000, shift_id=following.id, t=31, kind=p.CashMovementKind.correction,
+        reason_code="counted_wrong", corrects_id=got.id,
+    )  # fmt: skip
+    held = cash(
+        3, 5000, t=32, covers_payment_ids=[sales[1].payments[0].id],
+        flags=[p.SyncFlag.permission_missing], **away,
+    )  # fmt: skip
+    return [
+        (
+            "hand_ins_received_elsewhere",
+            "Another open shift received Pedro's 130.00 and corrected it down by 30.00; a held "
+            "receipt of his 50.00 receives nothing: 100.00 received elsewhere, 80.00 to hand over.",
+            S1, [shift(1, t=0), following], sales, [got, lowered, held], [],
+        ),
+    ]  # fmt: skip
+
+
 def hand_ins_flood() -> list[tuple[Any, ...]]:
     """52 people hand in cash: 50 lines are kept (the smallest two are left off), 2 omitted, and
     every payment is a sale in the money."""
