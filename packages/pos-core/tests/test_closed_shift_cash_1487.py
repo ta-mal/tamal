@@ -274,3 +274,15 @@ def test_a_snapshot_sends_the_closed_shifts_that_left_cash_for_as_long_as_a_devi
     assert left_shifts(held, now=closed_at + dt.timedelta(days=LEFT_SHIFTS_DAYS)) == [CLOSED]
     later = closed_at + dt.timedelta(days=LEFT_SHIFTS_DAYS, seconds=1)
     assert left_shifts(held, now=later) == []
+
+
+def test_a_snapshot_sends_the_receipts_of_a_closed_shifts_cash_with_their_corrections() -> None:
+    """The receipt's correction is in the receiving shift and names no closed shift: without it a
+    device that downloads a snapshot after that shift closed reads the whole amount received."""
+    from tamal_pos_core.shifts import left_receipts  # new in #1487: imported here
+
+    receipt = _late_receipt(1, 13700)
+    fixed = _fix(2, receipt, -3700)
+    other = _fix(3, receipt.model_copy(update={"id": uid(7, 9)}), 5000)  # of a receipt not sent
+    assert left_receipts([receipt, fixed, other], [CLOSED]) == [receipt, fixed]
+    assert left_receipts([receipt, fixed], []) == []

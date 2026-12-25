@@ -89,6 +89,18 @@ def _receipt(closed: p.Shift, into: p.Shift, waiter: UUID, by: UUID) -> p.CashMo
     )  # fmt: skip
 
 
+def _recent(day: Day, closed: p.Shift) -> None:
+    """Closed within `LEFT_SHIFTS_DAYS` of the server's clock, so the snapshot sends it: the rig's
+    day is fixed in the past, and the set-once guard keeps `closed_at` (moved with triggers off,
+    as menu_rig does)."""
+    with psycopg.connect(day.rig.db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute(
+            "update public.pos_shift set closed_at = now() - interval '1 day' where id = %s",
+            (closed.id,),
+        )
+
+
 def _snapshot(day: Day) -> PosSnapshot:
     seen = day.qr.api.get(
         "/v1/pos/snapshot",
@@ -114,15 +126,8 @@ def test_the_next_shift_receives_what_a_closed_one_left(day: Day) -> None:
     before = _hand_in(day, closed, waiter)
     assert (before.pending, before.received_after_close) == (LEFT, 0)
 
-    # the snapshot keeps the closed shift that left it, so a phone still shows it: one closed
-    # within `LEFT_SHIFTS_DAYS` of the server's clock (the rig's day is fixed in the past, and the
-    # set-once guard keeps `closed_at`: moved here with triggers off, as menu_rig does)
-    with psycopg.connect(day.rig.db_url) as admin:
-        admin.execute("set session_replication_role = replica")
-        admin.execute(
-            "update public.pos_shift set closed_at = now() - interval '1 day' where id = %s",
-            (closed.id,),
-        )
+    # the snapshot keeps the closed shift that left it, so a phone still shows it
+    _recent(day, closed)
     snap = _snapshot(day)
     assert closed.id in {s.id for s in snap.left_shifts}
 
@@ -143,6 +148,34 @@ def test_the_next_shift_receives_what_a_closed_one_left(day: Day) -> None:
     )
     assert report.expected_cash == following.opening_float + LEFT
     assert [h for h in report.hand_ins if h.staff_id == waiter] == []
+
+
+@pytest.mark.db
+def test_a_corrected_receipt_comes_with_its_correction_after_its_shift_closed(day: Day) -> None:
+    """Review of #1487: the correction is in the receiving shift and names no closed shift."""
+    manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
+    closed, following = _shifts(day, manager, waiter)
+    _recent(day, closed)
+    receipt = _receipt(closed, following, waiter, manager)
+    fix = p.CashMovement(
+        id=uuid4(), shift_id=following.id, kind=p.CashMovementKind.correction, amount=-3700,
+        reason_code="counted_wrong", corrects_id=receipt.id, created_at=at(150),
+        created_by=manager, device_id=following.device_id,
+    )  # fmt: skip
+    close = p.ShiftClose(
+        at=at(160), by=manager, counted_cash=60000, expected_cash=60000, difference=0,
+        opening_float=following.opening_float,
+    )  # fmt: skip
+    done = following.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": close, "updated_at": at(160)}
+    )
+    day.rig.push(day.centro, cash=[receipt, fix], sent=SENT)
+    day.rig.push(day.centro, shifts=[done], sent=SENT)
+
+    kept = {m.id for m in _snapshot(day).cash_movements}
+    assert {receipt.id, fix.id} <= kept
+    after = _hand_in(day, closed, waiter)
+    assert (after.pending, after.received_after_close) == (3700, LEFT - 3700)
 
 
 @pytest.mark.db

@@ -343,10 +343,14 @@ def left_shifts(shifts: Iterable[Shift], *, now: dt.datetime) -> list[Shift]:
 def left_receipts(
     cash_movements: Iterable[CashMovement], left: Iterable[Shift]
 ) -> list[CashMovement]:
-    """#1487: the receipts that name one of the `left` shifts (`from_shift_id`), which a snapshot
-    sends with them in `cash_movements`."""
+    """#1487: the receipts that name one of the `left` shifts (`from_shift_id`), and the
+    corrections of those receipts (in the receiving shift, naming no closed shift), which a
+    snapshot sends with them in `cash_movements`: without a correction, a device that downloads
+    one after the receiving shift closed would read the receipt's whole amount as received."""
     ids = {s.id for s in left}
-    return [m for m in cash_movements if m.from_shift_id is not None and m.from_shift_id in ids]
+    moves = list(cash_movements)
+    receipts = {m.id for m in moves if m.from_shift_id is not None and m.from_shift_id in ids}
+    return [m for m in moves if m.id in receipts or m.corrects_id in receipts]
 
 
 def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:

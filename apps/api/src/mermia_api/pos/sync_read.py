@@ -73,9 +73,12 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # `left_shifts` (contract v0.94.0, #1487, proposed): the location's closed shifts whose close left
 # a waiter's cash (`close_hand_ins_left` not empty), closed at most `LEFT_SHIFTS_DAYS` days before
 # the server's clock (`tamal_pos_core.left_shifts`), and every receipt that names one of them
-# (`from_shift_id`, `_LEFT_RECEIPTS`), sent in `cash_movements`. Read in the snapshot's repeatable
-# read transaction; `pos_cash_movement (tenant_id, from_shift_id)` is indexed (a location's
-# shifts are a few a day).
+# (`from_shift_id`, `_LEFT_RECEIPTS`) with the corrections of those receipts (in the receiving
+# shift, naming no closed shift: without one, a device that downloads a snapshot after the
+# receiving shift closed reads the receipt's whole amount), sent in `cash_movements`
+# (`tamal_pos_core.left_receipts`). Read in the snapshot's repeatable read transaction;
+# `pos_cash_movement (tenant_id, from_shift_id)` and `(tenant_id, shift_id)` are indexed (a
+# location's shifts are a few a day).
 # TODO: #1496 a closed shift older than LEFT_SHIFTS_DAYS leaves the snapshot with cash still pending
 _LEFT_SHIFTS = f"""
 select z.id from public.pos_shift z
@@ -85,10 +88,17 @@ where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status = '
   and jsonb_array_length(z.close_hand_ins_left) > 0
 order by z.id"""
 _LEFT_RECEIPTS = """
-select m.id from public.pos_cash_movement m
-where m.tenant_id = %(tenant)s and m.location_id = %(location)s
-  and m.from_shift_id = any(%(left)s)
-order by m.id"""
+with r as (
+  select m.id, m.shift_id from public.pos_cash_movement m
+  where m.tenant_id = %(tenant)s and m.location_id = %(location)s
+    and m.from_shift_id = any(%(left)s)
+)
+select r.id from r
+union
+select c.id from public.pos_cash_movement c
+  join r on c.shift_id = r.shift_id and c.corrects_id = r.id
+where c.tenant_id = %(tenant)s and c.location_id = %(location)s
+order by 1"""
 
 # `payment_shifts` (contract v0.10, #380): the location's shifts that are not open and that a
 # payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`), and since v0.14
