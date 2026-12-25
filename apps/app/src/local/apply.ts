@@ -309,22 +309,28 @@ const dropKeptOrphans = (): SqlStatement => ({
  * (`ShiftClose.hand_ins_left`) is not all received: her amount there is above what the receipts
  * the device holds that name the shift received, their corrections applied, never below 0
  * (`leftHandIns`, the server's `left_owed`). #1502 (proposed): plus what a manager wrote off of it
- * (`write_off`, never below 0 either), so a shift whose cash is all written off goes too.
+ * (`write_off`, never below 0 either), so a shift whose cash is all written off goes too. #1505:
+ * a receipt, correction or write-off the server refused (`cash_pending.refused`) counts for
+ * nothing (`STANDING_MOVEMENTS`): the server stored none of it, so the shift stays owed.
  */
+const NOT_REFUSED = (alias: string) =>
+  `${alias}.id NOT IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)`;
 const LEFT_RECEIVED = `MAX(0, COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
         WHERE json_extract(c.doc, '$.kind') = 'correction'
-          AND json_extract(c.doc, '$.corrects_id') = r.id), 0))
+          AND json_extract(c.doc, '$.corrects_id') = r.id
+          AND ${NOT_REFUSED('c')}), 0))
       FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'cash_in'
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
-        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0))`;
+        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
+        AND ${NOT_REFUSED('r')}), 0))`;
 // #1502: a standing write-off (`writeOffStands`: none the server held), never corrected
-// TODO: #1505 leave out a receipt or write-off the server refused (`cash_pending.refused`).
 const LEFT_WRITTEN_OFF = `COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount')) FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'write_off'
+        AND ${NOT_REFUSED('r')}
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
         AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
         AND NOT EXISTS (SELECT 1 FROM json_each(r.doc, '$.flags') AS f

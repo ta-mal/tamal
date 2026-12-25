@@ -1,0 +1,191 @@
+import { type CashMovement, centavos, type PosStaff, type Shift } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { LocalDb } from '../db/types';
+import type { PinKeys } from '../pin/pinCrypto';
+import { applyPull, applySnapshot } from './apply';
+import { nextCashBatch, settleCash } from './cashOutbox';
+import { ANA, id, LOCATION_ID, PASTOR, pullOf, shiftOf, snapshotOf, T0 } from './fixtures.testing';
+import { readLeftHandIns } from './leftHandIns';
+import { readMyShift } from './myShift';
+import { createOrderCommands } from './orderStore';
+import { createShiftCommands, readCashDesk } from './shiftStore';
+
+/**
+ * #1505: a receipt or a write-off of a closed corte's cash that the server refused (`invalid`,
+ * `out_of_range`: it stored nothing) stays on the tablet, marked `cash_pending.refused`, and
+ * settles nothing there either: Caja's "De un corte cerrado", her Mi turno and the prune of the
+ * closed shift read the cash as still owed, as the server does.
+ */
+const BETO: PosStaff = {
+  ...ANA,
+  id: id(301),
+  display_name: 'Beto',
+  role: 'cashier',
+  permissions: ['pos.sell', 'pos.pay', 'pos.shift', 'pos.cash_movement'],
+};
+const GERENTE: PosStaff = {
+  ...ANA,
+  id: id(302),
+  display_name: 'Gerente',
+  role: 'manager',
+  permissions: ['pos.sell', 'pos.pay', 'pos.shift', 'pos.cash_movement', 'pos.reopen', 'pos.void'],
+};
+const DEVICE = id(900);
+const COUNT = [{ denomination: centavos(50000), count: 1 }];
+const keysOf = (): PinKeys => ({ proofKey: crypto.getRandomValues(new Uint8Array(32)) });
+
+/** Ana took 35.00 at her table; the manager closed leaving it; Beto opened the next shift. */
+async function leftWithAna() {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ staff: [ANA, BETO, GERENTE], open_orders: [] }));
+  let clock = Date.parse('2026-12-13T18:00:00Z');
+  const tick = () => (clock += 1000);
+  const as = (who: PosStaff) =>
+    createShiftCommands(() => Promise.resolve(db), { staffId: who.id, deviceId: DEVICE }, tick);
+  await as(BETO).open(50000);
+  const waiter = createOrderCommands(
+    () => Promise.resolve(db),
+    {
+      staffId: ANA.id,
+      deviceId: id(901),
+      folioPrefix: 'B',
+      permissions: ['pos.sell', 'pos.pay'],
+      collectsAtTable: true,
+    },
+    tick,
+  );
+  const order = await waiter.addDish(
+    { orderId: null, tableId: id(401) },
+    { menuItemId: PASTOR.id, qty: 2 },
+  );
+  await waiter.pay(order.id, {
+    checkId: order.checks[0]?.id ?? '',
+    method: 'cash',
+    amount: 3000,
+    tip: 500,
+    tendered: 3500,
+  });
+  await as(GERENTE).close({ counted: COUNT, note: null });
+  await as(BETO).open(20000);
+  return { db, as, now: () => clock };
+}
+
+/** The cash push carries what waits; the server refuses `movementId` with `code`. */
+async function serverRefuses(db: LocalDb, now: number, movementId: string, code: string) {
+  const batch = await nextCashBatch(db, LOCATION_ID, now);
+  if (batch === null) throw new Error('nothing waits to be pushed');
+  expect(batch.movements.map((m) => m.id)).toContain(movementId);
+  const report = await settleCash(
+    db,
+    batch,
+    batch.movements.map((m) =>
+      m.id === movementId
+        ? { entity: 'cash_movement' as const, id: m.id, outcome: 'rejected' as const, code }
+        : { entity: 'cash_movement' as const, id: m.id, outcome: 'applied' as const },
+    ),
+  );
+  expect(report.refused).toBeGreaterThanOrEqual(1);
+}
+
+async function stillOwed(db: LocalDb) {
+  const desk = await readCashDesk(db, DEVICE);
+  expect(desk?.leftHandIns).toMatchObject([{ staffId: ANA.id, pending: 3500 }]);
+  expect((await readLeftHandIns(db, LOCATION_ID)).rows).toMatchObject([
+    { staffId: ANA.id, pending: 3500 },
+  ]);
+  expect(await readMyShift(db, ANA.id)).toMatchObject({
+    toHandInClosed: 3500,
+    writtenOffClosed: 0,
+  });
+}
+
+describe('a refused receipt or write-off of a closed corte’s cash settles nothing (#1505)', () => {
+  it('a receipt the server refused: the cash is owed again in Caja and in Mi turno', async () => {
+    const { db, as, now } = await leftWithAna();
+    const [receipt] = await as(BETO).receiveLeftHandIn(ANA.id, {
+      staffId: GERENTE.id,
+      keys: keysOf(),
+    });
+    if (receipt === undefined) throw new Error('no receipt');
+    expect((await readCashDesk(db, DEVICE))?.leftHandIns).toEqual([]);
+    await serverRefuses(db, now(), receipt.id, 'invalid');
+    await stillOwed(db);
+  });
+
+  it('a write-off the server refused: the cash is owed again, never shown written off', async () => {
+    const { db, as, now } = await leftWithAna();
+    const [off] = await as(GERENTE).writeOffLeftHandIn(ANA.id, 'write_off_left');
+    if (off === undefined) throw new Error('no write-off');
+    expect((await readMyShift(db, ANA.id)).writtenOffClosed).toBe(3500);
+    await serverRefuses(db, now(), off.id, 'out_of_range');
+    await stillOwed(db);
+  });
+});
+
+describe('a closed shift whose receipt or write-off was refused stays on the device (#1505)', () => {
+  const DAY = 24 * 3600 * 1000;
+  const ago = (days: number) => new Date(Date.parse(T0) - days * DAY).toISOString();
+  const OLD: Shift = shiftOf(710, {
+    status: 'closed',
+    device_id: id(950),
+    business_date: ago(30).slice(0, 10),
+    opened_at: ago(30),
+    updated_at: ago(30),
+    close: {
+      at: ago(30),
+      by: id(302),
+      counted: [],
+      counted_cash: centavos(1000),
+      expected_cash: centavos(1000),
+      difference: centavos(0),
+      hand_ins_left: [{ staff_id: ANA.id, amount: centavos(3500) }],
+    },
+  });
+  const OPEN = shiftOf(701);
+  const move = (n: number, kind: 'cash_in' | 'write_off'): CashMovement => ({
+    id: id(n),
+    shift_id: OPEN.id,
+    kind,
+    amount: centavos(3500),
+    reason_code: kind === 'write_off' ? 'write_off_left' : 'waiter_hand_in',
+    from_staff_id: ANA.id,
+    from_shift_id: OLD.id,
+    created_at: T0,
+    created_by: id(302),
+    device_id: OPEN.device_id,
+    flags: [],
+  });
+
+  it('the prune keeps it while all that settled it was refused', async () => {
+    for (const kind of ['cash_in', 'write_off'] as const) {
+      const db = openTestDb();
+      await migrate(db);
+      await applySnapshot(
+        db,
+        snapshotOf({ staff: [ANA], open_orders: [], open_shifts: [OPEN], left_shifts: [OLD] }),
+      );
+      const m = move(810, kind);
+      await db.batch([
+        {
+          sql: `INSERT INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
+          params: [m.id, m.shift_id, JSON.stringify(m)],
+        },
+        {
+          sql: `INSERT INTO cash_pending (movement_id, queued_at, refused) VALUES (?, ?, ?)`,
+          params: [m.id, Date.parse(T0), 'invalid: refused'],
+        },
+      ]);
+      await applyPull(db, pullOf('11'));
+      const held = await db.query(`SELECT id FROM pos_shift WHERE id = ?`, [OLD.id]);
+      expect(held, kind).toHaveLength(1);
+      expect(await readMyShift(db, ANA.id)).toMatchObject({
+        toHandInClosed: 3500,
+        writtenOffClosed: 0,
+      });
+    }
+  });
+});

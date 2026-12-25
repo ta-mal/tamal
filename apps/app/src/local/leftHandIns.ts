@@ -18,6 +18,15 @@ export interface LeftHandIn {
   pending: Centavos;
 }
 
+/**
+ * #1505: the cash movements the device holds, less those the server refused
+ * (`cash_pending.refused`, `invalid` or `out_of_range`): it stored none of them, so a refused
+ * receipt or write-off settles none of a closed corte's cash here either. The device keeps them
+ * (never sent again as they are) for the refusal notice.
+ */
+export const STANDING_MOVEMENTS = `SELECT doc FROM pos_cash_movement
+  WHERE id NOT IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)`;
+
 /** One waiter's left cash of one closed shift, received or not. */
 interface LeftCash {
   shiftId: string;
@@ -133,7 +142,8 @@ export function receivedTwice(
 
 /**
  * What closed shifts of `locationId` left with each waiter and no later shift received yet, read
- * from the device's database (its closed shifts and every cash movement it holds), by person in
+ * from the device's database (its closed shifts and every cash movement it holds but those the
+ * server refused, `STANDING_MOVEMENTS`), by person in
  * the order of their oldest closed corte; and (#1496) the receipts another receipt of the same
  * cash also received (`receivedTwice`).
  */
@@ -143,7 +153,7 @@ export async function readLeftHandIns(
 ): Promise<{ rows: LeftHandIn[]; desk: DeskLeftHandIn[]; twice: Set<string> }> {
   const [shiftRows, moveRows] = await Promise.all([
     db.query(`SELECT doc FROM pos_shift WHERE status = 'closed'`),
-    db.query(`SELECT doc FROM pos_cash_movement`),
+    db.query(STANDING_MOVEMENTS),
   ]);
   const shifts = shiftRows
     .map((row) => JSON.parse(String(row.doc)) as Shift)

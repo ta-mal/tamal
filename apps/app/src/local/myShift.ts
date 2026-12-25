@@ -102,6 +102,11 @@ export interface MyShiftInput {
   closedWeekdays?: readonly number[];
   /** The cash movements the device holds (the cashier's receipts of a waiter's cash, #1449). */
   movements?: readonly CashMovement[];
+  /**
+   * #1505: the movements the server refused (`cash_pending.refused`): a refused receipt or
+   * write-off settles none of what a closed shift left with her (`STANDING_MOVEMENTS`).
+   */
+  refusedMovementIds?: ReadonlySet<string>;
 }
 
 const ZERO = 0 as Centavos;
@@ -214,14 +219,17 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     : ZERO;
   // #1474: the device drops a closed shift's orders, so what its close left with her is read
   // from the close (the first close stands, so a recount does not change it); #1487: less what a
-  // later shift received of it (`from_shift_id`), so it goes once she handed it over
+  // later shift received of it (`from_shift_id`), so it goes once she handed it over; #1505: a
+  // receipt or write-off the server refused settles none of it
+  const refusedMoves = input.refusedMovementIds ?? new Set<string>();
+  const standing = (input.movements ?? []).filter((m) => !refusedMoves.has(m.id));
   const toHandInClosed = cappedSum(
-    leftHandIns(shifts, input.movements ?? [])
+    leftHandIns(shifts, standing)
       .filter((h) => h.staffId === staffId)
       .map((h) => h.pending),
   );
   // #1502: what a manager wrote off of it is hers to hand over no more; she sees it said
-  const writtenOffClosed = leftWrittenOff(shifts, input.movements ?? [], staffId);
+  const writtenOffClosed = leftWrittenOff(shifts, standing, staffId);
 
   return {
     hasShift,
@@ -248,7 +256,10 @@ export async function readMyShift(db: LocalDb, staffId: string): Promise<MyShift
     db.query(`SELECT order_id AS id, refused IS NOT NULL AS refused FROM order_pending`),
     db.query(`SELECT value FROM local_state WHERE key = 'location_id'`),
     readState<Location>(db, 'location'),
-    db.query(`SELECT doc FROM pos_cash_movement`),
+    db.query(
+      `SELECT doc, id IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)
+         AS refused FROM pos_cash_movement`,
+    ),
   ]);
   const locationId = String(where[0]?.value ?? '');
   const ids = (refused: boolean) =>
@@ -262,5 +273,10 @@ export async function readMyShift(db: LocalDb, staffId: string): Promise<MyShift
     refusedOrderIds: ids(true),
     closedWeekdays: location?.closed_weekdays ?? [],
     movements: moves.map((row) => JSON.parse(String(row.doc)) as CashMovement),
+    refusedMovementIds: new Set(
+      moves
+        .filter((row) => Boolean(row.refused))
+        .map((row) => (JSON.parse(String(row.doc)) as CashMovement).id),
+    ),
   });
 }
