@@ -50,11 +50,30 @@ async function restingPointerHoversNotices(page: Page): Promise<void> {
       true,
     );
     const told = new WeakSet<Element>(); // Firefox says it once per notice
+    // #1520: the page was told "entered" but Firefox sends the matching "left" only when it thought
+    // the pointer was on the notice, so a pointer that moved away could leave the notice held
+    // forever. Whoever told the page (this, or a test) is answered with the "left" when the pointer
+    // is no longer on a notice.
+    let entered = false;
+    document.addEventListener(
+      'mouseover',
+      (e: Event) => {
+        if (e.target instanceof Element && e.target.closest('[data-sonner-toast]')) entered = true;
+      },
+      true,
+    );
     setInterval(() => {
       const notice = document.elementFromPoint(...at)?.closest('[data-sonner-toast]');
       if (notice && !told.has(notice)) {
         told.add(notice);
         notice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      } else if (!notice && entered) {
+        entered = false;
+        document
+          .querySelector('[data-sonner-toaster]')
+          ?.dispatchEvent(
+            new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }),
+          );
       }
     }, 100);
   });
@@ -117,6 +136,25 @@ for (const [device, width, height] of [
       await expect(page.getByText('Alerta pendiente otra vez')).toBeVisible();
       await expect(left(page)).toHaveText('16 pendientes');
       await expect(mark(page, 'Suadero')).toBeVisible();
+    });
+
+    test('a notice the page was told the pointer entered still leaves when the pointer is elsewhere (#1520)', async ({
+      page,
+    }) => {
+      await restingPointerHoversNotices(page);
+      await openAlerts(page);
+      await mark(page, 'Suadero').focus();
+      await page.keyboard.press('Enter');
+      const notice = page.getByText('Alerta marcada como vista');
+      await expect(notice).toBeVisible();
+      // what Firefox does when its idea of where the pointer is differs from the page's
+      await notice.evaluate((el) => {
+        el.closest('[data-sonner-toast]')?.dispatchEvent(
+          new MouseEvent('mouseover', { bubbles: true }),
+        );
+      });
+      await page.mouse.move(0, 0);
+      await expect(notice).toBeHidden({ timeout: 20_000 });
     });
 
     test('a row opens the detail: the dishes, seen, and the ingredient itself', async ({
