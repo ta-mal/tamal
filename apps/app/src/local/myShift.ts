@@ -109,7 +109,8 @@ export interface MyShiftInput {
   movements?: readonly CashMovement[];
   /**
    * #1505: the movements the server refused (`cash_pending.refused`): a refused receipt or
-   * write-off settles none of what a closed shift left with her (`STANDING_MOVEMENTS`).
+   * write-off settles none of what she holds, of the open shift or of a closed one
+   * (`STANDING_MOVEMENTS`).
    */
   refusedMovementIds?: ReadonlySet<string>;
 }
@@ -198,6 +199,10 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // Every order of this person (any status) or with a tip of theirs: what could be unsynced.
   const involved = new Set([...mine, ...tipped.map((t) => t.order)].map((o) => o.id));
   const refused = input.refusedOrderIds ?? new Set<string>();
+  // #1505: a cash movement the server refused (`cash_pending.refused`) settles nothing: it stored
+  // none of it
+  const refusedMoves = input.refusedMovementIds ?? new Set<string>();
+  const standing = (input.movements ?? []).filter((m) => !refusedMoves.has(m.id));
   // #1449: her cash at the table in each open shift's money, less what its cashier received
   const toHandIn = hasShift
     ? cappedSum(
@@ -206,7 +211,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
             tableCashOf(
               s,
               here,
-              input.movements ?? [],
+              standing,
               known,
               weekdays,
               countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
@@ -216,10 +221,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     : ZERO;
   // #1474: the device drops a closed shift's orders, so what its close left with her is read
   // from the close (the first close stands, so a recount does not change it); #1487: less what a
-  // later shift received of it (`from_shift_id`), so it goes once she handed it over; #1505: a
-  // receipt or write-off the server refused settles none of it
-  const refusedMoves = input.refusedMovementIds ?? new Set<string>();
-  const standing = (input.movements ?? []).filter((m) => !refusedMoves.has(m.id));
+  // later shift received of it (`from_shift_id`), so it goes once she handed it over (#1505: a
+  // refused receipt or write-off settles none of it)
   const toHandInClosed = cappedSum(
     leftHandIns(shifts, standing)
       .filter((h) => h.staffId === staffId)

@@ -16,6 +16,7 @@ import { ANA, id, LOCATION_ID, PASTOR, pullOf, shiftOf, snapshotOf, T0 } from '.
 import { readLeftHandIns } from './leftHandIns';
 import { readMyShift } from './myShift';
 import { createOrderCommands } from './orderStore';
+import { readShiftReport } from './shiftReport';
 import { createShiftCommands, readCashDesk } from './shiftStore';
 
 /**
@@ -64,20 +65,24 @@ async function leftWithAna() {
     },
     tick,
   );
-  const order = await waiter.addDish(
-    { orderId: null, tableId: id(401) },
-    { menuItemId: PASTOR.id, qty: 2 },
-  );
-  await waiter.pay(order.id, {
-    checkId: order.checks[0]?.id ?? '',
-    method: 'cash',
-    amount: 3000,
-    tip: 500,
-    tendered: 3500,
-  });
-  await as(GERENTE).close({ counted: COUNT, note: null });
+  /** Ana takes 35.00 in cash at a table of her own (`table`). */
+  const atTable = async (table: number) => {
+    const order = await waiter.addDish(
+      { orderId: null, tableId: id(table) },
+      { menuItemId: PASTOR.id, qty: 2 },
+    );
+    await waiter.pay(order.id, {
+      checkId: order.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 3000,
+      tip: 500,
+      tendered: 3500,
+    });
+  };
+  await atTable(401);
+  const closed = await as(GERENTE).close({ counted: COUNT, note: null });
   await as(BETO).open(20000);
-  return { db, as, now: () => clock };
+  return { db, as, closed, atTable, now: () => clock };
 }
 
 /** The cash push carries what waits; the server refuses `movementId` with `code`. */
@@ -102,7 +107,11 @@ async function serverRefuses(
   expect(report.refused).toBeGreaterThanOrEqual(1);
 }
 
-async function stillOwed(db: LocalDb) {
+async function stillOwed(db: LocalDb, closed: Shift) {
+  // the closed corte on this tablet (its screen and printout) as the server's
+  expect((await readShiftReport(db, closed.id))?.report.hand_ins).toMatchObject([
+    { staff_id: ANA.id, pending: 3500, received_after_close: 0, written_off: 0 },
+  ]);
   const desk = await readCashDesk(db, DEVICE);
   expect(desk?.leftHandIns).toMatchObject([{ staffId: ANA.id, pending: 3500 }]);
   expect((await readLeftHandIns(db, LOCATION_ID)).rows).toMatchObject([
@@ -116,24 +125,37 @@ async function stillOwed(db: LocalDb) {
 
 describe('a refused receipt or write-off of a closed corte’s cash settles nothing (#1505)', () => {
   it('a receipt the server refused: the cash is owed again in Caja and in Mi turno', async () => {
-    const { db, as, now } = await leftWithAna();
+    const { db, as, closed, now } = await leftWithAna();
     const [receipt] = await as(BETO).receiveLeftHandIn(ANA.id, {
       staffId: GERENTE.id,
       keys: keysOf(),
     });
     if (receipt === undefined) throw new Error('no receipt');
     expect((await readCashDesk(db, DEVICE))?.leftHandIns).toEqual([]);
+    expect((await readShiftReport(db, closed.id))?.report.hand_ins).toMatchObject([
+      { staff_id: ANA.id, pending: 0, received_after_close: 3500 },
+    ]);
     await serverRefuses(db, now(), receipt.id, 'invalid');
-    await stillOwed(db);
+    await stillOwed(db, closed);
   });
 
   it('a write-off the server refused: the cash is owed again, never shown written off', async () => {
-    const { db, as, now } = await leftWithAna();
+    const { db, as, closed, now } = await leftWithAna();
     const [off] = await as(GERENTE).writeOffLeftHandIn(ANA.id, 'write_off_left');
     if (off === undefined) throw new Error('no write-off');
     expect((await readMyShift(db, ANA.id)).writtenOffClosed).toBe(3500);
     await serverRefuses(db, now(), off.id, 'out_of_range');
-    await stillOwed(db);
+    await stillOwed(db, closed);
+  });
+
+  it('a receipt of the open shift the server refused: Mi turno says she still holds it', async () => {
+    const { db, as, atTable, now } = await leftWithAna();
+    await atTable(401); // the first order there is paid: the table is free again
+    expect((await readMyShift(db, ANA.id)).toHandIn).toBe(7000);
+    const receipt = await as(BETO).receiveHandIn(ANA.id);
+    expect((await readMyShift(db, ANA.id)).toHandIn).toBe(3500);
+    await serverRefuses(db, now(), receipt.id, 'invalid');
+    expect(await readMyShift(db, ANA.id)).toMatchObject({ toHandIn: 7000, toHandInClosed: 3500 });
   });
 });
 

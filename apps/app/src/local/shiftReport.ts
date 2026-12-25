@@ -391,14 +391,16 @@ export async function readShiftReport(
   if (shiftRow === undefined || context === null) return null;
   const shift = JSON.parse(String(shiftRow.doc)) as Shift;
   const movements =
-    // #1487: and a later shift's receipts of what this one's close left, with their corrections
+    // #1487: and a later shift's receipts of what this one's close left, with their corrections;
+    // #1505: none the server refused (`cash_pending.refused`): it stored none of them
     (
       await db.query(
         `SELECT doc FROM pos_cash_movement
-        WHERE shift_id = ?
+        WHERE (shift_id = ?
            OR json_extract(doc, '$.from_shift_id') = ?
            OR json_extract(doc, '$.corrects_id') IN (
-                SELECT id FROM pos_cash_movement WHERE json_extract(doc, '$.from_shift_id') = ?)`,
+                SELECT id FROM pos_cash_movement WHERE json_extract(doc, '$.from_shift_id') = ?))
+          AND id NOT IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)`,
         [shiftId, shiftId, shiftId],
       )
     ).map((row) => JSON.parse(String(row.doc)) as CashMovement);
