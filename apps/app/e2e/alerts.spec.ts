@@ -31,6 +31,46 @@ async function go(page: Page, place: string): Promise<void> {
   }
 }
 
+/**
+ * #1515: a notice (sonner) stops its 7 s clock while the pointer is over it. On the phone the sheet's
+ * button sits where the notice appears, so the pointer that tapped it rests on the notice; Firefox
+ * then fires the "mouse entered" it would not for a pointer that never moved, in CI only some of the
+ * time. The notice stays, covers what the test clicks next, and Playwright retries until the time
+ * limit. This does what Firefox sometimes does, every time: it tells the page the pointer entered
+ * the notice under it. A step that taps a button where the notice will appear moves the pointer off.
+ */
+async function restingPointerHoversNotices(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let at: [number, number] = [-1, -1];
+    document.addEventListener(
+      'mousemove',
+      (e: MouseEvent) => {
+        at = [e.clientX, e.clientY];
+      },
+      true,
+    );
+    const told = new WeakSet<Element>(); // Firefox says it once per notice
+    setInterval(() => {
+      const notice = document.elementFromPoint(...at)?.closest('[data-sonner-toast]');
+      if (notice && !told.has(notice)) {
+        told.add(notice);
+        notice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      }
+    }, 100);
+  });
+}
+
+/** Scrolls the screen so the element sits where the notices appear, as it did on the CI runner. */
+async function scrollUnderNotice(page: Page, selector: string): Promise<void> {
+  await page.evaluate((s) => {
+    const target = document.querySelector(s);
+    const main = document.querySelector('main');
+    if (target !== null && main !== null) {
+      main.scrollTop += target.getBoundingClientRect().top - (innerHeight - 70);
+    }
+  }, selector);
+}
+
 async function openAlerts(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await go(page, 'Alertas');
@@ -82,6 +122,7 @@ for (const [device, width, height] of [
     test('a row opens the detail: the dishes, seen, and the ingredient itself', async ({
       page,
     }) => {
+      await restingPointerHoversNotices(page);
       await openAlerts(page);
       await row(page, 'Suadero').getByRole('button').first().click();
       await expect(panel(page).getByRole('heading', { name: 'Suadero' })).toBeVisible();
@@ -90,9 +131,11 @@ for (const [device, width, height] of [
       const axe = await new AxeBuilder({ page }).include('dialog[open]').analyze();
       expect(axe.violations).toEqual([]);
       await panel(page).getByRole('button', { name: 'Marcar como vista' }).click();
+      await page.mouse.move(0, 0); // off the spot where the notice appears: it would hold it open
       await expect(panel(page)).toBeHidden();
       await expect(mark(page, 'Aguacate Hass')).toBeFocused();
 
+      await scrollUnderNotice(page, 'summary');
       await page.getByText('Ya vistas (1)').click();
       await expect(page.getByText('Solo vuelven a avisarte si el problema empeora.')).toBeVisible();
       // the notice is over the row, and it stays while the mouse is on it
