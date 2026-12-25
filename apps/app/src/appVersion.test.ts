@@ -37,6 +37,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.3.0')).toBe(true);
   });
 
+  // #1475, #1485 (proposed, recommended default): an app from before 0.4.0 reads every refund of
+  // a waiter's cash as paid from her pocket and names no payments in a receipt, so its corte and
+  // her "Por entregar" would differ from the server's after a refund; 0.4.0 is the first that knows.
+  it('is 0.4.0 or newer, so a tablet that misreads a refund of a waiter’s cash is stopped', () => {
+    expect(atLeast(least ?? '0', '0.4.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

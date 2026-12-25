@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.92.0** (`API_VERSION` 0.92.0; v0.92.0, 2026-12-24, #1474, proposed, recommended default:
+Date: 2026-12-02. Status: **proposed, v0.93.0** (`API_VERSION` 0.93.0; v0.93.0, 2026-12-24, #1475, #1485, #1487, proposed, recommended
+default: additive, `CashMovement.covers_payment_ids` (only with `from_staff_id`, at most 500: the payments at the table a waiter's receipt receives;
+null is a receipt from before v0.93.0, counted by its amount as before), `PaymentReversal.device_id` (set by the server: the device whose push
+brought a reversal it did not hold) and `HandIn.pending` (what she still has to hand over). Section 5.5: a covered payment reversed later comes out
+of `expected_cash` (the receipt put it in the drawer); her cash reversed by someone else on the register of its drawer's shift before any receipt
+also comes out of `expected_cash` (the drawer paid it back) and stays hers to hand over; one reversed anywhere else, or by herself, she paid back
+herself; what receipts received below the payments they cover stays hers, and above it comes out of `expected_cash`. A deactivated waiter of the location still has her cash at the table kept, is no `unknown_staff` as the
+`from_staff_id` of a receipt or in a close's `hand_ins_left`, and holds no permission. Migration `20261225130000_pos_waiter_cash_leftovers.sql`;
+v0.92.0, 2026-12-24, #1474, proposed, recommended default:
 additive, `ShiftClose.hand_ins_left` (`HandInLeft`: `staff_id`, `amount`), the cash each waiter still held at the table when the shift closed, as the
 closing device's corte listed it, set once with the close; a close that leaves some by someone without `pos.reopen` is stored and flagged
 `permission_missing`, a waiter it names the server does not know `unknown_staff`; a `cash_in` whose `from_staff_id` the server does not know is

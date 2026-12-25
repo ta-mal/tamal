@@ -36,8 +36,8 @@ services:
       # app calls Supabase Auth itself with it (TM-618). Public by design; never the service-role key.
       - key: TAMAL_AUTH_ANON_KEY
         sync: false
-      - key: TAMAL_MIN_APP_VERSION  # 0.3.0 is the first app that knows a waiter's cash at the table (#1474)
-        value: 0.3.0
+      - key: TAMAL_MIN_APP_VERSION  # 0.4.0 is the first app that reads a refund of a waiter's cash right (#1485)
+        value: 0.4.0
       - key: TAMAL_POS_DB_CONNECTIONS  # the POS connection cap until the pool (#452)
         value: "10"
       - key: TAMAL_HOURLY_JOBS

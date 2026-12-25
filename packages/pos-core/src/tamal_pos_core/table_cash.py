@@ -1,0 +1,171 @@
+"""A waiter's cash at the table (#1449, #1475, #1485, proposed): what she still has to hand over
+in a shift, and what of it left the drawer again.
+
+Cash a waiter takes at the table (`Payment.at_table`) is in no drawer count until the shift's
+cashier receives it: a `cash_in` that names her (`from_staff_id`). Since v0.93.0 a receipt names
+the payments it receives (`covers_payment_ids`), so a refund after it reads right:
+
+- a covered payment that is reversed later was paid back from the drawer (the receipt put its
+  cash there), so it comes out of the expected cash;
+- a payment no receipt covers is still hers, and so is one reversed on the register of the
+  shift before any receipt (#1485: the drawer paid that refund, she still has what she took);
+  one reversed anywhere else she paid back herself, so it is gone;
+- what receipts received below the payments they cover is still hers (a correction lowered one).
+
+A receipt from before v0.93.0 names no payments (`covers_payment_ids` null): it is counted by its
+amount against what she still has, as #1449 did, and what it received above that left the
+drawer with a refund. Pure: the server's corte and the tablet's work it out alike.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from uuid import UUID
+
+from tamal_contracts.pos import CashMovement, CashMovementKind, Payment, PaymentMethod, Shift
+
+
+def at_table(payment: Payment) -> bool:
+    """#1449 (proposed): cash a waiter took at the table and has not handed over: it is in no
+    drawer count until the cashier receives it (`received_from`, a `cash_in` that names her)."""
+    return payment.method is PaymentMethod.cash and payment.at_table
+
+
+def _fixes(movements: Iterable[CashMovement]) -> dict[UUID, int]:
+    fixes: dict[UUID, int] = {}
+    for m in movements:
+        if m.kind is CashMovementKind.correction and m.corrects_id is not None:
+            fixes[m.corrects_id] = fixes.get(m.corrects_id, 0) + m.amount
+    return fixes
+
+
+def _receipts(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> list[CashMovement]:
+    return [
+        m
+        for m in cash_movements
+        if m.shift_id == shift_id
+        and m.kind is CashMovementKind.cash_in
+        and m.from_staff_id is not None
+    ]
+
+
+def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
+    """#1449 (proposed): what the shift's cashier received from each waiter: her `cash_in`
+    movements that name the person (`from_staff_id`) plus the corrections that point at them
+    (a correction's amount is its signed effect). Already in `expected_cash_of`, as any
+    movement is. Below 0 never: a correction cannot take back more than was received."""
+    movements = [m for m in cash_movements if m.shift_id == shift_id]
+    fixes = _fixes(movements)
+    got: dict[UUID, int] = {}
+    for m in _receipts(shift_id, movements):
+        who = m.from_staff_id
+        assert who is not None  # `_receipts` keeps only those
+        got[who] = got.get(who, 0) + m.amount + fixes.get(m.id, 0)
+    return {who: max(0, amount) for who, amount in got.items()}
+
+
+@dataclass(frozen=True, slots=True)
+class WaiterCash:
+    """One person's cash at the table in a shift."""
+
+    collected: int
+    """Cash and tips she took at the table, in the shift's money (live, or counted by a close)."""
+    received: int
+    """What the cashier received from her (`received_from`)."""
+    pending: int
+    """What she still has to hand over (never below 0)."""
+    uncovered: tuple[UUID, ...]
+    """Her payments in `pending` that no receipt names yet: what a "Recibir" covers."""
+    legacy: bool
+    """A receipt from before v0.93.0 received from her in this shift: a new one names no
+    payments either, so both are counted by their amounts."""
+
+
+@dataclass(frozen=True, slots=True)
+class TableCash:
+    by_person: dict[UUID, WaiterCash]
+    taken_back: int
+    """What left the drawer again (0 or more): refunds of waiters' cash the drawer paid, and
+    what receipts from before v0.93.0 received above what she still had."""
+
+
+def _value(pay: Payment) -> int:
+    return pay.amount + pay.tip
+
+
+def table_cash(
+    shift: Shift,
+    in_money: Iterable[Payment],
+    reversed_out: Iterable[Payment],
+    cash_movements: Iterable[CashMovement],
+) -> TableCash:
+    """Each person's cash at the table in `shift`, and what left its drawer again. `in_money` are
+    the shift's counted payments (`counted_payments_of`); `reversed_out` the payments whose
+    drawer is the shift that were reversed out of its money (`reversed_out_of`). Only cash
+    marked at the table counts; ids a receipt names that are not her cash here count for
+    nothing. People sort by id as text, so any order of documents ends the same."""
+    live: dict[UUID, dict[UUID, int]] = {}
+    for pay in in_money:
+        if at_table(pay):
+            live.setdefault(pay.created_by, {})[pay.id] = _value(pay)
+    out: dict[UUID, dict[UUID, Payment]] = {}
+    for pay in reversed_out:
+        if at_table(pay) and pay.reversal is not None:
+            out.setdefault(pay.created_by, {})[pay.id] = pay
+    movements = [m for m in cash_movements if m.shift_id == shift.id]
+    fixes = _fixes(movements)
+    by_receipt: dict[UUID, list[CashMovement]] = {}
+    for m in _receipts(shift.id, movements):
+        assert m.from_staff_id is not None
+        by_receipt.setdefault(m.from_staff_id, []).append(m)
+    got = received_from(shift.id, movements)
+    people = sorted({*live, *out, *by_receipt}, key=str)
+    rows: dict[UUID, WaiterCash] = {}
+    taken_back = 0
+    for who in people:
+        mine, gone = live.get(who, {}), out.get(who, {})
+        receipts = by_receipt.get(who, [])
+        covered = {i for r in receipts for i in (r.covers_payment_ids or ())}
+        covered &= {*mine, *gone}
+
+        def from_drawer(pay: Payment, covered: set[UUID] = covered) -> bool:
+            # reversed on the register by someone else (the cashier): the refund was the
+            # drawer's. One she reverses herself (a "Deshacer cobro", or she is signed in there)
+            # she gave back from her hand. Both facts are the server's or the register's: the
+            # device is stamped by the server, and the payment's own device is never asked.
+            # TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
+            # TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
+            back = pay.reversal
+            if pay.id in covered:
+                return True
+            on_register = back is not None and back.device_id == shift.device_id
+            return on_register and back is not None and back.by != pay.created_by
+
+        refunded = {i: _value(p) for i, p in gone.items() if from_drawer(p)}
+        taken_back += sum(refunded.values())
+        held = {i: v for i, v in mine.items() if i not in covered}
+        held |= {i: v for i, v in refunded.items() if i not in covered}
+        base = sum(held.values())
+        named = sum(
+            r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is not None
+        )
+        worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in covered)
+        short = max(0, worth - named)
+        # received above what it covers (a payment the server stored as plain drawer cash,
+        # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
+        taken_back += max(0, named - worth)
+        # Receipts from before v0.93.0 next to ones that name payments are not read together
+        # right; a tablet never writes that mix (`WaiterCash.legacy`), and only the shift's own
+        # register receives its waiters' cash.
+        old = max(
+            0, sum(r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is None)
+        )
+        used = min(old, base)
+        taken_back += old - used
+        rows[who] = WaiterCash(
+            collected=sum(mine.values()),
+            received=got.get(who, 0),
+            pending=base - used + short,
+            uncovered=tuple(sorted(held, key=str)),
+            legacy=any(r.covers_payment_ids is None for r in receipts),
+        )
+    return TableCash(by_person=rows, taken_back=taken_back)

@@ -327,6 +327,9 @@ export function reversePayment(
       authorization_proof: input.authorizationProof,
       reason_code: input.reasonCode,
       note: textOrNull(input.note),
+      // #1485: where it was made, so a waiter's cash refunded on the register comes out of the
+      // drawer; the server sets the same from the device that pushes it
+      device_id: actor.deviceId,
     },
   };
   return saved(order, at, {

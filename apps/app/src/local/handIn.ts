@@ -1,17 +1,31 @@
-import type { CashMovement, Centavos, HandIn, Payment } from '@tamal/api-client';
+import type { CashMovement, Centavos, Payment, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 
 /**
  * #1449 (proposed, recommended default "entrega-caja"): cash a waiter took at the table belongs to
  * the cashier's open shift once she hands it over. Until then it is in no drawer count (so in no
  * shortage); the cashier's "Recibir" is a `cash_in` that names her (`from_staff_id`), and that
- * moves it into the count. The server's rules: `tamal_pos_core.shifts` (`at_table`,
- * `received_from`).
+ * moves it into the count. #1475, #1485 (proposed): the receipt names the payments it covers
+ * (`covers_payment_ids`) and a reversal the device it was made on (`device_id`), so a refund reads
+ * right. The server's rules: `tamal_pos_core.table_cash`.
  */
 
 /** Cash a waiter took at the table and has not handed over: not in the drawer's count. */
 export function atTable(payment: Pick<Payment, 'method' | 'at_table'>): boolean {
   return payment.method === 'cash' && payment.at_table === true;
+}
+
+/** The most payments one receipt names (`COVERS_MAX`): more are received in several. */
+export const COVERS_MAX = 500;
+
+function fixesOf(movements: readonly CashMovement[]): Map<string, number> {
+  const fixes = new Map<string, number>();
+  for (const m of movements) {
+    if (m.kind === 'correction' && m.corrects_id != null) {
+      fixes.set(m.corrects_id, (fixes.get(m.corrects_id) ?? 0) + m.amount);
+    }
+  }
+  return fixes;
 }
 
 /**
@@ -23,12 +37,7 @@ export function receivedFrom(
   movements: readonly CashMovement[],
 ): Map<string, number> {
   const mine = movements.filter((m) => m.shift_id === shiftId);
-  const fixes = new Map<string, number>();
-  for (const m of mine) {
-    if (m.kind === 'correction' && m.corrects_id != null) {
-      fixes.set(m.corrects_id, (fixes.get(m.corrects_id) ?? 0) + m.amount);
-    }
-  }
+  const fixes = fixesOf(mine);
   const got = new Map<string, number>();
   for (const m of mine) {
     if (m.kind === 'cash_in' && m.from_staff_id != null) {
@@ -45,71 +54,115 @@ export interface PendingHandIn {
   /** Cash and tips she took at the table (the counted, live payments). */
   collected: Centavos;
   received: Centavos;
-  /** `collected - received`, never below 0: what the cashier can receive now ("Recibir"). */
+  /** What she still has to hand over, never below 0: what the cashier can receive now. */
   pending: Centavos;
+  /** #1475: her payments in `pending` no receipt names yet (with cash and tips), by id: what a
+   * "Recibir" covers. */
+  uncovered: { id: string; amount: Centavos }[];
+  /** A receipt from before v0.93.0 (no payments named) received from her in this shift. */
+  legacy: boolean;
 }
+
+export interface TableCash {
+  /** People by id as text (the order of the server's `hand_ins`). */
+  hands: PendingHandIn[];
+  /** What left the drawer again (0 or less, a signed effect): refunds the drawer paid. */
+  takenBack: Centavos;
+}
+
+const value = (p: Payment): number => p.amount + (p.tip ?? 0);
 
 /**
- * Each waiter's cash at the table in `payments` (the shift's counted payments) against what the
- * cashier received from her, by person id as text (the order of the server's `hand_ins`). Sums
- * are exact up to the money cap, which `cappedSum` keeps.
+ * `table_cash`: each person's cash at the table in the shift, and what left its drawer again.
+ * `inMoney` are the shift's counted payments; `reversedOut` the ones whose drawer is the shift
+ * that were reversed out of its money (`reversedOutOf`). A covered payment reversed later, and
+ * her cash reversed on the shift's register before any receipt (the drawer paid both back),
+ * come out of the drawer; the second is still hers to hand over. A receipt from before v0.93.0
+ * is counted by its amount, as #1449 did. Sums are exact up to the money cap (`cappedSum`).
  */
-export function pendingHandIns(
-  shiftId: string,
-  payments: readonly Payment[],
+export function tableCash(
+  shift: Pick<Shift, 'id' | 'device_id'>,
+  inMoney: readonly Payment[],
+  reversedOut: readonly Payment[],
   movements: readonly CashMovement[],
-): PendingHandIn[] {
-  const rows = new Map<string, Payment[]>();
-  for (const p of payments) {
-    if (atTable(p)) rows.set(p.created_by, [...(rows.get(p.created_by) ?? []), p]);
+): TableCash {
+  const live = new Map<string, Map<string, number>>();
+  for (const p of inMoney) {
+    if (!atTable(p)) continue;
+    const mine = live.get(p.created_by) ?? new Map<string, number>();
+    mine.set(p.id, value(p));
+    live.set(p.created_by, mine);
   }
-  const got = receivedFrom(shiftId, movements);
-  return [...rows.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([staffId, mine]) => {
-      const collected = cappedSum(mine.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]));
-      const received = (got.get(staffId) ?? 0) as Centavos;
-      return {
-        staffId,
-        collected,
-        received,
-        pending: Math.max(0, collected - received) as Centavos,
-      };
-    });
-}
-
-/** What a hand-in line still has to hand over: its cash and tips less what was received. */
-export function stillToHandOver(hand: Pick<HandIn, 'amount' | 'tips' | 'received'>): Centavos {
-  return Math.max(0, hand.amount + hand.tips - (hand.received ?? 0)) as Centavos;
-}
-
-/**
- * What the cashier received from a person above what she took at the table (live payments): she
- * took it back, as when a payment is refunded after "Recibir". That cash left the drawer with
- * the refund, so it is in no expected cash (`received_excess`).
- */
-export function receivedExcess(
-  shiftId: string,
-  payments: readonly Payment[],
-  movements: readonly CashMovement[],
-): Centavos {
-  const taken = new Map<string, number>();
-  for (const p of payments) {
-    if (atTable(p))
-      taken.set(p.created_by, (taken.get(p.created_by) ?? 0) + p.amount + (p.tip ?? 0));
+  const out = new Map<string, Map<string, Payment>>();
+  for (const p of reversedOut) {
+    if (!atTable(p) || p.reversal == null) continue;
+    const mine = out.get(p.created_by) ?? new Map<string, Payment>();
+    mine.set(p.id, p);
+    out.set(p.created_by, mine);
   }
-  let excess = 0;
-  for (const [who, got] of receivedFrom(shiftId, movements)) {
-    excess += Math.max(0, got - (taken.get(who) ?? 0));
+  const ours = movements.filter((m) => m.shift_id === shift.id);
+  const fixes = fixesOf(ours);
+  const receipts = new Map<string, CashMovement[]>();
+  for (const m of ours) {
+    if (m.kind !== 'cash_in' || m.from_staff_id == null) continue;
+    receipts.set(m.from_staff_id, [...(receipts.get(m.from_staff_id) ?? []), m]);
   }
-  return excess as Centavos;
-}
-
-/** `receivedExcess` as the signed effect on the expected cash (never above 0). */
-export function receivedTakenBack(
-  shiftId: string,
-  payments: readonly Payment[],
-  movements: readonly CashMovement[],
-): Centavos {
-  return (0 - receivedExcess(shiftId, payments, movements)) as Centavos;
+  const got = receivedFrom(shift.id, ours);
+  const people = [...new Set([...live.keys(), ...out.keys(), ...receipts.keys()])].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  let takenBack = 0;
+  const hands = people.map((staffId): PendingHandIn => {
+    const mine = live.get(staffId) ?? new Map<string, number>();
+    const gone = out.get(staffId) ?? new Map<string, Payment>();
+    const theirs = receipts.get(staffId) ?? [];
+    const covered = new Set(
+      theirs
+        .flatMap((r) => r.covers_payment_ids ?? [])
+        .filter((id) => mine.has(id) || gone.has(id)),
+    );
+    const refunded = new Map<string, number>();
+    for (const [id, p] of gone) {
+      // reversed on the register by someone else (the cashier): the drawer paid it back; one
+      // she reverses herself (a "Deshacer cobro") she gave back from her hand. The device is
+      // the server's stamp; the payment's own device is never asked.
+      // TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
+      // TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
+      const back = p.reversal;
+      const byCashier = back != null && back.by !== p.created_by;
+      if (covered.has(id) || (byCashier && back.device_id === shift.device_id))
+        refunded.set(id, value(p));
+    }
+    for (const v of refunded.values()) takenBack += v;
+    const held = new Map<string, number>();
+    for (const [id, v] of mine) if (!covered.has(id)) held.set(id, v);
+    for (const [id, v] of refunded) if (!covered.has(id)) held.set(id, v);
+    const base = [...held.values()].reduce((a, b) => a + b, 0);
+    const amountOf = (r: CashMovement): number => r.amount + (fixes.get(r.id) ?? 0);
+    const named = theirs
+      .filter((r) => r.covers_payment_ids != null)
+      .reduce((a, r) => a + amountOf(r), 0);
+    let worth = 0;
+    for (const id of covered) worth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
+    const short = Math.max(0, worth - named);
+    // received above what it covers (a payment the server stored as drawer cash): taken back
+    takenBack += Math.max(0, named - worth);
+    const old = Math.max(
+      0,
+      theirs.filter((r) => r.covers_payment_ids == null).reduce((a, r) => a + amountOf(r), 0),
+    );
+    const used = Math.min(old, base);
+    takenBack += old - used;
+    return {
+      staffId,
+      collected: cappedSum([...mine.values()] as Centavos[]),
+      received: (got.get(staffId) ?? 0) as Centavos,
+      pending: cappedSum([(base - used + short) as Centavos]),
+      uncovered: [...held.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([id, amount]) => ({ id, amount: amount as Centavos })),
+      legacy: theirs.some((r) => r.covers_payment_ids == null),
+    };
+  });
+  return { hands, takenBack: (0 - takenBack) as Centavos };
 }

@@ -539,6 +539,29 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
     expect(printed).not.toMatch(/Por entregar/);
   });
 
+  it('prints what the report says she still owes (#1475): a refund can change it', () => {
+    const waiter = '00000000-0000-0000-0000-00000000000b';
+    const report: ShiftReport = {
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
+      // received 100.00 for a sale refunded since; 50.00 taken after it is still hers
+      hand_ins: [
+        {
+          staff_id: waiter,
+          count: 1,
+          amount: centavos(5000),
+          tips: centavos(0),
+          received: centavos(10000),
+          pending: centavos(5000),
+        },
+      ],
+    };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/Por entregar: Mari +\$50\.00/);
+  });
+
   it('prints no hand-in section when nobody handed cash in', () => {
     const printed = lines(
       shiftReportTicket({

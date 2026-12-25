@@ -89,11 +89,12 @@ from tamal_pos_core.shifts import (
     drawer_of,
     expected_cash_of,
     kitchen_voids,
-    received_from,
     standing_count,
     standing_float,
+    table_cash_of,
 )
 from tamal_pos_core.strays import stray_payments
+from tamal_pos_core.table_cash import TableCash
 from tamal_pos_core.voided_qty import voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -114,28 +115,31 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     return lines or paid
 
 
-def _hand_ins(
-    shift: Shift, payments: Iterable[Payment], movements: Iterable[CashMovement]
-) -> list[HandIn]:
+def _hand_ins(payments: Iterable[Payment], cash: TableCash) -> list[HandIn]:
     """#1250, #1449 (proposed): one line per person for the cash in the shift's money (the counted
     payments, so a refund that left the money leaves this too, as it leaves `by_method`) that a
     waiter took at the table (`Payment.at_table`). It is in no `expected_cash` until the cashier
-    receives it: `received` is what she did (`received_from`). By person id as text, so any
-    order of payments ends the same."""
+    receives it: `received` is what she did (`received_from`), `pending` what she still has to
+    hand over (#1475, #1485: `table_cash`), so a person whose only cash left is a refund the
+    drawer paid has a line too. By person id as text, so any order of payments ends the same."""
     rows: dict[UUID, list[Payment]] = {}
     for pay in payments:
         if at_table(pay):
             rows.setdefault(pay.created_by, []).append(pay)
-    got = received_from(shift.id, movements)
+    for who, row in cash.by_person.items():
+        if row.pending > 0:
+            rows.setdefault(who, [])
     return [
         HandIn(
             staff_id=who,
             count=len(mine),
             amount=capped(pay.amount for pay in mine),
             tips=capped(pay.tip for pay in mine),
-            received=min(got.get(who, 0), MAX_CENTS),
+            received=min(row.received if row else 0, MAX_CENTS),
+            pending=min(row.pending if row else 0, MAX_CENTS),
         )
         for who, mine in sorted(rows.items(), key=lambda item: str(item[0]))
+        for row in [cash.by_person.get(who)]
     ]
 
 
@@ -335,7 +339,12 @@ def shift_report(
     moved_kept = _kept(moved, [-m.amount for m in moved])
     people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
     people |= {r.created_by for r in _kept(in_review, [-(r.amount + r.tip) for r in in_review])}
-    hands = _hand_ins(shift, payments, movements)
+    hands = _hand_ins(
+        payments,
+        table_cash_of(
+            shift, taken, movements, shifts=known.values(), closed_weekdays=week, in_money=payments
+        ),
+    )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
     people |= {h.staff_id for h in hands_kept}
     courtesies = _courtesies(closed)

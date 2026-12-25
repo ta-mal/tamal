@@ -99,7 +99,11 @@ class Known:
     table_ids: frozenset[UUID] | None = None
     """Every table of the device's location, archived ones too (TM-850). None: not checked."""
     table_cash_staff: frozenset[UUID] = frozenset()
-    """#1449: the waiters of the location when it lets them collect, else nobody."""
+    """#1449: the waiters of the location when it lets them collect, else nobody (#1485:
+    deactivated ones too)."""
+    former_staff: frozenset[UUID] = frozenset()
+    """#1485, #1487: the location's deactivated staff with a POS role
+    (`PushContext.former_staff`)."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -310,6 +314,7 @@ def load_known(
         "pin": {},
         "pin_session": {},
         "table": {},
+        "former_staff": {},  # #1485: deactivated, with their POS role
     }
     unknown: set[str] = set()
     for kind, row_id, value in rows:
@@ -332,10 +337,14 @@ def load_known(
             k: permissions_of_role(v, waiters_collect=collect) for k, v in found["staff"].items()
         },
         table_ids=frozenset(found["table"]),
-        # TODO: #1485 a waiter deactivated before her phone synced is not here (active staff only)
+        # #1485: a waiter deactivated before her phone synced still hands over what she took
+        # TODO: #1490 cash taken after she was deactivated is plain drawer cash
         table_cash_staff=frozenset(
-            k for k, v in found["staff"].items() if collect and v == Role.waiter.value
+            k
+            for k, v in (found["staff"] | found["former_staff"]).items()
+            if collect and v == Role.waiter.value
         ),
+        former_staff=frozenset(found["former_staff"]),
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
     )

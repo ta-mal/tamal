@@ -10,8 +10,14 @@ import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
 import { amountLeft } from '../modules/pos/orders';
 import { heldOrders, heldShifts } from './shiftStore';
-import { pendingHandIns } from './handIn';
-import { countedPayments, countsAsTicket, isCounted, saleShiftId, shiftsById } from './shiftRules';
+import {
+  countedPayments,
+  countsAsTicket,
+  isCounted,
+  saleShiftId,
+  shiftsById,
+  tableCashOf,
+} from './shiftRules';
 import { readState } from './orderStore';
 import { qrInReviewIds } from './shiftReport';
 
@@ -189,11 +195,14 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     ? cappedSum(
         openList.map(
           (s) =>
-            pendingHandIns(
-              s.id,
-              countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
+            tableCashOf(
+              s,
+              here,
               input.movements ?? [],
-            ).find((h) => h.staffId === staffId)?.pending ?? ZERO,
+              known,
+              weekdays,
+              countedPayments(s, here, known, weekdays).filter((p) => !inReview.has(p.id)),
+            ).hands.find((h) => h.staffId === staffId)?.pending ?? ZERO,
         ),
       )
     : ZERO;

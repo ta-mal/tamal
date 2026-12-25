@@ -115,6 +115,105 @@ def hand_ins() -> list[tuple[Any, ...]]:
     ]  # fmt: skip
 
 
+def _at_table(n: int, amount: int, back: p.PaymentReversal | None = None) -> p.Order:
+    pay = payment(n, amount, method="cash", t=10 + n, shift_id=S1, device=1)
+    pay = pay.model_copy(update={"created_by": WAITER, "at_table": True, "reversal": back})
+    doc = order([line(n, amount, device=2)], payments=[pay], id=uid(9, n), folio=f"A-{n:04d}")
+    return _closed(doc, 20 + n)
+
+
+def _receipt(n: int, amount: int, covers: list[UUID] | None, t: float = 30) -> p.CashMovement:
+    return cash(
+        n, amount, shift_id=S1, t=t, kind=p.CashMovementKind.cash_in,
+        reason_code="waiter_hand_in", from_staff_id=WAITER, covers_payment_ids=covers,
+    )  # fmt: skip
+
+
+TABLET = UUID(int=20)
+"""The register of `shift(1)`: a reversal made there was paid from its drawer (#1485)."""
+
+
+def hand_ins_covered() -> list[tuple[Any, ...]]:
+    """#1475, #1485 (proposed): a receipt names the payments it covers, and a reversal the device
+    it was made on."""
+    first, newer = uid(6, 1, 1), uid(6, 2, 1)
+    return [
+        (
+            "hand_ins_refund_after_a_covering_receipt",
+            "Pedro took 100.00, the cashier received it naming that payment, Pedro took 50.00 "
+            "more, then the 100.00 was refunded: the drawer paid it back, so it expects the "
+            "float, and Pedro still has 50.00 to hand over.",
+            S1, [shift(1)],
+            [_at_table(1, 10000, reversal(40, device_id=TABLET)), _at_table(2, 5000)],
+            [_receipt(1, 10000, [first])],
+            [],
+        ),
+        (
+            "hand_ins_refund_on_the_register_before_recibir",
+            "Pedro took 100.00 and the cashier refunded it on the register before receiving it: "
+            "the drawer expects 100.00 less and Pedro still owes the 100.00 he took; a refund of "
+            "his 50.00 on his own phone he paid himself.",
+            S1, [shift(1)],
+            [
+                _at_table(1, 10000, reversal(40, device_id=TABLET)),
+                _at_table(2, 5000, reversal(41, device_id=UUID(int=21))),
+            ],
+            [],
+            [],
+        ),
+        (
+            "hand_ins_receipt_corrected_below_what_it_covers",
+            "The cashier received Pedro's 100.00 naming it, then corrected the receipt by -30.00 "
+            "and received 20.00 more covering nothing new: he still has 10.00 to hand over.",
+            S1, [shift(1)],
+            [_at_table(1, 10000), _at_table(2, 5000)],
+            [
+                _receipt(1, 10000, [first]),
+                cash(2, -3000, shift_id=S1, t=31, kind=p.CashMovementKind.correction,
+                     reason_code="typo", corrects_id=uid(5, 1)),
+                _receipt(3, 2000, [], t=32),
+                _receipt(4, 5000, [newer], t=33),
+            ],
+            [],
+        ),
+        (
+            "hand_ins_old_receipt_and_a_refund_on_the_register",
+            "A receipt from before v0.93.0 received Pedro's 100.00 and 50.00 by amount; the "
+            "100.00 was then refunded on the register: the drawer paid it, Pedro owes nothing.",
+            S1, [shift(1)],
+            [_at_table(1, 10000, reversal(40, device_id=TABLET)), _at_table(2, 5000)],
+            [_receipt(1, 15000, None)],
+            [],
+        ),
+        (
+            "hand_ins_taken_and_undone_on_the_register",
+            "Pedro, signed in on the register, took 100.00 there and undid it himself at once: "
+            "no money moved, so the drawer expects the float and Pedro owes nothing.",
+            S1, [shift(1)],
+            [_closed(order(
+                [line(1, 10000, device=2)],
+                payments=[payment(1, 10000, method="cash", t=11, shift_id=S1).model_copy(
+                    update={"created_by": WAITER, "at_table": True,
+                            "reversal": reversal(12, by=WAITER, device_id=TABLET).model_copy(
+                                update={"reason_code": "undo_charge"})})],
+                id=uid(9, 1), folio="A-0001"), 21)],
+            [],
+            [],
+        ),
+        (
+            "hand_ins_receipt_for_cash_the_server_cleared",
+            "The register received Pedro's 100.00 naming that payment, but the server stored the "
+            "payment as plain drawer cash (`table_cash_cleared`): the drawer holds the 100.00 "
+            "once, so the receipt is taken back and Pedro owes nothing.",
+            S1, [shift(1)],
+            [_sale(1, payment(1, 10000, method="cash", t=11, shift_id=S1, device=1), WAITER,
+                   table=False)],
+            [_receipt(1, 10000, [uid(6, 1, 1)])],
+            [],
+        ),
+    ]  # fmt: skip
+
+
 def hand_ins_flood() -> list[tuple[Any, ...]]:
     """52 people hand in cash: 50 lines are kept (the smallest two are left off), 2 omitted, and
     every payment is a sale in the money."""

@@ -95,7 +95,7 @@ def test_a_reversal_dated_before_its_payment_does_not_replace_a_real_one() -> No
     real = _stored(edit(base, 200, payments=with_payment(base, P1, reversal=reversal(200))))
     reset_clock = edit(base, 210, payments=with_payment(base, P1, reversal=reversal(LONG_AGO)))
     merged = _push(real, reset_clock)
-    assert merged.payments[0].reversal == reversal(200)
+    assert merged.payments[0].reversal == reversal(200, device_id=CTX.device_id)
     assert SyncFlag.clock_skew in merged.flags
 
 
@@ -160,7 +160,7 @@ def test_a_reversal_dated_before_its_payment_is_kept_but_flagged_when_there_was_
     base = _order_with_line_and_payment()
     reset_clock = edit(base, 210, payments=with_payment(base, P1, reversal=reversal(LONG_AGO)))
     merged = _push(_stored(base), reset_clock)
-    assert merged.payments[0].reversal == reversal(LONG_AGO)
+    assert merged.payments[0].reversal == reversal(LONG_AGO, device_id=CTX.device_id)
     assert SyncFlag.clock_skew in merged.flags
 
 

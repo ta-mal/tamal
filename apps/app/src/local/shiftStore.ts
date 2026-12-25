@@ -17,21 +17,21 @@ import { readState, serially, writable } from './orderStore';
 import {
   closeShift,
   correctMovement,
+  handInReceipts,
   type MovementInput,
   openShift,
   recordMovement,
   recountShift,
 } from './shiftDocs';
-import { type PendingHandIn, pendingHandIns } from './handIn';
-import { HAND_IN_REASON } from '@tamal/tickets';
+import type { PendingHandIn } from './handIn';
 import {
   cashAfterClose,
-  countedPayments,
   expectedCashOf,
   latestCounted,
   mayRecount,
   ordersTaken,
   shiftsById,
+  tableCashOf,
 } from './shiftRules';
 import { keepOrders } from './corteKept';
 import { redactCashMovement, redactShiftTexts } from './redactText';
@@ -246,11 +246,9 @@ async function handInsOf(
   const weekdays = (await readState<Location>(db, 'location'))?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
-  const owing = pendingHandIns(
-    shift.id,
-    countedPayments(shift, taken, known, weekdays),
-    movements,
-  ).filter((h) => h.pending > 0);
+  const owing = tableCashOf(shift, taken, movements, known, weekdays).hands.filter(
+    (h) => h.pending > 0,
+  );
   if (owing.length === 0) return [];
   const names = new Map(
     (await db.query(`SELECT id, name FROM staff`)).map((r) => [String(r.id), String(r.name)]),
@@ -395,19 +393,11 @@ export function createShiftCommands(
         if (waiting === undefined) {
           throw new PosError('nothing_to_receive', `nothing is waiting from ${staffId}`);
         }
-        const movement = recordMovement(
-          {
-            shiftId: shift.id,
-            kind: 'cash_in',
-            amount: waiting.pending,
-            reasonCode: HAND_IN_REASON,
-            fromStaffId: staffId,
-          },
-          actor,
-        );
-        await db.batch(saveMovement(movement, actor.now));
+        // #1475: the receipt names the payments it covers (several past COVERS_MAX)
+        const receipts = handInReceipts(shift.id, waiting, actor);
+        await db.batch(receipts.flatMap((m) => saveMovement(m, actor.now)));
         notifyWrite();
-        return movement;
+        return receipts[0];
       }),
 
     correct: (movementId, { approval, ...input }) =>

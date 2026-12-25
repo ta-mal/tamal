@@ -8,8 +8,9 @@ import type {
   Shift,
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
+import { HAND_IN_REASON } from '@tamal/tickets';
 import { CLOCK_SKEW_MS } from './copyOf';
-import { atTable, receivedTakenBack } from './handIn';
+import { atTable, COVERS_MAX, type PendingHandIn, tableCash } from './handIn';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
@@ -75,6 +76,49 @@ export interface MovementInput {
   note?: string | null;
   /** #1449: only a `cash_in`: the waiter whose cash at the table this receives ("Recibir"). */
   fromStaffId?: string | null;
+  /** #1475: only with `fromStaffId`: the payments of hers this receives (may be empty). */
+  coversPaymentIds?: string[] | null;
+}
+
+/**
+ * #1475 (proposed): the receipts of a waiter's "Recibir": one `cash_in` for all she still owes,
+ * naming the payments it covers, so a refund after it reads right. More than `COVERS_MAX`
+ * payments are received in several, each worth its own payments, the last with what earlier
+ * receipts fell short of. When a receipt from before v0.93.0 (naming none) already received from
+ * her in this shift, the new one names none either: both are then counted by their amounts.
+ */
+export function handInReceipts(
+  shiftId: string,
+  hand: PendingHandIn,
+  actor: Actor,
+): [CashMovement, ...CashMovement[]] {
+  const one = (amount: number, covers: string[] | null): CashMovement =>
+    recordMovement(
+      {
+        shiftId,
+        kind: 'cash_in',
+        amount,
+        reasonCode: HAND_IN_REASON,
+        fromStaffId: hand.staffId,
+        coversPaymentIds: covers,
+      },
+      actor,
+    );
+  if (hand.legacy) return [one(hand.pending, null)];
+  const chunks: { id: string; amount: Centavos }[][] = [];
+  for (let i = COVERS_MAX; i < hand.uncovered.length; i += COVERS_MAX) {
+    chunks.push(hand.uncovered.slice(i, i + COVERS_MAX));
+  }
+  const worth = (chunk: { amount: Centavos }[]): number => chunk.reduce((a, p) => a + p.amount, 0);
+  const short = hand.pending - worth(hand.uncovered);
+  const first = hand.uncovered.slice(0, COVERS_MAX);
+  const last = chunks.length;
+  const receipt = (chunk: { id: string; amount: Centavos }[], i: number): CashMovement =>
+    one(
+      worth(chunk) + (i === last ? short : 0),
+      chunk.map((p) => p.id),
+    );
+  return [receipt(first, 0), ...chunks.map((chunk, i) => receipt(chunk, i + 1))];
 }
 
 export function recordMovement(input: MovementInput, actor: Actor): CashMovement {
@@ -85,6 +129,9 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
   if (input.fromStaffId != null && input.kind !== 'cash_in') {
     throw new PosError('invalid', 'only a cash in can receive a waiter’s cash');
   }
+  if (input.coversPaymentIds != null && input.fromStaffId == null) {
+    throw new PosError('invalid', 'only a waiter’s receipt names the payments it covers');
+  }
   const note = cleanNote(input.note);
   return {
     id: uuidv7(actor.now),
@@ -93,6 +140,7 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
     amount: cents(input.amount, 'the amount', 1),
     reason_code: input.reasonCode,
     ...(input.fromStaffId == null ? {} : { from_staff_id: input.fromStaffId }),
+    ...(input.coversPaymentIds == null ? {} : { covers_payment_ids: input.coversPaymentIds }),
     ...(note === null ? {} : { note }),
     created_at: iso(actor.now),
     created_by: actor.by,
@@ -148,18 +196,19 @@ export function correctMovement(
  * back is not in `amount`), and the movements. A reversed payment and other methods are out.
  */
 export function expectedCash(
-  shift: Pick<Shift, 'id' | 'opening_float'>,
+  shift: Pick<Shift, 'id' | 'opening_float' | 'device_id'>,
   payments: readonly Payment[],
   movements: readonly CashMovement[],
 ): Centavos {
   const live = payments.filter((p) => p.shift_id === shift.id && (p.reversal ?? null) === null);
+  const back = payments.filter((p) => p.shift_id === shift.id && (p.reversal ?? null) !== null);
   // #1449: a waiter's cash counts once the cashier receives it
   const cash = live.filter((p) => p.method === 'cash' && !atTable(p));
   return sumCentavos([
     shift.opening_float,
     ...cash.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]),
     ...movements.filter((m) => m.shift_id === shift.id).map((m) => signedEffect(m) as Centavos),
-    receivedTakenBack(shift.id, live, movements),
+    tableCash(shift, live, back, movements).takenBack,
   ]);
 }
 

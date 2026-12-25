@@ -552,6 +552,7 @@ describe('reversing a payment (#803)', () => {
       authorization_proof: 'proof',
       reason_code: 'charged_wrong',
       note: 'Eran $40',
+      device_id: id(900), // #1485: the device it was made on
     });
     expect(back.totals.paid).toBe(0);
     expect(back.totals.due).toBe(9000);

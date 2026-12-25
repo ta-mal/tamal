@@ -282,6 +282,38 @@ def _table_cash_checked(
     return pushed.model_copy(update={"payments": payments}), True
 
 
+def _reversal_devices_stamped(stored: Order | None, pushed: Order, ctx: PushContext) -> Order:
+    """#1485 (proposed): a reversal carries the device it was made on (`PaymentReversal.
+    device_id`), and only the server says which: one it holds keeps its own (a device that sends
+    it back with another device, or none, changes nothing); any other is the pushing device's,
+    whatever was sent. A waiter's cash reversed on its drawer's register was paid back from the
+    drawer (`table_cash`). The server's own facts (a QR refund, `ctx.server_made`) name none."""
+    if ctx.server_made:
+        return pushed
+    held = (
+        {pay.id: pay.reversal for pay in stored.payments if pay.reversal is not None}
+        if stored is not None
+        else {}
+    )
+    changed = False
+    payments = []
+    for pay in pushed.payments:
+        sent = pay.reversal
+        if sent is not None:
+            kept = held.get(pay.id)
+            same = kept is not None and kept.model_copy(update={"device_id": None}) == (
+                sent.model_copy(update={"device_id": None})
+            )
+            device = kept.device_id if same and kept is not None else ctx.device_id
+            if sent.device_id != device:
+                pay = pay.model_copy(
+                    update={"reversal": sent.model_copy(update={"device_id": device})}
+                )
+                changed = True
+        payments.append(pay)
+    return pushed.model_copy(update={"payments": payments}) if changed else pushed
+
+
 def _fields(*names: str) -> Callable[[BaseModel], object]:
     return lambda model: model.model_dump(mode="json", include=set(names))
 
@@ -604,6 +636,7 @@ def merge_order(
         stored, held_one = redact_order_texts(stored)
         redacted = redacted or held_one
     pushed, table_cash_cleared = _table_cash_checked(stored, pushed, ctx)
+    pushed = _reversal_devices_stamped(stored, pushed, ctx)
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:
