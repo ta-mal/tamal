@@ -106,6 +106,37 @@ describe('the cash outbox', () => {
     expect(await count(db, 'cash_batch')).toBe(0);
   });
 
+  it('keeps the flags the server gave a movement, a retry’s `unchanged` too (#1502)', async () => {
+    const db = await base();
+    await queueShift(db, shift(700));
+    await queueMovement(db, 800, id(700));
+    await queueMovement(db, 801, id(700));
+    const batch = await nextCashBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settleCash(db, batch, [
+      applied('shift', id(700)),
+      { ...applied('cash_movement', id(800)), flags: ['permission_missing'] },
+      {
+        ...applied('cash_movement', id(801)),
+        outcome: 'unchanged',
+        flags: ['identity_unverified'],
+      },
+    ]);
+    const flagsOf = async (n: number) =>
+      JSON.parse(
+        String(
+          (
+            await db.query(
+              `SELECT json_extract(doc, '$.flags') AS f FROM pos_cash_movement WHERE id = ?`,
+              [id(n)],
+            )
+          )[0]?.f,
+        ),
+      ) as unknown;
+    expect(await flagsOf(800)).toEqual(['permission_missing']);
+    expect(await flagsOf(801)).toEqual(['identity_unverified']);
+  });
+
   it('marks what the server rejected and keeps what it refused for the device or location waiting', async () => {
     const db = await base();
     await queueShift(db, shift(700));

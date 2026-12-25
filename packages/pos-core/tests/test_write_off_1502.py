@@ -16,7 +16,9 @@ Shift `CLOSED` (id 8-1) left Ana (WAITER) 130.00; `OPEN` (8-2) is the next cashi
 """
 
 import datetime as dt
+import re
 from dataclasses import replace
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -47,7 +49,9 @@ from tamal_contracts.sync import LEFT_SHIFTS_DAYS, PushOutcome
 from tamal_pos_core import StoredDocuments, merge_cash_movement, merge_push
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.shifts import expected_cash_of, left_owed, left_receipts, left_shifts
-from tamal_pos_core.table_cash import left_received_of
+from tamal_pos_core.table_cash import WRITE_OFF_HELD_BY, left_received_of
+
+REPO = Path(__file__).resolve().parents[3]
 
 LEFT = p.HandInLeft(staff_id=WAITER, amount=13000)
 CLOSED = shift(
@@ -184,6 +188,19 @@ def test_a_held_write_off_writes_off_nothing(held: SyncFlag) -> None:
     assert (mine.pending, mine.written_off) == (13000, 0)
     assert left_owed(CLOSED, [off])
     assert left_received_of([off]) == {}
+
+
+def test_the_held_flags_are_the_same_in_the_migration_and_the_tablet() -> None:
+    """The push's SQL and the tablet copy `WRITE_OFF_HELD_BY`; the snapshot's SQL reads it."""
+    want = sorted(flag.value for flag in WRITE_OFF_HELD_BY)
+    sql = (REPO / "supabase/migrations/20261225180100_pos_write_off.sql").read_text()
+    found = re.search(r"m\.flags && array\[([^\]]*)\]", sql)
+    assert found is not None
+    assert sorted(re.findall(r"'(\w+)'", found.group(1))) == want
+    ts = (REPO / "apps/app/src/local/handIn.ts").read_text()
+    listed = re.search(r"WRITE_OFF_HELD_BY: readonly string\[\] = \[([^\]]*)\]", ts)
+    assert listed is not None
+    assert sorted(re.findall(r"'(\w+)'", listed.group(1))) == want
 
 
 def test_a_correction_of_a_write_off_counts_for_nothing_owed() -> None:

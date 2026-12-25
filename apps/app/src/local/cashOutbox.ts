@@ -204,7 +204,16 @@ export async function settleCash(
                 params: [result.id, rev],
               },
             ]
-          : [{ sql: `DELETE FROM cash_pending WHERE movement_id = ?`, params: [result.id] }]),
+          : [
+              // #1502: the flags the server gave it (an answer `unchanged` carries the stored
+              // ones too), since a write-off it held writes off nothing (`writeOffStands`)
+              {
+                sql: `UPDATE pos_cash_movement SET doc = json_set(doc, '$.flags', json(?))
+                      WHERE id = ?`,
+                params: [JSON.stringify(result.flags ?? []), result.id],
+              },
+              { sql: `DELETE FROM cash_pending WHERE movement_id = ?`, params: [result.id] },
+            ]),
       );
     } else {
       answered.delete(mark);

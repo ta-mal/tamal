@@ -10,10 +10,11 @@ import type { SqlStatement } from '../db/types';
  * the push and wrote nothing newer, the cursor goes back there, or a new snapshot is asked for
  * (`snapshot_due`), so the copy comes the usual way, as it is then (contract 5.5). The device
  * never merges copies itself. Cash movements get no mark (#748): this device only ever adds
- * one, and the only thing the server can add to its copy is `flags`, which the tablet never
- * reads or shows (a manager reviews them on the server; cf. orders' `flags`, #143). A pull that
- * passes over a waiting movement therefore loses nothing the tablet uses. If the tablet ever
- * shows a movement's flags, give `cash_pending` the same marks as `shift_pending`.
+ * one, and the only thing the server can add to its copy is `flags`, set once when it arrives
+ * (a manager reviews them on the server; cf. orders' `flags`, #143). The tablet reads them of a
+ * write-off only (#1502, `writeOffStands`), and takes them from the push's answer
+ * (`cashOutbox.ts`: an answer `unchanged` to a retry carries them too), so a pull that passes
+ * over a waiting movement still loses nothing the tablet uses.
  */
 export interface Waiting {
   /** Where this device's unconfirmed documents of one kind wait. */
