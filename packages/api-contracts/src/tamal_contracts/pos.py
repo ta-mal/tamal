@@ -711,12 +711,51 @@ class DenominationCount(Model):
     count: CountOrZero
 
 
+class LeftPayment(Model):
+    """Since v0.100.0 (#1521, proposed): one payment of a waiter's cash at the table a close
+    lists (`HandInLeft.payments`), with what it is worth."""
+
+    payment_id: UUID
+    amount: PositiveCents = Field(description="Cash and tip, as the closing device counted it.")
+
+
 class HandInLeft(Model):
     """Since v0.92.0 (#1474, proposed): cash one waiter still held at the table when a shift was
     closed: what its corte listed as "Por entregar" for her."""
 
     staff_id: UUID
     amount: PositiveCents = Field(description="Cash and tips she took less what was received.")
+    payments: list[LeftPayment] | None = Field(
+        default=None,
+        max_length=COVERS_MAX,
+        description="Since v0.100.0 (#1521, proposed): her cash at the table in the shift that "
+        "the shift's own receipts did not cover, by payment, each with what it is worth: what "
+        "she still held and what another open shift's drawer had received of it "
+        "(`CashMovement.from_shift_id` with `covers_payment_ids`), as the closing device knew "
+        "it. With `short` and `spare` it lets the server and every tablet work out what is "
+        "left with her once such a receipt the closing device had not pulled arrives, or "
+        "one is corrected (`tamal_pos_core.left_cash.left_pending`): the corte's "
+        "`pending` again, from what the close recorded. Null: a close from before v0.100.0, "
+        "or one that could not list them; `amount` is then what is left.",
+    )
+    short: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.100.0 (#1521): what the shift's own receipts of her cash received "
+        "below the payments they cover (still hers). Read only with `payments`.",
+    )
+    spare: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.100.0 (#1521): what the shift's own receipts received above the "
+        "payments they cover that may make up what another drawer's receipt fell short of. "
+        "Read only with `payments`.",
+    )
+
+    @model_validator(mode="after")
+    def _payments_once(self) -> Self:
+        ids = [x.payment_id for x in self.payments or ()]
+        if len(ids) != len(set(ids)):
+            raise ValueError("a payment is listed once")
+        return self
 
 
 class ShiftClose(Model):

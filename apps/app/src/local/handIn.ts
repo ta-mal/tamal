@@ -119,6 +119,80 @@ export function writtenOffAfterClose(
   return got;
 }
 
+type HandInLeftDoc = NonNullable<NonNullable<Shift['close']>['hand_ins_left']>[number];
+
+/**
+ * #1521 (proposed, recommended default "como-el-corte"): what the close of `shiftId` left with
+ * the waiter of `left`, read now as the corte would: her listed payments (`HandInLeft.payments`)
+ * less those other drawers' standing receipts cover (`isCrossReceipt`, `crossStands`), plus what
+ * those receipts, their standing corrections applied, fell short of and what the shift's own
+ * receipts fell short of (`short`), less what the own ones received above theirs (`spare`). A
+ * late receipt takes off at most the worth of what it covers; a correction lowering one puts the
+ * cash back. A close from before v0.100.0 (no `payments`) leaves `amount`. A correction counts
+ * only in its receipt's shift (as the snapshot sends it); never more than `amount` plus what
+ * standing corrections lowered those receipts by, and `amount` for a close that says more than
+ * its payments and `short` could make (security review). The server's
+ * `tamal_pos_core.left_cash.left_pending`.
+ */
+export function leftPending(
+  shiftId: string,
+  left: HandInLeftDoc,
+  movements: readonly CashMovement[],
+): number {
+  if (left.payments == null) return left.amount;
+  const worth = new Map(left.payments.map((x) => [x.payment_id, x.amount]));
+  const all = cappedSum([...worth.values()]);
+  const short = left.short ?? 0;
+  if (left.amount > all + short) return left.amount;
+  const aways = new Map<string, CashMovement>();
+  for (const m of movements) {
+    if (
+      isCrossReceipt(m) &&
+      m.from_shift_id === shiftId &&
+      m.shift_id !== shiftId &&
+      m.from_staff_id === left.staff_id &&
+      crossStands(m)
+    ) {
+      aways.set(m.id, m);
+    }
+  }
+  const fixes = movements.filter(
+    (m) =>
+      m.kind === 'correction' &&
+      m.corrects_id != null &&
+      aways.get(m.corrects_id)?.shift_id === m.shift_id &&
+      crossStands(m),
+  );
+  const fixed = fixesOf(fixes);
+  const lowered = fixes.reduce((a, m) => a + Math.max(0, 0 - m.amount), 0);
+  const away = new Set(
+    [...aways.values()].flatMap((r) => r.covers_payment_ids ?? []).filter((i) => worth.has(i)),
+  );
+  const awayWorth = cappedSum([...away].map((i) => worth.get(i) ?? (0 as Centavos)));
+  let named = 0;
+  // TODO: #1529 a receipt's corrected total no lower than 0
+  for (const r of aways.values()) named += r.amount + (fixed.get(r.id) ?? 0);
+  const gap = awayWorth - named;
+  const fill = Math.min(left.spare ?? 0, Math.max(0, gap));
+  const now = all - awayWorth + Math.max(0, short + gap - fill);
+  return Math.max(0, Math.min(now, left.amount + lowered));
+}
+
+/**
+ * #1521: by waiter, what the close of `shift` left with her, read now (`leftPending`). The
+ * server's `left_by_close`.
+ */
+export function leftByClose(
+  shift: Pick<Shift, 'id' | 'close'>,
+  movements: readonly CashMovement[],
+): Map<string, number> {
+  const owed = new Map<string, number>();
+  for (const h of shift.close?.hand_ins_left ?? []) {
+    owed.set(h.staff_id, (owed.get(h.staff_id) ?? 0) + leftPending(shift.id, h, movements));
+  }
+  return owed;
+}
+
 /**
  * What the shift's cashier received from each person: the `cash_in` movements that name her plus
  * the corrections that point at them, never below 0 per person (`received_from`).
@@ -155,6 +229,14 @@ export interface PendingHandIn {
   /** #1522: what other open shifts' drawers received of her cash here, their standing
    * corrections applied: in their counts, already out of `pending`. */
   elsewhere: Centavos;
+  /** #1521: her payments here the shift's own receipts do not cover, each with what it is worth
+   * (above 0), by id: those in `uncovered` and those other drawers received. A close lists them
+   * (`HandInLeft.payments`). */
+  openPayments: { id: string; amount: Centavos }[];
+  /** #1521: what the shift's own receipts received below the payments they cover. */
+  short: Centavos;
+  /** #1521: what they received above them that may make up another drawer's shortfall. */
+  spare: Centavos;
 }
 
 export interface TableCash {
@@ -272,7 +354,8 @@ export function tableCash(
     const cleanIds = new Set(clean.flatMap((r) => r.covers_payment_ids ?? []));
     let cleanOver = clean.reduce((a, r) => a + amountOf(r), 0);
     for (const id of cleanIds) cleanOver -= (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
-    const fill = Math.min(Math.max(0, named - worth), Math.max(0, cleanOver), Math.max(0, awayGap));
+    const spare = Math.min(Math.max(0, named - worth), Math.max(0, cleanOver));
+    const fill = Math.min(spare, Math.max(0, awayGap));
     // received above what it covers (a payment the server stored as drawer cash): taken back
     takenBack += Math.max(0, named - worth) - fill;
     const old = Math.max(
@@ -291,6 +374,14 @@ export function tableCash(
         .map(([id, amount]) => ({ id, amount: amount as Centavos })),
       legacy: theirs.some((r) => r.covers_payment_ids == null),
       elsewhere: cappedSum([Math.max(0, awayNamed) as Centavos]),
+      // #1521: what a close records, so a later receipt elsewhere is read as this corte
+      openPayments: [...new Set([...mine.keys(), ...gone.keys()])]
+        .filter((id) => !covered.has(id))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        .map((id) => ({ id, amount: ((mine.get(id) ?? 0) + (refunded.get(id) ?? 0)) as Centavos }))
+        .filter((p) => p.amount > 0),
+      short: short as Centavos,
+      spare: spare as Centavos,
     };
   });
   return { hands, takenBack: (0 - takenBack) as Centavos };

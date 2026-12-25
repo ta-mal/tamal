@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from tamal_contracts.common import Model
-from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
+from tamal_contracts.pos import CashMovement, CashMovementKind, Order, PinSession, Shift, SyncFlag
 from tamal_contracts.sync import (
     PushEntity,
     PushOutcome,
@@ -32,7 +32,7 @@ from tamal_pos_core.merge import (
 )
 from tamal_pos_core.merge_copies import sources_of
 from tamal_pos_core.merge_voids import MergeSight
-from tamal_pos_core.table_cash import covered_payments_of, left_received_of
+from tamal_pos_core.table_cash import covered_payments_of, is_cross_receipt, left_received_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +223,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         payments_received=stored.payments_received,
         reversals_received=stored.reversals_received,
         closed_shifts={**ctx.closed_shifts, **closed_before},
+        # #1521: the stored receipts of another shift's cash and corrections it is given too
+        cross_receipts={
+            **{
+                m.id: m
+                for m in stored.cash_movements.values()
+                if is_cross_receipt(m) or m.kind is CashMovementKind.correction
+            },
+            **ctx.cross_receipts,
+        },
     )
     results: list[PushResult] = []
     sessions = dict(stored.pin_sessions)
@@ -340,6 +349,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             covered = covered_payments_of([merged])
             if covered:
                 ctx = replace(ctx, covered_payments={**covered, **ctx.covered_payments})
+            # #1521: what a close left is read with another drawer's receipt of its cash, or a
+            # correction of one, merged earlier in this push (as merged, with its flags); never
+            # one the server refuses before writing (security review of #1524)
+            crossing = is_cross_receipt(merged) or merged.kind is CashMovementKind.correction
+            if crossing and merged.id not in ctx.refused_cash:
+                aimed = {} if target is None else {target.id: target}
+                ctx = replace(
+                    ctx, cross_receipts={**aimed, **ctx.cross_receipts, merged.id: merged}
+                )
 
     return PushMerge(
         results=results,

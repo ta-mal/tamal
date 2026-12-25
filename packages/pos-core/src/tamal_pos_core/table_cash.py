@@ -213,6 +213,14 @@ class WaiterCash:
     elsewhere: int = 0
     """#1522: what other open shifts' drawers received of her cash here (never below 0): in
     their counts, already out of `pending` (`HandIn.received_elsewhere`)."""
+    open_payments: tuple[tuple[UUID, int], ...] = ()
+    """#1521: her payments here the shift's own receipts do not cover, each with what it is
+    worth (above 0), by id as text: those in `uncovered` and those other drawers received. A
+    close lists them (`HandInLeft.payments`, `left_cash.hand_in_left`)."""
+    short: int = 0
+    """#1521: what the shift's own receipts received below the payments they cover (0 or more)."""
+    spare: int = 0
+    """#1521: what they received above them that may make up another drawer's shortfall."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +264,8 @@ def table_cash(
     # #1511: what other open shifts' drawers received of her cash here, with their corrections
     # (in the receiving shift); one the server flagged as not a cashier's receives nothing here,
     # and (#1524) a correction so flagged changes nothing here (it stays in its own drawer)
+    # TODO: #1529 count only a correction in its receipt's shift, as `left_cash.left_pending` and
+    # the snapshot do, and (new everywhere) a receipt's corrected total no lower than 0
     away_fixes = _fixes(m for m in listed if cross_stands(m))
     by_away: dict[UUID, list[CashMovement]] = {}
     for m in listed:
@@ -326,7 +336,8 @@ def table_cash(
             mine.get(i, 0) + refunded.get(i, 0) for i in clean_ids
         )
         # TODO: #1526 an own receipt's excess after a later clearing makes up the gap
-        fill = min(max(0, named - worth), max(0, clean_over), max(0, away_gap))
+        spare = min(max(0, named - worth), max(0, clean_over))
+        fill = min(spare, max(0, away_gap))
         # received above what it covers (a payment the server stored as plain drawer cash,
         # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
         taken_back += max(0, named - worth) - fill
@@ -345,5 +356,13 @@ def table_cash(
             uncovered=tuple(sorted(held, key=str)),
             legacy=any(r.covers_payment_ids is None for r in receipts),
             elsewhere=max(0, away_named),
+            # #1521: what a close records, so a later receipt elsewhere is read as this corte
+            open_payments=tuple(
+                (i, v)
+                for i in sorted({*mine, *gone} - covered, key=str)
+                if (v := mine.get(i, 0) + refunded.get(i, 0)) > 0
+            ),
+            short=short,
+            spare=spare,
         )
     return TableCash(by_person=rows, taken_back=taken_back)

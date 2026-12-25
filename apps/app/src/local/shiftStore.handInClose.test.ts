@@ -106,6 +106,23 @@ describe('cash a waiter still holds at the close (#1474)', () => {
     });
   });
 
+  it('the close lists her payments with their worth (#1521)', async () => {
+    const { db, manager } = await anaCharged();
+    const [paid] = (await db.query(`SELECT doc FROM pos_order`)).flatMap(
+      (r) => (JSON.parse(String(r.doc)) as { payments: { id: string }[] }).payments,
+    );
+    const closed = await manager.close({ counted: COUNT, note: null });
+    expect(closed.close?.hand_ins_left).toEqual([
+      {
+        staff_id: ANA.id,
+        amount: 3500,
+        payments: [{ payment_id: paid?.id, amount: 3500 }],
+        short: 0,
+        spare: 0,
+      },
+    ]);
+  });
+
   it('a manager no longer active cannot close leaving it', async () => {
     const { db, manager } = await anaCharged({ ...GERENTE, is_active: false });
     // refused before it reaches the hand-ins: an inactive person may not close at all

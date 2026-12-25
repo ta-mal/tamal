@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.99.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.100.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1400,12 +1400,28 @@ export interface HandIn {
 }
 
 /**
+ * Since v0.100.0 (#1521, proposed): one payment of a waiter's cash at the table a close
+ * lists (`HandInLeft.payments`), with what it is worth.
+ */
+export interface LeftPayment {
+  /** Cash and tip, as the closing device counted it. */
+  amount: Centavos;
+  payment_id: string;
+}
+
+/**
  * Since v0.92.0 (#1474, proposed): cash one waiter still held at the table when a shift was
  * closed: what its corte listed as "Por entregar" for her.
  */
 export interface HandInLeft {
   /** Cash and tips she took less what was received. */
   amount: Centavos;
+  /** Since v0.100.0 (#1521, proposed): her cash at the table in the shift that the shift's own receipts did not cover, by payment, each with what it is worth: what she still held and what another open shift's drawer had received of it (`CashMovement.from_shift_id` with `covers_payment_ids`), as the closing device knew it. With `short` and `spare` it lets the server and every tablet work out what is left with her once such a receipt the closing device had not pulled arrives, or one is corrected (`tamal_pos_core.left_cash.left_pending`): the corte's `pending` again, from what the close recorded. Null: a close from before v0.100.0, or one that could not list them; `amount` is then what is left. */
+  payments?: LeftPayment[] | null;
+  /** Since v0.100.0 (#1521): what the shift's own receipts of her cash received below the payments they cover (still hers). Read only with `payments`. */
+  short?: Centavos;
+  /** Since v0.100.0 (#1521): what the shift's own receipts received above the payments they cover that may make up what another drawer's receipt fell short of. Read only with `payments`. */
+  spare?: Centavos;
   staff_id: string;
 }
 

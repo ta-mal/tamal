@@ -1,7 +1,7 @@
 import type { CashMovement, Centavos, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
-import { isCrossReceipt, receivedAfterClose, writtenOffAfterClose } from './handIn';
+import { isCrossReceipt, leftByClose, receivedAfterClose, writtenOffAfterClose } from './handIn';
 
 /**
  * #1487 (proposed, recommended default "siguiente-turno"): the cash a closed shift left with a
@@ -53,10 +53,11 @@ function leftCash(shifts: readonly Shift[], movements: readonly CashMovement[]):
   return closed.flatMap((s) => {
     const got = receivedAfterClose(s.id, movements);
     const off = writtenOffAfterClose(s.id, movements);
-    return (s.close?.hand_ins_left ?? []).map((h): LeftCash => {
-      const left = Math.max(0, h.amount - (got.get(h.staff_id) ?? 0));
-      const writtenOff = Math.min(off.get(h.staff_id) ?? 0, left);
-      return { shiftId: s.id, staffId: h.staff_id, pending: left - writtenOff, writtenOff };
+    // #1521: what the close left, read as the corte reads it now (`leftByClose`)
+    return [...leftByClose(s, movements)].map(([staffId, owed]): LeftCash => {
+      const left = Math.max(0, owed - (got.get(staffId) ?? 0));
+      const writtenOff = Math.min(off.get(staffId) ?? 0, left);
+      return { shiftId: s.id, staffId, pending: left - writtenOff, writtenOff };
     });
   });
 }
@@ -133,9 +134,10 @@ export function receivedTwice(
   const twice = new Set<string>();
   for (const [key, { ids, total }] of byCash) {
     if (ids.length < 2) continue;
-    const [shiftId, staffId] = key.split(' ');
-    const left = shifts.find((s) => s.id === shiftId)?.close?.hand_ins_left ?? [];
-    const owed = left.filter((h) => h.staff_id === staffId).reduce((sum, h) => sum + h.amount, 0);
+    const [shiftId = '', staffId = ''] = key.split(' ');
+    const shift = shifts.find((s) => s.id === shiftId);
+    // #1521: what the close left, read as the corte reads it now (`leftByClose`)
+    const owed = shift == null ? 0 : (leftByClose(shift, movements).get(staffId) ?? 0);
     if (total > owed) for (const one of ids) twice.add(one);
   }
   return twice;

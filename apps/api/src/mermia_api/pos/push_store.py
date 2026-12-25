@@ -288,6 +288,7 @@ def load_left_received(
     """#1496: by (closed shift, waiter), what the stored receipts of these closed shifts received
     (`PushContext.left_received`): a new receipt above what the close left with her is flagged
     `duplicate_hand_in`."""
+    # TODO: #1529 leave held receipts and corrections out in `app.pos_push_left_received`
     wanted = sorted(set(closed_shifts))
     if not wanted:
         return {}
@@ -296,6 +297,26 @@ def load_left_received(
         (device_id, wanted),
     ).fetchall()
     return {(shift_id, staff_id): int(received) for shift_id, staff_id, received in rows}
+
+
+def load_cross_receipts(
+    conn: Conn, device_id: UUID, shifts: Iterable[UUID]
+) -> dict[UUID, CashMovement]:
+    """#1521: by id, the stored receipts of a waiter's cash charged into these shifts made in
+    other shifts of the location, and the corrections of them (`PushContext.cross_receipts`):
+    what a close of such a shift left with her is read with them (`left_cash.left_by_close`)."""
+    wanted = sorted(set(shifts), key=str)
+    if not wanted:
+        return {}
+    rows = conn.execute(
+        "select id from app.pos_push_cross_receipts(%s, %s)", (device_id, wanted)
+    ).fetchall()
+    ids = [movement_id for (movement_id,) in rows]
+    if not ids:
+        return {}
+    return load_documents(
+        conn, device_id, orders=(), shifts=(), cash_movements=ids, pin_sessions=()
+    ).cash_movements
 
 
 def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> dict[UUID, UUID]:

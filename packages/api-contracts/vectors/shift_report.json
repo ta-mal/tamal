@@ -101661,7 +101661,10 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "payments": null,
+        "short": 0,
+        "spare": 0
        }
       ],
       "recount_reason": null
@@ -102043,7 +102046,10 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "payments": null,
+        "short": 0,
+        "spare": 0
        }
       ],
       "recount_reason": null
@@ -102151,7 +102157,10 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "payments": null,
+        "short": 0,
+        "spare": 0
        }
       ],
       "recount_reason": null
@@ -102655,7 +102664,10 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "payments": null,
+        "short": 0,
+        "spare": 0
        }
       ],
       "recount_reason": null
@@ -102900,7 +102912,10 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "payments": null,
+        "short": 0,
+        "spare": 0
        }
       ],
       "recount_reason": null
@@ -103008,7 +103023,10 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "payments": null,
+        "short": 0,
+        "spare": 0
        }
       ],
       "recount_reason": null

@@ -24,7 +24,7 @@ import {
   recountShift,
 } from './shiftDocs';
 import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/tickets';
-import type { PendingHandIn } from './handIn';
+import { COVERS_MAX, type PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import { allStandingMovements, type OtherHandIn, otherHandInsOf } from './crossHandIns';
 import {
@@ -716,7 +716,20 @@ export function createShiftCommands(
             throw new PosError('hand_ins_pending', 'a waiter still holds cash: receive it first');
           }
         }
-        const handInsLeft = left.map((h) => ({ staff_id: h.staffId, amount: h.pending }));
+        // #1521: with her payments and their worth, so a receipt elsewhere this tablet has not
+        // pulled yet is read as the corte would (`leftByClose`); none next to a receipt from
+        // before v0.93.0 or past `COVERS_MAX` (the server's `left_cash.hand_in_left`)
+        const handInsLeft = left.map((h) => ({
+          staff_id: h.staffId,
+          amount: h.pending,
+          ...(h.legacy || h.openPayments.length > COVERS_MAX
+            ? {}
+            : {
+                payments: h.openPayments.map((x) => ({ payment_id: x.id, amount: x.amount })),
+                short: h.short,
+                spare: h.spare,
+              }),
+        }));
         const closed = closeShift(
           shift,
           { ...input, expected, notBefore: latest, handInsLeft },

@@ -357,9 +357,58 @@ const LEFT_WRITTEN_OFF = `COALESCE((
         AND NOT EXISTS (SELECT 1 FROM json_each(r.doc, '$.flags') AS f
                         WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))
     ), 0)`;
+/**
+ * #1521 (proposed, "como-el-corte"): what the close left with her read as the corte reads it now
+ * (`leftPending`): with the payments it lists (`HandInLeft.payments`), less those other drawers'
+ * standing receipts cover (none the server held or refused), plus what those receipts, their
+ * standing corrections applied, fell short of and what the shift's own receipts fell short of
+ * (`short`), less what the own ones received above theirs (`spare`). A close from before v0.100.0
+ * (no payments) leaves its amount.
+ */
+const HELD = (alias: string) =>
+  `NOT EXISTS (SELECT 1 FROM json_each(${alias}.doc, '$.flags') AS f
+    WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))`;
+const AWAY = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'cash_in'
+        AND json_extract(${alias}.doc, '$.covers_payment_ids') IS NOT NULL
+        AND json_extract(${alias}.doc, '$.from_shift_id') = pos_shift.id
+        AND ${alias}.shift_id <> pos_shift.id
+        AND json_extract(${alias}.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
+        AND ${NOT_REFUSED(alias)} AND ${HELD(alias)}`;
+// a standing correction of such a receipt, in the receipt's shift (as the snapshot sends it)
+const AWAY_FIX = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'correction'
+          AND json_extract(${alias}.doc, '$.corrects_id') = r.id AND ${alias}.shift_id = r.shift_id
+          AND ${NOT_REFUSED(alias)} AND ${HELD(alias)}`;
+// TODO: #1529 a receipt's corrected total no lower than 0
+const AWAY_NAMED = `COALESCE((
+      SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
+        SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
+        WHERE ${AWAY_FIX('c')}), 0))
+      FROM pos_cash_movement AS r WHERE ${AWAY('r')}), 0)`;
+// security review: never more than the close said plus what such corrections lowered
+const AWAY_LOWERED = `COALESCE((
+      SELECT SUM(-json_extract(c.doc, '$.amount'))
+      FROM pos_cash_movement AS r JOIN pos_cash_movement AS c ON ${AWAY_FIX('c')}
+      WHERE ${AWAY('r')} AND json_extract(c.doc, '$.amount') < 0), 0)`;
+const AWAY_WORTH = `COALESCE((
+      SELECT SUM(json_extract(x.value, '$.amount')) FROM json_each(h.value, '$.payments') AS x
+      WHERE EXISTS (
+        SELECT 1 FROM pos_cash_movement AS r, json_each(r.doc, '$.covers_payment_ids') AS k
+        WHERE ${AWAY('r')} AND k.value = json_extract(x.value, '$.payment_id'))), 0)`;
+const LISTED = `COALESCE((
+      SELECT SUM(json_extract(x.value, '$.amount')) FROM json_each(h.value, '$.payments') AS x), 0)`;
+const GAP = `(${AWAY_WORTH} - ${AWAY_NAMED})`;
+// a close that says more than its payments and `short` could make is read by its amount
+const LEFT_NOW = `(CASE WHEN json_type(h.value, '$.payments') = 'array'
+      AND json_extract(h.value, '$.amount')
+        <= ${LISTED} + COALESCE(json_extract(h.value, '$.short'), 0)
+    THEN MAX(0, MIN(json_extract(h.value, '$.amount') + ${AWAY_LOWERED},
+      ${LISTED} - ${AWAY_WORTH} + MAX(0,
+      COALESCE(json_extract(h.value, '$.short'), 0) + ${GAP}
+      - MIN(COALESCE(json_extract(h.value, '$.spare'), 0), MAX(0, ${GAP})))))
+    ELSE json_extract(h.value, '$.amount') END)`;
 const LEFT_OWED = `EXISTS (
     SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
-    WHERE json_extract(h.value, '$.amount') > ${LEFT_RECEIVED} + ${LEFT_WRITTEN_OFF})`;
+    WHERE ${LEFT_NOW} > ${LEFT_RECEIVED} + ${LEFT_WRITTEN_OFF})`;
 
 function pruneShifts(serverTime: string): SqlStatement[] {
   // #1496: a closed shift whose left cash is still owed stays, whatever its age, as the

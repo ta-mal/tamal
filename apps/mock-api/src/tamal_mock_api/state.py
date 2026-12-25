@@ -25,6 +25,7 @@ from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.permissions import Permission, Role
 from tamal_contracts.pos import (
     CashMovement,
+    CashMovementKind,
     Order,
     OrderEvent,
     OrderEventKind,
@@ -61,7 +62,7 @@ from tamal_pos_core import (
 )
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
-from tamal_pos_core.table_cash import covered_payments_of, left_received_of
+from tamal_pos_core.table_cash import covered_payments_of, is_cross_receipt, left_received_of
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
@@ -218,6 +219,12 @@ class PosState:
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`
             covered_payments=covered_payments_of(m for _, m in self.cash.values()),
+            # #1521: what a close left is read with other drawers' receipts of its cash
+            cross_receipts={
+                m.id: m
+                for _, m in self.cash.values()
+                if is_cross_receipt(m) or m.kind is CashMovementKind.correction
+            },
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,

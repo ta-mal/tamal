@@ -33,6 +33,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
+from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt
 from tamal_pos_core.undo_charge import undo_charge_of
@@ -425,15 +426,53 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     second receipt of what is still owed after a correction lowered the first is no such thing;
     one for a waiter the close left nothing with, or above what it left, is (security review).
     #1502: a write-off of that cash is judged the same way, and counts as accounted for in
-    `ctx.left_received` (`table_cash.left_received_of`)."""
+    `ctx.left_received` (`table_cash.left_received_of`). #1521: what the close left is read as
+    the corte reads it now (`left_cash.left_by_close`), so another open shift's receipt of that
+    cash the closing device had not pulled (`ctx.cross_receipts`) takes it off, at most the
+    worth of the payments it covers."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
-    # TODO: #1521 a close made before another drawer's receipt of its cash arrived leaves it owed
     if closed is None or waiter is None or movement.covers_payment_ids is not None:
         return False  # #1511: an open shift's receipt is judged by what it covers
-    shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
-    left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
-    owed = sum(h.amount for h in left if h.staff_id == waiter)
+    owed = _left_owed(closed, waiter, ctx, ctx.cross_receipts.values())
     return ctx.left_received.get((closed, waiter), 0) + movement.amount > owed
+
+
+def _left_owed(closed: UUID, waiter: UUID, ctx: PushContext, cross: Iterable[CashMovement]) -> int:
+    """#1496, #1521: what the close of `closed` left with `waiter`, read with the receipts of
+    other drawers in `cross` (0 for a shift the server does not hold closed here)."""
+    shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
+    if shift is None or shift.close is None:
+        return 0
+    return left_by_close(shift, cross).get(waiter, 0)
+
+
+def _taken_from_received(
+    movement: CashMovement, ctx: PushContext, target: CashMovement | None
+) -> bool:
+    """#1521 (proposed): another open shift's receipt of a waiter's cash (`is_cross_receipt`), or
+    a correction of one, that arrives once the server holds the shift it names closed and takes
+    what that close left with her below what receipts and write-offs of it already accounted for
+    (`ctx.left_received`): the same cash received twice, the other way round. Judged as if it
+    stood (a held one is still told apart, as `_covered_twice` does); only one that takes some
+    off is."""
+    if movement.kind is CashMovementKind.correction:
+        cross = target if target is not None and target.id == movement.corrects_id else None
+    else:
+        cross = movement
+    if cross is None or not is_cross_receipt(cross):
+        return False
+    closed, waiter = cross.from_shift_id, cross.from_staff_id
+    if closed is None or waiter is None or not _held_closed(closed, ctx):
+        return False
+    # before it: the receipt a correction points at as held (with its flags), without this one
+    held = {k: m for k, m in ctx.cross_receipts.items() if k != movement.id}
+    if cross is not movement:
+        held[cross.id] = cross
+    before = _left_owed(closed, waiter, ctx, held.values())
+    after = _left_owed(
+        closed, waiter, ctx, [*held.values(), movement.model_copy(update={"flags": []})]
+    )
+    return after < before and ctx.left_received.get((closed, waiter), 0) > after
 
 
 def _covered_twice(movement: CashMovement, ctx: PushContext) -> bool:
@@ -499,7 +538,11 @@ def flags_of_cash_movement(
             ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
         ):
             flags.add(SyncFlag.permission_missing)
-    if _received_twice(movement, ctx) or _covered_twice(movement, ctx):
+    if (
+        _received_twice(movement, ctx)
+        or _covered_twice(movement, ctx)
+        or _taken_from_received(movement, ctx, target)
+    ):
         flags.add(SyncFlag.duplicate_hand_in)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)
