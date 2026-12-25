@@ -46,7 +46,14 @@ export function MineScreen() {
   const handIn =
     shift.toHandIn > 0 ? (
       <div className="mine-card mine-hand-in" data-testid="mine-hand-in">
-        <h3>{T.toHandIn(formatCentavos(shift.toHandIn))}</h3>
+        {/* #1510: the same words, with the amount as big as "Mis ventas" */}
+        <h3>
+          {T.toHandInParts.before}{' '}
+          <b className="mine-big" data-testid="mine-hand-in-amount">
+            {formatCentavos(shift.toHandIn)}
+          </b>{' '}
+          {T.toHandInParts.after}
+        </h3>
         {shift.toHandIn > shift.toHandInClosed && <p className="mine-hint">{T.toHandInHint}</p>}
         {shift.toHandInClosed > 0 && (
           <p className="mine-hint" data-testid="mine-hand-in-closed">

@@ -280,6 +280,10 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.opened, formatDateTime(shift.opened_at, zone)),
   );
   if (close !== null) blocks.push(row(paper.shift.closed, formatDateTime(close.at, zone)));
+  // #1510: a corte another person closed (a manager) names who did, apart from the cashier
+  if (close !== null && close.by !== shift.opened_by) {
+    blocks.push(row(paper.shift.closedBy, report.staff_names[close.by] ?? '?'));
+  }
 
   blocks.push(
     rule(),

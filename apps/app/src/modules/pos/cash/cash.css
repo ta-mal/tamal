@@ -63,6 +63,36 @@
 /* A waiter's cash to receive: the line, then its buttons (#1502: "Dar por perdido", "Recibir"). */
 .cash-handins .cash-row {
   grid-template-columns: 1fr auto auto;
+  padding-block: 6px;
+}
+/* #1506: the rows start under their heading (no list indent), and the words keep the room */
+.cash-handins ul {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--foreground);
+}
+.cash-handins .cash-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A phone has no room for the words and two buttons side by side: the words take the row, the
+   buttons sit under them, on the right. */
+@media (max-width: 560px) {
+  .cash-handins .cash-row {
+    grid-template-columns: 1fr auto;
+    row-gap: 8px;
+  }
+  .cash-handins .cash-what {
+    grid-column: 1 / -1;
+  }
+  .cash-handins .cash-row > button:first-of-type:not(:last-of-type) {
+    justify-self: end;
+  }
+  .cash-handins .cash-row > button:only-of-type {
+    grid-column: 1 / -1;
+  }
 }
 .cash-write_off .cash-amount {
   color: var(--muted-foreground);
@@ -75,6 +105,17 @@
   color: var(--muted-foreground);
 }
 /* #1496: another drawer received the same cash of a closed corte; #1513: the server refused it */
+.cash-owed {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
+.cash-twice .cash-fix {
+  margin-top: 6px;
+}
 .cash-twice,
 .cash-refused {
   display: block;

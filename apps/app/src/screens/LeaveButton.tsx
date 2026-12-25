@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useLocalFloor } from '../local/store';
-import { S } from '../strings';
+import { useMyShift } from '../local/useMyShift';
+import { formatCentavos, S } from '../strings';
 
 interface Props {
   staffId: string;
@@ -14,20 +15,23 @@ const T = S.pos.mine;
 
 /**
  * "Bloquear" (design 08 section 5.9, #1245): a waiter with open tables who leaves is asked to
- * hand them over first. It never traps: "Salir así" locks anyway (the table stays theirs, and the
- * idle lock does not ask at all), and with no open table it locks at once, in one tap.
+ * hand them over first, and one who still holds cash is told to give it to the cashier (#1509).
+ * It never traps: "Salir así" locks anyway (the table stays theirs, and the idle lock does not
+ * ask at all), and with no open table and no cash it locks at once, in one tap.
  */
 export function LeaveButton({ staffId, onLock, onSeeTables }: Props) {
   const { floor } = useLocalFloor();
   const sheet = useRef<HTMLDialogElement>(null);
   const mine = floor === null ? 0 : openOf(floor, staffId);
+  // #1509: cash she still has to hand over (the open shift's and a closed corte's)
+  const cash = useMyShift(staffId).shift?.toHandIn ?? 0;
   return (
     <>
       <button
         type="button"
         className="btn btn-on-dark"
         onClick={() => {
-          if (mine === 0) onLock();
+          if (mine === 0 && cash === 0) onLock();
           else sheet.current?.showModal();
         }}
       >
@@ -37,7 +41,12 @@ export function LeaveButton({ staffId, onLock, onSeeTables }: Props) {
         <h2 id="leave-title" className="sheet-title">
           {T.leaveTitle}
         </h2>
-        <p>{T.leaveBody(mine)}</p>
+        {mine > 0 && <p>{T.leaveBody(mine)}</p>}
+        {cash > 0 && (
+          <p data-testid="leave-cash">
+            <b>{T.leaveCash(formatCentavos(cash))}</b>
+          </p>
+        )}
         <div className="leave-actions">
           {onSeeTables !== null && (
             <button
@@ -48,7 +57,7 @@ export function LeaveButton({ staffId, onLock, onSeeTables }: Props) {
                 onSeeTables();
               }}
             >
-              {T.leaveSeeTables}
+              {mine > 0 ? T.leaveSeeTables : T.leaveSeeShift}
             </button>
           )}
           <button
