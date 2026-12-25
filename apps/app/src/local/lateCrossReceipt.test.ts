@@ -86,7 +86,12 @@ function left(n: number, from: Shift, amount: number): CashMovement {
   };
 }
 
-function fix(n: number, of: CashMovement, amount: number, flags: string[] = []): CashMovement {
+function fix(
+  n: number,
+  of: CashMovement,
+  amount: number,
+  flags: NonNullable<CashMovement['flags']> = [],
+): CashMovement {
   return {
     id: id(n),
     shift_id: of.shift_id,
@@ -97,7 +102,7 @@ function fix(n: number, of: CashMovement, amount: number, flags: string[] = []):
     created_at: T0,
     created_by: id(302),
     device_id: of.device_id,
-    flags: flags as CashMovement['flags'],
+    flags,
   };
 }
 
@@ -128,7 +133,7 @@ describe('a receipt elsewhere the closing tablet had not pulled (#1521)', () => 
 
   it('a held receipt takes nothing off', async () => {
     const closed = closedShift(700, ago(1), 15000);
-    const held = { ...cross(800, closed), flags: ['permission_missing'] } as CashMovement;
+    const held: CashMovement = { ...cross(800, closed), flags: ['permission_missing'] };
     const db = await deviceWith([closed], [held]);
     expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(15000);
   });

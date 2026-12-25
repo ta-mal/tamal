@@ -186,6 +186,12 @@ describe('the receipts of a Recibir (#1475)', () => {
     ],
     legacy: false,
     elsewhere: centavos(0),
+    openPayments: [
+      { id: id(601), amount: centavos(10000) },
+      { id: id(602), amount: centavos(5000) },
+    ],
+    short: centavos(0),
+    spare: centavos(0),
   };
 
   it('one cash-in for all she owes, naming the payments it covers', () => {

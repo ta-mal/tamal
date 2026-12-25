@@ -374,6 +374,8 @@ def _merge_and_write(
         # TM-1511: a second receipt of a payment another receipt covers is `duplicate_hand_in`
         covered_payments=push_store.load_covered(conn, device.device_id, covered_ids),
         corrected=corrected,
+        # #1521: what a close left is read with other drawers' receipts of its cash
+        cross_receipts=push_store.load_cross_receipts(conn, device.device_id, left_from | aimed_at),
         business_date_of=day_of,
         proof_keys=keys,
     )

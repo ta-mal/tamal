@@ -112,6 +112,39 @@ _WRITTEN_OFF = f"""coalesce((
           and m.from_shift_id = z.id and m.kind = 'write_off'
           and not (m.flags && array[{_HELD}]::text[])
           and m.from_staff_id = (h ->> 'staff_id')::uuid), 0)"""
+# Since v0.100.0 (#1521, proposed, "como-el-corte"): what the close left with her is read as the
+# corte reads it now (`tamal_pos_core.left_cash.left_pending`) when the close lists her payments
+# (`HandInLeft.payments`): the listed worth, less the worth of those the location's standing
+# receipts of her cash in other shifts cover (`is_cross_receipt`, none of `CROSS_HELD_BY`), plus
+# what those receipts, their standing corrections in the receipt's shift applied (as
+# `_LEFT_RECEIPTS` sends them), fell short of and what the shift's own receipts fell short of
+# (`short`), less what the own ones received above theirs (`spare`). A close from before v0.100.0
+# leaves its `amount`.
+_AWAY = f"""m.tenant_id = z.tenant_id and m.location_id = z.location_id
+          and m.from_shift_id = z.id and m.shift_id <> z.id and m.kind = 'cash_in'
+          and m.covers_payment_ids is not null
+          and not (m.flags && array[{_HELD}]::text[])
+          and m.from_staff_id = (h ->> 'staff_id')::uuid"""
+_AWAY_NAMED = f"""coalesce((
+        select sum(m.amount + coalesce((
+                 select sum(c.amount) from public.pos_cash_movement c
+                 where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
+                   and c.corrects_id = m.id and c.kind = 'correction'
+                   and not (c.flags && array[{_HELD}]::text[])), 0))
+        from public.pos_cash_movement m where {_AWAY}), 0)"""
+_AWAY_WORTH = f"""coalesce((
+        select sum((x ->> 'amount')::bigint) from jsonb_array_elements(h -> 'payments') x
+        where exists (
+          select 1 from public.pos_cash_movement m
+          where {_AWAY} and m.covers_payment_ids @> array[(x ->> 'payment_id')::uuid])), 0)"""
+_LISTED = """coalesce((
+        select sum((x ->> 'amount')::bigint) from jsonb_array_elements(h -> 'payments') x), 0)"""
+_GAP = f"({_AWAY_WORTH} - {_AWAY_NAMED})"
+_LEFT_NOW = f"""(case when jsonb_typeof(h -> 'payments') = 'array'
+        then greatest(0, {_LISTED} - {_AWAY_WORTH} + greatest(0,
+          coalesce((h ->> 'short')::bigint, 0) + {_GAP}
+          - least(coalesce((h ->> 'spare')::bigint, 0), greatest(0, {_GAP}))))
+        else (h ->> 'amount')::bigint end)"""
 _LEFT_SHIFTS = f"""
 with z as (
   select z.id, z.closed_at, z.close_hand_ins_left, z.tenant_id, z.location_id
@@ -126,7 +159,7 @@ with z as (
   where z.closed_at < now() - interval '{LEFT_SHIFTS_DAYS} days'
     and exists (
       select 1 from jsonb_array_elements(z.close_hand_ins_left) h
-      where (h ->> 'amount')::bigint
+      where {_LEFT_NOW}
         > {_RECEIVED} + {_WRITTEN_OFF})
   order by z.closed_at desc, z.id
   limit {LEFT_SHIFTS_OWED_MAX}

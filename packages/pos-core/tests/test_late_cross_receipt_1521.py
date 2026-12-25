@@ -52,9 +52,10 @@ KNEW = _closed(5000)
 """The close made after it: P2 is all that is left."""
 
 
-def _late(n: int = 1, amount: int = 12000, covers: UUID = _pay_id(P1)) -> p.CashMovement:
-    """`NEW`'s receipt of Ana's cash, made while `OLD` was open: a manager's, so it stands."""
-    receipt = _receipt(n, amount, [covers], t=50)
+def _late(n: int = 1, amount: int = 12000, covers: UUID | None = None) -> p.CashMovement:
+    """`NEW`'s receipt of Ana's cash (P1 unless `covers`), made while `OLD` was open: a
+    manager's, so it stands."""
+    receipt = _receipt(n, amount, [covers or _pay_id(P1)], t=50)
     return receipt.model_copy(update={"authorized_by": MANAGER})
 
 
