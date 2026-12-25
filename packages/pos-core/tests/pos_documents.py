@@ -140,11 +140,17 @@ def payment(
 
 
 def reversal(
-    t: float = 0, *, by: UUID = MANAGER, authorized_by: UUID | None = None
+    t: float = 0,
+    *,
+    by: UUID = MANAGER,
+    authorized_by: UUID | None = None,
+    device_id: UUID | None = None,
 ) -> p.PaymentReversal:
+    """`device_id`: the device the server says it was made on (#1485); a push sets it."""
     return p.PaymentReversal(
-        at=at(t), by=by, authorized_by=authorized_by, reason_code="wrong_method"
-    )
+        at=at(t), by=by, authorized_by=authorized_by, reason_code="wrong_method",
+        device_id=device_id,
+    )  # fmt: skip
 
 
 def event(

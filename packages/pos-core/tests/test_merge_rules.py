@@ -359,7 +359,8 @@ def test_a_reversal_is_set_once_and_the_earliest_one_stands() -> None:
     a = edit(base, 20, payments=with_payment(base, P1, reversal=reversal(20, by=CASHIER)))
     b = edit(base, 10, payments=with_payment(base, P1, reversal=reversal(10)))
     merged = any_order(base, a, b, edit(base, 30))
-    assert merged.payments[0].reversal == reversal(10) and merged.totals.paid == 0
+    assert merged.payments[0].reversal == reversal(10, device_id=CTX.device_id)
+    assert merged.totals.paid == 0
 
 
 def test_the_order_an_order_was_merged_into_is_set_once() -> None:

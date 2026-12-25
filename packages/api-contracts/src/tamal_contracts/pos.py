@@ -56,6 +56,10 @@ Proof = Annotated[
     ),
 ]
 
+COVERS_MAX = 500
+"""Since v0.93.0 (#1475): the most payments one waiter's receipt names
+(`CashMovement.covers_payment_ids`); a device that holds more writes several receipts."""
+
 
 OrderName = Annotated[
     str,
@@ -363,6 +367,15 @@ class PaymentReversal(Model):
     authorization_proof: Proof | None = None
     reason_code: Code
     note: Note | None = None
+    device_id: UUID | None = Field(
+        default=None,
+        description="Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set "
+        "by the server: a reversal it does not hold yet gets the device whose push brought it, "
+        "whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the "
+        "table (`Payment.at_table`) reversed on the register of its drawer's shift, before the "
+        "cashier received it, was paid back from the drawer, so she still owes it (section "
+        "5.5). Null: a reversal from before v0.93.0.",
+    )
 
 
 class TipApproval(Model):
@@ -863,6 +876,16 @@ class CashMovement(Model):
         'the table (`Payment.at_table`) this receives: the cashier\'s "Recibir". It moves that '
         "cash into the drawer's count and takes it off the waiter's \"por entregar\".",
     )
+    covers_payment_ids: list[UUID] | None = Field(
+        default=None,
+        max_length=COVERS_MAX,
+        description="Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments "
+        "at the table of that waiter this receipt receives, by id (it may be empty: a receipt "
+        "that makes up what an earlier one fell short of). A covered payment reversed later "
+        "was paid back from the drawer; one no receipt covers is still hers to hand over. Ids "
+        "that are not her cash at the table of this shift count for nothing. Null: a receipt "
+        "from before v0.93.0, counted by its amount alone.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     authorized_by: UUID | None = None
@@ -879,6 +902,8 @@ class CashMovement(Model):
             raise ValueError("amount must be above 0 and `corrects_id` is only for corrections")
         if self.from_staff_id is not None and self.kind is not CashMovementKind.cash_in:
             raise ValueError("`from_staff_id` is only for a cash_in")
+        if self.covers_payment_ids is not None and self.from_staff_id is None:
+            raise ValueError("`covers_payment_ids` is only for a cash_in with `from_staff_id`")
         return self
 
 
@@ -905,6 +930,14 @@ class HandIn(Model):
         description="Since v0.89.0: what the cashier has received from this person in this "
         "shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` "
         "up to what she took at the table (a refund after it takes the rest back out).",
+    )
+    pending: NonNegativeCents | None = Field(
+        default=None,
+        description="Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: "
+        "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with "
+        "what a refund paid from the drawer before a receipt took back, plus what receipts "
+        "fell short of the payments they cover, less what receipts from before v0.93.0 "
+        "received. Null: a report from before v0.93.0 (`amount + tips - received`).",
     )
 
 

@@ -59,16 +59,30 @@ def facts(document: Order) -> Order:
     return document.model_copy(update={"flags": []})
 
 
+def stamped(document: Order) -> Order:
+    """What the device sent, with each reversal on the device that pushed it: the server says
+    which (#1485, `PaymentReversal.device_id`)."""
+    payments = [
+        pay.model_copy(
+            update={"reversal": pay.reversal.model_copy(update={"device_id": KNOWS.device_id})}
+        )
+        if pay.reversal is not None
+        else pay
+        for pay in document.payments
+    ]
+    return document.model_copy(update={"payments": payments})
+
+
 @PROPERTY
 @given(ops, ops)
 def test_one_device_alone_gets_back_exactly_what_it_sent(first: list[Op], then: list[Op]) -> None:
     v1 = act(order(), 1, first, start=0)
     v2 = act(v1, 1, then, start=100)
     stored = merge_order(None, v1, KNOWS)
-    assert stored.document is not None and facts(stored.document) == v1
+    assert stored.document is not None and facts(stored.document) == stamped(v1)
     assert SyncFlag.totals_mismatch not in stored.result.flags
     merged = merge_order(stored.document, v2, KNOWS)
-    assert merged.document is not None and facts(merged.document) == v2
+    assert merged.document is not None and facts(merged.document) == stamped(v2)
     assert SyncFlag.totals_mismatch not in merged.result.flags
 
 

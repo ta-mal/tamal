@@ -55,7 +55,7 @@ function pay(check: string, p: PayOf): Payment {
           },
         }
       : {}),
-  } as unknown as Payment;
+  };
 }
 
 interface OrderOf {

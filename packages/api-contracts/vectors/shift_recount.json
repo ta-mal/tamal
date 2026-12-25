@@ -1230,7 +1230,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -1325,7 +1326,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],

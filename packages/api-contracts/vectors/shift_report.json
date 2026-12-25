@@ -519,7 +519,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -658,7 +659,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -936,6 +938,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:10-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -953,6 +956,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:11-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -970,6 +974,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:12-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -987,6 +992,7 @@
      "expense_category_id": null,
      "corrects_id": "00000000-0000-0000-0000-0000004c4b42",
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:13-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -1004,6 +1010,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:14-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -1113,6 +1120,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:10-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -1130,6 +1138,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:11-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -1147,6 +1156,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:12-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -1164,6 +1174,7 @@
       "expense_category_id": null,
       "corrects_id": "00000000-0000-0000-0000-0000004c4b42",
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:13-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -1692,7 +1703,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -1831,7 +1843,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -2109,6 +2122,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:10-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -2126,6 +2140,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:11-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -2143,6 +2158,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:12-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -2160,6 +2176,7 @@
      "expense_category_id": null,
      "corrects_id": "00000000-0000-0000-0000-0000004c4b42",
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:13-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -2177,6 +2194,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:14-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -2266,6 +2284,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:10-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -2283,6 +2302,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:11-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -2300,6 +2320,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:12-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -2317,6 +2338,7 @@
       "expense_category_id": null,
       "corrects_id": "00000000-0000-0000-0000-0000004c4b42",
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:13-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -2507,7 +2529,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -2651,7 +2674,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -2795,7 +2819,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -2939,7 +2964,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -6395,6 +6421,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:05-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -6412,6 +6439,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:06-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -6510,6 +6538,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:05-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -6951,6 +6980,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:05-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -6968,6 +6998,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:06-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -7066,6 +7097,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:05-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -7507,6 +7539,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:05-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": "00000000-0000-0000-0000-00000000000d",
@@ -7524,6 +7557,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:06-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -7649,6 +7683,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:06-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -23452,7 +23487,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -23930,7 +23966,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -49480,7 +49517,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -49624,7 +49662,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -49768,7 +49807,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -49912,7 +49952,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -50056,7 +50097,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -60758,7 +60800,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -72056,6 +72099,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:00-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -72073,6 +72117,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:00-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -72134,6 +72179,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:00-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -72151,6 +72197,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:00-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -79865,7 +79912,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80009,7 +80057,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80153,7 +80202,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80297,7 +80347,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80441,7 +80492,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80585,7 +80637,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80729,7 +80782,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -80873,7 +80927,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81017,7 +81072,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81161,7 +81217,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81305,7 +81362,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81449,7 +81507,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81593,7 +81652,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81737,7 +81797,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -81881,7 +81942,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82025,7 +82087,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82169,7 +82232,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82313,7 +82377,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82457,7 +82522,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82601,7 +82667,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82745,7 +82812,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -82889,7 +82957,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83033,7 +83102,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83177,7 +83247,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83321,7 +83392,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83465,7 +83537,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83609,7 +83682,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83753,7 +83827,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -83897,7 +83972,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84041,7 +84117,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84185,7 +84262,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84329,7 +84407,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84473,7 +84552,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84617,7 +84697,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84761,7 +84842,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -84905,7 +84987,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85049,7 +85132,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85193,7 +85277,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85337,7 +85422,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85481,7 +85567,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85625,7 +85712,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85769,7 +85857,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -85913,7 +86002,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86057,7 +86147,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86201,7 +86292,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86345,7 +86437,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86489,7 +86582,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86633,7 +86727,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86777,7 +86872,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -86921,7 +87017,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -87065,7 +87162,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -89907,14 +90005,16 @@
       "count": 3,
       "amount": 45000,
       "tips": 2000,
-      "received": 0
+      "received": 0,
+      "pending": 47000
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000000f",
       "count": 1,
       "amount": 5000,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 5000
      }
     ],
     "hand_ins_omitted": 0
@@ -90914,6 +91014,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:30-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -90931,6 +91032,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": "00000000-0000-0000-0000-00000000000f",
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:31-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -90948,6 +91050,7 @@
      "expense_category_id": null,
      "corrects_id": "00000000-0000-0000-0000-0000004c4b42",
      "from_staff_id": null,
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:32-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -91023,6 +91126,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:30-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -91040,6 +91144,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": "00000000-0000-0000-0000-00000000000f",
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:31-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -91057,6 +91162,7 @@
       "expense_category_id": null,
       "corrects_id": "00000000-0000-0000-0000-0000004c4b42",
       "from_staff_id": null,
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:32-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -91089,14 +91195,16 @@
       "count": 3,
       "amount": 45000,
       "tips": 2000,
-      "received": 30000
+      "received": 30000,
+      "pending": 17000
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000000f",
       "count": 1,
       "amount": 5000,
       "tips": 0,
-      "received": 5000
+      "received": 5000,
+      "pending": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -91238,7 +91346,8 @@
         "authorized_by": null,
         "authorization_proof": null,
         "reason_code": "wrong_method",
-        "note": null
+        "note": null,
+        "device_id": null
        }
       }
      ],
@@ -91281,6 +91390,7 @@
      "expense_category_id": null,
      "corrects_id": null,
      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": null,
      "created_at": "2026-12-01T14:00:30-06:00",
      "created_by": "00000000-0000-0000-0000-00000000000c",
      "authorized_by": null,
@@ -91342,6 +91452,7 @@
       "expense_category_id": null,
       "corrects_id": null,
       "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": null,
       "created_at": "2026-12-01T14:00:30-06:00",
       "created_by": "00000000-0000-0000-0000-00000000000c",
       "authorized_by": null,
@@ -98595,353 +98706,1759 @@
       "count": 1,
       "amount": 1003,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1003
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ec",
       "count": 1,
       "amount": 1004,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1004
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ed",
       "count": 1,
       "amount": 1005,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1005
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ee",
       "count": 1,
       "amount": 1006,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1006
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ef",
       "count": 1,
       "amount": 1007,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1007
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f0",
       "count": 1,
       "amount": 1008,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1008
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f1",
       "count": 1,
       "amount": 1009,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1009
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f2",
       "count": 1,
       "amount": 1010,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1010
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f3",
       "count": 1,
       "amount": 1011,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1011
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f4",
       "count": 1,
       "amount": 1012,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1012
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f5",
       "count": 1,
       "amount": 1013,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1013
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f6",
       "count": 1,
       "amount": 1014,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1014
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f7",
       "count": 1,
       "amount": 1015,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1015
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f8",
       "count": 1,
       "amount": 1016,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1016
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f9",
       "count": 1,
       "amount": 1017,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1017
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fa",
       "count": 1,
       "amount": 1018,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1018
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fb",
       "count": 1,
       "amount": 1019,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1019
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fc",
       "count": 1,
       "amount": 1020,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1020
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fd",
       "count": 1,
       "amount": 1021,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1021
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fe",
       "count": 1,
       "amount": 1022,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1022
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ff",
       "count": 1,
       "amount": 1023,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1023
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000400",
       "count": 1,
       "amount": 1024,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1024
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000401",
       "count": 1,
       "amount": 1025,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1025
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000402",
       "count": 1,
       "amount": 1026,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1026
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000403",
       "count": 1,
       "amount": 1027,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1027
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000404",
       "count": 1,
       "amount": 1028,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1028
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000405",
       "count": 1,
       "amount": 1029,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1029
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000406",
       "count": 1,
       "amount": 1030,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1030
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000407",
       "count": 1,
       "amount": 1031,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1031
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000408",
       "count": 1,
       "amount": 1032,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1032
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000409",
       "count": 1,
       "amount": 1033,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1033
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040a",
       "count": 1,
       "amount": 1034,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1034
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040b",
       "count": 1,
       "amount": 1035,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1035
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040c",
       "count": 1,
       "amount": 1036,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1036
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040d",
       "count": 1,
       "amount": 1037,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1037
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040e",
       "count": 1,
       "amount": 1038,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1038
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040f",
       "count": 1,
       "amount": 1039,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1039
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000410",
       "count": 1,
       "amount": 1040,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1040
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000411",
       "count": 1,
       "amount": 1041,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1041
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000412",
       "count": 1,
       "amount": 1042,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1042
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000413",
       "count": 1,
       "amount": 1043,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1043
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000414",
       "count": 1,
       "amount": 1044,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1044
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000415",
       "count": 1,
       "amount": 1045,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1045
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000416",
       "count": 1,
       "amount": 1046,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1046
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000417",
       "count": 1,
       "amount": 1047,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1047
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000418",
       "count": 1,
       "amount": 1048,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1048
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000419",
       "count": 1,
       "amount": 1049,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1049
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000041a",
       "count": 1,
       "amount": 1050,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1050
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000041b",
       "count": 1,
       "amount": 1051,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1051
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000041c",
       "count": 1,
       "amount": 1052,
       "tips": 0,
-      "received": 0
+      "received": 0,
+      "pending": 1052
      }
     ],
     "hand_ins_omitted": 2
+   }
+  },
+  {
+   "name": "hand_ins_refund_after_a_covering_receipt",
+   "why": "Pedro took 100.00, the cashier received it naming that payment, Pedro took 50.00 more, then the 100.00 was refunded: the drawer paid it back, so it expects the float, and Pedro still has 50.00 to hand over.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895441",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0001",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:21-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541881",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 10000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 10000,
+        "discount": 0,
+        "net": 10000,
+        "tax": 1379
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 10000,
+        "subtotal": 8621,
+        "discount": 0,
+        "tax": 1379,
+        "total": 10000,
+        "tip": 0,
+        "paid": 0,
+        "due": 10000
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65781",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 10000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:11-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": {
+        "at": "2026-12-01T14:00:40-06:00",
+        "by": "00000000-0000-0000-0000-00000000000d",
+        "authorized_by": null,
+        "authorization_proof": null,
+        "reason_code": "wrong_method",
+        "note": null,
+        "device_id": "00000000-0000-0000-0000-000000000014"
+       }
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:21-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 10000,
+      "subtotal": 8621,
+      "discount": 0,
+      "tax": 1379,
+      "total": 10000,
+      "tip": 0,
+      "paid": 0,
+      "due": 10000
+     },
+     "updated_at": "2026-12-01T14:00:21-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895442",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0002",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:22-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541882",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 5000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 5000,
+        "discount": 0,
+        "net": 5000,
+        "tax": 690
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 5000,
+        "subtotal": 4310,
+        "discount": 0,
+        "tax": 690,
+        "total": 5000,
+        "tip": 0,
+        "paid": 5000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65782",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 5000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:12-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:22-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 5000,
+      "subtotal": 4310,
+      "discount": 0,
+      "tax": 690,
+      "total": 5000,
+      "tip": 0,
+      "paid": 5000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:22-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b41",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "cash_in",
+     "amount": 10000,
+     "reason_code": "waiter_hand_in",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-00003bf65781"
+     ],
+     "created_at": "2026-12-01T14:00:30-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 2,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 15000,
+    "tax": 2069,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 1,
+      "amount": 5000,
+      "tips": 0
+     }
+    ],
+    "cash_movements": [
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b41",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "cash_in",
+      "amount": 10000,
+      "reason_code": "waiter_hand_in",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": [
+       "00000000-0000-0000-0000-00003bf65781"
+      ],
+      "created_at": "2026-12-01T14:00:30-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     }
+    ],
+    "opening_float": 150000,
+    "expected_cash": 150000,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [
+     {
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "count": 1,
+      "amount": 5000,
+      "tips": 0,
+      "received": 10000,
+      "pending": 5000
+     }
+    ],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "hand_ins_refund_on_the_register_before_recibir",
+   "why": "Pedro took 100.00 and the cashier refunded it on the register before receiving it: the drawer expects 100.00 less and Pedro still owes the 100.00 he took; a refund of his 50.00 on his own phone he paid himself.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895441",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0001",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:21-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541881",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 10000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 10000,
+        "discount": 0,
+        "net": 10000,
+        "tax": 1379
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 10000,
+        "subtotal": 8621,
+        "discount": 0,
+        "tax": 1379,
+        "total": 10000,
+        "tip": 0,
+        "paid": 0,
+        "due": 10000
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65781",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 10000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:11-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": {
+        "at": "2026-12-01T14:00:40-06:00",
+        "by": "00000000-0000-0000-0000-00000000000d",
+        "authorized_by": null,
+        "authorization_proof": null,
+        "reason_code": "wrong_method",
+        "note": null,
+        "device_id": "00000000-0000-0000-0000-000000000014"
+       }
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:21-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 10000,
+      "subtotal": 8621,
+      "discount": 0,
+      "tax": 1379,
+      "total": 10000,
+      "tip": 0,
+      "paid": 0,
+      "due": 10000
+     },
+     "updated_at": "2026-12-01T14:00:21-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895442",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0002",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:22-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541882",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 5000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 5000,
+        "discount": 0,
+        "net": 5000,
+        "tax": 690
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 5000,
+        "subtotal": 4310,
+        "discount": 0,
+        "tax": 690,
+        "total": 5000,
+        "tip": 0,
+        "paid": 0,
+        "due": 5000
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65782",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 5000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:12-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": {
+        "at": "2026-12-01T14:00:41-06:00",
+        "by": "00000000-0000-0000-0000-00000000000d",
+        "authorized_by": null,
+        "authorization_proof": null,
+        "reason_code": "wrong_method",
+        "note": null,
+        "device_id": "00000000-0000-0000-0000-000000000015"
+       }
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:22-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 5000,
+      "subtotal": 4310,
+      "discount": 0,
+      "tax": 690,
+      "total": 5000,
+      "tip": 0,
+      "paid": 0,
+      "due": 5000
+     },
+     "updated_at": "2026-12-01T14:00:22-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 2,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 15000,
+    "tax": 2069,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "opening_float": 150000,
+    "expected_cash": 140000,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [
+     {
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "count": 0,
+      "amount": 0,
+      "tips": 0,
+      "received": 0,
+      "pending": 10000
+     }
+    ],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "hand_ins_receipt_corrected_below_what_it_covers",
+   "why": "The cashier received Pedro's 100.00 naming it, then corrected the receipt by -30.00 and received 20.00 more covering nothing new: he still has 10.00 to hand over.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895441",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0001",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:21-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541881",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 10000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 10000,
+        "discount": 0,
+        "net": 10000,
+        "tax": 1379
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 10000,
+        "subtotal": 8621,
+        "discount": 0,
+        "tax": 1379,
+        "total": 10000,
+        "tip": 0,
+        "paid": 10000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65781",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 10000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:11-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:21-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 10000,
+      "subtotal": 8621,
+      "discount": 0,
+      "tax": 1379,
+      "total": 10000,
+      "tip": 0,
+      "paid": 10000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:21-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895442",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0002",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:22-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541882",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 5000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 5000,
+        "discount": 0,
+        "net": 5000,
+        "tax": 690
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 5000,
+        "subtotal": 4310,
+        "discount": 0,
+        "tax": 690,
+        "total": 5000,
+        "tip": 0,
+        "paid": 5000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65782",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 5000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:12-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:22-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 5000,
+      "subtotal": 4310,
+      "discount": 0,
+      "tax": 690,
+      "total": 5000,
+      "tip": 0,
+      "paid": 5000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:22-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b41",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "cash_in",
+     "amount": 10000,
+     "reason_code": "waiter_hand_in",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-00003bf65781"
+     ],
+     "created_at": "2026-12-01T14:00:30-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b42",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "correction",
+     "amount": -3000,
+     "reason_code": "typo",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": "00000000-0000-0000-0000-0000004c4b41",
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "created_at": "2026-12-01T14:00:31-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b43",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "cash_in",
+     "amount": 2000,
+     "reason_code": "waiter_hand_in",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [],
+     "created_at": "2026-12-01T14:00:32-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b44",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "cash_in",
+     "amount": 5000,
+     "reason_code": "waiter_hand_in",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-00003bf65782"
+     ],
+     "created_at": "2026-12-01T14:00:33-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 2,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 15000,
+    "tax": 2069,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 2,
+      "amount": 15000,
+      "tips": 0
+     }
+    ],
+    "cash_movements": [
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b41",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "cash_in",
+      "amount": 10000,
+      "reason_code": "waiter_hand_in",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": [
+       "00000000-0000-0000-0000-00003bf65781"
+      ],
+      "created_at": "2026-12-01T14:00:30-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b42",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "correction",
+      "amount": -3000,
+      "reason_code": "typo",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": "00000000-0000-0000-0000-0000004c4b41",
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "created_at": "2026-12-01T14:00:31-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b43",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "cash_in",
+      "amount": 2000,
+      "reason_code": "waiter_hand_in",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": [],
+      "created_at": "2026-12-01T14:00:32-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b44",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "cash_in",
+      "amount": 5000,
+      "reason_code": "waiter_hand_in",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": [
+       "00000000-0000-0000-0000-00003bf65782"
+      ],
+      "created_at": "2026-12-01T14:00:33-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     }
+    ],
+    "opening_float": 150000,
+    "expected_cash": 164000,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [
+     {
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "count": 2,
+      "amount": 15000,
+      "tips": 0,
+      "received": 14000,
+      "pending": 1000
+     }
+    ],
+    "hand_ins_omitted": 0
    }
   }
  ]

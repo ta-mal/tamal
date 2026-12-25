@@ -1,0 +1,140 @@
+import { type CashMovement, centavos, type Payment } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { id, shiftOf, T0 } from './fixtures.testing';
+import { COVERS_MAX, tableCash } from './handIn';
+import { handInReceipts } from './shiftDocs';
+
+/**
+ * #1475, #1485 (proposed, recommended default): a receipt of a waiter's cash names the payments it
+ * covers, and a reversal the device it was made on. The server's `tamal_pos_core.table_cash`; the
+ * shared corte vectors prove both sides agree on the corte.
+ */
+const SHIFT = shiftOf(1); // the cashier's tablet
+const TABLET = SHIFT.device_id;
+const PHONE = id(901);
+const PEDRO = id(302);
+
+/** `back`: reversed on that device (null: a reversal from before v0.93.0); left out: live. */
+function paid(n: number, amount: number, back?: string | null): Payment {
+  return {
+    id: id(600 + n),
+    check_id: id(500),
+    shift_id: SHIFT.id,
+    method: 'cash',
+    amount: centavos(amount),
+    tip: centavos(0),
+    at_table: true,
+    created_at: T0,
+    created_by: PEDRO,
+    device_id: PHONE,
+    reversal:
+      back === undefined
+        ? null
+        : { at: T0, by: id(300), reason_code: 'charged_wrong', note: null, device_id: back },
+  };
+}
+
+function receipt(n: number, amount: number, covers: string[] | null): CashMovement {
+  return {
+    id: id(700 + n),
+    shift_id: SHIFT.id,
+    kind: 'cash_in',
+    amount: centavos(amount),
+    reason_code: 'waiter_hand_in',
+    from_staff_id: PEDRO,
+    ...(covers === null ? {} : { covers_payment_ids: covers }),
+    created_at: T0,
+    created_by: id(300),
+    device_id: TABLET,
+  };
+}
+
+const pending = (cash: ReturnType<typeof tableCash>): number => cash.hands[0]?.pending ?? 0;
+
+describe('a waiter’s cash with a refund (#1475, #1485)', () => {
+  it('a refund after a covering receipt comes out of the drawer; a newer payment stays hers', () => {
+    // Pedro takes 100.00, the cashier receives it naming it, Pedro takes 50.00, the 100.00 is refunded
+    const cash = tableCash(
+      SHIFT,
+      [paid(2, 5000)],
+      [paid(1, 10000, TABLET)],
+      [receipt(1, 10000, [id(601)])],
+    );
+    expect(pending(cash)).toBe(5000);
+    expect(cash.takenBack).toBe(-10000); // +100.00 received, -100.00 refunded: the float
+  });
+
+  it('a refund on the register before Recibir is the drawer’s; she still owes what she took', () => {
+    const cash = tableCash(SHIFT, [], [paid(1, 10000, TABLET)], []);
+    expect(pending(cash)).toBe(10000);
+    expect(cash.takenBack).toBe(-10000);
+    expect(cash.hands[0]?.uncovered).toEqual([{ id: id(601), amount: 10000 }]);
+  });
+
+  it('a refund on her phone, or from before v0.93.0, she paid herself', () => {
+    for (const device of [PHONE, null]) {
+      const cash = tableCash(SHIFT, [], [paid(1, 10000, device)], []);
+      expect(pending(cash)).toBe(0);
+      expect(cash.takenBack).toBe(0);
+    }
+  });
+
+  it('a receipt from before v0.93.0 is counted by its amount, as #1449 did', () => {
+    const cash = tableCash(SHIFT, [], [paid(1, 10000, null)], [receipt(1, 10000, null)]);
+    expect(pending(cash)).toBe(0);
+    expect(cash.takenBack).toBe(-10000);
+    expect(cash.hands[0]?.legacy).toBe(true);
+  });
+});
+
+describe('the receipts of a Recibir (#1475)', () => {
+  const actor = { by: id(300), deviceId: TABLET, now: Date.parse(T0) };
+  const hand = {
+    staffId: PEDRO,
+    collected: centavos(15000),
+    received: centavos(0),
+    pending: centavos(15000),
+    uncovered: [
+      { id: id(601), amount: centavos(10000) },
+      { id: id(602), amount: centavos(5000) },
+    ],
+    legacy: false,
+  };
+
+  it('one cash-in for all she owes, naming the payments it covers', () => {
+    const [one, ...more] = handInReceipts(SHIFT.id, hand, actor);
+    expect(more).toEqual([]);
+    expect(one).toMatchObject({
+      kind: 'cash_in',
+      amount: 15000,
+      from_staff_id: PEDRO,
+      covers_payment_ids: [id(601), id(602)],
+    });
+  });
+
+  it('after a receipt that names none, it names none either', () => {
+    const [one] = handInReceipts(SHIFT.id, { ...hand, legacy: true }, actor);
+    expect(one.covers_payment_ids).toBeUndefined();
+    expect(one.amount).toBe(15000);
+  });
+
+  it('what an earlier receipt fell short of is received naming no new payment', () => {
+    const [one] = handInReceipts(
+      SHIFT.id,
+      { ...hand, pending: centavos(3000), uncovered: [] },
+      actor,
+    );
+    expect(one).toMatchObject({ amount: 3000, covers_payment_ids: [] });
+  });
+
+  it('past the most one receipt names, several, each worth its payments, adding up', () => {
+    const many = Array.from({ length: COVERS_MAX + 1 }, (_, i) => ({
+      id: id(10000 + i),
+      amount: centavos(100),
+    }));
+    const total = centavos(100 * many.length + 700); // 7.00 an earlier receipt fell short of
+    const out = handInReceipts(SHIFT.id, { ...hand, pending: total, uncovered: many }, actor);
+    expect(out.map((m) => m.covers_payment_ids?.length)).toEqual([COVERS_MAX, 1]);
+    expect(out.map((m) => m.amount)).toEqual([100 * COVERS_MAX, 100 + 700]);
+  });
+});

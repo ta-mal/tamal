@@ -82,6 +82,20 @@ describe('cash a waiter still holds at the close (#1474)', () => {
     expect(closed.close?.hand_ins_left).toBeUndefined();
   });
 
+  it('Recibir names the payments it covers (#1475), so a later refund reads right', async () => {
+    const { db, cashier } = await anaCharged();
+    const paid = (await db.query(`SELECT doc FROM pos_order`)).flatMap(
+      (r) => (JSON.parse(String(r.doc)) as { payments: { id: string }[] }).payments,
+    );
+    const got = await cashier.receiveHandIn(ANA.id);
+    expect(got).toMatchObject({
+      kind: 'cash_in',
+      amount: 3500,
+      from_staff_id: ANA.id,
+      covers_payment_ids: paid.map((p) => p.id),
+    });
+  });
+
   it('a manager may close leaving it, and the close says what it leaves', async () => {
     const { manager } = await anaCharged();
     const closed = await manager.close({ counted: COUNT, note: null });

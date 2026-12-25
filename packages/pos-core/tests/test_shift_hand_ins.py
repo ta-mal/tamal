@@ -75,7 +75,7 @@ def test_cash_a_waiter_took_at_the_table_is_a_hand_in_naming_her() -> None:
     # two cash payments of 300.00 and 120.00 (tip 20.00 on the second): 420.00 and 20.00 tips
     report = _report([_paid(1, 30000), _paid(2, 12000, tip=2000)])
     assert report.hand_ins == [
-        p.HandIn(staff_id=WAITER, count=2, amount=42000, tips=2000, received=0)
+        p.HandIn(staff_id=WAITER, count=2, amount=42000, tips=2000, received=0, pending=44000)
     ]
     assert report.hand_ins_omitted == 0
     # it is a sale and in the by-method line, but not in the drawer: only the float is expected
