@@ -41,7 +41,9 @@ const LEFT = closedShift(700, ago(1));
 const OLD = closedShift(710, ago(30)); // older than the device keeps a closed shift
 const OPEN = shiftOf(701); // this tablet's open shift
 
-function receipt(n: number, from: Shift): CashMovement {
+type Flags = NonNullable<CashMovement['flags']>;
+
+function receipt(n: number, from: Shift, flags: Flags = []): CashMovement {
   return {
     id: id(n),
     shift_id: OPEN.id,
@@ -53,11 +55,9 @@ function receipt(n: number, from: Shift): CashMovement {
     created_at: T0,
     created_by: id(302),
     device_id: OPEN.device_id,
-    flags: [],
+    flags,
   };
 }
-
-type Flags = NonNullable<CashMovement['flags']>;
 
 function fix(n: number, of: CashMovement, amount: number, flags: Flags): CashMovement {
   return {
@@ -112,6 +112,27 @@ describe('a held correction of a closed corte’s left-cash receipt (#1527)', ()
       { staffId: ANA.id, pending: 1500 },
     ]);
     expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(1500);
+  });
+
+  it('review round 1: a held receipt receives nothing in the closed corte', async () => {
+    const got = receipt(800, LEFT, ['permission_missing']);
+    expect(receivedAfterClose(LEFT.id, [got]).size).toBe(0);
+    const db = await deviceWith([LEFT], [got]);
+    const desk = await readCashDesk(db, DEVICE);
+    // still owed in Caja and in Mi turno; its own drawer counts it, for a manager to look at
+    expect(desk?.leftHandIns).toMatchObject([{ staffId: ANA.id, pending: 3500 }]);
+    expect(desk?.expected).toBe(1000 + 3500);
+    expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(3500);
+  });
+
+  it('a manager’s redo of a held receipt is no second receipt', async () => {
+    const db = await deviceWith(
+      [LEFT],
+      [receipt(800, LEFT, ['identity_unverified']), receipt(801, LEFT)],
+    );
+    const desk = await readCashDesk(db, DEVICE);
+    expect(desk?.receivedTwice.size).toBe(0);
+    expect(desk?.leftHandIns).toEqual([]);
   });
 
   it('a held lowering correction does not keep an old closed shift on the device', async () => {

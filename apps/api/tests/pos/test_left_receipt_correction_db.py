@@ -69,6 +69,26 @@ def test_a_managers_correction_of_a_left_cash_receipt_counts(day: Day) -> None:
 
 
 @pytest.mark.db
+def test_a_held_receipt_receives_nothing_and_a_managers_redo_is_no_duplicate(day: Day) -> None:
+    """Review round 1: a receipt held as not a manager's is read as a held correction is."""
+    manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
+    closed, following = _shifts(day, manager, waiter)
+    first = _receipt(closed, following, waiter, day.cashier)
+    assert _push(day, first)[first.id].flags == [p.SyncFlag.permission_missing]
+    held = _hand_in(day, closed, waiter)
+    assert (held.pending, held.received_after_close) == (LEFT, 0)
+    # a manager receives it: no second receipt (`app.pos_push_left_received` leaves it out)
+    redo = _receipt(closed, following, waiter, manager)
+    assert _push(day, redo)[redo.id].flags == []
+    after = _hand_in(day, closed, waiter)
+    assert (after.pending, after.received_after_close) == (0, LEFT)
+    # both are in the drawer's count; the held one waits for a manager to look at it
+    seen = day.device_get(day.centro, f"/v1/pos/shifts/{following.id}/report")
+    report = p.ShiftReport.model_validate(seen.json())
+    assert report.expected_cash == following.opening_float + 2 * LEFT
+
+
+@pytest.mark.db
 def test_a_held_correction_keeps_no_old_closed_shift_in_the_snapshot(day: Day) -> None:
     manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
     closed, following = _shifts(day, manager, waiter)
@@ -79,3 +99,13 @@ def test_a_held_correction_keeps_no_old_closed_shift_in_the_snapshot(day: Day) -
     assert _push(day, lowered)[lowered.id].flags == [p.SyncFlag.permission_missing]
     # all of it received: past the reach, it leaves the snapshot
     assert closed.id not in {s.id for s in _snapshot(day).left_shifts}
+
+
+@pytest.mark.db
+def test_a_held_receipt_keeps_an_old_closed_shift_in_the_snapshot(day: Day) -> None:
+    manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
+    closed, following = _shifts(day, manager, waiter)
+    _closed_days_ago(day, closed, 30)
+    cashiers = _receipt(closed, following, waiter, day.cashier)
+    assert _push(day, cashiers)[cashiers.id].flags == [p.SyncFlag.permission_missing]
+    assert closed.id in {s.id for s in _snapshot(day).left_shifts}

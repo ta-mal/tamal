@@ -339,7 +339,8 @@ const NOT_REFUSED = (alias: string) =>
 const HELD = (alias: string) =>
   `NOT EXISTS (SELECT 1 FROM json_each(${alias}.doc, '$.flags') AS f
     WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))`;
-// #1527: a correction the server held as not a manager's changes nothing (`receivedAfterClose`)
+// #1527: a receipt or correction the server held as not a manager's counts for nothing
+// (`receivedAfterClose`)
 const LEFT_RECEIVED = `MAX(0, COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
@@ -351,7 +352,7 @@ const LEFT_RECEIVED = `MAX(0, COALESCE((
         AND json_extract(r.doc, '$.covers_payment_ids') IS NULL /* #1511: no receipt of an open shift */
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
         AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
-        AND ${NOT_REFUSED('r')}), 0))`;
+        AND ${NOT_REFUSED('r')} AND ${HELD('r')}), 0))`;
 // #1502: a standing write-off (`writeOffStands`: none the server held), never corrected
 const LEFT_WRITTEN_OFF = `COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount')) FROM pos_cash_movement AS r

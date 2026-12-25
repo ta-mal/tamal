@@ -1,7 +1,13 @@
 import type { CashMovement, Centavos, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
-import { isCrossReceipt, leftByClose, receivedAfterClose, writtenOffAfterClose } from './handIn';
+import {
+  isCrossReceipt,
+  leftByClose,
+  leftStands,
+  receivedAfterClose,
+  writtenOffAfterClose,
+} from './handIn';
 
 /**
  * #1487 (proposed, recommended default "siguiente-turno"): the cash a closed shift left with a
@@ -115,9 +121,11 @@ export function receivedTwice(
   shifts: readonly Shift[],
   movements: readonly CashMovement[],
 ): Set<string> {
+  // #1527: a receipt or correction the server held counts for nothing (the server's
+  // `left_received_of`)
   const fixes = new Map<string, number>();
   for (const m of movements) {
-    if (m.kind === 'correction' && m.corrects_id != null) {
+    if (m.kind === 'correction' && m.corrects_id != null && leftStands(m)) {
       fixes.set(m.corrects_id, (fixes.get(m.corrects_id) ?? 0) + m.amount);
     }
   }
@@ -125,6 +133,7 @@ export function receivedTwice(
   for (const m of movements) {
     if (m.kind !== 'cash_in' || m.from_shift_id == null || m.from_staff_id == null) continue;
     if (isCrossReceipt(m)) continue; // #1511: an open shift's cash, judged by what it covers
+    if (!leftStands(m)) continue;
     const net = m.amount + (fixes.get(m.id) ?? 0);
     if (net <= 0) continue;
     const key = `${m.from_shift_id} ${m.from_staff_id}`;

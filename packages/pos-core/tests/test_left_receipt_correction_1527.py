@@ -32,7 +32,7 @@ from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS
 from tamal_pos_core import StoredDocuments, merge_push
 from tamal_pos_core.shifts import left_owed, left_shifts
-from tamal_pos_core.table_cash import received_after_close
+from tamal_pos_core.table_cash import left_received_of, received_after_close
 
 HELD = [SyncFlag.permission_missing]
 
@@ -94,6 +94,49 @@ def test_a_standing_correction_still_counts_in_the_closed_corte() -> None:
     fix = _fix(2, got, -3000).model_copy(update={"authorized_by": MANAGER})
     mine = _hand_in(_report(CLOSED, [held], [got, fix]))
     assert (mine.pending, mine.received_after_close) == (3000, 10000)
+
+
+def test_a_held_receipt_receives_nothing_in_the_closed_corte() -> None:
+    """Review round 1: a receipt held as not a manager's is read as a held correction is (and
+    as a held write-off), so neither a new receipt nor a correction gets round the rule."""
+    held = _paid(1, 13000, CLOSED, 10)
+    got = _late_receipt(1, 13000, authorized_by=None).model_copy(update={"flags": HELD})
+    mine = _hand_in(_report(CLOSED, [held], [got]))
+    assert (mine.pending, mine.received_after_close) == (13000, 0)
+    # its own drawer still counts it, for a manager to look at
+    assert _report(OPEN, [held], [got]).expected_cash == 163000
+    # a receipt and its correction both held (an offline push past its PIN sessions): nothing
+    unproven = got.model_copy(update={"flags": [SyncFlag.identity_unverified]})
+    fix = _fix(2, got, -3000).model_copy(update={"flags": [SyncFlag.identity_unverified]})
+    assert received_after_close(CLOSED.id, [unproven, fix]) == {}
+    # next to a standing receipt, only that one counts
+    real = _late_receipt(3, 10000)
+    assert received_after_close(CLOSED.id, [got, real]) == {WAITER: 10000}
+
+
+def test_a_managers_redo_of_a_held_receipt_is_no_duplicate() -> None:
+    shifts = {s.id: s for s in (CLOSED, OPEN)}
+    first = _late_receipt(1, 13000, authorized_by=None)  # the cashier alone
+    redo = _late_receipt(2, 13000, t=41)
+    merged = merge_push(push(first, redo, device_id=DEVICE0), StoredDocuments(shifts=shifts), KNOWS)
+    flags = {r.id: r.flags for r in merged.results}
+    assert SyncFlag.permission_missing in flags[first.id]
+    assert SyncFlag.duplicate_hand_in not in flags[redo.id]
+    # stored earlier instead: what the server holds as received leaves it out
+    [stored] = [m for m in merged.cash_movements if m.id == first.id]
+    later = merge_push(
+        push(redo, device_id=DEVICE0),
+        StoredDocuments(shifts=shifts, cash_movements={stored.id: stored}),
+        replace(KNOWS, left_received=left_received_of([stored])),
+    )
+    assert SyncFlag.duplicate_hand_in not in later.results[0].flags
+    # a standing first receipt still makes the redo a second one
+    proven = merge_push(
+        push(_late_receipt(3, 13000), redo, device_id=DEVICE0),
+        StoredDocuments(shifts=shifts),
+        KNOWS,
+    )
+    assert SyncFlag.duplicate_hand_in in {r.id: r.flags for r in proven.results}[redo.id]
 
 
 def test_a_held_lowering_correction_does_not_keep_the_shift_owed() -> None:

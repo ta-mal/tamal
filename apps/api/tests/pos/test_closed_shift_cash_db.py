@@ -132,10 +132,12 @@ def test_the_next_shift_receives_what_a_closed_one_left(day: Day) -> None:
     assert closed.id in {s.id for s in snap.left_shifts}
 
     receipt = _receipt(closed, following, waiter, manager)
-    answer = day.rig.push(day.centro, cash=[receipt], sent=SENT)
-    (result,) = answer.results
+    # TM-1527: behind the manager's PIN session, or the receipt is held and receives nothing
+    sessions = [day.rig.session(day.centro, manager, at(135))]
+    answer = day.rig.push(day.centro, cash=[receipt], sessions=sessions, sent=SENT)
+    (result,) = [r for r in answer.results if r.id == receipt.id]
     assert result.outcome.value == "applied", result
-    assert p.SyncFlag.permission_missing not in result.flags
+    assert result.flags == [], result
 
     after = _hand_in(day, closed, waiter)
     assert (after.pending, after.received_after_close) == (0, LEFT)

@@ -140,7 +140,8 @@ class PushContext:
     left_received: Mapping[tuple[UUID, UUID], int] = field(default_factory=dict)
     """#1496 (proposed): by (closed shift, waiter), what the receipts the server already holds of
     the cash that closed shift left with her received (`CashMovement.from_shift_id`,
-    `from_staff_id`; their corrections applied, never below 0: `table_cash.left_received_of`). A
+    `from_staff_id`; their corrections applied, never below 0: `table_cash.left_received_of`;
+    #1527: never a held receipt or correction, `table_cash.left_stands`). A
     new receipt of a pair here that takes the total above what the close left with her
     (`ShiftClose.hand_ins_left` of the shift in `left_closes`, else `closed_shifts`; 0 when it is
     in neither) is stored and flagged `duplicate_hand_in`. `merge_push` adds each new receipt of
