@@ -128,8 +128,13 @@ def table_cash(
         covered &= {*mine, *gone}
 
         def from_drawer(pay: Payment, covered: set[UUID] = covered) -> bool:
+            # reversed on the register, of cash taken on another device (her phone): the cash
+            # was hers, the refund the drawer's. Taken on the register itself (a waiter signed in
+            # there, a "Deshacer cobro" moments later), the cash never left her hand.
+            # TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
             device = pay.reversal.device_id if pay.reversal is not None else None
-            return pay.id in covered or (device is not None and device == shift.device_id)
+            on_register = device is not None and device == shift.device_id
+            return pay.id in covered or (on_register and pay.device_id != shift.device_id)
 
         refunded = {i: _value(p) for i, p in gone.items() if from_drawer(p)}
         taken_back += sum(refunded.values())
@@ -141,6 +146,9 @@ def table_cash(
         )
         worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in covered)
         short = max(0, worth - named)
+        # Receipts from before v0.93.0 next to ones that name payments are not read together
+        # right; a tablet never writes that mix (`WaiterCash.legacy`), and only the shift's own
+        # register receives its waiters' cash.
         old = max(
             0, sum(r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is None)
         )

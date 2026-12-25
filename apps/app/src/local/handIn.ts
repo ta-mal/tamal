@@ -123,8 +123,12 @@ export function tableCash(
     );
     const refunded = new Map<string, number>();
     for (const [id, p] of gone) {
+      // reversed on the register, of cash taken on another device (her phone): the drawer paid
+      // it back; taken on the register itself (a "Deshacer cobro"), it never left her hand
+      // TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
       const device = p.reversal?.device_id ?? null;
-      if (covered.has(id) || (device !== null && device === shift.device_id))
+      const onRegister = device !== null && device === shift.device_id;
+      if (covered.has(id) || (onRegister && p.device_id !== shift.device_id))
         refunded.set(id, value(p));
     }
     for (const v of refunded.values()) takenBack += v;

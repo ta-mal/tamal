@@ -142,6 +142,14 @@ def test_a_refund_on_the_cashiers_register_before_recibir_comes_out_of_the_drawe
     assert _pending([refunded], [_receipt(1, 10000, [_pay_id(1)])]) == (0, 150000)
 
 
+def test_her_cash_taken_on_the_register_and_undone_there_never_left_her_hand() -> None:
+    # a waiter signed in on the register charges 100.00 and taps "Deshacer cobro": no money moved
+    taken = _paid(1, 10000, back=_back(12, TABLET))
+    pay = taken.payments[0].model_copy(update={"device_id": TABLET})
+    taken = taken.model_copy(update={"payments": [pay]})
+    assert _pending([taken], []) == (0, 150000)
+
+
 def test_a_refund_on_her_phone_before_recibir_she_paid_herself() -> None:
     refunded = _paid(1, 10000, back=_back(40, PHONE))
     assert _pending([refunded], []) == (0, 150000)

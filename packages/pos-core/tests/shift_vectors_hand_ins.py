@@ -176,6 +176,29 @@ def hand_ins_covered() -> list[tuple[Any, ...]]:
             ],
             [],
         ),
+        (
+            "hand_ins_old_receipt_and_a_refund_on_the_register",
+            "A receipt from before v0.93.0 received Pedro's 100.00 and 50.00 by amount; the "
+            "100.00 was then refunded on the register: the drawer paid it, Pedro owes nothing.",
+            S1, [shift(1)],
+            [_at_table(1, 10000, reversal(40, device_id=TABLET)), _at_table(2, 5000)],
+            [_receipt(1, 15000, None)],
+            [],
+        ),
+        (
+            "hand_ins_taken_and_undone_on_the_register",
+            "Pedro, signed in on the register, took 100.00 there and undid it at once: no money "
+            "moved, so the drawer expects the float and Pedro owes nothing.",
+            S1, [shift(1)],
+            [_closed(order(
+                [line(1, 10000, device=2)],
+                payments=[payment(1, 10000, method="cash", t=11, shift_id=S1).model_copy(
+                    update={"created_by": WAITER, "at_table": True,
+                            "reversal": reversal(12, device_id=TABLET)})],
+                id=uid(9, 1), folio="A-0001"), 21)],
+            [],
+            [],
+        ),
     ]  # fmt: skip
 
 

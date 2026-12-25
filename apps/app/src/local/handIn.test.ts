@@ -71,6 +71,13 @@ describe('a waiter’s cash with a refund (#1475, #1485)', () => {
     expect(cash.hands[0]?.uncovered).toEqual([{ id: id(601), amount: 10000 }]);
   });
 
+  it('her cash taken on the register and undone there never left her hand', () => {
+    const undone = { ...paid(1, 10000, TABLET), device_id: TABLET };
+    const cash = tableCash(SHIFT, [], [undone], []);
+    expect(pending(cash)).toBe(0);
+    expect(cash.takenBack).toBe(0);
+  });
+
   it('a refund on her phone, or from before v0.93.0, she paid herself', () => {
     for (const device of [PHONE, null]) {
       const cash = tableCash(SHIFT, [], [paid(1, 10000, device)], []);
