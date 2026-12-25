@@ -63,14 +63,15 @@
   border-bottom: 1px solid var(--border);
 }
 /* A narrow phone has no room for the time, the words, the amount and "Corregir" in one line:
-   the button goes under them, on the right (#1535). */
+   the button goes under them, on the right (#1535). Only the ledger's rows: the hand-ins' rows
+   have their own layout below. */
 @media (max-width: 400px) {
-  .cash-row {
+  .cash-ledger .cash-row {
     grid-template-columns: 48px minmax(0, 1fr) auto;
     row-gap: 4px;
     padding-block: 6px;
   }
-  .cash-row > button {
+  .cash-ledger .cash-row > button {
     grid-column: 1 / -1;
     justify-self: end;
   }
