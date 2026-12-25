@@ -67,6 +67,16 @@
 .cash-what i {
   color: var(--muted-foreground);
 }
+/* #1496: another drawer received the same cash of a closed corte */
+.cash-twice {
+  display: block;
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-left: 4px solid var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-size: 0.9em;
+}
 .cash-amount {
   font-variant-numeric: tabular-nums;
   font-weight: 700;

@@ -137,6 +137,14 @@ class PushContext:
     cash names them after they leave (a receipt's `from_staff_id`, a close's `hand_ins_left`):
     those are not `unknown_staff`. Never a permission: everything else checks `staff`."""
 
+    left_received: Mapping[tuple[UUID, UUID], int] = field(default_factory=dict)
+    """#1496 (proposed): by (closed shift, waiter), what the receipts the server already holds of
+    the cash that closed shift left with her received (`CashMovement.from_shift_id`,
+    `from_staff_id`; their corrections applied, never below 0: `table_cash.left_received_of`). A
+    new receipt of a pair here that takes the total above what the close left with her
+    (`ShiftClose.hand_ins_left` of the shift in `closed_shifts`; 0 when it is not there) is stored
+    and flagged `duplicate_hand_in`. `merge_push` adds each new receipt of the push."""
+
     table_ids: Collection[UUID] | None = None
     """TM-850: every table of the location, archived ones too. An order on a table not here is
     stored and held `sync_conflict`. None: tables are not checked."""

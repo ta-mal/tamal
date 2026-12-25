@@ -72,6 +72,12 @@ export interface CashDesk {
    * "Recibir" needs `pos.reopen` (`receiveLeftHandIn`).
    */
   leftHandIns: DeskLeftHandIn[];
+  /**
+   * #1496: the ids of this drawer's receipts of a closed corte's cash that another drawer also
+   * received (`receivedTwice`): Caja says so on the receipt, so the drawer without the cash
+   * corrects it. Both stay in their drawer's `expected` until then.
+   */
+  receivedTwice: ReadonlySet<string>;
 }
 
 export interface DeskHandIn extends PendingHandIn {
@@ -241,15 +247,18 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   if (shift === null) return null;
   const movements = await movementsOf(db, shift.id);
   const handIns = await handInsOf(db, shift, movements);
-  const leftHandIns = (await readLeftHandIns(db, shift.location_id)).desk;
+  const left = await readLeftHandIns(db, shift.location_id);
+  const leftHandIns = left.desk;
+  const mine = new Set(movements.map((m) => m.id));
+  const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));
   try {
     const expected = await expectedOf(db, shift, movements);
-    return { shift, movements, handIns, leftHandIns, expected };
+    return { shift, movements, handIns, leftHandIns, receivedTwice, expected };
   } catch (error) {
     // A sum past the money cap is not a number to show or to close with (#970): the screen says
     // so in words (#994) instead of staying blank.
     if (error instanceof MoneyError) {
-      return { shift, movements, handIns, leftHandIns, expected: null };
+      return { shift, movements, handIns, leftHandIns, receivedTwice, expected: null };
     }
     throw error;
   }

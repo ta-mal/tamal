@@ -277,11 +277,13 @@ def _merge_and_write(
     orders, shifts = list(docs.orders.values()), list(docs.shifts.values())
     cash, sessions = list(docs.cash_movements.values()), list(docs.pin_sessions.values())
     paid_into = {payment.shift_id for order in orders for payment in order.payments}
+    # #1496: the closed shifts receipts name, for what each close left (`duplicate_hand_in`)
+    left_from = {m.from_shift_id for m in cash if m.from_shift_id is not None}
     stored = push_store.load_documents(
         conn,
         device.device_id,
         orders=[order.id for order in orders],
-        shifts={shift.id for shift in shifts} | paid_into | {m.shift_id for m in cash},
+        shifts={shift.id for shift in shifts} | paid_into | {m.shift_id for m in cash} | left_from,
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
@@ -351,6 +353,8 @@ def _merge_and_write(
         table_cash_staff=known.table_cash_staff,
         former_staff=known.former_staff,
         table_ids=known.table_ids,
+        # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`
+        left_received=push_store.load_left_received(conn, device.device_id, left_from),
         business_date_of=day_of,
         proof_keys=keys,
     )

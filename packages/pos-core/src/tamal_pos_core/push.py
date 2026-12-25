@@ -32,6 +32,7 @@ from tamal_pos_core.merge import (
 )
 from tamal_pos_core.merge_copies import sources_of
 from tamal_pos_core.merge_voids import MergeSight
+from tamal_pos_core.table_cash import left_received_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +312,10 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_cash.result)
         if merged_cash.changed and merged_cash.document is not None:
             cash[movement.id] = changed_cash[movement.id] = merged_cash.document
+            # #1496: a later receipt of the same closed shift's cash in this push counts it too
+            for pair, amount in left_received_of([movement]).items():
+                held = ctx.left_received.get(pair, 0)
+                ctx = replace(ctx, left_received={**ctx.left_received, pair: held + amount})
 
     return PushMerge(
         results=results,

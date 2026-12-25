@@ -56,6 +56,8 @@ STICKY = frozenset(
         SyncFlag.reference_redacted,
         # #1474: a payment marked at the table was stored as plain drawer cash when it arrived.
         SyncFlag.table_cash_cleared,
+        # #1496: a receipt of a closed shift's cash arrived after another of the same cash.
+        SyncFlag.duplicate_hand_in,
     }
 )
 
@@ -413,12 +415,28 @@ def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
     return flags
 
 
+def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
+    """#1496 (proposed): a receipt of the cash a closed shift left with a waiter when another
+    receipt of it is already held (`ctx.left_received`) and the two take more than the close
+    left with her: two drawers may count the same cash. A second receipt of what is still owed
+    after a correction lowered the first is no such thing."""
+    closed, waiter = movement.from_shift_id, movement.from_staff_id
+    if closed is None or waiter is None or (closed, waiter) not in ctx.left_received:
+        return False
+    shift = ctx.closed_shifts.get(closed)
+    left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
+    owed = sum(h.amount for h in left if h.staff_id == waiter)
+    return ctx.left_received[(closed, waiter)] + movement.amount > owed
+
+
 def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
     needs `pos.cash_movement`, and `pos.reopen` too for a receipt of a closed shift's cash
-    (`from_shift_id`, #1487). One that names another device than the one pushing it is held
-    `identity_unverified` (#1032): its manager proof is of the pushing device's, and the drawer
-    it says it came from is not vouched for. Stored, never refused."""
+    (`from_shift_id`, #1487); such a receipt of cash another receipt the server holds already
+    received is `duplicate_hand_in` (#1496, `_received_twice`). One that names another device
+    than the one pushing it is held `identity_unverified` (#1032): its manager proof is of the
+    pushing device's, and the drawer it says it came from is not vouched for. Stored, never
+    refused."""
     flags: set[SyncFlag] = set()
     if movement.device_id != ctx.device_id:
         flags.add(SyncFlag.identity_unverified)
@@ -440,6 +458,8 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
             ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
         ):
             flags.add(SyncFlag.permission_missing)
+    if _received_twice(movement, ctx):
+        flags.add(SyncFlag.duplicate_hand_in)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)
     if clock_is_off(ctx, movement.created_at):

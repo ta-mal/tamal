@@ -303,12 +303,40 @@ const dropKeptOrphans = (): SqlStatement => ({
           AND substr(key, ${KEPT_PREFIX.length + 1}) NOT IN (SELECT id FROM pos_shift)`,
 });
 
+/**
+ * #1496 (proposed): the cash the close of this `pos_shift` row left with a waiter
+ * (`ShiftClose.hand_ins_left`) is not all received: her amount there is above what the receipts
+ * the device holds that name the shift received, their corrections applied, never below 0
+ * (`leftHandIns`, the server's `left_owed`).
+ */
+const LEFT_OWED = `EXISTS (
+    SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
+    WHERE json_extract(h.value, '$.amount') > MAX(0, COALESCE((
+      SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
+        SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
+        WHERE json_extract(c.doc, '$.kind') = 'correction'
+          AND json_extract(c.doc, '$.corrects_id') = r.id), 0))
+      FROM pos_cash_movement AS r
+      WHERE json_extract(r.doc, '$.kind') = 'cash_in'
+        AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
+        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0)))`;
+
 function pruneShifts(serverTime: string): SqlStatement[] {
+  // #1496: a closed shift whose left cash is still owed stays, whatever its age, as the
+  // snapshot's `left_shifts` keeps sending it
   const old = `((status = 'closed'
-    AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?)
+    AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
+    AND NOT ${LEFT_OWED})
     OR status = 'stale')
     AND ${NOTHING_KEEPS_SHIFT}`;
   const params = [serverTime, DRAWER_REACH_DAYS + 2];
+  // #1496: the receipts that name a shift that stays (and their corrections) stay with it, though
+  // their own shift goes: without them the device would show the cash as still owed
+  const staying = `SELECT id FROM pos_shift WHERE NOT (${old})`;
+  const named = `SELECT r.id FROM pos_cash_movement AS r
+                 WHERE json_extract(r.doc, '$.from_shift_id') IN (${staying})`;
+  const orphan = `id NOT IN (SELECT movement_id FROM cash_pending)
+                  AND shift_id NOT IN (SELECT id FROM pos_shift)`;
   return [
     {
       // Like an order (`pruneOrders`): what this device wrote and the server has not confirmed
@@ -316,10 +344,25 @@ function pruneShifts(serverTime: string): SqlStatement[] {
       // server's clock says (#748). A waiting movement keeps its shift as well.
       sql: `DELETE FROM pos_cash_movement
             WHERE id NOT IN (SELECT movement_id FROM cash_pending)
-              AND shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
-      params,
+              AND shift_id IN (SELECT id FROM pos_shift WHERE ${old})
+              AND id NOT IN (${named})
+              AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})`,
+      params: [...params, ...params, ...params],
     },
     { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
+    // #1496: a receipt kept that way goes once the shift it names is gone too, then its
+    // corrections
+    {
+      sql: `DELETE FROM pos_cash_movement
+            WHERE ${orphan}
+              AND json_extract(doc, '$.from_shift_id') NOT IN (SELECT id FROM pos_shift)`,
+    },
+    {
+      sql: `DELETE FROM pos_cash_movement
+            WHERE ${orphan}
+              AND json_extract(doc, '$.kind') = 'correction'
+              AND json_extract(doc, '$.corrects_id') NOT IN (SELECT id FROM pos_cash_movement)`,
+    },
     dropKeptOrphans(),
   ];
 }

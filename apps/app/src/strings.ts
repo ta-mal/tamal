@@ -1506,6 +1506,11 @@ export const S = {
       leftTypePin: (name: string) => pinAsk(name, 'para recibir este efectivo'),
       leftNoApprovers:
         'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo reciba.',
+      // DECISION (proposed, recommended default, 2026-12-25, #1496 "marcar-y-corregir"): two
+      // drawers received the same cash of a closed corte; both count it until the one without
+      // it corrects its receipt.
+      receivedTwice:
+        'Otro cajón también recibió este efectivo. Si no está en este cajón, toca Corregir y pon $0.00.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474): the close sheet receives it
       // too; a close that leaves some is a manager's.
       handInsCloseBlocked:

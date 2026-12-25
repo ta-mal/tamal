@@ -282,6 +282,22 @@ def load_payment_receipts(
     return paid, undone
 
 
+def load_left_received(
+    conn: Conn, device_id: UUID, closed_shifts: Iterable[UUID]
+) -> dict[tuple[UUID, UUID], int]:
+    """#1496: by (closed shift, waiter), what the stored receipts of these closed shifts received
+    (`PushContext.left_received`): a new receipt above what the close left with her is flagged
+    `duplicate_hand_in`."""
+    wanted = sorted(set(closed_shifts))
+    if not wanted:
+        return {}
+    rows = conn.execute(
+        "select from_shift_id, from_staff_id, received from app.pos_push_left_received(%s, %s)",
+        (device_id, wanted),
+    ).fetchall()
+    return {(shift_id, staff_id): int(received) for shift_id, staff_id, received in rows}
+
+
 def permissions_of_role(role: str, *, waiters_collect: bool = False) -> frozenset[Permission]:
     """What the role holds for the push's checks. #1250 (proposed): a waiter of a location that
     lets its waiters collect (`Location.waiters_collect`) also holds `pos.pay`, and only that."""
