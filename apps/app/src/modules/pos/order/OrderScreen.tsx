@@ -67,6 +67,7 @@ import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { useAutoJoin } from '../floor/useJoinBills';
+import { joinMarksOf } from '../floor/otherJoins';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
@@ -358,7 +359,7 @@ export function OrderScreen({
   const deviceId = pos?.deviceId ?? null;
   useEffect(() => {
     if (thisId === null || order === null) return;
-    const now = (order.events ?? []).filter((event) => event.kind === 'merged_in');
+    const now = joinMarksOf(order);
     if (marks.current?.order !== thisId) {
       marks.current = { order: thisId, known: new Set(now.map((event) => event.id)) };
       return;

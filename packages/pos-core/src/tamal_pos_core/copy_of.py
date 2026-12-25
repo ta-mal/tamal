@@ -241,8 +241,10 @@ class CarriedInCorte:
     (`copies_on`) sent at the copy's instant (by the tablets' stamps) and taken off before it
     (`before_join`), and sees the fold that made the copy (`Folds.made`: the bill it came from is
     in `orders` too); never on an order held `permission_missing`. The corte cannot tell what the
-    server held before a push, so the merge's check is stricter. Anything else is counted: a void
-    counted twice is better than one hidden. Each bill's events and `copy_of` are read once."""
+    server held before a push, so the merge's check is stricter. Since #1447 also a void a later
+    mark of that bill carried onto the copy a fold of it made of a sent line taken off before
+    that fold (a take-off that raced it, `_raced`). Anything else is counted: a void counted
+    twice is better than one hidden. Each bill's events and `copy_of` are read once."""
 
     def __init__(
         self, orders: Mapping[UUID, Order], tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
@@ -283,6 +285,36 @@ class CarriedInCorte:
             found = self._copies[source.id] = copies_on(source, target, off)
         return found
 
+    def _raced(self, order: Order, source: Order, line: OrderLine) -> bool:
+        """#1447: `line` is the copy a fold of `source` into `order` made of a line a person had
+        taken off on `source` before that fold and before `line`'s void (a take-off that raced
+        the fold, carried on later): a `merged_in` event from `source` at an instant it was
+        merged into `order` names `line` as the copy of a version V, `line`'s id is V's on
+        `order`, and `source` holds a sent line of V of the same dish, sent at the same instant,
+        taken off by a person (not a fold's move)."""
+        void = line.void
+        assert void is not None
+        folded = joins_into(source, order)
+        versions = versions_of(source)
+        for event in order.events:
+            if event.at not in folded or as_id(event.data.get("from_order_id")) != source.id:
+                continue
+            claim = copies_in([event]).get(line.id)
+            if claim is None or line.id != stable_id("line", claim.line, order.id):
+                continue
+            for x in source.lines:
+                if (
+                    versions.get(x.id, x.id) == claim.line
+                    and x.void is not None
+                    and x.void.reason_code != MERGED
+                    and x.sent_at == line.sent_at
+                    and copy_key(x) == copy_key(line)
+                    and before_join(x.void, event.at, self._tolerance)
+                    and before_join(x.void, void.at, self._tolerance)
+                ):
+                    return True
+        return False
+
     def carried(self, order: Order, line: OrderLine) -> bool:
         void = line.void
         if void is None or void.authorized_by is not None:
@@ -290,6 +322,8 @@ class CarriedInCorte:
         if SyncFlag.permission_missing in order.flags:
             return False
         for source in self._joins_of(order).get((void.at, void.by), ()):
+            if self._raced(order, source, line):
+                return True
             for x, version in self._copies_of(source, order.id).get(line.id, ()):
                 assert x.void is not None
                 if (
