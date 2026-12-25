@@ -1,6 +1,8 @@
 import type { CashMovement } from '@tamal/api-client';
+import { useRef, useState } from 'react';
 import type { CashDesk } from '../../../local/shiftStore';
 import { formatCentavos, S } from '../../../strings';
+import { messageOf } from '../useOrderActions';
 
 const T = S.pos.cash;
 
@@ -17,11 +19,34 @@ const KIND_WORD: Record<CashMovement['kind'], string> = {
 
 /** The drawer's cash movements, oldest first, each with its "Corregir" where it has one. */
 export function Ledger(props: {
-  desk: Pick<CashDesk, 'movements' | 'receivedTwice' | 'refused'>;
+  desk: Pick<CashDesk, 'movements' | 'receivedTwice' | 'refused' | 'staffNames'>;
   labelOf: (code: string) => string;
   onCorrect: (movement: CashMovement) => void;
+  /** #1508: "Quitar de este cajón" on a receipt another drawer also took: one tap. */
+  onRemoveTwice: (movement: CashMovement) => Promise<unknown>;
 }) {
-  const { movements, receivedTwice, refused } = props.desk;
+  const { movements, receivedTwice, refused, staffNames } = props.desk;
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const remove = (movement: CashMovement) => {
+    // a ref, not the state: two taps in one frame must correct it once
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setRemoving(movement.id);
+    setError(null);
+    props.onRemoveTwice(movement).then(
+      () => {
+        inFlight.current = false;
+        setRemoving(null);
+      },
+      (failure: unknown) => {
+        setError(messageOf(failure));
+        inFlight.current = false;
+        setRemoving(null);
+      },
+    );
+  };
   return (
     <div className="cash-ledger">
       <h3>{T.inDrawer}</h3>
@@ -34,11 +59,30 @@ export function Ledger(props: {
               <span className="cash-time">{time(m.created_at)}</span>
               <span className="cash-what">
                 <b>{KIND_WORD[m.kind]}</b> {props.labelOf(m.reason_code)}
+                {m.from_staff_id != null && staffNames.has(m.from_staff_id) && (
+                  // #1510: whose cash it was
+                  <i> {T.fromWaiter(staffNames.get(m.from_staff_id) ?? '')}</i>
+                )}
                 {m.note != null && <i> {m.note}</i>}
                 {receivedTwice.has(m.id) && (
                   // #1496: another drawer received the same cash of a closed corte
                   <span className="cash-twice" role="status" data-testid="cash-twice">
                     {T.receivedTwice}
+                    <button
+                      type="button"
+                      className="btn btn-outline cash-fix"
+                      disabled={removing !== null}
+                      onClick={() => {
+                        remove(m);
+                      }}
+                    >
+                      {T.removeFromDrawer}
+                    </button>
+                    {error !== null && removing === null && (
+                      <span className="alert alert-error" role="alert">
+                        {error}
+                      </span>
+                    )}
                   </span>
                 )}
                 {refused.has(m.id) && (

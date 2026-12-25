@@ -1,5 +1,14 @@
 import type { CashMovement, DenominationCount, Shift } from '@tamal/api-client';
-import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type FocusEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { localDb, useSyncState } from '../../../local/store';
 import { localWrites } from '../../../local/writes';
 import {
@@ -12,6 +21,7 @@ import {
 import { isHeld, mayRecount } from '../../../local/shiftRules';
 import { HAND_IN_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
+import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { HeldNote } from './HeldNote';
 import { Ledger, time } from './Ledger';
@@ -57,7 +67,7 @@ interface Reason {
 }
 type Panel =
   | { kind: 'move'; type: 'cash_in' | 'cash_out' }
-  | { kind: 'correct'; movement: CashMovement }
+  | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
   | null;
 
@@ -261,6 +271,19 @@ export function CashScreen() {
         onCorrect={(movement) => {
           setPanel({ kind: 'correct', movement });
         }}
+        onRemoveTwice={(movement) => {
+          // #1508: a person who may not record cash gets the sheet, already filled in: only the
+          // manager's PIN is left to type
+          if (askManager !== null) {
+            setPanel({ kind: 'correct', movement, toZero: true });
+            return Promise.resolve();
+          }
+          return commands.correct(movement.id, {
+            rightAmount: 0,
+            reasonCode: movement.reason_code,
+            note: null,
+          });
+        }}
       />
       {panel?.kind === 'move' && (
         <MovementSheet
@@ -274,7 +297,16 @@ export function CashScreen() {
       {panel?.kind === 'correct' && (
         <CorrectSheet
           movement={panel.movement}
-          reasons={reasons}
+          toZero={panel.toZero === true}
+          reasons={
+            reasons.some((r) => r.code === panel.movement.reason_code)
+              ? reasons
+              : [
+                  // the movement's own reason (a receipt's "Entrega de mesero") is not in the list
+                  { code: panel.movement.reason_code, label: labelOf(panel.movement.reason_code) },
+                  ...reasons,
+                ]
+          }
           authority={askManager}
           onSave={(input) => commands.correct(panel.movement.id, input)}
           onClose={close}
@@ -490,8 +522,23 @@ function ReasonField(props: {
   );
 }
 
-function AmountField(props: { label: string; value: string; onChange: (v: string) => void }) {
+/**
+ * `replaceOnFocus` (#1508): the field opens focused with its whole text selected, and a tap on it
+ * selects it all again, so typing a new amount replaces the old one and never appends to it.
+ */
+function AmountField(props: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  replaceOnFocus?: boolean;
+}) {
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (props.replaceOnFocus !== true) return;
+    field.current?.focus();
+    field.current?.select();
+  }, [props.replaceOnFocus]);
   return (
     <>
       <label htmlFor={id} className="cash-label">
@@ -501,11 +548,23 @@ function AmountField(props: { label: string; value: string; onChange: (v: string
         <span aria-hidden="true">$</span>
         <input
           id={id}
+          ref={field}
           className="pos-input"
           inputMode="decimal"
           autoComplete="off"
           placeholder="0.00"
           value={props.value}
+          {...(props.replaceOnFocus === true
+            ? {
+                onFocus: (event: FocusEvent<HTMLInputElement>) => {
+                  event.currentTarget.select();
+                },
+                // a tap puts the caret where it landed: select it all again
+                onClick: (event: MouseEvent<HTMLInputElement>) => {
+                  event.currentTarget.select();
+                },
+              }
+            : {})}
           onChange={(event) => {
             props.onChange(event.target.value);
           }}
@@ -586,6 +645,8 @@ function MovementSheet(props: {
 
 function CorrectSheet(props: {
   movement: CashMovement;
+  /** #1508: opens on $0.00 (the receipt another drawer also took is taken out of this one). */
+  toZero: boolean;
   reasons: Reason[];
   /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */
   authority: Authority | null;
@@ -597,8 +658,9 @@ function CorrectSheet(props: {
   }) => Promise<unknown>;
   onClose: () => void;
 }) {
-  const [amount, setAmount] = useState(pesosText(props.movement.amount));
-  const [reason, setReason] = useState('');
+  const [amount, setAmount] = useState(props.toZero ? '0.00' : pesosText(props.movement.amount));
+  // #1508: the movement's own reason is the usual one for fixing its amount: one tap fewer
+  const [reason, setReason] = useState(props.movement.reason_code);
   const save = useSave(props.onClose);
   const typed = parsePesos(amount);
   return (
@@ -618,7 +680,7 @@ function CorrectSheet(props: {
         save.run(() => props.onSave({ rightAmount: cents, reasonCode: reason, note: '' }));
       }}
     >
-      <AmountField label={T.rightAmount} value={amount} onChange={setAmount} />
+      <AmountField label={T.rightAmount} value={amount} onChange={setAmount} replaceOnFocus />
       <ReasonField reasons={props.reasons} value={reason} onChange={setReason} />
       {props.authority !== null && (
         <CashApproval
@@ -811,6 +873,7 @@ function Closed({
     expected: number;
     counted: number;
     difference: number;
+    owed: ReturnType<typeof owedOf>;
   } | null>(null);
   const [source, setSource] = useState<Parameters<typeof printShiftReport>[1] | null>(null);
   const [printed, setPrinted] = useState<'printing' | 'copy' | null>(null);
@@ -826,6 +889,7 @@ function Closed({
           expected: report.expected_cash,
           counted: report.counted_cash ?? 0,
           difference: report.difference ?? 0,
+          owed: owedOf(report),
         });
       });
   }, [shiftId, recounts, version]);
@@ -851,6 +915,12 @@ function Closed({
           </dd>
         </div>
       </dl>
+      {view.owed !== null && (
+        // #1510: "Cuadra" is the drawer's count; the waiters' cash still to receive is said here
+        <p className="cash-owed" role="status" data-testid="result-owed">
+          {T.resultOwed(formatCentavos(view.owed.total), view.owed.names)}
+        </p>
+      )}
       <h3>{T.report}</h3>
       <pre className="cash-ticket" data-testid="cash-ticket">
         {view.lines.join('\n')}

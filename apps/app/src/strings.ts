@@ -1415,7 +1415,8 @@ export const S = {
       noShiftBody: 'Tus ventas y propinas aparecen aquí cuando abran la caja.',
       // DECISION (proposed, recommended default, 2026-12-24, #1449): the cash a waiter took at
       // the table is hers to hand over; the cashier taps "Recibir" in Caja.
-      toHandIn: (amount: string) => `Traes ${amount} por entregar`,
+      // #1510: "Traes $X por entregar" in pieces, so the amount can be as big as "Mis ventas"
+      toHandInParts: { before: 'Traes', after: 'por entregar' },
       toHandInHint:
         'Es el efectivo que cobraste en las mesas. Entrégaselo al cajero para que lo reciba.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474): what a closed corte left with
@@ -1472,6 +1473,11 @@ export const S = {
         n === 1
           ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de salir.'
           : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de salir.`,
+      // DECISION (proposed, recommended default, 2026-12-25, #1509): the sheet also says when she
+      // still holds cash to hand over (design 5.9, #1474); it never blocks.
+      leaveCash: (amount: string) =>
+        `Traes ${amount} por entregar. Dáselo al cajero antes de salir.`,
+      leaveSeeShift: 'Ver mi turno',
       leaveSeeTables: 'Ver mis mesas',
       leaveAnyway: 'Salir así',
       leaveCancel: 'Cancelar',
@@ -1531,8 +1537,15 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-25, #1496 "marcar-y-corregir"): two
       // drawers received the same cash of a closed corte; both count it until the one without
       // it corrects its receipt.
-      receivedTwice:
-        'Otro cajón también recibió este efectivo. Si no está en este cajón, toca Corregir y pon $0.00.',
+      // #1508 (proposed, 2026-12-25): "Quitar de este cajón" is one tap (a correction to $0.00
+      // with the receipt's own reason), so the note no longer sends her through Corregir.
+      receivedTwice: 'Otro cajón también recibió este efectivo. Si no está en este cajón, quítalo.',
+      removeFromDrawer: 'Quitar de este cajón',
+      // #1510 (proposed): the receipt names who handed it over; the corte, who closed it and what
+      // is still owed next to "Cuadra".
+      fromWaiter: (name: string) => `de ${name}`,
+      resultOwed: (amount: string, names: string) =>
+        `Quedan ${amount} por entregar de meseros (${names}). No cuentan en el cajón.`,
       // DECISION (proposed, recommended default, 2026-12-25, #1513): a movement the server
       // refused stays listed, counted nowhere; a refused receipt is received again.
       movementRefused:

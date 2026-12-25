@@ -113,6 +113,8 @@ export const paper = {
     businessDate: 'Día de venta',
     opened: 'Apertura',
     closed: 'Cierre',
+    // Wording proposed (#1510), not yet approved: a corte closed by someone else than who opened.
+    closedBy: 'Cerró',
     sales: 'VENTAS',
     netSales: 'Venta neta (con IVA)',
     tax: 'IVA incluido',

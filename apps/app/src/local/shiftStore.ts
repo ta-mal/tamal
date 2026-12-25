@@ -83,6 +83,8 @@ export interface CashDesk {
    * corrects it. Both stay in their drawer's `expected` until then.
    */
   receivedTwice: ReadonlySet<string>;
+  /** #1510: the people this tablet knows by id, so a receipt can say whose cash it was. */
+  staffNames: ReadonlyMap<string, string>;
 }
 
 export interface DeskHandIn extends PendingHandIn {
@@ -288,7 +290,8 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const leftHandIns = left.desk;
   const mine = new Set(movements.map((m) => m.id));
   const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));
-  const desk = { shift, movements, refused, handIns, leftHandIns, receivedTwice };
+  const staffNames = await staffNamesOf(db);
+  const desk = { shift, movements, refused, handIns, leftHandIns, receivedTwice, staffNames };
   try {
     return { ...desk, expected: await expectedOf(db, shift, standing) };
   } catch (error) {
@@ -315,10 +318,15 @@ async function handInsOf(
     (h) => h.pending > 0,
   );
   if (owing.length === 0) return [];
-  const names = new Map(
+  const names = await staffNamesOf(db);
+  return owing.map((h) => ({ ...h, name: names.get(h.staffId) ?? null }));
+}
+
+/** The names of the people this tablet knows, by staff id. */
+async function staffNamesOf(db: LocalDb): Promise<ReadonlyMap<string, string>> {
+  return new Map(
     (await db.query(`SELECT id, name FROM staff`)).map((r) => [String(r.id), String(r.name)]),
   );
-  return owing.map((h) => ({ ...h, name: names.get(h.staffId) ?? null }));
 }
 
 function saveShift(shift: Shift, nowMs: number): SqlStatement[] {
