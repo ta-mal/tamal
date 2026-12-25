@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.94.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.95.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -317,7 +317,8 @@ export type SyncFlag =
   | 'price_changed'
   | 'reference_redacted'
   | 'device_qr_fact'
-  | 'table_cash_cleared';
+  | 'table_cash_cleared'
+  | 'duplicate_hand_in';
 export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
@@ -3299,7 +3300,7 @@ export interface PosSnapshot {
   /** Where the snapshot stands in the location's sequence of changes: the first pull starts here and misses nothing. */
   cursor: string;
   generated_at: string;
-  /** Since v0.94.0 (#1487, proposed): the location's closed shifts, closed at most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's cash with her (`ShiftClose.hand_ins_left`). With the receipts that name them (in `cash_movements`) a device shows what is still to receive: the next cashier's Caja and the waiter's "Mi turno". A device keeps a closed shift as long (it prunes one closed longer ago), so a snapshot and the pulls hold the same. */
+  /** Since v0.94.0 (#1487, proposed): the location's closed shifts, closed at most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's cash with her (`ShiftClose.hand_ins_left`); since v0.95.0 (#1496) also an older one whose left cash is not all received yet (an amount in `hand_ins_left` above what the receipts of the location that name it received, their corrections applied; at most `LEFT_SHIFTS_OWED_MAX` of those, the latest closed first). With the receipts that name them (in `cash_movements`) a device shows what is still to receive: the next cashier's Caja and the waiter's "Mi turno". A device keeps a closed shift as long (it prunes one closed longer ago whose cash was all received, and keeps the receipts of one it keeps), so a snapshot and the pulls hold the same. */
   left_shifts?: Shift[];
   location: Location;
   menu_categories: MenuCategory[];

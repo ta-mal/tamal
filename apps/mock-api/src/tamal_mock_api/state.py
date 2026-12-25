@@ -59,6 +59,7 @@ from tamal_pos_core import (
 )
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.table_cash import left_received_of
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
@@ -211,6 +212,8 @@ class PosState:
             device_id=device_id,
             proof_keys=proof_keys,
             menu_prices=self.menu_prices() if check_prices else None,
+            # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
+            left_received=left_received_of(m for _, m in self.cash.values()),
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,
@@ -456,9 +459,14 @@ class PosState:
         return [m for _, m in self.cash.values() if m.shift_id in open_ids]
 
     def left_shifts(self, now: dt.datetime) -> list[Shift]:
-        """#1487: the closed shifts whose close left a waiter's cash, as the server sends them."""
+        """#1487: the closed shifts whose close left a waiter's cash, as the server sends them
+        (#1496: an older one too while some of it is still owed)."""
         here = self.location[1].id
-        return left_shifts((s for _, s in self.shifts.values() if s.location_id == here), now=now)
+        return left_shifts(
+            (s for _, s in self.shifts.values() if s.location_id == here),
+            (m for _, m in self.cash.values()),
+            now=now,
+        )
 
     def snapshot_cash(self, left: list[Shift]) -> list[CashMovement]:
         """The open shifts' movements and (#1487) every receipt that names one of `left`."""

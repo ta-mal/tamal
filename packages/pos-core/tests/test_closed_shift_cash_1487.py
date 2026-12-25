@@ -271,9 +271,11 @@ def test_a_snapshot_sends_the_closed_shifts_that_left_cash_for_as_long_as_a_devi
     closed_at = CLOSED.close.at
     plain = shift(3, close=shift_close(20), t=20)  # left nothing
     held = [CLOSED, OPEN, plain]
-    assert left_shifts(held, now=closed_at + dt.timedelta(days=LEFT_SHIFTS_DAYS)) == [CLOSED]
+    # #1496: all of it received, so the reach alone keeps it (one still owed stays, see there)
+    got = [_late_receipt(1, 13000)]
+    assert left_shifts(held, got, now=closed_at + dt.timedelta(days=LEFT_SHIFTS_DAYS)) == [CLOSED]
     later = closed_at + dt.timedelta(days=LEFT_SHIFTS_DAYS, seconds=1)
-    assert left_shifts(held, now=later) == []
+    assert left_shifts(held, got, now=later) == []
 
 
 def test_a_snapshot_sends_the_receipts_of_a_closed_shifts_cash_with_their_corrections() -> None:

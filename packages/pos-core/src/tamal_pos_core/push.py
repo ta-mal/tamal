@@ -32,6 +32,7 @@ from tamal_pos_core.merge import (
 )
 from tamal_pos_core.merge_copies import sources_of
 from tamal_pos_core.merge_voids import MergeSight
+from tamal_pos_core.table_cash import left_received_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +294,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             orders[order.id] = changed_orders[order.id] = merged_order.document
             if merged_order.backed_by:  # an id named twice: what either copy relied on
                 backed_by[order.id] = backed_by.get(order.id, frozenset()) | merged_order.backed_by
+    # #1496: what a receipt's closed shift left, that shift closed in this push too
+    ctx = replace(ctx, left_closes={k: s for k, s in shifts.items() if s.close is not None})
     for movement in checked.cash_movements:
         if isinstance(movement, PushResult):
             results.append(movement)
@@ -311,6 +314,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_cash.result)
         if merged_cash.changed and merged_cash.document is not None:
             cash[movement.id] = changed_cash[movement.id] = merged_cash.document
+            # #1496: a later receipt of the same closed shift's cash in this push counts it too,
+            # and so does a correction of a receipt this push brought (a correction of one the
+            # server already held is not read here: the receipt after it may be flagged)
+            fixed = cash.get(movement.corrects_id) if movement.corrects_id is not None else None
+            moved = [movement] if fixed is None else [fixed, movement]
+            for pair, amount in left_received_of(moved).items():
+                held = ctx.left_received.get(pair, 0)
+                change = amount if fixed is None else amount - fixed.amount
+                ctx = replace(ctx, left_received={**ctx.left_received, pair: max(0, held + change)})
 
     return PushMerge(
         results=results,

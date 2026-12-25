@@ -69,6 +69,25 @@ def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement])
     return {who: max(0, amount) for who, amount in got.items()}
 
 
+def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID, UUID], int]:
+    """#1496 (proposed): by (closed shift, waiter), what these receipts of a closed shift's cash
+    received (`from_shift_id`, `from_staff_id`), the corrections among `cash_movements` that point
+    at them applied, never below 0 (`received_after_close`, for every closed shift at once):
+    `PushContext.left_received`."""
+    listed = list(cash_movements)
+    fixes = _fixes(listed)
+    got: dict[tuple[UUID, UUID], int] = {}
+    for m in listed:
+        if (
+            m.kind is CashMovementKind.cash_in
+            and m.from_shift_id is not None
+            and m.from_staff_id is not None
+        ):
+            pair = (m.from_shift_id, m.from_staff_id)
+            got[pair] = got.get(pair, 0) + m.amount + fixes.get(m.id, 0)
+    return {pair: max(0, amount) for pair, amount in got.items()}
+
+
 def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
     """#1449 (proposed): what the shift's cashier received from each waiter: her `cash_in`
     movements that name the person (`from_staff_id`) plus the corrections that point at them

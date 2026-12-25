@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.94.0** (`API_VERSION` 0.94.0; v0.94.0, 2026-12-25, #1487, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.95.0** (`API_VERSION` 0.95.0; v0.95.0, 2026-12-25, #1496, proposed, recommended default
+"marcar-y-corregir": additive, the flag `duplicate_hand_in` (a receipt of a closed shift's left cash, `from_shift_id`, that takes what the
+receipts of that closed shift and waiter the server held, or earlier ones in the same push, received above what the close's `hand_ins_left` gave
+her, nothing for a waiter it does not list or a closed shift of another location: stored and counted in its drawer as sent, set when it arrives,
+holds nothing); `PosSnapshot.left_shifts` also sends a closed shift older than `LEFT_SHIFTS_DAYS` while its left cash is not all received by the
+location's receipts, at most `LEFT_SHIFTS_OWED_MAX` = 100 of those (the latest closed first), and a device keeps it (and the receipts that name
+it) as long. Migration `20261225170000_pos_duplicate_hand_in.sql`; v0.94.0, 2026-12-25, #1487, proposed, recommended default
 "siguiente-turno": additive, `CashMovement.from_shift_id` (only with `from_staff_id`, never with `covers_payment_ids`, never its own shift: the
 closed shift whose `hand_ins_left` cash a receipt in a later open shift receives; it counts in that shift's `expected_cash` as any cash-in and is no
 receipt of her table cash there; one by someone who holds no `pos.reopen`, neither `created_by` nor `authorized_by`, is `permission_missing`; a
@@ -1384,6 +1390,7 @@ Everything else is stored and flagged:
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
 | `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. |
+| `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |

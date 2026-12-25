@@ -531,6 +531,14 @@ class SyncFlag(StrEnum):
     # plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect).
     # It tells the device its copy differs; the next pull brings the server's. Holds nothing.
     table_cash_cleared = "table_cash_cleared"
+    # Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter
+    # (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the
+    # server held (or earlier in the same push) received above what the close left with her
+    # (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list or a closed shift of
+    # another location): most often two drawers counting the same cash. It is stored and
+    # counted; the drawer without the cash corrects its receipt. Set when it arrives, kept.
+    # Holds nothing.
+    duplicate_hand_in = "duplicate_hand_in"
 
 
 class OrderChangedAt(Model):

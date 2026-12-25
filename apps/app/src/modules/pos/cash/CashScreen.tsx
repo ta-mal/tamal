@@ -407,6 +407,12 @@ function Ledger(props: {
               <span className="cash-what">
                 <b>{KIND_WORD[m.kind]}</b> {props.labelOf(m.reason_code)}
                 {m.note != null && <i> {m.note}</i>}
+                {props.desk.receivedTwice.has(m.id) && (
+                  // #1496: another drawer received the same cash of a closed corte
+                  <span className="cash-twice" role="status" data-testid="cash-twice">
+                    {T.receivedTwice}
+                  </span>
+                )}
               </span>
               <span className="cash-amount">
                 {m.kind === 'correction'
