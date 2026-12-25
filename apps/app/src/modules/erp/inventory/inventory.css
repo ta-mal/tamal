@@ -309,7 +309,8 @@
   font-size: 14px;
 }
 
-/* windows: a soft rise on open, as Finanzas; the POS keeps its sheets still (#1332) */
+/* windows: a soft fade on open. No rise (#1517): a button that moves under a finger or a click
+   loses the tap, as in the POS (#1332). The window is where it stays from its first frame. */
 .inventory .pos-sheet {
   width: min(640px, 100%);
 }
@@ -323,7 +324,6 @@
 }
 @keyframes inv-in {
   from {
-    transform: translateY(60px);
     opacity: 0;
   }
 }

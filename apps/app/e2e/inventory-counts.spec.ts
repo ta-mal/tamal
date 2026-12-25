@@ -41,6 +41,40 @@ for (const [device, width, height] of [
   test.describe(`Conteos (#208), ${device}`, () => {
     test.use({ viewport: { width, height } });
 
+    // #1517: the window rose 60 px as it opened. Playwright can find the button "stable" in its
+    // first frame on a slow runner, press it there, and the release lands on a button that has
+    // moved: no click, no save, no notice. The window must be where it stays from its first frame.
+    test('the review window does not move as it opens, so a tap on its button lands', async ({
+      page,
+    }) => {
+      await openCounts(page);
+      await click(page, 'Contar');
+      await page.getByLabel('¿Cuánto hay de Aguacate Hass? En kg').fill('0.5');
+      const tops = page.evaluate(
+        () =>
+          new Promise<number[]>((done) => {
+            const seen: number[] = [];
+            const give_up = performance.now() + 5_000;
+            let first = 0;
+            const look = () => {
+              const button = document.querySelector('dialog[open] button[type=submit]');
+              const now = performance.now();
+              if (button !== null) {
+                first ||= now;
+                seen.push(button.getBoundingClientRect().top);
+              }
+              if ((first > 0 && now - first > 700) || now > give_up) done(seen);
+              else requestAnimationFrame(look);
+            };
+            look();
+          }),
+      );
+      await click(page, 'Revisar conteo');
+      const seen = await tops;
+      expect(seen.length).toBeGreaterThan(10);
+      expect(Math.max(...seen) - Math.min(...seen)).toBe(0);
+    });
+
     test('opens on the last count, with the small differences folded', async ({ page }) => {
       await openCounts(page);
       await expect(page.getByText('Faltó $420.00')).toBeVisible();

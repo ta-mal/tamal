@@ -6,10 +6,12 @@ The OpenAPI document this app produces is the contract of record
 (packages/api-contracts/openapi/tamal.v1.json; `python -m tamal_mock_api.export_openapi` writes it).
 """
 
+import asyncio
 import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -223,6 +225,22 @@ app = _TamalApi(
     # the tests and the OpenAPI export read it without the flag.
     lifespan=_only_in_development,
 )
+
+
+_TURNS: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
+
+
+@app.middleware("http")
+async def _one_request_at_a_time(request: Request, call_next: Any) -> Any:
+    """#1493: the mock's state is plain dicts, and a sync route runs in a thread: a route that
+    walks the menu while another adds a dish fails with "dictionary changed size during
+    iteration" (a browser suite shares one mock between workers). A mock answers in
+    milliseconds, so it answers one request at a time; the answer is complete when `call_next`
+    returns (nothing here streams)."""
+    loop = asyncio.get_running_loop()
+    turn = _TURNS.setdefault(loop, asyncio.Lock())
+    async with turn:
+        return await call_next(request)
 
 
 @app.middleware("http")
