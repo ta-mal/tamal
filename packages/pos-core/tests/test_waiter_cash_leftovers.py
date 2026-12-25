@@ -142,12 +142,31 @@ def test_a_refund_on_the_cashiers_register_before_recibir_comes_out_of_the_drawe
     assert _pending([refunded], [_receipt(1, 10000, [_pay_id(1)])]) == (0, 150000)
 
 
-def test_her_cash_taken_on_the_register_and_undone_there_never_left_her_hand() -> None:
+def test_her_cash_she_undoes_herself_on_the_register_never_left_her_hand() -> None:
     # a waiter signed in on the register charges 100.00 and taps "Deshacer cobro": no money moved
-    taken = _paid(1, 10000, back=_back(12, TABLET))
-    pay = taken.payments[0].model_copy(update={"device_id": TABLET})
-    taken = taken.model_copy(update={"payments": [pay]})
+    undo = reversal(12, by=WAITER, device_id=TABLET).model_copy(
+        update={"reason_code": "undo_charge"}
+    )
+    taken = _paid(1, 10000, back=undo)
     assert _pending([taken], []) == (0, 150000)
+
+
+def test_a_payment_that_claims_the_registers_device_still_reads_as_hers() -> None:
+    # her phone (tampered) says it took the payment on the register: the cashier's refund there
+    # is still the drawer's, and she still owes what she took
+    claims = _paid(1, 10000, back=_back(40, TABLET))
+    pay = claims.payments[0].model_copy(update={"device_id": TABLET})
+    claims = claims.model_copy(update={"payments": [pay]})
+    assert _pending([claims], []) == (10000, 140000)
+
+
+def test_a_receipt_worth_more_than_what_it_covers_is_taken_back() -> None:
+    # the register named her payment, but the server stored it as plain drawer cash: the drawer
+    # holds the 100.00 once (1,500.00 + 100.00), as #1449 took a receipt's excess back
+    plain = _paid(1, 10000)
+    pay = plain.payments[0].model_copy(update={"at_table": False})
+    plain = plain.model_copy(update={"payments": [pay]})
+    assert _pending([plain], [_receipt(1, 10000, [pay.id])]) == (0, 160000)
 
 
 def test_a_refund_on_her_phone_before_recibir_she_paid_herself() -> None:

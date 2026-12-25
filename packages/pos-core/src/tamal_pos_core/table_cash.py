@@ -128,13 +128,16 @@ def table_cash(
         covered &= {*mine, *gone}
 
         def from_drawer(pay: Payment, covered: set[UUID] = covered) -> bool:
-            # reversed on the register, of cash taken on another device (her phone): the cash
-            # was hers, the refund the drawer's. Taken on the register itself (a waiter signed in
-            # there, a "Deshacer cobro" moments later), the cash never left her hand.
+            # reversed on the register by someone else (the cashier): the refund was the
+            # drawer's. One she reverses herself (a "Deshacer cobro", or she is signed in there)
+            # she gave back from her hand. Both facts are the server's or the register's: the
+            # device is stamped by the server, and the payment's own device is never asked.
             # TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
-            device = pay.reversal.device_id if pay.reversal is not None else None
-            on_register = device is not None and device == shift.device_id
-            return pay.id in covered or (on_register and pay.device_id != shift.device_id)
+            back = pay.reversal
+            if pay.id in covered:
+                return True
+            on_register = back is not None and back.device_id == shift.device_id
+            return on_register and back is not None and back.by != pay.created_by
 
         refunded = {i: _value(p) for i, p in gone.items() if from_drawer(p)}
         taken_back += sum(refunded.values())
@@ -146,6 +149,9 @@ def table_cash(
         )
         worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in covered)
         short = max(0, worth - named)
+        # received above what it covers (a payment the server stored as plain drawer cash,
+        # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
+        taken_back += max(0, named - worth)
         # Receipts from before v0.93.0 next to ones that name payments are not read together
         # right; a tablet never writes that mix (`WaiterCash.legacy`), and only the shift's own
         # register receives its waiters' cash.

@@ -187,16 +187,28 @@ def hand_ins_covered() -> list[tuple[Any, ...]]:
         ),
         (
             "hand_ins_taken_and_undone_on_the_register",
-            "Pedro, signed in on the register, took 100.00 there and undid it at once: no money "
-            "moved, so the drawer expects the float and Pedro owes nothing.",
+            "Pedro, signed in on the register, took 100.00 there and undid it himself at once: "
+            "no money moved, so the drawer expects the float and Pedro owes nothing.",
             S1, [shift(1)],
             [_closed(order(
                 [line(1, 10000, device=2)],
                 payments=[payment(1, 10000, method="cash", t=11, shift_id=S1).model_copy(
                     update={"created_by": WAITER, "at_table": True,
-                            "reversal": reversal(12, device_id=TABLET)})],
+                            "reversal": reversal(12, by=WAITER, device_id=TABLET).model_copy(
+                                update={"reason_code": "undo_charge"})})],
                 id=uid(9, 1), folio="A-0001"), 21)],
             [],
+            [],
+        ),
+        (
+            "hand_ins_receipt_for_cash_the_server_cleared",
+            "The register received Pedro's 100.00 naming that payment, but the server stored the "
+            "payment as plain drawer cash (`table_cash_cleared`): the drawer holds the 100.00 "
+            "once, so the receipt is taken back and Pedro owes nothing.",
+            S1, [shift(1)],
+            [_sale(1, payment(1, 10000, method="cash", t=11, shift_id=S1, device=1), WAITER,
+                   table=False)],
+            [_receipt(1, 10000, [uid(6, 1, 1)])],
             [],
         ),
     ]  # fmt: skip

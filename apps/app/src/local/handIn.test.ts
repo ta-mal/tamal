@@ -71,11 +71,26 @@ describe('a waiter’s cash with a refund (#1475, #1485)', () => {
     expect(cash.hands[0]?.uncovered).toEqual([{ id: id(601), amount: 10000 }]);
   });
 
-  it('her cash taken on the register and undone there never left her hand', () => {
-    const undone = { ...paid(1, 10000, TABLET), device_id: TABLET };
-    const cash = tableCash(SHIFT, [], [undone], []);
+  it('her cash she undoes herself on the register never left her hand', () => {
+    const taken = paid(1, 10000);
+    const undo = { at: T0, by: PEDRO, reason_code: 'undo_charge', note: null, device_id: TABLET };
+    const cash = tableCash(SHIFT, [], [{ ...taken, device_id: TABLET, reversal: undo }], []);
     expect(pending(cash)).toBe(0);
     expect(cash.takenBack).toBe(0);
+  });
+
+  it('a payment that claims the register’s device still reads as hers', () => {
+    const claims = { ...paid(1, 10000, TABLET), device_id: TABLET };
+    const cash = tableCash(SHIFT, [], [claims], []);
+    expect(pending(cash)).toBe(10000);
+    expect(cash.takenBack).toBe(-10000);
+  });
+
+  it('a receipt worth more than what it covers is taken back (#1449)', () => {
+    const plain = { ...paid(1, 10000), at_table: false };
+    const cash = tableCash(SHIFT, [plain], [], [receipt(1, 10000, [id(601)])]);
+    expect(pending(cash)).toBe(0);
+    expect(cash.takenBack).toBe(-10000);
   });
 
   it('a refund on her phone, or from before v0.93.0, she paid herself', () => {

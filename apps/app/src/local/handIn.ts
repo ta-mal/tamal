@@ -123,12 +123,13 @@ export function tableCash(
     );
     const refunded = new Map<string, number>();
     for (const [id, p] of gone) {
-      // reversed on the register, of cash taken on another device (her phone): the drawer paid
-      // it back; taken on the register itself (a "Deshacer cobro"), it never left her hand
+      // reversed on the register by someone else (the cashier): the drawer paid it back; one
+      // she reverses herself (a "Deshacer cobro") she gave back from her hand. The device is
+      // the server's stamp; the payment's own device is never asked.
       // TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
-      const device = p.reversal?.device_id ?? null;
-      const onRegister = device !== null && device === shift.device_id;
-      if (covered.has(id) || (onRegister && p.device_id !== shift.device_id))
+      const back = p.reversal;
+      const byCashier = back != null && back.by !== p.created_by;
+      if (covered.has(id) || (byCashier && back.device_id === shift.device_id))
         refunded.set(id, value(p));
     }
     for (const v of refunded.values()) takenBack += v;
@@ -143,6 +144,8 @@ export function tableCash(
     let worth = 0;
     for (const id of covered) worth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
     const short = Math.max(0, worth - named);
+    // received above what it covers (a payment the server stored as drawer cash): taken back
+    takenBack += Math.max(0, named - worth);
     const old = Math.max(
       0,
       theirs.filter((r) => r.covers_payment_ids == null).reduce((a, r) => a + amountOf(r), 0),
