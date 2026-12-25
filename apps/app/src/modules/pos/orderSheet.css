@@ -162,14 +162,15 @@
    row on a 320 to 390 px phone, and a no-wrap row pushed the whole sheet sideways. The main
    button takes a full row on top, big; the others share the row under it and may wrap their
    label instead of overflowing. */
-.pos-sheet-foot:has(> .pos-submit):has(> :nth-child(3)) {
+.pos-sheet-foot:has(> .pos-submit):has(> :nth-child(3)):not(:has(> .cash-total)) {
   flex-wrap: wrap;
 }
-.pos-sheet-foot:has(> .pos-submit):has(> :nth-child(3)) > .pos-submit {
+.pos-sheet-foot:has(> .pos-submit):has(> :nth-child(3)):not(:has(> .cash-total)) > .pos-submit {
   flex: 1 1 100%;
   order: -1;
 }
-.pos-sheet-foot:has(> .pos-submit):has(> :nth-child(3)) > .btn:not(.pos-submit) {
+.pos-sheet-foot:has(> .pos-submit):has(> :nth-child(3)):not(:has(> .cash-total))
+  > .btn:not(.pos-submit) {
   flex: 1 1 0;
   min-width: 0;
   padding-inline: 12px;
