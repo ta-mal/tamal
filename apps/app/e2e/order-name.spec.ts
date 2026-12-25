@@ -1,7 +1,8 @@
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Page, test } from './base';
 import {
   closeSheet,
   enter,
+  firstDishSaved,
   keepSalesOnTablet,
   leaveOrder,
   orderOpened,
@@ -163,6 +164,8 @@ test.describe('the name of an order with no table (#1246)', () => {
       await tablet(page);
       await startTakeout(page);
       await addDish(page, dish);
+      // #1491: the chip moves when the first dish has made the order; a tap before that is lost.
+      await firstDishSaved(page);
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
       await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
       await page.keyboard.type('x'.repeat(60));
