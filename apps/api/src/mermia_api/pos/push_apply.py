@@ -280,11 +280,26 @@ def _merge_and_write(
     # #1496: the closed shifts receipts name, for what each close left (`duplicate_hand_in`)
     left_from = {m.from_shift_id for m in cash if m.from_shift_id is not None}
     covered_ids = {pid for m in cash for pid in m.covers_payment_ids or ()}
+    # #1524: the stored movements the push's corrections point at, and the shifts they name: a
+    # correction of another open shift's receipt once that shift is closed is a manager's
+    aims = sorted({m.corrects_id for m in cash if m.corrects_id is not None}, key=str)
+    corrected = (
+        push_store.load_documents(
+            conn, device.device_id, orders=(), shifts=(), cash_movements=aims, pin_sessions=()
+        ).cash_movements
+        if aims
+        else {}
+    )
+    aimed_at = {t.from_shift_id for t in corrected.values() if t.from_shift_id is not None}
     stored = push_store.load_documents(
         conn,
         device.device_id,
         orders=[order.id for order in orders],
-        shifts={shift.id for shift in shifts} | paid_into | {m.shift_id for m in cash} | left_from,
+        shifts={shift.id for shift in shifts}
+        | paid_into
+        | {m.shift_id for m in cash}
+        | left_from
+        | aimed_at,
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
@@ -358,6 +373,7 @@ def _merge_and_write(
         left_received=push_store.load_left_received(conn, device.device_id, left_from),
         # TM-1511: a second receipt of a payment another receipt covers is `duplicate_hand_in`
         covered_payments=push_store.load_covered(conn, device.device_id, covered_ids),
+        corrected=corrected,
         business_date_of=day_of,
         proof_keys=keys,
     )

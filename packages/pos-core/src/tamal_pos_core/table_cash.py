@@ -109,6 +109,12 @@ naming a shift it holds closed without a manager) still puts its cash in its own
 receives nothing in the shift it names while the flag stands: the cash stays owed there."""
 
 
+def cross_stands(movement: CashMovement) -> bool:
+    """#1511, #1524: a receipt of another open shift's cash (`is_cross_receipt`), or a correction,
+    that counts in the shift it names: none of `CROSS_HELD_BY` on it."""
+    return CROSS_HELD_BY.isdisjoint(movement.flags)
+
+
 def write_off_stands(movement: CashMovement) -> bool:
     """#1502: a `write_off` that writes off what it says: none of `WRITE_OFF_HELD_BY` on it."""
     return movement.kind is CashMovementKind.write_off and WRITE_OFF_HELD_BY.isdisjoint(
@@ -158,10 +164,15 @@ def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID,
 def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UUID]:
     """#1511 (proposed): by payment id, the receipt that covers it (`covers_payment_ids` of a
     `cash_in`), the earliest by (`created_at`, id) when several do: `PushContext.covered_payments`,
-    as the real API's `app.pos_push_covered` reads it."""
-    # TODO: #1524 leave out receipts flagged with `CROSS_HELD_BY` (a manager's redo is no duplicate)
+    as the real API's `app.pos_push_covered` reads it. #1524: never a receipt of another shift's
+    cash held as not a cashier's (`cross_stands`): it receives nothing there, so a manager's redo
+    of it is no second receipt. The shift's own receipt covers what it names, flagged or not."""
     got: dict[UUID, UUID] = {}
-    receipts = [m for m in cash_movements if m.kind is CashMovementKind.cash_in]
+    receipts = [
+        m
+        for m in cash_movements
+        if m.kind is CashMovementKind.cash_in and (cross_stands(m) or not is_cross_receipt(m))
+    ]
     for m in sorted(receipts, key=lambda m: (m.created_at, str(m.id))):
         for i in m.covers_payment_ids or ():
             got.setdefault(i, m.id)
@@ -239,15 +250,16 @@ def table_cash(
         assert m.from_staff_id is not None
         by_receipt.setdefault(m.from_staff_id, []).append(m)
     # #1511: what other open shifts' drawers received of her cash here, with their corrections
-    # (in the receiving shift); one the server flagged as not a cashier's receives nothing here
-    away_fixes = _fixes(listed)
+    # (in the receiving shift); one the server flagged as not a cashier's receives nothing here,
+    # and (#1524) a correction so flagged changes nothing here (it stays in its own drawer)
+    away_fixes = _fixes(m for m in listed if cross_stands(m))
     by_away: dict[UUID, list[CashMovement]] = {}
     for m in listed:
         if (
             is_cross_receipt(m)
             and m.from_shift_id == shift.id
             and m.shift_id != shift.id
-            and CROSS_HELD_BY.isdisjoint(m.flags)
+            and cross_stands(m)
         ):
             assert m.from_staff_id is not None
             by_away.setdefault(m.from_staff_id, []).append(m)

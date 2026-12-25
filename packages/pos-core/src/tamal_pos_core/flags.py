@@ -446,14 +446,20 @@ def _covered_twice(movement: CashMovement, ctx: PushContext) -> bool:
     return any(held.get(i, movement.id) != movement.id for i in movement.covers_payment_ids)
 
 
-def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
+def _held_closed(named: UUID | None, ctx: PushContext) -> bool:
+    return named is not None and (named in ctx.left_closes or named in ctx.closed_shifts)
+
+
+def flags_of_cash_movement(
+    movement: CashMovement, ctx: PushContext, target: CashMovement | None = None
+) -> set[SyncFlag]:
     """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
     needs `pos.cash_movement`, and `pos.reopen` too for a receipt of a closed shift's cash
     (`from_shift_id`, #1487); such a receipt of cash another receipt the server holds already
     received is `duplicate_hand_in` (#1496, `_received_twice`). One that names another device
     than the one pushing it is held `identity_unverified` (#1032): its manager proof is of the
-    pushing device's, and the drawer it says it came from is not vouched for. Stored, never
-    refused."""
+    pushing device's, and the drawer it says it came from is not vouched for. #1524: `target` is
+    the movement a correction points at, when the server holds it. Stored, never refused."""
     flags: set[SyncFlag] = set()
     if movement.device_id != ctx.device_id:
         flags.add(SyncFlag.identity_unverified)
@@ -475,15 +481,21 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
         # #1511: receiving another OPEN shift's cash (it names the payments) is a cashier's; one
         # that names a shift the server holds closed is still a manager's (security review), and
         # it receives nothing there while flagged (`table_cash.CROSS_HELD_BY`)
-        # TODO: #1524 a correction of such a receipt after the named shift closed is a manager's too
         named = movement.from_shift_id
-        closed = named is not None and (named in ctx.left_closes or named in ctx.closed_shifts)
+        manager = named is not None and (_held_closed(named, ctx) or not is_cross_receipt(movement))
+        # #1524: correcting such a receipt once the server holds the named shift closed changes
+        # that closed corte, so it is a manager's too; it changes nothing there while flagged
+        # (`table_cash.CROSS_HELD_BY`)
         if (
-            named is not None
-            and (closed or not is_cross_receipt(movement))
-            and not _allowed(
-                ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
-            )
+            movement.kind is CashMovementKind.correction
+            and target is not None
+            and target.id == movement.corrects_id
+            and is_cross_receipt(target)
+            and _held_closed(target.from_shift_id, ctx)
+        ):
+            manager = True
+        if manager and not _allowed(
+            ctx.staff, Permission.pos_reopen, movement.created_by, movement.authorized_by
         ):
             flags.add(SyncFlag.permission_missing)
     if _received_twice(movement, ctx) or _covered_twice(movement, ctx):

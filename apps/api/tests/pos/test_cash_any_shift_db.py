@@ -108,8 +108,11 @@ def test_a_second_receipt_of_the_same_payment_is_stored_and_flagged(day: Day) ->
     waiter = day.rig.person("waiter")
     a, b, pay = _two_shifts(day, waiter)
     first = _receipt(b, waiter, day.cashier, pay.id, a.id)
-    (result,) = day.rig.push(day.centro, cash=[first], sent=SENT).results
-    assert p.SyncFlag.duplicate_hand_in not in result.flags
+    # #1524: proven with her PIN session, so it stands (a held one covers nothing)
+    sessions = [day.rig.session(day.centro, day.cashier, at(135))]
+    answer = day.rig.push(day.centro, cash=[first], sessions=sessions, sent=SENT)
+    (result,) = [r for r in answer.results if r.id == first.id]
+    assert result.flags == [], result
 
     own = _receipt(a, waiter, day.cashier, pay.id, None)  # A's own cashier, in A
     (result,) = day.rig.push(day.centro, cash=[own], sent=SENT).results
