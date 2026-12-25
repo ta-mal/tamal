@@ -78,3 +78,18 @@ def test_an_old_closed_shift_stays_in_the_snapshot_while_her_cash_is_owed(day: D
     assert result.outcome.value == "applied", result
     assert p.SyncFlag.duplicate_hand_in not in result.flags
     assert closed.id not in {s.id for s in _snapshot(day).left_shifts}
+
+
+@pytest.mark.db
+def test_another_locations_receipt_never_pays_off_a_closed_shift_here(day: Day) -> None:
+    """Security review: `from_shift_id` has no foreign key, so a device at Polanco can name a
+    Centro shift; only Centro's receipts count for Centro's snapshot."""
+    manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
+    closed, _ = _shifts(day, manager, waiter)
+    _closed_days_ago(day, closed, 30)
+    elsewhere = _receipt(closed, day.polanco_shift, waiter, manager)
+    (result,) = day.rig.push(day.polanco, cash=[elsewhere], sent=SENT).results
+    assert result.outcome.value == "applied", result
+    # the server holds no such closed shift at Polanco: it left nothing there to receive
+    assert p.SyncFlag.duplicate_hand_in in result.flags
+    assert closed.id in {s.id for s in _snapshot(day).left_shifts}

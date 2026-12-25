@@ -24,7 +24,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
-from tamal_contracts.sync import LEFT_SHIFTS_DAYS
+from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
 from tamal_pos_core.copy_of import CarriedInCorte
 from tamal_pos_core.table_cash import TableCash, received_after_close, table_cash
 from tamal_pos_core.table_cash import at_table as at_table
@@ -338,21 +338,22 @@ def left_shifts(
     (`ShiftClose.hand_ins_left`) and that closed at most `LEFT_SHIFTS_DAYS` days before `now`
     (the server's clock), by id; since v0.95.0 (#1496) also an older one whose cash is not all
     received yet (`left_owed`, with the location's receipts and their corrections in
-    `cash_movements`). A device keeps a closed shift as long, so after a snapshot it still shows
-    what a later shift has to receive (with the receipts that name them)."""
+    `cash_movements`), at most `LEFT_SHIFTS_OWED_MAX` of those, the latest closed first. A device
+    keeps a closed shift as long, so after a snapshot it still shows what a later shift has to
+    receive (with the receipts that name them)."""
     reach = dt.timedelta(days=LEFT_SHIFTS_DAYS)
     moves = list(cash_movements)
-    return sorted(
-        (
-            s
-            for s in shifts
-            if s.status is ShiftStatus.closed
-            and s.close is not None
-            and s.close.hand_ins_left
-            and (now - s.close.at <= reach or left_owed(s, moves))
-        ),
-        key=lambda s: s.id,
-    )
+    left = [
+        s
+        for s in shifts
+        if s.status is ShiftStatus.closed and s.close is not None and s.close.hand_ins_left
+    ]
+    recent = [s for s in left if s.close is not None and now - s.close.at <= reach]
+    seen = {s.id for s in recent}
+    older = [s for s in left if s.id not in seen and left_owed(s, moves)]
+    older.sort(key=lambda s: s.id)
+    older.sort(key=lambda s: s.close.at if s.close is not None else now, reverse=True)
+    return sorted([*recent, *older[:LEFT_SHIFTS_OWED_MAX]], key=lambda s: s.id)
 
 
 def left_receipts(

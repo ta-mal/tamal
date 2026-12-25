@@ -312,10 +312,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_cash.result)
         if merged_cash.changed and merged_cash.document is not None:
             cash[movement.id] = changed_cash[movement.id] = merged_cash.document
-            # #1496: a later receipt of the same closed shift's cash in this push counts it too
-            for pair, amount in left_received_of([movement]).items():
+            # #1496: a later receipt of the same closed shift's cash in this push counts it too,
+            # and so does a correction of a receipt this push brought (a correction of one the
+            # server already held is not read here: the receipt after it may be flagged)
+            fixed = cash.get(movement.corrects_id) if movement.corrects_id is not None else None
+            moved = [movement] if fixed is None else [fixed, movement]
+            for pair, amount in left_received_of(moved).items():
                 held = ctx.left_received.get(pair, 0)
-                ctx = replace(ctx, left_received={**ctx.left_received, pair: held + amount})
+                change = amount if fixed is None else amount - fixed.amount
+                ctx = replace(ctx, left_received={**ctx.left_received, pair: max(0, held + change)})
 
     return PushMerge(
         results=results,

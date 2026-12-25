@@ -159,6 +159,24 @@ describe('a closed shift whose left cash is still owed stays on the device (#149
     expect((await db.query(`SELECT id FROM pos_cash_movement`)).map((r) => r.id)).toEqual([all.id]);
   });
 
+  it('a paid-off shift and the old shift that paid it go together, never owed again', async () => {
+    // skeptic round 1: both pass the limit between two pulls (a tablet off overnight)
+    const paid = receipt(810, GONE, 3500, OLD);
+    const db = await deviceWith([OLD], [paid], [OPEN]);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_shift (id, status, doc) VALUES (?, 'closed', ?)`,
+        params: [GONE.id, JSON.stringify(GONE)],
+      },
+    ]);
+    await applyPull(db, pullOf('11'));
+    expect((await db.query(`SELECT id FROM pos_shift ORDER BY id`)).map((r) => r.id)).toEqual([
+      OPEN.id,
+    ]);
+    expect((await db.query(`SELECT id FROM pos_cash_movement`)).length).toBe(0);
+    expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(0);
+  });
+
   it('a receipt kept for it goes when it goes', async () => {
     const part = receipt(810, GONE, 3500, OLD);
     const db = await deviceWith([OLD], [part, fix(811, part, -1500)], [OPEN]);

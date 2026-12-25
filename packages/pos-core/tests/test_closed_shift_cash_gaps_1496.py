@@ -79,13 +79,53 @@ def test_a_receipt_of_cash_another_receipt_already_received_is_stored_and_flagge
     assert SyncFlag.duplicate_hand_in in second.result.flags
     assert second.document is not None
     assert SyncFlag.duplicate_hand_in in second.document.flags
-    # the first of its kind, another waiter's or another closed shift's cash: no flag
-    for alone, ctx in [
-        (_receipt(1), KNOWS),
-        (_receipt(3, waiter=MANAGER), held),
-        (_receipt(4, closed=uid(8, 9)), held),
+    # the first of its kind receives what the close left: no flag
+    first = replace(KNOWS, closed_shifts={CLOSED.id: CLOSED})
+    assert (
+        SyncFlag.duplicate_hand_in not in merge_cash_movement(None, _receipt(1), first).result.flags
+    )
+    # security review: more than the close left, a waiter it left nothing with, or a closed shift
+    # the server does not hold here, is flagged even with no receipt before it
+    for odd in [
+        _receipt(3).model_copy(update={"amount": 13001}),
+        _receipt(4, waiter=MANAGER),
+        _receipt(5, closed=uid(8, 9)),
     ]:
-        assert SyncFlag.duplicate_hand_in not in merge_cash_movement(None, alone, ctx).result.flags
+        assert SyncFlag.duplicate_hand_in in merge_cash_movement(None, odd, first).result.flags
+
+
+def test_receive_correct_and_receive_the_rest_in_one_push_flags_nothing() -> None:
+    """Skeptic round 1: a correction in the same push lowers what its receipt received."""
+    first = _receipt(1)
+    fixed = _fix(2, first, -3000)
+    rest = _receipt(3, t=41).model_copy(update={"amount": 3000})
+    merged = merge_push(
+        push(first, fixed, rest, device_id=DEVICE0),
+        StoredDocuments(shifts={s.id: s for s in (CLOSED, OPEN)}),
+        KNOWS,
+    )
+    assert all(SyncFlag.duplicate_hand_in not in r.flags for r in merged.results)
+
+
+def test_at_most_so_many_older_closed_shifts_still_owed_are_sent() -> None:
+    """Security review: a bound on what closes could make every snapshot carry; the latest closed
+    first."""
+    from tamal_contracts.sync import LEFT_SHIFTS_OWED_MAX  # new in #1496: imported here
+
+    assert CLOSED.close is not None
+    base = CLOSED.close.at - dt.timedelta(days=LEFT_SHIFTS_DAYS + 1)
+    many = [
+        shift(
+            100 + i,
+            close=close_of(0, by=MANAGER).model_copy(
+                update={"hand_ins_left": [LEFT], "at": base - dt.timedelta(minutes=i)}
+            ),
+        )
+        for i in range(LEFT_SHIFTS_OWED_MAX + 2)
+    ]
+    sent = left_shifts(many, [], now=CLOSED.close.at)
+    assert len(sent) == LEFT_SHIFTS_OWED_MAX
+    assert {s.id for s in sent} == {s.id for s in many[:LEFT_SHIFTS_OWED_MAX]}
 
 
 def test_receiving_what_is_still_owed_after_a_correction_is_no_second_receipt() -> None:

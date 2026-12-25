@@ -416,17 +416,18 @@ def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
 
 
 def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
-    """#1496 (proposed): a receipt of the cash a closed shift left with a waiter when another
-    receipt of it is already held (`ctx.left_received`) and the two take more than the close
-    left with her: two drawers may count the same cash. A second receipt of what is still owed
-    after a correction lowered the first is no such thing."""
+    """#1496 (proposed): a receipt of the cash a closed shift left with a waiter that takes what
+    the receipts of it received (`ctx.left_received`, those already held) above what the close
+    left with her: most often a second receipt of the same cash, two drawers counting it. A
+    second receipt of what is still owed after a correction lowered the first is no such thing;
+    one for a waiter the close left nothing with, or above what it left, is (security review)."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
-    if closed is None or waiter is None or (closed, waiter) not in ctx.left_received:
+    if closed is None or waiter is None:
         return False
     shift = ctx.closed_shifts.get(closed)
     left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
     owed = sum(h.amount for h in left if h.staff_id == waiter)
-    return ctx.left_received[(closed, waiter)] + movement.amount > owed
+    return ctx.left_received.get((closed, waiter), 0) + movement.amount > owed
 
 
 def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:

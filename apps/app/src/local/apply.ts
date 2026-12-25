@@ -309,6 +309,7 @@ const dropKeptOrphans = (): SqlStatement => ({
  * the device holds that name the shift received, their corrections applied, never below 0
  * (`leftHandIns`, the server's `left_owed`).
  */
+// TODO: #1502 a written-off amount is owed no more, so its shift goes
 const LEFT_OWED = `EXISTS (
     SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
     WHERE json_extract(h.value, '$.amount') > MAX(0, COALESCE((
@@ -330,38 +331,23 @@ function pruneShifts(serverTime: string): SqlStatement[] {
     OR status = 'stale')
     AND ${NOTHING_KEEPS_SHIFT}`;
   const params = [serverTime, DRAWER_REACH_DAYS + 2];
-  // #1496: the receipts that name a shift that stays (and their corrections) stay with it, though
-  // their own shift goes: without them the device would show the cash as still owed
-  const staying = `SELECT id FROM pos_shift WHERE NOT (${old})`;
+  // The shifts go first, judged once with every movement still here (#1496 review: deleting
+  // receipts first made a shift they had paid off read as owed, and stay).
   const named = `SELECT r.id FROM pos_cash_movement AS r
-                 WHERE json_extract(r.doc, '$.from_shift_id') IN (${staying})`;
-  const orphan = `id NOT IN (SELECT movement_id FROM cash_pending)
-                  AND shift_id NOT IN (SELECT id FROM pos_shift)`;
+                 WHERE json_extract(r.doc, '$.from_shift_id') IN (SELECT id FROM pos_shift)`;
   return [
+    { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
     {
-      // Like an order (`pruneOrders`): what this device wrote and the server has not confirmed
-      // (`shift_pending`, `cash_pending`, refused ones too) is never pruned, whatever the
-      // server's clock says (#748). A waiting movement keeps its shift as well.
+      // Then the movements of no shift held. Like an order (`pruneOrders`): what this device
+      // wrote and the server has not confirmed (`cash_pending`, refused ones too) is never
+      // pruned, whatever the server's clock says (#748); a waiting movement keeps its shift as
+      // well. #1496: a receipt that names a shift still held stays, though its own shift went,
+      // and so do its corrections: without them the device would show that cash as owed.
       sql: `DELETE FROM pos_cash_movement
             WHERE id NOT IN (SELECT movement_id FROM cash_pending)
-              AND shift_id IN (SELECT id FROM pos_shift WHERE ${old})
-              AND id NOT IN (${named})
+              AND shift_id NOT IN (SELECT id FROM pos_shift)
+              AND COALESCE(json_extract(doc, '$.from_shift_id'), '') NOT IN (SELECT id FROM pos_shift)
               AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})`,
-      params: [...params, ...params, ...params],
-    },
-    { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
-    // #1496: a receipt kept that way goes once the shift it names is gone too, then its
-    // corrections
-    {
-      sql: `DELETE FROM pos_cash_movement
-            WHERE ${orphan}
-              AND json_extract(doc, '$.from_shift_id') NOT IN (SELECT id FROM pos_shift)`,
-    },
-    {
-      sql: `DELETE FROM pos_cash_movement
-            WHERE ${orphan}
-              AND json_extract(doc, '$.kind') = 'correction'
-              AND json_extract(doc, '$.corrects_id') NOT IN (SELECT id FROM pos_cash_movement)`,
     },
     dropKeptOrphans(),
   ];

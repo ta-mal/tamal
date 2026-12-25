@@ -169,7 +169,13 @@ LEFT_SHIFTS_DAYS = 16
 """Since v0.94.0 (#1487): how many days after its close a snapshot still sends a closed shift that
 left a waiter's cash (`PosSnapshot.left_shifts`): the days a device keeps a closed shift (the
 next drawer's reach, 14, plus 2 for a cutoff or time-zone change). Since v0.95.0 (#1496) one whose
-cash is not all received yet is sent whatever its age, and a device keeps it as long."""
+cash is not all received yet is sent whatever its age (at most `LEFT_SHIFTS_OWED_MAX` of those),
+and a device keeps it as long."""
+
+LEFT_SHIFTS_OWED_MAX = 100
+"""Since v0.95.0 (#1496): at most how many closed shifts older than `LEFT_SHIFTS_DAYS` whose left
+cash is still owed a snapshot sends in `left_shifts`, the latest closed first (then by id): a
+bound on what a rogue device's closes could make every snapshot carry."""
 
 
 class PosSnapshot(Model):
@@ -208,7 +214,8 @@ class PosSnapshot(Model):
         "most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's "
         "cash with her (`ShiftClose.hand_ins_left`); since v0.95.0 (#1496) also an older one "
         "whose left cash is not all received yet (an amount in `hand_ins_left` above what the "
-        "receipts that name it received, their corrections applied). With the receipts that "
+        "receipts of the location that name it received, their corrections applied; at most "
+        "`LEFT_SHIFTS_OWED_MAX` of those, the latest closed first). With the receipts that "
         "name them (in `cash_movements`) a device shows what is still to receive: the next "
         "cashier's Caja and the waiter's \"Mi turno\". A device keeps a closed shift as long (it "
         "prunes one closed longer ago whose cash was all received, and keeps the receipts of one "

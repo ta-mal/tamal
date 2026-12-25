@@ -43,7 +43,7 @@ import psycopg.errors
 from psycopg.pq import TransactionStatus
 
 from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
-from tamal_contracts.sync import LEFT_SHIFTS_DAYS
+from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
 
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
@@ -82,25 +82,40 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # too while its left cash is not all received (`tamal_pos_core.left_owed`): an amount of
 # `close_hand_ins_left` above what the receipts naming the shift for that waiter received, their
 # corrections applied (those in the receipt's shift, the ones `_LEFT_RECEIPTS` sends and the only
-# kind the app writes), never below 0. Only shifts whose close left cash are looked at, and the
+# kind the app writes), never below 0; only the location's receipts count, as `_LEFT_RECEIPTS`
+# sends (security review: `from_shift_id` has no foreign key). At most `LEFT_SHIFTS_OWED_MAX` of
+# the older ones, the latest closed first.
+# TODO: #1502 a manager writes off cash nobody will hand over, so its shift leaves the snapshot
+# Only shifts whose close left cash are looked at, and the
 # receipts and corrections by the indexed `(tenant_id, from_shift_id)` and `(tenant_id, shift_id)`.
 _LEFT_SHIFTS = f"""
-select z.id from public.pos_shift z
-where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status = 'closed'
-  and jsonb_typeof(z.close_hand_ins_left) = 'array'
-  and jsonb_array_length(z.close_hand_ins_left) > 0
-  and (z.closed_at >= now() - interval '{LEFT_SHIFTS_DAYS} days'
-       or exists (
-         select 1 from jsonb_array_elements(z.close_hand_ins_left) h
-         where (h ->> 'amount')::bigint > greatest(0, coalesce((
-           select sum(m.amount + coalesce((
-                    select sum(c.amount) from public.pos_cash_movement c
-                    where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
-                      and c.corrects_id = m.id and c.kind = 'correction'), 0))
-           from public.pos_cash_movement m
-           where m.tenant_id = z.tenant_id and m.from_shift_id = z.id and m.kind = 'cash_in'
-             and m.from_staff_id = (h ->> 'staff_id')::uuid), 0))))
-order by z.id"""
+with z as (
+  select z.id, z.closed_at, z.close_hand_ins_left, z.tenant_id, z.location_id
+  from public.pos_shift z
+  where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status = 'closed'
+    and jsonb_typeof(z.close_hand_ins_left) = 'array'
+    and jsonb_array_length(z.close_hand_ins_left) > 0
+), recent as (
+  select z.id from z where z.closed_at >= now() - interval '{LEFT_SHIFTS_DAYS} days'
+), owed as (
+  select z.id from z
+  where z.closed_at < now() - interval '{LEFT_SHIFTS_DAYS} days'
+    and exists (
+      select 1 from jsonb_array_elements(z.close_hand_ins_left) h
+      where (h ->> 'amount')::bigint > greatest(0, coalesce((
+        select sum(m.amount + coalesce((
+                 select sum(c.amount) from public.pos_cash_movement c
+                 where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
+                   and c.corrects_id = m.id and c.kind = 'correction'), 0))
+        from public.pos_cash_movement m
+        where m.tenant_id = z.tenant_id and m.location_id = z.location_id
+          and m.from_shift_id = z.id and m.kind = 'cash_in'
+          and m.from_staff_id = (h ->> 'staff_id')::uuid), 0)))
+  order by z.closed_at desc, z.id
+  limit {LEFT_SHIFTS_OWED_MAX}
+)
+select id from recent union select id from owed
+order by 1"""
 _LEFT_RECEIPTS = """
 with r as (
   select m.id, m.shift_id from public.pos_cash_movement m
