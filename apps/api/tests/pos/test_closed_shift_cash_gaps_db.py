@@ -66,7 +66,9 @@ def test_an_old_closed_shift_stays_in_the_snapshot_while_her_cash_is_owed(day: D
         reason_code="counted_wrong", corrects_id=receipt.id, created_at=at(150),
         created_by=manager, device_id=following.device_id,
     )  # fmt: skip
-    day.rig.push(day.centro, cash=[receipt, fix], sent=SENT)
+    # TM-1527: behind the manager's PIN session, or the correction is held and counts for nothing
+    sessions = [day.rig.session(day.centro, manager, at(135))]
+    day.rig.push(day.centro, cash=[receipt, fix], sessions=sessions, sent=SENT)
     snap = _snapshot(day)
     assert closed.id in {s.id for s in snap.left_shifts}
     assert {receipt.id, fix.id} <= {m.id for m in snap.cash_movements}

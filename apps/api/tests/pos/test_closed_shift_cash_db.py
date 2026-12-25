@@ -169,7 +169,9 @@ def test_a_corrected_receipt_comes_with_its_correction_after_its_shift_closed(da
     done = following.model_copy(
         update={"status": p.ShiftStatus.closed, "close": close, "updated_at": at(160)}
     )
-    day.rig.push(day.centro, cash=[receipt, fix], sent=SENT)
+    # TM-1527: behind the manager's PIN session, or the correction is held and counts for nothing
+    sessions = [day.rig.session(day.centro, manager, at(135))]
+    day.rig.push(day.centro, cash=[receipt, fix], sessions=sessions, sent=SENT)
     day.rig.push(day.centro, shifts=[done], sent=SENT)
 
     kept = {m.id for m in _snapshot(day).cash_movements}
