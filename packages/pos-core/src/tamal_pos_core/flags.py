@@ -34,7 +34,7 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
-from tamal_pos_core.table_cash import is_cross_receipt
+from tamal_pos_core.table_cash import is_cross_receipt, left_by_close
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -425,14 +425,15 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     second receipt of what is still owed after a correction lowered the first is no such thing;
     one for a waiter the close left nothing with, or above what it left, is (security review).
     #1502: a write-off of that cash is judged the same way, and counts as accounted for in
-    `ctx.left_received` (`table_cash.left_received_of`)."""
+    `ctx.left_received` (`table_cash.left_received_of`). #1521: what the close left less what
+    other open shifts' drawers received of her cash there that the closing device had not pulled
+    (`table_cash.left_by_close`, `ctx.cross_received`)."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
-    # TODO: #1521 a close made before another drawer's receipt of its cash arrived leaves it owed
     if closed is None or waiter is None or movement.covers_payment_ids is not None:
         return False  # #1511: an open shift's receipt is judged by what it covers
     shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
-    left = shift.close.hand_ins_left if shift is not None and shift.close is not None else []
-    owed = sum(h.amount for h in left if h.staff_id == waiter)
+    elsewhere = {waiter: ctx.cross_received.get((closed, waiter), 0)}
+    owed = left_by_close(shift.close if shift is not None else None, elsewhere).get(waiter, 0)
     return ctx.left_received.get((closed, waiter), 0) + movement.amount > owed
 
 

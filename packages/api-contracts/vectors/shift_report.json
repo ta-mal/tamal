@@ -90039,7 +90039,8 @@
       "received": 0,
       "pending": 47000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000000f",
@@ -90049,7 +90050,8 @@
       "received": 0,
       "pending": 5000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -91239,7 +91241,8 @@
       "received": 30000,
       "pending": 17000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000000f",
@@ -91249,7 +91252,8 @@
       "received": 5000,
       "pending": 0,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -98756,7 +98760,8 @@
       "received": 0,
       "pending": 1003,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ec",
@@ -98766,7 +98771,8 @@
       "received": 0,
       "pending": 1004,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ed",
@@ -98776,7 +98782,8 @@
       "received": 0,
       "pending": 1005,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ee",
@@ -98786,7 +98793,8 @@
       "received": 0,
       "pending": 1006,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ef",
@@ -98796,7 +98804,8 @@
       "received": 0,
       "pending": 1007,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f0",
@@ -98806,7 +98815,8 @@
       "received": 0,
       "pending": 1008,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f1",
@@ -98816,7 +98826,8 @@
       "received": 0,
       "pending": 1009,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f2",
@@ -98826,7 +98837,8 @@
       "received": 0,
       "pending": 1010,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f3",
@@ -98836,7 +98848,8 @@
       "received": 0,
       "pending": 1011,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f4",
@@ -98846,7 +98859,8 @@
       "received": 0,
       "pending": 1012,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f5",
@@ -98856,7 +98870,8 @@
       "received": 0,
       "pending": 1013,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f6",
@@ -98866,7 +98881,8 @@
       "received": 0,
       "pending": 1014,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f7",
@@ -98876,7 +98892,8 @@
       "received": 0,
       "pending": 1015,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f8",
@@ -98886,7 +98903,8 @@
       "received": 0,
       "pending": 1016,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003f9",
@@ -98896,7 +98914,8 @@
       "received": 0,
       "pending": 1017,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fa",
@@ -98906,7 +98925,8 @@
       "received": 0,
       "pending": 1018,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fb",
@@ -98916,7 +98936,8 @@
       "received": 0,
       "pending": 1019,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fc",
@@ -98926,7 +98947,8 @@
       "received": 0,
       "pending": 1020,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fd",
@@ -98936,7 +98958,8 @@
       "received": 0,
       "pending": 1021,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003fe",
@@ -98946,7 +98969,8 @@
       "received": 0,
       "pending": 1022,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-0000000003ff",
@@ -98956,7 +98980,8 @@
       "received": 0,
       "pending": 1023,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000400",
@@ -98966,7 +98991,8 @@
       "received": 0,
       "pending": 1024,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000401",
@@ -98976,7 +99002,8 @@
       "received": 0,
       "pending": 1025,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000402",
@@ -98986,7 +99013,8 @@
       "received": 0,
       "pending": 1026,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000403",
@@ -98996,7 +99024,8 @@
       "received": 0,
       "pending": 1027,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000404",
@@ -99006,7 +99035,8 @@
       "received": 0,
       "pending": 1028,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000405",
@@ -99016,7 +99046,8 @@
       "received": 0,
       "pending": 1029,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000406",
@@ -99026,7 +99057,8 @@
       "received": 0,
       "pending": 1030,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000407",
@@ -99036,7 +99068,8 @@
       "received": 0,
       "pending": 1031,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000408",
@@ -99046,7 +99079,8 @@
       "received": 0,
       "pending": 1032,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000409",
@@ -99056,7 +99090,8 @@
       "received": 0,
       "pending": 1033,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040a",
@@ -99066,7 +99101,8 @@
       "received": 0,
       "pending": 1034,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040b",
@@ -99076,7 +99112,8 @@
       "received": 0,
       "pending": 1035,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040c",
@@ -99086,7 +99123,8 @@
       "received": 0,
       "pending": 1036,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040d",
@@ -99096,7 +99134,8 @@
       "received": 0,
       "pending": 1037,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040e",
@@ -99106,7 +99145,8 @@
       "received": 0,
       "pending": 1038,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000040f",
@@ -99116,7 +99156,8 @@
       "received": 0,
       "pending": 1039,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000410",
@@ -99126,7 +99167,8 @@
       "received": 0,
       "pending": 1040,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000411",
@@ -99136,7 +99178,8 @@
       "received": 0,
       "pending": 1041,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000412",
@@ -99146,7 +99189,8 @@
       "received": 0,
       "pending": 1042,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000413",
@@ -99156,7 +99200,8 @@
       "received": 0,
       "pending": 1043,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000414",
@@ -99166,7 +99211,8 @@
       "received": 0,
       "pending": 1044,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000415",
@@ -99176,7 +99222,8 @@
       "received": 0,
       "pending": 1045,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000416",
@@ -99186,7 +99233,8 @@
       "received": 0,
       "pending": 1046,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000417",
@@ -99196,7 +99244,8 @@
       "received": 0,
       "pending": 1047,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000418",
@@ -99206,7 +99255,8 @@
       "received": 0,
       "pending": 1048,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-000000000419",
@@ -99216,7 +99266,8 @@
       "received": 0,
       "pending": 1049,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000041a",
@@ -99226,7 +99277,8 @@
       "received": 0,
       "pending": 1050,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000041b",
@@ -99236,7 +99288,8 @@
       "received": 0,
       "pending": 1051,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      },
      {
       "staff_id": "00000000-0000-0000-0000-00000000041c",
@@ -99246,7 +99299,8 @@
       "received": 0,
       "pending": 1052,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 2
@@ -99681,7 +99735,8 @@
       "received": 10000,
       "pending": 5000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -100073,7 +100128,8 @@
       "received": 0,
       "pending": 10000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -100618,7 +100674,8 @@
       "received": 14000,
       "pending": 1000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -101049,7 +101106,8 @@
       "received": 15000,
       "pending": 0,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -101603,7 +101661,8 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "received_elsewhere": null
        }
       ],
       "recount_reason": null
@@ -101985,7 +102044,8 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "received_elsewhere": null
        }
       ],
       "recount_reason": null
@@ -102051,7 +102111,8 @@
       "received": 0,
       "pending": 3000,
       "received_after_close": 10000,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -102092,7 +102153,8 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "received_elsewhere": null
        }
       ],
       "recount_reason": null
@@ -102554,7 +102616,8 @@
       "received": 0,
       "pending": 5000,
       "received_after_close": 0,
-      "written_off": 0
+      "written_off": 0,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -102595,7 +102658,8 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "received_elsewhere": null
        }
       ],
       "recount_reason": null
@@ -102840,7 +102904,8 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "received_elsewhere": null
        }
       ],
       "recount_reason": null
@@ -102906,7 +102971,8 @@
       "received": 0,
       "pending": 0,
       "received_after_close": 3000,
-      "written_off": 10000
+      "written_off": 10000,
+      "received_elsewhere": 0
      }
     ],
     "hand_ins_omitted": 0
@@ -102947,7 +103013,8 @@
       "hand_ins_left": [
        {
         "staff_id": "00000000-0000-0000-0000-00000000000b",
-        "amount": 13000
+        "amount": 13000,
+        "received_elsewhere": null
        }
       ],
       "recount_reason": null
@@ -103256,6 +103323,470 @@
     "moved_sales": [],
     "moved_sales_omitted": 0,
     "hand_ins": [],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "hand_ins_received_elsewhere",
+   "why": "Another open shift received Pedro's 130.00 and corrected it down by 30.00; a held receipt of his 50.00 receives nothing: 100.00 received elsewhere, 80.00 to hand over.",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000007a1202",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000015",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:26-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895441",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0001",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:21-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541881",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 13000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 13000,
+        "discount": 0,
+        "net": 13000,
+        "tax": 1793
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 13000,
+        "subtotal": 11207,
+        "discount": 0,
+        "tax": 1793,
+        "total": 13000,
+        "tip": 0,
+        "paid": 13000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65781",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 13000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:11-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:21-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 13000,
+      "subtotal": 11207,
+      "discount": 0,
+      "tax": 1793,
+      "total": 13000,
+      "tip": 0,
+      "paid": 13000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:21-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895442",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0002",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:22-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-000077541882",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 5000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000016",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 5000,
+        "discount": 0,
+        "net": 5000,
+        "tax": 690
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 5000,
+        "subtotal": 4310,
+        "discount": 0,
+        "tax": 690,
+        "total": 5000,
+        "tip": 0,
+        "paid": 5000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-00003bf65782",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 5000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:12-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:22-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {}
+      }
+     ],
+     "totals": {
+      "gross": 5000,
+      "subtotal": 4310,
+      "discount": 0,
+      "tax": 690,
+      "total": 5000,
+      "tip": 0,
+      "paid": 5000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:22-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b41",
+     "shift_id": "00000000-0000-0000-0000-0000007a1202",
+     "kind": "cash_in",
+     "amount": 13000,
+     "reason_code": "waiter_hand_in",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-00003bf65781"
+     ],
+     "from_shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "created_at": "2026-12-01T14:00:30-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b42",
+     "shift_id": "00000000-0000-0000-0000-0000007a1202",
+     "kind": "correction",
+     "amount": -3000,
+     "reason_code": "counted_wrong",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": "00000000-0000-0000-0000-0000004c4b41",
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:31-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b43",
+     "shift_id": "00000000-0000-0000-0000-0000007a1202",
+     "kind": "cash_in",
+     "amount": 5000,
+     "reason_code": "waiter_hand_in",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-00003bf65782"
+     ],
+     "from_shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "created_at": "2026-12-01T14:00:32-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": [
+      "permission_missing"
+     ]
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 2,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 18000,
+    "tax": 2483,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 2,
+      "amount": 18000,
+      "tips": 0
+     }
+    ],
+    "cash_movements": [],
+    "opening_float": 150000,
+    "expected_cash": 150000,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [
+     {
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "count": 2,
+      "amount": 18000,
+      "tips": 0,
+      "received": 0,
+      "pending": 8000,
+      "received_after_close": 0,
+      "written_off": 0,
+      "received_elsewhere": 10000
+     }
+    ],
     "hand_ins_omitted": 0
    }
   }

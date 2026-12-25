@@ -185,6 +185,7 @@ describe('the receipts of a Recibir (#1475)', () => {
       { id: id(602), amount: centavos(5000) },
     ],
     legacy: false,
+    elsewhere: centavos(0),
   };
 
   it('one cash-in for all she owes, naming the payments it covers', () => {

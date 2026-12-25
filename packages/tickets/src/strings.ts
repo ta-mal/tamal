@@ -146,6 +146,8 @@ export const paper = {
     handInRow: (name: string, count: number) => `${name} (${count})`,
     handInReceived: 'Recibido',
     handInReceivedLater: 'Recibido en otro turno',
+    // #1522 (proposed): what another open shift's drawer received of her cash in this shift
+    handInReceivedElsewhere: 'Recibido en otra caja',
     handInPending: (name: string) => `Por entregar: ${name}`,
     handInReason: 'Entrega de mesero',
     // #1502 (proposed, "dar-por-perdido"): what a manager wrote off; never counted as owed

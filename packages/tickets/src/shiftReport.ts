@@ -92,6 +92,12 @@ function handInBlocks(report: ShiftReport): TicketBlock[] {
     const received = entry.received ?? 0;
     if (received > 0)
       blocks.push(row(`   ${paper.shift.handInReceived}`, formatCentavos(centavos(received))));
+    // #1522: what another open shift's drawer received of it (it is in that drawer)
+    const elsewhere = entry.received_elsewhere ?? 0;
+    if (elsewhere > 0)
+      blocks.push(
+        row(`   ${paper.shift.handInReceivedElsewhere}`, formatCentavos(centavos(elsewhere))),
+      );
     // #1487: what a later shift received of what this close left (it is in that drawer)
     const later = entry.received_after_close ?? 0;
     if (later > 0)

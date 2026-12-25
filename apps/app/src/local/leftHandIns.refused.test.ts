@@ -192,7 +192,10 @@ describe('a refused receipt or write-off of a closed corte’s cash settles noth
     await serverRefuses(db, now(), receipt.id, 'invalid');
     const closed = await as(GERENTE).close({ counted: COUNT, note: null });
     expect(closed.close?.expected_cash).toBe(before);
-    expect(closed.close?.hand_ins_left).toEqual([{ staff_id: ANA.id, amount: 3500 }]);
+    // #1521: with what other open shifts' drawers had received of her cash, as known (nothing)
+    expect(closed.close?.hand_ins_left).toEqual([
+      { staff_id: ANA.id, amount: 3500, received_elsewhere: 0 },
+    ]);
   });
 
   it('#1513: a refused correction moves nothing; a refused movement has none', async () => {

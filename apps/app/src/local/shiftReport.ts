@@ -300,6 +300,8 @@ export function handIns(
         pending: cappedSum([(owed - after - gone) as Centavos]),
         received_after_close: cappedSum([after]),
         written_off: cappedSum([gone]),
+        // #1522: what other open shifts' drawers received of it (`receivedElsewhereOf`)
+        received_elsewhere: cappedSum([byPerson.get(staff_id)?.elsewhere ?? ZERO]),
       };
     });
 }

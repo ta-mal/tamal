@@ -20,10 +20,13 @@ from tamal_contracts import pos as p
 __all__ = ["day"]  # the fixture, shared with the #1487 tests
 
 
-def _close(day: Day, shift: p.Shift, by: UUID, minute: int) -> None:
+def _close(
+    day: Day, shift: p.Shift, by: UUID, minute: int, left: list[p.HandInLeft] | None = None
+) -> None:
     close = p.ShiftClose(
         at=at(minute), by=by, counted_cash=shift.opening_float,
         expected_cash=shift.opening_float, difference=0, opening_float=shift.opening_float,
+        hand_ins_left=left or [],
     )  # fmt: skip
     done = shift.model_copy(
         update={"status": p.ShiftStatus.closed, "close": close, "updated_at": at(minute)}
@@ -77,3 +80,30 @@ def test_a_proven_redo_of_a_held_cross_receipt_is_no_duplicate(day: Day) -> None
     assert result.outcome.value == "applied", result
     assert result.flags == [], result
     assert _hand_in(day, a, waiter).pending == 0
+
+
+@pytest.mark.db
+def test_receiving_again_what_a_late_close_left_is_flagged(day: Day) -> None:
+    """#1521, #1522: B received the waiter's cash; A's tablet closed without having pulled that
+    receipt (it knew of nothing received elsewhere) and left the cash with her. A's corte says
+    where it went, and a manager's receipt of the closed corte's cash is `duplicate_hand_in`."""
+    waiter, manager = day.rig.person("waiter"), day.rig.person("manager")
+    a, b, pay = _two_shifts(day, waiter)
+    cross = _receipt(b, waiter, day.cashier, pay.id, a.id)
+    sessions = [day.rig.session(day.centro, day.cashier, at(135))]
+    day.rig.push(day.centro, cash=[cross], sessions=sessions, sent=SENT)
+    late = [p.HandInLeft(staff_id=waiter, amount=LEFT, received_elsewhere=0)]
+    _close(day, a, manager, 150, late)
+    row = _hand_in(day, a, waiter)
+    assert (row.received_elsewhere, row.pending) == (LEFT, 0)
+
+    again = p.CashMovement(
+        id=uuid4(), shift_id=b.id, kind=p.CashMovementKind.cash_in, amount=LEFT,
+        reason_code="waiter_hand_in", from_staff_id=waiter, from_shift_id=a.id,
+        created_at=at(170), created_by=manager, device_id=b.device_id,
+    )  # fmt: skip
+    sessions = [day.rig.session(day.centro, manager, at(165))]
+    answer = day.rig.push(day.centro, cash=[again], sessions=sessions, sent=SENT)
+    (result,) = [r for r in answer.results if r.id == again.id]
+    assert result.outcome.value == "applied", result
+    assert result.flags == [p.SyncFlag.duplicate_hand_in], result

@@ -120,6 +120,45 @@ export function writtenOffAfterClose(
 }
 
 /**
+ * #1521, #1522 (proposed): by waiter, what other open shifts' drawers received of her cash in
+ * `shiftId`: the standing receipts that name it (`isCrossReceipt`, `crossStands`) plus their
+ * standing corrections, never below 0. The server's `received_elsewhere_of`.
+ */
+export function receivedElsewhereOf(
+  shiftId: string,
+  movements: readonly CashMovement[],
+): Map<string, number> {
+  const fixes = fixesOf(movements.filter(crossStands));
+  const got = new Map<string, number>();
+  for (const m of movements) {
+    if (!isCrossReceipt(m) || m.from_shift_id !== shiftId || !crossStands(m)) continue;
+    got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
+  }
+  for (const [who, amount] of got) got.set(who, Math.max(0, amount));
+  return got;
+}
+
+/**
+ * #1521 (proposed): by waiter, what a close left with her (`ShiftClose.hand_ins_left`) less what
+ * other open shifts' drawers received of her cash there that the closing tablet had not pulled:
+ * what they received now (`elsewhere`, `receivedElsewhereOf`) above what the close knew of
+ * (`HandInLeft.received_elsewhere`). Never below 0; a close from before v0.99.0 loses nothing.
+ * The server's `left_by_close`.
+ */
+export function leftByClose(
+  close: Pick<NonNullable<Shift['close']>, 'hand_ins_left'> | null | undefined,
+  elsewhere: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const owed = new Map<string, number>();
+  for (const h of close?.hand_ins_left ?? []) {
+    const known = h.received_elsewhere;
+    const late = known == null ? 0 : Math.max(0, (elsewhere.get(h.staff_id) ?? 0) - known);
+    owed.set(h.staff_id, (owed.get(h.staff_id) ?? 0) + Math.max(0, h.amount - late));
+  }
+  return owed;
+}
+
+/**
  * What the shift's cashier received from each person: the `cash_in` movements that name her plus
  * the corrections that point at them, never below 0 per person (`received_from`).
  */
@@ -152,6 +191,9 @@ export interface PendingHandIn {
   uncovered: { id: string; amount: Centavos }[];
   /** A receipt from before v0.93.0 (no payments named) received from her in this shift. */
   legacy: boolean;
+  /** #1522: what other open shifts' drawers received of her cash here (`receivedElsewhereOf`):
+   * in their counts, already out of `pending`. */
+  elsewhere: Centavos;
 }
 
 export interface TableCash {
@@ -206,6 +248,7 @@ export function tableCash(
   for (const m of movements) {
     if (!isCrossReceipt(m) || m.from_shift_id !== shift.id || m.shift_id === shift.id) continue;
     // one the server flagged as not a cashier's receives nothing here (`CROSS_HELD_BY`)
+    // TODO: #1526 one this tablet made, not synced yet, counts before the server can flag it
     if (!crossStands(m)) continue;
     aways.set(m.from_staff_id, [...(aways.get(m.from_staff_id) ?? []), m]);
   }
@@ -286,6 +329,7 @@ export function tableCash(
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([id, amount]) => ({ id, amount: amount as Centavos })),
       legacy: theirs.some((r) => r.covers_payment_ids == null),
+      elsewhere: cappedSum([Math.max(0, awayNamed) as Centavos]),
     };
   });
   return { hands, takenBack: (0 - takenBack) as Centavos };

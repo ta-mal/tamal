@@ -717,6 +717,14 @@ class HandInLeft(Model):
 
     staff_id: UUID
     amount: PositiveCents = Field(description="Cash and tips she took less what was received.")
+    received_elsewhere: NonNegativeCents | None = Field(
+        default=None,
+        description="Since v0.99.0 (#1521, proposed): what other open shifts' drawers had "
+        "received of her cash in this shift as the closing device knew it (`HandIn."
+        "received_elsewhere` of its corte). What such receipts received above this, the ones "
+        "the device had not pulled yet when it closed, is not left with her: it comes out of "
+        "`amount`. Null: a close from before v0.99.0 (nothing comes out).",
+    )
 
 
 class ShiftClose(Model):
@@ -1009,6 +1017,15 @@ class HandIn(Model):
         description="Since v0.96.0 (#1502, proposed): what a manager wrote off of what she still "
         "had to hand over here (`CashMovementKind.write_off` naming this shift), at most what "
         "`received_after_close` left of it; already out of `pending`. In no drawer.",
+    )
+    received_elsewhere: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.99.0 (#1522, proposed): what other open shifts' drawers received "
+        "of her cash in this shift (`CashMovement.from_shift_id` with `covers_payment_ids`, "
+        "their corrections applied; never one the server flagged as not a cashier's or a "
+        "correction flagged as not a manager's), never below 0. In those drawers' "
+        "`expected_cash`, never in this one's; already out of `pending`, so `amount + tips` "
+        "reads as `received + received_elsewhere + pending` while nothing is received twice.",
     )
 
 

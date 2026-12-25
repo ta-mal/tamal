@@ -716,7 +716,12 @@ export function createShiftCommands(
             throw new PosError('hand_ins_pending', 'a waiter still holds cash: receive it first');
           }
         }
-        const handInsLeft = left.map((h) => ({ staff_id: h.staffId, amount: h.pending }));
+        // #1521: and what other open shifts' drawers had received of her cash here, as known now
+        const handInsLeft = left.map((h) => ({
+          staff_id: h.staffId,
+          amount: h.pending,
+          received_elsewhere: h.elsewhere,
+        }));
         const closed = closeShift(
           shift,
           { ...input, expected, notBefore: latest, handInsLeft },
