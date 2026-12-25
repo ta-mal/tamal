@@ -1,4 +1,30 @@
-import { test as playwright } from '@playwright/test';
+import { type Locator, type Page, test as playwright } from '@playwright/test';
+
+/**
+ * `TAMAL_E2E_PRESS_MS=<ms>`: every locator click holds its press that long before the release
+ * (Playwright's `delay`), a slow runner's click on demand (#1491). Playwright looks at what is
+ * under the pointer at the press only: when the screen moves before the release, the release
+ * lands on another element, the click is lost, and the step still passes. A spec that taps
+ * before the screen settles then fails every time, not once in many CI runs. Never set in CI.
+ * It reaches the specs that take `test` from here. A click given its own `timeout` is left as it
+ * is: those are the retry loops (`leaveOrder`, `closeSheet`), whose short tries a held press
+ * would use up.
+ */
+const PRESS_MS = Number(process.env.TAMAL_E2E_PRESS_MS ?? '0');
+type Click = Locator['click'];
+
+function holdPresses(page: Page): void {
+  if (!(PRESS_MS > 0)) return;
+  // Every locator of this worker shares one prototype: patched once, any page's clicks hold.
+  const shared = Object.getPrototypeOf(page.locator('html')) as { click: Click; held?: true };
+  if (shared.held === true) return;
+  shared.held = true;
+  const click = shared.click;
+  shared.click = function (this: Locator, options?: Parameters<Click>[0]) {
+    if (options?.timeout !== undefined) return click.call(this, options);
+    return click.call(this, { delay: PRESS_MS, ...options });
+  };
+}
 
 /**
  * The suite's `test`: when a test ends, the page's routes stop before its context closes (#1478).
@@ -14,10 +40,11 @@ import { test as playwright } from '@playwright/test';
 // TODO: #1480 a lint rule so every spec takes `test` from here, not from '@playwright/test'.
 export const test = playwright.extend({
   page: async ({ page }, use) => {
+    holdPresses(page);
     await use(page);
     if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
   },
 });
 
 export { expect } from '@playwright/test';
-export type { BrowserContext, Page, Request, Route } from '@playwright/test';
+export type { Browser, BrowserContext, Page, Request, Route } from '@playwright/test';

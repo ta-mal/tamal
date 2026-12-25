@@ -94,19 +94,23 @@ jobs:
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
   # TM-824: one job per browser, in parallel, each with its own limit (the single job brushed 20 min).
   # TM-1254: one job ran the whole suite and took 15 to 23 min in Firefox (12 to 20 in Chromium),
-  # so the 25-minute limit cancelled runs as the suite grew. Each browser is now 3 shards, each
-  # with its own mock and app, so a job runs a third of the tests. To add more tests without the
-  # time creeping back, add a shard here and change the `/3` in the test step below.
+  # so the 25-minute limit cancelled runs as the suite grew. Each browser became 3 shards, each
+  # with its own mock and app, so a job runs a share of the tests. To add more tests without the
+  # time creeping back, add a shard here and change the `/4` in the name and the test step below.
+  # #1491: a Firefox shard of three grew to 24 min of tests and the 25-minute limit cancelled it
+  # with nothing failed, so each browser is now 4 shards (about 18 min each at that size).
   app-e2e-browser:
-    name: App (Playwright, ${{ matrix.project }} ${{ matrix.shard }}/3)
+    name: App (Playwright, ${{ matrix.project }} ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # TODO: #1481 a 14-minute browser install plus a shard's ~16 minutes of tests exceeds this.
-    timeout-minutes: 25
+    # #1481: the install step may take up to its own 14 minutes on a crawling apt mirror; this
+    # limit leaves room for that, about 1 minute of setup and a shard's ~18 minutes of tests, so a
+    # slow install the step allows never costs the shard. Raise it with the shard sizes.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -165,7 +169,7 @@ jobs:
           exit 1
 
       - name: Browser tests
-        run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/3
+        run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4
 
       # TM-822: traces, screenshots and videos of a failed run were thrown away with the runner.
       - name: Keep the Playwright results of a failed run

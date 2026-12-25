@@ -306,6 +306,33 @@ export async function orderOpened(page: Page): Promise<void> {
 }
 
 /**
+ * Waits until a new order's first dish is saved and the order is drawn (#1491). Until then the
+ * header holds only the back button and the name chip; once the order exists its folio, "Mover o
+ * unir" and the trash come in and the chip moves to make room. A tap on the chip right after the
+ * first dish can span that moment: the press lands on the chip, the release beside it, and the
+ * click is lost. Call it after the first dish of a new order and before tapping its header (an
+ * order that already existed: `orderOpened`).
+ */
+export async function firstDishSaved(page: Page): Promise<void> {
+  await expect(page.locator('.pos-order-head .pos-folio')).toBeVisible();
+}
+
+/**
+ * Waits until the "added" notice ("1 × Taco en el pedido · Deshacer") is gone (#1491). While it
+ * shows, the order's lines give up a band at the top of their list (#1439); it goes 5 s after the
+ * last dish and the lines move up by that band. A tap on a line (its box, its buttons) that spans
+ * that moment presses one line and releases on the one that moved under the pointer, and is lost.
+ * The notice comes when the dish's save lands, which can be after its line is drawn, so this
+ * first waits for the notice of `dish` (the last dish added, less than 5 s before), then for it
+ * to go. Call it right after adding that dish and before tapping a line.
+ */
+export async function addedNoticeGone(page: Page, dish: string): Promise<void> {
+  const notice = page.getByTestId('added-toast').locator('.pos-toast');
+  await expect(notice).toContainText(dish);
+  await expect(notice).toHaveCount(0);
+}
+
+/**
  * Waits until the floor's tables are drawn (#1343). "Hola, <name>" shows as soon as the PIN is
  * accepted, but the tables come from the tablet's first download (`/v1/pos/snapshot`), and while
  * it runs the floor says "Cargando las mesas…". On a loaded runner that download took over the

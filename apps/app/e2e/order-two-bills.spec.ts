@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { leaveOrder } from './helpers';
+import { type BrowserContext, expect, type Page, test } from './base';
+import { addedNoticeGone, leaveOrder } from './helpers';
 import {
   add,
   billsOnServer,
@@ -196,7 +196,13 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await tile(b, own.label).click();
     await add(b, gringa);
     await add(b, mole);
-    await b.getByTestId('hold-line').first().click();
+    // #1491: the lines move up when the "added" notice goes, 5 s after the last dish; a tap on a
+    // line's box that spans that moment is lost (CI: the release below, 5.0 s after the mole).
+    const hold = b.getByTestId('hold-line').first();
+    await addedNoticeGone(b, mole);
+    await expect(b.getByTestId('hold-line')).toHaveCount(2);
+    await hold.click();
+    await expect(hold).toHaveAttribute('aria-checked', 'false');
     await b.context().setOffline(false);
 
     // B has pulled A's bill (A's band shows) and still has not joined: the held dish's line id
@@ -207,7 +213,8 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await expect(b.getByTestId('order-total')).toHaveText('$100.00');
     expect((await billsOnServer(a, own.id)).open).toBe(2);
     // The hold is released: the join goes through and the screen follows the dishes.
-    await b.getByTestId('hold-line').first().click();
+    await hold.click();
+    await expect(hold).toHaveAttribute('aria-checked', 'true');
     await expect(b.getByTestId('order-total')).toHaveText('$175.00', { timeout: 30_000 });
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
