@@ -454,6 +454,8 @@ class OrderEventKind(StrEnum):
     # another order was merged into this one. Since v0.81.0 (#1440, proposed): `data.copy_of`
     # lists `{copy, dish, line}`, what each copy is (client rule 17); stored as sent. Since
     # v0.82.0 (#1445, proposed) each entry also has `at`, when the version was born (rule 10).
+    # Since v0.101.0 (#1447, proposed) one with `line_count` 0 and `data.carried_take_offs` moved
+    # no dish: it carries take-offs that raced a fold (section 5.1 rule 2f).
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
