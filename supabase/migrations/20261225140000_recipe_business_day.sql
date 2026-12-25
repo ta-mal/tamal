@@ -15,6 +15,7 @@
 -- 2. The dish snapshots are recomputed from the recipe's start (at most 400 days back), as app.recost_ingredient and
 --    app.recost_import do, not from app.tenant_days' first day (the calendar day): that left the business day out,
 --    and undoing an ingredient import, which recomputes from the start, wrote a snapshot that was not there before.
+-- TODO: #1497 the readers that still ask the calendar day (app.business_today, app.tenant_today) move to the business day.
 
 create or replace function app.upsert_recipe(p_values jsonb, p_request_id text default null, out id uuid)
 language plpgsql security definer set search_path = ''
