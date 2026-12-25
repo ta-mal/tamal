@@ -390,15 +390,17 @@ def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
     """Who opened and who closed it: known, and holding `pos.shift`. Worked out again on every
     push, like an order's. #1474 (proposed): a close that leaves a waiter's cash at the table
     (`hand_ins_left`) is a manager's, so its closer also holds `pos.reopen`, and the waiters it
-    names are known staff."""
+    names are known staff (#1487: deactivated ones too, `ctx.former_staff`, so a waiter
+    deactivated after the close does not flag it on every later push)."""
     if ctx.staff is None:
         return set()
     close = shift.close
     people = [shift.opened_by, close.by if close is not None else None]
-    # TODO: #1487 a waiter deactivated after the close makes this shift unknown_staff from then on
     left = [h.staff_id for h in close.hand_ins_left] if close is not None else []
     flags: set[SyncFlag] = set()
-    if not _known([*people, *left], ctx.staff):
+    if not _known(people, ctx.staff) or not all(
+        who in ctx.staff or who in ctx.former_staff for who in left
+    ):
         flags.add(SyncFlag.unknown_staff)
     if not all(_allowed(ctx.staff, Permission.pos_shift, who, None) for who in people if who):
         flags.add(SyncFlag.permission_missing)
@@ -420,9 +422,12 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
     if movement.device_id != ctx.device_id:
         flags.add(SyncFlag.identity_unverified)
     if ctx.staff is not None:
-        # #1474: the waiter a "Recibir" names is staff the server knows, too
-        people = [movement.created_by, movement.authorized_by, movement.from_staff_id]
-        if not _known(people, ctx.staff):
+        # #1474: the waiter a "Recibir" names is staff the server knows, too; #1485: one
+        # deactivated since may still hand over what she holds (`ctx.former_staff`)
+        source = movement.from_staff_id
+        if not _known([movement.created_by, movement.authorized_by], ctx.staff) or (
+            source is not None and source not in ctx.staff and source not in ctx.former_staff
+        ):
             flags.add(SyncFlag.unknown_staff)
         if not _allowed(
             ctx.staff, Permission.pos_cash_movement, movement.created_by, movement.authorized_by

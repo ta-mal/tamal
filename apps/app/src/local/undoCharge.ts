@@ -73,6 +73,7 @@ export function undoCharge(order: Order, paymentId: string, actor: Actor): Order
             authorization_proof: null,
             reason_code: UNDO_CHARGE_REASON,
             note: null,
+            device_id: actor.deviceId, // #1485: the server sets the same
           },
         }
       : p,

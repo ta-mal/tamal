@@ -25,6 +25,9 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.copy_of import CarriedInCorte
+from tamal_pos_core.table_cash import TableCash, table_cash
+from tamal_pos_core.table_cash import at_table as at_table
+from tamal_pos_core.table_cash import received_from as received_from
 from tamal_pos_core.voided_qty import voided_gross
 
 
@@ -189,55 +192,47 @@ def counted_payments_of(
     ]
 
 
-def at_table(payment: Payment) -> bool:
-    """#1449 (proposed): cash a waiter took at the table and has not handed over: it is in no
-    drawer count until the cashier receives it (`received_from`, a `cash_in` that names her)."""
-    return payment.method is PaymentMethod.cash and payment.at_table
+def reversed_out_of(
+    shift: Shift,
+    orders: Iterable[Order],
+    *,
+    shifts: Iterable[Shift],
+    closed_weekdays: Collection[int] = (),
+) -> list[Payment]:
+    """#1475, #1485: the payments of `orders` whose drawer is the shift's (`drawer_of`) that were
+    reversed out of its money (not `counted`): a waiter's cash at the table among them may have
+    been paid back from this drawer (`table_cash`)."""
+    known = {s.id: s for s in shifts} | {shift.id: shift}
+    return [
+        payment
+        for order in orders
+        for payment in order.payments
+        if payment.reversal is not None
+        and _drawer(payment, known, closed_weekdays) == shift.id
+        and not _counted(shift, payment, known, closed_weekdays)
+    ]
 
 
-def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:
-    """#1449 (proposed): what the shift's cashier received from each waiter: her `cash_in`
-    movements that name the person (`from_staff_id`) plus the corrections that point at them
-    (a correction's amount is its signed effect). Already in `expected_cash_of`, as any
-    movement is. Below 0 never: a correction cannot take back more than was received."""
-    movements = [m for m in cash_movements if m.shift_id == shift_id]
-    fixes: dict[UUID, int] = {}
-    for m in movements:
-        if m.kind is CashMovementKind.correction and m.corrects_id is not None:
-            fixes[m.corrects_id] = fixes.get(m.corrects_id, 0) + m.amount
-    got: dict[UUID, int] = {}
-    for m in movements:
-        if m.kind is CashMovementKind.cash_in and m.from_staff_id is not None:
-            got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount + fixes.get(m.id, 0)
-    return {who: max(0, amount) for who, amount in got.items()}
-
-
-def collected_at_table(payments: Iterable[Payment]) -> dict[UUID, int]:
-    """#1449: the cash and tips each person took at the table in `payments` (the shift's counted
-    payments: a refunded one is gone)."""
-    # TODO: #1485 a refund before "Recibir" that the cashier paid from the drawer reads as hers
-    taken: dict[UUID, int] = {}
-    for pay in payments:
-        if at_table(pay):
-            taken[pay.created_by] = taken.get(pay.created_by, 0) + pay.amount + pay.tip
-    return taken
-
-
-def received_excess(
-    shift_id: UUID, payments: Iterable[Payment], cash_movements: Iterable[CashMovement]
-) -> int:
-    """#1449: what the cashier received from a person above what she took at the table (live):
-    she took it back, as when a payment is refunded after "Recibir". That cash left the drawer
-    with the refund, so it is not in the expected cash (as a refunded plain cash payment is
-    not).
-    # TODO: #1475 a receipt names no payments: a refund after it, with a newer payment of hers
-    # still held, is read as that newer one being the refunded cash (a false shortage and a
-    # hidden debt of the difference)."""
-    taken = collected_at_table(payments)
-    return sum(
-        max(0, got - taken.get(who, 0))
-        for who, got in received_from(shift_id, cash_movements).items()
+def table_cash_of(
+    shift: Shift,
+    orders: Iterable[Order],
+    cash_movements: Iterable[CashMovement],
+    *,
+    shifts: Iterable[Shift],
+    closed_weekdays: Collection[int] = (),
+    in_money: Iterable[Payment] | None = None,
+) -> TableCash:
+    """`table_cash` of the shift from its orders (`in_money`: its counted payments, when the
+    caller leaves some out, as the corte does a QR payment in review)."""
+    listed = list(orders)
+    held = list(shifts)
+    counted = (
+        counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
+        if in_money is None
+        else list(in_money)
     )
+    out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
+    return table_cash(shift, counted, out, cash_movements)
 
 
 def expected_cash_of(
@@ -251,9 +246,12 @@ def expected_cash_of(
     """What should be in the drawer: the opening float, plus the counted cash payments
     (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
     the register after its close while this one was open), plus what came in, minus what went
-    out and what was withdrawn, plus the signed effect of the corrections. Orders and
-    movements of other shifts are ignored."""
-    counted = counted_payments_of(shift, orders, shifts=shifts, closed_weekdays=closed_weekdays)
+    out and what was withdrawn, plus the signed effect of the corrections, less what of a
+    waiter's cash left the drawer again (`table_cash`: a refund the drawer paid, #1475, #1485).
+    Orders and movements of other shifts are ignored."""
+    listed = list(orders)
+    held = list(shifts)
+    counted = counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     cash = sum(
         payment.amount + payment.tip
         for payment in counted
@@ -263,10 +261,12 @@ def expected_cash_of(
     movements = [m for m in cash_movements if m.shift_id == shift.id]
     for movement in movements:
         by_kind[movement.kind] += movement.amount
+    out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
+    back = table_cash(shift, counted, out, movements).taken_back
     return expected_cash(
         standing_float(shift),
         cash,
-        by_kind[CashMovementKind.cash_in] - received_excess(shift.id, counted, movements),
+        by_kind[CashMovementKind.cash_in] - back,
         by_kind[CashMovementKind.cash_out],
         by_kind[CashMovementKind.withdrawal],
         corrections=by_kind[CashMovementKind.correction],

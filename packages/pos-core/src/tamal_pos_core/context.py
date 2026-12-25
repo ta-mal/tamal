@@ -128,7 +128,14 @@ class PushContext:
     """#1449 (proposed): the people whose cash at the table (`Payment.at_table`) is theirs to hand
     over: the waiters of a location whose waiters collect (`Location.waiters_collect`); empty
     when it does not. A new payment marked `at_table` by anyone else is stored as plain drawer
-    cash (the safe side: a shortage shows). None: not checked."""
+    cash (the safe side: a shortage shows). None: not checked. #1485: deactivated waiters of the
+    location are in it too, so the cash a waiter took before she was deactivated, synced after,
+    is still hers to hand over."""
+
+    former_staff: Collection[UUID] = ()
+    """#1485, #1487 (proposed): the location's deactivated staff with a POS role. Only a waiter's
+    cash names them after they leave (a receipt's `from_staff_id`, a close's `hand_ins_left`):
+    those are not `unknown_staff`. Never a permission: everything else checks `staff`."""
 
     table_ids: Collection[UUID] | None = None
     """TM-850: every table of the location, archived ones too. An order on a table not here is

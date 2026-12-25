@@ -9,7 +9,7 @@ import type {
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { isKitchenVoid } from './foldCopies';
-import { atTable, receivedTakenBack } from './handIn';
+import { atTable, type TableCash, tableCash } from './handIn';
 import { voidedGross } from './orderDocs';
 
 /**
@@ -285,6 +285,44 @@ export function countedPayments(
   );
 }
 
+/**
+ * #1475, #1485: the payments whose drawer is the shift's that were reversed out of its money (not
+ * counted): a waiter's cash at the table among them may have been paid back from this drawer
+ * (`tableCash`). The server's `reversed_out_of`.
+ */
+export function reversedOutOf(
+  shift: Shift,
+  orders: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): Payment[] {
+  return orders.flatMap((order) =>
+    (order.payments ?? []).filter(
+      (p) =>
+        p.reversal != null &&
+        drawerOf(p, known, closedWeekdays) === shift.id &&
+        !isCounted(shift, p, known, closedWeekdays),
+    ),
+  );
+}
+
+/** `tableCash` of the shift from its orders (`inMoney`: when the caller leaves some out). */
+export function tableCashOf(
+  shift: Shift,
+  taken: readonly Order[],
+  movements: readonly CashMovement[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+  inMoney?: readonly Payment[],
+): TableCash {
+  return tableCash(
+    shift,
+    inMoney ?? countedPayments(shift, taken, known, closedWeekdays),
+    reversedOutOf(shift, taken, known, closedWeekdays),
+    movements,
+  );
+}
+
 /** The orders with a payment in the shift's name or in its drawer. */
 export function ordersTaken(
   shift: Shift,
@@ -327,8 +365,9 @@ export function expectedCashOf(
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
     ...movements.filter((m) => m.shift_id === shift.id).map(movementEffect),
-    // what was received from a waiter beyond what she still has in the shift (a refund took it back)
-    receivedTakenBack(shift.id, counted, movements),
+    // a waiter's cash that left the drawer again: a refund the drawer paid (#1475, #1485)
+    tableCash(shift, counted, reversedOutOf(shift, taken, known, closedWeekdays), movements)
+      .takenBack,
   ]);
 }
 
