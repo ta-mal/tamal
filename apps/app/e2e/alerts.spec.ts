@@ -49,9 +49,13 @@ async function restingPointerHoversNotices(page: Page): Promise<void> {
       },
       true,
     );
+    const told = new WeakSet<Element>(); // Firefox says it once per notice
     setInterval(() => {
       const notice = document.elementFromPoint(...at)?.closest('[data-sonner-toast]');
-      notice?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      if (notice && !told.has(notice)) {
+        told.add(notice);
+        notice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      }
     }, 100);
   });
 }
