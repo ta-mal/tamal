@@ -11,27 +11,26 @@ import type { LocalDb } from '../db/types';
 import { amountLeft } from '../modules/pos/orders';
 import { leftHandIns, leftWrittenOff } from './leftHandIns';
 import { heldOrders, heldShifts } from './shiftStore';
-import {
-  countedPayments,
-  countsAsTicket,
-  isCounted,
-  saleShiftId,
-  shiftsById,
-  tableCashOf,
-} from './shiftRules';
+import { countedPayments, countsAsTicket, shiftsById, tableCashOf } from './shiftRules';
+import { businessToday } from './orderDocs';
 import { readState } from './orderStore';
 import { qrInReviewIds } from './shiftReport';
 
 /**
- * "Mi turno" (#1245, design 08 section 5.9): one waiter's own numbers for the shift open now,
- * worked out on the device from the orders it holds, by the corte's own rules (`shiftReport.ts`)
- * cut to one person: the waiters' figures add up to the cashier's corte, to the centavo.
+ * "Mi turno" (#1245, design 08 section 5.9: "my sales today, my tips by method"): one waiter's
+ * own numbers for her business day, worked out on the device from the orders it holds, by the
+ * corte's own rules (`shiftReport.ts`) cut to one person and one day.
  *
- * - Sales: the paid checks (`closed`) that belong to the waiter now (`assigned_to`) and whose sale
- *   counts in an open shift (`saleShiftId`); `totals.total`, which has no tip.
- * - Tips: the live payments, into an open shift, of the waiter's orders (a table still open
- *   included: the tip of a part already paid is theirs), by method. A payment a QR in review
- *   (#950) is no money in hand yet, so it is left out here as in the corte.
+ * #1507 (proposed, recommended default "dia-de-negocio-mi-turno"): sales and tips count the
+ * location's business today (`Order.business_date`, the cutoff applied), not the open shift, so
+ * a cashier's close no longer takes them off her screen mid-service. The device keeps the day's
+ * closed orders (the snapshot's `shift_orders` since contract 0.97.0, `pruneOrders`).
+ *
+ * - Sales: the paid checks (`closed`) of today that belong to the waiter now (`assigned_to`);
+ *   `totals.total`, which has no tip.
+ * - Tips: the live payments of the waiter's orders of today (a table still open included: the
+ *   tip of a part already paid is theirs), by method. A payment a QR in review (#950) is no money
+ *   in hand yet, so it is left out here as in the corte.
  * - Open tables: the waiter's open orders, oldest first, with what each still owes.
  */
 
@@ -56,11 +55,12 @@ export interface OpenTable {
 }
 
 export interface MyShift {
-  /** False when no cash shift is open: there are no sales or tips to show yet. */
+  /** False when no cash shift is open (her day's sales and tips still count, #1507). */
   hasShift: boolean;
+  /** #1507: her paid checks of the business day, whichever shift took them. */
   sales: Centavos;
   billsPaid: number;
-  /** Different tables the waiter had in this shift, open or paid. */
+  /** Different tables the waiter had today, open or paid. */
   tablesServed: number;
   tips: Centavos;
   tipsByMethod: { method: PaymentMethod; amount: Centavos }[];
@@ -94,6 +94,11 @@ export interface MyShiftInput {
   shifts: readonly Shift[];
   staffId: string;
   locationId: string;
+  /**
+   * #1507: the location's business today (`businessDate` of now, its time zone and cutoff); null
+   * when the device holds no location: then no sales or tips count.
+   */
+  today: string | null;
   /** `order_pending`: orders this device changed and the server has not confirmed. */
   pendingOrderIds: ReadonlySet<string>;
   /** `order_pending` rows the server refused: kept on the device, never sent again as they are. */
@@ -144,8 +149,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   const shifts = input.shifts.filter((s) => s.location_id === locationId);
   const known = shiftsById(shifts);
   const openList = shifts.filter((s) => s.status === 'open');
-  const openShifts = new Set(openList.map((s) => s.id));
-  const hasShift = openShifts.size > 0;
+  const hasShift = openList.length > 0;
   const here = input.orders.filter((o) => o.location_id === locationId);
   const mine = here.filter((o) => o.assigned_to === staffId);
   const inReview = qrInReviewIds(here);
@@ -166,30 +170,23 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     partPaid: o.totals.paid > 0,
   }));
 
-  const sold = hasShift
-    ? mine.filter(
-        (o) =>
-          o.status === 'closed' &&
-          countsAsTicket(o) &&
-          openShifts.has(saleShiftId(o, shifts) ?? ''),
-      )
-    : [];
-  // The tips of the payments this person took in the drawer of an open shift (the corte's
-  // `isCounted`, so a payment taken after its shift closed is counted where the corte counts it),
-  // whoever holds the table now.
-  const tipped = hasShift
-    ? here.flatMap((o) =>
-        (o.payments ?? [])
-          .filter(
-            (p) =>
-              p.reversal == null &&
-              !inReview.has(p.id) &&
-              openList.some((s) => isCounted(s, p, known, weekdays)) &&
-              waiterAt(o, Date.parse(p.created_at)) === staffId,
-          )
-          .map((p) => ({ order: o, payment: p })),
-      )
-    : [];
+  // #1507: her day, whatever shift took it (a closed one included)
+  const today = input.today;
+  const ofToday = (o: Order) => today !== null && o.business_date === today;
+  const sold = mine.filter((o) => o.status === 'closed' && countsAsTicket(o) && ofToday(o));
+  // The tips of the payments this person took on today's orders, whoever holds the table now.
+  const tipped = here
+    .filter(ofToday)
+    .flatMap((o) =>
+      (o.payments ?? [])
+        .filter(
+          (p) =>
+            p.reversal == null &&
+            !inReview.has(p.id) &&
+            waiterAt(o, Date.parse(p.created_at)) === staffId,
+        )
+        .map((p) => ({ order: o, payment: p })),
+    );
   const payments = tipped.map((t) => t.payment);
   const tipsByMethod = METHOD_ORDER.flatMap((method) => {
     const amount = cappedSum(payments.filter((p) => p.method === method).map((p) => p.tip ?? ZERO));
@@ -248,8 +245,15 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   };
 }
 
-/** Reads what `myShiftOf` needs from the device's database. */
-export async function readMyShift(db: LocalDb, staffId: string): Promise<MyShift> {
+/**
+ * Reads what `myShiftOf` needs from the device's database; `nowMs` is the instant whose business
+ * day counts (#1507): the location's time zone and cutoff, as the orders' own `business_date`.
+ */
+export async function readMyShift(
+  db: LocalDb,
+  staffId: string,
+  nowMs: number = Date.now(),
+): Promise<MyShift> {
   const [orders, shifts, pending, where, location, moves] = await Promise.all([
     heldOrders(db),
     heldShifts(db),
@@ -269,6 +273,7 @@ export async function readMyShift(db: LocalDb, staffId: string): Promise<MyShift
     shifts,
     staffId,
     locationId,
+    today: location === null ? null : businessToday(location, new Date(nowMs).toISOString()),
     pendingOrderIds: ids(false),
     refusedOrderIds: ids(true),
     closedWeekdays: location?.closed_weekdays ?? [],

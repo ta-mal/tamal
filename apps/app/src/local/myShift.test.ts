@@ -70,6 +70,8 @@ interface OrderOf {
   split?: boolean;
   flags?: Order['flags'];
   events?: unknown[];
+  /** `business_date`; 2026-12-13 when not given. */
+  day?: string;
 }
 
 /** A hand-over of the order, as `changeWaiter` writes it. */
@@ -115,7 +117,7 @@ function orderOf(o: OrderOf): Order {
   return {
     id: id(5000 + o.n),
     location_id: LOCATION_ID,
-    business_date: '2026-12-13',
+    business_date: o.day ?? '2026-12-13',
     status,
     folio: `A-${String(o.n)}`,
     channel: 'dine_in',
@@ -150,6 +152,7 @@ const base = (orders: Order[], more: Partial<Parameters<typeof myShiftOf>[0]> = 
     shifts: [SHIFT],
     staffId: ANA,
     locationId: LOCATION_ID,
+    today: '2026-12-13',
     pendingOrderIds: new Set(),
     ...more,
   });
@@ -355,7 +358,7 @@ describe('myShiftOf', () => {
     ]);
   });
 
-  it('leaves out a reversed payment’s tip, a cancelled order, another shift and a QR payment in review', () => {
+  it('leaves out a reversed payment’s tip, a cancelled order, another day and a QR payment in review', () => {
     const other = shiftOf(701, { opened_at: '2026-12-12T10:00:00Z', business_date: '2026-12-12' });
     const closedOther = {
       ...other,
@@ -375,6 +378,7 @@ describe('myShiftOf', () => {
       orderOf({
         n: 3,
         total: 6000,
+        day: '2026-12-12',
         payments: [{ n: 3, amount: 6000, tip: 600, shift: other.id, at: '2026-12-12T15:00:00Z' }],
       }),
       orderOf({
@@ -391,7 +395,7 @@ describe('myShiftOf', () => {
     expect(mine.billsPaid).toBe(2);
   });
 
-  it('says when no shift is open: no sales and no tips, but the open tables still show', () => {
+  it('says when no shift is open; her day’s sales and tips and the open tables still show (#1507)', () => {
     const closedShift = {
       ...SHIFT,
       status: 'closed',
@@ -405,8 +409,8 @@ describe('myShiftOf', () => {
       { shifts: [closedShift] },
     );
     expect(mine.hasShift).toBe(false);
-    expect(mine.sales).toBe(0);
-    expect(mine.tips).toBe(0);
+    expect(mine.sales).toBe(5000);
+    expect(mine.tips).toBe(100);
     expect(mine.open).toHaveLength(1);
   });
 

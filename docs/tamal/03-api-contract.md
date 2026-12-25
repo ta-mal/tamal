@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.96.0** (`API_VERSION` 0.96.0; v0.96.0, 2026-12-25, #1502, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.97.0** (`API_VERSION` 0.97.0; v0.97.0, 2026-12-25, #1507, proposed, recommended default "dia-de-negocio-mi-turno":
+additive, `PosSnapshot.shift_orders` also carries every order no longer open of the location's business today, whatever shift it was paid in, so
+a waiter's "Mi turno" keeps her day's sales and tips after a cashier's close; v0.96.0, 2026-12-25, #1502, proposed, recommended default
 "dar-por-perdido": additive, `CashMovementKind.write_off`: a manager writes off the cash a closed shift left with a waiter that nobody will hand
 over, a movement in the device's open shift that names her (`from_staff_id`) and the closed shift (`from_shift_id`), both required, with its
 reason (`reason_code`: `write_off_left` or `write_off_mistake` from the app); it moves no drawer (not in `expected_cash`) and is never corrected;
@@ -1779,7 +1781,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 
 | Field | What |
 |---|---|
-| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3). |
+| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
 | `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names. |
 

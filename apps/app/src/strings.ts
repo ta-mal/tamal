@@ -1431,9 +1431,11 @@ export const S = {
       salesHint: (bills: number, tables: number) =>
         `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
       // DECISION (proposed, recommended default, 2026-12-21, #1287): what each total counts.
+      // #1507 (proposed, "dia-de-negocio-mi-turno", 2026-12-25): her business day, not the open
+      // cash shift, so a cashier's close does not take them away.
       salesExplain:
-        'Cuentas ya cobradas de tus mesas en este turno, aunque las haya cobrado otra persona. Las mesas incluyen las que siguen abiertas.',
-      tipsExplain: 'Propinas de los cobros de tus mesas en este turno, sin las revertidas.',
+        'Cuentas ya cobradas de tus mesas hoy, aunque las haya cobrado otra persona o ya se haya cerrado la caja. Las mesas incluyen las que siguen abiertas.',
+      tipsExplain: 'Propinas de los cobros de tus mesas hoy, sin las revertidas.',
       tips: 'Mis propinas',
       tipsNone: 'Todavía sin propinas.',
       openTitle: 'Mesas abiertas',

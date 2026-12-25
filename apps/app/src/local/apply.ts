@@ -1,6 +1,7 @@
 import type {
   Area,
   CashMovement,
+  Location,
   MenuCategory,
   MenuItem,
   ModifierGroup,
@@ -16,6 +17,7 @@ import { DATA_TABLES } from '../db/schema';
 import { clearMarks, keepMarks, refusals } from './availability';
 import { clearSold, pruneSold } from './topSellers';
 import { WRITE_OFF_HELD_BY } from './handIn';
+import { businessToday } from './orderDocs';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
@@ -227,11 +229,17 @@ const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
-function pruneOrders(serverTime: string): SqlStatement {
+// #1507 (proposed): nor is one of the location's business today (`today`, the server's clock in
+// the location's time zone, its cutoff applied; a later date too, against a clock skew): the
+// snapshot's `shift_orders` brings them since contract 0.97.0, for the waiter's "Mi turno". When
+// the device cannot tell its business today, nothing is kept for it.
+function pruneOrders(serverTime: string, today: string | null): SqlStatement {
   return {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
             AND id NOT IN (SELECT order_id FROM order_pending)
+            AND (? IS NULL
+                 OR COALESCE(json_extract(pos_order.doc, '$.business_date'), '') < ?)
             AND NOT (
               status = 'cancelled'
               AND json_extract(pos_order.doc, '$.merged_into_order_id') IS NOT NULL
@@ -259,7 +267,7 @@ function pruneOrders(serverTime: string): SqlStatement {
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
-    params: [serverTime, serverTime, DRAWER_REACH_DAYS + 2],
+    params: [today, today, serverTime, serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 
@@ -410,6 +418,11 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
 export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> {
   if ((await readHeld(db)) === null) throw new Error('A pull needs a snapshot first.');
   const c = page.changes;
+  // #1507: the location's business today by the server's clock, for `pruneOrders`
+  const [held] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
+  const location =
+    c.location ?? (held === undefined ? null : (JSON.parse(String(held.value)) as Location));
+  const today = location === null ? null : businessToday(location, page.server_time);
   // The server lists each id once per page; deletions go last, as the contract's "then".
   await db.batch([
     ...(c.menu_categories?.upserts ?? []).map(category),
@@ -435,7 +448,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(page.has_more
       ? []
       : [
-          pruneOrders(page.server_time),
+          pruneOrders(page.server_time, today),
           ...pruneShifts(page.server_time),
           pruneSold(page.server_time),
         ]),

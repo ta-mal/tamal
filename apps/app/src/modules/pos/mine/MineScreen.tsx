@@ -63,9 +63,12 @@ export function MineScreen() {
       </p>
     ) : null;
 
+  // #1507: her day's sales and tips stay when no cash shift is open (between two cashiers)
+  const hasDay = shift.hasShift || shift.billsPaid > 0 || shift.tips > 0;
+
   return (
     <section className="mine" data-testid="mine" aria-label={T.title}>
-      {!shift.hasShift ? (
+      {!hasDay ? (
         <>
           {handIn}
           {writtenOff}

@@ -58,7 +58,11 @@ async function soldAndClosed(startIso: string) {
   });
   // The server confirmed the push: nothing of this order waits any more.
   await db.batch([{ sql: `DELETE FROM order_pending` }]);
-  await applyPull(db, pullOf('11', { shifts: [closed] }));
+  // #1507: a later business day's pull (the day's closed orders stay until it is over)
+  await applyPull(db, {
+    ...pullOf('11', { shifts: [closed] }),
+    server_time: '2026-12-25T12:00:00Z',
+  });
   return { db, opened, order: paid, closed };
 }
 

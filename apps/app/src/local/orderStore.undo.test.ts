@@ -91,11 +91,11 @@ describe('Deshacer cobro (#1287)', () => {
 
   it('leaves the payment out of "Mi turno" and the shift\'s expected cash', async () => {
     const { db, commands, closed } = await charged();
-    const before = await readMyShift(db, ANA.id);
+    const before = await readMyShift(db, ANA.id, Date.parse(T0));
     expect(before.billsPaid).toBe(1);
     expect(before.sales).toBe(closed.totals.total);
     await commands.undoCharge(closed.id, closed.payments?.[0]?.id ?? '');
-    const after = await readMyShift(db, ANA.id);
+    const after = await readMyShift(db, ANA.id, Date.parse(T0));
     expect(after.billsPaid).toBe(0);
     expect(after.sales).toBe(0);
     // The table is open again and owes the whole check.
