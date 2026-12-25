@@ -207,6 +207,8 @@ export async function readRecountBlock(
   return row.misplaced == null ? 'shift_unsent' : 'shift_misplaced';
 }
 
+// TODO: #1513 leave movements the server refused (`cash_pending.refused`) out of the hand-ins,
+// the expected drawer and "Recibir", as `STANDING_MOVEMENTS` does
 async function movementsOf(db: LocalDb, shiftId: string): Promise<CashMovement[]> {
   const rows = await db.query(`SELECT doc FROM pos_cash_movement WHERE shift_id = ?`, [shiftId]);
   return rows

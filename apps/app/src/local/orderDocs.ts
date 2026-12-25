@@ -112,6 +112,21 @@ export function businessDate(instant: string, timeZone: string, cutoff: string):
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * #1507: the location's business today at `instant` (`businessDate`, as an order's own
+ * `business_date` is written); null when its time zone or cutoff cannot be read.
+ */
+export function businessToday(
+  location: Pick<Location, 'timezone' | 'business_day_cutoff'>,
+  instant: string,
+): string | null {
+  try {
+    return businessDate(instant, location.timezone, location.business_day_cutoff);
+  } catch {
+    return null;
+  }
+}
+
 export const instantOf = (ms: number): string => new Date(ms).toISOString();
 
 // The totals and the family rule ---------------------------------------------------------------

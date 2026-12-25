@@ -203,6 +203,19 @@ join public.pos_order o on o.tenant_id = y.tenant_id and o.id = y.order_id
   and o.location_id = s.location_id and o.status <> 'open'
 where s.tenant_id = %(tenant)s and s.location_id = %(location)s and s.status = 'open'
 order by y.order_id"""
+# Also in `shift_orders` since v0.97.0 (#1507, proposed): the location's orders that are no
+# longer open of its business today (`app.business_today`, the cutoff applied: the day
+# `_on_a_recorded_day` checks it reads with), so a waiter's "Mi turno" on a tablet that downloads
+# a snapshot after a cashier's close keeps her day's sales and tips
+# (`tamal_pos_core.orders_of_business_day`). Read before `_PAYMENT_SHIFTS`, which then names the
+# closed shifts they were paid into. Indexed by `pos_order_day_id_idx` (tenant_id, location_id,
+# business_date, id; migration 20261209200000). Not capped, like `_SHIFT_ORDERS`: one location's
+# orders of one business day.
+_DAY_ORDERS = """
+select o.id from public.pos_order o
+where o.tenant_id = %(tenant)s and o.location_id = %(location)s and o.status <> 'open'
+  and o.business_date = app.business_today(%(location)s)
+order by o.id"""
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
 LOCK_TIMEOUT: Final = "5s"  # the record step waits this long for the lock
@@ -362,7 +375,8 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
         documents[part].append(entity_id)
     params: dict[str, object] = {"tenant": tenant_id, "location": location_id}
     drawer = [row[0] for row in conn.execute(_DRAWER_ORDERS, params)]
-    documents["shift_orders"] = sorted({*documents["shift_orders"], *drawer})
+    day = [row[0] for row in conn.execute(_DAY_ORDERS, params)]
+    documents["shift_orders"] = sorted({*documents["shift_orders"], *drawer, *day})
     held = documents["open_orders"] + documents["shift_orders"]
     params["orders"] = held
     documents["payment_shifts"] = [row[0] for row in conn.execute(_PAYMENT_SHIFTS, params)]

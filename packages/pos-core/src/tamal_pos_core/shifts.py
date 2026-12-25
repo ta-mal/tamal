@@ -300,6 +300,19 @@ def orders_of_open_shifts(
     ]
 
 
+def orders_of_business_day(orders: Iterable[Order], business_date: dt.date) -> list[Order]:
+    """What a snapshot also sends as `shift_orders` since v0.97.0 (#1507, proposed): every
+    order that is no longer open whose `business_date` is `business_date`, the location's
+    business today (its cutoff applied, `app.business_today`). A waiter's "Mi turno" counts her
+    day's sales and tips, so a cashier's close must not take them off a tablet that downloads a
+    snapshot later; with them `payment_shifts` names the closed shifts they were paid into."""
+    return [
+        order
+        for order in orders
+        if order.status is not OrderStatus.open and order.business_date == business_date
+    ]
+
+
 def payment_shifts(
     orders: Iterable[Order], shifts: Iterable[Shift], *, closed_weekdays: Collection[int] = ()
 ) -> list[Shift]:

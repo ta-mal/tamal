@@ -202,7 +202,12 @@ class PosSnapshot(Model):
     shift_orders: list[Order] = Field(
         description="Every order that is no longer open (closed or cancelled) and has a "
         "payment for one of `open_shifts`. With `open_orders` they are all the payments of "
-        "those shifts: enough to work out their expected cash, and to reprint a receipt."
+        "those shifts: enough to work out their expected cash, and to reprint a receipt. "
+        "Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` "
+        "is the location's business today (its `business_day_cutoff` applied), whatever shift "
+        "it was paid in: a waiter's \"Mi turno\" counts her day's sales and tips, so they stay "
+        "after a cashier closes the shift. `payment_shifts` names the closed shifts they were "
+        "paid into, and a device keeps such an order until its business day is over."
     )
     cash_movements: list[CashMovement] = Field(
         description="Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every "

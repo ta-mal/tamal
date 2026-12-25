@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.96.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.97.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -3313,7 +3313,7 @@ export interface PosSnapshot {
   /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. Since v0.23 (#410), when no shift of the register was open as the payment was taken, the drawer is the first one opened after it. */
   payment_shifts?: Shift[];
   settings: PosSettings;
-  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. */
+  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into, and a device keeps such an order until its business day is over. */
   shift_orders: Order[];
   staff: PosStaff[];
   stations: Station[];

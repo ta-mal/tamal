@@ -1,6 +1,7 @@
 import type {
   Area,
   CashMovement,
+  Location,
   MenuCategory,
   MenuItem,
   ModifierGroup,
@@ -16,6 +17,7 @@ import { DATA_TABLES } from '../db/schema';
 import { clearMarks, keepMarks, refusals } from './availability';
 import { clearSold, pruneSold } from './topSellers';
 import { WRITE_OFF_HELD_BY } from './handIn';
+import { businessToday } from './orderDocs';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
@@ -227,11 +229,22 @@ const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
-function pruneOrders(serverTime: string): SqlStatement {
+// #1507 (proposed): nor is one of the location's business today (`today`, the server's clock in
+// the location's time zone, its cutoff applied; the next day too, against a clock skew, never a
+// later one): the snapshot's `shift_orders` brings them since contract 0.97.0, for the waiter's
+// "Mi turno". When the device cannot tell its business today, nothing is kept for it.
+function pruneOrders(serverTime: string, today: string | null): SqlStatement {
+  const tomorrow =
+    today === null
+      ? null
+      : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
             AND id NOT IN (SELECT order_id FROM order_pending)
+            AND (? IS NULL
+                 OR COALESCE(json_extract(pos_order.doc, '$.business_date'), '') < ?
+                 OR json_extract(pos_order.doc, '$.business_date') > ?)
             AND NOT (
               status = 'cancelled'
               AND json_extract(pos_order.doc, '$.merged_into_order_id') IS NOT NULL
@@ -259,7 +272,7 @@ function pruneOrders(serverTime: string): SqlStatement {
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
-    params: [serverTime, serverTime, DRAWER_REACH_DAYS + 2],
+    params: [today, today, tomorrow, serverTime, serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 
@@ -309,22 +322,28 @@ const dropKeptOrphans = (): SqlStatement => ({
  * (`ShiftClose.hand_ins_left`) is not all received: her amount there is above what the receipts
  * the device holds that name the shift received, their corrections applied, never below 0
  * (`leftHandIns`, the server's `left_owed`). #1502 (proposed): plus what a manager wrote off of it
- * (`write_off`, never below 0 either), so a shift whose cash is all written off goes too.
+ * (`write_off`, never below 0 either), so a shift whose cash is all written off goes too. #1505:
+ * a receipt, correction or write-off the server refused (`cash_pending.refused`) counts for
+ * nothing (`STANDING_MOVEMENTS`): the server stored none of it, so the shift stays owed.
  */
+const NOT_REFUSED = (alias: string) =>
+  `${alias}.id NOT IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)`;
 const LEFT_RECEIVED = `MAX(0, COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
         WHERE json_extract(c.doc, '$.kind') = 'correction'
-          AND json_extract(c.doc, '$.corrects_id') = r.id), 0))
+          AND json_extract(c.doc, '$.corrects_id') = r.id
+          AND ${NOT_REFUSED('c')}), 0))
       FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'cash_in'
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
-        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0))`;
+        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
+        AND ${NOT_REFUSED('r')}), 0))`;
 // #1502: a standing write-off (`writeOffStands`: none the server held), never corrected
-// TODO: #1505 leave out a receipt or write-off the server refused (`cash_pending.refused`).
 const LEFT_WRITTEN_OFF = `COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount')) FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'write_off'
+        AND ${NOT_REFUSED('r')}
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
         AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
         AND NOT EXISTS (SELECT 1 FROM json_each(r.doc, '$.flags') AS f
@@ -404,6 +423,11 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
 export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> {
   if ((await readHeld(db)) === null) throw new Error('A pull needs a snapshot first.');
   const c = page.changes;
+  // #1507: the location's business today by the server's clock, for `pruneOrders`
+  const [held] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
+  const location =
+    c.location ?? (held === undefined ? null : (JSON.parse(String(held.value)) as Location));
+  const today = location === null ? null : businessToday(location, page.server_time);
   // The server lists each id once per page; deletions go last, as the contract's "then".
   await db.batch([
     ...(c.menu_categories?.upserts ?? []).map(category),
@@ -429,7 +453,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(page.has_more
       ? []
       : [
-          pruneOrders(page.server_time),
+          pruneOrders(page.server_time, today),
           ...pruneShifts(page.server_time),
           pruneSold(page.server_time),
         ]),
