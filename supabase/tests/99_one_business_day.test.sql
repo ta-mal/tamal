@@ -9,6 +9,7 @@ select * from no_plan();
 \set OWN '''11111111-1111-4111-8111-111111111497'''
 \set LIME '''17000000-0000-7000-8000-000000001497'''
 \set TACO '''27000000-0000-7000-8000-000000001497'''
+\set ALERT '''37000000-0000-7000-8000-000000001497'''
 
 insert into public.tenant (id, name) values (:TA, 'Taquería de la madrugada');
 insert into public.location (tenant_id, id, name, timezone) values (:TA, :LOC, 'Centro', 'America/Mexico_City');
@@ -99,6 +100,23 @@ select is(app.tenant_today(:TA), '2026-12-09'::date, 'for the tenant too');
 select is(pg_temp.ai_recipe('30.000000') ->> 'code', 'applied', 'an AI change in the afternoon');
 select is((select r.effective_from from public.recipe r where r.menu_item_id = :TACO and r.status = 'confirmed'
            order by r.recipe_version desc limit 1), '2026-12-09'::date, 'starts on the calendar day, as before');
+
+-- a margin alert written at 02:00 on the 9th was judged on the 8th: the 9th can end it -----------
+-- The taco is over its goal on the 10th (90 %) but reached it on the 9th (10 %).
+update public.dish_cost_snapshot set cost = 1000, margin = 9000, food_cost_pct = 10, price_net = 10000
+where menu_item_id = :TACO and location_id = :LOC and date = '2026-12-09';
+insert into public.dish_cost_snapshot (tenant_id, menu_item_id, location_id, date, cost, price_net, margin, food_cost_pct, confidence)
+values (:TA, :TACO, :LOC, '2026-12-10', 9000, 10000, 1000, 90, 'confirmed');
+insert into public.alert (id, tenant_id, location_id, kind, menu_item_id, value, data, updated_at)
+values (:ALERT, :TA, :LOC, 'margin_breach', :TACO, 90, '{"target_food_cost_pct": "35"}', pg_temp.at('02:00')::timestamptz);
+select is((select count(*) from public.dish_cost_snapshot s where s.menu_item_id = :TACO and s.date = '2026-12-09'
+           and s.cost = 1000), 1::bigint, 'the 9th has its cost');
+select set_config('app.now', '2026-12-10 14:00 America/Mexico_City', true);
+select is(app.business_today(:LOC), '2026-12-10'::date, 'on the 10th in the afternoon');
+select is((select d.over_target from app.dish_costs(:LOC, '2026-12-10', :TACO) d), true, 'the taco is over its goal today');
+select app.refresh_alerts();
+select is((select a.status from public.alert a where a.id = :ALERT), 'resolved',
+          'the alert judged on the 8th ends: the 9th, a later business day, reached the goal');
 
 -- app.today, the tests' and the nightly's day hook, still wins ----------------------------------
 select set_config('app.today', '2026-01-15', true);

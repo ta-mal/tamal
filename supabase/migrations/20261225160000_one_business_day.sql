@@ -18,6 +18,10 @@
 --    direct save of one dish always name the same day (the earliest business day of the tenant's locations). Closes
 --    the two `TODO: #1497` of 20261225140000_recipe_business_day.sql. The bodies are otherwise those of
 --    20261213120000_recipe_writes.sql.
+-- 3. app.refresh_alerts ends a margin alert when some day since it was last written reached the goal. "Since" was
+--    the calendar date of its `updated_at`; it is now the business day of that instant, the day app.business_today
+--    named when the alert was judged, so a day is neither skipped nor counted twice. The body is otherwise the one
+--    of 20261225110000_alerts.sql.
 
 create or replace function app.business_today(loc uuid default null) returns date
 language sql stable set search_path = ''
@@ -101,4 +105,86 @@ as $$
     when 'import_batch.rollback' then
       (select b.version from public.import_batch b where b.id = target_id)
   end
+$$;
+
+create or replace function app.refresh_alerts() returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  t constant uuid := app.current_tenant_id();
+  wrong jsonb;
+begin
+  if t is null then
+    raise exception 'the request carries no tenant' using errcode = '42501';
+  end if;
+  -- one at a time: a second read does not wait, it shows the rows as they are. Only the first ever is waited for.
+  if not pg_try_advisory_xact_lock(hashtextextended('alerts:' || t::text, 0)) then
+    if exists (select 1 from public.tenant x where x.id = t and x.alerts_read_at is not null) then
+      return;
+    end if;
+    perform pg_advisory_xact_lock(hashtextextended('alerts:' || t::text, 0));
+    if exists (select 1 from public.tenant x where x.id = t and x.alerts_read_at is not null) then
+      return;
+    end if;
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(p)), '[]') into wrong from app.alert_problems(t) p;
+
+  update public.alert a set status = 'resolved', threshold = null
+  where a.tenant_id = t and a.data is not null and a.status <> 'resolved' and (
+    not exists (
+      select 1 from jsonb_populate_recordset(null::public.alert, wrong) p
+      where p.kind = a.kind and p.location_id is not distinct from a.location_id and p.ingredient_id is not distinct from a.ingredient_id
+        and p.menu_item_id is not distinct from a.menu_item_id and p.stock_count_id is not distinct from a.stock_count_id)
+    -- it ended and came back while nobody looked. A price: it went under the line, and the rise after that was entered since the row
+    -- was written. A late invoice or a cancelled one that only moves the day it rose changes nothing.
+    or a.kind = 'price_increase' and exists (
+      select 1 from jsonb_populate_recordset(null::public.alert, wrong) p
+      join public.ingredient_price low on low.tenant_id = t and low.ingredient_id = p.ingredient_id and low.source <> 'benchmark'
+        and low.effective_from > (a.data ->> 'since')::date and low.effective_from < (p.data ->> 'since')::date
+        and round(low.unit_price_net / (a.data ->> 'old_unit_price')::numeric, 4) < 1.2
+      join public.ingredient_price up on up.tenant_id = t and up.ingredient_id = p.ingredient_id and up.source <> 'benchmark'
+        and up.effective_from = (p.data ->> 'since')::date and up.created_at > a.updated_at
+      where p.kind = a.kind and p.ingredient_id = a.ingredient_id)
+    -- a stock: there was enough after some movement since then, for the minimum of that moment
+    or a.kind = 'low_stock' and exists (
+      select 1 from (
+        select m.created_at, sum(m.qty_delta) as own, sum(sum(m.qty_delta)) over (order by m.created_at desc) as later
+        from public.stock_movement m
+        where m.tenant_id = t and m.location_id = a.location_id and m.ingredient_id = a.ingredient_id and m.created_at > a.updated_at
+        group by m.created_at) s
+      join public.stock_level sl on sl.tenant_id = t and sl.location_id = a.location_id and sl.ingredient_id = a.ingredient_id
+      join public.ingredient_location il on il.tenant_id = t and il.location_id = a.location_id and il.ingredient_id = a.ingredient_id
+      where sl.on_hand - s.later + s.own >= case when s.created_at < il.updated_at then (a.data ->> 'min_qty')::numeric else il.min_qty end)
+    -- the same for a dish: some day since then it reached its goal (since: the business day of updated_at, #1497)
+    or a.kind = 'margin_breach' and exists (
+      select 1 from public.dish_cost_snapshot s
+      join public.location l on l.id = s.location_id
+      cross join lateral (select a.updated_at at time zone l.timezone as at) u
+      where s.tenant_id = t and s.menu_item_id = a.menu_item_id and s.location_id = a.location_id and s.price_net > 0
+        and s.date > case when u.at::time < l.business_day_cutoff then u.at::date - 1 else u.at::date end
+        and s.date < app.business_today(l.id)
+        and round(100.0 * s.cost / s.price_net, 4) <= (a.data ->> 'target_food_cost_pct')::numeric));
+
+  update public.alert a
+  set data = p.data, value = p.value,
+      status = case when p.value > a.threshold then 'open' else a.status end,
+      acknowledged_by = case when p.value > a.threshold then null else a.acknowledged_by end,
+      acknowledged_at = case when p.value > a.threshold then null else a.acknowledged_at end,
+      threshold = case when p.value > a.threshold then null else a.threshold end
+  from jsonb_populate_recordset(null::public.alert, wrong) p
+  where a.tenant_id = t and a.data is not null and a.status <> 'resolved' and p.kind = a.kind
+    and p.location_id is not distinct from a.location_id and p.ingredient_id is not distinct from a.ingredient_id
+    and p.menu_item_id is not distinct from a.menu_item_id and p.stock_count_id is not distinct from a.stock_count_id
+    and (a.data, a.value) is distinct from (p.data, p.value);
+
+  insert into public.alert (tenant_id, location_id, kind, ingredient_id, menu_item_id, stock_count_id, value, data)
+  select t, p.location_id, p.kind, p.ingredient_id, p.menu_item_id, p.stock_count_id, p.value, p.data
+  from jsonb_populate_recordset(null::public.alert, wrong) p
+  on conflict (tenant_id, kind, location_id, (coalesce(ingredient_id, menu_item_id, stock_count_id))) where data is not null and status <> 'resolved' do nothing;
+  update public.tenant x set alerts_read_at = now() where x.id = t and x.alerts_read_at is null;
+exception when foreign_key_violation or deadlock_detected then
+  -- a count or an import was being undone: the rows stay as they were and the next read makes them match, if there was ever one
+  if exists (select 1 from public.tenant x where x.id = t and x.alerts_read_at is null) then
+    raise;
+  end if;
+end
 $$;
