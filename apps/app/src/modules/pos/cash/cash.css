@@ -74,8 +74,9 @@
 .cash-what i {
   color: var(--muted-foreground);
 }
-/* #1496: another drawer received the same cash of a closed corte */
-.cash-twice {
+/* #1496: another drawer received the same cash of a closed corte; #1513: the server refused it */
+.cash-twice,
+.cash-refused {
   display: block;
   margin: 4px 0;
   padding: 4px 8px;

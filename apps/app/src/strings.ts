@@ -1533,6 +1533,10 @@ export const S = {
       // it corrects its receipt.
       receivedTwice:
         'Otro cajón también recibió este efectivo. Si no está en este cajón, toca Corregir y pon $0.00.',
+      // DECISION (proposed, recommended default, 2026-12-25, #1513): a movement the server
+      // refused stays listed, counted nowhere; a refused receipt is received again.
+      movementRefused:
+        'El servidor no aceptó este movimiento: no cuenta en el cajón. Si era efectivo de un mesero, vuelve a recibirlo.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474): the close sheet receives it
       // too; a close that leaves some is a manager's.
       handInsCloseBlocked:

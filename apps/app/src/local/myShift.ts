@@ -14,6 +14,7 @@ import { heldOrders, heldShifts } from './shiftStore';
 import { countedPayments, countsAsTicket, shiftsById, tableCashOf } from './shiftRules';
 import { businessToday } from './orderDocs';
 import { readState } from './orderStore';
+import { onServerClock } from './serverClock';
 import { qrInReviewIds } from './shiftReport';
 
 /**
@@ -249,13 +250,14 @@ export function myShiftOf(input: MyShiftInput): MyShift {
 }
 
 /**
- * Reads what `myShiftOf` needs from the device's database; `nowMs` is the instant whose business
- * day counts (#1507): the location's time zone and cutoff, as the orders' own `business_date`.
+ * Reads what `myShiftOf` needs from the device's database; `tabletNowMs` is the tablet's reading
+ * of the instant whose business day counts (#1507), put on the server's clock (#1513,
+ * `onServerClock`): the location's time zone and cutoff, as the orders' own `business_date`.
  */
 export async function readMyShift(
   db: LocalDb,
   staffId: string,
-  nowMs: number = Date.now(),
+  tabletNowMs: number = Date.now(),
 ): Promise<MyShift> {
   const [orders, shifts, pending, where, location, moves] = await Promise.all([
     heldOrders(db),
@@ -276,8 +278,12 @@ export async function readMyShift(
     shifts,
     staffId,
     locationId,
-    // TODO: #1513 the tablet's clock here, the server's in the prune: decide on a skew of days
-    today: location === null ? null : businessToday(location, new Date(nowMs).toISOString()),
+    // #1513 (proposed, recommended default): on the server's clock as the last pulls told it,
+    // as the prune's `today` is (`server_time`); the tablet's own clock only before any answer
+    today:
+      location === null
+        ? null
+        : businessToday(location, new Date(onServerClock(tabletNowMs)).toISOString()),
     pendingOrderIds: ids(false),
     refusedOrderIds: ids(true),
     closedWeekdays: location?.closed_weekdays ?? [],
