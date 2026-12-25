@@ -528,6 +528,7 @@ export function createShiftCommands(
         // close (Caja and the close sheet offer "Recibir"); a close that leaves some is a
         // manager's, and it names what it leaves so her Mi turno keeps showing it. The server
         // holds a close that leaves some by anyone else `permission_missing`.
+        // TODO: #1487 cash a close leaves with a waiter has no way to be received afterwards
         const left = await handInsOf(db, shift, movements);
         if (left.length > 0) {
           try {

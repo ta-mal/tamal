@@ -395,6 +395,7 @@ def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
         return set()
     close = shift.close
     people = [shift.opened_by, close.by if close is not None else None]
+    # TODO: #1487 a waiter deactivated after the close makes this shift unknown_staff from then on
     left = [h.staff_id for h in close.hand_ins_left] if close is not None else []
     flags: set[SyncFlag] = set()
     if not _known([*people, *left], ctx.staff):

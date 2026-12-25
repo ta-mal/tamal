@@ -29,11 +29,11 @@ const GERENTE: PosStaff = {
 const DEVICE = id(900);
 const COUNT = [{ denomination: centavos(50000), count: 1 }];
 
-async function anaCharged() {
+async function anaCharged(gerente: PosStaff = GERENTE) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ staff: [ANA, BETO, GERENTE], open_orders: [] }));
+  await applySnapshot(db, snapshotOf({ staff: [ANA, BETO, gerente], open_orders: [] }));
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const tick = () => (clock += 1000);
   const commandsOf = (who: PosStaff) =>
@@ -62,7 +62,7 @@ async function anaCharged() {
     tip: 500,
     tendered: 3500,
   });
-  return { db, cashier, manager: commandsOf(GERENTE) };
+  return { db, cashier, manager: commandsOf(gerente) };
 }
 
 describe('cash a waiter still holds at the close (#1474)', () => {
@@ -90,5 +90,14 @@ describe('cash a waiter still holds at the close (#1474)', () => {
       expected_cash: 50000,
       hand_ins_left: [{ staff_id: ANA.id, amount: 3500 }],
     });
+  });
+
+  it('a manager no longer active cannot close leaving it', async () => {
+    const { db, manager } = await anaCharged({ ...GERENTE, is_active: false });
+    // refused before it reaches the hand-ins: an inactive person may not close at all
+    await expect(manager.close({ counted: COUNT, note: null })).rejects.toMatchObject({
+      code: 'permission_missing',
+    });
+    expect((await readCashDesk(db, DEVICE))?.shift.status).toBe('open');
   });
 });

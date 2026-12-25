@@ -199,6 +199,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     : ZERO;
   // #1474: the device drops a closed shift's orders, so what its close left with her is read
   // from the close (the first close stands, so a recount does not change it)
+  // TODO: #1487 nothing records that she handed it over later, so this stays until the shift goes
   const toHandInClosed = cappedSum(
     shifts
       .filter((s) => s.status === 'closed')

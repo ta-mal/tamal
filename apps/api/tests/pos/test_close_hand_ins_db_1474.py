@@ -31,6 +31,13 @@ def _stored_shift(rig: Rig, shift_id: UUID) -> p.Shift:
 
 
 def _close(rig: Rig, closer_role: str) -> tuple[p.Shift, list[p.SyncFlag]]:
+    stored, flags, _ = _close_as(rig, closer_role)
+    return stored, flags
+
+
+def _close_as(
+    rig: Rig, closer_role: str
+) -> tuple[p.Shift, list[p.SyncFlag], tuple[UUID, p.Shift, list[p.PinSession]]]:
     rig.prove = True
     tablet = rig.device()
     cashier, waiter = rig.person("cashier"), rig.person("waiter")
@@ -51,7 +58,7 @@ def _close(rig: Rig, closer_role: str) -> tuple[p.Shift, list[p.SyncFlag]]:
     answer = rig.push(tablet, shifts=[closed], sessions=sessions)
     (result,) = [r for r in answer.results if r.entity.value == "shift"]
     assert result.outcome.value == "applied", answer.results
-    return _stored_shift(rig, shift.id), result.flags
+    return _stored_shift(rig, shift.id), result.flags, (tablet, closed, sessions)
 
 
 @pytest.mark.db
@@ -68,6 +75,29 @@ def test_a_managers_close_that_leaves_a_waiters_cash_is_clean(rig: Rig) -> None:
     stored, flags = _close(rig, "manager")
     assert stored.close is not None and len(stored.close.hand_ins_left) == 1
     assert p.SyncFlag.permission_missing not in flags
+
+
+@pytest.mark.db
+def test_a_recount_keeps_what_the_first_close_left_in_the_database(rig: Rig) -> None:
+    first, _, (tablet, closed, sessions) = _close_as(rig, "manager")
+    assert first.close is not None
+    for n, carried in enumerate((first.close.hand_ins_left, [])):  # its own, then one dropping it
+        recount = first.close.model_copy(
+            update={
+                "at": at(40 + n), "counted_cash": 200000, "expected_cash": 200000,
+                "counted": [p.DenominationCount(denomination=100000, count=2)],
+                "recount_reason": "Faltó un billete", "hand_ins_left": carried,
+            }
+        )  # fmt: skip
+        again = closed.model_copy(update={"close": recount, "updated_at": at(40 + n)})
+        answer = rig.push(tablet, shifts=[again], sessions=sessions)
+        (result,) = [r for r in answer.results if r.entity.value == "shift"]
+        assert result.outcome.value in {"applied", "merged"}, answer.results
+        stored = _stored_shift(rig, closed.id)
+        assert stored.recount is not None and stored.recount.close is not None
+        assert stored.recount.close.counted_cash == 200000
+        assert stored.close is not None
+        assert stored.close.hand_ins_left == first.close.hand_ins_left
 
 
 @pytest.mark.db

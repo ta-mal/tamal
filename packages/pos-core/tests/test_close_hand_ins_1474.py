@@ -64,6 +64,29 @@ def test_a_close_that_leaves_cash_with_someone_the_server_does_not_know_is_flagg
     assert SyncFlag.unknown_staff in _shift_flags(_closed(MANAGER, left))
 
 
+def _recount(left: list[p.HandInLeft]) -> p.Shift:
+    close = shift_close(20, 160000, by=MANAGER).model_copy(
+        update={
+            "recount_reason": "Faltó un billete",
+            "opening_float": 150000,
+            "hand_ins_left": left,
+        }
+    )
+    return shift(close=close, t=20)
+
+
+def test_a_recount_keeps_what_the_first_close_left_whatever_it_carries() -> None:
+    left = [p.HandInLeft(staff_id=WAITER, amount=13000)]
+    stored = merge_shift(None, _closed(MANAGER, left), KNOWS).document
+    assert stored is not None
+    for carried in (left, []):  # the tablet's own recount, then one that dropped it
+        answer = merge_shift(stored, _recount(carried), KNOWS)
+        assert answer.document is not None and answer.document.close is not None
+        assert answer.document.recount is not None  # the recount stands apart
+        assert answer.document.close.hand_ins_left == left
+        assert SyncFlag.permission_missing not in answer.result.flags
+
+
 def test_a_close_from_before_v0_92_reads_as_leaving_nothing() -> None:
     raw = _closed(CASHIER, []).model_dump(mode="json")
     del raw["close"]["hand_ins_left"]

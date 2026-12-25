@@ -168,6 +168,7 @@ const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
         {
           // A waiting movement keeps its shift: the cash push finds the location through it
           // (`cashOutbox.ts`), so without it the movement would never be pushed (#748).
+          // TODO: #1487 a closed shift whose close left a waiter's cash goes too, and Mi turno with it
           sql: `DELETE FROM pos_shift
                 WHERE id NOT IN (SELECT shift_id FROM shift_pending)
                   AND id NOT IN (SELECT m.shift_id FROM cash_pending p
