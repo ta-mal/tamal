@@ -16,6 +16,9 @@
 --    app.recost_import do, not from app.tenant_days' first day (the calendar day): that left the business day out,
 --    and undoing an ingredient import, which recomputes from the start, wrote a snapshot that was not there before.
 -- TODO: #1497 the readers that still ask the calendar day (app.business_today, app.tenant_today) move to the business day.
+-- TODO: #1497 app.apply_recipe (the AI's approved recipe.upsert) still starts on app.tenant_today: one it applies between
+--   midnight and the cutoff starts on the calendar day, and a direct save of that dish before the cutoff is then refused
+--   ("a later version ... starts after that date") until the cutoff passes.
 
 create or replace function app.upsert_recipe(p_values jsonb, p_request_id text default null, out id uuid)
 language plpgsql security definer set search_path = ''

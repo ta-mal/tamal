@@ -1,7 +1,7 @@
 -- TM-1495 (migrations/20261225140000_recipe_business_day.sql). A tenant of this test's own; rolled back.
 -- A recipe saved between midnight and the location's cutoff starts with the business day it was made in, the day the
 -- inventory's writes (waste, receipts, the ingredient import) call today, not the new calendar day. app.now pins the
--- clock, so the test holds at any hour.
+-- hour on today's date, so the test holds at any hour and on any date.
 begin;
 select * from no_plan();
 
@@ -37,23 +37,31 @@ begin
 end
 $$;
 
--- Mexico City is UTC-6 in December: 07:30Z is 01:30 local, before the 05:00 cutoff.
-set local app.now = '2026-12-10 07:30:00+00';
-select is(app.price_today(:TA), date '2026-12-09', 'at 01:30 the inventory''s today is still the business day before');
-select is(pg_temp.recipe(:TACO), date '2026-12-09', 'a recipe saved at 01:30 starts on that business day, not the calendar day');
+-- The real calendar day in Mexico City, plus `k` days, and an hour of it: app.now moves the business-day clock
+-- (app.price_today), while the calendar readers (app.tenant_today, app.tenant_days) keep the real now(), so the test
+-- pins app.now on today's own date.
+create function pg_temp.day(k int default 0) returns date language sql stable as $$
+  select (now() at time zone 'America/Mexico_City')::date + k
+$$;
+create function pg_temp.at(t time) returns text language sql stable as $$
+  select ((pg_temp.day() + t) at time zone 'America/Mexico_City')::text
+$$;
+
+select set_config('app.now', pg_temp.at('01:30'), true);
+select is(app.price_today(:TA), pg_temp.day(-1), 'at 01:30, before the 05:00 cutoff, the inventory''s today is the day before');
+select is(pg_temp.recipe(:TACO), pg_temp.day(-1), 'a recipe saved at 01:30 starts on that business day, not the calendar day');
 select is(app.recipe_of_record(:TACO, null, app.price_today(:TA)) is not null, true,
           'so a waste or a sale of that business day finds it');
-select is((select s.cost from public.dish_cost_snapshot s where s.menu_item_id = :TACO and s.date = '2026-12-09'), 100::bigint,
+select is((select s.cost from public.dish_cost_snapshot s where s.menu_item_id = :TACO and s.date = pg_temp.day(-1)), 100::bigint,
           'and the dish is costed from that day: 10 g at 0.10 pesos');
-select lives_ok($$select pg_temp.recipe('37000000-0000-7000-8000-000000001495', '2026-12-09')$$,
+select lives_ok(format('select pg_temp.recipe(%L, %L)', :TORTA, pg_temp.day(-1)),
                 'the business day may be named: it is not a day in the past');
-select throws_ok($$select pg_temp.recipe('37000000-0000-7000-8000-000000001495', '2026-12-08')$$, '22023',
-                 'effective_from cannot be before today',
-                 'the day before it is');
+select throws_ok(format('select pg_temp.recipe(%L, %L)', :TORTA, pg_temp.day(-2)), '22023',
+                 'effective_from cannot be before today', 'the day before it is');
 
--- 20:00Z is 14:00 local: the business day is the calendar day.
-set local app.now = '2026-12-10 20:00:00+00';
-select is(pg_temp.recipe(:SOPA), date '2026-12-10', 'in the afternoon a recipe starts on the calendar day');
+-- 14:00 local: the business day is the calendar day.
+select set_config('app.now', pg_temp.at('14:00'), true);
+select is(pg_temp.recipe(:SOPA), pg_temp.day(), 'in the afternoon a recipe starts on the calendar day');
 
 select * from finish();
 rollback;
