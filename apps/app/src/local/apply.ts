@@ -378,6 +378,7 @@ const AWAY = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'cash_in
 const AWAY_FIX = (alias: string) => `json_extract(${alias}.doc, '$.kind') = 'correction'
           AND json_extract(${alias}.doc, '$.corrects_id') = r.id AND ${alias}.shift_id = r.shift_id
           AND ${NOT_REFUSED(alias)} AND ${HELD(alias)}`;
+// TODO: #1529 a receipt's corrected total no lower than 0
 const AWAY_NAMED = `COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c

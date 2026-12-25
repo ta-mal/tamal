@@ -128,6 +128,7 @@ _AWAY = f"""m.tenant_id = z.tenant_id and m.location_id = z.location_id
 _AWAY_FIX = f"""c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
                    and c.corrects_id = m.id and c.kind = 'correction'
                    and not (c.flags && array[{_HELD}]::text[])"""
+# TODO: #1529 a receipt's corrected total no lower than 0
 _AWAY_NAMED = f"""coalesce((
         select sum(m.amount + coalesce((
                  select sum(c.amount) from public.pos_cash_movement c

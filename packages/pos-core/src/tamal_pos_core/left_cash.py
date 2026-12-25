@@ -89,6 +89,7 @@ def left_pending(shift_id: UUID, left: HandInLeft, cash_movements: Iterable[Cash
     lowered = sum(-m.amount for m in fixes if m.amount < 0)
     away = {i for r in aways.values() for i in r.covers_payment_ids or ()} & worth.keys()
     away_worth = sum(worth[i] for i in away)
+    # TODO: #1529 a receipt's corrected total no lower than 0 (here, `leftPending`, both SQL)
     gap = away_worth - sum(r.amount + fixed.get(r.id, 0) for r in aways.values())
     fill = min(left.spare, max(0, gap))
     now = sum(worth.values()) - away_worth + max(0, left.short + gap - fill)

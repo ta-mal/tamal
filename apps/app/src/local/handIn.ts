@@ -170,6 +170,7 @@ export function leftPending(
   );
   const awayWorth = cappedSum([...away].map((i) => worth.get(i) ?? (0 as Centavos)));
   let named = 0;
+  // TODO: #1529 a receipt's corrected total no lower than 0
   for (const r of aways.values()) named += r.amount + (fixed.get(r.id) ?? 0);
   const gap = awayWorth - named;
   const fill = Math.min(left.spare ?? 0, Math.max(0, gap));
