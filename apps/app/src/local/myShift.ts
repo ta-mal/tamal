@@ -276,6 +276,7 @@ export async function readMyShift(
     shifts,
     staffId,
     locationId,
+    // TODO: #1513 the tablet's clock here, the server's in the prune: decide on a skew of days
     today: location === null ? null : businessToday(location, new Date(nowMs).toISOString()),
     pendingOrderIds: ids(false),
     refusedOrderIds: ids(true),
