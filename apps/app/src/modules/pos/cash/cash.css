@@ -3,6 +3,8 @@
 
 .cash {
   display: grid;
+  /* One column that may be narrower than its widest row: on a phone the buttons stay in the card (#1535) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   max-width: 720px;
   padding: 20px;
@@ -32,7 +34,7 @@
 }
 .cash-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 .cash-label {
@@ -54,11 +56,24 @@
 }
 .cash-row {
   display: grid;
-  grid-template-columns: 56px 1fr auto auto;
+  grid-template-columns: 56px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
   min-height: 56px;
   border-bottom: 1px solid var(--border);
+}
+/* A narrow phone has no room for the time, the words, the amount and "Corregir" in one line:
+   the button goes under them, on the right (#1535). */
+@media (max-width: 400px) {
+  .cash-row {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    row-gap: 4px;
+    padding-block: 6px;
+  }
+  .cash-row > button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
 }
 /* A waiter's cash to receive: the line, then its buttons (#1502: "Dar por perdido", "Recibir"). */
 .cash-handins .cash-row {

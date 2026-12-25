@@ -189,6 +189,31 @@ describe('the floor', () => {
     expect(summarize(floorOf([]))).toEqual({ tables: 3, occupied: 0, orders: 0, due: 0, bills: 0 });
   });
 
+  it('counts only one person\'s tables and what their orders owe under "Mis mesas" (#1535)', () => {
+    expect(summarize(floor, ANA_ID)).toEqual({
+      tables: 1,
+      occupied: 1,
+      orders: 2,
+      due: 3000 + 3000,
+      bills: 0,
+    });
+    expect(summarize(floor, BETO_ID)).toEqual({
+      tables: 1,
+      occupied: 1,
+      orders: 1,
+      due: 4500,
+      bills: 1,
+    });
+    expect(summarize(floor, 'nobody')).toEqual({
+      tables: 0,
+      occupied: 0,
+      orders: 0,
+      due: 0,
+      bills: 0,
+    });
+    expect(summarize(floor, null)).toEqual(summarize(floor));
+  });
+
   it('does not let an order paid twice take away what the others owe (#908)', () => {
     const twice = openOrderOf(4, { table: DOS, lines: [WATER], paid: 5000 });
     expect(twice.totals.due).toBeLessThan(0);
