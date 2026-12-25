@@ -321,6 +321,7 @@ const LEFT_RECEIVED = `MAX(0, COALESCE((
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
         AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0))`;
 // #1502: a standing write-off (`writeOffStands`: none the server held), never corrected
+// TODO: #1505 leave out a receipt or write-off the server refused (`cash_pending.refused`).
 const LEFT_WRITTEN_OFF = `COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount')) FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'write_off'
