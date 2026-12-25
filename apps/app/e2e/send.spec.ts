@@ -165,7 +165,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     const alert = ticket(page).getByRole('alert');
     await expect(alert).toContainText(`No se imprimió la comanda de ${setup.barra}`);
     await expect(alert).toContainText('La impresora no responde');
-    await expect(alert).toContainText('avísale a cocina a mano');
+    await expect(alert).toContainText('avísale a barra a mano');
     // The line counts as sent: it shows "Enviado" and there is nothing left to send.
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
@@ -232,7 +232,7 @@ test.describe('send to kitchen and bar (#166)', () => {
       `No se imprimió la comanda de ${setup.cocina}`,
     );
     await expect(ticket(page).getByRole('alert')).toContainText(
-      'Esta tablet no tiene una impresora conectada',
+      'Aquí no hay una impresora conectada',
     );
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
@@ -254,7 +254,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     await startOrder(page, setup);
     await tap(page, setup.taco);
     await tap(page, setup.agua);
-    const hold = ticket(page).getByRole('checkbox', { name: `No enviar ${setup.agua} todavía` });
+    const hold = ticket(page).getByRole('checkbox', { name: `Enviar ${setup.agua}` });
     await hold.click();
     await expect(
       ticket(page).getByRole('button', { name: 'Enviar 1 · 1 se quedan' }),
@@ -369,7 +369,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     await tap(page, setup.taco);
     await tap(page, setup.agua);
     await ticket(page)
-      .getByRole('checkbox', { name: `No enviar ${setup.agua} todavía` })
+      .getByRole('checkbox', { name: `Enviar ${setup.agua}` })
       .click();
     // A tablet shows the buttons of the selected line only (#1191): tap the dish first.
     await ticket(page).locator('.pos-tline-main', { hasText: setup.taco }).click();

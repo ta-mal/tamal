@@ -12,6 +12,7 @@ import {
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { amountLeft, amountText, isSent } from '../orders';
+import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -230,14 +231,15 @@ const UnsentRow = memo(function UnsentRow({
           aria-checked={!hold.held}
           className="pos-hold"
           data-testid="hold-line"
-          aria-label={
-            hold.held ? S.pos.ticket.release(line.name) : S.pos.ticket.holdBack(line.name)
-          }
+          aria-label={S.pos.ticket.sendLine(line.name)}
           onClick={() => {
             hold.onToggle(key);
           }}
         >
           {!hold.held && <Icon name="check" />}
+          <span className="pos-hold-word" aria-hidden="true">
+            {hold.held ? S.pos.ticket.holdWordWait : S.pos.ticket.holdWordSend}
+          </span>
         </button>
       )}
       <LineBody
@@ -331,6 +333,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   sending: boolean;
   /** D11: the station whose ticket is at the printer; the Enviar button names it. */
   printingAt?: string | null | undefined;
+  /** TM-1451: the stations Enviar goes to (without the held dishes) and those with no printer here. */
+  sendTo?: { names: readonly string[]; noPrinter: readonly string[] } | null | undefined;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: SendNote | null;
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
@@ -384,6 +388,7 @@ export function Ticket({
   onPay,
   sending,
   printingAt,
+  sendTo,
   sendNote,
   offer,
   onSend,
@@ -486,6 +491,12 @@ export function Ticket({
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
   const staying = pieces(heldList);
+  // The phone's bar: what waits to go; with nothing waiting and a ticket that did not come out
+  // (the chips above are only station names), what happened, in words (TM-1451).
+  const barWhat =
+    unsent > 0
+      ? S.pos.ticket.barUnsent(unsent)
+      : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
   const toggle = unsentList.length > 1 ? onToggleHold : undefined;
   const holdable = toggle !== undefined;
   const noteOf = (line: OrderLine): string | null =>
@@ -898,16 +909,14 @@ export function Ticket({
             className="pos-ticket-bar"
             aria-expanded={open}
             aria-label={S.pos.ticket.seeOrder(
-              unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows)),
+              barWhat,
               order === null ? formatCentavos(0) : amountText(order),
             )}
             onClick={() => {
               setOpen(true);
             }}
           >
-            <span>
-              {unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows))}
-            </span>
+            <span>{barWhat}</span>
             <b data-testid="order-bar-amount">
               {order === null ? formatCentavos(0) : amountText(order)}
             </b>
@@ -927,14 +936,26 @@ export function Ticket({
                   onSend();
                 }}
               >
-                <Icon name="send" />
-                {sending
-                  ? printingAt != null
-                    ? S.pos.ticket.printingAt(printingAt)
-                    : S.pos.ticket.sending
-                  : holdable && staying > 0
-                    ? S.pos.ticket.sendSome(unsent - staying, staying)
-                    : S.pos.ticket.send(unsent)}
+                <span className="pos-send-main">
+                  <Icon name="send" />
+                  {sending
+                    ? printingAt != null
+                      ? S.pos.ticket.printingAt(printingAt)
+                      : S.pos.ticket.sending
+                    : holdable && staying > 0
+                      ? S.pos.ticket.sendSome(unsent - staying, staying)
+                      : S.pos.ticket.send(unsent)}
+                </span>
+                {/* TM-1451: where Enviar goes, and a station with no printer here, before the
+                    tap; a second line of the button, so no screen gets taller. */}
+                {!sending && sendTo != null && sendTo.names.length > 0 && (
+                  <>
+                    {' '}
+                    <small className="pos-send-target" data-testid="send-target">
+                      {sendToLine(sendTo)}
+                    </small>
+                  </>
+                )}
               </button>
             ) : (
               !tablet && allSent('p')

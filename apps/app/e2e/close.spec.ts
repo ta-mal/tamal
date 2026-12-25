@@ -325,7 +325,7 @@ test.describe('close and print the receipt (#174)', () => {
         .getByTestId('closed-notice')
         .getByRole('alert')
         .filter({ hasText: 'No salió el recibo' }),
-    ).toContainText('esta tablet no tiene una impresora conectada.');
+    ).toContainText('aquí no hay una impresora conectada.');
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(table(page, own)).toContainText('Libre');
   });

@@ -760,19 +760,55 @@
 .pos-hold::before {
   content: '';
   position: absolute;
-  inset: 11px;
+  inset-block-start: 2px;
+  inset-inline-start: 11px;
+  inline-size: 22px;
+  block-size: 22px;
+  box-sizing: border-box;
   border: 2px solid var(--primary);
   border-radius: 6px;
   background: var(--card);
 }
 .pos-hold .icon {
-  position: relative;
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 15px;
   inline-size: 14px;
   block-size: 14px;
   stroke-width: 3;
 }
+/* TM-1451: what the box does, in a word under it ("Enviar" when ticked, "Espera" when not). */
+.pos-hold-word {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.pos-tline.is-held .pos-hold {
+  color: var(--muted-foreground);
+}
 .pos-tline.is-held .pos-hold::before {
   border-color: var(--border);
+}
+/* TM-1451: where Enviar goes, a second line inside the button (it never makes a screen taller);
+   one line, cut with an ellipsis when the button is narrow. */
+.pos-send-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pos-send .pos-send-target {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: inherit;
 }
 .pos-tline.is-held .pos-tline-main {
   color: var(--muted-foreground);
@@ -1150,7 +1186,8 @@
   }
 }
 .pos-send {
-  gap: 10px;
+  flex-direction: column;
+  gap: 0;
   margin-bottom: 8px;
 }
 .pos-reprint-button {
