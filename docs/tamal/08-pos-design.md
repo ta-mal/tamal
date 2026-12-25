@@ -580,7 +580,9 @@ All 12 decided: ERMO, 2026-12-15, each as recommended below. (The sections above
    (the role table in `tamal_contracts.permissions`, or a setting the server reads), and the
    waiter's cash then needs its own shift or a hand-in to the cashier. Until then the phone shows
    **Imprimir cuenta**, not **Cobrar**. (#1449, proposed: the cash goes to the cashier by a hand-in:
-   Caja's "Recibir", Mi turno's "Traes $X por entregar"; entry in `docs/decisions/pos-sync.md`.)
+   Caja's "Recibir", Mi turno's "Traes $X por entregar"; entry in `docs/decisions/pos-sync.md`.
+   #1474, proposed: the close sheet lists the same "Recibir" rows; a close that leaves cash with a
+   waiter is a manager's, and her Mi turno keeps showing it after the close.)
 3. **Is the card reference required?** Today a card payment needs the last 4 digits or the
    approval code (#173, so no money is untraceable). Removing it saves 4 taps per card payment.
    Decided: ERMO, 2026-12-15: **optional for card, still required for transfer**; the corte lists card

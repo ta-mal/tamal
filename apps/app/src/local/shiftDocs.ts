@@ -2,6 +2,7 @@ import type {
   CashMovement,
   Centavos,
   DenominationCount,
+  HandInLeft,
   Location,
   Payment,
   Shift,
@@ -250,6 +251,10 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
       difference: cashDifference(counted, expected),
       opening_float: standingFloat(shift),
       recount_reason: reason,
+      // #1474: what the first close left with the waiters stays: a recount counts the drawer only
+      ...((shift.close.hand_ins_left ?? []).length === 0
+        ? {}
+        : { hand_ins_left: shift.close.hand_ins_left }),
     },
   };
 }
@@ -260,6 +265,8 @@ export interface CloseInput {
   note: string | null;
   /** The newest instant of a payment `expected` has, in ms (`latestCounted`). */
   notBefore?: number;
+  /** #1474: the cash each waiter still holds at the table (`ShiftClose.hand_ins_left`). */
+  handInsLeft?: readonly HandInLeft[];
 }
 
 export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift {
@@ -273,6 +280,7 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
   // this one, and the server reads a payment stamped up to the close as taken by it
   const at = iso(Math.max(actor.now, notAfterSkew(input.notBefore ?? -Infinity, actor.now)));
   const note = cleanNote(input.note);
+  const left = (input.handInsLeft ?? []).filter((h) => h.amount > 0);
   return {
     ...shift,
     status: 'closed',
@@ -287,6 +295,10 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
       // the float `expected` was summed from (`shiftStore` sums with `standingFloat` too)
       opening_float: standingFloat(shift),
       ...(note === null ? {} : { note }),
+      // #1474: set once with the close; nothing left leaves the field out
+      ...(left.length === 0
+        ? {}
+        : { hand_ins_left: left.map((h) => ({ staff_id: h.staff_id, amount: h.amount })) }),
     },
   };
 }

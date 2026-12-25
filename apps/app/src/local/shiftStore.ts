@@ -520,11 +520,28 @@ export function createShiftCommands(
         return counted;
       }),
 
-    // TODO: #1474 cash a waiter still holds at the close has no way to be received afterwards
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
-        const { expected, latest } = await sumOf(db, shift, await movementsOf(db, shift.id));
-        const closed = closeShift(shift, { ...input, expected, notBefore: latest }, actor);
+        const movements = await movementsOf(db, shift.id);
+        const { expected, latest } = await sumOf(db, shift, movements);
+        // #1474 (proposed, recommended default): cash a waiter still holds is received before the
+        // close (Caja and the close sheet offer "Recibir"); a close that leaves some is a
+        // manager's, and it names what it leaves so her Mi turno keeps showing it. The server
+        // holds a close that leaves some by anyone else `permission_missing`.
+        const left = await handInsOf(db, shift, movements);
+        if (left.length > 0) {
+          try {
+            await can(db, actor.by, 'pos.reopen');
+          } catch {
+            throw new PosError('hand_ins_pending', 'a waiter still holds cash: receive it first');
+          }
+        }
+        const handInsLeft = left.map((h) => ({ staff_id: h.staffId, amount: h.pending }));
+        const closed = closeShift(
+          shift,
+          { ...input, expected, notBefore: latest, handInsLeft },
+          actor,
+        );
         // #1427: the orders the cashier counted against, kept with the close: a pull drops the
         // shift's closed orders, and the corte read after it must still list them.
         await db.batch([...saveShift(closed, actor.now), await keepOrders(db, closed)]);

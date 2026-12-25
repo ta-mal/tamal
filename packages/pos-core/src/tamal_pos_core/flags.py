@@ -54,6 +54,8 @@ STICKY = frozenset(
         SyncFlag.device_qr_fact,
         # A payment's reference held a card number or a CLABE, masked when it arrived (#862).
         SyncFlag.reference_redacted,
+        # #1474: a payment marked at the table was stored as plain drawer cash when it arrived.
+        SyncFlag.table_cash_cleared,
     }
 )
 
@@ -386,14 +388,24 @@ def clock_is_off(ctx: PushContext, stamped: dt.datetime) -> bool:
 
 def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
     """Who opened and who closed it: known, and holding `pos.shift`. Worked out again on every
-    push, like an order's."""
+    push, like an order's. #1474 (proposed): a close that leaves a waiter's cash at the table
+    (`hand_ins_left`) is a manager's, so its closer also holds `pos.reopen`, and the waiters it
+    names are known staff."""
     if ctx.staff is None:
         return set()
-    people = [shift.opened_by, shift.close.by if shift.close is not None else None]
+    close = shift.close
+    people = [shift.opened_by, close.by if close is not None else None]
+    left = [h.staff_id for h in close.hand_ins_left] if close is not None else []
     flags: set[SyncFlag] = set()
-    if not _known(people, ctx.staff):
+    if not _known([*people, *left], ctx.staff):
         flags.add(SyncFlag.unknown_staff)
     if not all(_allowed(ctx.staff, Permission.pos_shift, who, None) for who in people if who):
+        flags.add(SyncFlag.permission_missing)
+    if (
+        close is not None
+        and left
+        and not _allowed(ctx.staff, Permission.pos_reopen, close.by, None)
+    ):
         flags.add(SyncFlag.permission_missing)
     return flags
 
@@ -407,7 +419,9 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
     if movement.device_id != ctx.device_id:
         flags.add(SyncFlag.identity_unverified)
     if ctx.staff is not None:
-        if not _known([movement.created_by, movement.authorized_by], ctx.staff):
+        # #1474: the waiter a "Recibir" names is staff the server knows, too
+        people = [movement.created_by, movement.authorized_by, movement.from_staff_id]
+        if not _known(people, ctx.staff):
             flags.add(SyncFlag.unknown_staff)
         if not _allowed(
             ctx.staff, Permission.pos_cash_movement, movement.created_by, movement.authorized_by

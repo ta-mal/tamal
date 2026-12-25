@@ -1,5 +1,5 @@
 import type { CashMovement, DenominationCount, Shift } from '@tamal/api-client';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { localDb, useSyncState } from '../../../local/store';
 import { localWrites } from '../../../local/writes';
 import {
@@ -275,6 +275,14 @@ export function CashScreen() {
         <CloseSheet
           tooBig={desk.expected === null}
           waitingHandIns={desk.handIns.length > 0}
+          handIns={
+            <HandIns
+              handIns={desk.handIns}
+              onReceive={(staffId) => commands.receiveHandIn(staffId)}
+            />
+          }
+          handInsLeft={desk.handIns.reduce((sum, h) => sum + h.pending, 0)}
+          mayLeaveHandIns={pos?.permissions.includes('pos.reopen') === true}
           onSave={async (counted) => {
             const closed = await commands.close({ counted, note: null });
             close();
@@ -682,6 +690,12 @@ function CloseSheet(props: {
   tooBig: boolean;
   /** #1449: a waiter still holds cash at the table: say it is not in the count. */
   waitingHandIns?: boolean;
+  /** #1474: the "Recibir" rows, so the cash is received on the sheet itself. */
+  handIns?: ReactNode;
+  /** #1474: what the waiters still hold, in centavos. */
+  handInsLeft?: number;
+  /** #1474: the person may close leaving it (`pos.reopen`, a manager); else the close waits. */
+  mayLeaveHandIns?: boolean;
   /** A recount (#175): the same count, and why it is done again. */
   recount?: boolean;
   onSave: (counted: DenominationCount[], reason: string) => Promise<unknown>;
@@ -693,6 +707,9 @@ function CloseSheet(props: {
   const save = useSave(() => undefined);
   const total = countTotal(counts);
   const recount = props.recount === true;
+  const waiting = !recount && props.waitingHandIns === true;
+  // #1474: a close that leaves a waiter's cash is a manager's (the command refuses it too)
+  const blocked = waiting && props.mayLeaveHandIns !== true;
   return (
     <SaveSheet
       title={recount ? T.recountTitle : T.closeTitle}
@@ -702,9 +719,11 @@ function CloseSheet(props: {
       saveLabel={recount ? T.recountConfirm : T.closeConfirm}
       footerNote={
         <>
-          {props.waitingHandIns === true && (
+          {waiting && (
             <p className="cash-note" data-testid="close-handins-note">
-              {T.handInsAtClose}
+              {blocked
+                ? T.handInsCloseBlocked
+                : T.handInsCloseLeaves(formatCentavos(props.handInsLeft ?? 0))}
             </p>
           )}
           <p className="cash-total" data-testid="counted-total">
@@ -712,12 +731,18 @@ function CloseSheet(props: {
           </p>
         </>
       }
-      disabled={props.tooBig || toCounted(counts).length === 0 || (recount && reason.trim() === '')}
+      disabled={
+        props.tooBig ||
+        blocked ||
+        toCounted(counts).length === 0 ||
+        (recount && reason.trim() === '')
+      }
       onClose={props.onClose}
       onSave={() => {
         save.run(() => props.onSave(toCounted(counts), reason));
       }}
     >
+      {waiting && props.handIns}
       <ul className="cash-count">
         {DENOMINATIONS.map((denomination) => (
           <li key={denomination}>

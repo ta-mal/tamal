@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.91.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.92.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -316,7 +316,8 @@ export type SyncFlag =
   | 'identity_unverified'
   | 'price_changed'
   | 'reference_redacted'
-  | 'device_qr_fact';
+  | 'device_qr_fact'
+  | 'table_cash_cleared';
 export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
@@ -1383,6 +1384,16 @@ export interface HandIn {
   staff_id: string;
   /** Centavos, >= 0. */
   tips: Centavos;
+}
+
+/**
+ * Since v0.92.0 (#1474, proposed): cash one waiter still held at the table when a shift was
+ * closed: what its corte listed as "Por entregar" for her.
+ */
+export interface HandInLeft {
+  /** Cash and tips she took less what was received. */
+  amount: Centavos;
+  staff_id: string;
 }
 
 /**
@@ -2496,6 +2507,11 @@ export interface ShiftClose {
   difference: Centavos;
   /** As the device computed it; the server recomputes. */
   expected_cash: Centavos;
+  /**
+   * Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's "Mi turno" keeps showing it after the close. Empty: nothing left, or a close from before v0.92.0.
+   * @maxItems 200
+   */
+  hand_ins_left?: HandInLeft[];
   note?: string | null;
   /** Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not. */
   opening_float?: Centavos | null;
