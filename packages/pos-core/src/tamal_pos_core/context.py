@@ -158,6 +158,11 @@ class PushContext:
     (`table_cash.is_cross_receipt`) that names a shift the server holds closed is a manager's.
     `merge_push` also looks among the stored and pushed movements it is given."""
 
+    refused_cash: frozenset[UUID] = frozenset()
+    """#1524: the push's cash movements the server refuses before writing (another location's,
+    out of range). A correction pointing at one has no target the server holds, so it is a
+    manager's, though the merge read the refused copy earlier in the push (security review)."""
+
     left_closes: Mapping[UUID, Shift] = field(default_factory=dict)
     """#1496: the closed shifts held once this push's shifts are merged, by id: what a receipt's
     closed shift left, even when that shift was closed in the same push (an offline device that

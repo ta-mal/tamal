@@ -401,6 +401,8 @@ def _merge_and_write(
             and m.from_shift_id in stored.elsewhere
         ):
             first[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
+    # #1524: a correction of one of these is a manager's, though the merge reads it (security)
+    ctx = replace(ctx, refused_cash=frozenset(i for e, i in first if e is PushEntity.cash_movement))
 
     # #655: an order merged into is refused only when written (by the database, or past the
     # document limit). Its copies were never stored, so the merge into it moved no dish: the

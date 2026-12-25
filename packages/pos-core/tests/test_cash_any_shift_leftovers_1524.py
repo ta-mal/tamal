@@ -101,6 +101,21 @@ def test_a_correction_while_the_named_shift_is_open_is_a_cashiers() -> None:
     )
     flags = {r.id: r.flags for r in merged.results}
     assert (flags[got.id], flags[fix.id]) == ([], [SyncFlag.permission_missing])
+    # the receipt first, then its correction, in one push: a cashier's
+    merged = merge_push(
+        push(got, fix, device_id=DEVICE0),
+        StoredDocuments(shifts={s.id: s for s in (OLD, NEW)}),
+        KNOWS,
+    )
+    assert all(r.flags == [] for r in merged.results)
+    # unless the server refuses that receipt (security review): it vouches for nothing
+    merged = merge_push(
+        push(got, fix, device_id=DEVICE0),
+        StoredDocuments(shifts={s.id: s for s in (OLD, NEW)}),
+        replace(KNOWS, refused_cash=frozenset({got.id})),
+    )
+    flags = {r.id: r.flags for r in merged.results}
+    assert flags[fix.id] == [SyncFlag.permission_missing]
 
 
 def test_a_correction_held_so_lowers_nothing_in_the_closed_corte() -> None:

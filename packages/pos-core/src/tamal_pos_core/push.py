@@ -301,10 +301,14 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             results.append(movement)
             continue
         # #1524: the movement a correction points at, as held (with its flags): one sent later in
-        # this push is not read, it may still be refused (security review), so a correction sent
-        # ahead of its receipt is a manager's (`flags_of_cash_movement`)
+        # this push is not read, nor one the server refuses (security review), so a correction
+        # sent ahead of its receipt, or of a refused one, is a manager's (`flags_of_cash_movement`)
         aim = movement.corrects_id
-        target = None if aim is None else cash.get(aim) or ctx.corrected.get(aim)
+        target = (
+            None
+            if aim is None or aim in ctx.refused_cash
+            else cash.get(aim) or ctx.corrected.get(aim)
+        )
         merged_cash = _skewed(
             PushEntity.cash_movement,
             merge_cash_movement(

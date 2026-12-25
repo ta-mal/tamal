@@ -110,3 +110,23 @@ def test_a_cashiers_correction_of_a_receipt_the_server_lacks_is_held(day: Day) -
     (result,) = [r for r in answer.results if r.id == lowered.id]
     assert result.outcome.value == "applied", result
     assert result.flags == [p.SyncFlag.permission_missing], result
+
+
+@pytest.mark.db
+def test_a_correction_of_a_receipt_refused_in_the_same_push_is_held(day: Day) -> None:
+    """Security review: a receipt the server refuses (another location's shift) vouches for no
+    cashier's correction sent after it in the same push."""
+    waiter = day.rig.person("waiter")
+    _, b, pay = _two_shifts(day, waiter)
+    fake = _receipt(b, waiter, day.cashier, pay.id, day.polanco_shift.id)
+    lowered = p.CashMovement(
+        id=uuid4(), shift_id=b.id, kind=p.CashMovementKind.correction, amount=-(LEFT // 2),
+        reason_code="counted_wrong", corrects_id=fake.id, created_at=at(170),
+        created_by=day.cashier, device_id=b.device_id,
+    )  # fmt: skip
+    sessions = [day.rig.session(day.centro, day.cashier, at(165))]
+    answer = day.rig.push(day.centro, cash=[fake, lowered], sessions=sessions, sent=SENT)
+    results = {r.id: r for r in answer.results}
+    assert results[fake.id].outcome.value == "rejected", results[fake.id]
+    assert results[lowered.id].outcome.value == "applied", results[lowered.id]
+    assert results[lowered.id].flags == [p.SyncFlag.permission_missing], results[lowered.id]
