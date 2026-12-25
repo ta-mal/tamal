@@ -21,7 +21,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from tamal_contracts.pos import CashMovement, CashMovementKind, Payment, PaymentMethod, Shift
+from tamal_contracts.pos import (
+    CashMovement,
+    CashMovementKind,
+    Payment,
+    PaymentMethod,
+    Shift,
+    SyncFlag,
+)
 
 
 def at_table(payment: Payment) -> bool:
@@ -69,49 +76,56 @@ def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement])
     return {who: max(0, amount) for who, amount in got.items()}
 
 
+WRITE_OFF_HELD_BY = frozenset(
+    {SyncFlag.permission_missing, SyncFlag.identity_unverified, SyncFlag.unknown_staff}
+)
+"""#1502 (security review): a write-off the server flagged with one of these is not known to be a
+manager's: it is stored, and writes off nothing (the cash stays owed) while the flag stands."""
+
+
+def write_off_stands(movement: CashMovement) -> bool:
+    """#1502: a `write_off` that writes off what it says: none of `WRITE_OFF_HELD_BY` on it."""
+    return movement.kind is CashMovementKind.write_off and WRITE_OFF_HELD_BY.isdisjoint(
+        movement.flags
+    )
+
+
 def written_off_after_close(
     shift_id: UUID, cash_movements: Iterable[CashMovement]
 ) -> dict[UUID, int]:
     """#1502 (proposed): what managers wrote off of the cash this shift's close left with each
-    waiter: the `write_off` movements of any shift that name this one (`from_shift_id`), never
-    below 0 per person. The app offers no correction of a write-off; one sent anyway counts as a
-    receipt's does, so the server's SQL and this read the same. In no drawer."""
-    listed = list(cash_movements)
-    fixes = _fixes(listed)
+    waiter: the standing `write_off` movements of any shift that name this one (`from_shift_id`,
+    `write_off_stands`). A write-off is never corrected: a correction that points at one counts
+    for nothing here (the app writes none). In no drawer."""
     got: dict[UUID, int] = {}
-    for m in listed:
-        if (
-            m.kind is CashMovementKind.write_off
-            and m.from_shift_id == shift_id
-            and m.from_staff_id is not None
-        ):
-            got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount + fixes.get(m.id, 0)
-    return {who: max(0, amount) for who, amount in got.items()}
-
-
-ACCOUNTED_KINDS = frozenset({CashMovementKind.cash_in, CashMovementKind.write_off})
-"""#1502: what accounts for the cash a closed shift left with a waiter: a receipt of it in a later
-shift, or a manager's write-off of it."""
+    for m in cash_movements:
+        if write_off_stands(m) and m.from_shift_id == shift_id and m.from_staff_id is not None:
+            got[m.from_staff_id] = got.get(m.from_staff_id, 0) + m.amount
+    return got
 
 
 def left_received_of(cash_movements: Iterable[CashMovement]) -> dict[tuple[UUID, UUID], int]:
     """#1496 (proposed): by (closed shift, waiter), what these receipts of a closed shift's cash
     received (`from_shift_id`, `from_staff_id`), the corrections among `cash_movements` that point
     at them applied, never below 0 (`received_after_close`, for every closed shift at once):
-    `PushContext.left_received`. #1502: a write-off of it counts too (`ACCOUNTED_KINDS`), so cash
-    received and written off is accounted for twice."""
+    `PushContext.left_received`. #1502: a standing write-off of it counts too
+    (`written_off_after_close`: no correction applied, never a held one), so cash received and
+    written off is accounted for twice."""
     listed = list(cash_movements)
     fixes = _fixes(listed)
     got: dict[tuple[UUID, UUID], int] = {}
+    off: dict[tuple[UUID, UUID], int] = {}
     for m in listed:
-        if (
-            m.kind in ACCOUNTED_KINDS
-            and m.from_shift_id is not None
-            and m.from_staff_id is not None
-        ):
-            pair = (m.from_shift_id, m.from_staff_id)
+        if m.from_shift_id is None or m.from_staff_id is None:
+            continue
+        pair = (m.from_shift_id, m.from_staff_id)
+        if m.kind is CashMovementKind.cash_in:
             got[pair] = got.get(pair, 0) + m.amount + fixes.get(m.id, 0)
-    return {pair: max(0, amount) for pair, amount in got.items()}
+        elif write_off_stands(m):
+            off[pair] = off.get(pair, 0) + m.amount
+    return {
+        pair: max(0, got.get(pair, 0)) + off.get(pair, 0) for pair in sorted({*got, *off}, key=str)
+    }
 
 
 def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dict[UUID, int]:

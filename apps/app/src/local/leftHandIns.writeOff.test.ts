@@ -83,6 +83,16 @@ describe('a manager writes off a closed corte’s cash nobody will hand over (#1
     await expect(
       as(GERENTE).writeOffLeftHandIn(ANA.id, 'none' as 'write_off_left'),
     ).rejects.toMatchObject({ code: 'reason_required' });
+    // never through the plain movement command, which only asks pos.cash_movement
+    await expect(
+      as(BETO).record({
+        kind: 'write_off',
+        amount: 3500,
+        reasonCode: 'write_off_left',
+        fromStaffId: ANA.id,
+        fromShiftId: (await readCashDesk(db, DEVICE))?.leftHandIns[0]?.shiftIds[0] ?? '',
+      }),
+    ).rejects.toMatchObject({ code: 'invalid' });
     expect((await readCashDesk(db, DEVICE))?.leftHandIns).toHaveLength(1);
   });
 
@@ -206,5 +216,17 @@ describe('a closed shift all written off goes from the device (#1502)', () => {
       toHandInClosed: 1500,
       writtenOffClosed: 2000,
     });
+  });
+
+  it('one the server held as not a manager’s writes off nothing: the shift stays owed', async () => {
+    for (const flag of ['permission_missing', 'identity_unverified', 'unknown_staff'] as const) {
+      const held_ = { ...move(812, 'write_off', 3500), flags: [flag] };
+      const db = await deviceWith([held_]);
+      expect(await held(db)).toBe(1);
+      expect(await readMyShift(db, ANA.id)).toMatchObject({
+        toHandInClosed: 3500,
+        writtenOffClosed: 0,
+      });
+    }
   });
 });

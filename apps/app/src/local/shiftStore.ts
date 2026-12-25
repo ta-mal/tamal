@@ -480,6 +480,11 @@ export function createShiftCommands(
       onOpenShift(
         'pos.cash_movement',
         async (db, shift, actor, allowedBy) => {
+          // #1502 review: a write-off is a manager's (`pos.reopen`), made only through
+          // `writeOffLeftHandIn`, never with this command's `pos.cash_movement` alone
+          if (input.kind === 'write_off') {
+            throw new PosError('invalid', 'a write-off is made with writeOffLeftHandIn');
+          }
           // Validated first: no proof is made for a movement that will be refused
           const valid = recordMovement({ ...input, shiftId: shift.id }, actor);
           const movement = await approved(valid, allowedBy, actor);

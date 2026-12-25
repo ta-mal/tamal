@@ -172,6 +172,47 @@ def test_a_write_off_needs_a_person_who_may_reopen_and_is_stored_either_way() ->
     assert SyncFlag.permission_missing not in merge_cash_movement(None, own, KNOWS).result.flags
 
 
+@pytest.mark.parametrize(
+    "held", [SyncFlag.permission_missing, SyncFlag.identity_unverified, SyncFlag.unknown_staff]
+)
+def test_a_held_write_off_writes_off_nothing(held: SyncFlag) -> None:
+    """Security review: a write-off the server flagged as not a manager's is stored, but the
+    cash stays owed, on the corte and in the snapshot, until a manager's write-off stands."""
+    paid = _paid(1, 13000, CLOSED, 10)
+    off = _move(1, 13000).model_copy(update={"flags": [held]})
+    mine = _hand_in(_report(CLOSED, [paid], [off]))
+    assert (mine.pending, mine.written_off) == (13000, 0)
+    assert left_owed(CLOSED, [off])
+    assert left_received_of([off]) == {}
+
+
+def test_a_correction_of_a_write_off_counts_for_nothing_owed() -> None:
+    """Security review: the app never corrects a write-off; one sent anyway neither writes off
+    more nor makes the cash owed again."""
+    paid = _paid(1, 13000, CLOSED, 10)
+    off = _move(1, 13000)
+    fix = p.CashMovement(
+        id=uid(7, 2), shift_id=OPEN.id, kind=p.CashMovementKind.correction, amount=-13000,
+        reason_code="counted_wrong", corrects_id=off.id, created_at=at(50), created_by=CASHIER,
+        device_id=DEVICE0,
+    )  # fmt: skip
+    mine = _hand_in(_report(CLOSED, [paid], [off, fix]))
+    assert (mine.pending, mine.written_off) == (0, 13000)
+    assert not left_owed(CLOSED, [off, fix])
+    assert left_received_of([off, fix]) == {(CLOSED.id, WAITER): 13000}
+
+
+def test_a_write_off_held_in_the_push_does_not_count_for_a_later_receipt() -> None:
+    off = _move(1, 13000, authorized_by=None)  # a cashier alone: permission_missing
+    got = _move(2, 13000, kind=p.CashMovementKind.cash_in, t=41)
+    merged = merge_push(
+        push(CLOSED, OPEN, off, got, device_id=DEVICE0), StoredDocuments(shifts={}), KNOWS
+    )
+    flags = {r.id: r.flags for r in merged.results}
+    assert SyncFlag.permission_missing in flags[off.id]
+    assert SyncFlag.duplicate_hand_in not in flags[got.id]
+
+
 def test_a_write_off_is_set_once() -> None:
     first = _move(1, 13000)
     stored = merge_cash_movement(None, first, KNOWS).document

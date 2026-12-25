@@ -55,6 +55,25 @@ select is((app.pos_cash_movement_document('f1502000-0000-7000-8000-000000000000'
 select is((select received from app.pos_push_left_received('f1502000-0000-7000-8000-0000000000d1',
              array['f1502000-0000-7000-8000-00000000c001'::uuid])), 13000::bigint,
           'the push reads the receipt and the write-off as accounted for');
+-- security review: a write-off the server held as not a manager's writes off nothing, and a
+-- correction of one changes nothing owed
+select lives_ok($$select app.pos_push_write_cash_movement('f1502000-0000-7000-8000-0000000000d1',
+                  pg_temp.movement('f1502000-0000-7000-8000-00000000e003', 'write_off', 5000,
+                                   array['permission_missing']))$$,
+                'a held write-off is written');
+select lives_ok($$select app.pos_push_write_cash_movement('f1502000-0000-7000-8000-0000000000d1',
+                  pg_temp.movement('f1502000-0000-7000-8000-00000000e004', 'write_off', 700,
+                                   array['identity_unverified']))$$,
+                'and one of nobody proven');
+select lives_ok($$select app.pos_push_write_cash_movement('f1502000-0000-7000-8000-0000000000d1',
+                  pg_temp.movement('f1502000-0000-7000-8000-00000000e005', 'correction', -10000)
+                  - 'from_staff_id' - 'from_shift_id'
+                  || '{"reason_code": "counted_wrong",
+                       "corrects_id": "f1502000-0000-7000-8000-00000000e002"}'::jsonb)$$,
+                'a correction of a write-off is written');
+select is((select received from app.pos_push_left_received('f1502000-0000-7000-8000-0000000000d1',
+             array['f1502000-0000-7000-8000-00000000c001'::uuid])), 13000::bigint,
+          'none of them changes what the push reads as accounted for');
 
 select throws_ok($$insert into public.pos_cash_movement
     (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, device_id, change_seq)
