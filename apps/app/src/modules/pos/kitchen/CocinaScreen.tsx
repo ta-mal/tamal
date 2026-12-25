@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { kitchenTickets, minutesSince, type KitchenTicketView } from '../../../local/kitchenDocs';
+import {
+  KITCHEN_SLOW_MIN,
+  kitchenTickets,
+  minutesSince,
+  type KitchenTicketView,
+} from '../../../local/kitchenDocs';
 import { useOrderCommands } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
@@ -9,8 +14,8 @@ import './kitchen.css';
 
 const STATION_KEY = 'tamal.kitchen.station';
 /** A ticket waits this long before it turns amber, then red. */
-const SLOW_MIN = 10;
-const LATE_MIN = 20;
+const SLOW_MIN = KITCHEN_SLOW_MIN;
+const LATE_MIN = 2 * KITCHEN_SLOW_MIN;
 /** "Listo" can be taken back with "Deshacer" for this long before it is saved (#1425). */
 export const UNDO_MS = 5_000;
 

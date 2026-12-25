@@ -3110,3 +3110,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): the line follows the chip. "Todas": as before. "Mis mesas": her tables, what her open orders (counter orders included) still owe and her bills asked. Spanish (proposed): "N mesas tuyas" in place of "N de M mesas ocupadas" ("1 mesa tuya" for one).
 - What it means: Ana holds one table with $85.00 owed and Beto's table owes $600.00: Mis mesas says "1 mesa tuya · $85.00 por cobrar", Todas says "2 de 9 mesas ocupadas · $685.00 por cobrar". The area chips still count the whole floor.
 - Links: issue #1535; `apps/app/src/modules/pos/floor/floor.ts` (`summarize`), `FloorScreen.tsx`; tests `floor.test.ts`, `apps/app/e2e/floor-mine-summary.spec.ts`.
+
+### 2026-12-25 · The tile's clock counts the food's wait, and the tile says when it is ready (#1541, proposed, recommended default (ERMO to confirm))
+
+- Status: proposed, recommended default picked by the lane (ERMO did not decide it).
+- Recorded by: the TM-1541 PR, author Guillermo's build lane. Design 5.1 says the tile shows "time" without defining it, and the kitchen's "Listo" is newer than that text (waiter loop, round 3).
+- DECISION (proposed): while a table (state "Abierta") has dishes sent that the kitchen has not marked "Listo", the clock on its tile counts from the oldest such dish's `sent_at` and reads "En cocina 13 min" (clock icon as before). Otherwise it is the time open, as before. A later round does not reset it. After the bill is asked for or paid the clock is the time open again.
+- When every sent dish has its "Listo" the clock is replaced by a green chip in the pill style of "Pagada", "Lista para servir"; a new round sent afterwards brings the clock back. A ticket sent over 12 hours ago, or whose dishes are all voided, counts for neither (as in Cocina).
+- A wait of 10 minutes or more (the minute Cocina turns a ticket amber) shows in the design's warning wash (soft ochre, ochre line), with the same words. Red is not used on the tile.
+- Spanish (proposed): "En cocina {n} min" (spoken "En cocina {n} minutos"), "Lista para servir". Not done from the issue's proposal: "Lista hace {n} min", "{n} de {m} listos" and the sort of "Mis mesas" (a "Listo" always names a whole ticket).
+- No contract or sync change: it reads the order's `sent` and `kitchen_ready` events and each line's `sent_at`, which the tablet already has.
+- What it means: Mesa 4 opened 44 minutes ago and its food went out 6 minutes ago reads "En cocina 6 min"; after the cook taps Listo in Cocina its tile shows "Lista para servir".
+- Links: issue #1541; `apps/app/src/modules/pos/floor/kitchenWait.ts`, `TableTile.tsx`, `floor.css`; tests `kitchenWait.test.ts`, `apps/app/e2e/tile-kitchen-wait.spec.ts`.
