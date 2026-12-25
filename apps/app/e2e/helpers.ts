@@ -322,10 +322,14 @@ export async function firstDishSaved(page: Page): Promise<void> {
  * shows, the order's lines give up a band at the top of their list (#1439); it goes 5 s after the
  * last dish and the lines move up by that band. A tap on a line (its box, its buttons) that spans
  * that moment presses one line and releases on the one that moved under the pointer, and is lost.
- * Call it once the last dish's line is drawn and before tapping a line.
+ * The notice comes when the dish's save lands, which can be after its line is drawn, so this
+ * first waits for the notice of `dish` (the last dish added, less than 5 s before), then for it
+ * to go. Call it right after adding that dish and before tapping a line.
  */
-export async function addedNoticeGone(page: Page): Promise<void> {
-  await expect(page.getByTestId('added-toast').locator('.pos-toast')).toHaveCount(0);
+export async function addedNoticeGone(page: Page, dish: string): Promise<void> {
+  const notice = page.getByTestId('added-toast').locator('.pos-toast');
+  await expect(notice).toContainText(dish);
+  await expect(notice).toHaveCount(0);
 }
 
 /**

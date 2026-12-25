@@ -199,8 +199,8 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     // #1491: the lines move up when the "added" notice goes, 5 s after the last dish; a tap on a
     // line's box that spans that moment is lost (CI: the release below, 5.0 s after the mole).
     const hold = b.getByTestId('hold-line').first();
+    await addedNoticeGone(b, mole);
     await expect(b.getByTestId('hold-line')).toHaveCount(2);
-    await addedNoticeGone(b);
     await hold.click();
     await expect(hold).toHaveAttribute('aria-checked', 'false');
     await b.context().setOffline(false);
