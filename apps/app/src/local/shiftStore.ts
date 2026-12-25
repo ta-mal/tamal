@@ -54,8 +54,13 @@ import { localWrites, notifyWrite } from './writes';
 export interface CashDesk {
   /** This tablet's open shift. */
   shift: Shift;
-  /** Oldest first; corrections are entries of their own. */
+  /** Oldest first; corrections are entries of their own. Refused ones too, marked (`refused`). */
   movements: CashMovement[];
+  /**
+   * #1513: the ids of `movements` the server refused (`cash_pending.refused`): it stored none of
+   * them, so they count in no hand-in and not in `expected`; Caja says so on the row.
+   */
+  refused: ReadonlySet<string>;
   /**
    * Float + cash taken + movements. Never shown before the count (the blind close). Null when
    * the sum passes the money cap (#994): Caja says so and the close stays refused.
@@ -207,13 +212,28 @@ export async function readRecountBlock(
   return row.misplaced == null ? 'shift_unsent' : 'shift_misplaced';
 }
 
-// TODO: #1513 leave movements the server refused (`cash_pending.refused`) out of the hand-ins,
-// the expected drawer and "Recibir", as `STANDING_MOVEMENTS` does
+/** Every movement of the shift the device holds, refused ones too (Caja lists them, marked). */
 async function movementsOf(db: LocalDb, shiftId: string): Promise<CashMovement[]> {
   const rows = await db.query(`SELECT doc FROM pos_cash_movement WHERE shift_id = ?`, [shiftId]);
   return rows
     .map((row) => JSON.parse(String(row.doc)) as CashMovement)
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
+}
+
+/** The ids of the movements the server refused (`cash_pending.refused`): it stored none. */
+async function refusedMovementIds(db: LocalDb): Promise<Set<string>> {
+  const rows = await db.query(`SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL`);
+  return new Set(rows.map((row) => String(row.movement_id)));
+}
+
+/**
+ * #1513: the shift's movements the server did not refuse, as `STANDING_MOVEMENTS` (#1505). A
+ * refused receipt settles nothing and is in no drawer: the hand-ins, the expected drawer,
+ * "Recibir", a correction and the close count only these.
+ */
+async function standingOf(db: LocalDb, shiftId: string): Promise<CashMovement[]> {
+  const refused = await refusedMovementIds(db);
+  return (await movementsOf(db, shiftId)).filter((m) => !refused.has(m.id));
 }
 
 /** Every order the device holds that is not an open table: the sales and payments of the corte. */
@@ -260,19 +280,22 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const shift = await myShift(db, deviceId);
   if (shift === null) return null;
   const movements = await movementsOf(db, shift.id);
-  const handIns = await handInsOf(db, shift, movements);
+  const allRefused = await refusedMovementIds(db);
+  const refused = new Set(movements.filter((m) => allRefused.has(m.id)).map((m) => m.id));
+  const standing = movements.filter((m) => !refused.has(m.id));
+  const handIns = await handInsOf(db, shift, standing);
   const left = await readLeftHandIns(db, shift.location_id);
   const leftHandIns = left.desk;
   const mine = new Set(movements.map((m) => m.id));
   const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));
+  const desk = { shift, movements, refused, handIns, leftHandIns, receivedTwice };
   try {
-    const expected = await expectedOf(db, shift, movements);
-    return { shift, movements, handIns, leftHandIns, receivedTwice, expected };
+    return { ...desk, expected: await expectedOf(db, shift, standing) };
   } catch (error) {
     // A sum past the money cap is not a number to show or to close with (#970): the screen says
     // so in words (#994) instead of staying blank.
     if (error instanceof MoneyError) {
-      return { shift, movements, handIns, leftHandIns, receivedTwice, expected: null };
+      return { ...desk, expected: null };
     }
     throw error;
   }
@@ -500,7 +523,7 @@ export function createShiftCommands(
     receiveHandIn: (staffId) =>
       onOpenShift('pos.cash_movement', async (db, shift, actor) => {
         // worked out here, in the same serial step as the save, so two taps receive it once
-        const waiting = (await handInsOf(db, shift, await movementsOf(db, shift.id))).find(
+        const waiting = (await handInsOf(db, shift, await standingOf(db, shift.id))).find(
           (h) => h.staffId === staffId,
         );
         if (waiting === undefined) {
@@ -527,7 +550,8 @@ export function createShiftCommands(
       onOpenShift(
         'pos.cash_movement',
         async (db, shift, actor, allowedBy) => {
-          const all = await movementsOf(db, shift.id);
+          // a refused movement is in no drawer: nothing to correct (Caja offers no "Corregir")
+          const all = await standingOf(db, shift.id);
           const original = all.find((m) => m.id === movementId);
           if (original === undefined) {
             throw new PosError('not_found', `movement ${movementId} is not on this shift`);
@@ -635,7 +659,7 @@ export function createShiftCommands(
 
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
-        const movements = await movementsOf(db, shift.id);
+        const movements = await standingOf(db, shift.id);
         const { expected, latest } = await sumOf(db, shift, movements);
         // #1474 (proposed, recommended default): cash a waiter still holds is received before the
         // close (Caja and the close sheet offer "Recibir"); a close that leaves some is a

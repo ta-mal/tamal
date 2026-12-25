@@ -157,6 +157,32 @@ describe('a refused receipt or write-off of a closed corte’s cash settles noth
     await serverRefuses(db, now(), receipt.id, 'invalid');
     expect(await readMyShift(db, ANA.id)).toMatchObject({ toHandIn: 7000, toHandInClosed: 3500 });
   });
+
+  it('#1513: Caja says so too, leaves it out of the drawer and receives it again', async () => {
+    const { db, as, atTable, now } = await leftWithAna();
+    await atTable(401);
+    const before = await readCashDesk(db, DEVICE);
+    expect(before?.handIns).toMatchObject([{ staffId: ANA.id, pending: 3500 }]);
+    const receipt = await as(BETO).receiveHandIn(ANA.id);
+    expect((await readCashDesk(db, DEVICE))?.expected).toBe((before?.expected ?? 0) + 3500);
+    await serverRefuses(db, now(), receipt.id, 'invalid');
+    const refused = await readCashDesk(db, DEVICE);
+    // still listed, marked as the server's refusal, and counted nowhere
+    expect(refused?.handIns).toMatchObject([{ staffId: ANA.id, pending: 3500 }]);
+    expect(refused?.expected).toBe(before?.expected);
+    expect(refused?.movements.map((m) => m.id)).toContain(receipt.id);
+    expect([...(refused?.refused ?? [])]).toEqual([receipt.id]);
+    // a cashier closes only after receiving it; receiving it again works
+    await expect(as(BETO).close({ counted: COUNT, note: null })).rejects.toMatchObject({
+      code: 'hand_ins_pending',
+    });
+    const again = await as(BETO).receiveHandIn(ANA.id);
+    expect(again.id).not.toBe(receipt.id);
+    const after = await readCashDesk(db, DEVICE);
+    expect(after?.handIns).toEqual([]);
+    expect(after?.expected).toBe((before?.expected ?? 0) + 3500);
+    expect(await readMyShift(db, ANA.id)).toMatchObject({ toHandIn: 3500, toHandInClosed: 3500 });
+  });
 });
 
 describe('a closed shift whose receipt or write-off was refused stays on the device (#1505)', () => {

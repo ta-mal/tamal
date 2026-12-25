@@ -6,6 +6,7 @@ import { applyPull, applySnapshot } from './apply';
 import { ANA, id, PASTOR, pullOf, snapshotOf } from './fixtures.testing';
 import { readMyShift } from './myShift';
 import { createOrderCommands } from './orderStore';
+import { noteServerTime, resetServerClock } from './serverClock';
 import { createShiftCommands } from './shiftStore';
 
 /**
@@ -98,6 +99,24 @@ describe('Mi turno counts her business day across cashier closes (#1507)', () =>
     const dropped = await soldThenClosed();
     await applyPull(dropped.db, atServer(START - 2 * DAY));
     expect(await dropped.db.query(`SELECT id FROM pos_order`)).toEqual([]);
+  });
+
+  it('#1513: a tablet clock days behind the server still counts the server’s day', async () => {
+    const DAY = 24 * 3600 * 1000;
+    const { db, order } = await soldThenClosed();
+    const tablet = SAME_DAY - 3 * DAY; // the tablet's clock, three days slow
+    try {
+      // two pull answers that agree: the tablet takes the server's clock (`noteServerTime`)
+      noteServerTime(new Date(SAME_DAY - 5000).toISOString(), tablet - 5000);
+      noteServerTime(new Date(SAME_DAY).toISOString(), tablet);
+      await applyPull(db, atServer(SAME_DAY));
+      expect(await readMyShift(db, ANA.id, tablet)).toMatchObject({
+        sales: order.totals.total,
+        tips: 500,
+      });
+    } finally {
+      resetServerClock();
+    }
   });
 
   it('a tablet that downloads a snapshot after the close shows them too', async () => {
