@@ -296,18 +296,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 backed_by[order.id] = backed_by.get(order.id, frozenset()) | merged_order.backed_by
     # #1496: what a receipt's closed shift left, that shift closed in this push too
     ctx = replace(ctx, left_closes={k: s for k, s in shifts.items() if s.close is not None})
-    later: dict[UUID, CashMovement] = {}
-    for brought in checked.cash_movements:
-        if not isinstance(brought, PushResult):
-            later.setdefault(brought.id, brought)
     for movement in checked.cash_movements:
         if isinstance(movement, PushResult):
             results.append(movement)
             continue
-        # #1524: the movement a correction points at, as held (with its flags), else as this
-        # push brings it later (security review: whatever order the device sent them in)
+        # #1524: the movement a correction points at, as held (with its flags): one sent later in
+        # this push is not read, it may still be refused (security review), so a correction sent
+        # ahead of its receipt is a manager's (`flags_of_cash_movement`)
         aim = movement.corrects_id
-        target = None if aim is None else cash.get(aim) or ctx.corrected.get(aim) or later.get(aim)
+        target = None if aim is None else cash.get(aim) or ctx.corrected.get(aim)
         merged_cash = _skewed(
             PushEntity.cash_movement,
             merge_cash_movement(

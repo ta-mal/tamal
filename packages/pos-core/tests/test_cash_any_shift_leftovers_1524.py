@@ -92,14 +92,15 @@ def test_a_correction_while_the_named_shift_is_open_is_a_cashiers() -> None:
         KNOWS,
     )
     assert all(SyncFlag.permission_missing not in r.flags for r in merged.results)
-    # sent ahead of the receipt in the same push: still a cashier's
+    # sent ahead of the receipt in the same push: the server cannot tell yet, a manager's
     fix = _fix(2, got, -3000)
     merged = merge_push(
         push(fix, got, device_id=DEVICE0),
         StoredDocuments(shifts={s.id: s for s in (OLD, NEW)}),
         KNOWS,
     )
-    assert all(SyncFlag.permission_missing not in r.flags for r in merged.results)
+    flags = {r.id: r.flags for r in merged.results}
+    assert (flags[got.id], flags[fix.id]) == ([], [SyncFlag.permission_missing])
 
 
 def test_a_correction_held_so_lowers_nothing_in_the_closed_corte() -> None:

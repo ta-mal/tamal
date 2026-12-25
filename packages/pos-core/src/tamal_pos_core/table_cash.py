@@ -86,6 +86,7 @@ def received_after_close(shift_id: UUID, cash_movements: Iterable[CashMovement])
     (`from_shift_id`) plus the corrections that point at them, never below 0 per person. In the
     later drawer's expected cash (it is its movement), never in this one's. #1511: a receipt of
     the cash while the shift was open (`is_cross_receipt`) is no such receipt."""
+    # TODO: #1527 a correction of such a receipt is a manager's, and a held one changes nothing
     listed = list(cash_movements)
     fixes = _fixes(listed)
     got: dict[UUID, int] = {}
