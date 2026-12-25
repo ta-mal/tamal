@@ -241,7 +241,8 @@ What the endpoints do with it:
 - **Membership and tombstones** (TM-161). `app.pos_sync_members(tenant, location)` is the
   catalog a device at the location holds: active categories under no category that is not
   held, active modifier groups, active menu items in a held category with a price at the
-  location in effect today (`app.business_today`; imported `modifier` items excluded), the
+  location in effect today (`app.business_today`, the business day with the location's cutoff
+  since #1497; imported `modifier` items excluded), the
   location's active areas and stations, its active tables in an active area, and active people
   with a POS role linked to it. A held thing never points at one that is not held: archiving
   or restoring a modifier group also records the menu items that use it, and a station the
@@ -265,7 +266,7 @@ What the endpoints do with it:
   its `has_recipe`. `app.record_sync_day(tenant, location)` records, at the location, every
   menu item with such a date between `sync_counter.dated_through` (the last day recorded there;
   null: none, so the first run records every dated item up to today) and the location's
-  `app.business_today`, in either direction (a timezone change can move the day back), then sets
+  `app.business_today`, in either direction (a timezone or cutoff change can move the day back), then sets
   `dated_through` to today. It writes and takes the location's lock only on the first call of a
   day. The snapshot and the pull call it in a transaction of their own before they read, and
   read only when `app.sync_dated_through` equals the day they read with (else they record

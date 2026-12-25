@@ -37,9 +37,8 @@ begin
 end
 $$;
 
--- The real calendar day in Mexico City, plus `k` days, and an hour of it: app.now moves the business-day clock
--- (app.price_today), while the calendar readers (app.tenant_today, app.tenant_days) keep the real now(), so the test
--- pins app.now on today's own date.
+-- The real calendar day in Mexico City, plus `k` days, and an hour of it. app.now moves app.price_today and, since
+-- #1497, app.tenant_today and app.tenant_days too; the test pins it on today's own date.
 create function pg_temp.day(k int default 0) returns date language sql stable as $$
   select (now() at time zone 'America/Mexico_City')::date + k
 $$;

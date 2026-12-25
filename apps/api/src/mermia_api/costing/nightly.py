@@ -45,9 +45,10 @@ failed or the role switch failed, 2 bad arguments):
     uv run python -m mermia_api.costing.nightly [--days N] [--today YYYY-MM-DD]
 
 Scheduling (Dev B, #38): call `run_job(db_url)` hourly with the default 2 days. A rerun only checks
-for missing rows, so hourly picks up each time zone soon after its midnight and each new dish soon
-after an upload; a 2-day run takes about 33-49 s for 50 tenants. A long catch-up (after an outage)
-is run by hand with the CLI and `--days N`, never by the schedule (30 days takes 5-9 min for 50).
+for missing rows, so hourly picks up each location soon after its cutoff (the business day's end)
+and each new dish soon after an upload; a 2-day run takes about 33-49 s for 50 tenants. A long
+catch-up (after an outage) is run by hand with the CLI and `--days N`, never by the schedule (30
+days takes 5-9 min for 50).
 
 Caller rules for the weekly report and the scheduler (Dev B, #38):
 
