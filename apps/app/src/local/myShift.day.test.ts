@@ -90,6 +90,16 @@ describe('Mi turno counts her business day across cashier closes (#1507)', () =>
     expect(await db.query(`SELECT id FROM pos_order`)).toEqual([]);
   });
 
+  it('a server clock a day behind keeps them; one further behind keeps none (no pile-up)', async () => {
+    const DAY = 24 * 3600 * 1000;
+    const kept = await soldThenClosed();
+    await applyPull(kept.db, atServer(START - DAY));
+    expect(await kept.db.query(`SELECT id FROM pos_order`)).toHaveLength(1);
+    const dropped = await soldThenClosed();
+    await applyPull(dropped.db, atServer(START - 2 * DAY));
+    expect(await dropped.db.query(`SELECT id FROM pos_order`)).toEqual([]);
+  });
+
   it('a tablet that downloads a snapshot after the close shows them too', async () => {
     const { db, order, closed } = await soldThenClosed();
     const [row] = await db.query(`SELECT doc FROM pos_order WHERE id = ?`, [order.id]);

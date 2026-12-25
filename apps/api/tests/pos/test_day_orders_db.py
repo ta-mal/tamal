@@ -12,11 +12,11 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from pairing_rig import CENTRO
+from pairing_rig import CENTRO, POLANCO
 from push_rig import T0, Rig, at
 from route_rig import TODAY, auth
 from sales_rig import edited
-from shift_rig import SENT, Day, push_day, restaurant
+from shift_rig import SENT, Day, push_day, restaurant, sold
 
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PosSnapshot
@@ -92,10 +92,19 @@ def test_a_snapshot_after_the_close_carries_the_days_closed_orders(day: Day) -> 
     waiter = day.rig.person("waiter")
     sale, yesterday, closed = _sold_then_closed(day, waiter)
     _move_to_the_day_before(day, yesterday)
+    # today's closed sale at the restaurant's other location, paid into its own shift
+    there = sold(
+        day.rig, day.polanco, day.cashier, day.polanco_shift.id, 9000, p.PaymentMethod.card,
+        location=POLANCO,
+    )  # fmt: skip
+    answer = day.rig.push(day.polanco, orders=[there], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
     snap = _snapshot(day)
 
     # of another business day: not sent once its shift closed
     assert yesterday.id not in {o.id for o in snap.shift_orders}
+    # of another location: never sent to this one
+    assert there.id not in {o.id for o in snap.shift_orders}
     # of today: sent with its tip, and the closed shift it was paid into
     (sent,) = [o for o in snap.shift_orders if o.id == sale.id]
     assert sent.status is p.OrderStatus.closed and sent.assigned_to == waiter

@@ -208,8 +208,9 @@ order by y.order_id"""
 # `_on_a_recorded_day` checks it reads with), so a waiter's "Mi turno" on a tablet that downloads
 # a snapshot after a cashier's close keeps her day's sales and tips
 # (`tamal_pos_core.orders_of_business_day`). Read before `_PAYMENT_SHIFTS`, which then names the
-# closed shifts they were paid into. Indexed: `pos_order (tenant_id, location_id, business_date,
-# id)`.
+# closed shifts they were paid into. Indexed by `pos_order_day_id_idx` (tenant_id, location_id,
+# business_date, id; migration 20261209200000). Not capped, like `_SHIFT_ORDERS`: one location's
+# orders of one business day.
 _DAY_ORDERS = """
 select o.id from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s and o.status <> 'open'

@@ -230,16 +230,21 @@ const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
 const DRAWER_REACH_DAYS = 14;
 
 // #1507 (proposed): nor is one of the location's business today (`today`, the server's clock in
-// the location's time zone, its cutoff applied; a later date too, against a clock skew): the
-// snapshot's `shift_orders` brings them since contract 0.97.0, for the waiter's "Mi turno". When
-// the device cannot tell its business today, nothing is kept for it.
+// the location's time zone, its cutoff applied; the next day too, against a clock skew, never a
+// later one): the snapshot's `shift_orders` brings them since contract 0.97.0, for the waiter's
+// "Mi turno". When the device cannot tell its business today, nothing is kept for it.
 function pruneOrders(serverTime: string, today: string | null): SqlStatement {
+  const tomorrow =
+    today === null
+      ? null
+      : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
             AND id NOT IN (SELECT order_id FROM order_pending)
             AND (? IS NULL
-                 OR COALESCE(json_extract(pos_order.doc, '$.business_date'), '') < ?)
+                 OR COALESCE(json_extract(pos_order.doc, '$.business_date'), '') < ?
+                 OR json_extract(pos_order.doc, '$.business_date') > ?)
             AND NOT (
               status = 'cancelled'
               AND json_extract(pos_order.doc, '$.merged_into_order_id') IS NOT NULL
@@ -267,7 +272,7 @@ function pruneOrders(serverTime: string, today: string | null): SqlStatement {
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
-    params: [today, today, serverTime, serverTime, DRAWER_REACH_DAYS + 2],
+    params: [today, today, tomorrow, serverTime, serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 
