@@ -165,6 +165,12 @@ class PosSettings(Model):
     )
 
 
+LEFT_SHIFTS_DAYS = 16
+"""Since v0.94.0 (#1487): how many days after its close a snapshot still sends a closed shift that
+left a waiter's cash (`PosSnapshot.left_shifts`): the days a device keeps a closed shift (the
+next drawer's reach, 14, plus 2 for a cutoff or time-zone change)."""
+
+
 class PosSnapshot(Model):
     """Everything a device needs to work at one location from now on, also when it starts in
     the middle of a shift: the catalog, what is open, and what the open shifts are made of."""
@@ -191,7 +197,19 @@ class PosSnapshot(Model):
         "payment for one of `open_shifts`. With `open_orders` they are all the payments of "
         "those shifts: enough to work out their expected cash, and to reprint a receipt."
     )
-    cash_movements: list[CashMovement] = Field(description="Every cash movement of `open_shifts`.")
+    cash_movements: list[CashMovement] = Field(
+        description="Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every "
+        "receipt that names one of `left_shifts` (`CashMovement.from_shift_id`)."
+    )
+    left_shifts: list[Shift] = Field(
+        default=[],
+        description="Since v0.94.0 (#1487, proposed): the location's closed shifts, closed at "
+        "most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's "
+        "cash with her (`ShiftClose.hand_ins_left`). With the receipts that name them (in "
+        "`cash_movements`) a device shows what is still to receive: the next cashier's Caja and "
+        'the waiter\'s "Mi turno". A device keeps a closed shift as long (it prunes one closed '
+        "longer ago), so a snapshot and the pulls hold the same.",
+    )
     payment_shifts: list[Shift] = Field(
         default=[],
         description="Since v0.10 (#380): the location's shifts that are not open and that a "

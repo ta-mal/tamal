@@ -44,6 +44,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.4.0')).toBe(true);
   });
 
+  // #1487 (proposed, recommended default): an app from before 0.5.0 reads a receipt of a closed
+  // corte's cash (`from_shift_id`) as a receipt of her cash in the open shift, so her Mi turno and
+  // that shift's corte would differ from the server's; 0.5.0 is the first that knows.
+  it('is 0.5.0 or newer, so a tablet that misreads a closed corte’s cash received later is stopped', () => {
+    expect(atLeast(least ?? '0', '0.5.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

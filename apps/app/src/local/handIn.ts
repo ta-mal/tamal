@@ -29,6 +29,34 @@ function fixesOf(movements: readonly CashMovement[]): Map<string, number> {
 }
 
 /**
+ * A receipt of a waiter's cash in its own shift. #1487: one that receives what a closed shift
+ * left with her (`from_shift_id`) is plain cash in for the shift it is in (`receivedAfterClose`).
+ */
+function isReceipt(m: CashMovement): m is CashMovement & { from_staff_id: string } {
+  return m.kind === 'cash_in' && m.from_staff_id != null && m.from_shift_id == null;
+}
+
+/**
+ * #1487 (proposed, "siguiente-turno"): what later shifts received from each waiter of what the
+ * close of `shiftId` left with her: the `cash_in` movements of any shift that name it
+ * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. The
+ * server's `received_after_close`.
+ */
+export function receivedAfterClose(
+  shiftId: string,
+  movements: readonly CashMovement[],
+): Map<string, number> {
+  const fixes = fixesOf(movements);
+  const got = new Map<string, number>();
+  for (const m of movements) {
+    if (m.kind !== 'cash_in' || m.from_shift_id !== shiftId || m.from_staff_id == null) continue;
+    got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
+  }
+  for (const [who, amount] of got) got.set(who, Math.max(0, amount));
+  return got;
+}
+
+/**
  * What the shift's cashier received from each person: the `cash_in` movements that name her plus
  * the corrections that point at them, never below 0 per person (`received_from`).
  */
@@ -40,7 +68,7 @@ export function receivedFrom(
   const fixes = fixesOf(mine);
   const got = new Map<string, number>();
   for (const m of mine) {
-    if (m.kind === 'cash_in' && m.from_staff_id != null) {
+    if (isReceipt(m)) {
       got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
     }
   }
@@ -104,7 +132,7 @@ export function tableCash(
   const fixes = fixesOf(ours);
   const receipts = new Map<string, CashMovement[]>();
   for (const m of ours) {
-    if (m.kind !== 'cash_in' || m.from_staff_id == null) continue;
+    if (!isReceipt(m)) continue;
     receipts.set(m.from_staff_id, [...(receipts.get(m.from_staff_id) ?? []), m]);
   }
   const got = receivedFrom(shift.id, ours);

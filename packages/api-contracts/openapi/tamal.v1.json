@@ -1112,6 +1112,19 @@
             "title": "Flags",
             "type": "array"
           },
+          "from_shift_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too.",
+            "title": "From Shift Id"
+          },
           "from_staff_id": {
             "anyOf": [
               {
@@ -4111,6 +4124,14 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Received",
+            "type": "integer"
+          },
+          "received_after_close": {
+            "default": 0,
+            "description": "Since v0.94.0 (#1487, proposed): what later shifts received from her of what she still had to hand over here (`CashMovement.from_shift_id` naming this shift, its corrections applied), at most that; already out of `pending`. In the later drawer's `expected_cash`, never in this one's.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Received After Close",
             "type": "integer"
           },
           "staff_id": {
@@ -10400,7 +10421,7 @@
             "type": "array"
           },
           "cash_movements": {
-            "description": "Every cash movement of `open_shifts`.",
+            "description": "Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every receipt that names one of `left_shifts` (`CashMovement.from_shift_id`).",
             "items": {
               "$ref": "#/components/schemas/CashMovement"
             },
@@ -10416,6 +10437,15 @@
             "format": "date-time",
             "title": "Generated At",
             "type": "string"
+          },
+          "left_shifts": {
+            "default": [],
+            "description": "Since v0.94.0 (#1487, proposed): the location's closed shifts, closed at most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's cash with her (`ShiftClose.hand_ins_left`). With the receipts that name them (in `cash_movements`) a device shows what is still to receive: the next cashier's Caja and the waiter's \"Mi turno\". A device keeps a closed shift as long (it prunes one closed longer ago), so a snapshot and the pulls hold the same.",
+            "items": {
+              "$ref": "#/components/schemas/Shift"
+            },
+            "title": "Left Shifts",
+            "type": "array"
           },
           "location": {
             "$ref": "#/components/schemas/Location"
@@ -13998,7 +14028,7 @@
           },
           "hand_ins_left": {
             "default": [],
-            "description": "Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's \"Mi turno\" keeps showing it after the close. Empty: nothing left, or a close from before v0.92.0.",
+            "description": "Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's \"Mi turno\" keeps showing it after the close, until a later shift receives it (`CashMovement.from_shift_id`, since v0.94.0). Empty: nothing left, or a close from before v0.92.0.",
             "items": {
               "$ref": "#/components/schemas/HandInLeft"
             },
@@ -17365,7 +17395,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.93.0"
+    "version": "0.94.0"
   },
   "openapi": "3.1.0",
   "paths": {

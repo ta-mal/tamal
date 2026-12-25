@@ -8,6 +8,7 @@ import {
   orderOpened,
   pairByLink,
   tapDish,
+  typePin,
 } from './helpers';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
@@ -17,7 +18,9 @@ import { navigation } from './shell-helpers';
  * shift on this tablet; Ana (a waiter) charges $137.00 cash at her table. On Beto's close sheet
  * the cash is listed with its own "Recibir" and the close waits; one tap there receives it. Ana
  * charges again; Marisol (a manager) closes leaving it, the sheet says what stays "por entregar",
- * and Ana's Mi turno says that part is from a closed corte. The mock is shared and never reset:
+ * and Ana's Mi turno says that part is from a closed corte. #1487: Beto opens the next shift, Caja
+ * lists "De un corte cerrado: Ana", its Recibir takes Marisol's PIN, and Ana's Mi turno drops the
+ * closed corte's part. The mock is shared and never reset:
  * the table, the dish and the tablet (so the shift) are this test's own, and Mi turno is read as a
  * difference, never as an absolute.
  */
@@ -86,10 +89,10 @@ async function anaCharges(page: Page, label: string, dish: string) {
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 });
 }
 
-test.describe("a waiter's cash at the close (#1474)", () => {
+test.describe("a waiter's cash at the close (#1474, #1487)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('the close sheet receives it; a manager may close leaving it, and Mi turno keeps it', async ({
+  test('the close sheet receives it; a manager may close leaving it; the next shift receives it with a manager PIN', async ({
     page,
   }) => {
     test.setTimeout(300_000);
@@ -176,6 +179,47 @@ test.describe("a waiter's cash at the close (#1474)", () => {
         await expect(page.getByTestId('mine-hand-in-closed')).toContainText(
           'son de un corte ya cerrado',
         );
+        await lockTablet(page);
+
+        // #1487: Beto opens the next shift; the closed corte's cash shows there, and its Recibir
+        // asks a manager's PIN. Everything closed cortes left with Ana is received in one go.
+        await enter(page, 'Beto', '2222');
+        await cajaTab(page).click();
+        await page.getByLabel('Fondo de caja').fill('200');
+        await page.getByRole('button', { name: 'Abrir turno' }).click();
+        await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+        const left = page.getByTestId('cash-left-handin').filter({ hasText: 'Ana' });
+        await expect(left).toContainText('De un corte cerrado: Ana $');
+        expect(centavosOf(await left.textContent())).toBeGreaterThanOrEqual(13700);
+        await left
+          .getByRole('button', { name: 'Recibir el efectivo de Ana de un corte cerrado' })
+          .click();
+        const ask = page.getByRole('dialog', { name: 'Recibir de un corte cerrado' });
+        await expect(ask).toContainText('Entra al conteo de este cajón');
+        await ask.getByRole('radio', { name: 'Marisol' }).click();
+        // the pad is ready (settled) before the first digit
+        await expect(ask.getByRole('radio', { name: 'Marisol' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
+        await expect(ask).toContainText('su PIN para recibir este efectivo.');
+        await typePin(page, '1111');
+        await expect(ask).toHaveCount(0);
+        await expect(page.getByTestId('cash-left-handin').filter({ hasText: 'Ana' })).toHaveCount(
+          0,
+        );
+        // the receipt is in this drawer's ledger
+        await expect(
+          page.getByTestId('cash-row').filter({ hasText: 'Entrega de mesero' }),
+        ).toHaveCount(1);
+        await lockTablet(page);
+
+        // Ana's Mi turno no longer says she holds a closed corte's cash.
+        await enter(page, 'Ana', '3333');
+        await floorDrawn(page);
+        const handed = await holds(page);
+        expect(handed.closed).toBe(0);
+        expect(handed.all).toBe(after.all - after.closed);
       } finally {
         if (itemId !== null) {
           await page.request.delete(`/v1/menu/items/${itemId}`, { headers: OWNER });

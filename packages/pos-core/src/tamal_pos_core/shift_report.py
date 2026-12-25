@@ -94,7 +94,7 @@ from tamal_pos_core.shifts import (
     table_cash_of,
 )
 from tamal_pos_core.strays import stray_payments
-from tamal_pos_core.table_cash import TableCash
+from tamal_pos_core.table_cash import TableCash, received_after_close
 from tamal_pos_core.voided_qty import voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -115,13 +115,17 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     return lines or paid
 
 
-def _hand_ins(payments: Iterable[Payment], cash: TableCash) -> list[HandIn]:
+def _hand_ins(
+    payments: Iterable[Payment], cash: TableCash, later: Mapping[UUID, int]
+) -> list[HandIn]:
     """#1250, #1449 (proposed): one line per person for the cash in the shift's money (the counted
     payments, so a refund that left the money leaves this too, as it leaves `by_method`) that a
     waiter took at the table (`Payment.at_table`). It is in no `expected_cash` until the cashier
     receives it: `received` is what she did (`received_from`), `pending` what she still has to
     hand over (#1475, #1485: `table_cash`), so a person whose only cash left is a refund the
-    drawer paid has a line too. By person id as text, so any order of payments ends the same."""
+    drawer paid has a line too. By person id as text, so any order of payments ends the same.
+    #1487 (proposed): `later` is what later shifts received from her of what she still had to
+    hand over here (`received_after_close`); at most that comes out of `pending`."""
     rows: dict[UUID, list[Payment]] = {}
     for pay in payments:
         if at_table(pay):
@@ -129,18 +133,23 @@ def _hand_ins(payments: Iterable[Payment], cash: TableCash) -> list[HandIn]:
     for who, row in cash.by_person.items():
         if row.pending > 0:
             rows.setdefault(who, [])
-    return [
-        HandIn(
-            staff_id=who,
-            count=len(mine),
-            amount=capped(pay.amount for pay in mine),
-            tips=capped(pay.tip for pay in mine),
-            received=min(row.received if row else 0, MAX_CENTS),
-            pending=min(row.pending if row else 0, MAX_CENTS),
+    hands: list[HandIn] = []
+    for who, mine in sorted(rows.items(), key=lambda item: str(item[0])):
+        held = cash.by_person.get(who)
+        owed = held.pending if held else 0
+        after = min(later.get(who, 0), owed)
+        hands.append(
+            HandIn(
+                staff_id=who,
+                count=len(mine),
+                amount=capped(pay.amount for pay in mine),
+                tips=capped(pay.tip for pay in mine),
+                received=min(held.received if held else 0, MAX_CENTS),
+                pending=min(owed - after, MAX_CENTS),
+                received_after_close=min(after, MAX_CENTS),
+            )
         )
-        for who, mine in sorted(rows.items(), key=lambda item: str(item[0]))
-        for row in [cash.by_person.get(who)]
-    ]
+    return hands
 
 
 def _paid(
@@ -269,15 +278,16 @@ def shift_report(
     voids_only: Collection[UUID] = (),
 ) -> ShiftReport:
     """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
-    shift's, of its own location, is counted. `shifts` are the location's other shifts the
-    caller holds: every one the payments of `orders` name (a payment into one it lacks reads as
-    a stray, and is never an order's closing payment), and every one open while this one was
-    (an order with no payment may be theirs). A tablet passes its open shifts and its
-    snapshot's `payment_shifts` (#380). `names` gives each person's name as it is printed; a
-    person it does not have is left out of `staff_names`. `receipts` (the server and the mock
-    only) says when each fact was first stored, so the report lists the sales that moved after
-    the count (`moved_sales`, #383); without it that list is empty. `closed_weekdays` are the
-    shift's location's (`Location.closed_weekdays`): the register's next drawer is counted in
+    shift's, of its own location, is counted, but for a later shift's receipt that names this
+    one (#1487, `CashMovement.from_shift_id`, `HandIn.received_after_close`). `shifts` are the
+    location's other shifts the caller holds: every one the payments of `orders` name (a payment
+    into one it lacks reads as a stray, and is never an order's closing payment), and every one
+    open while this one was (an order with no payment may be theirs). A tablet passes its open
+    shifts and its snapshot's `payment_shifts` (#380). `names` gives each person's name as it is
+    printed; a person it does not have is left out of `staff_names`. `receipts` (the server and
+    the mock only) says when each fact was first stored, so the report lists the sales that moved
+    after the count (`moved_sales`, #383); without it that list is empty. `closed_weekdays` are
+    the shift's location's (`Location.closed_weekdays`): the register's next drawer is counted in
     open days (`shifts.drawer_of`, #410). `voids_only` (the server only, #472) are the orders
     whose sales facts count no ticket (`sale_ticket.voids_only`): a merged-away one among them
     is no ticket here either (`counts_as_ticket`)."""
@@ -303,8 +313,9 @@ def shift_report(
     review_ids = _in_review_ids(ours)
     payments = [pay for pay in counted_all if pay.id not in review_ids]
     in_review = _qr_in_review(taken, counted_all, review_ids)
+    listed_movements = list(cash_movements)
     movements = sorted(
-        (m for m in cash_movements if m.shift_id == shift.id),
+        (m for m in listed_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
     )
     voids_count, voids_amount = kitchen_voids(sold)
@@ -344,6 +355,8 @@ def shift_report(
         table_cash_of(
             shift, taken, movements, shifts=known.values(), closed_weekdays=week, in_money=payments
         ),
+        # #1487: what later shifts received of what this one's close left (their movements)
+        received_after_close(shift.id, listed_movements),
     )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
     people |= {h.staff_id for h in hands_kept}

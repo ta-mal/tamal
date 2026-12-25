@@ -15,6 +15,10 @@ interface Props {
    * rejection is shown under the pad in words and the sheet stays open.
    */
   onApproved: (manager: PosStaff, keys: PinKeys) => Promise<void>;
+  /** #1487: who may allow it (by default those who may record cash movements) and the words. */
+  approvers?: readonly PosStaff[];
+  typePin?: (name: string) => string;
+  noApprovers?: string;
 }
 
 const T = S.pos.cash;
@@ -24,14 +28,15 @@ const T = S.pos.cash;
  * #175): who, and the pad. The PIN is checked on the tablet and the digits are zeroed right
  * after; nothing is shown, logged or kept. With no manager who could, it says so in words.
  */
-export function CashApproval({ authority, formReady, onApproved }: Props) {
-  const approvers = authority.cashApprovers;
+export function CashApproval({ authority, formReady, onApproved, ...words }: Props) {
+  const approvers = words.approvers ?? authority.cashApprovers;
+  const typePin = words.typePin ?? T.approvalTypePin;
   const pin = useManagerPin(authority, approvers, formReady, onApproved);
   const { manager, ready, waitMs } = pin;
   if (approvers.length === 0) {
     return (
       <p className="alert alert-error" role="alert" data-testid="cash-no-approvers">
-        {T.noApprovers}
+        {words.noApprovers ?? T.noApprovers}
       </p>
     );
   }
@@ -69,7 +74,7 @@ export function CashApproval({ authority, formReady, onApproved }: Props) {
             pin.busy
               ? S.lock.checking
               : ready
-                ? (pin.message ?? T.approvalTypePin(pin.pickedName))
+                ? (pin.message ?? typePin(pin.pickedName))
                 : T.approvalChoose
           }
           wait={

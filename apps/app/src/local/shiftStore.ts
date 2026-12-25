@@ -23,7 +23,9 @@ import {
   recordMovement,
   recountShift,
 } from './shiftDocs';
+import { HAND_IN_REASON } from '@tamal/tickets';
 import type { PendingHandIn } from './handIn';
+import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import {
   cashAfterClose,
   expectedCashOf,
@@ -64,6 +66,12 @@ export interface CashDesk {
    * entregar"; only those with something pending). Never in `expected`; "Recibir" moves it.
    */
   handIns: DeskHandIn[];
+  /**
+   * #1487: what closed cortes of the location left with each waiter and no later shift received
+   * ("De un corte cerrado"). Never in `expected`, never a reason to wait at the close; its
+   * "Recibir" needs `pos.reopen` (`receiveLeftHandIn`).
+   */
+  leftHandIns: DeskLeftHandIn[];
 }
 
 export interface DeskHandIn extends PendingHandIn {
@@ -92,6 +100,13 @@ export interface ShiftCommands {
    * pending is refused (`nothing_to_receive`).
    */
   receiveHandIn(staffId: string): Promise<CashMovement>;
+  /**
+   * #1487 (proposed, "siguiente-turno"): receives into this tablet's open shift all that closed
+   * cortes left with a waiter, one `cash_in` per closed shift naming it (`from_shift_id`). A
+   * person who may not reopen needs a manager's PIN (`approval`), one proof per receipt.
+   * Nothing pending is refused (`nothing_to_receive`).
+   */
+  receiveLeftHandIn(staffId: string, approval?: CashApproval): Promise<CashMovement[]>;
   correct(
     movementId: string,
     input: {
@@ -226,12 +241,16 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   if (shift === null) return null;
   const movements = await movementsOf(db, shift.id);
   const handIns = await handInsOf(db, shift, movements);
+  const leftHandIns = (await readLeftHandIns(db, shift.location_id)).desk;
   try {
-    return { shift, movements, handIns, expected: await expectedOf(db, shift, movements) };
+    const expected = await expectedOf(db, shift, movements);
+    return { shift, movements, handIns, leftHandIns, expected };
   } catch (error) {
     // A sum past the money cap is not a number to show or to close with (#970): the screen says
     // so in words (#994) instead of staying blank.
-    if (error instanceof MoneyError) return { shift, movements, handIns, expected: null };
+    if (error instanceof MoneyError) {
+      return { shift, movements, handIns, leftHandIns, expected: null };
+    }
     throw error;
   }
 }
@@ -350,6 +369,8 @@ export function createShiftCommands(
         correctsId: movement.corrects_id ?? null,
         expenseCategoryId: movement.expense_category_id ?? null,
         note: movement.note ?? null,
+        fromStaffId: movement.from_staff_id ?? null,
+        fromShiftId: movement.from_shift_id ?? null,
       },
     );
     return { ...movement, authorized_by: approval.staffId, authorization_proof: proof };
@@ -399,6 +420,59 @@ export function createShiftCommands(
         notifyWrite();
         return receipts[0];
       }),
+
+    receiveLeftHandIn: (staffId, approval) =>
+      onOpenShift(
+        'pos.reopen',
+        async (db, shift, actor, allowedBy) => {
+          // the receipt is a cash movement too: the person or the manager may record one
+          try {
+            await can(db, who.staffId, 'pos.cash_movement');
+          } catch (refused) {
+            if (allowedBy === null) throw refused;
+            try {
+              await can(db, allowedBy.staffId, 'pos.cash_movement');
+            } catch {
+              throw new PosError('approver_not_allowed', 'that person may not allow this');
+            }
+          }
+          // worked out here, in the same serial step as the save, so two taps receive it once
+          const waiting = (await readLeftHandIns(db, shift.location_id)).rows.filter(
+            (h) => h.staffId === staffId,
+          );
+          if (waiting.length === 0) {
+            throw new PosError('nothing_to_receive', `nothing is waiting from ${staffId}`);
+          }
+          const receipts: CashMovement[] = [];
+          for (const h of waiting) {
+            const valid = recordMovement(
+              {
+                shiftId: shift.id,
+                kind: 'cash_in',
+                amount: h.pending,
+                reasonCode: HAND_IN_REASON,
+                fromStaffId: staffId,
+                fromShiftId: h.shiftId,
+              },
+              actor,
+            );
+            // one PIN typed, one proof per receipt: each signs with its own copy of the key,
+            // and `onOpenShift` zeroes the typed one at the end
+            const copy =
+              allowedBy === null
+                ? null
+                : {
+                    staffId: allowedBy.staffId,
+                    keys: { proofKey: allowedBy.keys.proofKey.slice() },
+                  };
+            receipts.push(await approved(valid, copy, actor));
+          }
+          await db.batch(receipts.flatMap((m) => saveMovement(m, actor.now)));
+          notifyWrite();
+          return receipts;
+        },
+        approval,
+      ),
 
     correct: (movementId, { approval, ...input }) =>
       onOpenShift(
@@ -517,8 +591,8 @@ export function createShiftCommands(
         // #1474 (proposed, recommended default): cash a waiter still holds is received before the
         // close (Caja and the close sheet offer "Recibir"); a close that leaves some is a
         // manager's, and it names what it leaves so her Mi turno keeps showing it. The server
-        // holds a close that leaves some by anyone else `permission_missing`.
-        // TODO: #1487 cash a close leaves with a waiter has no way to be received afterwards
+        // holds a close that leaves some by anyone else `permission_missing`. #1487: the next open
+        // shift receives what it leaves (`receiveLeftHandIn`, with a manager).
         const left = await handInsOf(db, shift, movements);
         if (left.length > 0) {
           try {

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.93.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.94.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -337,6 +337,8 @@ export interface CashMovement {
   expense_category_id?: string | null;
   /** Set by the server; ignored on push. */
   flags?: SyncFlag[];
+  /** Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. */
+  from_shift_id?: string | null;
   /** Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". */
   from_staff_id?: string | null;
   id: string;
@@ -1385,6 +1387,8 @@ export interface HandIn {
   pending?: Centavos | null;
   /** Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
+  /** Since v0.94.0 (#1487, proposed): what later shifts received from her of what she still had to hand over here (`CashMovement.from_shift_id` naming this shift, its corrections applied), at most that; already out of `pending`. In the later drawer's `expected_cash`, never in this one's. */
+  received_after_close?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */
   tips: Centavos;
@@ -2514,7 +2518,7 @@ export interface ShiftClose {
   /** As the device computed it; the server recomputes. */
   expected_cash: Centavos;
   /**
-   * Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's "Mi turno" keeps showing it after the close. Empty: nothing left, or a close from before v0.92.0.
+   * Since v0.92.0 (#1474, proposed): the cash each waiter still held at the table (`Payment.at_table`) when the device closed, as its corte listed it, one entry per person. Set once with the close. A close that leaves any is a manager's: when `by` does not hold `pos.reopen`, the shift is stored and flagged `permission_missing`. A waiter's "Mi turno" keeps showing it after the close, until a later shift receives it (`CashMovement.from_shift_id`, since v0.94.0). Empty: nothing left, or a close from before v0.92.0.
    * @maxItems 200
    */
   hand_ins_left?: HandInLeft[];
@@ -3290,11 +3294,13 @@ export interface PosSettings {
  */
 export interface PosSnapshot {
   areas: Area[];
-  /** Every cash movement of `open_shifts`. */
+  /** Every cash movement of `open_shifts`, and since v0.94.0 (#1487) every receipt that names one of `left_shifts` (`CashMovement.from_shift_id`). */
   cash_movements: CashMovement[];
   /** Where the snapshot stands in the location's sequence of changes: the first pull starts here and misses nothing. */
   cursor: string;
   generated_at: string;
+  /** Since v0.94.0 (#1487, proposed): the location's closed shifts, closed at most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's cash with her (`ShiftClose.hand_ins_left`). With the receipts that name them (in `cash_movements`) a device shows what is still to receive: the next cashier's Caja and the waiter's "Mi turno". A device keeps a closed shift as long (it prunes one closed longer ago), so a snapshot and the pulls hold the same. */
+  left_shifts?: Shift[];
   location: Location;
   menu_categories: MenuCategory[];
   menu_items: MenuItem[];

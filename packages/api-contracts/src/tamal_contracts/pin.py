@@ -235,6 +235,8 @@ def cash_movement_authorization_message(
     corrects_id: UUID | None = None,
     expense_category_id: UUID | None = None,
     note: str | None = None,
+    from_staff_id: UUID | None = None,
+    from_shift_id: UUID | None = None,
 ) -> bytes:
     """#1030, #1032 (proposed, v0.54.14): what the proof of a manager's allowing a cash movement
     signs: this person allowed this kind of movement for this amount, in this shift, asked by
@@ -244,12 +246,18 @@ def cash_movement_authorization_message(
     too (`-` for none; the note as the base64 of its UTF-8, so no character of it passes for a
     line feed). So the proof is for that movement and no other. The message stays `v2`: no
     tablet had shipped the one of v0.54.13 (#1030), which signed only the kind and the amount;
-    the old `v1` message (`authorization_message`) signed neither."""
+    the old `v1` message (`authorization_message`) signed neither.
+
+    #1487 (proposed, v0.94.0): a receipt of the cash a closed shift left with a waiter
+    (`from_shift_id`) also signs the waiter and that shift, as two more parts at the end; any
+    other movement signs exactly what it did before, so no proof made earlier changes."""
     if not re.fullmatch(r"[a-z_]{1,30}", kind):
         raise ValueError("a cash movement kind is 1 to 30 of a-z and _")
+    if from_shift_id is not None and from_staff_id is None:
+        raise ValueError("a receipt from a closed shift names its waiter")
     if not _REASON.fullmatch(reason_code):
         raise ValueError("a cash movement's reason_code is 1 to 60 of a-z, 0-9 and _")
-    parts = (
+    parts: list[object] = [
         "tamal/pin-authorization/v2",
         staff_id,
         device_id,
@@ -264,7 +272,9 @@ def cash_movement_authorization_message(
         reason_code,
         "-" if expense_category_id is None else expense_category_id,
         "-" if note is None else b64(_LONE_SURROGATE.sub("�", note).encode("utf-8")),
-    )
+    ]
+    if from_shift_id is not None:
+        parts += [from_staff_id, from_shift_id]
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 

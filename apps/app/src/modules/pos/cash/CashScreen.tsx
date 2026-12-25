@@ -13,6 +13,7 @@ import {
 import { isHeld, mayRecount } from '../../../local/shiftRules';
 import { HAND_IN_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
+import { LeftHandIns } from './LeftHandIns';
 import { HeldNote } from './HeldNote';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
@@ -246,6 +247,12 @@ export function CashScreen() {
         </button>
       </div>
       <HandIns handIns={desk.handIns} onReceive={(staffId) => commands.receiveHandIn(staffId)} />
+      <LeftHandIns
+        rows={desk.leftHandIns}
+        mayReopen={pos?.permissions.includes('pos.reopen') === true}
+        authority={pos?.authority ?? null}
+        onReceive={(staffId, approval) => commands.receiveLeftHandIn(staffId, approval)}
+      />
       <Ledger
         desk={desk}
         labelOf={labelOf}

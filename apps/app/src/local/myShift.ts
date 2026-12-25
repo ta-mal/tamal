@@ -9,6 +9,7 @@ import type {
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
 import { amountLeft } from '../modules/pos/orders';
+import { leftHandIns } from './leftHandIns';
 import { heldOrders, heldShifts } from './shiftStore';
 import {
   countedPayments,
@@ -207,13 +208,12 @@ export function myShiftOf(input: MyShiftInput): MyShift {
       )
     : ZERO;
   // #1474: the device drops a closed shift's orders, so what its close left with her is read
-  // from the close (the first close stands, so a recount does not change it)
-  // TODO: #1487 nothing records that she handed it over later, so this stays until the shift goes
+  // from the close (the first close stands, so a recount does not change it); #1487: less what a
+  // later shift received of it (`from_shift_id`), so it goes once she handed it over
   const toHandInClosed = cappedSum(
-    shifts
-      .filter((s) => s.status === 'closed')
-      .flatMap((s) => (s.close?.hand_ins_left ?? []).filter((h) => h.staff_id === staffId))
-      .map((h) => h.amount),
+    leftHandIns(shifts, input.movements ?? [])
+      .filter((h) => h.staffId === staffId)
+      .map((h) => h.pending),
   );
 
   return {

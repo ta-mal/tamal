@@ -84,6 +84,8 @@ interface Case {
     reason_code: string;
     expense_category_id: string | null;
     note: string | null;
+    from_staff_id: string | null;
+    from_shift_id: string | null;
     at: string;
     message: string;
     proof: string;
@@ -220,6 +222,9 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
           correctsId: a.corrects_id,
           expenseCategoryId: a.expense_category_id,
           note: a.note,
+          // #1487: a receipt of a closed shift's cash signs the waiter and that shift too
+          fromStaffId: a.from_staff_id,
+          fromShiftId: a.from_shift_id,
         };
         expect(
           cashMovementAuthorizationMessage(a.staff_id, a.device_id, a.movement_id, atMs, moved),

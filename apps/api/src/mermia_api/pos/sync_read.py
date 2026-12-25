@@ -43,12 +43,13 @@ import psycopg.errors
 from psycopg.pq import TransactionStatus
 
 from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
+from tamal_contracts.sync import LEFT_SHIFTS_DAYS
 
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
 ]
 SnapshotPart = Literal[
-    "open_orders", "open_shifts", "shift_orders", "cash_movements", "payment_shifts"
+    "open_orders", "open_shifts", "shift_orders", "cash_movements", "payment_shifts", "left_shifts"
 ]
 
 CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
@@ -66,7 +67,28 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
     "shift_orders",
     "cash_movements",
     "payment_shifts",
+    "left_shifts",
 )
+
+# `left_shifts` (contract v0.94.0, #1487, proposed): the location's closed shifts whose close left
+# a waiter's cash (`close_hand_ins_left` not empty), closed at most `LEFT_SHIFTS_DAYS` days before
+# the server's clock (`tamal_pos_core.left_shifts`), and every receipt that names one of them
+# (`from_shift_id`, `_LEFT_RECEIPTS`), sent in `cash_movements`. Read in the snapshot's repeatable
+# read transaction; `pos_cash_movement (tenant_id, from_shift_id)` is indexed (a location's
+# shifts are a few a day).
+# TODO: #1496 a closed shift older than LEFT_SHIFTS_DAYS leaves the snapshot with cash still pending
+_LEFT_SHIFTS = f"""
+select z.id from public.pos_shift z
+where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status = 'closed'
+  and z.closed_at >= now() - interval '{LEFT_SHIFTS_DAYS} days'
+  and jsonb_typeof(z.close_hand_ins_left) = 'array'
+  and jsonb_array_length(z.close_hand_ins_left) > 0
+order by z.id"""
+_LEFT_RECEIPTS = """
+select m.id from public.pos_cash_movement m
+where m.tenant_id = %(tenant)s and m.location_id = %(location)s
+  and m.from_shift_id = any(%(left)s)
+order by m.id"""
 
 # `payment_shifts` (contract v0.10, #380): the location's shifts that are not open and that a
 # payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`), and since v0.14
@@ -293,6 +315,10 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
     held = documents["open_orders"] + documents["shift_orders"]
     params["orders"] = held
     documents["payment_shifts"] = [row[0] for row in conn.execute(_PAYMENT_SHIFTS, params)]
+    left = [row[0] for row in conn.execute(_LEFT_SHIFTS, params)]
+    documents["left_shifts"] = left
+    late = [row[0] for row in conn.execute(_LEFT_RECEIPTS, {**params, "left": left})]
+    documents["cash_movements"] = sorted({*documents["cash_movements"], *late})
     # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
     return SnapshotScope(
         cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents

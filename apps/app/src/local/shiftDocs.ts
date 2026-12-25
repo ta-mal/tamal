@@ -78,6 +78,9 @@ export interface MovementInput {
   fromStaffId?: string | null;
   /** #1475: only with `fromStaffId`: the payments of hers this receives (may be empty). */
   coversPaymentIds?: string[] | null;
+  /** #1487: only with `fromStaffId` and no `coversPaymentIds`: the closed shift whose left cash
+   * this receives in this (later) shift. */
+  fromShiftId?: string | null;
 }
 
 /**
@@ -132,6 +135,14 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
   if (input.coversPaymentIds != null && input.fromStaffId == null) {
     throw new PosError('invalid', 'only a waiter’s receipt names the payments it covers');
   }
+  if (
+    input.fromShiftId != null &&
+    (input.fromStaffId == null ||
+      input.coversPaymentIds != null ||
+      input.fromShiftId === input.shiftId)
+  ) {
+    throw new PosError('invalid', 'a receipt of a closed shift’s cash names her and another shift');
+  }
   const note = cleanNote(input.note);
   return {
     id: uuidv7(actor.now),
@@ -141,6 +152,7 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
     reason_code: input.reasonCode,
     ...(input.fromStaffId == null ? {} : { from_staff_id: input.fromStaffId }),
     ...(input.coversPaymentIds == null ? {} : { covers_payment_ids: input.coversPaymentIds }),
+    ...(input.fromShiftId == null ? {} : { from_shift_id: input.fromShiftId }),
     ...(note === null ? {} : { note }),
     created_at: iso(actor.now),
     created_by: actor.by,
