@@ -166,6 +166,19 @@ def test_the_shifts_own_receipt_makes_up_what_it_fell_short_of() -> None:
     assert (_pending(after), after.expected_cash) == (0, 153000)
 
 
+def test_a_receipt_naming_drawer_cash_makes_up_nothing() -> None:
+    """Security round 2: a receipt here above what it covers because it names a payment the
+    server stored as plain drawer cash is taken back, whatever another drawer fell short of."""
+    held = _paid(1, 13000, OLD, 25)
+    got = _receipt(1, 100, [_pay_id(held)])
+    own = _receipt(3, 5000, [uid(9, 9)], t=45).model_dump() | {
+        "shift_id": OLD.id,
+        "from_shift_id": None,
+    }
+    after = _report(OLD, [held], [got, p.CashMovement.model_validate(own)])
+    assert (_pending(after), after.expected_cash) == (12900, 150000)
+
+
 def test_it_is_never_received_after_a_close() -> None:
     got = _receipt(1, 13000, [uid(9, 1)])
     assert received_after_close(OLD.id, [got]) == {}

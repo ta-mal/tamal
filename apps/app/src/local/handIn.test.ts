@@ -91,6 +91,10 @@ describe('a waiter’s cash received in another open shift (#1511)', () => {
     const rest = receipt(5, 3000, []);
     const both = tableCash(SHIFT, [paid(1, 10000)], [], [got, fix, rest]);
     expect([pending(both), both.takenBack]).toEqual([0, 0]);
+    // but not one that names a payment stored as drawer cash: taken back, still hers
+    const drawer = receipt(6, 3000, [id(699)]);
+    const naming = tableCash(SHIFT, [paid(1, 10000)], [], [got, fix, drawer]);
+    expect([pending(naming), naming.takenBack]).toEqual([3000, -3000]);
   });
 });
 

@@ -110,4 +110,19 @@ describe('a waiter’s cash charged into an older open shift (#1511)', () => {
       [3500, 0],
     ]);
   });
+
+  it('a receipt corrected down leaves the rest hers in the older shift; its cashier receives it', async () => {
+    const { db, at } = await chargedIntoTheOlderShift();
+    const receipt = await at(CARLA, DEVICE).receiveHandIn(ANA.id);
+    await at(CARLA, DEVICE).correct(receipt.id, { rightAmount: 2500, reasonCode: 'typo' });
+    expect((await readCashDesk(db, DEVICE))?.expected).toBe(22500);
+    const older = await readCashDesk(db, OLD_REGISTER);
+    expect(older?.handIns).toMatchObject([{ staffId: ANA.id, pending: 1000 }]);
+    expect(older?.expected).toBe(50000);
+    await at(BETO, OLD_REGISTER).receiveHandIn(ANA.id);
+    const after = await readCashDesk(db, OLD_REGISTER);
+    expect(after?.handIns).toEqual([]);
+    // the 10.00 she still owed is in the older drawer now (`sumOf` reads Carla's receipt too)
+    expect(after?.expected).toBe(51000);
+  });
 });

@@ -475,6 +475,7 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
         # #1511: receiving another OPEN shift's cash (it names the payments) is a cashier's; one
         # that names a shift the server holds closed is still a manager's (security review), and
         # it receives nothing there while flagged (`table_cash.CROSS_HELD_BY`)
+        # TODO: #1524 a correction of such a receipt after the named shift closed is a manager's too
         named = movement.from_shift_id
         closed = named is not None and (named in ctx.left_closes or named in ctx.closed_shifts)
         if (

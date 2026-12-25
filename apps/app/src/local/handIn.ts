@@ -249,9 +249,16 @@ export function tableCash(
     const short = Math.max(0, worth - named);
     // #1511: what other drawers' receipts fell short of what they cover is still hers, and what
     // they received above it makes up `short`; a receipt here above what it covers first makes
-    // up their shortfall (her cash received here after all)
+    // up their shortfall (her cash received here after all); only a receipt that names none but
+    // her payments here does (one naming a payment stored as drawer cash would count it twice)
     const awayGap = awayWorth - awayNamed;
-    const fill = Math.min(Math.max(0, named - worth), Math.max(0, awayGap));
+    const clean = theirs.filter(
+      (r) => r.covers_payment_ids?.every((id) => mine.has(id) || refunded.has(id)) === true,
+    );
+    const cleanIds = new Set(clean.flatMap((r) => r.covers_payment_ids ?? []));
+    let cleanOver = clean.reduce((a, r) => a + amountOf(r), 0);
+    for (const id of cleanIds) cleanOver -= (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
+    const fill = Math.min(Math.max(0, named - worth), Math.max(0, cleanOver), Math.max(0, awayGap));
     // received above what it covers (a payment the server stored as drawer cash): taken back
     takenBack += Math.max(0, named - worth) - fill;
     const old = Math.max(

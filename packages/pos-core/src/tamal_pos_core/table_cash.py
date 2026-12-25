@@ -159,6 +159,7 @@ def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UU
     """#1511 (proposed): by payment id, the receipt that covers it (`covers_payment_ids` of a
     `cash_in`), the earliest by (`created_at`, id) when several do: `PushContext.covered_payments`,
     as the real API's `app.pos_push_covered` reads it."""
+    # TODO: #1524 leave out receipts flagged with `CROSS_HELD_BY` (a manager's redo is no duplicate)
     got: dict[UUID, UUID] = {}
     receipts = [m for m in cash_movements if m.kind is CashMovementKind.cash_in]
     for m in sorted(receipts, key=lambda m: (m.created_at, str(m.id))):
@@ -294,9 +295,21 @@ def table_cash(
         short = max(0, worth - named)
         # #1511: what other drawers' receipts fell short of what they cover is still hers, and
         # what they received above it makes up `short`; a receipt here above what it covers
-        # first makes up their shortfall (her cash received here after all)
+        # first makes up their shortfall (her cash received here after all); only a receipt that
+        # names none but her payments here does (security review: one naming a payment the server
+        # stored as plain drawer cash would count that cash twice)
         away_gap = away_worth - away_named
-        fill = min(max(0, named - worth), max(0, away_gap))
+        clean = [
+            r
+            for r in receipts
+            if r.covers_payment_ids is not None
+            and all(i in mine or i in refunded for i in r.covers_payment_ids)
+        ]
+        clean_ids = {i for r in clean for i in r.covers_payment_ids or ()}
+        clean_over = sum(r.amount + fixes.get(r.id, 0) for r in clean) - sum(
+            mine.get(i, 0) + refunded.get(i, 0) for i in clean_ids
+        )
+        fill = min(max(0, named - worth), max(0, clean_over), max(0, away_gap))
         # received above what it covers (a payment the server stored as plain drawer cash,
         # `table_cash_cleared`): the drawer holds that cash once, as #1449 took it back
         taken_back += max(0, named - worth) - fill
