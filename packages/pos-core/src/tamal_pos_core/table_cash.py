@@ -273,6 +273,7 @@ def table_cash(
         held |= {i: v for i, v in refunded.items() if i not in covered and i not in away}
         # what those receipts received below the payments they cover is still hers; above them
         # it makes up what this shift's own receipts fell short of (`short` below)
+        # TODO: #1522 the corte says how much of her cash another drawer received
         away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
         away_worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in away)
         base = sum(held.values())

@@ -427,6 +427,7 @@ def _received_twice(movement: CashMovement, ctx: PushContext) -> bool:
     #1502: a write-off of that cash is judged the same way, and counts as accounted for in
     `ctx.left_received` (`table_cash.left_received_of`)."""
     closed, waiter = movement.from_shift_id, movement.from_staff_id
+    # TODO: #1521 a close made before another drawer's receipt of its cash arrived leaves it owed
     if closed is None or waiter is None or movement.covers_payment_ids is not None:
         return False  # #1511: an open shift's receipt is judged by what it covers
     shift = ctx.left_closes.get(closed) or ctx.closed_shifts.get(closed)
