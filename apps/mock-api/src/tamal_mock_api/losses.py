@@ -8,18 +8,13 @@ from collections.abc import Iterator
 from decimal import Decimal
 from uuid import UUID
 
-from mermia_fixtures import tamal as t
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.losses import Bought, Counted, Wasted, losses
 from tamal_mock_api import demo
 from tamal_mock_api.inventory import InventoryState
-
-
-def _day(at: dt.datetime) -> dt.date:
-    local, cutoff = at.astimezone(demo.TZ), t.BUSINESS_DAY_CUTOFF
-    return (local - dt.timedelta(hours=cutoff.hour, minutes=cutoff.minute)).date()
+from tamal_mock_api.inventory import business_day as _day
 
 
 def _counted(state: InventoryState) -> Iterator[Counted]:

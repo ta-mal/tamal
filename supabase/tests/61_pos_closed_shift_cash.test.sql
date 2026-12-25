@@ -1,5 +1,5 @@
 -- #1487. Layer: push apply. A receipt in a later shift names the closed shift whose left cash it
--- receives (supabase/migrations/20261225140000_pos_closed_shift_cash.sql, contract v0.94.0
+-- receives (supabase/migrations/20261225150000_pos_closed_shift_cash.sql, contract v0.94.0
 -- CashMovement.from_shift_id).
 begin;
 select * from no_plan();

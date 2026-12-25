@@ -6,7 +6,7 @@ closed shift whose `hand_ins_left` cash a receipt in a later open shift receives
 receipt of her table cash there; one by someone who holds no `pos.reopen`, neither `created_by` nor `authorized_by`, is `permission_missing`; a
 manager's `authorization_proof` signs `from_staff_id` and `from_shift_id`), `HandIn.received_after_close` (what later shifts received of the
 waiter's pending cash, taken off `pending`) and `PosSnapshot.left_shifts` (the location's closed shifts of the last `LEFT_SHIFTS_DAYS` = 16 days
-whose close left cash with a waiter; the receipts that name them come in `cash_movements`). Migration `20261225140000_pos_closed_shift_cash.sql`;
+whose close left cash with a waiter; the receipts that name them come in `cash_movements`). Migration `20261225150000_pos_closed_shift_cash.sql`;
 v0.93.0, 2026-12-24, #1475, #1485, #1487, proposed, recommended
 default: additive, `CashMovement.covers_payment_ids` (only with `from_staff_id`, at most 500: the payments at the table a waiter's receipt receives;
 null is a receipt from before v0.93.0, counted by its amount as before), `PaymentReversal.device_id` (set by the server: the device whose push

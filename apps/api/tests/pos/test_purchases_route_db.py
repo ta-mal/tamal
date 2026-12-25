@@ -33,7 +33,8 @@ class Shop:
         self.w = w
         self.tomato = self.ingredient("Jitomate", unit_cost="0.015")
         self.lime = self.ingredient("Limón")
-        self.day = w.one("select app.business_today()")
+        # the invoice rules' own today: the business day (its cutoff), not the calendar day (#1495)
+        self.day = w.one("select app.price_today(%s)", w.mine.tenant)
 
     def call(self, method: str, url: str, who: Any = None, **kw: Any) -> Any:
         return self.w.api.request(method, url, headers=self.w.as_(who or self.w.mine), **kw)
