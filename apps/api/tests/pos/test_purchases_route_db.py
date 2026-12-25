@@ -291,6 +291,22 @@ def test_the_price_starts_on_the_invoices_day(s: Shop) -> None:
     assert s.cost(s.lime) == "0.05"  # an invoice dated tomorrow counts from today
 
 
+def test_the_price_history_says_which_purchase_and_supplier_it_came_from(s: Shop) -> None:
+    doc = s.one_line(concepto("LIMON", "1", "30.00", "30.00"), "30.00")
+    done = s.confirm(doc, {"ingredient_id": s.lime}).json()
+    typed = {"location_id": str(s.w.loc), "ingredient_id": s.lime, "qty": "1", "unit": "kg",
+             "paid": 4000, "includes_iva": False}  # fmt: skip
+    by_hand = s.ok("POST", "/v1/inventory/receipts", 201, json=typed)["id"]
+    url = f"/v1/ingredients/{s.lime}/price-history"
+    keys = ("source", "purchase_id", "supplier_id", "supplier_name")
+    first, second = ([p[k] for k in keys] for p in s.ok("GET", url)["items"])
+    assert done["supplier_id"] is not None
+    assert first == ["cfdi", doc["id"], done["supplier_id"], "CARNES SELECTAS DEL BAJIO"]
+    assert second == ["manual", by_hand, None, None]
+    (typed_cost,) = s.ok("GET", f"/v1/ingredients/{s.tomato}/price-history")["items"]
+    assert [typed_cost[k] for k in keys] == ["manual", None, None, None]
+
+
 def test_a_line_left_out_is_in_the_total_and_still_said(s: Shop) -> None:
     doc = s.draft()
     done = s.confirm(doc, {"ingredient_id": s.tomato, "qty_per_unit": "10000"}, {}, {}, pay=None)

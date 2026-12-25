@@ -190,6 +190,28 @@ test.describe('Insumos (#184)', () => {
     await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
   });
 
+  test('a count lives through no network and a reload (#207)', async ({ page, context }) => {
+    await openInventory(page);
+    await click(page, 'Contar');
+    const hay = (name: string) => page.getByLabel(new RegExp(`^¿Cuánto hay de ${name}`));
+    await hay('Aguacate').fill('1.5');
+    await context.setOffline(true);
+    await hay('Aceite vegetal').fill('3');
+    await click(page, 'Revisar conteo');
+    await expect(page.getByRole('alert')).toContainText('Revisa tu conexión');
+    await context.setOffline(false);
+    await page.reload();
+    await signInDemo(page, 'dueño');
+    await openPlace(page);
+    await expect(hay('Aguacate')).toHaveValue('1.5');
+    await expect(hay('Aceite vegetal')).toHaveValue('3');
+    await click(page, 'Cancelar');
+    await click(page, 'Salir sin guardar');
+    await page.reload();
+    await openInventory(page);
+    await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
+  });
+
   test('a new ingredient, then its minimum; an untouched cost is not sent', async ({ page }) => {
     await openInventory(page);
     await click(page, 'Nuevo insumo');

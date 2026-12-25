@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { type Ingredient, isApiError, newIdempotencyKey } from '@tamal/api-client';
+import { keepDraft, readDraft } from './countDraft';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import { Find, FormSheet, type InventoryAccess, Num, sayWithUndo, useSave } from './kit';
 import {
@@ -14,11 +15,6 @@ import {
   wire,
   wireUnit,
 } from './rules';
-
-// shortcut: a count is kept in memory by branch, so opening another module does not lose it but
-// reloading the page does; move it to sessionStorage if people lose counts that way.
-const drafts = new Map<string, ReadonlyMap<string, string>>();
-export const hasDraft = (place: string): boolean => drafts.has(place);
 
 /** Contar: type what there is, see what changes, save. What is left empty stays as it was. */
 export function Count({
@@ -37,7 +33,10 @@ export function Count({
   onClose: () => void;
 }) {
   const { api, onExpired } = access;
-  const [typed, setTyped] = useState(() => drafts.get(place) ?? new Map<string, string>());
+  const [typed, setTyped] = useState(
+    // an ingredient archived since then is not in the list any more
+    () => new Map([...readDraft(place)].filter(([id]) => items.some((i) => i.id === id))),
+  );
   const [text, setText] = useState('');
   const [step, setStep] = useState<'leave' | { changes: Change[] } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -49,12 +48,11 @@ export function Count({
     const next = new Map(typed);
     if (micro(value) === null) next.delete(id);
     else next.set(id, value);
-    if (next.size > 0) drafts.set(place, next);
-    else drafts.delete(place);
+    keepDraft(place, next);
     setTyped(next);
   };
   const leave = () => {
-    drafts.delete(place);
+    keepDraft(place, new Map());
     onClose();
   };
   const back = () => {

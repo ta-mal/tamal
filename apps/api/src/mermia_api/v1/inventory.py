@@ -437,8 +437,10 @@ def get_ingredient_price_history(
     _read_ingredient(s, id)  # 404 for an ingredient that is not there or not the caller's
     rows = s.conn.execute(
         """
-select id, effective_from, unit_price_net, source, change_pct from (
-  select p.id, p.effective_from, p.created_at, p.unit_price_net,
+select h.id, h.effective_from, h.unit_price_net, h.source, h.change_pct,
+  d.supplier_id, coalesce(sp.name, d.issuer_name), d.id
+from (
+  select p.id, p.tenant_id, p.source_ref, p.effective_from, p.created_at, p.unit_price_net,
     case p.source when 'cfdi' then 'cfdi' when 'nota' then 'photo' when 'sr_import' then 'import'
       else 'manual' end as source,
     case when lag(p.unit_price_net) over w > 0
@@ -447,18 +449,28 @@ select id, effective_from, unit_price_net, source, change_pct from (
   from public.ingredient_price p
   where p.tenant_id = %(tenant)s and p.ingredient_id = %(id)s and p.source <> 'benchmark'
   window w as (order by p.effective_from, p.created_at, p.id)
-) h where %(after)s = '00000000-0000-0000-0000-000000000000'::uuid
-  or (effective_from, created_at, id) > (
+) h
+left join public.purchase_doc d on d.tenant_id = h.tenant_id
+  and d.id = case when h.source_ref like 'purchase:%%' then substr(h.source_ref, 10)::uuid end
+left join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
+where %(after)s = '00000000-0000-0000-0000-000000000000'::uuid
+  or (h.effective_from, h.created_at, h.id) > (
     select k.effective_from, k.created_at, k.id
     from public.ingredient_price k where k.id = %(after)s)
-order by effective_from, created_at, id limit %(limit)s""",
+order by h.effective_from, h.created_at, h.id limit %(limit)s""",
         {"tenant": s.caller.tenant_id, "id": id, "after": after(cursor), "limit": limit + 1},
     ).fetchall()
     points = [
         (
             r[0],
             f.IngredientPricePoint(
-                effective_from=r[1], unit_price=r[2], source=f.PriceSource(r[3]), change_pct=r[4]
+                effective_from=r[1],
+                unit_price=r[2],
+                source=f.PriceSource(r[3]),
+                change_pct=r[4],
+                supplier_id=r[5],
+                supplier_name=r[6],
+                purchase_id=r[7],
             ),
         )
         for r in rows
