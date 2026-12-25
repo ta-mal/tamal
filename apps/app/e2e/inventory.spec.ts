@@ -1,4 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import type { Route } from '@playwright/test';
 import { expect, type Page, test } from './scoped';
 import { navigation, signInDemo } from './shell-helpers';
 
@@ -190,16 +191,17 @@ test.describe('Insumos (#184)', () => {
     await expect(row(page, 'Aguacate Hass')).toContainText('700 g');
   });
 
-  test('a count lives through no network and a reload (#207)', async ({ page, context }) => {
+  test('a count lives through no network and a reload (#207)', async ({ page }) => {
+    const cut = (route: Route) => route.abort('internetdisconnected');
     await openInventory(page);
     await click(page, 'Contar');
     const hay = (name: string) => page.getByLabel(new RegExp(`^¿Cuánto hay de ${name}`));
     await hay('Aguacate').fill('1.5');
-    await context.setOffline(true);
+    await page.route('**/v1/**', cut);
     await hay('Aceite vegetal').fill('3');
     await click(page, 'Revisar conteo');
     await expect(page.getByRole('alert')).toContainText('Revisa tu conexión');
-    await context.setOffline(false);
+    await page.unroute('**/v1/**', cut);
     await page.reload();
     await signInDemo(page, 'dueño');
     await openPlace(page);
