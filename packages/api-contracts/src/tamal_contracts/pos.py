@@ -537,7 +537,9 @@ class SyncFlag(StrEnum):
     # (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list or a closed shift of
     # another location): most often two drawers counting the same cash. It is stored and
     # counted; the drawer without the cash corrects its receipt. Set when it arrives, kept.
-    # Holds nothing.
+    # Holds nothing. Since v0.96.0 (#1502, proposed) a write-off of that cash
+    # (`CashMovementKind.write_off`) counts as accounted for alongside the receipts: a write-off
+    # after a receipt of the same cash, or a receipt after a write-off, is flagged the same way.
     duplicate_hand_in = "duplicate_hand_in"
 
 
@@ -862,6 +864,10 @@ class CashMovementKind(StrEnum):
     cash_out = "cash_out"  # paying something from the drawer
     withdrawal = "withdrawal"  # moving cash to the safe or the bank
     correction = "correction"  # fixes an earlier movement; points at it
+    # Since v0.96.0 (#1502, proposed): a manager writes off the cash a closed shift left with a
+    # waiter (`from_staff_id`, `from_shift_id`) that nobody will hand over. It moves no drawer;
+    # the closed shift's report shows it as written off (`HandIn.written_off`), not as owed.
+    write_off = "write_off"
 
 
 class CashMovement(Model):
@@ -904,7 +910,10 @@ class CashMovement(Model):
         "shift, and the closed shift's report counts it as received after the close "
         "(`HandIn.received_after_close`). A manager's: when neither `created_by` nor "
         "`authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an "
-        "`authorization_proof` signs `from_staff_id` and this id too.",
+        "`authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, "
+        "proposed) a `write_off` names the closed shift and the waiter too (both required): what "
+        "it writes off is out of what she still owes there, in no drawer (`shift_id` is the "
+        "device's open shift it was recorded in), with the same manager's rule and proof.",
     )
     created_at: AwareDatetime
     created_by: UUID
@@ -920,8 +929,13 @@ class CashMovement(Model):
                 raise ValueError("a correction needs `corrects_id` and a non-zero amount")
         elif self.corrects_id is not None or self.amount <= 0:
             raise ValueError("amount must be above 0 and `corrects_id` is only for corrections")
-        if self.from_staff_id is not None and self.kind is not CashMovementKind.cash_in:
-            raise ValueError("`from_staff_id` is only for a cash_in")
+        if self.from_staff_id is not None and self.kind not in (
+            CashMovementKind.cash_in,
+            CashMovementKind.write_off,
+        ):
+            raise ValueError("`from_staff_id` is only for a cash_in or a write_off")
+        if self.kind is CashMovementKind.write_off and self.from_shift_id is None:
+            raise ValueError("a write_off names the waiter and the closed shift")
         if self.covers_payment_ids is not None and self.from_staff_id is None:
             raise ValueError("`covers_payment_ids` is only for a cash_in with `from_staff_id`")
         if self.from_shift_id is not None and (
@@ -974,6 +988,12 @@ class HandIn(Model):
         "she still had to hand over here (`CashMovement.from_shift_id` naming this shift, its "
         "corrections applied), at most that; already out of `pending`. In the later drawer's "
         "`expected_cash`, never in this one's.",
+    )
+    written_off: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.96.0 (#1502, proposed): what a manager wrote off of what she still "
+        "had to hand over here (`CashMovementKind.write_off` naming this shift), at most what "
+        "`received_after_close` left of it; already out of `pending`. In no drawer.",
     )
 
 

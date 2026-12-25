@@ -15,6 +15,7 @@ import type {
 import { DATA_TABLES } from '../db/schema';
 import { clearMarks, keepMarks, refusals } from './availability';
 import { clearSold, pruneSold } from './topSellers';
+import { WRITE_OFF_HELD_BY } from './handIn';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
@@ -307,12 +308,10 @@ const dropKeptOrphans = (): SqlStatement => ({
  * #1496 (proposed): the cash the close of this `pos_shift` row left with a waiter
  * (`ShiftClose.hand_ins_left`) is not all received: her amount there is above what the receipts
  * the device holds that name the shift received, their corrections applied, never below 0
- * (`leftHandIns`, the server's `left_owed`).
+ * (`leftHandIns`, the server's `left_owed`). #1502 (proposed): plus what a manager wrote off of it
+ * (`write_off`, never below 0 either), so a shift whose cash is all written off goes too.
  */
-// TODO: #1502 a written-off amount is owed no more, so its shift goes
-const LEFT_OWED = `EXISTS (
-    SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
-    WHERE json_extract(h.value, '$.amount') > MAX(0, COALESCE((
+const LEFT_RECEIVED = `MAX(0, COALESCE((
       SELECT SUM(json_extract(r.doc, '$.amount') + COALESCE((
         SELECT SUM(json_extract(c.doc, '$.amount')) FROM pos_cash_movement AS c
         WHERE json_extract(c.doc, '$.kind') = 'correction'
@@ -320,7 +319,20 @@ const LEFT_OWED = `EXISTS (
       FROM pos_cash_movement AS r
       WHERE json_extract(r.doc, '$.kind') = 'cash_in'
         AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
-        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0)))`;
+        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')), 0))`;
+// #1502: a standing write-off (`writeOffStands`: none the server held), never corrected
+// TODO: #1505 leave out a receipt or write-off the server refused (`cash_pending.refused`).
+const LEFT_WRITTEN_OFF = `COALESCE((
+      SELECT SUM(json_extract(r.doc, '$.amount')) FROM pos_cash_movement AS r
+      WHERE json_extract(r.doc, '$.kind') = 'write_off'
+        AND json_extract(r.doc, '$.from_shift_id') = pos_shift.id
+        AND json_extract(r.doc, '$.from_staff_id') = json_extract(h.value, '$.staff_id')
+        AND NOT EXISTS (SELECT 1 FROM json_each(r.doc, '$.flags') AS f
+                        WHERE f.value IN (${WRITE_OFF_HELD_BY.map((f) => `'${f}'`).join(', ')}))
+    ), 0)`;
+const LEFT_OWED = `EXISTS (
+    SELECT 1 FROM json_each(pos_shift.doc, '$.close.hand_ins_left') AS h
+    WHERE json_extract(h.value, '$.amount') > ${LEFT_RECEIVED} + ${LEFT_WRITTEN_OFF})`;
 
 function pruneShifts(serverTime: string): SqlStatement[] {
   // #1496: a closed shift whose left cash is still owed stays, whatever its age, as the

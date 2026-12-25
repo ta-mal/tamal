@@ -1122,7 +1122,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too.",
+            "description": "Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, proposed) a `write_off` names the closed shift and the waiter too (both required): what it writes off is out of what she still owes there, in no drawer (`shift_id` is the device's open shift it was recorded in), with the same manager's rule and proof.",
             "title": "From Shift Id"
           },
           "from_staff_id": {
@@ -1191,7 +1191,8 @@
           "cash_in",
           "cash_out",
           "withdrawal",
-          "correction"
+          "correction",
+          "write_off"
         ],
         "title": "CashMovementKind",
         "type": "string"
@@ -4144,6 +4145,14 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips",
+            "type": "integer"
+          },
+          "written_off": {
+            "default": 0,
+            "description": "Since v0.96.0 (#1502, proposed): what a manager wrote off of what she still had to hand over here (`CashMovementKind.write_off` naming this shift), at most what `received_after_close` left of it; already out of `pending`. In no drawer.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Written Off",
             "type": "integer"
           }
         },
@@ -17396,7 +17405,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.95.0"
+    "version": "0.96.0"
   },
   "openapi": "3.1.0",
   "paths": {

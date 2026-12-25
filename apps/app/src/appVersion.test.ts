@@ -51,6 +51,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.5.0')).toBe(true);
   });
 
+  // #1502 (proposed, recommended default): an app from before 0.6.0 reads a manager's write-off of
+  // a closed corte's cash (`write_off`) as cash out of the drawer it was recorded in, and keeps
+  // showing the cash as owed, so that drawer's count and her Mi turno would be wrong; 0.6.0 is the
+  // first that knows.
+  it('is 0.6.0 or newer, so a tablet that misreads a written-off closed corte’s cash is stopped', () => {
+    expect(atLeast(least ?? '0', '0.6.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

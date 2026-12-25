@@ -57,6 +57,42 @@ export function receivedAfterClose(
 }
 
 /**
+ * #1502 (security review): a write-off the server flagged with one of these is not known to be a
+ * manager's: it writes off nothing while the flag stands. The server's `WRITE_OFF_HELD_BY`.
+ */
+export const WRITE_OFF_HELD_BY: readonly string[] = [
+  'identity_unverified',
+  'permission_missing',
+  'unknown_staff',
+];
+
+/** #1502: a `write_off` that writes off what it says: none of `WRITE_OFF_HELD_BY` on it. */
+export function writeOffStands(movement: Pick<CashMovement, 'kind' | 'flags'>): boolean {
+  return (
+    movement.kind === 'write_off' &&
+    !(movement.flags ?? []).some((flag) => WRITE_OFF_HELD_BY.includes(flag))
+  );
+}
+
+/**
+ * #1502 (proposed, "dar-por-perdido"): what managers wrote off of the cash the close of `shiftId`
+ * left with each waiter: the standing `write_off` movements of any shift that name it
+ * (`writeOffStands`). A write-off is never corrected: a correction that points at one counts for
+ * nothing here. In no drawer. The server's `written_off_after_close`.
+ */
+export function writtenOffAfterClose(
+  shiftId: string,
+  movements: readonly CashMovement[],
+): Map<string, number> {
+  const got = new Map<string, number>();
+  for (const m of movements) {
+    if (!writeOffStands(m) || m.from_shift_id !== shiftId || m.from_staff_id == null) continue;
+    got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount);
+  }
+  return got;
+}
+
+/**
  * What the shift's cashier received from each person: the `cash_in` movements that name her plus
  * the corrections that point at them, never below 0 per person (`received_from`).
  */

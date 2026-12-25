@@ -9,7 +9,7 @@ import type {
 import { cappedSum } from '@tamal/money';
 import type { LocalDb } from '../db/types';
 import { amountLeft } from '../modules/pos/orders';
-import { leftHandIns } from './leftHandIns';
+import { leftHandIns, leftWrittenOff } from './leftHandIns';
 import { heldOrders, heldShifts } from './shiftStore';
 import {
   countedPayments,
@@ -81,6 +81,11 @@ export interface MyShift {
    * the closes this device still holds): no cashier receives it in Caja, a manager follows up.
    */
   toHandInClosed: Centavos;
+  /**
+   * #1502 (proposed, "dar-por-perdido"): what a manager wrote off of what closed shifts left with
+   * her (the closes this device still holds): shown as written off, never in `toHandIn`.
+   */
+  writtenOffClosed: Centavos;
 }
 
 export interface MyShiftInput {
@@ -215,6 +220,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
       .filter((h) => h.staffId === staffId)
       .map((h) => h.pending),
   );
+  // #1502: what a manager wrote off of it is hers to hand over no more; she sees it said
+  const writtenOffClosed = leftWrittenOff(shifts, input.movements ?? [], staffId);
 
   return {
     hasShift,
@@ -229,6 +236,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     refusedOrders: [...involved].filter((id) => refused.has(id)).length,
     toHandIn: cappedSum([toHandIn, toHandInClosed]),
     toHandInClosed,
+    writtenOffClosed,
   };
 }
 

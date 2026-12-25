@@ -318,7 +318,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             # and so does a correction of a receipt this push brought (a correction of one the
             # server already held is not read here: the receipt after it may be flagged)
             fixed = cash.get(movement.corrects_id) if movement.corrects_id is not None else None
-            moved = [movement] if fixed is None else [fixed, movement]
+            # #1502: as merged, with the flags the server gave it: a held write-off counts nothing
+            merged = merged_cash.document
+            moved = [merged] if fixed is None else [fixed, merged]
             for pair, amount in left_received_of(moved).items():
                 held = ctx.left_received.get(pair, 0)
                 change = amount if fixed is None else amount - fixed.amount

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.95.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.96.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -319,7 +319,7 @@ export type SyncFlag =
   | 'device_qr_fact'
   | 'table_cash_cleared'
   | 'duplicate_hand_in';
-export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
+export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
  */
@@ -338,7 +338,7 @@ export interface CashMovement {
   expense_category_id?: string | null;
   /** Set by the server; ignored on push. */
   flags?: SyncFlag[];
-  /** Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. */
+  /** Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and never with `covers_payment_ids`. The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, proposed) a `write_off` names the closed shift and the waiter too (both required): what it writes off is out of what she still owes there, in no drawer (`shift_id` is the device's open shift it was recorded in), with the same manager's rule and proof. */
   from_shift_id?: string | null;
   /** Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". */
   from_staff_id?: string | null;
@@ -1393,6 +1393,8 @@ export interface HandIn {
   staff_id: string;
   /** Centavos, >= 0. */
   tips: Centavos;
+  /** Since v0.96.0 (#1502, proposed): what a manager wrote off of what she still had to hand over here (`CashMovementKind.write_off` naming this shift), at most what `received_after_close` left of it; already out of `pending`. In no drawer. */
+  written_off?: Centavos;
 }
 
 /**

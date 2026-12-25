@@ -202,7 +202,9 @@ export function CashScreen() {
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
   const labelOf = (code: string) =>
     reasons.find((r) => r.code === code)?.label ??
-    (code === HAND_IN_REASON ? T.handInReason : code);
+    (code === HAND_IN_REASON
+      ? T.handInReason
+      : ((T.writeOffReason as Record<string, string | undefined>)[code] ?? code));
   return (
     <section className="cash" aria-labelledby="cash-title">
       <header className="cash-head">
@@ -252,6 +254,9 @@ export function CashScreen() {
         mayReopen={pos?.permissions.includes('pos.reopen') === true}
         authority={pos?.authority ?? null}
         onReceive={(staffId, approval) => commands.receiveLeftHandIn(staffId, approval)}
+        onWriteOff={(staffId, reason, approval) =>
+          commands.writeOffLeftHandIn(staffId, reason, approval)
+        }
       />
       <Ledger
         desk={desk}
@@ -386,6 +391,7 @@ const KIND_WORD: Record<CashMovement['kind'], string> = {
   cash_out: T.cashOut,
   withdrawal: T.withdrawal,
   correction: T.correction,
+  write_off: T.writeOff,
 };
 
 function Ledger(props: {
@@ -419,7 +425,8 @@ function Ledger(props: {
                   ? `${m.amount > 0 ? '+' : ''}${formatCentavos(m.amount)}`
                   : formatCentavos(m.amount)}
               </span>
-              {m.kind !== 'correction' ? (
+              {/* #1502: a write-off is in no drawer, so it has no correction */}
+              {m.kind !== 'correction' && m.kind !== 'write_off' ? (
                 <button
                   type="button"
                   className="btn btn-outline cash-fix"

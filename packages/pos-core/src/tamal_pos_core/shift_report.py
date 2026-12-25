@@ -94,7 +94,7 @@ from tamal_pos_core.shifts import (
     table_cash_of,
 )
 from tamal_pos_core.strays import stray_payments
-from tamal_pos_core.table_cash import TableCash, received_after_close
+from tamal_pos_core.table_cash import TableCash, received_after_close, written_off_after_close
 from tamal_pos_core.voided_qty import voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -116,7 +116,10 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
 
 
 def _hand_ins(
-    payments: Iterable[Payment], cash: TableCash, later: Mapping[UUID, int]
+    payments: Iterable[Payment],
+    cash: TableCash,
+    later: Mapping[UUID, int],
+    off: Mapping[UUID, int],
 ) -> list[HandIn]:
     """#1250, #1449 (proposed): one line per person for the cash in the shift's money (the counted
     payments, so a refund that left the money leaves this too, as it leaves `by_method`) that a
@@ -125,7 +128,9 @@ def _hand_ins(
     hand over (#1475, #1485: `table_cash`), so a person whose only cash left is a refund the
     drawer paid has a line too. By person id as text, so any order of payments ends the same.
     #1487 (proposed): `later` is what later shifts received from her of what she still had to
-    hand over here (`received_after_close`); at most that comes out of `pending`."""
+    hand over here (`received_after_close`); at most that comes out of `pending`. #1502
+    (proposed): `off` is what managers wrote off of it (`written_off_after_close`); at most what
+    the receipts left comes out of `pending` too (a receipt is real cash, so it counts first)."""
     rows: dict[UUID, list[Payment]] = {}
     for pay in payments:
         if at_table(pay):
@@ -138,6 +143,7 @@ def _hand_ins(
         held = cash.by_person.get(who)
         owed = held.pending if held else 0
         after = min(later.get(who, 0), owed)
+        gone = min(off.get(who, 0), owed - after)
         hands.append(
             HandIn(
                 staff_id=who,
@@ -145,8 +151,9 @@ def _hand_ins(
                 amount=capped(pay.amount for pay in mine),
                 tips=capped(pay.tip for pay in mine),
                 received=min(held.received if held else 0, MAX_CENTS),
-                pending=min(owed - after, MAX_CENTS),
+                pending=min(owed - after - gone, MAX_CENTS),
                 received_after_close=min(after, MAX_CENTS),
+                written_off=min(gone, MAX_CENTS),
             )
         )
     return hands
@@ -357,6 +364,8 @@ def shift_report(
         ),
         # #1487: what later shifts received of what this one's close left (their movements)
         received_after_close(shift.id, listed_movements),
+        # #1502: what managers wrote off of it
+        written_off_after_close(shift.id, listed_movements),
     )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
     people |= {h.staff_id for h in hands_kept}

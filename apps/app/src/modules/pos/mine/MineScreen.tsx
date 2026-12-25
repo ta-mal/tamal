@@ -55,12 +55,20 @@ export function MineScreen() {
         )}
       </div>
     ) : null;
+  // #1502: what a manager wrote off of a closed corte's cash: said, never as owed
+  const writtenOff =
+    shift.writtenOffClosed > 0 ? (
+      <p className="mine-hint" role="status" data-testid="mine-written-off">
+        {T.writtenOffClosed(formatCentavos(shift.writtenOffClosed))}
+      </p>
+    ) : null;
 
   return (
     <section className="mine" data-testid="mine" aria-label={T.title}>
       {!shift.hasShift ? (
         <>
           {handIn}
+          {writtenOff}
           <div className="mine-empty" data-testid="mine-no-shift">
             <strong>{T.noShiftTitle}</strong>
             <span>{T.noShiftBody}</span>
@@ -69,6 +77,7 @@ export function MineScreen() {
       ) : (
         <div className="mine-figures">
           {handIn}
+          {writtenOff}
           <div className="mine-card mine-sales">
             <h3>{T.sales}</h3>
             <p className="mine-big" data-testid="mine-sales">

@@ -60,6 +60,13 @@
   min-height: 56px;
   border-bottom: 1px solid var(--border);
 }
+/* A waiter's cash to receive: the line, then its buttons (#1502: "Dar por perdido", "Recibir"). */
+.cash-handins .cash-row {
+  grid-template-columns: 1fr auto auto;
+}
+.cash-write_off .cash-amount {
+  color: var(--muted-foreground);
+}
 .cash-time {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;

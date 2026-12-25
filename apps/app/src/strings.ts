@@ -1423,6 +1423,10 @@ export const S = {
       // with a manager's PIN, and then it goes.
       toHandInClosed: (amount: string) =>
         `${amount} son de un corte ya cerrado: entrégaselo al cajero; lo recibe con el PIN de un gerente.`,
+      // DECISION (proposed, recommended default, 2026-12-25, #1502 "dar-por-perdido"): what a
+      // manager wrote off is shown to her as written off, never as owed.
+      writtenOffClosed: (amount: string) =>
+        `Un gerente dio por perdidos ${amount} de un corte cerrado. Ya no los debes entregar.`,
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
         `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
@@ -1506,6 +1510,22 @@ export const S = {
       leftTypePin: (name: string) => pinAsk(name, 'para recibir este efectivo'),
       leftNoApprovers:
         'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo reciba.',
+      // DECISION (proposed, recommended default, 2026-12-25, #1502 "dar-por-perdido"): a manager
+      // writes off a closed corte's cash nobody will hand over, with a reason; it enters no drawer
+      // and the corte shows it as written off.
+      writeOff: 'Dado por perdido',
+      writeOffAction: 'Dar por perdido',
+      writeOffAria: (name: string) => `Dar por perdido el efectivo de ${name} de un corte cerrado`,
+      writeOffTitle: 'Dar por perdido',
+      writeOffHint: (name: string, amount: string) =>
+        `${name} no entregará ${amount} de un corte cerrado. No entra al cajón y ya no se le pide. ¿Por qué?`,
+      writeOffReason: {
+        write_off_left: 'Ya no trabaja aquí',
+        write_off_mistake: 'Se anotó por error',
+      },
+      writeOffTypePin: (name: string) => pinAsk(name, 'para darlo por perdido'),
+      writeOffNoApprovers:
+        'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo haga.',
       // DECISION (proposed, recommended default, 2026-12-25, #1496 "marcar-y-corregir"): two
       // drawers received the same cash of a closed corte; both count it until the one without
       // it corrects its receipt.

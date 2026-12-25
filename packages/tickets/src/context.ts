@@ -5,6 +5,13 @@ import { paper } from './strings';
 export const HAND_IN_REASON = 'waiter_hand_in';
 
 /**
+ * #1502 (proposed, "dar-por-perdido"): the reason codes of a manager's write-off of a closed
+ * corte's cash (`write_off`): she no longer works here, or the close listed it by mistake.
+ */
+export const WRITE_OFF_REASONS = ['write_off_left', 'write_off_mistake'] as const;
+export type WriteOffReason = (typeof WRITE_OFF_REASONS)[number];
+
+/**
  * What a ticket needs that is not on the document being printed: whose restaurant this is
  * and what the ids on the document are called. All of it is in the POS snapshot
  * (`PosSnapshot`), so a device can print with no network.
@@ -54,5 +61,9 @@ export function staffName(context: TicketContext, id: string | null | undefined)
 export function reasonLabel(context: TicketContext, code: string): string {
   // #1449: the cashier's "Recibir" has a reason of its own, whatever the restaurant's list says
   if (code === HAND_IN_REASON) return context.reasons?.[code] ?? paper.shift.handInReason;
+  // #1502: and so does a write-off
+  if ((WRITE_OFF_REASONS as readonly string[]).includes(code)) {
+    return context.reasons?.[code] ?? paper.shift.writeOffReason[code as WriteOffReason];
+  }
   return context.reasons?.[code] ?? code;
 }

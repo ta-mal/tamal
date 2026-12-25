@@ -44,6 +44,7 @@ from psycopg.pq import TransactionStatus
 
 from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
+from tamal_pos_core.table_cash import WRITE_OFF_HELD_BY
 
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
@@ -84,10 +85,28 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # corrections applied (those in the receipt's shift, the ones `_LEFT_RECEIPTS` sends and the only
 # kind the app writes), never below 0; only the location's receipts count, as `_LEFT_RECEIPTS`
 # sends (security review: `from_shift_id` has no foreign key). At most `LEFT_SHIFTS_OWED_MAX` of
-# the older ones, the latest closed first.
-# TODO: #1502 a manager writes off cash nobody will hand over, so its shift leaves the snapshot
-# Only shifts whose close left cash are looked at, and the
+# the older ones, the latest closed first. Since v0.96.0 (#1502, proposed) what a manager wrote off
+# of it is owed no more (`tamal_pos_core.table_cash.written_off_after_close`: the location's
+# write-offs naming it for that waiter, no correction applied, none the server flagged as not a
+# manager's, `WRITE_OFF_HELD_BY`), so a shift all received or written off leaves the snapshot once
+# older than `LEFT_SHIFTS_DAYS`. Only shifts whose close left cash are looked at, and the
 # receipts and corrections by the indexed `(tenant_id, from_shift_id)` and `(tenant_id, shift_id)`.
+_HELD = ", ".join(f"'{flag.value}'" for flag in sorted(WRITE_OFF_HELD_BY))
+_RECEIVED = """greatest(0, coalesce((
+        select sum(m.amount + coalesce((
+                 select sum(c.amount) from public.pos_cash_movement c
+                 where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
+                   and c.corrects_id = m.id and c.kind = 'correction'), 0))
+        from public.pos_cash_movement m
+        where m.tenant_id = z.tenant_id and m.location_id = z.location_id
+          and m.from_shift_id = z.id and m.kind = 'cash_in'
+          and m.from_staff_id = (h ->> 'staff_id')::uuid), 0))"""
+_WRITTEN_OFF = f"""coalesce((
+        select sum(m.amount) from public.pos_cash_movement m
+        where m.tenant_id = z.tenant_id and m.location_id = z.location_id
+          and m.from_shift_id = z.id and m.kind = 'write_off'
+          and not (m.flags && array[{_HELD}]::text[])
+          and m.from_staff_id = (h ->> 'staff_id')::uuid), 0)"""
 _LEFT_SHIFTS = f"""
 with z as (
   select z.id, z.closed_at, z.close_hand_ins_left, z.tenant_id, z.location_id
@@ -102,15 +121,8 @@ with z as (
   where z.closed_at < now() - interval '{LEFT_SHIFTS_DAYS} days'
     and exists (
       select 1 from jsonb_array_elements(z.close_hand_ins_left) h
-      where (h ->> 'amount')::bigint > greatest(0, coalesce((
-        select sum(m.amount + coalesce((
-                 select sum(c.amount) from public.pos_cash_movement c
-                 where c.tenant_id = m.tenant_id and c.shift_id = m.shift_id
-                   and c.corrects_id = m.id and c.kind = 'correction'), 0))
-        from public.pos_cash_movement m
-        where m.tenant_id = z.tenant_id and m.location_id = z.location_id
-          and m.from_shift_id = z.id and m.kind = 'cash_in'
-          and m.from_staff_id = (h ->> 'staff_id')::uuid), 0)))
+      where (h ->> 'amount')::bigint
+        > {_RECEIVED} + {_WRITTEN_OFF})
   order by z.closed_at desc, z.id
   limit {LEFT_SHIFTS_OWED_MAX}
 )

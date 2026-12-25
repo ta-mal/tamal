@@ -267,6 +267,57 @@ def hand_ins_after_close() -> list[tuple[Any, ...]]:
     ]  # fmt: skip
 
 
+def hand_ins_written_off() -> list[tuple[Any, ...]]:
+    """#1502 (proposed): of the 130.00 a closed shift left with Pedro, the next shift received
+    30.00 and a manager wrote off the 100.00 nobody will hand over (a `write_off` naming the
+    closed shift): the closed corte owes nothing, and no drawer moves for the write-off."""
+    left = p.HandInLeft(staff_id=WAITER, amount=13000)
+    closed = shift(
+        1,
+        close=shift_close(25, 150000, by=MANAGER).model_copy(update={"hand_ins_left": [left]}),
+        t=25,
+    )
+    following = shift(2, t=26)
+    sales = [_at_table(1, 13000)]
+    late = cash(
+        1,
+        3000,
+        shift_id=following.id,
+        t=30,
+        kind=p.CashMovementKind.cash_in,
+        reason_code="waiter_hand_in",
+        from_staff_id=WAITER,
+        from_shift_id=S1,
+        created_by=MANAGER,
+    )
+    off = cash(
+        2,
+        10000,
+        shift_id=following.id,
+        t=31,
+        kind=p.CashMovementKind.write_off,
+        reason_code="write_off_left",
+        from_staff_id=WAITER,
+        from_shift_id=S1,
+        created_by=MANAGER,
+    )
+    return [
+        (
+            "hand_ins_written_off",
+            "A manager closed the shift leaving Pedro's 130.00; the next shift received 30.00 "
+            "and a manager wrote off the other 100.00: the closed corte says 30.00 received "
+            "after the close, 100.00 written off and nothing to hand over.",
+            S1, [closed, following], sales, [late, off], [],
+        ),
+        (
+            "hand_ins_write_off_moves_no_drawer",
+            "The next shift: the 30.00 received is in its drawer's sum; the 100.00 written off "
+            "is in no drawer and is no hand-in of this shift.",
+            following.id, [closed, following], sales, [late, off], [],
+        ),
+    ]  # fmt: skip
+
+
 def hand_ins_flood() -> list[tuple[Any, ...]]:
     """52 people hand in cash: 50 lines are kept (the smallest two are left off), 2 omitted, and
     every payment is a sale in the money."""
