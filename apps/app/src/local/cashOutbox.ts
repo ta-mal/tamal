@@ -75,6 +75,7 @@ async function take(db: LocalDb, locationId: string): Promise<Taken> {
     locationId,
     MAX_SHIFTS_IN_A_PUSH,
   ]);
+  // TODO: #1526 a clock stepped back sorts a correction before its receipt (held as a manager's)
   const movements = await db.query(`${MOVEMENTS} ORDER BY p.queued_at, p.movement_id LIMIT ?`, [
     locationId,
     MAX_MOVEMENTS_IN_A_PUSH,
