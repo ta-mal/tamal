@@ -793,23 +793,22 @@
 .pos-tline.is-held .pos-hold::before {
   border-color: var(--border);
 }
-/* TM-1451: where Enviar goes, over the button; a station with no printer is said in the warning
-   colour before the tap. */
-.pos-send-target {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
-  margin: 0 0 6px;
-  font-size: 13px;
+/* TM-1451: where Enviar goes, a second line inside the button (it never makes a screen taller);
+   one line, cut with an ellipsis when the button is narrow. */
+.pos-send-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pos-send .pos-send-target {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.3;
-  color: var(--muted-foreground);
-}
-.pos-send-target-warn {
-  color: var(--destructive);
-}
-.pos-send-brief {
-  display: none;
+  line-height: 1.15;
+  color: inherit;
 }
 .pos-tline.is-held .pos-tline-main {
   color: var(--muted-foreground);
@@ -1187,7 +1186,8 @@
   }
 }
 .pos-send {
-  gap: 10px;
+  flex-direction: column;
+  gap: 0;
   margin-bottom: 8px;
 }
 .pos-reprint-button {

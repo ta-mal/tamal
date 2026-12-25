@@ -844,11 +844,13 @@ export const S = {
       sendLine: (name: string) => `Enviar ${name}`,
       holdWordSend: 'Enviar',
       holdWordWait: 'Espera',
-      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): a line over Enviar names the
-      // stations the send goes to, and a station with no printer here before the tap. Text:
-      // "Va a Cocina y Barra", "Barra sin impresora: avísale a mano".
-      sendTo: (stations: string) => `Va a ${stations}`,
-      sendNoPrinter: (stations: string) => `${stations} sin impresora: avísale a mano`,
+      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): a second line on the Enviar
+      // button names the stations the send goes to, and the station with no printer here before
+      // the tap (a button line, so no screen gets taller). Text: "a Barra y Cocina",
+      // "Barra sin impresora" (some), "Sin impresora: Barra y Cocina" (all).
+      sendTo: (stations: string) => `a ${stations}`,
+      sendNoPrinter: (stations: string) => `${stations} sin impresora`,
+      sendNoPrinterAll: (stations: string) => `Sin impresora: ${stations}`,
       // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): leaving with dishes unsent.
       leaveUnsent: (n: number) =>
         n === 1 ? 'Hay 1 platillo sin enviar' : `Hay ${n} platillos sin enviar`,
@@ -888,11 +890,10 @@ export const S = {
       // "Reimprimir"), and the shared tail once under them.
       unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
       unprintedTail: (stations: string) => `Quedó enviada; avísale a ${stations} a mano.`,
-      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): one sentence that stays
-      // on screen on a phone's collapsed bar, where the entries are only station chips.
-      unprintedBrief: (stations: string) =>
-        `Se enviaron, pero no salió la comanda: avísale a ${stations} a mano.`,
-      sendFailedBrief: 'Siguen sin enviar. Revisa la impresora y toca Enviar otra vez.',
+      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): on a phone's collapsed bar
+      // the entries are only station chips, so the bar's left label says what happened (the
+      // dishes went, no ticket came out) in place of "2 artículos"; no extra row.
+      unprintedBrief: 'Enviado, no se imprimió',
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
       sendFailedTail:
         'Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.',

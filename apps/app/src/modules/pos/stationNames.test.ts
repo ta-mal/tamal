@@ -1,6 +1,6 @@
 import type { Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { joinNames, joinNamesLower, sendTargets } from './stationNames';
+import { joinNames, joinNamesLower, sendTargets, sendToLine } from './stationNames';
 
 const station = (id: string, name: string, kind: string): Station =>
   ({ id, name, kind }) as Station;
@@ -12,6 +12,18 @@ describe('joinNames', () => {
     expect(joinNames(['Cocina', 'Barra'])).toBe('Cocina y Barra');
     expect(joinNames(['Cocina', 'Barra', 'Postres'])).toBe('Cocina, Barra y Postres');
     expect(joinNamesLower(['Cocina', 'Barra'])).toBe('cocina y barra');
+  });
+});
+
+describe('sendToLine', () => {
+  it('names where it goes, or the station with no printer first', () => {
+    expect(sendToLine({ names: ['Barra', 'Cocina'], noPrinter: [] })).toBe('a Barra y Cocina');
+    expect(sendToLine({ names: ['Barra', 'Cocina'], noPrinter: ['Barra'] })).toBe(
+      'Barra sin impresora',
+    );
+    expect(sendToLine({ names: ['Barra', 'Cocina'], noPrinter: ['Barra', 'Cocina'] })).toBe(
+      'Sin impresora: Barra y Cocina',
+    );
   });
 });
 

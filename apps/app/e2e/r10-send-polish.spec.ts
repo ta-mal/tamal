@@ -110,14 +110,12 @@ for (const size of SIZES) {
       // Only a drink: it goes to Barra, and this computer prints no Barra comanda.
       await shot(page, `${size.name}-barra-no-printer-before-send`);
       const target = ticket(page).getByTestId('send-target');
-      await expect(target).toContainText('Va a Barra');
-      await expect(target).toContainText('Barra sin impresora');
+      await expect(target).toHaveText('Sin impresora: Barra');
 
       await add(page, taco);
       await expect(send).toContainText('(2)', { timeout: 30_000 });
-      await expect(target).toContainText('Va a Barra y Cocina');
-      await expect(target).toContainText('Barra sin impresora');
-      await expect(target).not.toContainText('Cocina sin impresora');
+      // Cocina prints here and Barra does not: the flag names only Barra.
+      await expect(target).toHaveText('Barra sin impresora');
       await send.click();
 
       const alert = ticket(page).getByRole('alert');
@@ -142,7 +140,7 @@ for (const size of SIZES) {
       });
       await shot(page, `${size.name}-both-printers`);
       const target = ticket(page).getByTestId('send-target');
-      await expect(target).toHaveText('Va a Barra y Cocina');
+      await expect(target).toHaveText('a Barra y Cocina');
     });
 
     test('with no printer both stations are flagged, and the banner says the dishes went', async ({
@@ -157,22 +155,21 @@ for (const size of SIZES) {
       await expect(send).toContainText('(2)', { timeout: 30_000 });
       await shot(page, `${size.name}-none-before-send`);
       const target = ticket(page).getByTestId('send-target');
-      await expect(target).toContainText('Va a Barra y Cocina');
-      await expect(target).toContainText('Barra y Cocina sin impresora');
+      await expect(target).toHaveText('Sin impresora: Barra y Cocina');
       await send.click();
       const alert = ticket(page).getByRole('alert');
       await expect(alert.getByRole('listitem')).toHaveCount(2, { timeout: 30_000 });
       await shot(page, `${size.name}-none-after-send`);
       await expect(alert).toContainText(/avísale a (barra y cocina|cocina y barra) a mano/);
       await expect(alert).not.toContainText('tablet');
-      // A sentence in words, on screen even where the phone's bar keeps the banner to one row.
-      // The tablet reads it in the tail under the entries; the phone's bar in the brief.
-      const brief = alert.locator(size.name === 'phone' ? '.pos-send-brief' : '.pos-send-tail');
-      await expect(brief).toBeVisible();
+      // In words, on screen: the tablet reads it in the tail under the entries; a phone's bar
+      // (the entries are only chips there) says it in place of "2 artículos".
       if (size.name === 'phone') {
-        await expect(brief).toContainText('Se enviaron, pero no salió la comanda');
+        await expect(ticket(page).getByRole('button', { name: /^Ver pedido/ })).toContainText(
+          'Enviado, no se imprimió',
+        );
       } else {
-        await expect(brief).toContainText('Quedó enviada');
+        await expect(alert.locator('.pos-send-tail')).toContainText('Quedó enviada');
       }
     });
 
@@ -202,7 +199,7 @@ for (const size of SIZES) {
       await expect(box).not.toBeChecked();
       await expect(box).toContainText('Espera');
       // The held dish (Cocina's) no longer counts: Enviar goes to Barra only.
-      await expect(ticket(page).getByTestId('send-target')).toHaveText('Va a Barra');
+      await expect(ticket(page).getByTestId('send-target')).toHaveText('a Barra');
       await shot(page, `${size.name}-hold-box-held`);
     });
   });

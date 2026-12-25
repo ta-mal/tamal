@@ -12,7 +12,7 @@ import {
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { amountLeft, amountText, isSent } from '../orders';
-import { joinNames } from '../stationNames';
+import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -491,6 +491,12 @@ export function Ticket({
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
   const staying = pieces(heldList);
+  // The phone's bar: what waits to go; with nothing waiting and a ticket that did not come out
+  // (the chips above are only station names), what happened, in words (TM-1451).
+  const barWhat =
+    unsent > 0
+      ? S.pos.ticket.barUnsent(unsent)
+      : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
   const toggle = unsentList.length > 1 ? onToggleHold : undefined;
   const holdable = toggle !== undefined;
   const noteOf = (line: OrderLine): string | null =>
@@ -822,7 +828,6 @@ export function Ticket({
                   </li>
                 ))}
               </ul>
-              {sendNote.brief !== undefined && <p className="pos-send-brief">{sendNote.brief}</p>}
               {sendNote.tail !== undefined && <p className="pos-send-tail">{sendNote.tail}</p>}
             </div>
           )}
@@ -904,32 +909,19 @@ export function Ticket({
             className="pos-ticket-bar"
             aria-expanded={open}
             aria-label={S.pos.ticket.seeOrder(
-              unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows)),
+              barWhat,
               order === null ? formatCentavos(0) : amountText(order),
             )}
             onClick={() => {
               setOpen(true);
             }}
           >
-            <span>
-              {unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows))}
-            </span>
+            <span>{barWhat}</span>
             <b data-testid="order-bar-amount">
               {order === null ? formatCentavos(0) : amountText(order)}
             </b>
             <Icon name="chevronUp" />
           </button>
-        )}
-        {/* TM-1451: where Enviar goes, and a station with no printer here, before the tap. */}
-        {unsent > 0 && !sending && sendTo != null && sendTo.names.length > 0 && (
-          <p className="pos-send-target" data-testid="send-target">
-            <span>{S.pos.ticket.sendTo(joinNames(sendTo.names))}</span>{' '}
-            {sendTo.noPrinter.length > 0 && (
-              <span className="pos-send-target-warn">
-                {S.pos.ticket.sendNoPrinter(joinNames(sendTo.noPrinter))}
-              </span>
-            )}
-          </p>
         )}
         <div className="pos-ticket-actions">
           {rows.length > 0 &&
@@ -944,14 +936,26 @@ export function Ticket({
                   onSend();
                 }}
               >
-                <Icon name="send" />
-                {sending
-                  ? printingAt != null
-                    ? S.pos.ticket.printingAt(printingAt)
-                    : S.pos.ticket.sending
-                  : holdable && staying > 0
-                    ? S.pos.ticket.sendSome(unsent - staying, staying)
-                    : S.pos.ticket.send(unsent)}
+                <span className="pos-send-main">
+                  <Icon name="send" />
+                  {sending
+                    ? printingAt != null
+                      ? S.pos.ticket.printingAt(printingAt)
+                      : S.pos.ticket.sending
+                    : holdable && staying > 0
+                      ? S.pos.ticket.sendSome(unsent - staying, staying)
+                      : S.pos.ticket.send(unsent)}
+                </span>
+                {/* TM-1451: where Enviar goes, and a station with no printer here, before the
+                    tap; a second line of the button, so no screen gets taller. */}
+                {!sending && sendTo != null && sendTo.names.length > 0 && (
+                  <>
+                    {' '}
+                    <small className="pos-send-target" data-testid="send-target">
+                      {sendToLine(sendTo)}
+                    </small>
+                  </>
+                )}
               </button>
             ) : (
               !tablet && allSent('p')

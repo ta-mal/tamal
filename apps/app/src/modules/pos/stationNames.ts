@@ -1,4 +1,5 @@
 import type { OrderLine, Station } from '@tamal/api-client';
+import { S } from '../../strings';
 
 /** Names in a sentence: "Cocina", "Cocina y Barra", "Cocina, Barra y Bar 2". */
 export function joinNames(names: readonly string[]): string {
@@ -9,6 +10,18 @@ export function joinNames(names: readonly string[]): string {
 /** Names that run on inside a sentence ("avísale a barra a mano"): the station's name in lower case. */
 export function joinNamesLower(names: readonly string[]): string {
   return joinNames(names.map((name) => name.toLowerCase()));
+}
+
+/**
+ * The second line of the Enviar button: where it goes, or which station has no printer here
+ * (the flag is the news, so it comes first and replaces the names of the stations that print).
+ */
+export function sendToLine(to: { names: readonly string[]; noPrinter: readonly string[] }): string {
+  if (to.noPrinter.length === 0) return S.pos.ticket.sendTo(joinNames(to.names));
+  if (to.noPrinter.length >= to.names.length) {
+    return S.pos.ticket.sendNoPrinterAll(joinNames(to.names));
+  }
+  return S.pos.ticket.sendNoPrinter(joinNames(to.noPrinter));
 }
 
 /**

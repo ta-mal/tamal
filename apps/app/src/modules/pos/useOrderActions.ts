@@ -98,7 +98,7 @@ export function stationsNote(
   const tail = sent ? S.pos.ticket.unprintedTail(who) : S.pos.ticket.sendFailedTail;
   return {
     tone: 'bad',
-    brief: sent ? S.pos.ticket.unprintedBrief(who) : S.pos.ticket.sendFailedBrief,
+    ...(sent ? { brief: S.pos.ticket.unprintedBrief } : {}),
     text: list
       .map((f) =>
         sent
@@ -697,7 +697,7 @@ export function useOrderActions(
           why: capital(printFailureText('timeout')),
         })),
         tail: `${S.pos.ticket.sendFailedTail} ${S.pos.ticket.unprintedTail(joinNamesLower((sentNote.items ?? []).map((i) => i.stationName)))}`,
-        brief: `${S.pos.ticket.sendFailedBrief} ${sentNote.brief ?? ''}`.trim(),
+        ...(sentNote.brief === undefined ? {} : { brief: sentNote.brief }),
       });
     }
   }, [setUnsure]);
