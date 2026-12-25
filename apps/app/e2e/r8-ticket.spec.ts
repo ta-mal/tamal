@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { fullTable, payUndoReopen, splitAndPay, TABLETS, wholeLinesWhere } from './r8-helpers';
 import { shot } from './r7-helpers';
 import { expectFootWhole } from './ticket-helpers';

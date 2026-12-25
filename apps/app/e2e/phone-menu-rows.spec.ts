@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { openOrder } from './helpers';
 import { seat, send, shot, split, ticket } from './ticket-helpers';
 

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
 

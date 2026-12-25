@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { fullTable, PHONES } from './r8-helpers';
 import { clearSearch, shot } from './r7-helpers';
 import { ticket } from './ticket-helpers';

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test.describe("the manager's QR (contract 5.8)", () => {
   test('a QR the manager makes pairs a new tablet to that place', async ({ page, browser }) => {

@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Page, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**

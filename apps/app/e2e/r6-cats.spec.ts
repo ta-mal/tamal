@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 import { floorAsAna, openOwnTable, shot, SIZES } from './r6-helpers';
 
 /**
