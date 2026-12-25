@@ -264,6 +264,8 @@ def table_cash(
     # #1511: what other open shifts' drawers received of her cash here, with their corrections
     # (in the receiving shift); one the server flagged as not a cashier's receives nothing here,
     # and (#1524) a correction so flagged changes nothing here (it stays in its own drawer)
+    # TODO: #1529 count only a correction in its receipt's shift, and a corrected total no lower
+    # than 0, as `left_cash.left_pending` and the snapshot do
     away_fixes = _fixes(m for m in listed if cross_stands(m))
     by_away: dict[UUID, list[CashMovement]] = {}
     for m in listed:

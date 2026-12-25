@@ -288,6 +288,7 @@ def load_left_received(
     """#1496: by (closed shift, waiter), what the stored receipts of these closed shifts received
     (`PushContext.left_received`): a new receipt above what the close left with her is flagged
     `duplicate_hand_in`."""
+    # TODO: #1529 leave held receipts and corrections out in `app.pos_push_left_received`
     wanted = sorted(set(closed_shifts))
     if not wanted:
         return {}

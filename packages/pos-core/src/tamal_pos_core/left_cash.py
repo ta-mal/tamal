@@ -63,6 +63,8 @@ def left_pending(shift_id: UUID, left: HandInLeft, cash_movements: Iterable[Cash
     if left.payments is None:
         return left.amount
     worth = {x.payment_id: x.amount for x in left.payments}
+    # TODO: #1529 flag a close whose listed payments are not that waiter's at-table cash in the
+    # shift with that worth, and read it by its `amount`
     if left.amount > sum(worth.values()) + left.short:
         return left.amount
     listed = list(cash_movements)
