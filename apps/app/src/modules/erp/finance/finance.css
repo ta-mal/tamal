@@ -1121,8 +1121,9 @@
 }
 
 /* Metas de venta (#1357): day, its goal, what that weekday sold this week. */
-/* Every window of Finanzas opens with this soft rise. Only these: the POS shares the sheet, and
-   there it stays still so no tap is lost (#1332). */
+/* Every window of Finanzas opens with this soft fade. No rise (#1520): a button that moves under a
+   finger or a click loses the tap, as in the POS (#1332) and Inventario (#1517). Only these: the POS
+   shares the sheet, and there it stays still. */
 @media (prefers-reduced-motion: no-preference) {
   :is(.finance, .ledger-home) .pos-sheet {
     animation: goals-in 260ms var(--ease-out);
@@ -1133,7 +1134,6 @@
 }
 @keyframes goals-in {
   from {
-    transform: translateY(32px);
     opacity: 0;
   }
 }
