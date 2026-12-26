@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import type { Ingredient, StockItem } from '@tamal/api-client';
+import type { Ingredient, ReorderSuggestions, StockItem } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { useServerData } from '../../admin/kit';
+import { Order } from '../purchasing/Order';
+import { PURCHASING_ES } from '../purchasing/purchasingStrings';
 import { Count } from './Count';
 import { hasDraft } from './countDraft';
 import { ImportSheet } from './ImportSheet';
@@ -16,22 +18,27 @@ type Open = { kind: 'receipt' | 'waste' | 'new' | 'import' } | { kind: 'item'; i
 
 /** Insumos: how much is left of what is bought, low ones first. */
 export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
-  const { api, onExpired, canSeeCosts, canWrite, canWaste, canReceive } = access;
+  const { api, onExpired, canSeeCosts, canWrite, canWaste, canReceive, canOrder } = access;
   const [text, setText] = useState('');
   const [open, setOpen] = useState<Open | null>(
     asked === null ? null : { kind: 'item', id: asked },
   );
   const [counting, setCounting] = useState(() => asked === null && canWrite && hasDraft(place));
+  const [ordering, setOrdering] = useState<boolean | null>(null); // false: came back from it
   const { data, failed, reload } = useServerData<{
     ingredients: Ingredient[];
     stock: StockItem[];
+    order: ReorderSuggestions | null;
   }>(
     async () => {
-      const [ingredients, stock] = await Promise.all([
+      const query = { location_id: place };
+      const [ingredients, stock, order] = await Promise.all([
         api.listAll('listIngredients'),
-        api.listAll('listStock', { query: { location_id: place } }),
+        api.listAll('listStock', { query }),
+        // Without it the list still works; an ended sign-in is told by the two above.
+        canOrder ? api.call('getReorderSuggestions', { query }).catch(() => null) : null,
       ]);
-      return { ingredients, stock };
+      return { ingredients, stock, order };
     },
     place,
     onExpired,
@@ -48,6 +55,21 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
         onSaved={reload}
         onClose={() => {
           setCounting(false);
+        }}
+      />
+    );
+  }
+  const toOrder = data?.order?.groups.reduce((n, g) => n + g.lines.length, 0) ?? 0;
+  if (ordering === true && data?.order) {
+    return (
+      <Order
+        access={access}
+        place={place}
+        suggestions={data.order}
+        ingredients={data.ingredients}
+        reload={reload}
+        onBack={() => {
+          setOrdering(false);
         }}
       />
     );
@@ -113,6 +135,22 @@ export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
           </div>
         )}
       </header>
+      {toOrder > 0 && (
+        <button
+          type="button"
+          className="inv-order"
+          autoFocus={ordering === false}
+          onClick={() => {
+            setOrdering(true);
+          }}
+        >
+          <span>
+            <b>{PURCHASING_ES.pedido.entrada(toOrder)}</b>
+            <small>{PURCHASING_ES.pedido.ver}</small>
+          </span>
+          <Icon name="open" />
+        </button>
+      )}
       <div className="inv-tools">
         <Find label={T.insumos.buscar} value={text} onChange={setText} />
         {canWrite && (

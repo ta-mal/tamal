@@ -161,6 +161,10 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     for template in ("/v1/storage-areas", "/v1/ingredients"):
         w.call("GET", template, 200, who)
     w.call("GET", "/v1/ingredients/{id}/price-history", 200, who, id=flour["id"])
+    order = w.call(  # none came in yet: the flour is under its minimum
+        "GET", "/v1/purchasing/reorder-suggestions", 200, who, params={"location_id": loc["id"]}
+    )
+    assert [x["ingredient_id"] for g in order["groups"] for x in g["lines"]] == [flour["id"]]
     w.call(
         "POST", "/v1/inventory/adjustments", 201, who,
         body={
