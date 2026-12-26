@@ -78,7 +78,7 @@ import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
-import { mayDropSoldOut } from './soldOutDrop';
+import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -297,17 +297,16 @@ export function OrderScreen({
     () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
     [rows, soldOutKeys],
   );
-  // #1626: what Cobrar and Cuenta take off: a sold-out dish on a check that took no payment yet
-  // (`mayDropSoldOut`); one a paid check bears on stays, as charged, so the cashier is never kept
-  // on the order by a removal that cannot save.
+  // #1626: what Cobrar and Cuenta take off: each sold-out dish whose removal a payment does not
+  // refuse (`droppableSoldOut`); the others stay, as charged, so the cashier is never kept on the
+  // order by a removal that cannot save.
   const droppableKeys = useMemo(
     () =>
-      order === null
+      order === null || soldOutKeys.size === 0
         ? new Set<string>()
-        : new Set(
-            unsentRows(rows)
-              .filter((row) => soldOutKeys.has(row.key) && mayDropSoldOut(order, row.line))
-              .map((row) => row.key),
+        : droppableSoldOut(
+            order,
+            unsentRows(rows).filter((row) => soldOutKeys.has(row.key)),
           ),
     [order, rows, soldOutKeys],
   );

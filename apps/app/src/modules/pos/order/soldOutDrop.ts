@@ -1,26 +1,28 @@
 import type { Order, OrderLine } from '@tamal/api-client';
+import { PosError, removeLine } from '../../../local/orderDocs';
 
 /**
- * #1626 (skeptic round 4): the checks a dish bears on: every check of an equal split, the checks
- * that share it (#1618), every check of a split by seat for a dish with no seat (#1289), else its
- * own check.
+ * #1626 (skeptic rounds 4 and 5): which sold-out dishes nobody sent Cobrar and Cuenta may take
+ * off. A payment is never rewritten, so a removal that would leave a check paid more than it owes
+ * is refused (`paid_over_total`): through the dish's own check, a check that shares it, a part of
+ * an equal split, or an order discount that spreads over the dishes left. Rather than guess, each
+ * removal is tried on a copy in the order the drop makes them (`useOrderActions.drop`), so the
+ * answer is always the rule `removeLine` applies. A dish whose removal would be refused stays, as
+ * charged, and the cashier is never kept on the order by a removal that cannot save.
  */
-function checksOf(order: Order, line: OrderLine): string[] {
-  const inSplit = order.checks.filter((check) => check.in_split !== false).map((c) => c.id);
-  if (order.split_mode === 'equal') return inSplit;
-  const shared = line.share_check_ids ?? [];
-  if (shared.length > 0) return shared;
-  if (order.split_mode === 'by_seat' && line.seat == null) return inSplit;
-  return [line.check_id];
-}
-
-/**
- * Whether a sold-out dish nobody sent can still come off the order before Cobrar: not when a
- * check it bears on already took a payment. That payment is never rewritten, so taking the dish
- * off could leave the check paid more than it owes (`paid_over_total`) and keep the cashier on the
- * order for good; such a dish stays, as charged.
- */
-export function mayDropSoldOut(order: Order, line: OrderLine): boolean {
-  const paid = new Set(order.checks.filter((check) => check.totals.paid > 0).map((c) => c.id));
-  return !checksOf(order, line).some((id) => paid.has(id));
+export function droppableSoldOut(
+  order: Order,
+  rows: readonly { key: string; line: OrderLine }[],
+): Set<string> {
+  const keys = new Set<string>();
+  let rest = order;
+  for (const row of rows) {
+    try {
+      rest = removeLine(rest, row.line.id, { by: '', deviceId: '', now: Date.now() });
+      keys.add(row.key);
+    } catch (error) {
+      if (!(error instanceof PosError)) throw error;
+    }
+  }
+  return keys;
 }
