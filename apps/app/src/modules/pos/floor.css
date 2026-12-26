@@ -340,6 +340,15 @@
   color: var(--muted-foreground);
   white-space: nowrap;
 }
+/* #1541: food waiting longer than Cocina's amber: the design's warning wash; the minutes are in words beside it. */
+.pos-table-time.is-slow {
+  padding: 0 8px;
+  border: 1px solid var(--warning-line);
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
 .pos-table-time .icon {
   width: 16px;
   height: 16px;
@@ -378,6 +387,7 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+.pos-pill.is-ready,
 .pos-pill.is-settled {
   background: var(--success);
   color: #fff;
