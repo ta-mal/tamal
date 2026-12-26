@@ -39,7 +39,10 @@ export function orderLine(line: ReorderLine, ingredient: Ingredient): OrderLine 
     price: micro(line.last_unit_price),
     pack,
     step: pack?.size ?? loose,
-    qty: pack ? divide((micro(asked?.qty) ?? 0n) * pack.size, ONE) : need,
+    // nobody asks for 5.51 kg: what goes loose is rounded up too, to what + and − move
+    qty: pack
+      ? divide((micro(asked?.qty) ?? 0n) * pack.size, ONE)
+      : ((need + loose - 1n) / loose) * loose,
   };
 }
 

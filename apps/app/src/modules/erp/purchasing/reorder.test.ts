@@ -44,8 +44,9 @@ describe('the suggested order', () => {
 
   it('moves by one pack or one step and never down to nothing', () => {
     const got = orderLine(line({ suggested_qty: decimal('1.5') }), ingredient('pza'));
-    expect(stepped(got, got.qty, 1)).toBe(2_500_000n);
-    expect(stepped(got, got.qty, -1)).toBe(500_000n);
+    expect(got.qty).toBe(micro(2)); // whole pieces, as whole kilos: never 5.51 kg
+    expect(stepped(got, got.qty, 1)).toBe(micro(3));
+    expect(stepped(got, got.qty, -1)).toBe(micro(1));
     expect(stepped(got, 500_000n, -1)).toBe(500_000n);
     expect(orderLine(line({ suggested_qty: decimal('2500') }), ingredient('g')).step).toBe(
       micro(1000),
@@ -76,7 +77,7 @@ describe('the suggested order', () => {
     expect(totalOf(rows)).toBe(2469);
     expect(totalOf([{ line: salt, qty: salt.qty }])).toBeNull();
     expect(shareText('Hola, te hago un pedido para La Prueba:', rows)).toBe(
-      'Hola, te hago un pedido para La Prueba:\n\n- 2 cajas de Limón (20 pza)\n- 2.5 kg de Sal\n\nGracias.',
+      'Hola, te hago un pedido para La Prueba:\n\n- 2 cajas de Limón (20 pza)\n- 3 kg de Sal\n\nGracias.',
     );
   });
 });
