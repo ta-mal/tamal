@@ -36,6 +36,7 @@ export interface KitchenWaitOptions {
 }
 
 /** The ids the events of `kind` name on this order (`kitchen_ready` or `served`). */
+// TODO: #1573 count a `kitchen_ready` only from a `pos.kitchen` holder, as Cocina does (#1571).
 function namedIds(order: Order, kind: 'kitchen_ready' | 'served'): Set<string> {
   const found = new Set<string>();
   for (const event of order.events ?? []) {

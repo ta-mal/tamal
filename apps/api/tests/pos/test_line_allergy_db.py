@@ -13,6 +13,7 @@ from test_push_sync_numbers_db import pushed
 
 from tamal_contracts import pos as p
 from tamal_contracts.catalog import Allergen
+from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import allergy_checked_at
 
@@ -100,7 +101,8 @@ def test_two_cocina_screens_tapping_revisado_end_the_same_in_either_order(
     stored = rig.stored(base.id)
     assert stored is not None
     assert sum(e.kind is p.OrderEventKind.allergy_checked for e in stored.events) == 2
-    assert allergy_checked_at(stored) == {one: early, two: late}
+    staff = {cook: ROLE_PERMISSIONS[Role.cashier]}  # a cashier holds pos.kitchen (#1571)
+    assert allergy_checked_at(stored, staff=staff) == {one: early, two: late}
     assert all(
         x.allergy == p.LineAllergy(allergens=[Allergen.peanut, Allergen.sesame])
         for x in stored.lines

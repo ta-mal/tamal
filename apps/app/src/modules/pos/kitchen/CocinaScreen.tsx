@@ -54,7 +54,7 @@ function useNow(): number {
  * an order fact (`kitchen_ready`) that syncs like the others, so two screens agree.
  */
 export function CocinaScreen() {
-  const { orders, weightItems, failed } = useKitchenOrders();
+  const { orders, weightItems, kitchen, failed } = useKitchenOrders();
   const stations = useStations();
   const commands = useOrderCommands();
   const now = useNow();
@@ -100,8 +100,8 @@ export function CocinaScreen() {
     () =>
       station === undefined || orders === null
         ? []
-        : kitchenTickets(orders, stations, station.id, now, weightItems),
-    [orders, stations, station, now, weightItems],
+        : kitchenTickets(orders, stations, station.id, now, kitchen, weightItems),
+    [orders, stations, station, now, kitchen, weightItems],
   );
 
   useEffect(() => {

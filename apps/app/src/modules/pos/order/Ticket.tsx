@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useKitchenStaff } from '../../../local/useKitchen';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { amountLeft, amountText, isSent } from '../orders';
@@ -429,6 +430,8 @@ export function Ticket({
   ...handlers
 }: TicketProps) {
   const scrollRef = useRevealNewest<HTMLDivElement>(rows);
+  // #1571: whose "Revisado" counts (the staff list's `pos.kitchen` holders).
+  const kitchen = useKitchenStaff();
   // #1191: the line whose buttons show on a tablet: the one tapped, else the newest. A dish that
   // lands makes itself the selected one.
   const [picked, setPicked] = useState<string | null>(null);
@@ -517,7 +520,8 @@ export function Ticket({
   const noteOf = (line: OrderLine): string | null =>
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   // #1547: the sent dishes whose allergy the kitchen checked ("Revisado por cocina").
-  const allergyChecked = order === null ? new Map<string, string>() : checkedAllergies(order);
+  const allergyChecked =
+    order === null ? new Map<string, string>() : checkedAllergies(order, kitchen);
   const orderDiscount = order?.discount ?? null;
   // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
   // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a

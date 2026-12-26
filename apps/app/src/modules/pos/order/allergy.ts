@@ -1,4 +1,4 @@
-import type { Allergen, LineAllergy, MenuItem, Order } from '@tamal/api-client';
+import type { Allergen, LineAllergy, MenuItem, Order, OrderEvent } from '@tamal/api-client';
 import { allergyOf, sameAllergy } from '../../../local/allergyDocs';
 import { S } from '../../../strings';
 import { allergensOf } from './dishInfo';
@@ -11,6 +11,23 @@ import { allergensOf } from './dishInfo';
 
 /** The chips the note sheet offers: the dish's own allergens this app knows, in the list's order. */
 export const allergyChoices = (item: MenuItem): Allergen[] => allergensOf(item);
+
+/**
+ * #1572 (proposed, recommended default): the waiter is still marking the guest's allergy, so no
+ * single tap adds the dish (not an allergen chip, a required option nor a quick note), only
+ * "Agregar": the dish has two or more allergens to choose from, or "Otra" is marked, whose note
+ * says which. A dish with one allergen marked, or none, adds with the tap as before.
+ */
+export const stillMarking = (item: MenuItem, allergy: LineAllergy | null): boolean =>
+  allergy !== null && (allergy.other === true || allergyChoices(item).length > 1);
+
+/**
+ * #1571 (proposed, recommended default): a kitchen event ("Listo", "Revisado") counts only when
+ * its person holds `pos.kitchen` in the staff list the server sent this tablet. The server stores
+ * and flags (`permission_missing`) the others and never refuses them; no screen trusts them.
+ */
+export const byKitchen = (event: Pick<OrderEvent, 'by'>, kitchen: ReadonlySet<string>): boolean =>
+  kitchen.has(event.by);
 
 export { sameAllergy };
 
@@ -50,14 +67,17 @@ export function allergyText(allergy: LineAllergy): string {
 
 /**
  * Each line with an allergy that some `allergy_checked` event names, with the instant of the
- * earliest one. Events are added by id and never rewritten, so every device ends the same.
+ * earliest one by a person in `kitchen` (those holding `pos.kitchen`, #1571). Events are added by
+ * id and never rewritten, so every device with the same staff list ends the same.
  */
-// TODO: #1571 count only events whose person holds `pos.kitchen` (the server already flags others).
-export function checkedAllergies(order: Pick<Order, 'lines' | 'events'>): Map<string, string> {
+export function checkedAllergies(
+  order: Pick<Order, 'lines' | 'events'>,
+  kitchen: ReadonlySet<string>,
+): Map<string, string> {
   const marked = new Set((order.lines ?? []).filter((l) => l.allergy != null).map((l) => l.id));
   const found = new Map<string, string>();
   for (const event of order.events ?? []) {
-    if (event.kind !== 'allergy_checked') continue;
+    if (event.kind !== 'allergy_checked' || !byKitchen(event, kitchen)) continue;
     const ids: unknown = event.data?.line_ids;
     if (!Array.isArray(ids)) continue;
     for (const id of ids as unknown[]) {

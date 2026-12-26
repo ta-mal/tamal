@@ -179,6 +179,19 @@ export async function readKitchenOrders(db: LocalDb, nowMs: number): Promise<Ord
   return rows.map((row) => JSON.parse(String(row.doc)) as Order);
 }
 
+/**
+ * #1571: the people the server's staff list gives `pos.kitchen`, active or not (a "Revisado" made
+ * before a cook left still stands): only their "Listo" and "Revisado" count on a screen.
+ */
+export async function readKitchenStaff(db: LocalDb): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const row of await db.query(`SELECT doc FROM staff ORDER BY sort_order, id`)) {
+    const person = JSON.parse(String(row.doc)) as PosStaff;
+    if (hasPermission(person.permissions, 'pos.kitchen')) found.add(person.id);
+  }
+  return found;
+}
+
 export async function readStations(db: LocalDb): Promise<Station[]> {
   const rows = await db.query(`SELECT doc FROM station ORDER BY sort_order, name, id`);
   return rows

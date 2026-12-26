@@ -60,8 +60,10 @@ async function tablet() {
 }
 
 const stations = [COCINA, BARRA];
+/** Who holds `pos.kitchen` here: Ana and the cook `as` signs in (#1571). */
+const KITCHEN = new Set([ANA.id, id(399)]);
 const names = (orders: Order[], stationId: string, now: number) =>
-  kitchenTickets(orders, stations, stationId, now).map((t) => t.lines.map((l) => l.name));
+  kitchenTickets(orders, stations, stationId, now, KITCHEN).map((t) => t.lines.map((l) => l.name));
 
 describe('the Cocina tickets', () => {
   it('lists what each station was sent, and "Listo" clears only that ticket', async () => {
@@ -76,7 +78,7 @@ describe('the Cocina tickets', () => {
     let orders = await readKitchenOrders(db, now());
     expect(names(orders, COCINA.id, now())).toEqual([['Taco al pastor']]);
     expect(names(orders, BARRA.id, now())).toEqual([['Agua de horchata']]);
-    const [ticket] = kitchenTickets(orders, stations, COCINA.id, now());
+    const [ticket] = kitchenTickets(orders, stations, COCINA.id, now(), KITCHEN);
     expect(ticket?.lines[0]?.qty).toBe('2');
 
     await commands.markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []);
@@ -97,7 +99,13 @@ describe('the Cocina tickets', () => {
       { menuItemId: TACO.id },
     );
     await commands.sendOrder(order.id);
-    const [ticket] = kitchenTickets(await readKitchenOrders(db, now()), stations, COCINA.id, now());
+    const [ticket] = kitchenTickets(
+      await readKitchenOrders(db, now()),
+      stations,
+      COCINA.id,
+      now(),
+      KITCHEN,
+    );
     const cook = as(['pos.kitchen']);
     await expect(
       cook.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id }),
@@ -117,7 +125,13 @@ describe('the Cocina tickets', () => {
       { menuItemId: TACO.id },
     );
     await commands.sendOrder(order.id);
-    const [ticket] = kitchenTickets(await readKitchenOrders(db, now()), stations, COCINA.id, now());
+    const [ticket] = kitchenTickets(
+      await readKitchenOrders(db, now()),
+      stations,
+      COCINA.id,
+      now(),
+      KITCHEN,
+    );
     await expect(
       as(['pos.sell']).markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []),
     ).rejects.toMatchObject({ code: 'kitchen_permission_missing' });
@@ -135,13 +149,25 @@ describe('the Cocina tickets', () => {
     await commands.addDish({ orderId: first.id, tableId: null }, { menuItemId: TACO.id, qty: 3 });
     await commands.sendOrder(first.id);
 
-    const tickets = kitchenTickets(await readKitchenOrders(db, now()), stations, COCINA.id, now());
+    const tickets = kitchenTickets(
+      await readKitchenOrders(db, now()),
+      stations,
+      COCINA.id,
+      now(),
+      KITCHEN,
+    );
     expect(tickets.map((t) => [t.lines[0]?.qty, t.addition])).toEqual([
       ['1', false],
       ['3', true],
     ]);
     await commands.markKitchenReady(first.id, COCINA.id, tickets[0]?.lineIds ?? []);
-    const left = kitchenTickets(await readKitchenOrders(db, now()), stations, COCINA.id, now());
+    const left = kitchenTickets(
+      await readKitchenOrders(db, now()),
+      stations,
+      COCINA.id,
+      now(),
+      KITCHEN,
+    );
     expect(left.map((t) => t.lines[0]?.qty)).toEqual(['3']);
   });
 
@@ -162,7 +188,7 @@ describe('the Cocina tickets', () => {
         void: { at: l.created_at, by: ANA.id, reason_code: 'wrong_item', was_prepared: false },
       })),
     } as unknown as Order;
-    const [ticket] = kitchenTickets([voided], stations, COCINA.id, now());
+    const [ticket] = kitchenTickets([voided], stations, COCINA.id, now(), KITCHEN);
     expect(ticket?.lines.map((l) => l.voided)).toEqual([true]);
   });
 
@@ -176,7 +202,7 @@ describe('the Cocina tickets', () => {
     const sent = await readOrder(db, order.id);
     if (sent === null) throw new Error('the order is on the tablet');
     const cancelled = { ...sent, status: 'cancelled' } as Order;
-    const [ticket] = kitchenTickets([cancelled], stations, COCINA.id, now());
+    const [ticket] = kitchenTickets([cancelled], stations, COCINA.id, now(), KITCHEN);
     expect(ticket?.lines.map((l) => l.voided)).toEqual([true]);
   });
 
@@ -189,8 +215,8 @@ describe('the Cocina tickets', () => {
     await commands.sendOrder(order.id);
     const orders = await readKitchenOrders(db, now());
     const later = now() + 13 * 3600_000;
-    expect(kitchenTickets(orders, stations, COCINA.id, later)).toEqual([]);
-    const [ticket] = kitchenTickets(orders, stations, COCINA.id, now());
+    expect(kitchenTickets(orders, stations, COCINA.id, later, KITCHEN)).toEqual([]);
+    const [ticket] = kitchenTickets(orders, stations, COCINA.id, now(), KITCHEN);
     expect(minutesSince(ticket?.sentAt ?? '', now() + 6 * 60_000)).toBe(6);
     expect(minutesSince(ticket?.sentAt ?? '', now() - 3600_000)).toBe(0);
   });

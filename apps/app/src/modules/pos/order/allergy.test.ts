@@ -6,6 +6,7 @@ import {
   allergyText,
   checkedAllergies,
   sameAllergy,
+  stillMarking,
   toggleAllergen,
   toggleOther,
 } from './allergy';
@@ -13,14 +14,16 @@ import {
 // #1547: the "Alergia" chips of the note sheet and what the order and Cocina say of them.
 
 const line = (id: string, allergy: OrderLine['allergy']) => ({ id, allergy }) as OrderLine;
-const checked = (id: string, at: string, lineIds: string[]): OrderEvent => ({
+const checked = (id: string, at: string, lineIds: string[], by = 'cook'): OrderEvent => ({
   id,
   kind: 'allergy_checked',
   at,
-  by: 'cook',
+  by,
   device_id: 'd',
   data: { station_id: 's', line_ids: lineIds },
 });
+/** Who holds `pos.kitchen` in the tablet's staff list (the server's permissions). */
+const KITCHEN = new Set(['cook']);
 
 describe('the Alergia chips', () => {
   it("offer the dish's own allergens the app knows, in the list's order", () => {
@@ -82,7 +85,7 @@ describe('"Revisado por cocina"', () => {
   ];
 
   it('marks a dish with an allergy that some allergy_checked names; the earliest stands', () => {
-    expect(checkedAllergies({ lines, events })).toEqual(
+    expect(checkedAllergies({ lines, events }, KITCHEN)).toEqual(
       new Map([
         ['a', '2026-12-16T18:05:00Z'],
         ['b', '2026-12-16T18:07:00Z'],
@@ -91,8 +94,41 @@ describe('"Revisado por cocina"', () => {
   });
 
   it('ends the same whatever order the events arrived in', () => {
-    const one = checkedAllergies({ lines, events });
-    const other = checkedAllergies({ lines, events: [...events].reverse() });
+    const one = checkedAllergies({ lines, events }, KITCHEN);
+    const other = checkedAllergies({ lines, events: [...events].reverse() }, KITCHEN);
     expect([...other.entries()].sort()).toEqual([...one.entries()].sort());
+  });
+
+  it('counts only a person who holds pos.kitchen (#1571), in any order of arrival', () => {
+    // A waiter's (or a modified tablet's) "Revisado" is stored and flagged, never trusted: the
+    // earlier one by someone without pos.kitchen does not stand either.
+    const mixed = [
+      checked('w1', '2026-12-16T18:01:00Z', ['a', 'b'], 'waiter'),
+      checked('k1', '2026-12-16T18:06:00Z', ['a'], 'cook'),
+      checked('x1', '2026-12-16T18:02:00Z', ['b'], 'someone-unknown'),
+    ];
+    const one = checkedAllergies({ lines, events: mixed }, KITCHEN);
+    expect(one).toEqual(new Map([['a', '2026-12-16T18:06:00Z']]));
+    const other = checkedAllergies({ lines, events: [...mixed].reverse() }, KITCHEN);
+    expect([...other.entries()]).toEqual([...one.entries()]);
+    expect(checkedAllergies({ lines, events: mixed }, new Set())).toEqual(new Map());
+  });
+});
+
+describe('a dish being marked (#1572)', () => {
+  const two = { allergens: ['peanut', 'sesame'] } as never;
+  const one = { allergens: ['sesame'] } as never;
+
+  it('waits for "Agregar" with two or more allergens to choose from, or with "Otra"', () => {
+    expect(stillMarking(two, { allergens: ['peanut'], other: false })).toBe(true);
+    expect(stillMarking(one, { allergens: [], other: true })).toBe(true);
+    expect(stillMarking(one, { allergens: ['sesame'], other: true })).toBe(true);
+    expect(stillMarking({ allergens: [] } as never, { allergens: [], other: true })).toBe(true);
+  });
+
+  it('lets a tap add a dish with one allergen marked, or none', () => {
+    expect(stillMarking(one, { allergens: ['sesame'], other: false })).toBe(false);
+    expect(stillMarking(two, null)).toBe(false);
+    expect(stillMarking(one, null)).toBe(false);
   });
 });

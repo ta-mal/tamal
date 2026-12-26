@@ -1,4 +1,4 @@
-import type { MenuItem, Order, Permission, Station } from '@tamal/api-client';
+import type { MenuItem, Order, Permission, PosStaff, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -7,7 +7,7 @@ import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { kitchenTickets } from './kitchenDocs';
 import { createOrderCommands } from './orderStore';
-import { readKitchenOrders, readOrder } from './queries';
+import { readKitchenOrders, readKitchenStaff, readOrder } from './queries';
 
 // #1547: a dish marked "Alergia" travels with its line to the Cocina screen, and the kitchen's
 // "Revisado" is an order event (`allergy_checked`) the waiter's tablet reads.
@@ -25,11 +25,20 @@ const NO_PRINTER: PrintDriver = {
   print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
 };
 
-async function tablet() {
+/** A cook as the server lists them: `pos.kitchen`, no `pos.sell`. */
+const COOK: PosStaff = {
+  ...ANA,
+  id: id(302),
+  display_name: 'Chuy',
+  role: 'kitchen',
+  permissions: ['pos.kitchen'],
+};
+
+async function tablet(staff: PosStaff[] = [ANA]) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ stations: [COCINA], menu_items: [MOLE], staff: [ANA] }));
+  await applySnapshot(db, snapshotOf({ stations: [COCINA], menu_items: [MOLE], staff }));
   let clock = Date.parse('2026-12-16T18:00:00Z');
   const as = (permissions: Permission[]) =>
     createOrderCommands(
@@ -41,8 +50,11 @@ async function tablet() {
   return { db, commands: as(['pos.sell', 'pos.kitchen']), as, now: () => clock + 1000 };
 }
 
-const ticketsOf = (orders: Order[], now: number) =>
-  kitchenTickets(orders, [COCINA], COCINA.id, now);
+const ticketsOf = (
+  orders: Order[],
+  now: number,
+  kitchen: ReadonlySet<string> = new Set([ANA.id]),
+) => kitchenTickets(orders, [COCINA], COCINA.id, now, kitchen);
 
 describe('a dish marked Alergia (#1547)', () => {
   it('keeps its allergy on the line and shows it on the Cocina ticket', async () => {
@@ -112,5 +124,27 @@ describe('a dish marked Alergia (#1547)', () => {
     ).rejects.toMatchObject({ code: 'kitchen_permission_missing' });
     const saved = await readOrder(db, order.id);
     expect((saved?.events ?? []).filter((e) => e.kind === 'allergy_checked')).toHaveLength(0);
+  });
+
+  it('Cocina and the order trust "Revisado" and "Listo" only from pos.kitchen (#1571)', async () => {
+    // Ana's tablet claims pos.kitchen for her session (a modified app), but the staff list the
+    // server sent says she holds only pos.sell: her events sync, and no screen counts them.
+    const { db, commands, now } = await tablet([ANA, COOK]);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: MOLE.id, allergy: { allergens: ['peanut'], other: false } },
+    );
+    await commands.sendOrder(order.id);
+    const [ticket] = ticketsOf(await readKitchenOrders(db, now()), now());
+    await commands.markAllergyChecked(order.id, COCINA.id, ticket?.allergyLineIds ?? []);
+    await commands.markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []);
+
+    const kitchen = await readKitchenStaff(db);
+    expect([...kitchen]).toEqual([COOK.id]);
+    const [still] = ticketsOf(await readKitchenOrders(db, now()), now(), kitchen);
+    expect(still?.key).toBe(ticket?.key);
+    expect(still?.allergyChecked).toBe(false);
+    // Had the server given her pos.kitchen, the same events would stand.
+    expect(ticketsOf(await readKitchenOrders(db, now()), now(), new Set([ANA.id]))).toEqual([]);
   });
 });

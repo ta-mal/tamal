@@ -1,6 +1,6 @@
 import type { LineAllergy } from '@tamal/api-client';
 import { useId, useRef, useState } from 'react';
-import { allergyChoices } from './allergy';
+import { stillMarking } from './allergy';
 import { AllergyRow, needsOtherNote } from './AllergyRow';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -182,13 +182,13 @@ export function QuickForm({
                           // required choice on a line being changed, only marks the sheet.
                           const adding = !isTaken(selection, rule, option.id);
                           const counts = editing === undefined || rule.min === 0;
-                          // #1547: a waiter marking a dish's allergens (two or more to choose
-                          // from) adds it with "Agregar", never half marked by an option's tap.
-                          const marking = allergy !== null && allergyChoices(item).length > 1;
+                          // #1547, #1572: a waiter marking a dish's allergens (two or more to
+                          // choose from, or "Otra") adds it with "Agregar", never half marked by
+                          // an option's tap.
                           if (
                             adding &&
                             counts &&
-                            !marking &&
+                            !stillMarking(item, allergy) &&
                             complete(next) &&
                             chosen(next, note)
                           ) {
@@ -239,7 +239,7 @@ export function QuickForm({
                 // allergy. Taking one off, "Otra" or a line being changed only mark it.
                 if (
                   added !== null &&
-                  allergyChoices(item).length === 1 &&
+                  !stillMarking(item, next) &&
                   editing === undefined &&
                   complete(selection) &&
                   chosen(selection, note, next)
@@ -260,8 +260,14 @@ export function QuickForm({
                     const next = toggleNote(note, quick);
                     setNote(next);
                     // The chip that is tapped is the one that adds, once the required group is
-                    // chosen; before that, or taking a chip off, it only marks the note.
-                    if (adding && complete(selection) && chosen(selection, next)) {
+                    // chosen; before that, or taking a chip off, it only marks the note. So it
+                    // does while the waiter marks an allergy (#1572): "Agregar" adds it whole.
+                    if (
+                      adding &&
+                      !stillMarking(item, allergy) &&
+                      complete(selection) &&
+                      chosen(selection, next)
+                    ) {
                       onSubmit(choice(selection, next), target);
                     }
                   }}
