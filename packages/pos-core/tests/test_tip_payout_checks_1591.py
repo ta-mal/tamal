@@ -20,7 +20,17 @@ from uuid import UUID
 
 from pos_documents import CASHIER, ITEMS, MANAGER, STAFF, WAITER, at, edit, uid
 from test_flags_shifts_and_push import push
-from test_waiter_tips_1576 import CARD, KNOWS, OPEN, OTHER, SALE, _pay_id, _payout, _receipt
+from test_waiter_tips_1576 import (
+    CARD,
+    KNOWS,
+    OPEN,
+    OTHER,
+    SALE,
+    _paid,
+    _pay_id,
+    _payout,
+    _receipt,
+)
 
 from tamal_contracts import pos as p
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
@@ -197,6 +207,32 @@ def test_a_second_payout_after_a_late_hand_over_is_still_flagged() -> None:
     # what is paid follows who earned it: Ana is owed it, so the second payout pays it
     moves = [*held.values(), second]
     assert tips_paid_of(moves, orders=[handed]) == {_pay_id(CARD): second.id}
+
+
+def test_a_payout_to_herself_before_the_order_never_makes_the_honest_one_a_second() -> None:
+    # review round 2: Carla's payout to herself arrives before Pedro's order (no tip_not_theirs
+    # then); his honest payout after the order arrived is no second payout of his tip
+    held = _arrive([], _to(CASHIER, 1, t=31))
+    ctx = _ctx([CARD], list(held.values()), OPEN.device_id)
+    (honest,) = _merge(ctx, _to(WAITER, 2, t=40))
+    assert honest.flags == []
+
+
+def test_a_payout_flagged_for_one_foreign_id_still_paid_the_rest() -> None:
+    # review round 2: P1 pays Pedro's tip and names Ana's too (flagged); P2 pays Pedro's again
+    anas = _handed(_paid(3, 5000, tip=500, method="card"), 5)
+    first = _to(WAITER, 1, t=31, amount=TIP + 500, covers=[_pay_id(CARD), _pay_id(anas)])
+    held = _arrive([CARD, anas], first)
+    assert held[first.id].flags == [SyncFlag.tip_not_theirs]
+    ctx = _ctx([CARD, anas], list(held.values()), OTHER.device_id)
+    (second,) = _merge(ctx, _to(WAITER, 2, t=40, into=OTHER))
+    assert second.flags == [SyncFlag.duplicate_hand_in]
+
+
+def test_a_payment_left_unread_cannot_hide_a_payout() -> None:
+    # security review round 2: a flood of made-up ids pushes Pedro's past the push's limits
+    ctx = replace(_ctx([], [], OPEN.device_id), tips_unread=frozenset({_pay_id(CARD)}))
+    assert _merge(ctx, _to(WAITER, amount=1))[0].flags == [SyncFlag.tip_amount_mismatch]
 
 
 def test_an_unknown_id_does_not_hide_a_payout_short_of_the_tips() -> None:

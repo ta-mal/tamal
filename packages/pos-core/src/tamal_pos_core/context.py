@@ -166,6 +166,11 @@ class PushContext:
     A payment in neither this nor `tips_elsewhere` is not on the server yet: nothing is told
     of it. `merge_push` adds the push's own orders."""
 
+    tips_unread: frozenset[UUID] = frozenset()
+    """#1591 (security review): the payments the push's payouts name that the caller did not
+    read, past its limits: a payout naming one is flagged `tip_amount_mismatch` (it cannot be
+    checked), so a flood of made-up ids never hides a real one."""
+
     tips_elsewhere: frozenset[UUID] = frozenset()
     """#1591: the payments the push's payouts name that the server holds in another location of
     the tenant: no tip of theirs is paid from this drawer (`tip_not_theirs`)."""

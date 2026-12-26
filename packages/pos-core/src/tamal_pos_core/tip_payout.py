@@ -28,6 +28,8 @@ The corte lists every payout with the waiter it paid, as it lists any cash out. 
 """
 
 # TODO: #1592: flag a card refund after a payout paid its tip.
+# TODO: #1609: check a payout again once its payments arrive, or in the corte (one naming only
+# payments the server does not hold yet is not flagged whatever its amount).
 # TODO: #1602: leave out of `waiter_at` a hand-over the server flags (a `from` that was not the
 # holder then, or made by neither the holder nor a manager).
 
@@ -166,22 +168,38 @@ def tips_paid_of(
 
 def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1576, #1591: a payout that pays a tip (`pays`) another standing payout the server holds
-    (`ctx.tip_payouts`) already names: two drawers paid the same tip. The other is matched by
-    the ids it names, not by whose tip it reads as today (security review: a hand-over pushed
-    later, unchecked until #1602, must not make a second payout of a paid tip look clean); one
-    the server flagged `tip_not_theirs` is no payout of it. Its own id is not another payout.
-    Receipts are not read here (`table_cash.covered_payments_of` is receipts only)."""
+    (`ctx.tip_payouts`) already paid: two drawers paid the same tip. The other counts for a tip
+    it pays now, or one of an order its waiter ever held (`_held_by`: security review, a
+    hand-over pushed later, unchecked until #1602, must not make a second payout of a paid tip
+    look clean), never for a tip of a table its waiter never held (so a cashier's payout to
+    herself that arrived before the order never makes the honest one after it a second one).
+    Its own id is not another payout. Receipts are not read here
+    (`table_cash.covered_payments_of` is receipts only)."""
     if not is_tip_payout(movement):
         return False
-    named: set[UUID] = set()
-    for m in ctx.tip_payouts.values():
-        if m.id != movement.id and payout_stands(m) and SyncFlag.tip_not_theirs not in m.flags:
-            named.update(m.covers_payment_ids or ())
     orders, elsewhere = ctx.tip_orders, ctx.tips_elsewhere
-    return any(
-        i in named and pays(movement, i, orders, elsewhere)
-        for i in set(movement.covers_payment_ids or ())
-    )
+    mine = {
+        i for i in set(movement.covers_payment_ids or ()) if pays(movement, i, orders, elsewhere)
+    }
+    for m in ctx.tip_payouts.values():
+        if m.id == movement.id or not payout_stands(m):
+            continue
+        for i in mine.intersection(m.covers_payment_ids or ()):
+            order = orders.get(i)
+            if pays(m, i, orders, elsewhere) or (
+                order is not None and m.from_staff_id in _held_by(order)
+            ):
+                return True
+    return False
+
+
+def _held_by(order: Order) -> set[UUID | None]:
+    """Everyone who held the order at some time: `assigned_to` and each hand-over's ends."""
+    ends: set[UUID | None] = {order.assigned_to}
+    for e in order.events:
+        if e.kind is OrderEventKind.waiter_changed:
+            ends |= {_staff(e.data.get("from")), _staff(e.data.get("to"))}
+    return ends
 
 
 def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
@@ -201,8 +219,12 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     # every tip it names when the server holds them all; else it is short of those it holds
     # (security review: an id the server never holds must not hide a payout of 1 centavo)
     tips = sum(next(x.tip for x in orders[i].payments if x.id == i) for i in named if i in orders)
+    # security review round 2: a named payment the push left unread (past its limits) cannot be
+    # checked, so a payout naming one is flagged rather than trusted
     if named and (
-        movement.amount < tips or (movement.amount != tips and all(i in orders for i in named))
+        movement.amount < tips
+        or (movement.amount != tips and all(i in orders for i in named))
+        or not ctx.tips_unread.isdisjoint(named)
     ):
         flags.add(SyncFlag.tip_amount_mismatch)
     if movement.created_by == movement.from_staff_id and not _by_a_manager(movement, ctx):

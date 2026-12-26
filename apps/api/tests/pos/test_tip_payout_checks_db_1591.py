@@ -8,12 +8,15 @@
   `duplicate_hand_in`: payouts and receipts are matched apart.
 """
 
+from uuid import UUID
+
 import pytest
 from push_rig import Rig, at
 from shift_rig import SENT, Day
 from test_closed_shift_cash_db import day
 from test_tip_payout_db_1576 import CARD_TIP, SALE, _card_half, _cash_sale, _movement, _open
 
+from mermia_api.pos import push_store
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushResult
 
@@ -56,6 +59,21 @@ def test_a_payout_of_more_than_the_tip_is_flagged(day: Day) -> None:
     rig.push(day.centro, orders=[card], shifts=[shift], sent=SENT)
     more = _movement(shift, TIP, CARD_TIP + 5000, waiter, day.cashier, card.payments[0].id, 100)
     assert _flags(rig, day, more, 95) == ["tip_amount_mismatch"]
+
+
+@pytest.mark.db
+def test_a_payment_past_the_push_limit_cannot_hide_a_payout(
+    day: Day, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # security review round 2: made-up ids sorting first push Pedro's real one past the limit
+    monkeypatch.setattr(push_store, "MAX_TIP_PAYMENTS", 1)
+    rig, waiter = day.rig, day.rig.person("waiter")
+    shift = _open(day)
+    card = _card_half(rig, day.centro, waiter, shift.id)
+    rig.push(day.centro, orders=[card], shifts=[shift], sent=SENT)
+    exact = _movement(shift, TIP, CARD_TIP, waiter, day.cashier, card.payments[0].id, 100)
+    exact = exact.model_copy(update={"covers_payment_ids": [UUID(int=1), card.payments[0].id]})
+    assert _flags(rig, day, exact, 95) == ["tip_amount_mismatch"]
 
 
 @pytest.mark.db

@@ -287,9 +287,7 @@ def _merge_and_write(
         if m.kind is CashMovementKind.tip_payout
         for pid in m.covers_payment_ids or ()
     }
-    tip_payouts, tip_orders, tips_elsewhere = push_store.load_tip_checks(
-        conn, device.device_id, tip_ids
-    )
+    tips = push_store.load_tip_checks(conn, device.device_id, tip_ids)
     # #1524: the stored movements the push's corrections point at, and the shifts they name: a
     # correction of another open shift's receipt once that shift is closed is a manager's
     aims = sorted({m.corrects_id for m in cash if m.corrects_id is not None}, key=str)
@@ -385,9 +383,10 @@ def _merge_and_write(
         # TM-1511: a second receipt of a payment another receipt covers is `duplicate_hand_in`
         covered_payments=push_store.load_covered(conn, device.device_id, covered_ids),
         # #1591: a payout is checked against the tips it names, and against other payouts
-        tip_payouts=tip_payouts,
-        tip_orders=tip_orders,
-        tips_elsewhere=tips_elsewhere,
+        tip_payouts=tips.payouts,
+        tip_orders=tips.orders,
+        tips_elsewhere=tips.elsewhere,
+        tips_unread=tips.unread,
         corrected=corrected,
         # #1521: what a close left is read with other drawers' receipts of its cash
         cross_receipts=push_store.load_cross_receipts(conn, device.device_id, left_from | aimed_at),
