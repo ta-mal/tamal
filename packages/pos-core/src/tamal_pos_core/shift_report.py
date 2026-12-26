@@ -60,6 +60,7 @@ from tamal_contracts.pos import (
     AfterClose,
     AfterCloseKind,
     CashMovement,
+    CashMovementKind,
     CourtesyItem,
     DiscountKind,
     HandIn,
@@ -98,6 +99,7 @@ from tamal_pos_core.shifts import (
 )
 from tamal_pos_core.strays import stray_payments
 from tamal_pos_core.table_cash import TableCash, received_after_close, written_off_after_close
+from tamal_pos_core.tip_payout import tips_owed_of
 from tamal_pos_core.voided_qty import voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -320,6 +322,8 @@ def shift_report(
     receipts: Receipts | None = None,
     closed_weekdays: Collection[int] = (),
     voids_only: Collection[UUID] = (),
+    waiters_collect: bool = False,
+    tip_payouts: Iterable[CashMovement] = (),
 ) -> ShiftReport:
     """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
     shift's, of its own location, is counted, but for a later shift's receipt that names this
@@ -334,7 +338,10 @@ def shift_report(
     the shift's location's (`Location.closed_weekdays`): the register's next drawer is counted in
     open days (`shifts.drawer_of`, #410). `voids_only` (the server only, #472) are the orders
     whose sales facts count no ticket (`sale_ticket.voids_only`): a merged-away one among them
-    is no ticket here either (`counts_as_ticket`)."""
+    is no ticket here either (`counts_as_ticket`). #1632: `waiters_collect` is the location's
+    (`Location.waiters_collect`): only then are tips owed to waiters (`tips_owed_to_waiters`);
+    `tip_payouts` are other drawers' payouts that may pay this shift's tips (the server reads
+    them apart; a caller whose `cash_movements` hold every movement passes none)."""
     known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
     week = closed_weekdays
     ours = [order for order in orders if order.location_id == shift.location_id]
@@ -455,6 +462,16 @@ def shift_report(
         remakes_count=remakes_count,
         remakes_cost=remakes_cost,
         remakes_without_cost=remakes_without_cost,
+        # #1632 (proposed): what this drawer paid out to waiters, and what of its tips is owed
+        tips_paid_to_waiters=capped(
+            m.amount for m in movements if m.kind is CashMovementKind.tip_payout
+        ),
+        tips_owed_to_waiters=min(
+            MAX_CENTS,
+            tips_owed_of(payments, ours, [*listed_movements, *tip_payouts])
+            if waiters_collect
+            else 0,
+        ),
         by_method=by_method,
         cash_movements=movements,
         opening_float=standing_float(shift),

@@ -177,6 +177,10 @@ export const paper = {
     remakesWithoutCost: (count: number) =>
       count === 1 ? '  1 sin costo registrado' : `  ${count} sin costo registrado`,
     tips: 'Propinas',
+    // DECISION (proposed, recommended default "como-tarjeta", 2026-12-26, #1632): what the
+    // drawer paid out to waiters of their tips, and what it still owes them.
+    tipsPaidToWaiters: 'Pagadas a meseros',
+    tipsOwedToWaiters: 'Por pagar a meseros',
     ordersClosed: 'Cuentas cerradas',
     ordersCancelled: 'Cuentas canceladas',
     ordersReopened: 'Cuentas reabiertas',
@@ -237,8 +241,9 @@ export const paper = {
       withdrawal: 'Retiro',
       correction: 'Corrección',
       write_off: 'Dado por perdido',
-      // #1576 (proposed, "propina-tuya"): the cashier paid a waiter her card tips from the drawer
-      tip_payout: 'Propinas con tarjeta pagadas',
+      // #1576 (proposed, "propina-tuya"): the cashier paid a waiter her tips from the drawer
+      // (#1632: card tips and cash tips taken at the register, so the line names no method)
+      tip_payout: 'Propinas pagadas a mesero',
     } satisfies Record<CashMovementKind, string>,
     by: (name: string) => `Registró ${name}`,
     authorizedBy: (name: string) => `Autorizó ${name}`,

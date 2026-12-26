@@ -1643,6 +1643,12 @@ export const S = {
       cardTipsOwed: (amount: string) =>
         `Propinas con tarjeta: ${amount}, te las paga el cajero al recibir`,
       cardTipsPaid: (amount: string) => `Propinas con tarjeta: ${amount}, ya te las pagó`,
+      // DECISION (proposed, recommended default, 2026-12-26, #1632 "como-tarjeta"): a cash tip
+      // taken at the register on her table is in the drawer, and the cashier pays it to her
+      drawerCashTipsOwed: (amount: string) =>
+        `Propinas en efectivo en caja: ${amount}, te las paga el cajero`,
+      drawerCashTipsPaid: (amount: string) =>
+        `Propinas en efectivo en caja: ${amount}, ya te las pagó`,
       // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): the open
       // shift her cash counts in, named by who opened it; any cashier can receive it.
       toHandInShift: (amount: string, cashier: string | null) =>
@@ -1749,10 +1755,24 @@ export const S = {
       // "Recibir" pays her card tips from the drawer; said on her row before the tap.
       handInPayTips: (amount: string) =>
         `Al recibir, págale ${amount} de propinas con tarjeta del cajón.`,
-      tipsOnlyOwed: (name: string) => `Propinas con tarjeta: ${name}`,
+      // DECISION (proposed, recommended default, 2026-12-26, #1632 "como-tarjeta"): and the cash
+      // tips taken at the register on her tables, in the same tap; the row names what it pays
+      handInPayCashTips: (amount: string) =>
+        `Al recibir, págale ${amount} de propinas en efectivo que entraron al cajón.`,
+      tipsOnlyOwed: (name: string, kinds: 'card' | 'cash' | 'both') =>
+        kinds === 'card'
+          ? `Propinas con tarjeta: ${name}`
+          : kinds === 'cash'
+            ? `Propinas en efectivo: ${name}`
+            : `Propinas: ${name}`,
       payTips: 'Pagar',
-      payTipsAria: (name: string) => `Pagar las propinas con tarjeta de ${name}`,
-      tipPayout: 'Propinas con tarjeta pagadas',
+      payTipsAria: (name: string, kinds: 'card' | 'cash' | 'both') =>
+        kinds === 'card'
+          ? `Pagar las propinas con tarjeta de ${name}`
+          : kinds === 'cash'
+            ? `Pagar las propinas en efectivo de ${name}`
+            : `Pagar las propinas de ${name}`,
+      tipPayout: 'Propinas pagadas a mesero',
       tipPayoutReason: 'Pago a mesero',
       // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): her tablet
       // charged it into another open shift; "Recibir" here takes it into this drawer's count.
@@ -1810,11 +1830,12 @@ export const S = {
       handInsCloseLeaves: (amount: string) =>
         `Si cierras así, ${amount} quedan por entregar en el corte. No cuenta en el cajón: no lo incluyas al contar.`,
       // #1576 (proposed, skeptic review): a waiter owed only card tips waits on the close too;
-      // a manager may close leaving them, and is told they stay unpaid
+      // a manager may close leaving them, and is told they stay unpaid. #1632: card tips and
+      // cash tips taken at the register alike
       tipsCloseBlocked:
-        'Paga las propinas con tarjeta de los meseros antes de cerrar. Si un mesero ya no está, pide a un gerente que cierre la caja con su PIN.',
+        'Paga las propinas de los meseros antes de cerrar. Si un mesero ya no está, pide a un gerente que cierre la caja con su PIN.',
       tipsCloseLeaves: (amount: string) =>
-        `Si cierras así, ${amount} de propinas con tarjeta quedan sin pagar a los meseros.`,
+        `Si cierras así, ${amount} de propinas quedan sin pagar a los meseros.`,
       amount: 'Monto',
       reason: 'Motivo',
       reasonPick: 'Elige un motivo',

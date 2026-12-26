@@ -65,6 +65,21 @@ function remakeBlocks(report: ShiftReport): TicketBlock[] {
   return blocks;
 }
 
+/**
+ * #1632 (proposed, "como-tarjeta"): under the tips, what this drawer paid out to waiters and
+ * what of its tips is still owed to them, both lines once either is not 0 (so the expected cash
+ * reads honestly); none on a corte with neither (or from before v0.133.0).
+ */
+function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
+  const paid = report.tips_paid_to_waiters ?? centavos(0);
+  const owed = report.tips_owed_to_waiters ?? centavos(0);
+  if (paid === 0 && owed === 0) return [];
+  return [
+    row(`   ${paper.shift.tipsPaidToWaiters}`, formatCentavos(paid)),
+    row(`   ${paper.shift.tipsOwedToWaiters}`, formatCentavos(owed)),
+  ];
+}
+
 /** Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. */
 function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const blocks: TicketBlock[] = [];
@@ -316,6 +331,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.voids(report.voids_count), formatCentavos(report.voids_amount)),
     ...remakeBlocks(report),
     row(paper.shift.tips, formatCentavos(report.tips)),
+    ...waiterTipBlocks(report),
     row(paper.shift.ordersClosed, String(report.orders_closed)),
     row(paper.shift.ordersCancelled, String(report.orders_cancelled)),
     row(paper.shift.ordersReopened, String(report.orders_reopened)),

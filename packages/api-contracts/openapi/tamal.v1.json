@@ -14811,6 +14811,22 @@
             "title": "Tips",
             "type": "integer"
           },
+          "tips_owed_to_waiters": {
+            "default": 0,
+            "description": "Since v0.133.0 (#1632, proposed, recommended default \"como-tarjeta\"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`). Printed \"Por pagar a meseros\" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Owed To Waiters",
+            "type": "integer"
+          },
+          "tips_paid_to_waiters": {
+            "default": 0,
+            "description": "Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed \"Pagadas a meseros\" under the tips. Already in `expected_cash`.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Paid To Waiters",
+            "type": "integer"
+          },
           "voids_amount": {
             "description": "Centavos, >= 0.",
             "maximum": 9007199254740991.0,

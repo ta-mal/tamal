@@ -611,6 +611,8 @@ class PosState:
                 reversals=self.reversals_received,  # #1560
             ),
             closed_weekdays=self.location[1].closed_weekdays,
+            # #1632: tips owed to waiters where they collect (every payout is in the movements)
+            waiters_collect=self.location[1].waiters_collect,
         )
 
 
