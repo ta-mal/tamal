@@ -1,6 +1,11 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
-import { allergyText, checkedAllergies } from '../modules/pos/order/allergy';
+import {
+  allergyText,
+  checkedAllergies,
+  type KitchenStaff,
+  marksReady,
+} from '../modules/pos/order/allergy';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 
 /**
@@ -124,22 +129,25 @@ function view(line: OrderLine, weightItems: ReadonlySet<string>): KitchenLineVie
 
 /**
  * The tickets waiting at one station, oldest first (the newest is last). A ticket whose lines
- * all got a "Listo" is gone; one sent more than `KITCHEN_HOURS` ago is too.
+ * all got a "Listo" is gone; one sent more than `KITCHEN_HOURS` ago is too. A "Revisado" counts
+ * only from a person the staff list `kitchen` gives `pos.kitchen`, and a "Listo" from anybody it
+ * does not show without it (#1571: `checksAllergy`, `marksReady`).
  */
 export function kitchenTickets(
   orders: readonly Order[],
   stations: readonly Station[],
   stationId: string,
   nowMs: number,
+  kitchen: KitchenStaff,
   weightItems: ReadonlySet<string> = new Set(),
 ): KitchenTicketView[] {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   const found: KitchenTicketView[] = [];
   for (const order of orders) {
-    const checked = checkedAllergies(order);
+    const checked = checkedAllergies(order, kitchen);
     const ready = new Set<string>();
     for (const event of order.events ?? []) {
-      if (event.kind !== 'kitchen_ready') continue;
+      if (event.kind !== 'kitchen_ready' || !marksReady(event, kitchen)) continue;
       const ids = event.data?.line_ids;
       if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
     }

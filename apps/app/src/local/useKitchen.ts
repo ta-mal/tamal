@@ -1,6 +1,7 @@
 import type { Order } from '@tamal/api-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { readKitchenOrders, readWeightItems } from './queries';
+import type { KitchenStaff } from '../modules/pos/order/allergy';
+import { readKitchenOrders, readKitchenStaff, readWeightItems } from './queries';
 import { localDb, useSyncState } from './store';
 import { localWrites } from './writes';
 
@@ -8,6 +9,8 @@ export interface LocalKitchen {
   /** Null until the first read answers. */
   orders: Order[] | null;
   weightItems: ReadonlySet<string>;
+  /** #1571: the staff list with who holds `pos.kitchen`, read with the orders. */
+  kitchen: KitchenStaff;
   failed: boolean;
 }
 
@@ -19,6 +22,7 @@ export function useKitchenOrders(): LocalKitchen {
   const [state, setState] = useState<LocalKitchen>({
     orders: null,
     weightItems: new Set(),
+    kitchen: new Map(),
     failed: false,
   });
   useEffect(() => {
@@ -26,10 +30,11 @@ export function useKitchenOrders(): LocalKitchen {
     void localDb()
       .then(async (db) =>
         hasSnapshot === false
-          ? { orders: [], weightItems: new Set<string>() }
+          ? { orders: [], weightItems: new Set<string>(), kitchen: new Map<string, boolean>() }
           : {
               orders: await readKitchenOrders(db, Date.now()),
               weightItems: await readWeightItems(db),
+              kitchen: await readKitchenStaff(db),
             },
       )
       .then(
@@ -45,4 +50,42 @@ export function useKitchenOrders(): LocalKitchen {
     };
   }, [changes, hasSnapshot]);
   return state;
+}
+
+/**
+ * The last staff list read: an order screen that opens starts from it, so "Revisado por cocina"
+ * does not pop in a moment later. The first read of the app starts empty (the safe side).
+ */
+let lastKitchen: KitchenStaff = new Map();
+
+/**
+ * #1571: this tablet's staff list with who holds `pos.kitchen` (the server's permissions), read
+ * again after each sync.
+ */
+export function useKitchenStaff(): KitchenStaff {
+  const { changes, hasSnapshot } = useSyncState();
+  const [kitchen, setKitchen] = useState<KitchenStaff>(() => lastKitchen);
+  useEffect(() => {
+    let stopped = false;
+    if (hasSnapshot === false) {
+      // No snapshot (a tablet unpaired or moved): no list, so nothing reads "Revisado".
+      lastKitchen = new Map();
+      setKitchen(lastKitchen);
+    } else {
+      void localDb()
+        .then(readKitchenStaff)
+        .then(
+          (found) => {
+            lastKitchen = found;
+            if (!stopped) setKitchen(found);
+          },
+          // A failed read keeps what was read before; the next sync reads it again.
+          () => undefined,
+        );
+    }
+    return () => {
+      stopped = true;
+    };
+  }, [changes, hasSnapshot]);
+  return kitchen;
 }

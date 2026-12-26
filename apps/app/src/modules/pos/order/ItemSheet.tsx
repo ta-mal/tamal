@@ -9,6 +9,7 @@ import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
+import { stillMarking } from './allergy';
 import { AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
@@ -243,9 +244,11 @@ function ItemForm({
 
   // #1135 (design 08 §1 rule 3): on a new line with a fixed price, the tap on the last required
   // choice adds the dish, with no "Agregar" after it. Weight, open price, a group that still
-  // takes more (e.g. 1 to 3) and a line being changed keep the button.
+  // takes more (e.g. 1 to 3) and a line being changed keep the button. So does a dish whose
+  // allergy is being marked (#1572): "Agregar" adds it whole.
   const addsOnChoice = (next: Selection): boolean =>
     editing === undefined &&
+    !stillMarking(item, allergy) &&
     !byWeight &&
     !openPrice &&
     needsChoice(rules) &&
