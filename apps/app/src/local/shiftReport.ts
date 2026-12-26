@@ -16,6 +16,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { withKeptOrders } from './corteKept';
+import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
@@ -101,6 +102,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     sold,
     ours.filter((_, i) => sales[i] != null),
   );
+  // #1597 (proposed): the dishes remade on this shift's sales, like its voids
+  const remakes = remakeTotals(sold);
   const byMethod = METHOD_ORDER.flatMap((method) => {
     const own = payments.filter((p) => p.method === method);
     if (own.length === 0) return [];
@@ -167,6 +170,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     courtesy_items_omitted: courtesies.all.length - courtesies.kept.length,
     voids_count: voids.count,
     voids_amount: voids.amount,
+    remakes_count: remakes.count,
+    remakes_cost: remakes.cost,
+    remakes_without_cost: remakes.withoutCost,
     by_method: byMethod,
     cash_movements: movements,
     opening_float: standingFloat(shift),

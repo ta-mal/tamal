@@ -48,6 +48,18 @@ export const paper = {
     allergy: (what: string) => `ALERGIA: ${what}`,
     allergyOther: 'otra (ver nota)',
     allergyAndOther: (names: string) => `${names} y otra (ver nota)`,
+    // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): a dish sent
+    // again with "Rehacer" opens with an inverted REHACER, says what changes and who asked.
+    remake: 'REHACER',
+    remakeChange: (what: string) => `CAMBIO: ${what}`,
+    remakeReason: (why: string) => `Motivo: ${why}`,
+    remakeBy: (name: string) => `Pidió: ${name}`,
+    /** The quick reasons of a remake (`tamal_contracts.pos.REMAKE_REASONS`), as chips and on paper. */
+    remakeReasons: {
+      cliente: 'Lo pidió el cliente',
+      mal_hecho: 'Salió mal',
+      accidente: 'Se cayó',
+    } as Readonly<Record<string, string>>,
     allergen: {
       peanut: 'Cacahuate',
       tree_nuts: 'Nueces',
@@ -146,6 +158,11 @@ export const paper = {
     courtesyReason: (reason: string) => `Motivo: ${reason}`,
     courtesyBy: (name: string) => `Dio ${name}`,
     voids: (count: number) => `Cancelaciones (${count})`,
+    // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): the dishes
+    // remade with "Rehacer", at what the dishes thrown away cost.
+    remakes: (count: number) => `Rehechos (${count}), costo`,
+    remakesWithoutCost: (count: number) =>
+      count === 1 ? '  1 sin costo registrado' : `  ${count} sin costo registrado`,
     tips: 'Propinas',
     ordersClosed: 'Cuentas cerradas',
     ordersCancelled: 'Cuentas canceladas',

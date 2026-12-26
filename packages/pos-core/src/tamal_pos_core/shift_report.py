@@ -79,6 +79,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
 from tamal_pos_core.refund_drawer import late_reversals
+from tamal_pos_core.remakes import remake_totals
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
 from tamal_pos_core.sale_shift import first_end as first_end
 from tamal_pos_core.sale_shift import first_end_of
@@ -365,6 +366,8 @@ def shift_report(
     # a bill no shift sells backs none (security round 1: its take-off would show nowhere)
     sold_somewhere = [o for o in ours if sales[o.id] is not None]
     voids_count, voids_amount = kitchen_voids(sold, sold_somewhere)
+    # #1597 (proposed): the dishes remade on this shift's sales, like its voids
+    remakes_count, remakes_cost, remakes_without_cost = remake_totals(sold)
     # #1560: the reversals the server stored after it stored this shift's close (with receipts)
     late = (
         frozenset()
@@ -448,6 +451,9 @@ def shift_report(
         courtesy_items_omitted=_omitted(courtesies),
         voids_count=voids_count,
         voids_amount=min(voids_amount, MAX_CENTS),
+        remakes_count=remakes_count,
+        remakes_cost=remakes_cost,
+        remakes_without_cost=remakes_without_cost,
         by_method=by_method,
         cash_movements=movements,
         opening_float=standing_float(shift),

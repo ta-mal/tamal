@@ -66,7 +66,10 @@ STICKY = frozenset(
 )
 
 
-SELLING_EVENTS = frozenset({OrderEventKind.sent, OrderEventKind.split_changed})
+# #1597 (proposed): "Rehacer" sends a dish to the kitchen again, a waiter's act like sending.
+SELLING_EVENTS = frozenset(
+    {OrderEventKind.sent, OrderEventKind.split_changed, OrderEventKind.line_remade}
+)
 
 
 def in_contract_order(flags: Iterable[SyncFlag]) -> list[SyncFlag]:

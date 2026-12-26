@@ -1,11 +1,12 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
-import { formatLineQty } from '@tamal/tickets';
+import { formatLineQty, paper } from '@tamal/tickets';
 import {
   allergyText,
   checkedAllergies,
   type KitchenStaff,
   marksReady,
 } from '../modules/pos/order/allergy';
+import { remadeLine } from './corteRemakes';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 
 /**
@@ -54,7 +55,8 @@ function allergyOfTicket(
 /** "Listo" on the lines of one ticket of a station. */
 export function recordKitchenReady(
   order: Order,
-  ready: { station_id: string; line_ids: string[] },
+  /** #1597: `remake_ids`, the remakes a REHACER ticket's "Listo" clears (left out: none). */
+  ready: { station_id: string; line_ids: string[]; remake_ids?: string[] },
   actor: Actor,
 ): Order {
   const at = instantOf(actor.now);
@@ -92,6 +94,10 @@ export interface KitchenTicketView {
   allergyLineIds: string[];
   /** #1547: the kitchen checked every dish with an allergy on this ticket ("Revisado"). */
   allergyChecked: boolean;
+  /** #1597: the remake a REHACER ticket is (its "Listo" names it); empty on a sent ticket. */
+  remakeIds: string[];
+  /** #1597: a dish to make again: what changes and why, in words; null on a sent ticket. */
+  remake: { change: string | null; reason: string | null } | null;
 }
 
 /**
@@ -125,6 +131,59 @@ function view(line: OrderLine, weightItems: ReadonlySet<string>): KitchenLineVie
     seat: line.seat ?? null,
     voided: line.void != null,
   };
+}
+
+/** #1597: the remakes a "Listo" (one this screen counts, `marksReady`) cleared. */
+function readyRemakes(order: Order, kitchen: KitchenStaff): Set<string> {
+  const ready = new Set<string>();
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'kitchen_ready' || !marksReady(event, kitchen)) continue;
+    const ids: unknown = event.data?.remake_ids;
+    if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
+  }
+  return ready;
+}
+
+/**
+ * #1597 (proposed, "rehacer-libre"): each remake of a dish of `order` sent to `stationId` (its
+ * event's `station_id`, else where "Enviar" sends a dish with no station) is a ticket of its own,
+ * marked REHACER with what changes, until a "Listo" names it (`remake_ids`). A dish's earlier
+ * "Listo" never hides its remake, and the remake's never hides the dish's first ticket.
+ */
+function remakeTickets(
+  order: Order,
+  stations: readonly Station[],
+  stationId: string,
+  since: number,
+  kitchen: KitchenStaff,
+  weightItems: ReadonlySet<string>,
+  checked: ReadonlyMap<string, string>,
+): KitchenTicketView[] {
+  const ready = readyRemakes(order, kitchen);
+  return (order.events ?? []).flatMap((event) => {
+    const line = remadeLine(order, event);
+    if (line === undefined || ready.has(event.id) || Date.parse(event.at) < since) return [];
+    if (stationOf(event, stations) !== stationId) return [];
+    const reason = event.reason_code ?? null;
+    return [
+      {
+        key: `${order.id}:${event.id}`,
+        orderId: order.id,
+        order,
+        stationId,
+        sentAt: event.at,
+        lineIds: [],
+        lines: [{ ...view(line, weightItems), voided: order.status === 'cancelled' || line.void != null }],
+        addition: false,
+        ...allergyOfTicket([line], checked),
+        remakeIds: [event.id],
+        remake: {
+          change: event.note ?? null,
+          reason: reason === null ? null : (paper.kitchen.remakeReasons[reason] ?? reason),
+        },
+      },
+    ];
+  });
 }
 
 /**
@@ -183,8 +242,11 @@ export function kitchenTickets(
         })),
         addition: index > 0,
         ...allergyOfTicket(shown, checked),
+        remakeIds: [],
+        remake: null,
       });
     });
+    found.push(...remakeTickets(order, stations, stationId, since, kitchen, weightItems, checked));
   }
   return found.sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.key.localeCompare(b.key));
 }
