@@ -21,7 +21,12 @@ const D = S.pos.floor.done;
 /** What Deshacer throws when the order is no longer as this tablet left it. */
 const STALE = 'stale-undo';
 
-type ServeTargets = ReturnType<typeof servedTargets>;
+/** #1543: a served mark waiting out its "Deshacer", with the tapper's own commands. */
+interface Serving {
+  timer: number;
+  targets: ReturnType<typeof servedTargets>;
+  by: NonNullable<ReturnType<typeof useOrderCommands>>;
+}
 
 interface Toast {
   text: string;
@@ -105,15 +110,15 @@ export function useFloorActions({
 
   // #1543: "Lista para servir" hides the chip at once but saves the `served` mark only after
   // UNDO_MS, so a tap on the wrong table is taken back with "Deshacer" (a set-once fact has no
-  // undo once written; Cocina's "Listo" works the same, #1425). Leaving the floor saves it.
+  // undo once written; Cocina's "Listo" works the same, #1425). Leaving the floor saves it. The
+  // mark is saved with the commands of the person who tapped, kept at the tap: one who signs in
+  // within the 5 s, or a lock that drops the floor's commands, neither takes it nor loses it.
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
-  const serving = useRef(new Map<number, { timer: number; targets: ServeTargets }>());
+  const serving = useRef(new Map<number, Serving>());
   const serial = useRef(0);
-  const commandsRef = useRef(commands);
-  commandsRef.current = commands;
-  const commitServe = useCallback(async (targets: ServeTargets) => {
+  const commitServe = useCallback(async ({ targets, by }: Serving) => {
     try {
-      for (const t of targets) await commandsRef.current?.markServed(t.orderId, t.lineIds);
+      for (const t of targets) await by.markServed(t.orderId, t.lineIds);
       // Saved: the ids stay held, so the chip does not flicker back before the floor re-reads.
     } catch (error: unknown) {
       setFailure(messageOf(error));
@@ -124,12 +129,10 @@ export function useFloorActions({
   useEffect(() => {
     const waiting = serving.current;
     return () => {
-      for (const { timer, targets } of waiting.values()) {
+      for (const { timer, targets, by } of waiting.values()) {
         window.clearTimeout(timer);
         for (const t of targets) {
-          void Promise.resolve(commandsRef.current?.markServed(t.orderId, t.lineIds)).catch(
-            () => undefined,
-          );
+          void by.markServed(t.orderId, t.lineIds).catch(() => undefined);
         }
       }
       waiting.clear();
@@ -145,10 +148,11 @@ export function useFloorActions({
       serial.current += 1;
       const key = serial.current;
       const timer = window.setTimeout(() => {
+        const waiting = serving.current.get(key);
         serving.current.delete(key);
-        void commitServe(targets);
+        if (waiting !== undefined) void commitServe(waiting);
       }, UNDO_MS);
-      serving.current.set(key, { timer, targets });
+      serving.current.set(key, { timer, targets, by: commands });
       say({
         text: S.pos.kitchen.served(each.table.label),
         undo: () => {

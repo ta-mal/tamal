@@ -74,6 +74,10 @@
 .pos-table-serve:active .pos-pill {
   filter: brightness(0.92);
 }
+/* Another waiter's table in "Mis mesas": its chip is as quiet as its tile; a runner may still serve it. */
+.pos-table.is-dimmed ~ .pos-table-serve {
+  filter: grayscale(1);
+}
 .pos-pill.is-placeholder {
   display: inline-flex;
   align-items: center;
