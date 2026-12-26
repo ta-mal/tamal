@@ -199,6 +199,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           dimmedFor={dimmed}
           pick={moving ? (floorTable.orders.length === 0 ? 'target' : 'blocked') : null}
           stations={floor.stations}
+          kitchen={floor.kitchen}
           held={actions.held}
           onServed={actions.serve}
         />

@@ -162,4 +162,32 @@ describe('a dish marked Alergia (#1547)', () => {
     expect(checkedAllergies(saved, gone)).toEqual(new Map());
     expect([...checkedAllergies(saved, holder).keys()]).toEqual(ticket?.allergyLineIds);
   });
+
+  it('Cocina skips a "Revisado" and a "Listo" the server could not prove (#1575)', async () => {
+    const { db, commands, now } = await tablet([ANA, COOK]);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: MOLE.id, allergy: { allergens: ['peanut'], other: false } },
+    );
+    await commands.sendOrder(order.id);
+    const [ticket] = ticketsOf(await readKitchenOrders(db, now()), now());
+    await commands.markAllergyChecked(order.id, COCINA.id, ticket?.allergyLineIds ?? []);
+    await commands.markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []);
+    const saved = await readOrder(db, order.id);
+    if (saved === null) throw new Error('The order was not saved.');
+    // On this tablet, before the server answers, its own events count: the ticket is gone.
+    const holder = new Map([[ANA.id, true]]);
+    expect(ticketsOf([saved], now(), holder)).toEqual([]);
+    // The server's copy marks both: no PIN of hers stood behind them on the tablet that pushed
+    // them (a modified app passing her id). The ticket is back on Cocina, unchecked.
+    const kitchenKinds = new Set(['kitchen_ready', 'allergy_checked']);
+    const events = (saved.events ?? []).map((e) =>
+      kitchenKinds.has(e.kind) ? { ...e, unproven: true } : e,
+    );
+    const marked = { ...saved, events };
+    const [back] = ticketsOf([marked], now(), holder);
+    expect(back?.key).toBe(ticket?.key);
+    expect(back?.allergyChecked).toBe(false);
+    expect(checkedAllergies(marked, holder)).toEqual(new Map());
+  });
 });
