@@ -5,10 +5,10 @@ additive, `SyncFlag.sold_out_sent`: a line the server first learns was sent (`se
 agotado at the order's location (`menu_item_location.availability_changed_at`; any send when the mark has no instant) is stored as
 sent, never refused, and flags the order (a flag that happened: it stays when the dish comes back; it holds nothing); shown to the
 kitchen (Cocina marks the dish while it is still agotado) and to managers, never to the waiter; migration
-`20261226140000_pos_sold_out_sent.sql` (the flag in `app.sync_flags()`, and `app.pos_push_context` answers the push's dishes held
+`20261226170000_pos_sold_out_sent.sql` (the flag in `app.sync_flags()`, and `app.pos_push_context` answers the push's dishes held
 agotado); minimum app version unchanged (0.11.0); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0
 (TM-1618, #1628), 0.132.0 (TM-1464, #1645) and 0.133.0 (TM-1632, #1637) merged first, so this takes 0.134.0 (migration
-20261226140000, after #1645's 20261226130000; #1650's 20261226150000 follows); v0.133.0, 2026-12-26, #1632, proposed, recommended
+20261226170000, after #1654's 20261226160000 and #1650's claimed 20261226150000); v0.133.0, 2026-12-26, #1632, proposed, recommended
 default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a drawer (not `Payment.at_table`) by someone other
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
