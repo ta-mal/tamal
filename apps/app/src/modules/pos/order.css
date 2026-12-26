@@ -10,6 +10,12 @@
 
 /* ---- the bar at the top ------------------------------------------------------------------- */
 
+/* TM-1563: "Sin internet · se guarda aquí" under the bar. On a tablet the greeting's chips stay
+   in view above the order and say it; the phone hides them, so it shows there (orderPhone.css). */
+.pos-order > .pos-order-sync {
+  display: none;
+}
+
 .pos-order-head {
   display: flex;
   align-items: center;

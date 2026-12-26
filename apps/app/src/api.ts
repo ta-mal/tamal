@@ -30,8 +30,8 @@ export function makeApi(tokens: {
     getToken: (scheme) =>
       scheme === 'deviceAuth' ? (tokens.device?.() ?? null) : (tokens.user?.() ?? null),
   });
-  return observeApi(client, (reachable) => {
-    connectivity.reportApi(reachable);
+  return observeApi(client, (reachable, startedAt) => {
+    connectivity.reportApi(reachable, startedAt);
   });
 }
 

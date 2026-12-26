@@ -66,6 +66,7 @@ import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
+import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { joinMarksOf } from '../floor/otherJoins';
 import { NameSheet } from './NameSheet';
@@ -833,6 +834,7 @@ export function OrderScreen({
   return (
     <div className="pos-order">
       {header}
+      <OrderSyncNote />
       <JoinNotice text={joinNotice.text} />
       {order !== null && (
         <OrderTwoBills

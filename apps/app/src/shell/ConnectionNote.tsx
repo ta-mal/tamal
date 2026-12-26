@@ -16,6 +16,7 @@ export function ConnectionNote({ tablet }: { tablet: boolean }) {
   const state = useConnectivity();
   const status = connectionStatus(state);
   let chip = null;
+  // TODO: #1568 one "Sin internet" chip on Mesas: this one or SyncNote's, not both.
   if (tablet) {
     if (status !== 'online') chip = <span className="chip chip-warn">{S.home.offline}</span>;
     else if (state.api === 'reachable') {

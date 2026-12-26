@@ -17,8 +17,8 @@ const health = observeApi(
     appVersion: pkg.version,
     getToken: () => null,
   }),
-  (reachable) => {
-    connectivity.reportApi(reachable);
+  (reachable, startedAt) => {
+    connectivity.reportApi(reachable, startedAt);
   },
 );
 

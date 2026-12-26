@@ -115,7 +115,12 @@ for (const size of SIZES) {
       } else {
         // A phone: the first ticket starts right under the bar of tickets (no greeting, no title),
         // and its dishes are in the window.
-        expect(first?.y ?? 999, 'the first ticket starts high').toBeLessThan(size.height * 0.4);
+        // Measured from the bar: the sync chips above it are as many as the state calls for
+        // (TM-1563: this tablet's sales are kept on it, "No se pudo sincronizar · 1 sin subir").
+        const bar = await page.locator('.cocina-bar').boundingBox();
+        const under = (first?.y ?? 999) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+        expect(under, 'the first ticket starts right under the bar').toBeLessThan(48);
+        expect(first?.y ?? 999, 'the first ticket starts high').toBeLessThan(size.height * 0.5);
         await expect(tickets.nth(0).locator('.cocina-lines')).toBeInViewport({ ratio: 1 });
       }
     });

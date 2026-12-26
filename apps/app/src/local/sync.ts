@@ -203,6 +203,11 @@ function problemOf(error: unknown): SyncProblem {
 }
 
 const offline = (state: ConnectivityState): boolean => connectionStatus(state) === 'offline';
+/**
+ * No network, or the last call could not reach the server (TM-1563): `navigator.onLine` says
+ * "online" on a Wi-Fi with no internet, so a failed call counts as much as the device's word.
+ */
+const cutOff = (state: ConnectivityState): boolean => connectionStatus(state) !== 'online';
 
 export function createSyncEngine(options: SyncOptions): SyncEngine {
   const { connectivity } = options;
@@ -394,6 +399,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       set({ hasSnapshot });
       if (offline(connectivity.getState())) {
         // The device says there is no network: do not ask. What is on the device is enough.
+        // TODO: #1568 keep `upgradeRequired` here, as the connectivity listener does.
         await countOutbox(db, run.locationId);
         set({ phase: 'idle', problem: 'unreachable' });
         return;
@@ -464,7 +470,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (!stillMine()) return;
       failures = 0;
       notBefore = 0;
-      set({ phase: 'idle', problem: null, lastSyncedAt: now() });
+      // TM-1563: the network went while the last answer was on its way. No cycle runs offline,
+      // so this one keeps the word the connectivity listener set, or the chip says "Al día" for
+      // the whole outage.
+      set({
+        phase: 'idle',
+        problem: offline(connectivity.getState()) ? 'unreachable' : null,
+        lastSyncedAt: now(),
+      });
     } catch (error) {
       if (!stillMine()) return;
       const reason = unpairedBy(error);
@@ -544,12 +557,21 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       set({ active: true });
       let wasOffline = offline(connectivity.getState());
       const stopConnectivity = connectivity.subscribe(() => {
-        const isOffline = offline(connectivity.getState());
+        const link = connectivity.getState();
+        const isOffline = offline(link);
         if (wasOffline && !isOffline) {
           notBefore = 0;
           tick();
         }
         wasOffline = isOffline;
+        // TM-1563: the device lost its network, or a call could not reach the server. No cycle
+        // runs with no network, so the screen is told now: it never reads "Al día" meanwhile,
+        // nor a server failure no cycle will clear while offline. An app too old keeps its own
+        // word (it does not end with the outage); the next cycle that gets through clears this.
+        const keeps = state.problem === 'upgradeRequired' || state.problem === 'unauthenticated';
+        if (cutOff(link) && current === run && state.active && !keeps) {
+          set({ problem: 'unreachable' });
+        }
       });
       const onVisible = () => {
         if (document.visibilityState === 'visible') tick();
@@ -647,9 +669,17 @@ export type SyncStatus =
 
 export function syncStatus(state: SyncState): SyncStatus {
   if (!state.active) return 'off';
-  if (state.phase !== 'idle') return 'syncing';
+  // TM-1563: no network or no server wins over a cycle trying again: it stays "Sin internet"
+  // until a cycle gets through, not a blink of "Sincronizando…" at every try.
   if (state.problem === 'unreachable') return 'offline';
+  if (state.phase !== 'idle') return 'syncing';
   if (state.problem === 'upgradeRequired') return 'update';
   if (state.problem !== null) return 'attention';
-  return state.lastSyncedAt === null ? 'syncing' : 'upToDate';
+  if (state.lastSyncedAt === null) return 'syncing';
+  // "Al día" only with nothing of this location on its way (TM-1563): a sale the server has not
+  // confirmed is "Sincronizando…" until it is, or says the push failed.
+  const { outbox } = state;
+  // TODO: #1568 decide what refused, misplaced and paused orders read instead of "Al día".
+  if (outbox.waiting + outbox.cashWaiting === 0) return 'upToDate';
+  return outbox.problem !== null && outbox.problem !== 'unreachable' ? 'attention' : 'syncing';
 }
