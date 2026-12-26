@@ -397,7 +397,7 @@
         "type": "string"
       },
       "Allergen": {
-        "description": "Since v0.102.0 (#1544, proposed): the allergens a dish can be marked with, in this order\n(NOM-051's list of declared allergens, plus sesame, mustard and celery). The screen names them\nin Spanish: Cacahuate, Nueces, Leche, Huevo, Trigo/gluten, Soya, Pescado, Mariscos (crustaceans\nand molluscs), Ajonjolí, Mostaza, Apio, Sulfitos.",
+        "description": "Since v0.104.0 (#1544, proposed): the allergens a dish can be marked with, in this order\n(NOM-051's list of declared allergens, plus sesame, mustard and celery). The screen names them\nin Spanish: Cacahuate, Nueces, Leche, Huevo, Trigo/gluten, Soya, Pescado, Mariscos (crustaceans\nand molluscs), Ajonjolí, Mostaza, Apio, Sulfitos.",
         "enum": [
           "peanut",
           "tree_nuts",
@@ -6412,7 +6412,7 @@
         "properties": {
           "allergens": {
             "default": [],
-            "description": "Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.",
+            "description": "Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.",
             "items": {
               "$ref": "#/components/schemas/Allergen"
             },
@@ -6434,7 +6434,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none.",
+            "description": "Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none.",
             "title": "Description"
           },
           "has_recipe": {
@@ -6622,7 +6622,7 @@
         "properties": {
           "allergens": {
             "default": [],
-            "description": "Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.",
+            "description": "Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.",
             "items": {
               "$ref": "#/components/schemas/Allergen"
             },
@@ -6644,7 +6644,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none.",
+            "description": "Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none.",
             "title": "Description"
           },
           "kind": {
@@ -6824,7 +6824,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them. The whole list: `[]` clears it; never null.",
+            "description": "Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them. The whole list: `[]` clears it; never null.",
             "title": "Allergens"
           },
           "category_id": {
@@ -6848,7 +6848,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. A null clears it.",
+            "description": "Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. A null clears it.",
             "title": "Description"
           },
           "is_active": {
@@ -8042,7 +8042,8 @@
           "discount_removed",
           "qr_checkout_started",
           "qr_checkout_ended",
-          "kitchen_ready"
+          "kitchen_ready",
+          "served"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -17560,7 +17561,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.102.0"
+    "version": "0.104.0"
   },
   "openapi": "3.1.0",
   "paths": {

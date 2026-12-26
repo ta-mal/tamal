@@ -1,6 +1,6 @@
 """#1544 (proposed, recommended default): a menu item says what it has (`description`) and which
 of a fixed set of allergens it contains (`allergens`), so a waiter can answer "¿trae cacahuate?".
-Both are optional: a menu written before v0.102.0 still loads, and an empty list means the
+Both are optional: a menu written before v0.104.0 still loads, and an empty list means the
 restaurant has not said (never "contains none")."""
 
 from uuid import UUID

@@ -1,4 +1,4 @@
--- #1544 (proposed): what a dish has and its allergens (supabase/migrations/20261225230000_menu_item_dish_info.sql).
+-- #1544 (proposed): what a dish has and its allergens (supabase/migrations/20261226010000_menu_item_dish_info.sql).
 -- `menu_item.description` is 1 to 240 characters, not blank; `menu_item.allergens` holds only the fixed set,
 -- no nulls, empty by default. app.update_menu_item and app.create_menu_item set them, keeping the allergens
 -- once each in the set's order; a null clears the description, `[]` the allergens, a null `allergens` is

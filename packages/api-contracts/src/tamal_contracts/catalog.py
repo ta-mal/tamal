@@ -116,7 +116,7 @@ class MenuCategoryUpdate(Model):
 
 
 class Allergen(StrEnum):
-    """Since v0.102.0 (#1544, proposed): the allergens a dish can be marked with, in this order
+    """Since v0.104.0 (#1544, proposed): the allergens a dish can be marked with, in this order
     (NOM-051's list of declared allergens, plus sesame, mustard and celery). The screen names them
     in Spanish: Cacahuate, Nueces, Leche, Huevo, Trigo/gluten, Soya, Pescado, Mariscos (crustaceans
     and molluscs), Ajonjolí, Mostaza, Apio, Sulfitos."""
@@ -137,11 +137,11 @@ class Allergen(StrEnum):
 
 DESCRIPTION_MAX = 240
 _DESCRIPTION = (
-    "Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the "
+    "Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the "
     "staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none."
 )
 _ALLERGENS = (
-    "Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once "
+    "Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once "
     "each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no "
     "allergen information, never that the dish is free of them."
 )

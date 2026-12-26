@@ -264,6 +264,8 @@ export interface Floor {
   names: Readonly<Record<string, string>>;
   /** Active people who may take orders (`pos.sell`): who an order can be handed to (#170). */
   waiters: readonly { id: string; name: string }[];
+  /** #1543: the location's active stations: only kitchen ones hold a tile's "En cocina". */
+  stations?: readonly Station[];
 }
 
 /**
@@ -320,6 +322,7 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     })),
     elsewhere: loose,
     names,
+    stations: await readStations(db),
   };
 }
 

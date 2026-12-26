@@ -33,6 +33,10 @@ const tile = (page: Page, label: string) =>
     has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
   });
 
+/** #1543: the chip is a button of its own beside the tile's, in the tile's wrapper. */
+const readyChip = (page: Page, label: string) =>
+  page.locator('.pos-table-wrap', { has: tile(page, label) }).getByTestId('tile-kitchen-ready');
+
 async function makeDish(page: Page, name: string): Promise<void> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
@@ -83,7 +87,7 @@ for (const size of SIZES) {
     await leaveOrder(page);
     const wait = tile(page, label).getByTestId('tile-kitchen-wait');
     await expect(wait).toHaveText(/En cocina \d+ min/);
-    await expect(tile(page, label).getByTestId('tile-kitchen-ready')).toHaveCount(0);
+    await expect(readyChip(page, label)).toHaveCount(0);
     await expectInside(tile(page, label).locator('.pos-table-time'), tile(page, label));
     await expectInside(tile(page, label).locator('.pos-table-amount'), tile(page, label));
     if (SHOTS !== undefined && info.project.name === 'chromium') {
@@ -100,7 +104,7 @@ for (const size of SIZES) {
     });
     await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
     await floorDrawn(page);
-    const ready = tile(page, label).getByTestId('tile-kitchen-ready');
+    const ready = readyChip(page, label);
     await expect(ready).toHaveText('Lista para servir');
     await expect(tile(page, label).getByTestId('tile-kitchen-wait')).toHaveCount(0);
 

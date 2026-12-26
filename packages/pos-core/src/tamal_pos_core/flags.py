@@ -183,6 +183,12 @@ def _order_has_permissions(
         for event in order.events
         if event.kind is OrderEventKind.kitchen_ready and event.by in staff
     ]
+    # "Lista para servir" tapped on the floor (#1543): a waiter's act, `pos.sell`, no authorizer.
+    needs += [
+        (Permission.pos_sell, event.by, None)
+        for event in order.events
+        if event.kind is OrderEventKind.served and event.by in staff
+    ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
     for line in order.lines:

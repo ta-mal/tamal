@@ -1,6 +1,6 @@
 """#1544 (proposed, the recommended default): the back office says what a dish has and its allergens
 on the real API (`description` and `allergens` on `POST` and `PATCH /v1/menu/items`, contract
-v0.102.0), against the database.
+v0.104.0), against the database.
 
 Rodrigo, the owner, writes what the fish of the day has and marks fish and sesame: `200` with both
 as Centro's devices see them (the reader a snapshot and a pull use), the allergens once each in the

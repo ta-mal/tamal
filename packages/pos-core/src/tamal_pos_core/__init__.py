@@ -28,6 +28,7 @@ from tamal_pos_core.merge import (
     merge_shift,
 )
 from tamal_pos_core.push import CheckedPush, PushMerge, StoredDocuments, check_push, merge_push
+from tamal_pos_core.served import served_at
 from tamal_pos_core.server_facts import merge_server_facts, qr_shift_for
 from tamal_pos_core.shift_values import values_of
 from tamal_pos_core.shifts import (
@@ -74,6 +75,7 @@ __all__ = [
     "orders_of_open_shifts",
     "payment_shifts",
     "qr_shift_for",
+    "served_at",
     "standing_count",
     "standing_float",
     "values_of",

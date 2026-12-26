@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.102.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.104.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -132,7 +132,7 @@ export interface AlertAck {
 }
 
 /**
- * Since v0.102.0 (#1544, proposed): the allergens a dish can be marked with, in this order
+ * Since v0.104.0 (#1544, proposed): the allergens a dish can be marked with, in this order
  * (NOM-051's list of declared allergens, plus sesame, mustard and celery). The screen names them
  * in Spanish: Cacahuate, Nueces, Leche, Huevo, Trigo/gluten, Soya, Pescado, Mariscos (crustaceans
  * and molluscs), Ajonjolí, Mostaza, Apio, Sulfitos.
@@ -408,12 +408,12 @@ export interface ChangesMenuCategory {
 export type MenuItemKind = 'dish' | 'drink' | 'combo' | 'other';
 export interface MenuItem {
   /**
-   * Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
+   * Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
    * @maxItems 12
    */
   allergens?: Allergen[];
   category_id: string;
-  /** Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. */
+  /** Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. */
   description?: string | null;
   /** Without a recipe a sale cannot discount stock. */
   has_recipe?: boolean;
@@ -2116,12 +2116,12 @@ export interface MenuCategoryUpdate {
 
 export interface MenuItemCreate {
   /**
-   * Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
+   * Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
    * @maxItems 12
    */
   allergens?: Allergen[];
   category_id: string;
-  /** Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. */
+  /** Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. */
   description?: string | null;
   kind?: MenuItemKind;
   /** None = the same price everywhere. */
@@ -2151,10 +2151,10 @@ export interface MenuItemCreate {
 }
 
 export interface MenuItemUpdate {
-  /** Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them. The whole list: `[]` clears it; never null. */
+  /** Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them. The whole list: `[]` clears it; never null. */
   allergens?: Allergen[] | null;
   category_id?: string | null;
-  /** Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. A null clears it. */
+  /** Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. A null clears it. */
   description?: string | null;
   is_active?: boolean | null;
   is_available?: boolean | null;
@@ -2294,7 +2294,8 @@ export type OrderEventKind =
   | 'discount_removed'
   | 'qr_checkout_started'
   | 'qr_checkout_ended'
-  | 'kitchen_ready';
+  | 'kitchen_ready'
+  | 'served';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**

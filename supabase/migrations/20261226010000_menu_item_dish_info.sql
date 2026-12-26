@@ -1,5 +1,5 @@
 -- #1544 (proposed, the recommended default; ERMO had not answered): what a dish has and its allergens
--- (contract v0.102.0).
+-- (contract v0.104.0).
 --
 -- A waiter asked "¿trae cacahuate?" could not find out in the POS. The menu item now says it:
 --
