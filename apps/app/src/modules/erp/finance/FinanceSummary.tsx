@@ -58,6 +58,7 @@ import {
 import { CompareChart } from './CompareChart';
 import { type Choice, PeriodSheet } from './PeriodSheet';
 import { Breakdown } from './Breakdown';
+import { DailyEntry, DailySummary } from './DailySummary';
 import { DayChart, GapNotice, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
 import { primeCost } from './statement';
 import { LostMoney, useLostMoney } from './LostMoney';
@@ -78,6 +79,7 @@ type ModeWord = (typeof MODE_WORDS)[CompareMode];
 const parseMode = (raw: string): ModeWord | null =>
   Object.values(MODE_WORDS).find((w) => w === raw) ?? null;
 const parseTab = (raw: string): 'resumen' | 'desglose' | null => (raw === 'desglose' ? raw : null);
+const parseDaily = (raw: string): 'resumen' | null => (raw === 'resumen' ? raw : null);
 const parseText = (raw: string): string => raw;
 
 const ARROW = { up: '▲', down: '▼', same: '■' } as const;
@@ -91,6 +93,55 @@ interface Loaded {
   before: IncomeStatement | null;
 }
 
+interface FinanceProps {
+  admin: AdminContextValue;
+  /** Opens Finanzas › Gastos y nómina; absent when the person cannot open it. */
+  onOpenExpenses?: (() => void) | undefined;
+  /** Opens Gastos y nómina with "Nuevo gasto" open; absent when the person cannot record one. */
+  onNewExpense?: (() => void) | undefined;
+  /** Goes to Inventario; absent when the person cannot open it. */
+  onInventory?: (() => void) | undefined;
+}
+
+/** Finanzas: the figures of a period, or the last day told short (`?dia=resumen`, #214). */
+export function FinanceSummary({
+  onAlerts,
+  ...props
+}: FinanceProps & { onAlerts?: (() => void) | undefined }) {
+  const [daily, setDaily] = useUrlParam('dia', parseDaily, '');
+  if (daily === '') {
+    return (
+      <PeriodSummary
+        {...props}
+        onDaily={() => {
+          setDaily('resumen');
+        }}
+      />
+    );
+  }
+  return (
+    <DailySummary
+      admin={props.admin}
+      onOpenExpenses={props.onOpenExpenses}
+      onAlerts={onAlerts}
+      onBack={() => {
+        setDaily('');
+      }}
+      onDay={(day) => {
+        // every branch, that day alone: the same figures the summary said
+        const url = new URL(window.location.href);
+        url.search = new URLSearchParams({
+          periodo: WORDS.custom,
+          desde: day,
+          hasta: day,
+        }).toString();
+        window.history.replaceState(window.history.state, '', url);
+        setDaily('');
+      }}
+    />
+  );
+}
+
 /**
  * Finanzas › Resumen (#1111, #1355): the profit with its daily chart, four figures, with the tabs
  * Resumen | Desglose sharing the period, the comparison and the branch. The numbers are the API's
@@ -99,20 +150,13 @@ interface Loaded {
  * (`?periodo=fechas&desde=…&hasta=…&comparar=otras&contra=…&sucursal=<id>&vista=desglose`, #1122), so reload, back/forward and a
  * shared link keep them.
  */
-export function FinanceSummary({
+function PeriodSummary({
   admin,
   onOpenExpenses,
   onNewExpense,
   onInventory,
-}: {
-  admin: AdminContextValue;
-  /** Opens Finanzas › Gastos y nómina; absent when the person cannot open it. */
-  onOpenExpenses?: (() => void) | undefined;
-  /** Opens Gastos y nómina with "Nuevo gasto" open; absent when the person cannot record one. */
-  onNewExpense?: (() => void) | undefined;
-  /** Goes to Inventario; absent when the person cannot open it. */
-  onInventory?: (() => void) | undefined;
-}) {
+  onDaily,
+}: FinanceProps & { onDaily: () => void }) {
   const { api, onExpired, locations } = admin;
   const [tabWord, setTabWord] = useUrlParam('vista', parseTab, 'resumen');
   const tab = tabWord === 'desglose' ? 'breakdown' : 'summary';
@@ -316,6 +360,7 @@ export function FinanceSummary({
         </div>
       </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
+        {tab === 'summary' && <DailyEntry admin={admin} onOpen={onDaily} />}
         {tab === 'breakdown' ? (
           <Breakdown
             admin={admin}
