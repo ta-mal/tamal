@@ -588,6 +588,7 @@ export function createShiftCommands(
       return settleLeftHandIn(staffId, 'write_off', reason, approval);
     },
 
+    // TODO: #1530 a receipt of a closed corte's cash is a manager's to correct (`pos.reopen`)
     correct: (movementId, { approval, ...input }) =>
       onOpenShift(
         'pos.cash_movement',
