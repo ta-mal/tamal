@@ -89,12 +89,12 @@ export function waiterAt(order: Order, atMs: number): string {
         : [];
     })
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-  const first = moves[0];
-  if (first === undefined) return holderOf(order, []);
-  // #1591 security review: before the first hand-over the table was its `from` only when
-  // hand-overs lead to her from who opened it (#1275, clocks reversed); else who opened it, as a
-  // silent reassign can steer that `from`
-  let who = reachedFrom(order.opened_by, moves).has(first.from) ? first.from : order.opened_by;
+  if (moves.length === 0) return holderOf(order, []);
+  // #1591 security review: before the first hand-over the table was who opened it (the app's
+  // first hand-over is from her), never that hand-over's `from`, which a silent reassign, or later
+  // hand-overs back to it, can steer. The cost (#1602): with two quick hand-overs whose clocks
+  // came out reversed (#1275), a payment between them reads as the opener's.
+  let who = order.opened_by;
   for (const move of moves) {
     if (move.at > atMs) return who;
     who = move.to;
@@ -102,25 +102,6 @@ export function waiterAt(order: Order, atMs: number): string {
   // #1275: an event carries the tablet's clock, so two quick hand-overs from a fast tablet can
   // leave the events in another order than the real one: after the last, the counts answer.
   return holderOf(order, moves);
-}
-
-/** Who opened the order and everyone hand-overs lead to from her, in any clock order. */
-function reachedFrom(
-  openedBy: string,
-  moves: readonly { from: string; to: string }[],
-): Set<string> {
-  const seen = new Set([openedBy]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const { from, to } of moves) {
-      if (seen.has(from) && !seen.has(to)) {
-        seen.add(to);
-        grew = true;
-      }
-    }
-  }
-  return seen;
 }
 
 /**

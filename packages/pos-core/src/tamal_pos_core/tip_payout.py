@@ -98,29 +98,16 @@ def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
     if not moves:
         return _holder(order, pairs)
     when = _ms(at)
-    # security review: before the first hand-over the table was its `from` only when hand-overs
-    # lead to her from who opened it (#1275, clocks reversed); else who opened it, as a silent
-    # reassign can steer that `from`
-    first = pairs[0][0]
-    who: UUID | None = _staff(first) if first in _reached(order, pairs) else order.opened_by
+    # security review: before the first hand-over the table was who opened it (the app's first
+    # hand-over is from her), never that hand-over's `from`, which a silent reassign, or later
+    # hand-overs back to it, can steer. The cost (#1602): with two quick hand-overs whose clocks
+    # came out reversed (#1275), a payment between them reads as the opener's
+    who: UUID | None = order.opened_by
     for (moved_at, _, _, _), (_, to) in zip(moves, pairs, strict=True):
         if moved_at > when:
             return who
         who = _staff(to)
     return _holder(order, pairs)
-
-
-def _reached(order: Order, moves: list[tuple[str, str]]) -> set[str]:
-    """Who opened the order and everyone hand-overs lead to from her, in any clock order."""
-    seen = {str(order.opened_by)}
-    grew = True
-    while grew:
-        grew = False
-        for frm, to in moves:
-            if frm in seen and to not in seen:
-                seen.add(to)
-                grew = True
-    return seen
 
 
 def _holder(order: Order, moves: list[tuple[str, str]]) -> UUID | None:

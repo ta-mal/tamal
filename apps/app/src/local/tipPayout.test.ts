@@ -177,8 +177,8 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
       ],
     } as unknown as Order;
     expect(waiterAt(middle, Date.parse('2026-12-13T20:00:00Z'))).toBe(id(13));
-    // Pedro to Ana on a fast tablet; Ana is paid, then hands to id(13), both before it by clock:
-    // the payment is Ana's (a hand-over named her)
+    // the cost (#1602): Pedro to Ana on a fast tablet; Ana is paid, then hands to id(13), both
+    // before it by clock: before the first hand-over the table is who opened it, so Pedro's
     const between = {
       ...card,
       assigned_to: id(13),
@@ -187,7 +187,17 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
         move(11, '2026-12-13T19:20:00Z', ANA, id(13)),
       ],
     } as unknown as Order;
-    expect(waiterAt(between, Date.parse('2026-12-13T19:10:00Z'))).toBe(ANA);
+    expect(waiterAt(between, Date.parse('2026-12-13T19:10:00Z'))).toBe(PEDRO);
+    // set to Ana with no hand-over, paid, then Ana to Pedro and Pedro to Ana: still Pedro's
+    const backAndForth = {
+      ...card,
+      assigned_to: ANA,
+      events: [
+        move(15, '2026-12-13T19:30:00Z', ANA, PEDRO),
+        move(16, '2026-12-13T19:31:00Z', PEDRO, ANA),
+      ],
+    } as unknown as Order;
+    expect(waiterAt(backAndForth, Date.parse(T1))).toBe(PEDRO);
     // set to Ana with no hand-over, then Ana to id(13) and back: no hand-over leads to Ana from
     // Pedro, so Pedro's earlier tip stays his
     const roundTrip = {
@@ -209,7 +219,7 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
       }) as unknown as Order;
     const after = Date.parse('2026-12-13T20:00:00Z');
     expect(waiterAt(broken(PEDRO), after)).toBe(waiterAt(broken(id(13)), after));
-    // #1275: two quick hand-overs whose clocks came out reversed still read assigned_to
+    // #1275: two quick hand-overs whose clocks came out reversed end with the last holder
     const quick = {
       ...card,
       assigned_to: id(13),

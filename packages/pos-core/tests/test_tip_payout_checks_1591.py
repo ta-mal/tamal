@@ -289,13 +289,23 @@ def test_a_silent_reassign_to_a_middle_holder_after_reversed_clocks_takes_no_tip
     assert waiter_at(edit(both, 70, assigned_to=ANA), at(60)) == OTHER_CASHIER
 
 
-def test_a_tip_between_two_hand_overs_with_reversed_clocks_is_the_middle_holders() -> None:
-    # review: Pedro to Ana on a fast tablet (clock 50); Ana takes a card payment (clock 45) and
-    # hands to the cashier (clock 47). Ana is backed (a hand-over named her), so before the
-    # first hand-over by clock the table reads as hers
+def test_a_tip_between_two_hand_overs_with_reversed_clocks_reads_as_the_openers() -> None:
+    # the cost (#1602): Pedro to Ana on a fast tablet (clock 50); Ana takes a card payment
+    # (clock 45) and hands to the cashier (clock 47). Before the first hand-over by clock the
+    # table is who opened it, as no `from` there can be trusted, so the payment reads as Pedro's
     first = _handed(CARD, 50, to=ANA, frm=WAITER)
     both = _handed(first, 47, to=OTHER_CASHIER, frm=ANA)
-    assert waiter_at(both, at(45)) == ANA
+    assert waiter_at(both, at(45)) == WAITER
+
+
+def test_hand_overs_back_and_forth_after_a_silent_reassign_never_take_an_earlier_tip() -> None:
+    # security review: Pedro opened and serves; the table is set to Ana with no hand-over; a
+    # card tip is paid; later the app hands Ana to Pedro and Pedro to Ana. The tip stays his
+    paid_at = CARD.payments[0].created_at
+    moved = edit(CARD, 30, assigned_to=ANA)
+    back = _handed(moved, 40, to=WAITER, frm=ANA)
+    again = _handed(back, 41, to=ANA, frm=WAITER)
+    assert waiter_at(again, paid_at) == WAITER
 
 
 def test_a_silent_reassign_then_a_hand_over_there_and_back_never_takes_her_tip() -> None:
@@ -319,7 +329,7 @@ def test_assigned_to_alone_never_picks_the_holder_after_a_broken_history() -> No
     assert waiter_at(to_pedro, at(60)) == waiter_at(to_cashier, at(60))
 
 
-def test_quick_hand_overs_with_clocks_out_of_order_still_read_assigned_to() -> None:
+def test_quick_hand_overs_with_clocks_out_of_order_end_with_the_last_holder() -> None:
     # #1275: Pedro to Ana to the cashier on a fast tablet; the events' clocks came out reversed
     paid_at = CARD.payments[0].created_at
     first = _handed(CARD, 50, to=ANA, frm=WAITER)
