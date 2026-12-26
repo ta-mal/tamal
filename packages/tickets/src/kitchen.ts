@@ -47,6 +47,18 @@ function isAddition(input: KitchenTicketInput): boolean {
   );
 }
 
+/** "Cacahuate, Ajonjolí", "Leche y otra (ver nota)" or "otra (ver nota)". */
+function allergyWords(line: OrderLine): string {
+  // A code a newer device wrote that this printer's app does not know prints as is.
+  const known: Partial<Record<string, string>> = paper.kitchen.allergen;
+  const names = (line.allergy?.allergens ?? []).map((a) => known[a] ?? a);
+  const other = line.allergy?.other === true || names.length === 0;
+  if (!other) return names.join(', ');
+  return names.length === 0
+    ? paper.kitchen.allergyOther
+    : paper.kitchen.allergyAndOther(names.join(', '));
+}
+
 function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
   // The short name sold with the line (contract 03 section 5.6), else the menu's map, else the name.
   // TODO: #682 drop the `shortNames` fallback once no caller passes it (5.6 does not use it).
@@ -63,6 +75,15 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
   for (const modifier of line.modifiers ?? []) {
     const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
     blocks.push(row(`   + ${times}${modifier.name}`, '', { indent: 2 }));
+  }
+  // #1547: the guest's allergy, inverted under the dish, before its note (which "otra" points to).
+  if (line.allergy != null) {
+    blocks.push(
+      text(`   ${paper.kitchen.allergy(allergyWords(line)).toLocaleUpperCase('es-MX')}`, {
+        bold: true,
+        invert: true,
+      }),
+    );
   }
   const note = line.note?.trim();
   if (note !== undefined && note !== '') {
@@ -103,6 +124,9 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   }
   if (input.firstMayBeMissing === true) {
     blocks.push(center(paper.kitchen.firstMayBeMissing, { bold: true }));
+  }
+  if (input.lines.some((line) => line.allergy != null)) {
+    blocks.push(center(paper.kitchen.allergyBanner, { bold: true, size: 'tall', invert: true }));
   }
   blocks.push(
     center(destination, { bold: true, size: 'big' }),

@@ -2,6 +2,7 @@ import type {
   Centavos,
   DecimalString,
   Discount,
+  LineAllergy,
   Location,
   MenuItem,
   ModifierGroup,
@@ -11,6 +12,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
 import { type Births, birthsOf } from './copyOf'; // #1445
 import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
@@ -335,6 +337,8 @@ export interface LineInput {
   /** An open-price dish: its price in centavos (per kilo when it is also sold by weight). */
   unitPrice?: number;
   note?: string | null;
+  /** #1547: the guest's allergy ("Alergia" in the note sheet). Set once with the line. */
+  allergy?: LineAllergy | null;
   seat?: number | null;
   /**
    * Join the unsent line that is this very dish (same price, options, note, seat) by replacing
@@ -591,6 +595,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     tax_rate: item.tax_rate,
     modifiers,
     note: textOrNull(input.note),
+    ...(input.allergy == null ? {} : { allergy: allergyOf(input.allergy) }),
     ...placeNewDish(order, input.seat),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
@@ -617,6 +622,7 @@ function sameThing(a: OrderLine, b: OrderLine): boolean {
     a.tax_rate === b.tax_rate &&
     a.check_id === b.check_id &&
     (a.note ?? null) === (b.note ?? null) &&
+    sameAllergy(a.allergy, b.allergy) &&
     (a.seat ?? null) === (b.seat ?? null) &&
     a.discount == null &&
     mine.length === theirs.length &&

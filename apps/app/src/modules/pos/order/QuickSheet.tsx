@@ -1,4 +1,6 @@
+import type { LineAllergy } from '@tamal/api-client';
 import { useId, useRef, useState } from 'react';
+import { AllergyRow, needsOtherNote } from './AllergyRow';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
@@ -46,6 +48,7 @@ export function QuickForm({
     editing === undefined ? {} : selectionOf(editing.line, rules),
   );
   const [note, setNote] = useState(editing?.line.note ?? '');
+  const [allergy, setAllergy] = useState<LineAllergy | null>(editing?.line.allergy ?? null);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
 
   const required = rules.filter((rule) => rule.min > 0);
@@ -56,18 +59,23 @@ export function QuickForm({
   /** Every required group is complete, and none that still takes more is left half done. */
   const complete = (sel: Selection) =>
     missing(rules, sel).length === 0 && required.every((rule) => isFull(sel, rule));
-  /** What this sheet is for has been chosen: an extra, or a note. A line being changed has it. */
-  const chosen = (sel: Selection, text: string) =>
-    editing !== undefined ||
-    mode === 'face' ||
-    (mode === 'extras'
-      ? optional.some((rule) => (sel[rule.group.id] ?? []).length > 0)
-      : text.trim() !== '');
+  /**
+   * What this sheet is for has been chosen: an extra, or a note or an allergy (#1547; "Otra" only
+   * with the note that says which). A line being changed has it.
+   */
+  const chosen = (sel: Selection, text: string, marked: LineAllergy | null = allergy) =>
+    !needsOtherNote(marked, text) &&
+    (editing !== undefined ||
+      mode === 'face' ||
+      (mode === 'extras'
+        ? optional.some((rule) => (sel[rule.group.id] ?? []).length > 0)
+        : text.trim() !== '' || marked !== null));
 
-  const choice = (sel: Selection, text: string): Choice => ({
+  const choice = (sel: Selection, text: string, marked: LineAllergy | null = allergy): Choice => ({
     qty: editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1),
     options: optionsOf(rules, sel),
     note: text.trim() === '' ? null : text.trim(),
+    allergy: marked,
     seat: editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
   });
 
@@ -80,6 +88,10 @@ export function QuickForm({
       group?.querySelector('input')?.focus();
       return;
     }
+    if (needsOtherNote(allergy, note)) {
+      document.getElementById(`${formId}-note`)?.focus();
+      return;
+    }
     if (!chosen(selection, note)) return;
     onSubmit(choice(selection, note), target);
   };
@@ -87,13 +99,15 @@ export function QuickForm({
   const label =
     pending.length > 0
       ? S.pos.menu.choose(pending.map((rule) => rule.group.name))
-      : !chosen(selection, note)
-        ? mode === 'extras'
-          ? S.pos.item.pickExtra
-          : S.pos.item.writeNote
-        : editing === undefined
-          ? S.pos.item.add
-          : S.pos.item.save;
+      : needsOtherNote(allergy, note)
+        ? S.pos.allergy.writeOther
+        : !chosen(selection, note)
+          ? mode === 'extras'
+            ? S.pos.item.pickExtra
+            : S.pos.item.writeNote
+          : editing === undefined
+            ? S.pos.item.add
+            : S.pos.item.save;
 
   return (
     <Sheet
@@ -203,6 +217,24 @@ export function QuickForm({
               <span>{S.pos.item.note}</span>
               <em>{S.pos.item.optional}</em>
             </label>
+            <AllergyRow
+              item={item}
+              allergy={allergy}
+              noteId={`${formId}-note`}
+              onChange={(next, added) => {
+                setAllergy(next);
+                // #1547: like a quick note, the allergen tapped on adds the dish, once the required
+                // group is chosen; taking one off, "Otra" or a line being changed only mark it.
+                if (
+                  added !== null &&
+                  editing === undefined &&
+                  complete(selection) &&
+                  chosen(selection, note, next)
+                ) {
+                  onSubmit(choice(selection, note, next), target);
+                }
+              }}
+            />
             <div className="pos-quick">
               {quickNotes.map((quick) => (
                 <button
@@ -216,7 +248,7 @@ export function QuickForm({
                     setNote(next);
                     // The chip that is tapped is the one that adds, once the required group is
                     // chosen; before that, or taking a chip off, it only marks the note.
-                    if (adding && complete(selection) && next.trim() !== '') {
+                    if (adding && complete(selection) && chosen(selection, next)) {
                       onSubmit(choice(selection, next), target);
                     }
                   }}

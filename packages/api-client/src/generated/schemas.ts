@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.107.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.109.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1781,6 +1781,23 @@ export interface ItemAvailabilityRequest {
   is_available: boolean;
 }
 
+/**
+ * Since v0.109.0 (#1547, proposed): the guest who eats this dish has an allergy, marked with
+ * the note sheet's "Alergia" chips. Part of what the line is: set once with the line and fixed
+ * like its note (a dish nobody sent yet is changed by a line that replaces it; a sent one is
+ * voided and ordered again). The kitchen ticket and the Cocina screen show it apart from the
+ * note. Neither field set reads as `other`: an allergy, which one in the note.
+ */
+export interface LineAllergy {
+  /**
+   * The allergens of the fixed list it is about (the dish's own, picked by the waiter), once each, in `Allergen` order.
+   * @maxItems 12
+   */
+  allergens?: Allergen[];
+  /** "Otra": an allergy the list does not have; the line's `note` says which. */
+  other?: boolean;
+}
+
 export interface LineAmounts {
   /** Line discount + its share of the order's. */
   discount: Centavos;
@@ -2295,7 +2312,8 @@ export type OrderEventKind =
   | 'qr_checkout_started'
   | 'qr_checkout_ended'
   | 'kitchen_ready'
-  | 'served';
+  | 'served'
+  | 'allergy_checked';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2320,6 +2338,8 @@ export interface OrderEvent {
  * (`replaces_line_id`); to change one a station received, void it and add another.
  */
 export interface OrderLine {
+  /** Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set once with the line and fixed like the note. Absent or null: none marked (an older device cannot mark one; its note may still say it). */
+  allergy?: LineAllergy | null;
   amounts: LineAmounts;
   changed_at?: LineChangedAt;
   check_id: string;

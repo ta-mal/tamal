@@ -14,8 +14,8 @@ from pydantic import AwareDatetime
 from tamal_contracts.pos import Order, OrderEventKind
 
 
-def _line_ids(raw: object) -> list[UUID]:
-    """The ids a `served` event names; anything that is not a line id is skipped."""
+def line_ids_of(raw: object) -> list[UUID]:
+    """The ids an event's `line_ids` names; anything that is not a line id is skipped."""
     if not isinstance(raw, list):
         return []
     found: list[UUID] = []
@@ -35,7 +35,7 @@ def served_at(order: Order) -> dict[UUID, AwareDatetime]:
     for event in order.events:
         if event.kind is not OrderEventKind.served:
             continue
-        for line_id in _line_ids(event.data.get("line_ids")):
+        for line_id in line_ids_of(event.data.get("line_ids")):
             earlier = served.get(line_id)
             if earlier is None or event.at < earlier:
                 served[line_id] = event.at
