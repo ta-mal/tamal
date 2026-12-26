@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.133.0** (`API_VERSION` 0.133.0; v0.133.0, 2026-12-26, #1632, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.137.0** (`API_VERSION` 0.137.0; v0.137.0, 2026-12-26, #1656, proposed, recommended
+default "retiro-fuerte" (waiter loop r19, design addition): a cash drop to the safe is a `withdrawal` with the reserved reason
+`SAFE_DROP_REASON` ("safe_drop"); it leaves the drawer as any withdrawal (rule 14), with the same `pos.cash_movement` rule and
+manager's PIN proof; `ShiftReport.safe_drops` sums this shift's drops (each less its corrections, never below 0) and
+`safe_drops_over` says how far they left `expected_cash` below zero (a drop of more than the drawer held is stored, never refused,
+and flagged there), both read from the documents alone; the corte prints "RETIROS A CAJA FUERTE" apart from bank deposits and other
+cash outs; no migration; minimum app unchanged, 0.11.0 (an older tablet counts a drop as the withdrawal it is, so its drawer stays
+right, and names its reason by the code); HEADS-UP: 0.134.0 to 0.136.0 are taken by open PRs (#1638, #1650, TM-1592), so this takes
+0.137.0; v0.133.0, 2026-12-26, #1632, proposed, recommended
 default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a drawer (not `Payment.at_table`) by someone other
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
@@ -1072,7 +1080,9 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
     applied to the check, without tip and without change); `due` = `total - paid`.
 13. **Cash**: `tendered = amount + tip + change`.
 14. **Expected cash of a shift** = opening float + cash payments (amount + tip) + cash in
-    - cash out - withdrawals + corrections.
+    - cash out - withdrawals + corrections. Since v0.137.0 (#1656, proposed) a drop to the safe
+    is a withdrawal (reason `SAFE_DROP_REASON`): Caja's "Efectivo en caja ahora" is this sum,
+    the same one the close saves as "Debía haber".
 15. **A check is paid** when it has a live payment and nothing is due (`paid > 0` and
     `due <= 0`); otherwise it is open. The status is computed with the amounts, never typed.
 16. **A suggested tip** = `round_half_up(total x percent / 100)`, for each percent of

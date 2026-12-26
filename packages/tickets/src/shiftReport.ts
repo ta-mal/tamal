@@ -6,7 +6,7 @@ import {
   type ShiftReport,
 } from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { reasonLabel, type TicketContext } from './context';
+import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
 import { paper } from './strings';
 
@@ -48,6 +48,43 @@ function movementBlocks(
       ? undefined
       : staffNames[movement.authorized_by];
   if (authorizer !== undefined) blocks.push(text(`   ${paper.shift.authorizedBy(authorizer)}`));
+  return blocks;
+}
+
+/** #1656: the ids of the drops to the safe: `withdrawal` movements with `SAFE_DROP_REASON`. */
+function safeDropIds(movements: readonly CashMovement[]): Set<string> {
+  return new Set(
+    movements
+      .filter((m) => m.kind === 'withdrawal' && m.reason_code === SAFE_DROP_REASON)
+      .map((m) => m.id),
+  );
+}
+
+/**
+ * #1656 (proposed, "retiro-fuerte"): "RETIROS A CAJA FUERTE": each drop and correction of one, as
+ * the documents hold them, the report's total (`safe_drops`), and, when the drops left the drawer
+ * below zero, by how much (`safe_drops_over`). Nothing on a corte with no drop.
+ */
+function safeDropBlocks(
+  report: ShiftReport,
+  moves: readonly CashMovement[],
+  context: TicketContext,
+): TicketBlock[] {
+  if (moves.length === 0) return [];
+  const zone = context.location.timezone;
+  const blocks: TicketBlock[] = [rule(), text(paper.shift.safeDrops, { bold: true })];
+  for (const m of moves) {
+    const label = `${formatClock(m.created_at, zone)} ${paper.shift.movement[m.kind]}`;
+    blocks.push(row(label, formatCentavos(m.amount)));
+    const by = report.staff_names[m.created_by];
+    if (by !== undefined) blocks.push(text(`   ${paper.shift.by(by)}`));
+    const authorizer = m.authorized_by == null ? undefined : report.staff_names[m.authorized_by];
+    if (authorizer !== undefined) blocks.push(text(`   ${paper.shift.authorizedBy(authorizer)}`));
+  }
+  blocks.push(row(paper.shift.safeDropsTotal, formatCentavos(report.safe_drops ?? centavos(0))));
+  const over = report.safe_drops_over ?? centavos(0);
+  if (over > 0) blocks.push(text(paper.shift.safeDropsOver(formatCentavos(over)), { bold: true }));
+  blocks.push(text(paper.shift.safeDropsNote));
   return blocks;
 }
 
@@ -366,9 +403,16 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
 
   blocks.push(...handInBlocks(report), ...qrInReviewBlocks(report));
 
+  // #1656 (proposed, "retiro-fuerte"): the drops to the safe (and their corrections) apart
+  const drops = safeDropIds(report.cash_movements);
+  const inDrops = (m: CashMovement) =>
+    drops.has(m.id) || (m.corrects_id != null && drops.has(m.corrects_id));
+  blocks.push(...safeDropBlocks(report, report.cash_movements.filter(inDrops), context));
+
+  const others = report.cash_movements.filter((m) => !inDrops(m));
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
-  if (report.cash_movements.length === 0) blocks.push(text(paper.shift.noMovements));
-  for (const movement of report.cash_movements)
+  if (others.length === 0) blocks.push(text(paper.shift.noMovements));
+  for (const movement of others)
     blocks.push(...movementBlocks(movement, context, report.staff_names));
 
   blocks.push(

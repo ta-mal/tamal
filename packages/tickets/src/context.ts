@@ -8,6 +8,13 @@ export const HAND_IN_REASON = 'waiter_hand_in';
 export const TIP_PAYOUT_REASON = 'waiter_card_tips';
 
 /**
+ * #1656 (proposed, "retiro-fuerte"): the reason code of a `withdrawal` that takes cash to the
+ * safe (Caja's "Retiro a caja fuerte", `tamal_contracts.pos.SAFE_DROP_REASON`). The corte prints
+ * such drops apart from bank deposits and other cash outs.
+ */
+export const SAFE_DROP_REASON = 'safe_drop';
+
+/**
  * #1502 (proposed, "dar-por-perdido"): the reason codes of a manager's write-off of a closed
  * corte's cash (`write_off`): she no longer works here, or the close listed it by mistake.
  */
@@ -66,6 +73,8 @@ export function reasonLabel(context: TicketContext, code: string): string {
   if (code === HAND_IN_REASON) return context.reasons?.[code] ?? paper.shift.handInReason;
   // #1576: and so does a payout of a waiter's card tips
   if (code === TIP_PAYOUT_REASON) return context.reasons?.[code] ?? paper.shift.tipPayoutReason;
+  // #1656: and so does a drop to the safe
+  if (code === SAFE_DROP_REASON) return context.reasons?.[code] ?? paper.shift.safeDropReason;
   // #1502: and so does a write-off
   if ((WRITE_OFF_REASONS as readonly string[]).includes(code)) {
     return context.reasons?.[code] ?? paper.shift.writeOffReason[code as WriteOffReason];

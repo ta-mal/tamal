@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.133.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.137.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -4021,6 +4021,10 @@ export interface ShiftReport {
    * @minimum 0
    */
   remakes_without_cost?: number;
+  /** Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the cash this shift's drawer took to the safe: its `withdrawal` movements with the reason `SAFE_DROP_REASON`, whatever their flags, each less what its corrections gave back (never below 0). Already in `expected_cash`. The corte prints them apart from bank deposits and other cash outs, "Retiros a caja fuerte". */
+  safe_drops?: Centavos;
+  /** Since v0.137.0 (#1656, proposed): how far the drops left the drawer below zero: what `expected_cash` is below 0, at most `safe_drops` (0 when it is not below 0). A drop of more than the drawer held is stored, never refused; the corte flags it with this amount. Read from the documents alone, so any order of arrival ends the same. */
+  safe_drops_over?: Centavos;
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;

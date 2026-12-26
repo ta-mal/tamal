@@ -14716,6 +14716,22 @@
             "title": "Remakes Without Cost",
             "type": "integer"
           },
+          "safe_drops": {
+            "default": 0,
+            "description": "Since v0.137.0 (#1656, proposed, recommended default \"retiro-fuerte\"): the cash this shift's drawer took to the safe: its `withdrawal` movements with the reason `SAFE_DROP_REASON`, whatever their flags, each less what its corrections gave back (never below 0). Already in `expected_cash`. The corte prints them apart from bank deposits and other cash outs, \"Retiros a caja fuerte\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Safe Drops",
+            "type": "integer"
+          },
+          "safe_drops_over": {
+            "default": 0,
+            "description": "Since v0.137.0 (#1656, proposed): how far the drops left the drawer below zero: what `expected_cash` is below 0, at most `safe_drops` (0 when it is not below 0). A drop of more than the drawer held is stored, never refused; the corte flags it with this amount. Read from the documents alone, so any order of arrival ends the same.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Safe Drops Over",
+            "type": "integer"
+          },
           "sales_paid_elsewhere": {
             "default": 0,
             "description": "Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`).",
@@ -17674,7 +17690,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.133.0"
+    "version": "0.137.0"
   },
   "openapi": "3.1.0",
   "paths": {

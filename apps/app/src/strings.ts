@@ -1711,6 +1711,17 @@ export const S = {
       correction: 'Corrección',
       newIn: 'Entrada de efectivo',
       newOut: 'Salida de efectivo',
+      // DECISION (proposed, recommended default, 2026-12-26, #1656 "retiro-fuerte", waiter loop
+      // r19): a drop to the safe is its own action: the amount (a chip) and Confirmar, no reason
+      cashNow: 'Efectivo en caja ahora',
+      safeDrop: 'Retiro a caja fuerte',
+      safeDropReason: 'Retiro a caja fuerte',
+      safeDropHint: 'Sale del cajón y queda en la caja fuerte. No es un gasto.',
+      safeDropRest: 'Todo menos fondo',
+      safeDropOther: 'Otro monto',
+      safeDropConfirm: 'Confirmar',
+      safeDropOver: (cashNow: string) =>
+        `Es más de lo que hay en caja (${cashNow}). Se guarda y queda marcado en el corte.`,
       // DECISION (proposed, recommended default, 2026-12-24, #1449 "entrega-caja"): the cash a
       // waiter takes at the table is handed over to the cashier, who receives it here; until then
       // it is not in the drawer's count and not a shortage.

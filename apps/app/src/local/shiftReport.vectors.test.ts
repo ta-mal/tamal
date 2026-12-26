@@ -73,7 +73,8 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
     const withoutSum = (r: ShiftReport) =>
       Object.fromEntries(
         Object.entries(withoutServerOnly(r)).filter(
-          ([key]) => key !== 'expected_cash' && key !== 'difference',
+          // #1656: how far drops left the drawer below zero is read from that sum too
+          ([key]) => key !== 'expected_cash' && key !== 'difference' && key !== 'safe_drops_over',
         ),
       );
     expect(withoutSum(report)).toEqual(withoutSum(each.expected));

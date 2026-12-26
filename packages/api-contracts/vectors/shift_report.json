@@ -1213,6 +1213,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 119100,
     "counted_cash": 120000,
@@ -2407,6 +2409,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 119100,
     "counted_cash": null,
@@ -3159,6 +3163,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 155500,
     "counted_cash": 155000,
@@ -3655,6 +3661,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152000,
     "counted_cash": 150000,
@@ -4098,6 +4106,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 156400,
     "counted_cash": null,
@@ -4852,6 +4862,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 158000,
     "counted_cash": 158000,
@@ -5541,6 +5553,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -5846,6 +5860,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 140000,
     "expected_cash": 144000,
     "counted_cash": 141000,
@@ -6151,6 +6167,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 140000,
     "expected_cash": 144000,
     "counted_cash": 141000,
@@ -6726,6 +6744,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 140000,
     "expected_cash": 149000,
     "counted_cash": 135000,
@@ -7301,6 +7321,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 140000,
     "expected_cash": 149000,
     "counted_cash": 135000,
@@ -7903,6 +7925,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152500,
     "counted_cash": 143000,
@@ -8357,6 +8381,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 145000,
     "expected_cash": 151500,
     "counted_cash": 149000,
@@ -8759,6 +8785,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 140000,
     "expected_cash": 144000,
     "counted_cash": 143000,
@@ -9072,6 +9100,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 145000,
     "expected_cash": 149000,
     "counted_cash": 149000,
@@ -9377,6 +9407,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 140000,
     "expected_cash": 144000,
     "counted_cash": 144000,
@@ -10781,6 +10813,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -19539,6 +19573,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -19811,6 +19847,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -20093,6 +20131,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 154100,
     "counted_cash": null,
@@ -20400,6 +20440,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152500,
     "counted_cash": null,
@@ -20700,6 +20742,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -21437,6 +21481,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -22174,6 +22220,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -22911,6 +22959,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -23365,6 +23415,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -23792,6 +23844,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -24260,6 +24314,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150800,
     "counted_cash": 150000,
@@ -24752,6 +24808,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -25310,6 +25368,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152000,
     "counted_cash": null,
@@ -25560,6 +25620,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -33154,6 +33216,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -41082,6 +41146,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -52485,6 +52551,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 196950,
     "counted_cash": 150000,
@@ -60506,6 +60574,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 217300,
     "counted_cash": null,
@@ -62723,6 +62793,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 157900,
     "counted_cash": 150000,
@@ -70762,6 +70834,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 200000,
     "counted_cash": 150000,
@@ -71749,6 +71823,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -72185,6 +72261,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152000,
     "counted_cash": null,
@@ -74246,6 +74324,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 9007199254740991,
     "counted_cash": null,
@@ -74418,6 +74498,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": -9007199254740991,
     "counted_cash": null,
@@ -81704,6 +81786,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -89896,6 +89980,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 9007199254740991,
     "counted_cash": 150000,
@@ -91527,6 +91613,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 175000,
     "counted_cash": 150000,
@@ -92679,6 +92767,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 156000,
     "counted_cash": null,
@@ -93914,6 +94004,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 191000,
     "counted_cash": null,
@@ -94221,6 +94313,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -94698,6 +94792,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 161000,
     "counted_cash": null,
@@ -102144,6 +102240,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -103132,6 +103230,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -103538,6 +103638,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 140000,
     "counted_cash": null,
@@ -104097,6 +104199,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 164000,
     "counted_cash": null,
@@ -104542,6 +104646,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 155000,
     "counted_cash": null,
@@ -104798,6 +104904,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -105085,6 +105193,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 160000,
     "counted_cash": null,
@@ -105582,6 +105692,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -106102,6 +106214,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 160000,
     "counted_cash": null,
@@ -106470,6 +106584,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -106841,6 +106957,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 153000,
     "counted_cash": null,
@@ -107306,6 +107424,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -107876,6 +107996,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -108438,6 +108560,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 140000,
     "counted_cash": null,
@@ -108730,6 +108854,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -109058,6 +109184,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 160000,
     "counted_cash": null,
@@ -109340,6 +109468,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 140000,
     "counted_cash": null,
@@ -109622,6 +109752,8 @@
     "tips_owed_to_waiters": 0,
     "by_method": [],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -109926,6 +110058,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": null,
@@ -110710,6 +110844,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 171000,
     "counted_cash": null,
@@ -111725,6 +111861,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 155000,
     "counted_cash": null,
@@ -112509,6 +112647,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 171000,
     "counted_cash": null,
@@ -113479,6 +113619,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 176000,
     "counted_cash": null,
@@ -113981,6 +114123,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -114728,6 +114872,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152000,
     "counted_cash": null,
@@ -115235,6 +115381,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -115742,6 +115890,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -116249,6 +116399,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -116751,6 +116903,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -117253,6 +117407,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -117759,6 +117915,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -118265,6 +118423,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -119012,6 +119172,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 152000,
     "counted_cash": null,
@@ -119583,6 +119745,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -120084,6 +120248,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -120585,6 +120751,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -121086,6 +121254,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -121587,6 +121757,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -122088,6 +122260,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -122607,6 +122781,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -123090,6 +123266,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 162000,
     "counted_cash": null,
@@ -123786,6 +123964,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 150000,
     "counted_cash": 150000,
@@ -124861,6 +125041,8 @@
       "flags": []
      }
     ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 246600,
     "counted_cash": null,
@@ -125905,6 +126087,8 @@
      }
     ],
     "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 254390,
     "counted_cash": null,
@@ -125936,6 +126120,801 @@
       "received_elsewhere": 0
      }
     ],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "safe_drops_apart",
+   "why": "Drops to the safe are summed apart from a bank deposit, a supplier payment and a withdrawal for another reason, each less its correction; they leave the drawer like any withdrawal (#1656).",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000007a1202",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000015",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895441",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0001",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:11-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8481",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 300000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 300000,
+        "discount": 0,
+        "net": 300000,
+        "tax": 41379
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 300000,
+        "subtotal": 258621,
+        "discount": 0,
+        "tax": 41379,
+        "total": 300000,
+        "tip": 0,
+        "paid": 300000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d81",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 300000,
+       "tip": 0,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:10-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000c",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:11-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 300000,
+      "subtotal": 258621,
+      "discount": 0,
+      "tax": 41379,
+      "total": 300000,
+      "tip": 0,
+      "paid": 300000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:11-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b41",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "cash_out",
+     "amount": 20000,
+     "reason_code": "bank_deposit",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:20-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b42",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "cash_out",
+     "amount": 5000,
+     "reason_code": "supplier_payment",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:22-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b43",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "withdrawal",
+     "amount": 7000,
+     "reason_code": "change",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:24-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b45",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "withdrawal",
+     "amount": 100000,
+     "reason_code": "safe_drop",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:30-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b44",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "withdrawal",
+     "amount": 300000,
+     "reason_code": "safe_drop",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:50-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b46",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "correction",
+     "amount": 250000,
+     "reason_code": "safe_drop",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": "00000000-0000-0000-0000-0000004c4b44",
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:55-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 1,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 300000,
+    "tax": 41379,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 1,
+      "amount": 300000,
+      "tips": 0
+     }
+    ],
+    "cash_movements": [
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b41",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "cash_out",
+      "amount": 20000,
+      "reason_code": "bank_deposit",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:20-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b42",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "cash_out",
+      "amount": 5000,
+      "reason_code": "supplier_payment",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:22-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b43",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "withdrawal",
+      "amount": 7000,
+      "reason_code": "change",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:24-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b45",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "withdrawal",
+      "amount": 100000,
+      "reason_code": "safe_drop",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:30-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b44",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "withdrawal",
+      "amount": 300000,
+      "reason_code": "safe_drop",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:50-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b46",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "correction",
+      "amount": 250000,
+      "reason_code": "safe_drop",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": "00000000-0000-0000-0000-0000004c4b44",
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:55-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     }
+    ],
+    "safe_drops": 150000,
+    "safe_drops_over": 0,
+    "opening_float": 150000,
+    "expected_cash": 268000,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "safe_drops_over_open",
+   "why": "A drop of more than the drawer held is kept; the corte says how far below zero it left the drawer (#1656).",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b47",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "withdrawal",
+     "amount": 200000,
+     "reason_code": "safe_drop",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:30-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "by_method": [],
+    "cash_movements": [
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b47",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "withdrawal",
+      "amount": 200000,
+      "reason_code": "safe_drop",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:30-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     }
+    ],
+    "safe_drops": 200000,
+    "safe_drops_over": 50000,
+    "opening_float": 150000,
+    "expected_cash": -50000,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "safe_drops_over_closed",
+   "why": "The same over-drop on a closed corte, read against the cash it was counted against (#1656).",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:01:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 100,
+        "count": 0
+       }
+      ],
+      "counted_cash": 0,
+      "expected_cash": -50000,
+      "difference": 50000,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null
+     },
+     "updated_at": "2026-12-01T14:01:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000004c4b47",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "withdrawal",
+     "amount": 200000,
+     "reason_code": "safe_drop",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:00:30-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:01:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 100,
+        "count": 0
+       }
+      ],
+      "counted_cash": 0,
+      "expected_cash": -50000,
+      "difference": 50000,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null
+     },
+     "updated_at": "2026-12-01T14:01:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "by_method": [],
+    "cash_movements": [
+     {
+      "id": "00000000-0000-0000-0000-0000004c4b47",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "withdrawal",
+      "amount": 200000,
+      "reason_code": "safe_drop",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:00:30-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     }
+    ],
+    "safe_drops": 200000,
+    "safe_drops_over": 50000,
+    "opening_float": 150000,
+    "expected_cash": -50000,
+    "counted_cash": 0,
+    "difference": 50000,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
     "hand_ins_omitted": 0
    }
   }
