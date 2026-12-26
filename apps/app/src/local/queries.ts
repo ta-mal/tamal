@@ -189,6 +189,13 @@ export async function readKitchenStaff(db: LocalDb): Promise<Map<string, boolean
   return kitchenStaffOf(rows.map((row) => JSON.parse(String(row.doc)) as PosStaff));
 }
 
+/** #1580: each person of the staff list's name, for whose event Cocina asks a manager to vouch. */
+export async function readStaffNames(db: LocalDb): Promise<Map<string, string>> {
+  const rows = await db.query(`SELECT doc FROM staff`);
+  const people = rows.map((row) => JSON.parse(String(row.doc)) as PosStaff);
+  return new Map(people.map((person) => [person.id, person.display_name]));
+}
+
 /** Each person of the staff list with whether they hold `pos.kitchen` (#1571). */
 function kitchenStaffOf(people: readonly PosStaff[]): Map<string, boolean> {
   return new Map(

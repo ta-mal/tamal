@@ -27,8 +27,31 @@ export const stillMarking = (item: MenuItem, allergy: LineAllergy | null): boole
  */
 export type KitchenStaff = ReadonlyMap<string, boolean>;
 
-/** A kitchen event as the screens weigh it: its person, and the server's `unproven` mark. */
-export type KitchenEvent = Pick<OrderEvent, 'by' | 'unproven'>;
+/** A kitchen event as the screens weigh it: its id, its person and the server's `unproven` mark. */
+export type KitchenEvent = Pick<OrderEvent, 'by' | 'unproven'> & Partial<Pick<OrderEvent, 'id'>>;
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * #1580 (proposed, recommended default): the events of the order a manager vouched for: what
+ * its `event_vouched` events name (`data.event_id`), each one the server did not mark itself (it
+ * marks a vouch it could not prove, or whose authorizer lacked `pos.void`). A vouch this tablet
+ * made and the server has not answered yet carries no mark and counts: it was made with a
+ * manager's PIN checked here.
+ */
+export function vouchedIds(order: Pick<Order, 'events'>): Set<string> {
+  const found = new Set<string>();
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'event_vouched' || event.unproven === true) continue;
+    const named: unknown = event.data?.event_id;
+    if (typeof named === 'string') found.add(named);
+  }
+  return found;
+}
+
+/** #1575, #1580: the server proved the event's person, or a manager vouched for the event. */
+export const isProven = (event: KitchenEvent, vouched: ReadonlySet<string> = NONE): boolean =>
+  event.unproven !== true || (event.id !== undefined && vouched.has(event.id));
 
 /**
  * #1571 (proposed, recommended default): a "Revisado" counts only when its person holds
@@ -38,9 +61,11 @@ export type KitchenEvent = Pick<OrderEvent, 'by' | 'unproven'>;
  * #1575 (proposed, recommended default): nor one the server marked `unproven` (no PIN session of
  * its person on the tablet that pushed it: a modified app passing a real cook's id).
  */
-// TODO: #1580 tablets older than this app still count a marked event (minimum app version).
-export const checksAllergy = (event: KitchenEvent, kitchen: KitchenStaff): boolean =>
-  event.unproven !== true && kitchen.get(event.by) === true;
+export const checksAllergy = (
+  event: KitchenEvent,
+  kitchen: KitchenStaff,
+  vouched: ReadonlySet<string> = NONE,
+): boolean => isProven(event, vouched) && kitchen.get(event.by) === true;
 
 /**
  * #1571 (proposed, recommended default): a "Listo" counts unless the staff list shows its person
@@ -50,9 +75,14 @@ export const checksAllergy = (event: KitchenEvent, kitchen: KitchenStaff): boole
  * "Listo" takes no ticket (an allergy not yet checked included) off Cocina or the floor. A cook's
  * honest "Listo" was proven when it arrived, so one who left since still counts. An event this
  * tablet made and the server has not answered yet carries no mark and counts.
+ * #1580 (proposed, recommended default): a marked one counts again once a manager vouched for it
+ * (`vouched`: `vouchedIds` of its order).
  */
-export const marksReady = (event: KitchenEvent, kitchen: KitchenStaff): boolean =>
-  event.unproven !== true && kitchen.get(event.by) !== false;
+export const marksReady = (
+  event: KitchenEvent,
+  kitchen: KitchenStaff,
+  vouched: ReadonlySet<string> = NONE,
+): boolean => isProven(event, vouched) && kitchen.get(event.by) !== false;
 
 export { sameAllergy };
 
@@ -101,8 +131,9 @@ export function checkedAllergies(
 ): Map<string, string> {
   const marked = new Set((order.lines ?? []).filter((l) => l.allergy != null).map((l) => l.id));
   const found = new Map<string, string>();
+  const vouched = vouchedIds(order);
   for (const event of order.events ?? []) {
-    if (event.kind !== 'allergy_checked' || !checksAllergy(event, kitchen)) continue;
+    if (event.kind !== 'allergy_checked' || !checksAllergy(event, kitchen, vouched)) continue;
     const ids: unknown = event.data?.line_ids;
     if (!Array.isArray(ids)) continue;
     for (const id of ids as unknown[]) {
