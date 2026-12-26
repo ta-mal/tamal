@@ -9,6 +9,8 @@ import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
+import { hasAllergenData } from './dishInfo';
+import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
 import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
 import { QuickForm } from './QuickSheet';
@@ -316,6 +318,10 @@ function ItemForm({
           submit();
         }}
       >
+        {/* #1544: what the dish has, when the restaurant wrote it (the card's "i" shows it always). */}
+        {((item.description ?? '').trim() !== '' || hasAllergenData(item)) && (
+          <DishInfo item={item} />
+        )}
         {byWeight && (
           <div className="pos-group">
             <label className="pos-label" htmlFor={`${formId}-weight`}>

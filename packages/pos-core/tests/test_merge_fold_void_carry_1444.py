@@ -30,7 +30,7 @@ from fold_world_docs import (
     sent,
     stable,
 )
-from pos_documents import MANAGER, at, line, void
+from pos_documents import MANAGER, at, line, payment, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -84,6 +84,20 @@ def _join(
 def _with_carried(doc: p.Order, line_id: object, t: float = JOIN_B) -> p.Order:
     lines = [carried(x, t) if x.id == line_id else x for x in doc.lines]
     return bill(1, lines, doc.events, id=A)
+
+
+def test_a_join_that_carries_onto_a_bill_paid_before_it_is_held() -> None:
+    """#1539 item 7d (skeptic round 1): the join still carries onto a bill that stays with a
+    payment; the server takes it with no PIN only on a check with no payment by the join's
+    instant, so a manager looks at a dish leaving a paid check."""
+    held, _, c_a, c_b = _world("1")
+    paid = [payment(1, 500, t=JOIN_B - 20)]
+    held[A] = held[A].model_copy(update={"payments": paid})
+    joined_a, joined_b = _join(held, c_b.model_copy(update={"void": OFF}), [], [])
+    carried_a = _with_carried(joined_a, c_a.id).model_copy(update={"payments": paid})
+    flags, after = push([carried_a, joined_b], held)
+    assert SyncFlag.permission_missing in flags[A]
+    assert sorted(x.id for x in live(after[A])) == sorted([A1.id, stable("line", B1.id, A)])
 
 
 def test_a_whole_void_on_b_is_carried_to_as_copy() -> None:

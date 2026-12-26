@@ -29,7 +29,7 @@ from fold_world_docs import (
     push,
     sent,
 )
-from pos_documents import MANAGER, at, line, payment, void
+from pos_documents import MANAGER, at, check, line, payment, uid, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -105,6 +105,43 @@ def test_a_carry_onto_a_copy_on_a_check_that_took_a_payment_is_held() -> None:
     flags, after = push(_carry(held), held)
     assert MISSING in flags[A]
     assert [x.id for x in live(after[A])] == [A1.id]
+
+
+def test_a_carry_that_moves_the_copy_off_the_paid_check_in_the_same_push_is_held() -> None:
+    """Security round 1: the copy moved to another check of a split in the push that carries
+    the void is still a copy on the check that took the payment, as the server held it."""
+    held = _folded(checks=[check(1), check(2)], payments=[payment(1, 5000, t=150)])
+    pushed = _carry(held)
+    moved_off = [
+        x.model_copy(
+            update={"check_id": uid(1, 2), "changed_at": p.LineChangedAt(check=at(CARRY - 1))}
+        )
+        if x.id == V1_A.id
+        else x
+        for x in pushed[0].lines
+    ]
+    pushed[0] = pushed[0].model_copy(update={"lines": moved_off})
+    flags, _ = push(pushed, held)
+    assert MISSING in flags[A]
+
+
+def test_a_payment_stamped_before_the_carry_holds_it_whichever_reaches_the_server_first() -> None:
+    """Security round 1: the carry first and the earlier payment later end as both together."""
+    held = _folded()
+    flags, after = push(_carry(held), held)
+    assert MISSING not in flags[A]
+    paid = after[A].model_copy(update={"payments": [payment(1, 5000, t=150)]})
+    flags, _ = push([paid], after)
+    assert MISSING in flags[A]
+
+
+def test_a_payment_after_the_carry_holds_nothing() -> None:
+    """Paid after the dish was taken off: the carry stands, whichever arrives first."""
+    held = _folded()
+    pushed = _carry(held)
+    pushed[0] = pushed[0].model_copy(update={"payments": [payment(1, 5000, t=CARRY + 60)]})
+    flags, _ = push(pushed, held)
+    assert MISSING not in flags[A]
 
 
 def test_a_carry_onto_a_copy_on_a_check_whose_payment_was_reversed_is_carried() -> None:

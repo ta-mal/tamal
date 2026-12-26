@@ -123,7 +123,7 @@ def test_a_carry_at_the_rescues_own_marks_with_the_rest_of_a_partial_void() -> N
     assert MISSING not in flags[A]
     assert SyncFlag.sync_conflict not in flags[A]
     assert [(x.id, str(x.qty)) for x in live(after[A])] == [(A1.id, "1"), (rest_a.id, "2")]
-    # #1539: A adds the carried void (its whole copy of 3, as the take-off took 1 of 3 on C).
+    # #1539: A adds the carried void, worth the 1 of 3 the take-off took on C.
     assert kitchen_voids([after[A], after[C]])[0] == kitchen_voids([after[C]])[0] + 1
 
 

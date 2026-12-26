@@ -65,8 +65,8 @@ after the take-off with a "copy" it sends to the kitchen again and carry the voi
 no PIN; since #1539 the corte counts that void, so the second cooked dish shows there.
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
-with a payment not reversed (`_on_paid_checks`): the tablet carries nothing there, and a void
-there would leave money nobody is told to give back, so the bill is held for a manager.
+paid before the void (`_on_paid_checks`), a join's carry included: a void there would leave
+money nobody is told to give back, so the bill is held for a manager.
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.
@@ -377,13 +377,31 @@ def carried_voids(
         if sight is not None
         else set()
     )
-    return frozenset((now - _on_paid_checks(order)) | _accepted_before(order, held))
+    return frozenset((now | _accepted_before(order, held)) - _on_paid_checks(order, held))
 
 
-def _on_paid_checks(order: Order) -> set[UUID]:
-    """#1539 item 7d (proposed, recommended default): the lines of `order` on a check with a
-    payment not reversed. A void carried on to one is not taken with no PIN: the dish would leave
-    a paid check with money nobody is told to give back, so a manager looks (the tablet already
-    carries nothing there). One the server accepted before stays accepted."""
-    paid = {x.check_id for x in order.payments if x.reversal is None}
-    return {x.id for x in order.lines if x.check_id in paid}
+def _on_paid_checks(order: Order, held: Order | None) -> set[UUID]:
+    """#1539 item 7d (proposed, recommended default): the voided lines of `order` whose check,
+    as the server held it or as this push leaves it (security round 1: a push that moves the copy
+    to another check of a split and carries the void is still on the paid one), took a payment
+    stamped at or before the void and not reversed by then. A void carried on to one is not
+    taken with no PIN: the dish would leave a paid check with money nobody is told to give back,
+    so a manager looks (the tablet already carries nothing there). Read by the stamps, so a
+    payment that reaches the server after the carry ends the same as one sent with it; a payment
+    after the take-off holds nothing."""
+    payments = {x.id: x for x in (*(held.payments if held is not None else ()), *order.payments)}
+    was = {x.id: x.check_id for x in held.lines} if held is not None else {}
+    found: set[UUID] = set()
+    for line in order.lines:
+        void = line.void
+        if void is None:
+            continue
+        checks = {line.check_id, was.get(line.id, line.check_id)}
+        if any(
+            x.check_id in checks
+            and x.created_at <= void.at
+            and (x.reversal is None or x.reversal.at > void.at)
+            for x in payments.values()
+        ):
+            found.add(line.id)
+    return found

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.104.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.105.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -131,6 +131,25 @@ export interface AlertAck {
   note?: string | null;
 }
 
+/**
+ * Since v0.104.0 (#1544, proposed): the allergens a dish can be marked with, in this order
+ * (NOM-051's list of declared allergens, plus sesame, mustard and celery). The screen names them
+ * in Spanish: Cacahuate, Nueces, Leche, Huevo, Trigo/gluten, Soya, Pescado, Mariscos (crustaceans
+ * and molluscs), Ajonjolí, Mostaza, Apio, Sulfitos.
+ */
+export type Allergen =
+  | 'peanut'
+  | 'tree_nuts'
+  | 'milk'
+  | 'egg'
+  | 'gluten'
+  | 'soy'
+  | 'fish'
+  | 'shellfish'
+  | 'sesame'
+  | 'mustard'
+  | 'celery'
+  | 'sulfites';
 export interface Area {
   id: string;
   is_active?: boolean;
@@ -388,7 +407,14 @@ export interface ChangesMenuCategory {
 
 export type MenuItemKind = 'dish' | 'drink' | 'combo' | 'other';
 export interface MenuItem {
+  /**
+   * Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
+   * @maxItems 12
+   */
+  allergens?: Allergen[];
   category_id: string;
+  /** Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. */
+  description?: string | null;
   /** Without a recipe a sale cannot discount stock. */
   has_recipe?: boolean;
   id: string;
@@ -2089,7 +2115,14 @@ export interface MenuCategoryUpdate {
 }
 
 export interface MenuItemCreate {
+  /**
+   * Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
+   * @maxItems 12
+   */
+  allergens?: Allergen[];
   category_id: string;
+  /** Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. */
+  description?: string | null;
   kind?: MenuItemKind;
   /** None = the same price everywhere. */
   location_id?: string | null;
@@ -2118,7 +2151,11 @@ export interface MenuItemCreate {
 }
 
 export interface MenuItemUpdate {
+  /** Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them. The whole list: `[]` clears it; never null. */
+  allergens?: Allergen[] | null;
   category_id?: string | null;
+  /** Since v0.104.0 (#1544, proposed): what the dish has, as the restaurant writes it for the staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none. A null clears it. */
+  description?: string | null;
   is_active?: boolean | null;
   is_available?: boolean | null;
   kind?: MenuItemKind | null;

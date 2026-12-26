@@ -149,7 +149,7 @@ def fold_sources_named(orders: Iterable[Order]) -> set[UUID]:
 
 class Folds:
     """#1444 review: the fold copies bill `target` holds (as the server holds it before the push
-    that joins a bill into it, or in the corte), each bill's `copy_of` read once (`made`)."""
+    that joins a bill into it), each bill's `copy_of` read once (`made`)."""
 
     def __init__(self, target: Order, bills: Mapping[UUID, Order]) -> None:
         self._target = target

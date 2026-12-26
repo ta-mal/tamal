@@ -15,6 +15,7 @@ import {
   Download,
   Ellipsis,
   FileUp,
+  Info,
   type LucideIcon,
   Minus,
   Package,
@@ -89,6 +90,7 @@ const ICONS = {
   boxOpen: PackageOpen,
   rise: TrendingUp,
   allGood: CircleCheck,
+  info: Info,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

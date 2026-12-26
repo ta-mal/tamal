@@ -19,8 +19,9 @@ and section 5.1 `price_changed`; the mock is apps/mock-api `routes_core.py`). Re
   write none. A `version` that is not the item's answers `409 version_conflict`.
 - A new price or tax rate starts today, the location's business date, and never changes past sales
   (the row in effect ends yesterday). A null clears `short_name`, `sku`, `station_id` or
-  `min_weight_kg` (#477), `min_price` (#750) or `target_food_cost_pct` (#1236), and puts
-  `tax_rate` back to the tenant's default; on any other field it is `422`.
+  `min_weight_kg` (#477), `min_price` (#750), `target_food_cost_pct` (#1236) or `description`
+  (#1544), and puts `tax_rate` back to the tenant's default; on any other field it is `422`
+  (`allergens` is cleared with `[]`).
 - The answer is the item as a device at `location_id` sees it (`menu_reads.read_item`), read as the
   account after the permission checks (#470). A location the caller cannot see is `404` "menu item",
   and the change rolls back.
@@ -62,6 +63,7 @@ NULLABLE = frozenset(
         "min_weight_kg",
         "min_price",
         "target_food_cost_pct",
+        "description",
     }
 )
 """The fields a null clears; on any other field a null is `422`."""
