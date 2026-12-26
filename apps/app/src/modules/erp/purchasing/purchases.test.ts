@@ -10,7 +10,7 @@ import {
 import {
   type Answer,
   asksHolds,
-  cameIn,
+  type Came,
   comesIn,
   decision,
   orderCategories,
@@ -18,6 +18,8 @@ import {
   split,
   startAnswer,
   twinsOf,
+  typedByHand,
+  withInvoice,
 } from './purchases';
 import { PURCHASING_ES as T } from './purchasingStrings';
 
@@ -170,16 +172,15 @@ describe('the same goods, typed by hand and in an invoice', () => {
     bought('several', { goods: two }),
     bought('invoice', { capture: 'cfdi', goods: two }),
   ];
-  const ids = (byHand: boolean) =>
-    cameIn(list, byHand).map((c) => `${c.purchase.id} ${c.ingredientId}`);
+  const ids = (came: Came[]) => came.map((c) => `${c.purchase.id} ${c.ingredientId}`);
 
   it('tells apart what was typed from what an invoice brought', () => {
-    expect(ids(true)).toEqual(['hand jitomate']);
-    expect(ids(false)).toEqual(['invoice jitomate', 'invoice cola']);
+    expect(ids(typedByHand(list))).toEqual(['hand jitomate']);
+    expect(ids(withInvoice(list))).toEqual(['invoice jitomate', 'invoice cola']);
   });
 
   it('is asked once per ingredient, and only of a line already known', () => {
-    const typed = cameIn(list, true);
+    const typed = typedByHand(list);
     const known = said(line(), jitomate, { done: true });
     const asked = twinsOf(
       [{ ...known, done: false }, known, known, { ...known, what: 'other' }],

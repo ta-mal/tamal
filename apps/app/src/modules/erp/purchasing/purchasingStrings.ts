@@ -110,9 +110,13 @@ export const PURCHASING_ES = {
     no: 'No, llegó aparte',
     seCancela: 'Se cancela lo que anotaste a mano',
     seSuma: 'Se suma a lo que anotaste a mano',
-    falto: 'La factura ya se guardó, pero falta cancelar lo que anotaste a mano. Intenta de nuevo.',
+    falto: 'La factura ya se guardó, pero falta cancelar lo que anotaste a mano.',
+    pendiente:
+      'La factura se guardó, pero lo que anotaste a mano sigue sumado. Búscalo en Compras y cancélalo.',
+    nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
+    entendido: 'Entendido',
     contar: (names: readonly string[]) =>
-      `Compra guardada. Vuelve a contar ${new Intl.ListFormat('es-MX').format(names.map(short))}, porque ya se había contado.`,
+      `Vuelve a contar ${new Intl.ListFormat('es-MX').format(names.map(short))}, porque la factura se sumó a tu último conteo.`,
   },
 
   gasto: {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { newIdempotencyKey } from '@tamal/api-client';
 import { useServerData } from '../../admin/kit';
 import { useBusinessDate } from '../finance/businessDay';
-import { type Came, cameIn, NEAR_DAYS, originOf } from '../purchasing/purchases';
+import { NEAR_DAYS, originOf, withInvoice } from '../purchasing/purchases';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
   before,
@@ -57,13 +57,12 @@ export function ReceiptSheet({
 
   // Only a hint: while it loads, or if it fails, the goods can be typed all the same.
   const today = useBusinessDate();
-  const { data: invoiced } = useServerData<Came[]>(
+  const { data: invoiced } = useServerData(
     async () =>
-      cameIn(
+      withInvoice(
         await api.listAll('listPurchases', {
           query: { location_id: place, status: 'confirmed', start: before(today, NEAR_DAYS) },
         }),
-        false,
       ),
     place,
     onExpired,
@@ -71,7 +70,7 @@ export function ReceiptSheet({
   );
 
   const item = items.find((i) => i.id === id) ?? null;
-  const already = invoiced?.find((c) => c.ingredientId === id);
+  const already = invoiced?.filter((c) => c.ingredientId === id);
   const iva = box ?? item?.ingredient.buys_with_iva ?? false;
   const base = item === null ? null : toBase(item.ingredient, qty, unit);
   const cents = typedCents(paid);
@@ -129,18 +128,18 @@ export function ReceiptSheet({
       />
       {item !== null && (
         <>
-          {already !== undefined && (
-            <div className="inv-note" role="status">
-              <b>{T.llego.yaEntro(qtyText(already.qty, item.unit))}</b>
+          {already?.map((came) => (
+            <div key={came.purchase.id} className="inv-note" role="status">
+              <b>{T.llego.yaEntro(qtyText(came.qty, item.unit))}</b>
               <p>
                 {T.llego.yaEntroTexto(
-                  originOf(already.purchase),
-                  already.purchase.supplier_name ?? null,
-                  dayText(already.purchase.document_date, today).toLowerCase(),
+                  originOf(came.purchase),
+                  came.purchase.supplier_name ?? null,
+                  dayText(came.purchase.document_date, today).toLowerCase(),
                 )}
               </p>
             </div>
-          )}
+          ))}
           <Field label={T.llego.cantidad} error={tried && !some ? T.errores.cantidad : undefined}>
             <Amount
               label={T.llego.cantidad}

@@ -572,7 +572,33 @@ test('goods counted since are said, as the invoice adds them to the count', asyn
   await answerAll(page);
   await click(page, 'Sí, es lo mismo');
   await click(page, 'Guardar compra');
-  await expect(
-    page.getByText(/Vuelve a contar Jitomate, porque ya se había contado/),
-  ).toBeVisible();
+  await expect(page.getByText(/^Vuelve a contar Jitomate, porque la factura/)).toBeVisible();
+});
+
+test('goods typed while the review is open are asked too', async ({ page }) => {
+  await openPurchases(page);
+  const first = await typeJitomate(page);
+  await upload(page, dated(first.day));
+  await answerAll(page);
+  await click(page, 'No, llegó aparte');
+  await typeJitomate(page);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/^Mientras revisabas/)).toBeVisible();
+  await click(page, 'No, llegó aparte');
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+});
+
+test('leaving before the entry typed by hand is cancelled says what is left', async ({ page }) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  await page.route(`**/v1/purchases/${typed.id}/reverse`, (route) => route.abort());
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/^La factura ya se guardó/)).toBeVisible();
+  await page.locator('.buy-back').click();
+  await expect(page.getByText(/lo que anotaste a mano sigue sumado/)).toBeVisible();
+  await expect(row(page, 'A-1042')).toBeVisible();
 });

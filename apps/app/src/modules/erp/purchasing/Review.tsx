@@ -27,7 +27,6 @@ import {
   type Answer,
   asksHolds,
   type Came,
-  cameIn,
   type Category,
   comesIn,
   decision,
@@ -36,6 +35,7 @@ import {
   pick,
   startAnswer,
   twinsOf,
+  typedByHand,
 } from './purchases';
 import { PURCHASING_ES as T } from './purchasingStrings';
 import { Sums } from './Sums';
@@ -88,26 +88,36 @@ export function Review({
   const [same, setSame] = useState<Same>(() => draft.saved?.same ?? {});
   // Read when the review opens, also when the person comes back to it: it may be cancelled by then.
   const today = useBusinessDate();
-  const near = useServerData<Came[]>(
-    async () =>
-      cameIn(
-        await api.listAll('listPurchases', {
-          query: {
-            location_id: draft.place,
-            status: 'confirmed',
-            start: before(purchase.document_date, NEAR_DAYS),
-            end: before(purchase.document_date, -NEAR_DAYS),
-          },
-        }),
-        true,
-      ),
-    purchase.id,
-    onExpired,
-    INVENTORY_ES.errores.cargar,
-  );
+  const readNear = async () =>
+    typedByHand(
+      await api.listAll('listPurchases', {
+        query: {
+          location_id: draft.place,
+          status: 'confirmed',
+          start: before(purchase.document_date, NEAR_DAYS),
+          end: before(purchase.document_date, -NEAR_DAYS),
+        },
+      }),
+    );
+  const near = useServerData(readNear, purchase.id, onExpired, INVENTORY_ES.errores.cargar);
+  /** Somebody typed the same goods while this was open. */
+  const [late, setLate] = useState(false);
   /** The invoice is saved and what was typed by hand is not cancelled yet: only that is left. */
-  const [half, setHalf] = useState(false);
-  const recount = useRef(new Set<string>());
+  const [invoiceSaved, setInvoiceSaved] = useState(false);
+  /** What the person still has to do by hand, said when they leave, however they leave. */
+  const owed = useRef({ cancel: false, recount: new Set<string>() });
+  useEffect(() => {
+    const left = owed.current;
+    const say = (text: string) =>
+      toast.warning(text, {
+        duration: Infinity,
+        action: { label: M.entendido, onClick: () => undefined },
+      });
+    return () => {
+      if (left.cancel) say(M.pendiente);
+      if (left.recount.size > 0) say(M.contar([...left.recount]));
+    };
+  }, []);
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
@@ -165,7 +175,7 @@ export function Review({
     const now = await api.call('getPurchase', { path: { id } });
     if (now.status !== 'confirmed') return; // by an earlier try, or by someone else
     // a count since then already has these goods, and the invoice adds them to it
-    for (const name of now.cancel?.stock_stays ?? []) recount.current.add(name);
+    for (const name of now.cancel?.stock_stays ?? []) owed.current.recount.add(name);
     await api.call('reversePurchase', { path: { id } });
   };
   const submit = () => {
@@ -177,9 +187,17 @@ export function Review({
       });
       return;
     }
+    setLate(false);
     save(async () => {
       const { id } = purchase;
-      const onlyThis = repeated.length === 0;
+      if (!invoiceSaved) {
+        const now = await readNear();
+        if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
+          near.change(() => now);
+          setLate(true);
+          throw new Error('the same goods were typed by hand while this was open');
+        }
+      }
       await api.call('confirmPurchase', {
         path: { id },
         body: {
@@ -188,22 +206,23 @@ export function Review({
           location_id: draft.place,
         },
       });
-      if (!onlyThis) {
+      if (repeated.length > 0) {
         // The invoice first: if this stops here nothing is missing, and saving again goes on
         // (confirming twice does nothing).
         unfinished.delete(draft.place);
-        setHalf(true);
+        setInvoiceSaved(true);
+        owed.current.cancel = true;
         for (const t of repeated) await cancelTyped(t);
-      }
-      if (onlyThis) {
+        owed.current.cancel = false;
+        toast.success(T.guardada);
+      } else {
         sayWithUndo(
           T.guardada,
           T.deshecha,
           () => api.call('reversePurchase', { path: { id } }),
           onSaved,
         );
-      } else if (recount.current.size === 0) toast.success(T.guardada);
-      else toast.success(M.contar([...recount.current]), { duration: 20_000 });
+      }
       onSaved();
       leave();
     });
@@ -217,7 +236,7 @@ export function Review({
           className="buy-back"
           disabled={saving}
           onClick={() => {
-            if (half) onSaved();
+            if (invoiceSaved) onSaved();
             if (unfinished.has(draft.place)) setLeaving(true);
             else leave();
           }}
@@ -233,7 +252,7 @@ export function Review({
         </p>
       </header>
       {/* what is being saved cannot change under it */}
-      <fieldset className="buy-review" disabled={saving || half}>
+      <fieldset className="buy-review" disabled={saving || invoiceSaved}>
         {draft.warnings.length > 0 && (
           <div className="inv-note buy-note">
             {draft.warnings.map((w) => (
@@ -357,7 +376,8 @@ export function Review({
       <footer className="inv-bottom">
         {failure !== null && (
           <p className="field-error" role="alert">
-            {half ? M.falto : failure}
+            {invoiceSaved && `${M.falto} `}
+            {late ? M.nueva : failure}
           </p>
         )}
         {near.data === null ? (
@@ -400,8 +420,8 @@ export function Review({
 
 /** What happens to what was typed by hand. */
 function told(typed: readonly Came[], same: Same): string[] {
-  if (typed.length === 0) return [];
-  return [typed.some((t) => same[t.purchase.id] === true) ? M.seCancela : M.seSuma];
+  const says = typed.map((t) => (same[t.purchase.id] === true ? M.seCancela : M.seSuma));
+  return [...new Set(says)];
 }
 
 /** The same goods were typed by hand around this date: are they these? */

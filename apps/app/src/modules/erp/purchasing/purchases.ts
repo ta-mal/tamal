@@ -163,12 +163,9 @@ export interface Came {
   ingredientId: string;
   qty: bigint;
 }
-/** What came in typed by hand (one ingredient each), or with an invoice. */
-export const cameIn = (all: readonly PurchaseSummary[], byHand: boolean): Came[] =>
-  all
-    .filter((p) => p.status === 'confirmed' && (p.capture === 'manual') === byHand)
-    // cancelling one that brought more would take out what is not in this invoice
-    .filter((p) => !byHand || p.goods?.length === 1)
+const cameIn = (some: readonly PurchaseSummary[]): Came[] =>
+  some
+    .filter((p) => p.status === 'confirmed')
     .flatMap((purchase) =>
       (purchase.goods ?? []).map((g) => ({
         purchase,
@@ -176,6 +173,11 @@ export const cameIn = (all: readonly PurchaseSummary[], byHand: boolean): Came[]
         qty: micro(g.qty) ?? 0n,
       })),
     );
+/** Only what holds one ingredient: cancelling more would take out what the invoice does not have. */
+export const typedByHand = (all: readonly PurchaseSummary[]): Came[] =>
+  cameIn(all.filter((p) => p.capture === 'manual' && p.goods?.length === 1));
+export const withInvoice = (all: readonly PurchaseSummary[]): Came[] =>
+  cameIn(all.filter((p) => p.capture !== 'manual'));
 
 /** What was typed by hand and each line may be, line by line: asked once per ingredient, at the
  * first line that is already known to be it. */
