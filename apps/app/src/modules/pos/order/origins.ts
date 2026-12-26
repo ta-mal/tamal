@@ -136,8 +136,9 @@ export function originCheckName(
     const keys = new Map<string, string | null>();
     for (const line of order.lines ?? []) {
       if (line.check_id !== each.id || !counts(line)) continue;
-      // #1641: a dish some checks share sits on the first of them; it is no check's own.
-      if ((line.share_check_ids ?? []).length > 0) continue;
+      // #1641: a dish some checks share sits on the first of them; it is no check's own (two or
+      // more ids make a share, as in `currentShares`).
+      if ((line.share_check_ids ?? []).length > 1) continue;
       const origin = origins.byLine.get(line.id);
       if (origin === undefined || origin === 'shared') continue;
       keys.set(originKey(origin), origin.label);

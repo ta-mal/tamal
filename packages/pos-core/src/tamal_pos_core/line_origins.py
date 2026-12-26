@@ -228,7 +228,7 @@ class OriginSplit:
     """The dishes added after the join, in the bill's order: every check shares them."""
     names: list[Origin]
     """The table of each check, by number."""
-    shares: dict[UUID, list[int]] = field(default_factory=dict)
+    shares: dict[UUID, list[int]]
     """#1625: every check number (1..count) for each dish in `shared`, saved as its
     `share_check_ids`, so the checks pay it in equal parts (money rule 9)."""
 
