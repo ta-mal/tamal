@@ -406,7 +406,11 @@ class PaymentReversal(Model):
         "whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the "
         "table (`Payment.at_table`) reversed on the register of its drawer's shift, before the "
         "cashier received it, was paid back from the drawer, so she still owes it (section "
-        "5.5). Null: a reversal from before v0.93.0.",
+        "5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once "
+        "the server holds a reversal, its stamp (a null one too) stays even when a later push "
+        "brings a different reversal of the payment with an earlier `at` that replaces it; "
+        "such a reversal from another device than the stamped one (any, for a null stamp) "
+        "flags the order `totals_mismatch`.",
     )
 
 
@@ -1129,7 +1133,9 @@ class AfterCloseKind(StrEnum):
     refunded = "refunded"  # a payment in the shift's drawer was reversed: one taken by the close
     # stays in its money; one taken after it is in none (neither it nor its refund was counted);
     # since v0.23 (#410) also a payment into the shift taken after the close and reversed before
-    # its drawer, a shift opened after it, opened
+    # its drawer, a shift opened after it, opened; since v0.108.0 (#1560) also another drawer's
+    # waiter's cash this shift paid back (reversed on its register while open, so in its money)
+    # whose reversal the server stored after it stored the close (the server's report only)
     paid = "paid"  # a payment into the shift, or for a sale of the shift, taken after the close;
     # in the money of the shift whose drawer took it, `drawer_shift_id` (contract 03 section 5.5
     # rule 3)

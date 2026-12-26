@@ -53,7 +53,8 @@ class StoredDocuments:
     payments_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
     """#1334: when the server first stored each payment of `orders` (its own clock)."""
     reversals_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
-    """#1334: when it first stored each of their reversals, by payment id."""
+    """#1334: when it stored the reversal each of them holds, by payment id (a replacing
+    reversal is a new receipt, #1560)."""
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
     """The PIN sessions of the pushing device: the ones the push names, and the ones that can
     stand behind what it brings (those that started within `pin_session_max` before the

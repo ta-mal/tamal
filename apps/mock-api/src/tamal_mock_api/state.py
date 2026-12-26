@@ -242,9 +242,19 @@ class PosState:
             previous = self.orders[order.id][1] if order.id in self.orders else None
             self.orders[order.id] = (self._next(), order)
             if received_at is not None:
+                before = {x.id: x.reversal for x in previous.payments} if previous else {}
                 for pay in order.payments:
                     self.payments_received.setdefault(pay.id, received_at)
-                    if pay.reversal is not None:
+                    if pay.reversal is None:
+                        continue
+                    # as the database's `pos_payment_stamp_reversal_received` trigger: a new
+                    # receipt when the reversal the payment holds changes (#1560), not its stamp
+                    held = before.get(pay.id)
+                    if held is None or held.model_copy(update={"device_id": None}) != (
+                        pay.reversal.model_copy(update={"device_id": None})
+                    ):
+                        self.reversals_received[pay.id] = received_at
+                    else:
                         self.reversals_received.setdefault(pay.id, received_at)
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
@@ -566,6 +576,7 @@ class PosState:
                 closes=self.closes_received,
                 ends=self.ends_received,
                 end_columns=self.end_history,
+                reversals=self.reversals_received,  # #1560
             ),
             closed_weekdays=self.location[1].closed_weekdays,
         )
