@@ -185,6 +185,12 @@ def _order_has_permissions(
         if event.kind in {OrderEventKind.kitchen_ready, OrderEventKind.allergy_checked}
         and event.by in staff
     ]
+    # A manager's vouch for a marked event (#1580): its authorizer needs `pos.void`, always.
+    for event in order.events:
+        if event.kind is OrderEventKind.event_vouched:
+            if event.authorized_by is None:
+                return False
+            needs.append((Permission.pos_void, event.authorized_by, None))
     # "Lista para servir" tapped on the floor (#1543): a waiter's act, `pos.sell`, no authorizer.
     needs += [
         (Permission.pos_sell, event.by, None)

@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import AwareDatetime
 
 from tamal_contracts.pos import Order, OrderEventKind
+from tamal_pos_core.event_proofs import counts, vouched_events
 
 
 def line_ids_of(raw: object) -> list[UUID]:
@@ -30,10 +31,13 @@ def line_ids_of(raw: object) -> list[UUID]:
 
 
 def served_at(order: Order) -> dict[UUID, AwareDatetime]:
-    """Each served line of the order, with the instant of the earliest `served` event naming it."""
+    """Each served line of the order, with the instant of the earliest `served` event naming it.
+    #1580 (proposed): not one the server marked `unproven` (`event_proofs`), unless a manager
+    vouched for it, as the floor's tile reads it."""
     served: dict[UUID, AwareDatetime] = {}
+    vouched = vouched_events(order)
     for event in order.events:
-        if event.kind is not OrderEventKind.served:
+        if event.kind is not OrderEventKind.served or not counts(event, vouched):
             continue
         for line_id in line_ids_of(event.data.get("line_ids")):
             earlier = served.get(line_id)

@@ -207,6 +207,37 @@
   outline: 3px solid var(--destructive-line);
   outline-offset: 2px;
 }
+/* #1580: a "Listo" or "Revisado" the server could not prove, and the manager's "Confirmar". */
+.cocina-doubt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 8px 8px 12px;
+  border-inline-start: 4px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-size: 16px;
+  font-weight: 700;
+}
+.cocina-doubt-button {
+  flex: none;
+  min-block-size: 48px;
+  padding: 0 18px;
+  border: 2px solid var(--warning-line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--warning-foreground);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-doubt-button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
 .cocina-checked {
   margin: 0;
   color: var(--success);
