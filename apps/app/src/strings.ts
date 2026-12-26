@@ -1634,8 +1634,15 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-21, #1287): what each total counts.
       // #1507 (proposed, "dia-de-negocio-mi-turno", 2026-12-25): her business day, not the open
       // cash shift, so a cashier's close does not take them away.
+      // #1640 (proposed, recommended default "venta-por-cobro", 2026-12-26): each payment is the
+      // sale of who held the table when it was taken, as tips are; the bill is the cuenta of who
+      // held it when it closed.
       salesExplain:
-        'Cuentas ya cobradas de tus mesas hoy, aunque las haya cobrado otra persona o ya se haya cerrado la caja. Las mesas incluyen las que siguen abiertas.',
+        'Cuentas ya cobradas hoy: lo que se cobró en tus mesas mientras eran tuyas, aunque ya se haya cerrado la caja. Las mesas incluyen las que siguen abiertas.',
+      handedGave: (label: string, amount: string, name: string | null) =>
+        `${label} · ${amount} cobrados antes de pasarla a ${name ?? 'otra persona'}`,
+      handedGot: (label: string, amount: string, name: string | null) =>
+        `${label} · ${amount} tuyos · te la pasó ${name ?? 'otra persona'}`,
       tipsExplain: 'Propinas de los cobros de tus mesas hoy, sin las revertidas.',
       tips: 'Mis propinas',
       tipsNone: 'Todavía sin propinas.',

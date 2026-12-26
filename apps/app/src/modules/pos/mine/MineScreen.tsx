@@ -108,7 +108,7 @@ export function MineScreen() {
     ) : null;
 
   // #1507: her day's sales and tips stay when no cash shift is open (between two cashiers)
-  const hasDay = shift.hasShift || shift.billsPaid > 0 || shift.tips > 0;
+  const hasDay = shift.hasDay;
 
   return (
     <section className="mine" data-testid="mine" aria-label={T.title}>
@@ -133,6 +133,20 @@ export function MineScreen() {
             <p className="mine-hint" data-testid="mine-sales-hint">
               {T.salesHint(shift.billsPaid, shift.tablesServed)}
             </p>
+            {/* #1640: a bill she sold part of with someone else, and with whom */}
+            {shift.handedBills.map((bill) => (
+              <p key={bill.orderId} className="mine-hint" data-testid="mine-handed-bill">
+                {(bill.gave ? T.handedGave : T.handedGot)(
+                  orderTitle({
+                    channel: bill.channel,
+                    table_label: bill.tableLabel,
+                    name: bill.name,
+                  }),
+                  formatCentavos(bill.amount),
+                  bill.other,
+                )}
+              </p>
+            ))}
             <p className="mine-hint" data-testid="mine-sales-explain">
               {T.salesExplain}
             </p>

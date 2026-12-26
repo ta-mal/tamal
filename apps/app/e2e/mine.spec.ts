@@ -66,9 +66,8 @@ async function figures(page: Page) {
   await expect(mine.getByTestId('mine-sales')).toBeVisible();
   const hint = (await mine.getByTestId('mine-sales-hint').textContent()) ?? '';
   // #1287: what each total counts is said under it.
-  await expect(mine.getByTestId('mine-sales-explain')).toContainText(
-    'aunque las haya cobrado otra',
-  );
+  // #1640: each payment is the sale of who held the table when it was taken
+  await expect(mine.getByTestId('mine-sales-explain')).toContainText('mientras eran tuyas');
   await expect(mine.getByTestId('mine-tips-explain')).toContainText('sin las revertidas');
   return {
     sales: centavosOf(await mine.getByTestId('mine-sales').textContent()),
