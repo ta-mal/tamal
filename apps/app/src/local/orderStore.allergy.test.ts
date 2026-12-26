@@ -5,6 +5,7 @@ import { migrate } from '../db/schema';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { checkedAllergies, type KitchenStaff } from '../modules/pos/order/allergy';
 import { kitchenTickets } from './kitchenDocs';
 import { createOrderCommands } from './orderStore';
 import { readKitchenOrders, readKitchenStaff, readOrder } from './queries';
@@ -53,7 +54,7 @@ async function tablet(staff: PosStaff[] = [ANA]) {
 const ticketsOf = (
   orders: Order[],
   now: number,
-  kitchen: ReadonlySet<string> = new Set([ANA.id]),
+  kitchen: KitchenStaff = new Map([[ANA.id, true]]),
 ) => kitchenTickets(orders, [COCINA], COCINA.id, now, kitchen);
 
 describe('a dish marked Alergia (#1547)', () => {
@@ -140,11 +141,25 @@ describe('a dish marked Alergia (#1547)', () => {
     await commands.markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []);
 
     const kitchen = await readKitchenStaff(db);
-    expect([...kitchen]).toEqual([COOK.id]);
+    expect([...kitchen]).toEqual([
+      [ANA.id, false],
+      [COOK.id, true],
+    ]);
     const [still] = ticketsOf(await readKitchenOrders(db, now()), now(), kitchen);
     expect(still?.key).toBe(ticket?.key);
     expect(still?.allergyChecked).toBe(false);
     // Had the server given her pos.kitchen, the same events would stand.
-    expect(ticketsOf(await readKitchenOrders(db, now()), now(), new Set([ANA.id]))).toEqual([]);
+    const holder = new Map([[ANA.id, true]]);
+    expect(ticketsOf(await readKitchenOrders(db, now()), now(), holder)).toEqual([]);
+
+    // Once the list no longer has her (a cook who left, or moved): her "Listo" still clears
+    // the ticket, so no done ticket comes back on Cocina; her "Revisado" no longer counts
+    // (the safe side: the kitchen checks the dish again).
+    const gone = new Map([[COOK.id, true]]);
+    expect(ticketsOf(await readKitchenOrders(db, now()), now(), gone)).toEqual([]);
+    const saved = await readOrder(db, order.id);
+    if (saved === null) throw new Error('The order was not saved.');
+    expect(checkedAllergies(saved, gone)).toEqual(new Map());
+    expect([...checkedAllergies(saved, holder).keys()]).toEqual(ticket?.allergyLineIds);
   });
 });

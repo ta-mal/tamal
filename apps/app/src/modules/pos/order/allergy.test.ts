@@ -22,8 +22,11 @@ const checked = (id: string, at: string, lineIds: string[], by = 'cook'): OrderE
   device_id: 'd',
   data: { station_id: 's', line_ids: lineIds },
 });
-/** Who holds `pos.kitchen` in the tablet's staff list (the server's permissions). */
-const KITCHEN = new Set(['cook']);
+/** The tablet's staff list: who holds `pos.kitchen` (the server's permissions). */
+const KITCHEN = new Map([
+  ['cook', true],
+  ['waiter', false],
+]);
 
 describe('the Alergia chips', () => {
   it("offer the dish's own allergens the app knows, in the list's order", () => {
@@ -111,7 +114,7 @@ describe('"Revisado por cocina"', () => {
     expect(one).toEqual(new Map([['a', '2026-12-16T18:06:00Z']]));
     const other = checkedAllergies({ lines, events: [...mixed].reverse() }, KITCHEN);
     expect([...other.entries()]).toEqual([...one.entries()]);
-    expect(checkedAllergies({ lines, events: mixed }, new Set())).toEqual(new Map());
+    expect(checkedAllergies({ lines, events: mixed }, new Map())).toEqual(new Map());
   });
 });
 

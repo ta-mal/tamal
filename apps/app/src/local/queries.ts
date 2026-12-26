@@ -180,14 +180,15 @@ export async function readKitchenOrders(db: LocalDb, nowMs: number): Promise<Ord
 }
 
 /**
- * #1571: the people the server's staff list gives `pos.kitchen`, active or not (a "Revisado" made
- * before a cook left still stands): only their "Listo" and "Revisado" count on a screen.
+ * #1571: everybody on the staff list the server sent (its sync members: a person it deactivates
+ * or moves leaves the list), each with whether they hold `pos.kitchen`. Whose "Listo" and
+ * "Revisado" count on a screen (`checksAllergy`, `marksReady`).
  */
-export async function readKitchenStaff(db: LocalDb): Promise<Set<string>> {
-  const found = new Set<string>();
+export async function readKitchenStaff(db: LocalDb): Promise<Map<string, boolean>> {
+  const found = new Map<string, boolean>();
   for (const row of await db.query(`SELECT doc FROM staff ORDER BY sort_order, id`)) {
     const person = JSON.parse(String(row.doc)) as PosStaff;
-    if (hasPermission(person.permissions, 'pos.kitchen')) found.add(person.id);
+    found.set(person.id, hasPermission(person.permissions, 'pos.kitchen'));
   }
   return found;
 }

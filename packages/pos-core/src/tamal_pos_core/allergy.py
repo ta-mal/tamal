@@ -26,7 +26,10 @@ def allergy_checked_at(
     order: Order, *, staff: Mapping[UUID, Collection[Permission]]
 ) -> dict[UUID, AwareDatetime]:
     """Each checked line of the order, with the instant of the earliest `allergy_checked` on it
-    by a person `staff` gives `pos.kitchen`."""
+    by a person `staff` gives `pos.kitchen`. Pass every person of the location, the ones who
+    left included (on the server: the staff and `PushContext.former_staff`, each with their
+    role's permissions), as the tablets count a cook who left: a check made before the cook
+    left still stands."""
     checked: dict[UUID, AwareDatetime] = {}
     for event in order.events:
         if event.kind is not OrderEventKind.allergy_checked:

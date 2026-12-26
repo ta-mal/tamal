@@ -61,7 +61,10 @@ async function tablet() {
 
 const stations = [COCINA, BARRA];
 /** Who holds `pos.kitchen` here: Ana and the cook `as` signs in (#1571). */
-const KITCHEN = new Set([ANA.id, id(399)]);
+const KITCHEN = new Map([
+  [ANA.id, true],
+  [id(399), true],
+]);
 const names = (orders: Order[], stationId: string, now: number) =>
   kitchenTickets(orders, stations, stationId, now, KITCHEN).map((t) => t.lines.map((l) => l.name));
 

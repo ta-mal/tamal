@@ -2247,10 +2247,12 @@ of arrival; a line is checked from the earliest such event that names it (set on
 `tamal_pos_core.allergy_checked_at`) and nothing un-checks it. Its `by` needs `pos.kitchen`, like "Listo":
 without it the order is stored and flagged `permission_missing`, never refused.
 Since #1571 (proposed, recommended default; no field changes, no migration, the same contract version):
-a "Listo" or a "Revisado" counts only when its `by` holds `pos.kitchen` in the staff list the server sends
-the device (`PosStaff.permissions`, active or not): one by anybody else, or by a person the list does not
-have, still syncs and is stored as is, but no screen takes a ticket off Cocina or reads a dish as checked
-for it, and `tamal_pos_core.allergy_checked_at` does not count it either.
+the device reads the staff list the server sends it (`PosStaff.permissions`; a person the server
+deactivates or moves leaves the list). A "Revisado" counts only when its `by` is on the list with
+`pos.kitchen`: one by anybody else, or by a person the list does not have (a forged id, or a cook who left:
+the kitchen checks the dish again), still syncs and is stored as is, but no screen reads the dish as
+checked, and `tamal_pos_core.allergy_checked_at` does not count it either. A "Listo" counts unless the list
+shows its `by` without `pos.kitchen`, so a cook who left in the shift does not bring done tickets back.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that
