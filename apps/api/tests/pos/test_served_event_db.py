@@ -52,20 +52,32 @@ def test_two_tablets_tapping_served_end_the_same_in_either_order(rig: Rig, first
     a, b = rig.device(), rig.device()
     waiter = rig.person("cashier")
     base = paid_order(rig, a, waiter, on(DAY, 13), 2800, 1500)
-    _, answer = pushed(rig, a, [base])
+    # Each push is received when its tablet made it, so no clock is off.
+    rig.sent_on_order_day = True
+    try:
+        _, answer = pushed(rig, a, [base])
+    finally:
+        rig.sent_on_order_day = False
     assert answer.results[0].outcome is PushOutcome.applied, answer.results[0]
+    assert answer.results[0].flags == [], answer.results[0]
     one, two = base.lines[0].id, base.lines[1].id
     early = on(DAY, 13) + dt.timedelta(minutes=20)
     late = early + dt.timedelta(minutes=3)
     # A taps first for the first dish; B, not yet synced, taps later for both.
-    from_a = edited(base, events=[*base.events, _served(a, waiter, early, [one])])
-    from_b = edited(base, events=[*base.events, _served(b, waiter, late, [one, two])])
+    # Each copy says when its tablet last changed it (the push's clock is checked against it).
+    tapped_a, tapped_b = _served(a, waiter, early, [one]), _served(b, waiter, late, [one, two])
+    from_a = edited(base, events=[*base.events, tapped_a], updated_at=early)
+    from_b = edited(base, events=[*base.events, tapped_b], updated_at=late)
     arrivals = [(a, from_a), (b, from_b)] if first == "a" else [(b, from_b), (a, from_a)]
 
-    for tablet, document in arrivals:
-        _, answer = pushed(rig, tablet, [document])
-        assert answer.results[0].outcome in {PushOutcome.applied, PushOutcome.merged}
-        assert answer.results[0].flags == [], answer.results[0]
+    rig.sent_on_order_day = True
+    try:
+        for tablet, document in arrivals:
+            _, answer = pushed(rig, tablet, [document])
+            assert answer.results[0].outcome in {PushOutcome.applied, PushOutcome.merged}
+            assert answer.results[0].flags == [], answer.results[0]
+    finally:
+        rig.sent_on_order_day = False
 
     stored = rig.stored(base.id)
     assert stored is not None
