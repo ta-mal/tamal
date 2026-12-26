@@ -69,11 +69,19 @@ export function PickupBar({ pickupAt, order, timeZone, onChoose, onFire, pending
         {clock === null ? (
           <span>{T.now}</span>
         ) : (
-          // On a phone the word goes (the clock icon says it) and the hour stays.
+          // On a phone the word "Recoge" goes (the clock icon says it) and the hour stays.
+          // Held: "13:40 · Programado" (one row of buttons on a 1024 px tablet); a phone keeps the
+          // word "Programado" (never the colour alone) and leaves the hour to the sheet and the
+          // chip's spoken name, which says it all ("Recoge 13:40 · Programado").
           <span>
-            <span className="pos-pickup-word">{T.atWord} </span>
-            {clock}
-            {held && <span className="pos-pickup-word"> · {T.heldChip}</span>}
+            {!held && <span className="pos-pickup-word">{T.atWord} </span>}
+            <span className="pos-pickup-hour">{clock}</span>
+            {held && (
+              <span className="pos-pickup-held-word">
+                <span className="pos-pickup-word"> · </span>
+                {T.heldChip}
+              </span>
+            )}
           </span>
         )}
       </button>

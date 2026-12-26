@@ -65,7 +65,7 @@ describe('usePickup: the chip keeps a saved choice until the order shows it (#16
     expect(screen(takeout(null)).pickupAt).toBe(LATER);
     // The order is read back with the time: the choice is the order's own from now on.
     expect(screen(takeout(LATER)).pickupAt).toBe(LATER);
-    expect(screen(takeout(LATER)).pickupAt).toBe(LATER);
+    expect(screen(takeout(null)).pickupAt).toBeNull();
   });
 
   it('once the order has moved, a later change from elsewhere shows', async () => {

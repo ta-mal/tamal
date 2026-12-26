@@ -274,49 +274,79 @@ test.describe('a take-out for later (TM-1649)', () => {
     }
   });
 
-  test('a held take-out says "Programado" on its chip; "Mandar ya" in its sheet sends it', async ({
-    page,
-  }) => {
-    const dish = unique('Sope');
-    const who = unique('Inés');
-    const id = await makeDish(page, dish);
-    try {
-      // A 1024 px tablet: the bar is a column there, and the held chip is its widest.
-      await page.setViewportSize({ width: 1024, height: 768 });
-      await tablet(page);
-      await startTakeout(page);
-      await name(page, who);
-      await addDish(page, dish);
-      await preset(page, '30 min');
-      await send(page);
-      await expect(sinMesa(page)).toBeVisible();
-
-      // Back on the order: the chip reads "Recoge HH:MM · Programado" and the bar stays whole.
-      const card = sinMesa(page).locator('[data-order-id]', { hasText: who });
-      await unfold(page, card);
-      await card.click();
-      await page.getByRole('button', { name: 'Seguir pedido' }).click();
-      await expect(chip(page)).toHaveAccessibleName(
-        /^¿Para cuándo\? Recoge \d{1,2}:\d{2} · Programado$/,
-      );
-      await expect(chip(page)).toContainText('Programado');
-      expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
-
-      // Its sheet: what is held and "Mandar ya"; one tap sends it and the chip is not held.
-      await chip(page).click();
-      const sheet = page.getByRole('dialog');
-      await expect(sheet.getByText(/^Programado para las \d{1,2}:\d{2}/)).toBeVisible();
-      await sheet.getByRole('button', { name: 'Mandar ya', exact: true }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(chip(page)).toHaveAccessibleName(/^¿Para cuándo\? Recoge \d{1,2}:\d{2}$/);
-
-      // Cocina: a live ticket, not a "Programados" row.
-      await leaveOrder(page);
-      await openCocina(page);
-      await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(1);
-      await expect(page.locator('.cocina-held-row', { hasText: who })).toHaveCount(0);
-    } finally {
-      await removeDish(page, id);
-    }
-  });
+  // A 1024 px tablet (the bar is a column there and the held chip is its widest) and a 360 px
+  // phone (the chip says "Programado" in place of the hour: a word, never the colour alone).
+  for (const size of [
+    { width: 1024, height: 768 },
+    { width: 360, height: 640 },
+  ]) {
+    test(`a held take-out says "Programado" on its chip; "Mandar ya" in its sheet sends it, ${String(size.width)} px`, async ({
+      page,
+    }) => {
+      await heldThenFired(page, size);
+    });
+  }
 });
+
+async function heldThenFired(page: Page, size: { width: number; height: number }): Promise<void> {
+  const dish = unique('Sope');
+  const who = unique('Inés');
+  const id = await makeDish(page, dish);
+  try {
+    await page.setViewportSize(size);
+    await tablet(page);
+    await startTakeout(page);
+    await name(page, who);
+    await addDish(page, dish);
+    await preset(page, '30 min');
+    await send(page);
+    await expect(sinMesa(page)).toBeVisible();
+
+    // Back on the order: the chip says "Programado" (its name "Recoge HH:MM · Programado") and
+    // the bar stays whole.
+    const card = sinMesa(page).locator('[data-order-id]', { hasText: who });
+    await unfold(page, card);
+    await card.click();
+    await page.getByRole('button', { name: 'Seguir pedido' }).click();
+    // The settled screen: the order read (no "Abriendo el pedido…"), its folio in the bar.
+    await expect(page.getByRole('status').filter({ hasText: 'Abriendo el pedido' })).toHaveCount(0);
+    await expect(page.locator('.pos-order-head .pos-folio')).toBeAttached();
+    await expect(chip(page)).toHaveAccessibleName(
+      /^¿Para cuándo\? Recoge \d{1,2}:\d{2} · Programado$/,
+    );
+    await expect(chip(page).getByText('Programado')).toBeVisible();
+    expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+    // The bar's buttons share one row (the name may take a row of its own under them): their
+    // middles within a few px (a second row would be 40 px or more below).
+    const middles = await page.locator('.pos-order-head > button').evaluateAll((all) =>
+      all.map((b) => {
+        const r = b.getBoundingClientRect();
+        return Math.round(r.top + r.height / 2);
+      }),
+    );
+    expect(
+      Math.max(...middles) - Math.min(...middles),
+      JSON.stringify(middles),
+    ).toBeLessThanOrEqual(6);
+    await shot(page, `pickup-held-${String(size.width)}`);
+    // One line of text: the chip is as tall as the bar's other buttons, never two lines.
+    const chipHeight = await chip(page).evaluate((el) => el.getBoundingClientRect().height);
+    expect(chipHeight).toBeLessThanOrEqual(48);
+
+    // Its sheet: what is held and "Mandar ya"; one tap sends it and the chip is not held.
+    await chip(page).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText(/^Programado para las \d{1,2}:\d{2}/)).toBeVisible();
+    await sheet.getByRole('button', { name: 'Mandar ya', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(chip(page)).toHaveAccessibleName(/^¿Para cuándo\? Recoge \d{1,2}:\d{2}$/);
+
+    // Cocina: a live ticket, not a "Programados" row.
+    await leaveOrder(page);
+    await openCocina(page);
+    await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(1);
+    await expect(page.locator('.cocina-held-row', { hasText: who })).toHaveCount(0);
+  } finally {
+    await removeDish(page, id);
+  }
+}
