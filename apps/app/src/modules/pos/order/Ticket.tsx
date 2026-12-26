@@ -215,6 +215,8 @@ type RowProps = {
   discountNote: string | null;
   /** The circle of "send only some" (design 5.3): null when there is only one line to send. */
   hold: { held: boolean; onToggle: (rowKey: string) => void } | null;
+  /** #1623: the dish ran out; the line waits by itself and "Cambiar" swaps it. Null: on the menu. */
+  out: { onSwap: ((rowKey: string) => void) | undefined } | null;
   selected: boolean;
   onPick: (rowKey: string) => void;
 } & TicketHandlers &
@@ -225,6 +227,7 @@ const UnsentRow = memo(function UnsentRow({
   row,
   discountNote,
   hold,
+  out,
   selected,
   onPick,
   onStep,
@@ -237,10 +240,10 @@ const UnsentRow = memo(function UnsentRow({
   const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
     <li
-      className={`pos-tline${hold?.held === true ? ' is-held' : ''}${selected ? ' is-selected' : ''}`}
+      className={`pos-tline${hold?.held === true ? ' is-held' : ''}${out !== null ? ' is-out' : ''}${selected ? ' is-selected' : ''}`}
       data-line-key={key}
     >
-      {hold !== null && (
+      {hold !== null && out === null && (
         <button
           type="button"
           role="checkbox"
@@ -269,6 +272,24 @@ const UnsentRow = memo(function UnsentRow({
           },
         }}
       />
+      {out !== null && (
+        <div className="pos-tline-out" data-testid="line-sold-out">
+          <span className="pos-pill is-out">{S.pos.ticket.soldOutChip}</span>
+          {out.onSwap !== undefined && count !== null && (
+            <button
+              type="button"
+              className="btn btn-outline pos-swap"
+              data-testid="swap-line"
+              aria-label={S.pos.ticket.swapSpoken(line.name)}
+              onClick={() => {
+                out.onSwap?.(key);
+              }}
+            >
+              {S.pos.ticket.swap}
+            </button>
+          )}
+        </div>
+      )}
       <div className="pos-tline-controls">
         {count !== null && (
           <span className="pos-stepper" role="group" aria-label={line.name}>
@@ -300,17 +321,19 @@ const UnsentRow = memo(function UnsentRow({
         )}
         <span className="pos-tline-actions">
           <DiscountButton line={line} onDiscount={onDiscount} onRemoveDiscount={onRemoveDiscount} />
-          <button
-            type="button"
-            className="pos-edit"
-            aria-label={S.pos.ticket.editSpoken(line.name)}
-            onClick={() => {
-              onEdit(key);
-            }}
-          >
-            <Icon name="edit" />
-            {S.pos.ticket.edit}
-          </button>
+          {out === null && (
+            <button
+              type="button"
+              className="pos-edit"
+              aria-label={S.pos.ticket.editSpoken(line.name)}
+              onClick={() => {
+                onEdit(key);
+              }}
+            >
+              <Icon name="edit" />
+              {S.pos.ticket.edit}
+            </button>
+          )}
           <button
             type="button"
             className="pos-step"
@@ -359,6 +382,10 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** The rows the waiter holds back from this send (design 5.3, "send only some"). */
   held?: ReadonlySet<string>;
   onToggleHold?: (rowKey: string) => void;
+  /** #1623: the unsent rows whose dish ran out: they wait by themselves, Enviar leaves them. */
+  soldOut?: ReadonlySet<string>;
+  /** #1623: "Cambiar" on a sold-out row: the menu opens to pick the dish that takes its place. */
+  onSwap?: ((rowKey: string) => void) | undefined;
   /** The location's time zone: "Enviado 13:42" reads as on the printed ticket (#1038). */
   timeZone?: string | null;
   /** #174: prints the bill before payment. */
@@ -412,6 +439,8 @@ export function Ticket({
   onSend,
   held,
   onToggleHold,
+  soldOut,
+  onSwap,
   timeZone = null,
   onBill,
   onSplit,
@@ -510,16 +539,30 @@ export function Ticket({
     pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
   const unsentList = unsentRows(rows);
   const unsent = pieces(unsentList);
-  const heldList = unsentList.filter((row) => held?.has(row.key) === true);
+  const toggle = unsentList.length > 1 ? onToggleHold : undefined;
+  const holdable = toggle !== undefined;
+  // #1623: a sold-out row always stays; the others stay only when the waiter held them.
+  const outList = unsentList.filter((row) => soldOut?.has(row.key) === true);
+  const heldList = unsentList.filter(
+    (row) => soldOut?.has(row.key) === true || (holdable && held?.has(row.key) === true),
+  );
   const staying = pieces(heldList);
+  const outPieces = pieces(outList);
+  const manualStaying = staying - outPieces;
   // The phone's bar: what waits to go; with nothing waiting and a ticket that did not come out
   // (the chips above are only station names), what happened, in words (TM-1451).
   const barWhat =
     unsent > 0
       ? S.pos.ticket.barUnsent(unsent)
       : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
-  const toggle = unsentList.length > 1 ? onToggleHold : undefined;
-  const holdable = toggle !== undefined;
+  // A phone's open sheet closes, so the menu behind it is what the waiter taps next.
+  const swapAndClose =
+    onSwap === undefined
+      ? undefined
+      : (rowKey: string) => {
+          setOpen(false);
+          onSwap(rowKey);
+        };
   const noteOf = (line: OrderLine): string | null =>
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   // #1547: the sent dishes whose allergy the kitchen checked ("Revisado por cocina").
@@ -782,6 +825,7 @@ export function Ticket({
                       ? null
                       : { held: held?.has(row.key) === true, onToggle: toggle }
                   }
+                  out={soldOut?.has(row.key) === true ? { onSwap: swapAndClose } : null}
                   selected={selectedKey === row.key}
                   onPick={setPicked}
                   onDiscount={onDiscount}
@@ -961,12 +1005,17 @@ export function Ticket({
           </button>
         )}
         <div className="pos-ticket-actions">
+          {outPieces > 0 && (
+            <p className="pos-sold-out-hint" data-testid="sold-out-hint">
+              {S.pos.ticket.soldOutHint(outPieces)}
+            </p>
+          )}
           {rows.length > 0 &&
             (unsent > 0 ? (
               <button
                 type="button"
                 className="btn btn-primary btn-pos btn-block pos-send"
-                disabled={sending || (holdable && staying >= unsent)}
+                disabled={sending || staying >= unsent}
                 onClick={() => {
                   // The sent notice and a send problem show over the bar, not under the sheet.
                   setOpen(false);
@@ -979,9 +1028,9 @@ export function Ticket({
                     ? printingAt != null
                       ? S.pos.ticket.printingAt(printingAt)
                       : S.pos.ticket.sending
-                    : holdable && staying > 0
-                      ? S.pos.ticket.sendSome(unsent - staying, staying)
-                      : S.pos.ticket.send(unsent)}
+                    : manualStaying > 0
+                      ? S.pos.ticket.sendSome(unsent - staying, manualStaying)
+                      : S.pos.ticket.send(unsent - staying)}
                 </span>
                 {/* TM-1451: where Enviar goes, and a station with no printer here, before the
                     tap; a second line of the button, so no screen gets taller. */}
