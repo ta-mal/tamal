@@ -36,7 +36,7 @@ describe('tips owed to and paid to waiters on the corte (#1632)', () => {
     expect(paid).toMatch(/Por pagar a meseros\s+\$0\.00/);
   });
 
-  it('prints neither on a corte with none (or one from before v0.130.0)', () => {
+  it('prints neither on a corte with none (or one from before v0.131.0)', () => {
     expect(printed({})).not.toContain('a meseros');
     expect(
       printed({ tips_owed_to_waiters: centavos(0), tips_paid_to_waiters: centavos(0) }),

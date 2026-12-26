@@ -233,6 +233,7 @@ const DRAWER_REACH_DAYS = 14;
 // the location's time zone, its cutoff applied; the next day too, against a clock skew, never a
 // later one): the snapshot's `shift_orders` brings them since contract 0.97.0, for the waiter's
 // "Mi turno". When the device cannot tell its business today, nothing is kept for it.
+// TODO: #1629 keep a join's source bill while the bill it joined is open (its dishes' origins).
 function pruneOrders(serverTime: string, today: string | null): SqlStatement {
   const tomorrow =
     today === null

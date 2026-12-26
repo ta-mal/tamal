@@ -1,13 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.130.0** (`API_VERSION` 0.130.0; v0.130.0, 2026-12-26, #1632, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.131.0** (`API_VERSION` 0.131.0; v0.131.0, 2026-12-26, #1632, proposed, recommended
 default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a drawer (not `Payment.at_table`) by someone other
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`); a cash tip
 she took at the table, or rang into a drawer herself, is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.10.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
-out, so its drawer stays right); HEADS-UP: 0.128.0 is claimed by #1624 and #1628, so this takes 0.130.0; v0.129.0, 2026-12-26, #1597, proposed, recommended
+out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but TM-1621 (#1624) merged 0.130.0 first and #1628 and #1638
+claim it, so this takes 0.131.0; v0.130.0, 2026-12-26, #1621, proposed, recommended default
+(waiter loop r14): no field change, no migration; which table each dish of a joined bill came from is read from the join's own facts
+(`merged_in` `from_order_id` and `copy_of`, the bills' tables and `table_changed` events; a dish rung after the first join of another
+table is shared), the same on the server (`tamal_pos_core.line_origins`) and the tablet (shared vectors `line_origins.json`); "Por mesa
+de origen" is a split by dish like any other (5.3 rule 17, "Where a joined dish came from"); minimum app version unchanged (an older
+tablet shows no origins and saves the split it reads); HEADS-UP: reserved as 0.128.0, but 0.129.0 (TM-1597, #1601) merged first, so
+this takes 0.130.0; v0.129.0, 2026-12-26, #1597, proposed, recommended
 default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
 changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
 amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
@@ -1703,7 +1710,7 @@ Everything else is stored and flagged:
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
 | `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. Since v0.99.0 (#1524) also a correction of a receipt of another open shift's cash (`from_shift_id` with `covers_payment_ids`) pushed once the server holds that shift closed, or a correction of a movement the server does not hold (sent before it), by someone without `pos.reopen`: it changes nothing in that closed corte while flagged. Since #1527 (a server rule, no wire change) also a correction of a receipt of the cash a closed shift left with a waiter (`from_shift_id` without `covers_payment_ids`) by someone without `pos.reopen`. Such a receipt, or a correction of one, flagged `permission_missing`, `unknown_staff` or `identity_unverified` receives nothing in that closed corte while flagged (`HandIn.received_after_close`, `pending`, `left_shifts`, and what `duplicate_hand_in` counts as received); it stays in its own drawer's expected cash. |
 | `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. Since v0.96.0 (#1502, proposed) a manager's write-off of that cash (`write_off`) counts as accounted for beside the receipts, so a write-off of cash already received, or a receipt of cash already written off, is flagged the same way. Since v0.99.0 (#1524) a receipt of another shift's cash flagged `permission_missing`, `unknown_staff` or `identity_unverified` covers no payment, so a redo of it is not flagged. Since v0.100.0 (#1521, proposed) what the close left with her is read as the corte reads it with the standing receipts of other open shifts that name the shift (`HandInLeft.payments`; `amount` for a close without them), and a receipt of another shift's cash, or a correction of one, that arrives once the server holds that shift closed and takes what its close left below what was already received or written off is flagged too (judged as if it stood). Since v0.120.0 (#1576, proposed) a payout of a waiter's card tips (`tip_payout`) that names a payment a stored receipt or payout already names is flagged the same way; its amount still left its drawer. A payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` names no payment, so the cashier's payout after it is not flagged. |
-| `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. Since v0.130.0 (#1632, proposed) a cash payment taken into a drawer (not `at_table`) by someone other than that waiter is paid like a card one: a cash payment at the table, or one she rang in herself, is not hers to be paid. |
+| `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. Since v0.131.0 (#1632, proposed) a cash payment taken into a drawer (not `at_table`) by someone other than that waiter is paid like a card one: a cash payment at the table, or one she rang in herself, is not hers to be paid. |
 | `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. |
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
@@ -2071,7 +2078,21 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     then the source's, ` / ` between; its `changed_at.note` moves); a tablet refuses the join
     when the joined note would pass 500 characters (`merge_note_long`, the length of a note).
     A copy's id is its own: never one already on either order, never one used for another copy
-    (`merge_copy_ids`).
+    (`merge_copy_ids`). **Where a joined dish came from** (v0.130.0, #1621, proposed, recommended
+    default): read, never stored. A copy named in a `merged_in` event's `copy_of` comes from the
+    table of the bill its `dish` was first rung on: the event's `from_order_id`, followed on
+    through that bill's own `copy_of` while it names the same `dish` (a chained join), at most 20
+    bills; that bill's `table_id` and `table_label` (it is cancelled with the join). A join with no
+    `copy_of` (before v0.81.0) copied the lines born at its instant. The first join that brings a
+    known table other than the bill's own (by `table_changed` events, the table it was on at that
+    instant) is the bill's join; a fold of the bill's own table, or a bill the reader does not
+    hold, is none. A line rung on the bill before it comes from that table; after it, it is
+    shared; a copy from the table the bill was on at that copy's join (a fold) is the bill's own
+    dish and comes from the table the bill was on at its join (like a line rung before it), also
+    when the fold came after it (an offline tablet's bill of the table); a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
+    compare in whole microseconds, ids in canonical form. "Por mesa de origen" puts each dish on
+    its table's check (the bill's own table first, then by join), the shared ones on check 1, and
+    saves it as an ordinary `by_item` split (rule 5).
 
 ### 5.4 After a push
 

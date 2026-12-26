@@ -17,7 +17,9 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
+import { type OriginSplit, type Origins, originSplit } from '../../../local/lineOrigins';
 import { counts } from './lines';
+import { byOriginOrder, dishOriginText, originChipNote } from './origins';
 
 const T = S.pos.split;
 
@@ -35,6 +37,10 @@ interface Props {
   onByItem: (count: number, placement: Record<string, number>) => Promise<void>;
   /** #1289: one check per seat, the dishes with no seat shared evenly. */
   onBySeat: () => Promise<void>;
+  /** #1621: where each dish came from after a join; null or absent: no "Por mesa de origen". */
+  origins?: Origins | null | undefined;
+  /** #1621: one check per table the dishes came from, what came after the join shared. */
+  onByOrigin?: ((split: OriginSplit) => Promise<void>) | undefined;
   onSingle: () => Promise<void>;
   onClose: () => void;
 }
@@ -56,10 +62,17 @@ export function SplitSheet({
   onEqual,
   onByItem,
   onBySeat,
+  origins = null,
+  onByOrigin,
   onSingle,
   onClose,
 }: Props) {
   const locked = splitLocked(order);
+  // #1621 "Por mesa de origen": one check per table the dishes came from (1 tap).
+  const byOrigin =
+    origins === null || onByOrigin === undefined || locked
+      ? null
+      : originSplit(order, new Map(), origins);
   // #1201 "Por asiento": one check per seat in use (design 5.5, 1 tap).
   const bySeat = seatsEnabled === true && !locked ? seatSplit(order) : null;
   const bySeatSaved = useMemo(() => {
@@ -69,7 +82,11 @@ export function SplitSheet({
     const now = currentPlacement(order);
     return Object.entries(bySeat.placement).every(([line, seq]) => now[line] === seq);
   }, [order, bySeat]);
-  const lines = useMemo(() => (order.lines ?? []).filter(counts), [order.lines]);
+  // #1621: after a join the rows go by the table they came from (its own first), shared last.
+  const lines = useMemo(
+    () => byOriginOrder((order.lines ?? []).filter(counts), origins),
+    [order.lines, origins],
+  );
   // A split by seat is a split by dish whose dishes sit where the order holds them (#1289).
   const byDish = order.split_mode === 'by_item' || order.split_mode === 'by_seat';
   const [mode, setMode] = useState<Mode>(byDish ? 'by_item' : 'equal');
@@ -105,6 +122,25 @@ export function SplitSheet({
   // #1618: "Por asiento" is lit only while the sheet still shows that split; once the person
   // switches mode or moves a dish, the mode chip they chose is the lit one.
   const bySeatShown = bySeatSaved && keepsSeats;
+
+  // #1621: the sheet's dishes sit by table as "Por mesa de origen" puts them: its checks are named
+  // "Mesa 1", "Mesa 2" in the preview.
+  const byOriginPicked =
+    byOrigin !== null &&
+    mode === 'by_item' &&
+    count === byOrigin.count &&
+    Object.entries(byOrigin.placement).every(([line, seq]) => placement[line] === seq);
+
+  // #1621: "Por mesa de origen" is lit while the saved split and the sheet both hold it.
+  const byOriginShown = useMemo(() => {
+    if (byOrigin === null || order.split_mode !== 'by_item' || mode !== 'by_item') return false;
+    const inSplit = order.checks.filter((check) => check.in_split !== false).length;
+    if (inSplit !== byOrigin.count || count !== byOrigin.count) return false;
+    const now = currentPlacement(order);
+    return Object.entries(byOrigin.placement).every(
+      ([line, seq]) => now[line] === seq && placement[line] === seq,
+    );
+  }, [order, byOrigin, mode, count, placement]);
 
   // What the order would look like: the check totals, or the refusal that stops it.
   const preview = useMemo(() => {
@@ -221,6 +257,26 @@ export function SplitSheet({
           </p>
         ) : (
           <>
+            {byOrigin !== null && onByOrigin !== undefined && (
+              <div className="pos-group">
+                <button
+                  type="button"
+                  className="pos-chip pos-split-seat"
+                  aria-pressed={byOriginShown}
+                  disabled={busy}
+                  onClick={() => {
+                    if (byOriginShown) {
+                      onClose();
+                    } else {
+                      void run(() => onByOrigin(byOrigin));
+                    }
+                  }}
+                >
+                  {T.byOrigin}
+                  <small>{originChipNote(byOrigin)}</small>
+                </button>
+              </div>
+            )}
             {bySeat !== null && (
               <div className="pos-group">
                 <button
@@ -320,8 +376,15 @@ export function SplitSheet({
                 <ul className="pos-split-lines">
                   {lines.map((line) => (
                     <li key={line.id}>
-                      <span>
-                        {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
+                      <span className="pos-split-dish">
+                        <span>
+                          {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
+                        </span>
+                        {dishOriginText(origins, line.id) !== null && (
+                          <small className="pos-split-origin" data-testid="split-origin">
+                            {dishOriginText(origins, line.id)}
+                          </small>
+                        )}
                       </span>
                       <div
                         className="pos-quick"
@@ -357,7 +420,9 @@ export function SplitSheet({
                     <span>
                       {check.equal_part
                         ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                        : S.pos.pay.checkName(check.seq)}
+                        : byOriginPicked
+                          ? T.originName(byOrigin.names[check.seq - 1]?.label ?? null)
+                          : S.pos.pay.checkName(check.seq)}
                     </span>
                     <b>{formatCentavos(check.totals.total)}</b>
                   </li>

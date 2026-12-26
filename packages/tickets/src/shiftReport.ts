@@ -68,7 +68,7 @@ function remakeBlocks(report: ShiftReport): TicketBlock[] {
 /**
  * #1632 (proposed, "como-tarjeta"): under the tips, what this drawer paid out to waiters and
  * what of its tips is still owed to them, both lines once either is not 0 (so the expected cash
- * reads honestly); none on a corte with neither (or from before v0.130.0).
+ * reads honestly); none on a corte with neither (or from before v0.131.0).
  */
 function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
   const paid = report.tips_paid_to_waiters ?? centavos(0);
