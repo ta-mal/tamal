@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.131.0** (`API_VERSION` 0.131.0; v0.131.0, 2026-12-26, #1618, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.132.0** (`API_VERSION` 0.132.0; v0.132.0, 2026-12-26, #1464, proposed:
+additive, `newest_first` in `GET /v1/inventory/movements` (the last to happen first; by default as they were written), no migration,
+minimum app version unchanged; v0.131.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
@@ -814,7 +816,7 @@ document holds the rate, the tips and the four reason lists (`app.tenant_setting
 | POST | `/v1/inventory/counts/{id}/close` | Close a count | `inventory.write` |
 | PUT | `/v1/inventory/counts/{id}/lines` | Save counted quantities | `inventory.count` |
 | GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `costing.read` |
-| GET | `/v1/inventory/movements` | The stock ledger | `costing.read` |
+| GET | `/v1/inventory/movements` | The stock ledger; `newest_first` puts the last to happen first (v0.132.0) | `costing.read` |
 | GET | `/v1/inventory/production` | List production batches | `inventory.read` |
 | POST | `/v1/inventory/production` | Record a production batch | `inventory.write` |
 | GET | `/v1/inventory/stock` | What should be on the shelf | `inventory.read` |

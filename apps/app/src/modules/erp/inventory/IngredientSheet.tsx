@@ -12,7 +12,6 @@ import { useServerData } from '../../admin/kit';
 import { useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
-  before,
   dayText,
   Field,
   FormSheet,
@@ -34,7 +33,6 @@ import {
   plain,
   qtyText,
   shownCost,
-  sortMovements,
   wire,
   withMinimum,
 } from './rules';
@@ -73,15 +71,8 @@ function Movements({
   const today = useBusinessDate();
   const { data, failed, reload } = useServerData<StockMovement[]>(
     async () => {
-      // The ledger has no "newest first": ask for a month, and for all of it only when that
-      // is too short.
-      const query = { location_id: place, ingredient_id: item.id };
-      const month = await api.listAll('listStockMovements', {
-        query: { ...query, start: before(today, 30) },
-      });
-      const rows =
-        month.length >= LAST ? month : await api.listAll('listStockMovements', { query });
-      return sortMovements(rows).slice(0, LAST);
+      const query = { location_id: place, ingredient_id: item.id, newest_first: true, limit: LAST };
+      return (await api.call('listStockMovements', { query })).items;
     },
     item.id,
     onExpired,

@@ -10,7 +10,6 @@ import {
   type RecipeLine,
   type StockItem,
   type StockLevel,
-  type StockMovement,
   type VarianceLine,
 } from '@tamal/api-client';
 import { pesos } from '../costing/costing';
@@ -213,13 +212,6 @@ export function withMinimum(
   const over = maximumUnder(levels, place, micro(min) ?? 0n) !== null;
   return levels.map((l) =>
     l === mine ? { ...l, min_qty: min, ...(over ? { max_qty: null } : {}) } : l,
-  );
-}
-
-/** The newest first; the id breaks a tie so the order never jumps between loads. */
-export function sortMovements(rows: readonly StockMovement[]): StockMovement[] {
-  return [...rows].sort(
-    (a, b) => b.occurred_at.localeCompare(a.occurred_at) || a.id.localeCompare(b.id),
   );
 }
 
