@@ -81,11 +81,26 @@ test.describe('card to cash after the terminal failed (#1610)', () => {
     await method(page, 'Tarjeta').check();
     await pay(page).getByRole('button', { name: 'Cobrar $85.00' }).click();
     await expect(page.getByTestId('undo-charge-sheet')).toBeVisible();
+    // Any toast "Deshacer cobro" added from now on is seen, even one that comes and goes.
+    await page.evaluate(() => {
+      const seen = window as unknown as { tamalUndoSeen?: boolean };
+      seen.tamalUndoSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="undo-charge"]') !== null) {
+          seen.tamalUndoSeen = true;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await page.getByRole('button', { name: 'Listo', exact: true }).click();
     await expect(tableCard(page, label)).toContainText('Libre');
-    // Well inside the card's minute, the floor carries no "Deshacer cobro".
+    // Well inside the card's minute: the floor settled (the table free, the toast area there),
+    // and no "Deshacer cobro" was ever offered on it.
     await expect(page.getByTestId('undo-toast')).toBeAttached();
+    await expect(tableCard(page, label)).toBeVisible();
     await expect(page.getByTestId('undo-charge')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { tamalUndoSeen?: boolean }).tamalUndoSeen),
+    ).toBe(false);
   });
 
   test('on a phone the tip, the change and Listo are all in view', async ({ page }) => {

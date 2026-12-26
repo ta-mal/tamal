@@ -5,7 +5,7 @@ fail, takes her own card payment back with one tap and no manager's PIN, while t
 is up and inside a short window: the tablet offers it for `UNDO_WINDOWS[card].ui`, the server
 accepts it up to `.dates` after the payment by the tablet's dates and up to `.receipt` after it
 first stored the payment by its own clock. Later, the manager rule as before (stored and flagged
-`permission_missing`, never refused). A transfer or other payment keeps the manager rule.
+`permission_missing`, never refused). A transfer, other or QR payment keeps the manager rule.
 
 The windows are the contract's (`packages/api-contracts/vectors/undo_charge.json`), the same
 numbers the tablet's test reads."""
