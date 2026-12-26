@@ -10,7 +10,6 @@ import { kitchenTickets } from './kitchenDocs';
 import { createOrderCommands } from './orderStore';
 import { readKitchenOrders, readOrder } from './queries';
 import { readOwed } from './pickupOwed';
-import { waitingSince } from './pickupView';
 
 // #1649: a take-out for later: Enviar marks the dishes sent and prints nothing; the ticket comes
 // out when this tablet is told, and says when the guest comes.
@@ -221,9 +220,10 @@ describe('a take-out for later at Enviar (#1649)', () => {
     const after = await readOrder(db, open.id);
     expect(after?.pickup_at).toBe(PICKUP);
     expect((after?.events ?? []).filter((e) => e.kind === 'kitchen_fired')).toHaveLength(1);
-    // Its wait on Cocina still counts from the Enviar: the dishes were cooking since then.
+    // Dated now, so the server proves it against the PIN session of whoever set the time.
+    const fired = (after?.events ?? []).find((e) => e.kind === 'kitchen_fired');
     const sent = (after?.events ?? []).find((e) => e.kind === 'sent');
-    expect(after === null || sent === undefined ? '' : waitingSince(after, sent.at)).toBe(sent?.at);
+    expect(Date.parse(fired?.at ?? '')).toBeGreaterThan(Date.parse(sent?.at ?? ''));
   });
 
   it('a take-out whose sent dishes were all cancelled is held again by a pickup time', async () => {

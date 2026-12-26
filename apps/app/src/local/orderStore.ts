@@ -2028,17 +2028,11 @@ export function createOrderCommands(
           );
           const inKitchen = sends.length > 0 && !heldFromKitchen(order, onServerClock(actor.now));
           const changed = setPickup(order, pickupAt, actor);
-          if (!inKitchen || changed === order) return changed;
-          // Never held (no time until now): it left the hold at its first Enviar, so Cocina's wait
-          // still counts from there.
-          const since =
-            order.pickup_at == null
-              ? Math.min(...sends.map((e) => Date.parse(e.at)).filter((ms) => !Number.isNaN(ms)))
-              : actor.now;
-          return recordKitchenFired(changed, {
-            ...actor,
-            now: Number.isFinite(since) ? Math.min(since, actor.now) : actor.now,
-          });
+          // Dated now, never back at the Enviar: the server proves each event against its
+          // person's PIN session at its instant. So an order sent "Ahora" and timed later shows
+          // its Cocina wait from the time was set.
+          // TODO: TM-1649 follow-up: keep that wait from the first Enviar (a field of the event).
+          return inKitchen && changed !== order ? recordKitchenFired(changed, actor) : changed;
         }),
       ),
 
