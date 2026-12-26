@@ -36,10 +36,31 @@ interface Box {
   height: number;
 }
 
-async function boxOf(locator: Locator): Promise<Box> {
-  const box = await locator.boundingBox();
-  if (box === null) throw new Error('Nothing to measure: the element has no box.');
-  return box;
+/**
+ * The tile, its total, the ready chip and the chip's tap area, measured in one go (#1581). Four
+ * separate measurements can straddle a move of the whole floor: on a phone the sync chip above it
+ * changes rows at each poll of a tablet that keeps its sales ("No se pudo sincronizar" <->
+ * "Sincronizando…"), and main CI saw the chip measured a row lower than the tile it sits in.
+ */
+async function boxesOf(
+  tileButton: Locator,
+): Promise<{ tileBox: Box; amountBox: Box; pillBox: Box; serveBox: Box }> {
+  return tileButton.evaluate((tileEl) => {
+    const wrap = tileEl.closest('.pos-table-wrap');
+    const pick = (selector: string) => {
+      const el = wrap?.querySelector(selector);
+      if (el === null || el === undefined) throw new Error(`Nothing to measure: ${selector}.`);
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    const t = tileEl.getBoundingClientRect();
+    return {
+      tileBox: { x: t.x, y: t.y, width: t.width, height: t.height },
+      amountBox: pick('.pos-table-amount'),
+      pillBox: pick('.pos-table-serve .pos-pill'),
+      serveBox: pick('.pos-table-serve'),
+    };
+  });
 }
 
 const apart = (a: Box, b: Box) =>
@@ -121,12 +142,7 @@ test.describe('the ready chip and the total of a tile (#1553)', () => {
       await mine.scrollIntoViewIfNeeded();
       const amount = mine.locator('.pos-table-amount');
       await expect(amount).toHaveText('$1,075.00');
-      const [tileBox, amountBox, pillBox, serveBox] = [
-        await boxOf(mine),
-        await boxOf(amount),
-        await boxOf(serve.locator('.pos-pill')),
-        await boxOf(serve),
-      ];
+      const { tileBox, amountBox, pillBox, serveBox } = await boxesOf(mine);
       const at = `at ${width} px ${JSON.stringify({ tileBox, amountBox, pillBox, serveBox })}`;
       expect(inside(amountBox, tileBox), `the total is inside the tile ${at}`).toBe(true);
       expect(inside(pillBox, tileBox), `the chip is inside the tile ${at}`).toBe(true);
