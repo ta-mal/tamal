@@ -255,6 +255,31 @@ def test_a_reassign_without_a_hand_over_never_takes_her_tip() -> None:
     assert waiter_at(handed, CARD.payments[0].created_at) == ANA
 
 
+def test_a_reassign_back_to_an_earlier_holder_never_takes_her_tip() -> None:
+    # security review: Ana opened the table and handed it to Pedro, who was paid; a modified
+    # tablet sets it back to Ana with no hand-over. Ana opened it and was named by no hand-over
+    # since she gave it away, so the reassign is not backed: the tip stays Pedro's
+    paid_at = CARD.payments[0].created_at
+    hers = edit(CARD, 1, opened_by=ANA, assigned_to=ANA)
+    handed = _handed(hers, 5, to=WAITER, frm=ANA)
+    back = edit(handed, 40, assigned_to=ANA)
+    assert waiter_at(back, paid_at) == WAITER
+    # Pedro to Ana and back to Pedro, then set to Ana again: still Pedro's
+    again = _handed(_handed(CARD, 5), 6, to=WAITER, frm=ANA)
+    assert waiter_at(again, paid_at) == WAITER
+    assert waiter_at(edit(again, 40, assigned_to=ANA), paid_at) == WAITER
+
+
+def test_quick_hand_overs_with_clocks_out_of_order_still_read_assigned_to() -> None:
+    # #1275: Pedro to Ana to the cashier on a fast tablet; the events' clocks came out reversed
+    paid_at = CARD.payments[0].created_at
+    first = _handed(CARD, 50, to=ANA, frm=WAITER)
+    both = _handed(first, 49, to=OTHER_CASHIER, frm=ANA)  # Ana to the cashier, clock earlier
+    assert both.assigned_to == OTHER_CASHIER
+    assert waiter_at(both, at(60)) == OTHER_CASHIER
+    assert waiter_at(both, paid_at) is not None
+
+
 def test_a_payment_left_unread_cannot_hide_a_payout() -> None:
     # security review round 2: a flood of made-up ids pushes Pedro's past the push's limits
     ctx = replace(_ctx([], [], OPEN.device_id), tips_unread=frozenset({_pay_id(CARD)}))

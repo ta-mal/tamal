@@ -132,6 +132,45 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
     expect(waiterAt(handed, Date.parse(T1))).toBe(ANA);
   });
 
+  it('a reassign back to an earlier holder never takes her tip (security review)', () => {
+    const move = (n: number, at: string, from: string, to: string) => ({
+      id: id(4100 + n),
+      kind: 'waiter_changed',
+      at,
+      by: from,
+      device_id: id(902),
+      data: { from, to },
+    });
+    // Ana opened the table and handed it to Pedro before his card payment; set back to Ana
+    const back = {
+      ...card,
+      opened_by: ANA,
+      assigned_to: ANA,
+      events: [move(1, '2026-12-13T18:30:00Z', ANA, PEDRO)],
+    } as unknown as Order;
+    expect(waiterAt(back, Date.parse(T1))).toBe(PEDRO);
+    // Pedro to Ana and back, then set to Ana again
+    const again = {
+      ...card,
+      assigned_to: ANA,
+      events: [
+        move(2, '2026-12-13T18:30:00Z', PEDRO, ANA),
+        move(3, '2026-12-13T18:40:00Z', ANA, PEDRO),
+      ],
+    } as unknown as Order;
+    expect(waiterAt(again, Date.parse(T1))).toBe(PEDRO);
+    // #1275: two quick hand-overs whose clocks came out reversed still read assigned_to
+    const quick = {
+      ...card,
+      assigned_to: id(13),
+      events: [
+        move(4, '2026-12-13T19:30:00Z', PEDRO, ANA),
+        move(5, '2026-12-13T19:29:00Z', ANA, id(13)),
+      ],
+    } as unknown as Order;
+    expect(waiterAt(quick, Date.parse('2026-12-13T20:00:00Z'))).toBe(id(13));
+  });
+
   it('the tip is the waiter who held the table when it was paid', () => {
     const later = {
       ...card,

@@ -98,22 +98,26 @@ export function waiterAt(order: Order, atMs: number): string {
   // #1275: after the last hand-over the order's own `assigned_to` answers: its clock is pushed
   // past the previous change, while an event carries the tablet's clock, so two quick hand-overs
   // from a fast tablet can leave the events in another order than the real one.
-  return holderOf(
-    order,
-    moves.map((m) => m.to),
-  );
+  return holderOf(order, moves);
 }
 
 /**
- * `assigned_to` when a fact never rewritten backs it: who opened the order or a hand-over's `to`
- * (`changeWaiter` writes one with every change). Else, a reassign with no hand-over (#1591
- * security review; the server flags it later, #1602), the last hand-over's `to`, or who opened it.
+ * `assigned_to` when the facts never rewritten back it: who opened the order counts 1, each
+ * hand-over adds 1 to its `to` and takes 1 from its `from` (`changeWaiter` writes one with every
+ * change), so in an honest history only the holder is above 0, whatever order the events' clocks
+ * put them in (#1275). Else, a reassign with no hand-over (#1591 security review; the server
+ * flags it later, #1602), the one person above 0, or the last hand-over's `to`, or who opened it.
  */
-function holderOf(order: Order, to: readonly string[]): string {
-  if (order.assigned_to === order.opened_by || to.includes(order.assigned_to)) {
-    return order.assigned_to;
+function holderOf(order: Order, moves: readonly { from: string; to: string }[]): string {
+  const held = new Map<string, number>([[order.opened_by, 1]]);
+  for (const { from, to } of moves) {
+    held.set(to, (held.get(to) ?? 0) + 1);
+    held.set(from, (held.get(from) ?? 0) - 1);
   }
-  return to.at(-1) ?? order.opened_by;
+  if ((held.get(order.assigned_to) ?? 0) > 0) return order.assigned_to;
+  const above = [...held].filter(([, n]) => n > 0).map(([who]) => who);
+  if (above.length === 1) return above[0] ?? order.opened_by;
+  return moves.at(-1)?.to ?? order.opened_by;
 }
 
 export interface WaiterTips {

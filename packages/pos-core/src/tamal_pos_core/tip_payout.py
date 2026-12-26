@@ -94,24 +94,36 @@ def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
         ),
         key=lambda m: (m[0], m[1]),
     )
+    pairs = [(str(m[2]), str(m[3])) for m in moves]
     if not moves:
-        return _holder(order, [])
+        return _holder(order, pairs)
     when = _ms(at)
-    who = _staff(moves[0][2])
-    for moved_at, _, _, to in moves:
+    who = _staff(pairs[0][0])
+    for (moved_at, _, _, _), (_, to) in zip(moves, pairs, strict=True):
         if moved_at > when:
             return who
         who = _staff(to)
-    return _holder(order, [_staff(m[3]) for m in moves])
+    return _holder(order, pairs)
 
 
-def _holder(order: Order, to: list[UUID | None]) -> UUID | None:
-    """`assigned_to` when a fact never rewritten backs it: who opened the order or a hand-over's
-    `to` (the app writes one with every change). Else, a reassign with no hand-over (security
-    review, #1591; flagged by #1602 later), the last hand-over's `to`, or who opened it."""
-    if order.assigned_to == order.opened_by or order.assigned_to in to:
+def _holder(order: Order, moves: list[tuple[str, str]]) -> UUID | None:
+    """`assigned_to` when the facts never rewritten back it: who opened the order counts 1, each
+    hand-over adds 1 to its `to` and takes 1 from its `from` (the app writes one with every
+    change), so in an honest history only the holder is above 0, whatever order the events'
+    clocks put them in (#1275). Else, a reassign with no hand-over (security review, #1591;
+    flagged by #1602 later), the one person above 0, or the last hand-over's `to`, or who
+    opened the order. Counted by the ids as written, as the app does; an id that is not one
+    reads as nobody (None)."""
+    held: dict[str, int] = {str(order.opened_by): 1}
+    for frm, to in moves:
+        held[to] = held.get(to, 0) + 1
+        held[frm] = held.get(frm, 0) - 1
+    if held.get(str(order.assigned_to), 0) > 0:
         return order.assigned_to
-    return to[-1] if to else order.opened_by
+    above = [who for who, n in held.items() if n > 0]
+    if len(above) == 1:
+        return _staff(above[0])
+    return _staff(moves[-1][1]) if moves else order.opened_by
 
 
 def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
