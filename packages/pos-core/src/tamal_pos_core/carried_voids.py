@@ -66,7 +66,12 @@ after the take-off with a "copy" it sends to the kitchen again and carry the voi
 no PIN; since #1539 item 8 the corte counts that void once with the take-off it carries.
 
 #1539 item 1: a join's carry the server stored on an unsent copy that a later push brings sent is
-tied the same way, the join held and the fold new (`late_copies.sent_late`).
+tied the same way, the join held and the fold new (`late_copies.sent_late`). Item 2 (proposed,
+recommended default): a take-off of a dish unsent on S is kept held; it was cooked apart.
+
+#1539 item 3 (proposed, recommended default): when L's void is itself a carry (nobody's PIN), the
+take-off at its origin, on the bill whose fold made the copy, stands in for it
+(`chain_carries.carries_origin`).
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
 paid before the void (`paid_carries.on_paid_checks`), a join's carry included: a void there
@@ -87,10 +92,12 @@ A bill held for a carried void stays held whatever reaches the server later; a p
 """
 
 import datetime as dt
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus, SyncFlag
+from tamal_pos_core.chain_carries import Proven, carries_origin
+from tamal_pos_core.chain_carries import taken_off as _taken_off
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
 from tamal_pos_core.copy_of import (
     Folds,
@@ -103,13 +110,10 @@ from tamal_pos_core.copy_of import (
     taken_off_by_version,
 )
 from tamal_pos_core.flags import Staff, may_void
-from tamal_pos_core.identity import Act, void_act
 from tamal_pos_core.late_copies import late_sources_needed, sent_late
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
 from tamal_pos_core.paid_carries import on_paid_checks
-
-type Proven = Callable[[Act], bool]
 
 MAX_FOLD_SOURCES = 50
 """#1444 review round 3: the most bills one push reads besides the ones it names, to tie the
@@ -208,23 +212,6 @@ def _joins(
     return found
 
 
-def _taken_off(
-    line: OrderLine, held: Order | None, kept: Mapping[UUID, OrderLine], proven: Proven
-) -> bool:
-    """L's void stands: the server held it unchanged (`kept`: its lines by id), or this push
-    proves it."""
-    assert line.void is not None
-    was = kept.get(line.id)
-    if (
-        held is not None
-        and was is not None
-        and was.void == line.void
-        and SyncFlag.identity_unverified not in held.flags
-    ):
-        return True
-    return proven(void_act(line.id, line.void))
-
-
 def _folded_again(
     order: Order, sight: MergeSight, held: Order
 ) -> dict[tuple[dt.datetime, UUID], list[tuple[Order, Order]]]:
@@ -311,8 +298,6 @@ def _raced_now(
     return found
 
 
-# TODO: #1539 item 2 a take-off of a dish unsent on the joined bill is still held. Item 1 (a sent
-# copy reaching the server after the join that carried a void onto it) is `late_copies`.
 def _carried_now(
     order: Order,
     sight: MergeSight,
@@ -352,7 +337,12 @@ def _carried_now(
                     and copy_key(copy) == copy_key(line)
                     and copy.sent_at == line.sent_at  # sent with L, by the tablets' stamps
                     and folds.made(copy, version, source.id)
-                    and may_void(staff, copy, line.void)
+                    and (
+                        may_void(staff, copy, line.void)
+                        or carries_origin(
+                            copy, version, line, folds, source.id, staff, proven, tolerance
+                        )
+                    )
                     and _taken_off(line, held_source, kept[source.id], proven)
                 ):
                     found.add(copy.id)

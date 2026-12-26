@@ -13,7 +13,7 @@ proves that a fold made the copy: only a fold the server already held does (`Fol
 
 import datetime as dt
 import hashlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -184,6 +184,13 @@ class Folds:
         its `merged_in` events names as `version`'s copy; that event is from a bill C, neither the
         target nor `joined`, that the bills hold merged into one of the two, holding a line of
         `version` of the same dish, sent when the copy was or not sent (the copy was sent later)."""
+        return any(True for _ in self.makers(copy, version, joined))
+
+    def makers(
+        self, copy: OrderLine, version: UUID, joined: UUID
+    ) -> Iterator[tuple[Order, list[OrderLine]]]:
+        """The bills C of `made`, each with its lines of `version` of the copy's dish (#1539
+        item 3: the take-off at a carried void's origin is read there)."""
         target = self._target
         was = self._lines.get(copy.id)
         if (
@@ -192,19 +199,16 @@ class Folds:
             or copy_key(was) != copy_key(copy)
             or was.sent_at != copy.sent_at
         ):
-            return False
+            return
         key = copy_key(copy)
         ends = {target.id, joined}
         for source_id in self._named.get((copy.id, version), ()):
             source = self._bills.get(source_id)
             if source is None or source.id in ends or source.merged_into_order_id not in ends:
                 continue
-            if any(
-                copy_key(y) == key and y.sent_at in {None, copy.sent_at}
-                for y in self._lines_of(source).get(version, ())
-            ):
-                return True
-        return False
+            same = [y for y in self._lines_of(source).get(version, ()) if copy_key(y) == key]
+            if any(y.sent_at in {None, copy.sent_at} for y in same):
+                yield source, same
 
 
 def before_join(void: LineVoid, at: dt.datetime, tolerance: dt.timedelta) -> bool:
