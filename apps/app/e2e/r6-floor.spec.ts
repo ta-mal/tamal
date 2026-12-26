@@ -67,6 +67,14 @@ for (const size of SIZES) {
       await expect(page.getByRole('dialog', { name: 'Nombre del pedido' })).toHaveCount(0);
       await tapFace(page, dish);
       await leaveOrder(page);
+      // The tablet keeps its sales, so the order just left cannot go up: at the next sync cycle
+      // the status row turns from "Al día" into "No se pudo sincronizar" and "1 sin subir", which
+      // takes a second row on a phone and moves the whole floor down. A tap that lands while it
+      // moves is lost (press on the button, release off it: CI, Firefox, #1634). Wait for the
+      // row to settle before the next tap; "Sincronizando…" is held back by the app (TM-1584).
+      const note = page.locator('.sync-note');
+      await expect(note).toContainText('No se pudo sincronizar', { timeout: 30_000 });
+      await expect(note.getByTestId('outbox-count')).toContainText('sin subir');
     }
     await page.getByRole('button', { name: 'Todas', exact: true }).click();
     await expect(page.locator('.pos-table').first()).toBeVisible();

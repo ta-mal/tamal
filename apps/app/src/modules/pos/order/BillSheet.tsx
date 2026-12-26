@@ -101,7 +101,12 @@ export function BillSheet({
           {view.rows.map((row) => (
             <li key={row.id}>
               <span>
-                {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
+                {/* #1618: "½ Guacamole", or "½ de 2 Guacamole", for a dish checks share. */}
+                {row.share === null
+                  ? formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)
+                  : row.qty === '1'
+                    ? row.share
+                    : `${row.share} de ${formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}`}{' '}
                 {row.name}
                 {row.choices.length > 0 && (
                   <small className="pos-bill-extra" data-testid="bill-row-choices">

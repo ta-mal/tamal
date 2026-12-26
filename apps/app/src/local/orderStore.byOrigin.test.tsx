@@ -156,6 +156,33 @@ describe('Dividir cuenta: Por mesa de origen (#1621)', () => {
     expect(payTarget(done, after)).toEqual({ due: 2500, part: 'Mesa 1' });
   });
 
+  it('#1618: a dish shared across the table checks splits in parts; the chip then re-splits', async () => {
+    const { commands, read, originsOf, birthday } = await tablet();
+    const joined = await read(await birthday());
+    const split = originSplit(joined, new Map(), await originsOf(joined));
+    if (split === null) throw new Error('no split by table');
+    const taco = live(joined).find((line) => line.menu_item_id === PASTOR.id);
+    if (taco === undefined) throw new Error('no taco');
+    // Mesa 1 shares its taco ($25.00) with Mesa 2: $12.50 each; the gringas stay Mesa 2's. The
+    // taco still sits on Mesa 1's check (the first that shares it), as the split by table put it.
+    const shared = await commands.splitByItem(joined.id, split.count, split.placement, {
+      [taco.id]: [1, 2],
+    });
+    const checks = [...shared.checks].sort((a, b) => a.seq - b.seq);
+    expect(checks.map((check) => check.totals.total)).toEqual([1250, 13000 + 1250]);
+    const origins = await originsOf(shared);
+    const markup = sheet(shared, origins);
+    // The dish still says where it came from, and "Por mesa de origen" is not lit: the split no
+    // longer stands as it put it, so a tap splits by table again instead of closing the sheet.
+    expect(markup).toContain('De Mesa 1');
+    expect(markup).toMatch(/aria-pressed="false"[^>]*>Por mesa de origen/);
+    const again = originSplit(shared, new Map(), origins);
+    const back = await commands.splitByItem(shared.id, again?.count ?? 0, again?.placement ?? {});
+    const backChecks = [...back.checks].sort((a, b) => a.seq - b.seq);
+    expect(backChecks.map((check) => check.totals.total)).toEqual([2500, 13000]);
+    expect(live(back).every((line) => (line.share_check_ids ?? []).length === 0)).toBe(true);
+  });
+
   it('a dish asked for after the join is shared: the chip says where it goes (check 1)', async () => {
     const { add, read, originsOf, birthday } = await tablet();
     const joinedId = await birthday();

@@ -62,6 +62,44 @@ export function currentPlacement(order: Order): Record<string, number> {
 }
 
 /**
+ * #1618: the check numbers of every counting dish that checks share now, in `seq` order (none
+ * unless the order is split by dish or by seat).
+ */
+export function currentShares(order: Order): Record<string, number[]> {
+  if (order.split_mode !== 'by_item' && order.split_mode !== 'by_seat') return {};
+  const seqOf = new Map(order.checks.map((check) => [check.id, check.seq]));
+  const found: Record<string, number[]> = {};
+  for (const line of (order.lines ?? []).filter(counts)) {
+    const seqs = (line.share_check_ids ?? []).map((check) => seqOf.get(check) ?? 0);
+    if (seqs.length > 1) found[line.id] = seqs.sort((a, b) => a - b);
+  }
+  return found;
+}
+
+/**
+ * #1618: the split sheet's rows in "Compartir": what the person chose for a dish (null: they
+ * stopped sharing it), else what the order holds; check numbers past `count` drop out. A row may
+ * hold one check while the person picks the next; a saved share left with one is no share.
+ */
+export function placeShares(
+  order: Order,
+  picked: Readonly<Record<string, readonly number[] | null>>,
+  count: number,
+): Record<string, number[]> {
+  const stored = currentShares(order);
+  const rows: Record<string, number[]> = {};
+  for (const line of countedLines(order)) {
+    const choice = picked[line.id];
+    if (choice === null) continue;
+    const seqs = (choice ?? stored[line.id] ?? []).filter((seq) => seq <= count);
+    if (choice !== undefined ? seqs.length > 0 : seqs.length > 1) {
+      rows[line.id] = [...seqs].sort((a, b) => a - b);
+    }
+  }
+  return rows;
+}
+
+/**
  * What the split sheet holds as the person's choices when it opens: none. Every dish is placed
  * by `placeDishes` from where the order holds it, so a dish another tablet moves or changes
  * later follows that move instead of an old snapshot taken at opening (#964).
@@ -195,15 +233,22 @@ function resplit(
   checks: Check[],
   placement: (line: OrderLine) => string,
   actor: Actor,
+  /** #1618: the checks that share a dish (two or more, its check among them); none: no share. */
+  sharing: (line: OrderLine) => string[] = () => [],
 ): Order {
   const at = instantOf(actor.now);
   const lines = (order.lines ?? []).map((line) => {
     const checkId = placement(line);
-    return checkId === line.check_id
+    // The server keeps the ids in order (contract `share_check_ids`); so does the tablet.
+    const shares = sharing(line).sort();
+    const before = line.share_check_ids ?? [];
+    const sameShares = shares.length === before.length && shares.every((x, i) => x === before[i]);
+    return checkId === line.check_id && sameShares
       ? line
       : {
           ...line,
           check_id: checkId,
+          share_check_ids: shares,
           changed_at: { ...line.changed_at, check: later(line.changed_at?.check, actor.now) },
         };
   });
@@ -238,12 +283,17 @@ export function splitEqual(order: Order, parts: number, actor: Actor): Order {
 /**
  * Each dish on the check number given (1..`count`). Every dish needs a check and every check
  * needs a dish. Dishes that no longer count (voided, replaced) follow check 1.
+ *
+ * #1618 (proposed, recommended default): `shares` gives a dish two or more checks that share it
+ * in equal parts (the money rules divide it, the first by `seq` taking the leftover centavos);
+ * the dish's own check is then the first of them, whatever `placement` says.
  */
 export function splitByItem(
   order: Order,
   count: number,
   placement: ReadonlyMap<string, number>,
   actor: Actor,
+  shares: ReadonlyMap<string, readonly number[]> = new Map(),
 ): Order {
   requireChangeable(order, count);
   if (!Number.isInteger(count) || count < 2 || count > MAX_CHECKS) {
@@ -251,9 +301,22 @@ export function splitByItem(
   }
   const live = countedLines(order);
   const used = new Set<number>();
+  const inRange = (seq: number | undefined): seq is number =>
+    seq !== undefined && Number.isInteger(seq) && seq >= 1 && seq <= count;
+  const sharedSeqs = new Map<string, number[]>();
   for (const line of live) {
+    const shared = shares.get(line.id);
+    if (shared !== undefined) {
+      const seqs = [...new Set(shared)].sort((a, b) => a - b);
+      if (seqs.length < 2 || seqs.length !== shared.length || !seqs.every(inRange)) {
+        throw new PosError('line_without_check', `dish ${line.name} needs two checks to share it`);
+      }
+      for (const seq of seqs) used.add(seq);
+      sharedSeqs.set(line.id, seqs);
+      continue;
+    }
     const seq = placement.get(line.id);
-    if (seq === undefined || !Number.isInteger(seq) || seq < 1 || seq > count) {
+    if (!inRange(seq)) {
       throw new PosError('line_without_check', `dish ${line.name} has no check`);
     }
     used.add(seq);
@@ -269,8 +332,10 @@ export function splitByItem(
     order,
     'by_item',
     checks,
-    (line) => idOf(counts(line) ? (placement.get(line.id) ?? 1) : 1),
+    (line) =>
+      idOf(counts(line) ? (sharedSeqs.get(line.id)?.[0] ?? placement.get(line.id) ?? 1) : 1),
     actor,
+    (line) => (sharedSeqs.get(line.id) ?? []).map(idOf),
   );
 }
 

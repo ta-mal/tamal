@@ -1032,3 +1032,25 @@
     align-self: center;
   }
 }
+
+/* the way to the suggested order */
+.inventory .inv-order {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.inventory .inv-order:hover {
+  background: var(--accent);
+}
