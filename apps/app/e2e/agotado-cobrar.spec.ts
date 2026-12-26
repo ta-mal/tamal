@@ -9,7 +9,7 @@ import {
   tapDish,
 } from './helpers';
 import { floorAsAna, makeDishes, menu, OWNER, openOwnTable, ticket, unique } from './r6-helpers';
-import { addDish } from './ticket-helpers';
+import { addDish, payPart, split } from './ticket-helpers';
 
 /**
  * #1626: a dish nobody sent that ran out is never charged and never counted as waiting to go.
@@ -124,6 +124,31 @@ test.describe('a sold-out dish nobody sent (#1626)', () => {
     await expect(pay(page)).toBeVisible();
     await expect(total(page)).toHaveText('$45.00');
     await expect(line(page, gringa)).toHaveCount(0);
+  });
+
+  test('a part already paid keeps the sold-out dish charged, and the next part can still pay', async ({
+    page,
+  }) => {
+    const { gringa, taco, id } = await cashierTable(page);
+    await addDish(page, gringa, false);
+    await addDish(page, taco, false);
+    await expect(total(page)).toHaveText('$90.00');
+    await split(page, 2);
+    await payPart(page);
+    const done = page.getByRole('dialog', { name: 'Cobrado' });
+    await done.getByRole('button', { name: 'Listo' }).click();
+    await expect(done).toBeHidden();
+    await runOut(page, id);
+    await waitSoldOut(page, gringa);
+    // The paid part's payment is never rewritten, so the dish cannot come off: Cobrar asks only
+    // about sending, and the pay sheet opens for the second part.
+    await page.locator('.pos-pay-button').click();
+    const question = page.getByRole('dialog', { name: 'Hay 1 platillo sin enviar' });
+    await expect(question).toBeVisible();
+    await expect(question.getByTestId('sold-out-off-bill')).toHaveCount(0);
+    await question.getByRole('button', { name: 'Cobrar sin enviar' }).click();
+    await expect(pay(page)).toBeVisible();
+    await expect(total(page)).toHaveText('$90.00');
   });
 
   test('leaving asks about the dish that can go and names the sold-out one apart', async ({

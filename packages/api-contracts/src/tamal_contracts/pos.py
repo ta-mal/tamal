@@ -700,7 +700,7 @@ class SyncFlag(StrEnum):
     # goes when a manager's `event_vouched` makes the history whole. Holds nothing and refuses
     # nothing: card tips follow the counted hand-overs only (`CashMovement.covers_payment_ids`).
     hand_over_unverified = "hand_over_unverified"
-    # Since v0.132.0 (#1626, proposed): a line reached the kitchen (`sent_at`) at or after the
+    # Since v0.133.0 (#1626, proposed): a line reached the kitchen (`sent_at`) at or after the
     # instant the location marked its dish agotado (`menu_item_location.availability_changed_at`;
     # any send when the mark has no instant), as the server first learned it was sent: a tablet
     # offline, or one whose menu had not caught up. Stored as sent, never refused; it stays (a

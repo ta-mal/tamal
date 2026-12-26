@@ -78,6 +78,7 @@ import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { mayDropSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -296,6 +297,24 @@ export function OrderScreen({
     () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
     [rows, soldOutKeys],
   );
+  // #1626: what Cobrar and Cuenta take off: a sold-out dish on a check that took no payment yet
+  // (`mayDropSoldOut`); one a paid check bears on stays, as charged, so the cashier is never kept
+  // on the order by a removal that cannot save.
+  const droppableKeys = useMemo(
+    () =>
+      order === null
+        ? new Set<string>()
+        : new Set(
+            unsentRows(rows)
+              .filter((row) => soldOutKeys.has(row.key) && mayDropSoldOut(order, row.line))
+              .map((row) => row.key),
+          ),
+    [order, rows, soldOutKeys],
+  );
+  const droppableCount = useMemo(
+    () => pieces(unsentRows(rows).filter((row) => droppableKeys.has(row.key))),
+    [rows, droppableKeys],
+  );
   // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
   const [swapping, setSwapping] = useState<string | null>(null);
   const swapName =
@@ -359,7 +378,7 @@ export function OrderScreen({
     actions.send(undefined, soldOutKeys);
   }, [actions, soldOutKeys]);
   const { drop } = actions;
-  const dropSoldOut = useCallback(() => drop(soldOutKeys), [drop, soldOutKeys]);
+  const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
   const { printBill } = actions;
   const showBill = useCallback(
@@ -374,7 +393,7 @@ export function OrderScreen({
     canSell,
     noTable: !hasTable,
     unsentCount,
-    soldOut: soldOutCount,
+    soldOut: droppableCount,
     dropSoldOut,
     sending: actions.sending,
     sendNote: actions.sendNote,
@@ -1101,7 +1120,7 @@ export function OrderScreen({
         <PayUnsentSheet
           kind={payAsk.asking.kind}
           unsent={unsentCount}
-          soldOut={soldOutCount}
+          soldOut={droppableCount}
           onClose={payAsk.dismiss}
           onPay={payAsk.goAnyway}
           onSendAndPay={payAsk.sendAndGo}

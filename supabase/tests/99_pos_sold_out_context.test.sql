@@ -1,4 +1,4 @@
--- #1626 (migration 20261226130000): the push context answers the dishes of the push that the
+-- #1626 (migration 20261226140000): the push context answers the dishes of the push that the
 -- device's location holds agotado, each with the instant of its mark, so a dish sent while it was
 -- agotado is flagged sold_out_sent. Never a dish still on the menu, another location's mark, or a
 -- dish the push does not name; and the flag is one the database accepts.
