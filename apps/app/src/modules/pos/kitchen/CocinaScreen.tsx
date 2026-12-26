@@ -82,7 +82,12 @@ export function CocinaScreen() {
 
   const commit = useCallback(async (ticket: KitchenTicketView) => {
     try {
-      await commandsRef.current?.markKitchenReady(ticket.orderId, ticket.stationId, ticket.lineIds);
+      await commandsRef.current?.markKitchenReady(
+        ticket.orderId,
+        ticket.stationId,
+        ticket.lineIds,
+        ticket.remakeIds,
+      );
       // Saved: it stays hidden until the list itself no longer has it (no flicker back).
       setHeld((all) => all.map((h) => (h.ticket.key === ticket.key ? { ...h, saved: true } : h)));
     } catch {
@@ -97,7 +102,12 @@ export function CocinaScreen() {
         window.clearTimeout(timer);
         // The screen is gone: a failed save leaves the ticket on the wall at the next load.
         void Promise.resolve(
-          commandsRef.current?.markKitchenReady(ticket.orderId, ticket.stationId, ticket.lineIds),
+          commandsRef.current?.markKitchenReady(
+            ticket.orderId,
+            ticket.stationId,
+            ticket.lineIds,
+            ticket.remakeIds,
+          ),
         ).catch(() => undefined);
       }
       waiting.clear();
@@ -237,7 +247,13 @@ export function CocinaScreen() {
                 <header className="cocina-head">
                   <strong className="cocina-title">{title}</strong>
                   <span className="cocina-age">{K.ago(minutes)}</span>
-                  {ticket.addition && <span className="cocina-tag">{K.addition}</span>}
+                  {ticket.remake !== null ? (
+                    <span className="cocina-tag is-remake" data-testid="cocina-remake-tag">
+                      {K.remakeTag}
+                    </span>
+                  ) : (
+                    ticket.addition && <span className="cocina-tag">{K.addition}</span>
+                  )}
                   {ticket.allergyLineIds.length > 0 && (
                     <span className="cocina-tag is-allergy" data-testid="cocina-allergy-tag">
                       {K.allergyTag}
@@ -268,6 +284,16 @@ export function CocinaScreen() {
                     </li>
                   ))}
                 </ul>
+                {ticket.remake?.change != null && (
+                  <p className="cocina-remake-line" data-testid="cocina-remake-change">
+                    {K.remakeChange(ticket.remake.change)}
+                  </p>
+                )}
+                {ticket.remake?.reason != null && (
+                  <p className="cocina-remake-reason" data-testid="cocina-remake-reason">
+                    {K.remakeReason(ticket.remake.reason)}
+                  </p>
+                )}
                 {ticket.doubtful.map((doubt) => {
                   const what = doubt.kind === 'kitchen_ready' ? K.ready : K.check;
                   const who = names.get(doubt.by) ?? K.someone;

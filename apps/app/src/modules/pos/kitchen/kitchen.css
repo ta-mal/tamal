@@ -176,6 +176,24 @@
   font-weight: 800;
 }
 /* #1547: an allergy is the loudest thing on the ticket: wine fill, white letters, apart from the note. */
+/* #1597: REHACER is solid ink on the card, so it reads apart from the red ALERGIA and the
+   yellow Adición. */
+.cocina-tag.is-remake {
+  background: var(--foreground);
+  color: var(--background);
+  letter-spacing: 0.04em;
+}
+.cocina-remake-line {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.cocina-remake-reason {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 600;
+}
 .cocina-tag.is-allergy {
   background: var(--destructive);
   color: #fff;

@@ -4,6 +4,7 @@ import {
   type DiscountCommandInput,
   type DishInput,
   PosError,
+  type RemakeDishInput,
   type RerouteTarget,
   useOrderCommands,
   type VoidDishInput,
@@ -310,6 +311,8 @@ export interface OrderActions {
   printBill: (check?: { id: string; seq: number }) => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
   voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
+  /** #1597: sends a sent dish to the kitchen again, no PIN; rejects with a `PosError`. */
+  remakeSent: (line: OrderLine, input: RemakeDishInput) => Promise<void>;
   /** #169: a discount or courtesy on a dish; rejects with a `PosError`. The PIN is spent by then. */
   discountLine: (line: OrderLine, input: DiscountCommandInput) => Promise<void>;
   /** #169: a discount on the whole order. */
@@ -1024,6 +1027,29 @@ export function useOrderActions(
     [commands, stations],
   );
 
+  const remakeSent = useCallback<OrderActions['remakeSent']>(
+    (line, input) => {
+      const orderId = known.current.id;
+      if (commands === null || orderId === null) {
+        return Promise.reject(new PosError('not_found', 'no order to remake on'));
+      }
+      const run = tail.current.then(() => commands.remakeDish(orderId, line.id, input));
+      tail.current = run.catch(() => undefined);
+      return run.then(({ order: saved, outcome }) => {
+        known.current = { id: saved.id, order: saved };
+        setSaid(S.pos.remake.sentToast);
+        // The remake stands; a ticket that did not come out is said where sends are.
+        if (outcome !== null && !outcome.ok && outcome.reason !== 'no_printer') {
+          setSendNote({
+            tone: 'bad',
+            text: S.pos.remake.printFailed(printFailureText(outcome.reason)),
+          });
+        }
+      });
+    },
+    [commands],
+  );
+
   // One change of an order that exists, behind any change still being saved (#169).
   const onKnownOrder = useCallback(
     (
@@ -1110,6 +1136,7 @@ export function useOrderActions(
     reprintVoid,
     printBill,
     voidSent,
+    remakeSent,
     discountLine,
     discountOrder,
     removeDiscount,

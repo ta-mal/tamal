@@ -366,6 +366,16 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   approvers whose PINs share a length (the PIN says who); a person who holds `pos.void` asks for
   no PIN, the second answer voids and the trail names only them.
 - **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
+- **Rehacer** (a sent dish; design addition, proposed, recommended default "rehacer-libre",
+  waiter loop r10, #1597): the first action on a sent dish, before Descuento and Anular. A sheet
+  "Rehacer Gringa" says "Se manda otra vez a cocina. El precio no cambia.", offers the dish's
+  quick-note chips ("Sin cebolla") and "Otra indicación", an optional "¿Por qué?" (Lo pidió el
+  cliente, Salió mal, Se cayó) and **Enviar a cocina**: Rehacer, chip, Enviar = 3 taps, no PIN.
+  The kitchen gets a ticket marked **REHACER** for that dish with "CAMBIO: SIN CEBOLLA" (paper,
+  through the normal send path, so its allergy prints, and Cocina). The bill does not change; a
+  paid check stays paid. The remake is a fact (who, when, what changed, why) and the corte shows
+  "Rehechos (n), costo" from the dish's recipe cost ("n sin costo registrado" without one). A
+  remake that changes the price stays Anular plus a new dish.
 
 ### 5.7 Move, join, hand over (rows 17 to 19)
 

@@ -256,9 +256,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const role = state.k === 'ready' ? state.me.role : 'waiter';
   const staffId = state.k === 'ready' ? (state.me.staff_id ?? null) : null;
   const allLocations = state.k === 'ready' ? state.me.all_locations : true;
+  const tenantName = state.k === 'ready' ? state.me.tenant.name : '';
   const adminContext = useMemo(
-    () => ({ api, locations: places, allLocations, role, staffId, onExpired: expire }),
-    [api, places, allLocations, role, staffId, expire],
+    () => ({ api, locations: places, allLocations, role, tenantName, staffId, onExpired: expire }),
+    [api, places, allLocations, role, tenantName, staffId, expire],
   );
 
   useEffect(() => {

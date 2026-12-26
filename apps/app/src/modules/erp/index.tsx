@@ -74,6 +74,7 @@ export default function ErpModule(props: ModuleScreenProps) {
             : undefined
         }
         onInventory={props.toModule?.('inventory')}
+        onAlerts={props.toModule?.('alerts')}
       />
     );
     built.expenses = <ExpensesHome admin={admin} />;

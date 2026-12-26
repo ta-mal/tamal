@@ -22,6 +22,14 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
     kept = cases["payment_reversed_after_close"]["expected"]
     assert [m["method"] for m in kept["by_method"]] == ["cash", "card"]
     assert cases["split_across_shifts_first"]["expected"]["paid_not_in_sales"] == 11000
+    # #1597: two costed remakes and one with no cost; the strays and the open order's count not
+    remade = cases["remakes"]["expected"]
+    assert (remade["remakes_count"], remade["remakes_cost"], remade["remakes_without_cost"]) == (
+        3,
+        12600,
+        1,
+    )
+    assert remade["net_sales"] == 21000
 
 
 def test_the_close_carries_the_float_its_device_summed_from() -> None:

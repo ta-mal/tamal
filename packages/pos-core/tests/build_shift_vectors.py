@@ -54,6 +54,7 @@ from shift_vectors_refunds import (
     hand_ins_refunded_after_close,
     hand_ins_refunded_elsewhere,
 )
+from shift_vectors_remakes import remakes
 from test_shift_report import NAMES, _courtesy, _day, _sent
 
 from tamal_contracts import pos as p
@@ -591,7 +592,7 @@ CASES: list[Callable[[], list[Case]]] = [
     lists_edges, sums_past_the_cap, ranking_at_the_cap, partial_voids, hand_ins, hand_ins_flood,
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
-    hand_ins_received_then_refunded_elsewhere, carried_take_offs,
+    hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
