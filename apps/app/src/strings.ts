@@ -1640,7 +1640,7 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-25, #1530): correcting a receipt of a
       // closed corte's cash asks a manager's PIN before it saves, never a held correction after
       correctClosedNote:
-        'Este efectivo es de un corte cerrado: corregirlo necesita el PIN de un gerente.',
+        'Este efectivo es de un corte cerrado: para corregirlo se necesita el PIN de un gerente.',
       correctTypePin: (name: string) => pinAsk(name, 'para corregir este recibo'),
       correctNoApprovers:
         'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo corrija.',

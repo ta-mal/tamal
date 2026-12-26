@@ -286,6 +286,7 @@ export function CashScreen() {
           // #1508: a person who may not record cash gets the sheet, already filled in: only the
           // manager's PIN is left to type; #1530: so does one who may not reopen, for a closed
           // corte's receipt
+          // TODO: #1556 a test of this branch (the sheet on $0.00 with the manager pad)
           if (askToCorrect(movement) !== null) {
             setPanel({ kind: 'correct', movement, toZero: true });
             return Promise.resolve();

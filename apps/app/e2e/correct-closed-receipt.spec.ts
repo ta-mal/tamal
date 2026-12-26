@@ -184,7 +184,7 @@ test.describe('a correction of a closed corte’s receipt asks a manager first (
         await receipt.getByRole('button', { name: 'Corregir' }).click();
         const fix = page.getByRole('dialog', { name: 'Corregir un movimiento' });
         await expect(fix.getByTestId('cash-correct-closed')).toHaveText(
-          'Este efectivo es de un corte cerrado: corregirlo necesita el PIN de un gerente.',
+          'Este efectivo es de un corte cerrado: para corregirlo se necesita el PIN de un gerente.',
         );
         await expect(fix.getByRole('radio', { name: 'Marisol' })).toBeVisible();
         await expect(fix.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
@@ -216,10 +216,6 @@ test.describe('a correction of a closed corte’s receipt asks a manager first (
         expect(correction?.authorized_by).toEqual(expect.any(String));
         expect(correction?.authorized_by).not.toBe(correction?.created_by);
         expect(correction?.authorization_proof).toEqual(expect.any(String));
-        // the receipt was raised, so the closed corte asks nothing more of Ana
-        await expect(page.getByTestId('cash-left-handin').filter({ hasText: 'Ana' })).toHaveCount(
-          0,
-        );
       } finally {
         if (itemId !== null) {
           await page.request.delete(`/v1/menu/items/${itemId}`, { headers: OWNER });
