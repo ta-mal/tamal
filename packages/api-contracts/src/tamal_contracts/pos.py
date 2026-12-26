@@ -607,10 +607,13 @@ class SyncFlag(StrEnum):
     # left). `tip_not_theirs`: it names a payment the server holds that is not a card tip of the
     # waiter it pays (another waiter's, another location's, not a card payment, no tip); that
     # tip stays owed to its own waiter whatever the flag (`CashMovement.covers_payment_ids`).
-    # `tip_amount_mismatch`: the server holds every payment it names and its amount is not the
-    # sum of their tips. `tip_paid_self`: the person who wrote it is the waiter it pays, and no
-    # one else authorized it. A payout that arrives before the server holds its payments gets
-    # neither of the first two; the tip it names is still paid only to its own waiter.
+    # `tip_amount_mismatch`: its amount is below the tips of the payments it names that the
+    # server holds, or, holding them all, is not their sum. `tip_paid_self`: the person who wrote
+    # it is the waiter it pays, and no manager (`pos.reopen`) authorized it. A payout that
+    # arrives before the server holds its payments gets neither of the first two; the tip it
+    # names is still paid only to its own waiter. A second payout of a tip another standing
+    # payout names (one not flagged `tip_not_theirs`) is `duplicate_hand_in`, whoever holds the
+    # table now.
     tip_not_theirs = "tip_not_theirs"
     tip_amount_mismatch = "tip_amount_mismatch"
     tip_paid_self = "tip_paid_self"

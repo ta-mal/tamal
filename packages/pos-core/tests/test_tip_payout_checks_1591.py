@@ -32,7 +32,12 @@ from tamal_pos_core.table_cash import covered_payments_of
 from tamal_pos_core.tip_payout import tips_paid_of, waiter_at
 
 ANA = UUID(int=15)
-PEOPLE = {**STAFF, ANA: ROLE_PERMISSIONS[Role.waiter]}
+OTHER_CASHIER = UUID(int=16)
+PEOPLE = {
+    **STAFF,
+    ANA: ROLE_PERMISSIONS[Role.waiter],
+    OTHER_CASHIER: ROLE_PERMISSIONS[Role.cashier],
+}
 SHIFTS = {s.id: s for s in (OPEN, OTHER)}
 TIP = 3683
 
@@ -179,6 +184,34 @@ def test_two_honest_payouts_still_flag_the_second() -> None:
         held = _arrive([CARD], first, second)
         assert SyncFlag.duplicate_hand_in in held[second.id].flags
         assert SyncFlag.duplicate_hand_in not in held[first.id].flags
+
+
+def test_a_second_payout_after_a_late_hand_over_is_still_flagged() -> None:
+    # review round 1: Pedro was paid; a hand-over to Ana from before the payment arrives later
+    # (real or, until #1602, forged), so Caja offers the tip to Ana: her payout is a second one
+    held = _arrive([CARD], _to(WAITER, 1, t=31))
+    handed = _handed(CARD, 5)
+    ctx = _ctx([handed], list(held.values()), OPEN.device_id)
+    (second,) = _merge(ctx, _to(ANA, 2, t=40))
+    assert second.flags == [SyncFlag.duplicate_hand_in]
+    # what is paid follows who earned it: Ana is owed it, so the second payout pays it
+    moves = [*held.values(), second]
+    assert tips_paid_of(moves, orders=[handed]) == {_pay_id(CARD): second.id}
+
+
+def test_an_unknown_id_does_not_hide_a_payout_short_of_the_tips() -> None:
+    # security review round 1: a payout of 1 centavo naming Pedro's tip and an id the server
+    # never holds is still short of the tip it holds
+    short = _to(WAITER, amount=1, covers=[_pay_id(CARD), uid(9, 999)])
+    (held,) = _arrive([CARD], short).values()
+    assert held.flags == [SyncFlag.tip_amount_mismatch]
+
+
+def test_only_a_manager_clears_a_cashier_paying_herself() -> None:
+    mine = _handed(CARD, 5, to=CASHIER)
+    other_cashier = _to(CASHIER).model_copy(update={"authorized_by": OTHER_CASHIER})
+    (held,) = _arrive([mine], other_cashier).values()
+    assert SyncFlag.tip_paid_self in held.flags
 
 
 def test_payouts_and_receipts_are_matched_apart() -> None:

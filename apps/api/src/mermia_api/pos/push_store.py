@@ -331,10 +331,12 @@ def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> di
     return {payment_id: movement_id for payment_id, movement_id in rows}
 
 
-MAX_TIP_ORDERS = 200
-"""#1591: at most this many orders a push's payouts name are read (a tablet's payouts name one
-waiter's card payments of a day). A payment past it is told nothing of: not flagged, and read as
-paid by a payout naming it (`tip_payout.pays`), as one whose order is not on the server yet."""
+MAX_TIP_PAYMENTS = 2000
+MAX_TIP_ORDERS = 1000
+"""#1591: at most this many payments a push's payouts name, and orders of them, are read (a
+tablet's payouts name its waiters' card payments of a day). A payment past them is told nothing
+of: not flagged, and read as paid by a payout naming it (`tip_payout.pays`), as one whose order
+is not on the server yet. A forged push cannot make the push read more."""
 
 
 def load_tip_checks(
@@ -347,10 +349,15 @@ def load_tip_checks(
     wanted = sorted(set(payment_ids))
     if not wanted:
         return {}, {}, frozenset()
+    if len(wanted) > MAX_TIP_PAYMENTS:
+        log.warning("pos push: device %s payouts name %d payments; reading %d",
+                    device_id, len(wanted), MAX_TIP_PAYMENTS)  # fmt: skip
+        wanted = wanted[:MAX_TIP_PAYMENTS]
     payouts = [
         movement_id
         for (movement_id,) in conn.execute(
-            "select movement_id from app.pos_push_tip_payouts(%s, %s)", (device_id, wanted)
+            "select movement_id from app.pos_push_tip_payouts(%s, %s) limit %s",
+            (device_id, wanted, MAX_TIP_PAYMENTS),
         ).fetchall()
     ]
     rows = conn.execute(

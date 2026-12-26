@@ -79,6 +79,18 @@ select lives_ok($$select app.pos_push_write_cash_movement('f1591000-0000-7000-80
   pg_temp.payout('f1591000-0000-7000-8000-00000000e003', array['f1591000-0000-7000-8000-0000000000f8'],
                  '[]'::jsonb))$$,
   'and one of a payment the push does not ask about');
+-- review round 1: a payout of the same payment ids written at another location, or in another
+-- tenant, is never read by this device
+insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, from_staff_id,
+                                      covers_payment_ids, created_at_device, created_by, device_id, change_seq)
+  select p.tenant_id, p.location_id, p.shift_id, 'tip_payout', 3683, 'waiter_card_tips', p.created_by,
+         array['f1591000-0000-7000-8000-0000000000f1', 'f1591000-0000-7000-8000-0000000000f9']::uuid[],
+         now(), p.created_by, p.device_id, 9
+  from public.pos_payment p
+  where p.id in ('f1591000-0000-7000-8000-0000000000f2', 'f1591000-0000-7000-8000-0000000000f3');
+select is((select count(*)::int from public.pos_cash_movement where kind = 'tip_payout'
+             and covers_payment_ids @> array['f1591000-0000-7000-8000-0000000000f9']::uuid[]), 3,
+          'two payouts elsewhere name the same ids');
 select results_eq(
   $$select movement_id::text from app.pos_push_tip_payouts('f1591000-0000-7000-8000-0000000000d1',
       array['f1591000-0000-7000-8000-0000000000f1', 'f1591000-0000-7000-8000-0000000000f9']::uuid[])$$,

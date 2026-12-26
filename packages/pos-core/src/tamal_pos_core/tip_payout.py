@@ -20,8 +20,9 @@ payments whose tips it pays (`covers_payment_ids`). It is a fact added by id and
   payouts only, never against receipts (`table_cash.covered_payments_of` reads receipts only);
 - #1591: when it arrives and the server holds the payments it names, a payout naming one that
   is not a card tip of its waiter is flagged `tip_not_theirs`, and one whose amount is not the
-  sum of their tips `tip_amount_mismatch`; one a cashier wrote to herself with nobody else's
-  authorization is `tip_paid_self` (`payout_flags`). None refuses it: the cash went.
+  sum of their tips (or is below those it holds) `tip_amount_mismatch`; one a cashier wrote to
+  herself without a manager's authorization is `tip_paid_self` (`payout_flags`). None refuses
+  it: the cash went.
 
 The corte lists every payout with the waiter it paid, as it lists any cash out. Pure.
 """
@@ -34,6 +35,7 @@ import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
 from uuid import UUID
 
+from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
     CashMovementKind,
@@ -164,15 +166,20 @@ def tips_paid_of(
 
 def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1576, #1591: a payout that pays a tip (`pays`) another standing payout the server holds
-    (`ctx.tip_payouts`) also pays: two drawers paid the same tip. Its own id is not another
-    payout. Receipts are not read here (`table_cash.covered_payments_of` is receipts only)."""
+    (`ctx.tip_payouts`) already names: two drawers paid the same tip. The other is matched by
+    the ids it names, not by whose tip it reads as today (security review: a hand-over pushed
+    later, unchecked until #1602, must not make a second payout of a paid tip look clean); one
+    the server flagged `tip_not_theirs` is no payout of it. Its own id is not another payout.
+    Receipts are not read here (`table_cash.covered_payments_of` is receipts only)."""
     if not is_tip_payout(movement):
         return False
+    named: set[UUID] = set()
+    for m in ctx.tip_payouts.values():
+        if m.id != movement.id and payout_stands(m) and SyncFlag.tip_not_theirs not in m.flags:
+            named.update(m.covers_payment_ids or ())
     orders, elsewhere = ctx.tip_orders, ctx.tips_elsewhere
-    others = [m for m in ctx.tip_payouts.values() if m.id != movement.id and payout_stands(m)]
     return any(
-        pays(movement, i, orders, elsewhere)
-        and any(i in (m.covers_payment_ids or ()) and pays(m, i, orders, elsewhere) for m in others)
+        i in named and pays(movement, i, orders, elsewhere)
         for i in set(movement.covers_payment_ids or ())
     )
 
@@ -180,9 +187,9 @@ def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
 def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     """#1591 (proposed): the marks a payout gets when it arrives (stored, never refused):
     `tip_not_theirs` when the server holds a payment it names that it does not pay (`pays`: not
-    a card tip of its waiter, or another location's); `tip_amount_mismatch` when the server
-    holds every payment it names here and its amount is not the sum of their tips;
-    `tip_paid_self` when its writer is the waiter it pays and nobody else authorized it."""
+    a card tip of its waiter, or another location's); `tip_amount_mismatch` when its amount is
+    below the tips of the payments it names the server holds, or, holding them all, is not their
+    sum; `tip_paid_self` when its writer is the waiter it pays and no manager authorized it."""
     flags: set[SyncFlag] = set()
     if not is_tip_payout(movement):
         return flags
@@ -191,14 +198,25 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     known = {i for i in named if i in orders or i in elsewhere}
     if any(not pays(movement, i, orders, elsewhere) for i in known):
         flags.add(SyncFlag.tip_not_theirs)
-    if named and all(i in orders for i in named):
-        tips = sum(next(x.tip for x in orders[i].payments if x.id == i) for i in named)
-        if tips != movement.amount:
-            flags.add(SyncFlag.tip_amount_mismatch)
-    waiter = movement.from_staff_id
-    if movement.created_by == waiter and movement.authorized_by in (None, waiter):
+    # every tip it names when the server holds them all; else it is short of those it holds
+    # (security review: an id the server never holds must not hide a payout of 1 centavo)
+    tips = sum(next(x.tip for x in orders[i].payments if x.id == i) for i in named if i in orders)
+    if named and (
+        movement.amount < tips or (movement.amount != tips and all(i in orders for i in named))
+    ):
+        flags.add(SyncFlag.tip_amount_mismatch)
+    if movement.created_by == movement.from_staff_id and not _by_a_manager(movement, ctx):
         flags.add(SyncFlag.tip_paid_self)
     return flags
+
+
+def _by_a_manager(movement: CashMovement, ctx: PushContext) -> bool:
+    """#1591: someone else authorized it who holds `pos.reopen` (a manager's, as for a closed
+    shift's cash); with no staff list, anyone else."""
+    by = movement.authorized_by
+    if by is None or by == movement.from_staff_id:
+        return False
+    return ctx.staff is None or Permission.pos_reopen in ctx.staff.get(by, ())
 
 
 def payouts_of_orders(
