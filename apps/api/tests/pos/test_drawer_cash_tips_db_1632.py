@@ -82,7 +82,8 @@ def test_a_cash_tip_at_the_drawer_is_owed_to_her_and_paid_to_her_alone(
     sale = _at_the_drawer(rig, day.centro, waiter, day.cashier, shift.id, table)
     answer = rig.push(day.centro, orders=[sale], shifts=[shift], sent=SENT)
     assert all(r.code is None for r in answer.results), answer
-    assert "sync_conflict" not in answer.results[0].flags  # the table is the location's
+    (stored,) = [r for r in answer.results if r.id == sale.id]
+    assert "sync_conflict" not in stored.flags  # the table is the location's
     pay = sale.payments[0].id
 
     before = _report(day, shift)
