@@ -46,9 +46,9 @@ def tips_paid_of(
     cash_movements: Iterable[CashMovement], staff_id: UUID | None = None
 ) -> dict[UUID, UUID]:
     """By card payment id, the payout that paid its tip: the earliest standing one that names it,
-    by (`created_at`, id); given `staff_id`, only payouts to that waiter (a payout to one waiter
-    naming another's payments pays the other nothing). Any order of the movements ends the
-    same. The app's `tipsPaidOf`."""
+    by (`created_at`, id); given `staff_id`, only payouts to that waiter (what her "ya te las
+    pagó" counts; what is still owed reads every standing payout, whoever it names). Any order of
+    the movements ends the same. The app's `tipsPaidOf`."""
     got: dict[UUID, UUID] = {}
     payouts = [
         m

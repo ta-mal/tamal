@@ -21,8 +21,8 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
  * (`created_at`, id). The server's `tips_paid_of`. Security review: never a payout the server
  * holds as not a cashier's (`crossStands`: `permission_missing`, `identity_unverified`,
  * `unknown_staff`; its cash still left its drawer), so a waiter's own tablet cannot mark tips
- * paid; and, given `staffId`, only payouts to her, so a payout to one waiter that names
- * another's payments pays the other nothing.
+ * paid. Given `staffId`, only payouts to her: what her "ya te las pagó" counts. What is still
+ * owed reads every standing payout, whoever it names (`waiterTipsOf`).
  */
 export function tipsPaidOf(
   movements: readonly CashMovement[],
@@ -117,6 +117,8 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   // it): who held the table can change when a late hand-over arrives, and a tablet must never
   // offer to pay the same tip twice (skeptic review, round 2); "ya te las pagó" counts only
   // payouts to her
+  // TODO: #1591: a payout the server flags for naming another waiter's payments pays nothing, so
+  // her tips are owed again (today a cashier's payout to someone else hides them)
   const paidAny = tipsPaidOf(input.movements);
   const paidHer = tipsPaidOf(input.movements, staffId);
   const day = input.orders.filter(
