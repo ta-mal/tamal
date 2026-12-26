@@ -380,6 +380,10 @@ export const S = {
     unsent: (n: number) => (n === 1 ? '1 sin subir' : `${n} sin subir`),
     /** The oldest of them is more than a day old: the manager must know. */
     unsentLate: 'Más de un día sin subir · avisa al gerente',
+    // DECISION (proposed, recommended default, 2026-12-25, TM-1563; design addition, ERMO to
+    // confirm): after orders waited with no internet, one notice says they went up.
+    uploaded: (n: number) =>
+      n === 1 ? 'Listo: se subió 1 pedido' : `Listo: se subieron ${n} pedidos`,
   },
   /** The POS floor (#164). */
   pos: {
@@ -956,6 +960,15 @@ export const S = {
       // the entries are only station chips, so the bar's left label says what happened (the
       // dishes went, no ticket came out) in place of "2 artículos"; no extra row.
       unprintedBrief: 'Enviado, no se imprimió',
+      // DECISION (proposed, recommended default, 2026-12-25, TM-1563): Enviar with no internet
+      // says first that the order is kept on this device and goes up by itself (D29's words),
+      // never that the printer failed for want of a connection; a printer fault of its own is
+      // still said, apart. The phone's bar says it in short.
+      offlineSaved:
+        'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
+      offlineBrief: 'Sin internet · guardado aquí',
+      offlineTail: (stations: string) =>
+        `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
       sendFailedTail:
         'Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.',

@@ -1,0 +1,48 @@
+import { useSyncExternalStore } from 'react';
+import { localSync } from '../local/store';
+import { syncStatus } from '../local/sync';
+import { watchUploads } from './uploadWatch';
+
+/** How long "Listo: se subieron N pedidos" stays: long enough to read at a glance. */
+const NOTICE_MS = 8000;
+
+/**
+ * TM-1563: one watch for the whole app, so Mesas and the order screen show the same notice once
+ * and a screen opened later does not start counting again. It follows the sync engine.
+ */
+let watch = 0;
+let shown: number | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+
+function tell(): void {
+  for (const listener of listeners) listener();
+}
+
+function check(): void {
+  const state = localSync.getState();
+  const next = watchUploads(watch, syncStatus(state), state.outbox.waiting);
+  watch = next.watch;
+  if (next.done === null) return;
+  shown = next.done;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    shown = null;
+    tell();
+  }, NOTICE_MS);
+  tell();
+}
+
+localSync.subscribe(check);
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** How many orders just went up after waiting with no internet; null: nothing to say. */
+export function useUploadedNotice(): number | null {
+  return useSyncExternalStore(subscribe, () => shown);
+}

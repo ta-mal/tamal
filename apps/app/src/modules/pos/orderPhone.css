@@ -129,6 +129,18 @@
   .panel:has(> .pos-order) .greeting-notes {
     display: none;
   }
+  /* TM-1563: but with no internet the order says it in its own chip, and once that the orders
+     went up. Empty, it stays in the page for screen readers, out of the flow: it takes no row. */
+  .panel > .pos-order > .pos-order-sync {
+    display: flex;
+  }
+  .panel > .pos-order > .pos-order-sync:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .pos-ticket-scroll {
     flex: 0 1 auto;
     min-height: 72px;

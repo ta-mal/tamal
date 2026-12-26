@@ -203,6 +203,11 @@ function problemOf(error: unknown): SyncProblem {
 }
 
 const offline = (state: ConnectivityState): boolean => connectionStatus(state) === 'offline';
+/**
+ * No network, or the last call could not reach the server (TM-1563): `navigator.onLine` says
+ * "online" on a Wi-Fi with no internet, so a failed call counts as much as the device's word.
+ */
+const cutOff = (state: ConnectivityState): boolean => connectionStatus(state) !== 'online';
 
 export function createSyncEngine(options: SyncOptions): SyncEngine {
   const { connectivity } = options;
@@ -544,12 +549,20 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       set({ active: true });
       let wasOffline = offline(connectivity.getState());
       const stopConnectivity = connectivity.subscribe(() => {
-        const isOffline = offline(connectivity.getState());
+        const link = connectivity.getState();
+        const isOffline = offline(link);
         if (wasOffline && !isOffline) {
           notBefore = 0;
           tick();
         }
         wasOffline = isOffline;
+        // TM-1563: the device lost its network, or a call could not reach the server. No cycle
+        // runs with no network, so the screen is told now: it never reads "Al día" meanwhile.
+        // A problem already known (an app too old, a failure) keeps its own word; the next cycle
+        // that gets through clears this one.
+        if (cutOff(link) && current === run && state.active && state.problem === null) {
+          set({ problem: 'unreachable' });
+        }
       });
       const onVisible = () => {
         if (document.visibilityState === 'visible') tick();
@@ -647,9 +660,16 @@ export type SyncStatus =
 
 export function syncStatus(state: SyncState): SyncStatus {
   if (!state.active) return 'off';
-  if (state.phase !== 'idle') return 'syncing';
+  // TM-1563: no network or no server wins over a cycle trying again: it stays "Sin internet"
+  // until a cycle gets through, not a blink of "Sincronizando…" at every try.
   if (state.problem === 'unreachable') return 'offline';
+  if (state.phase !== 'idle') return 'syncing';
   if (state.problem === 'upgradeRequired') return 'update';
   if (state.problem !== null) return 'attention';
-  return state.lastSyncedAt === null ? 'syncing' : 'upToDate';
+  if (state.lastSyncedAt === null) return 'syncing';
+  // "Al día" only with nothing of this location on its way (TM-1563): a sale the server has not
+  // confirmed is "Sincronizando…" until it is, or says the push failed.
+  const { outbox } = state;
+  if (outbox.waiting + outbox.cashWaiting === 0) return 'upToDate';
+  return outbox.problem !== null && outbox.problem !== 'unreachable' ? 'attention' : 'syncing';
 }

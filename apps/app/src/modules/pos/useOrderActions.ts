@@ -9,6 +9,7 @@ import {
   type VoidDishInput,
 } from '../../local/orderStore';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
+import { offlineNow } from '../../local/offlineNow';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
@@ -91,7 +92,9 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function stationsNote(
   sent: boolean,
   list: readonly { stationId: string; stationName: string; reason: string }[],
+  offline = false,
 ): SendNote {
+  if (offline && sent) return offlineNote(list);
   const reasons = new Set(list.map((f) => f.reason));
   const shared = reasons.size === 1 ? printFailureText(list[0]?.reason ?? 'offline') : null;
   const who = joinNamesLower(list.map((f) => f.stationName));
@@ -114,6 +117,43 @@ export function stationsNote(
         : S.pos.ticket.sendFailedTitle(f.stationName),
       ...(shared === null ? { why: capital(printFailureText(f.reason)) } : {}),
       reprint: sent,
+    })),
+    tail: shared === null ? tail : `${capital(shared)} ${tail}`,
+  };
+}
+
+/**
+ * TM-1563: the same note when the device has no internet. It says first that the order is kept
+ * here and goes up by itself; a printer that does not answer is taken as the same lost
+ * connection and gets no reason of its own (it is not the printer's fault). Any other printer
+ * fault (no paper, no printer here) is still said, apart, in the tail. Each station keeps its
+ * "Reimprimir": no ticket came out.
+ */
+function offlineNote(
+  list: readonly { stationId: string; stationName: string; reason: string }[],
+): SendNote {
+  const own = list.filter((f) => f.reason !== 'offline');
+  const reasons = new Set(own.map((f) => f.reason));
+  // One printer fault shared by every station that had one is said once, in the tail.
+  const shared = reasons.size === 1 ? printFailureText(own[0]?.reason ?? 'offline') : null;
+  const tail = S.pos.ticket.offlineTail(joinNamesLower(list.map((f) => f.stationName)));
+  return {
+    tone: 'bad',
+    brief: S.pos.ticket.offlineBrief,
+    lead: S.pos.ticket.offlineSaved,
+    text: [
+      S.pos.ticket.offlineSaved,
+      ...list.map((f) => S.pos.ticket.unprintedTitle(f.stationName)),
+      tail,
+    ].join(' '),
+    items: list.map((f) => ({
+      stationId: f.stationId,
+      stationName: f.stationName,
+      title: S.pos.ticket.unprintedTitle(f.stationName),
+      ...(shared === null && f.reason !== 'offline'
+        ? { why: capital(printFailureText(f.reason)) }
+        : {}),
+      reprint: true,
     })),
     tail: shared === null ? tail : `${capital(shared)} ${tail}`,
   };
@@ -547,7 +587,8 @@ export function useOrderActions(
           failedRef.current = failed.length > 0 || result.unprinted.length > 0;
           setFailures(result.unprinted.filter((f) => f.reason !== 'no_printer'));
           if (result.unprinted.length > 0) {
-            setSendNote(stationsNote(true, result.unprinted));
+            // TM-1563: with no internet, the note says the order is kept here, not "no printer".
+            setSendNote(stationsNote(true, result.unprinted, offlineNow()));
           } else if (failed.length > 0) {
             // One entry per station: each printer has its own reason (#1129).
             setSendNote(stationsNote(false, failed));
