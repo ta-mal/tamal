@@ -125,6 +125,35 @@ describe('the connectivity store', () => {
       vi.useRealTimers();
     }
   });
+
+  it('after the Wi-Fi drops, only answers to calls made before it are late (TM-1563)', () => {
+    // The device starts online; the `offline` event comes while a call is on its way.
+    vi.useFakeTimers({ now: 2_000_000 });
+    const device = { onLine: true };
+    vi.stubGlobal('navigator', device);
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    try {
+      const connectivity = createConnectivity({ probe: () => Promise.resolve() });
+      const stop = connectivity.start();
+      const before = Date.now();
+      vi.advanceTimersByTime(1000);
+      device.onLine = false;
+      window.dispatchEvent(new Event('offline'));
+      expect(connectivity.getState().network).toBe('offline');
+
+      connectivity.reportApi(true, before);
+      expect(connectivity.getState()).toEqual({ network: 'offline', api: 'reachable' });
+
+      vi.advanceTimersByTime(1000);
+      connectivity.reportApi(true, Date.now());
+      expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('observeApi', () => {

@@ -108,6 +108,8 @@ test.describe('the floor summary follows "Mis mesas" (#1535)', () => {
     await view(page).getByRole('button', { name: 'Mis mesas' }).click();
     await expect(summary(page)).toContainText(/\d+ mesas? tuyas?/);
     const unseen = (await dueOf(page)) - (await tilesOwed(page));
+    // Orders on tables this tablet has no tile for only add to her line, never take from it.
+    expect(unseen).toBeGreaterThanOrEqual(0);
     await view(page).getByRole('button', { name: 'Todas' }).click();
     await expect(summary(page)).toContainText('ocupadas');
 

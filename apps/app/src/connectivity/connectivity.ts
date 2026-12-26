@@ -69,6 +69,7 @@ export function createConnectivity(options: ConnectivityOptions): Connectivity {
   let retries = 0;
   let probing = false;
   /** When the device last said it had no network (device clock). */
+  // TODO: #1568 use performance.now() here and for `startedAt`: a device clock set back reads a fresh call as late.
   let offlineSince = state.network === 'offline' ? Date.now() : -Infinity;
 
   function set(next: ConnectivityState): void {
