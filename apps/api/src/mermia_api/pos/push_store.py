@@ -108,6 +108,9 @@ class Known:
     former_staff: frozenset[UUID] = frozenset()
     """#1485, #1487: the location's deactivated staff with a POS role
     (`PushContext.former_staff`)."""
+    sold_out: dict[UUID, dt.datetime | None] = field(default_factory=dict)
+    """#1626: the dishes asked for that the location holds agotado, each with the instant of
+    its mark (`PushContext.sold_out`)."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -445,6 +448,7 @@ def load_known(
         "pin_session": {},
         "table": {},
         "former_staff": {},  # #1485: deactivated, with their POS role
+        "sold_out": {},  # #1626: agotado at the location, with the instant of the mark
     }
     unknown: set[str] = set()
     for kind, row_id, value in rows:
@@ -475,6 +479,11 @@ def load_known(
             if collect and v == Role.waiter.value
         ),
         former_staff=frozenset(found["former_staff"]),
+        sold_out={
+            # a null instant (a dish marked before the column was kept) counts for any send
+            k: dt.datetime.fromisoformat(v) if v else None
+            for k, v in found["sold_out"].items()
+        },
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
     )

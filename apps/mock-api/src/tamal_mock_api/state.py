@@ -229,6 +229,8 @@ class PosState:
             device_id=device_id,
             proof_keys=proof_keys,
             menu_prices=self.menu_prices() if check_prices else None,
+            # #1626: a dish sent while it was agotado is stored and flagged `sold_out_sent`
+            sold_out=self.sold_out(),
             # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`
@@ -384,6 +386,13 @@ class PosState:
         changed = [self.groups[g.id][1] if g.id in self.groups else g for g in demo.MODIFIER_GROUPS]
         created = [g for key, (_, g) in self.groups.items() if key not in demo_ids]
         return [*changed, *created]
+
+    def sold_out(self) -> dict[UUID, dt.datetime | None]:
+        """#1626: the dishes marked agotado, each with the clock of the mark that stands (None:
+        agotado in the demo from the start, with no mark)."""
+        return {
+            m.id: self.availability_clock.get(m.id) for m in self.full_menu() if not m.is_available
+        }
 
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per

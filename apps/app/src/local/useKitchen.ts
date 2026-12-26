@@ -1,7 +1,13 @@
 import type { Order } from '@tamal/api-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
-import { readKitchenOrders, readKitchenStaff, readStaffNames, readWeightItems } from './queries';
+import {
+  readKitchenOrders,
+  readKitchenStaff,
+  readSoldOutItems,
+  readStaffNames,
+  readWeightItems,
+} from './queries';
 import { localDb, useSyncState } from './store';
 import { localWrites } from './writes';
 
@@ -9,6 +15,8 @@ export interface LocalKitchen {
   /** Null until the first read answers. */
   orders: Order[] | null;
   weightItems: ReadonlySet<string>;
+  /** #1626: the dishes agotado on this tablet's menu now. */
+  soldOutItems: ReadonlySet<string>;
   /** #1571: the staff list with who holds `pos.kitchen`, read with the orders. */
   kitchen: KitchenStaff;
   /** #1580: each person's name, for an event a manager may vouch for. */
@@ -24,6 +32,7 @@ export function useKitchenOrders(): LocalKitchen {
   const [state, setState] = useState<LocalKitchen>({
     orders: null,
     weightItems: new Set(),
+    soldOutItems: new Set(),
     kitchen: new Map(),
     names: new Map(),
     failed: false,
@@ -36,12 +45,14 @@ export function useKitchenOrders(): LocalKitchen {
           ? {
               orders: [],
               weightItems: new Set<string>(),
+              soldOutItems: new Set<string>(),
               kitchen: new Map<string, boolean>(),
               names: new Map<string, string>(),
             }
           : {
               orders: await readKitchenOrders(db, Date.now()),
               weightItems: await readWeightItems(db),
+              soldOutItems: await readSoldOutItems(db),
               kitchen: await readKitchenStaff(db),
               names: await readStaffNames(db),
             },
