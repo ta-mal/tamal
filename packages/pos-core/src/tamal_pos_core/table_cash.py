@@ -258,7 +258,7 @@ def hand_in_worth(pay: Payment) -> int:
     """#1576 (proposed, recommended default "propina-tuya"): what a waiter's cash at the table is
     worth to the drawer: the cash for the sale (`amount`). Her cash tip (`tip`) is hers to keep,
     so it is never handed over, received, taken back by a refund the drawer paid, or left with
-    her by a close. Before v0.115.0 it was `amount + tip`."""
+    her by a close. Before v0.118.0 it was `amount + tip`."""
     return pay.amount
 
 

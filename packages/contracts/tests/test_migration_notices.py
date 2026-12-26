@@ -198,6 +198,7 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "order_event_served.sql",
         "menu_item_dish_info.sql",
         "pos_line_allergy.sql",
+        "pos_order_event_unproven.sql",
         "pos_tip_payout_kind.sql",
         "pos_tip_payout.sql",
     ]

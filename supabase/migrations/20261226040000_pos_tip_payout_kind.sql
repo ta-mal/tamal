@@ -1,4 +1,4 @@
--- #1576 (proposed, recommended default "propina-tuya"; contract v0.115.0): the cashier pays a
+-- #1576 (proposed, recommended default "propina-tuya"; contract v0.118.0): the cashier pays a
 -- waiter her card tips from the drawer when she hands in her cash ("Recibir"): a
 -- pos_cash_movement of the new kind `tip_payout` (tamal_contracts.pos.CashMovementKind), naming
 -- the waiter (from_staff_id) and the card payments whose tips it pays (covers_payment_ids). It

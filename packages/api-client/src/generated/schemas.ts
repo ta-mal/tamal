@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.115.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.118.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -349,7 +349,7 @@ export interface CashMovement {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   corrects_id?: string | null;
-  /** Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.115.0 (#1576, proposed, "propina-tuya") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout or receipt names is stored and flagged `duplicate_hand_in`, and its amount still left its drawer. */
+  /** Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.118.0 (#1576, proposed, "propina-tuya") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout or receipt names is stored and flagged `duplicate_hand_in`, and its amount still left its drawer. */
   covers_payment_ids?: string[] | null;
   created_at: string;
   created_by: string;
@@ -360,7 +360,7 @@ export interface CashMovement {
   flags?: SyncFlag[];
   /** Since v0.94.0 (#1487, proposed): only with `from_staff_id`, and without `covers_payment_ids` (with them: #1511 below). The closed shift of the location whose close left this waiter's cash with her (`ShiftClose.hand_ins_left`), received now in a later shift: the cash enters this movement's drawer (`shift_id`) as any cash-in, it is no hand-in of this shift, and the closed shift's report counts it as received after the close (`HandIn.received_after_close`). A manager's: when neither `created_by` nor `authorized_by` holds `pos.reopen`, it is stored and flagged `permission_missing`; an `authorization_proof` signs `from_staff_id` and this id too. Since v0.96.0 (#1502, proposed) a `write_off` names the closed shift and the waiter too (both required): what it writes off is out of what she still owes there, in no drawer (`shift_id` is the device's open shift it was recorded in), with the same manager's rule and proof. Since v0.98.0 (#1511, proposed, "cualquier-turno"): a `cash_in` that names it WITH `covers_payment_ids` receives a waiter's cash she took at the table in another OPEN shift of the location (the shift her tablet charged into): the cash enters this movement's drawer as any cash-in, it is no hand-in of this shift, and in the named shift the covered payments are hers to hand over no more (`HandIn.pending`); they stay that shift's sales. Not a manager's: `pos.cash_movement` is enough, unless the server holds the named shift closed (then `pos.reopen`, as above). One flagged `permission_missing`, `unknown_staff` or `identity_unverified` still puts its cash in its own drawer but receives nothing in the named shift. It is never counted as received after a close (`HandIn.received_after_close`). A receipt that covers a payment another receipt the server holds already covers is stored and flagged `duplicate_hand_in`; one naming another location's shift is refused `wrong_location`. */
   from_shift_id?: string | null;
-  /** Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". Since v0.115.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card tips to (required there). */
+  /** Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". Since v0.118.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card tips to (required there). */
   from_staff_id?: string | null;
   id: string;
   kind: CashMovementKind;
@@ -1406,14 +1406,14 @@ export interface GuestCheckoutStarted {
  * it is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):
  * what is still to hand over is `amount + tips - received` (never below 0; the report lists
  * it as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale. Since
- * v0.115.0 (#1576, proposed, "propina-tuya") she keeps her cash tips: `pending` and `received`
+ * v0.118.0 (#1576, proposed, "propina-tuya") she keeps her cash tips: `pending` and `received`
  * count only the cash for sales (`amount`), never `tips`.
  */
 export interface HandIn {
   /** Cash applied to checks, tips left out. */
   amount: Centavos;
   count: number;
-  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with what a refund paid from the drawer before a receipt took back, plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.115.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
+  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with what a refund paid from the drawer before a receipt took back, plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.118.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
   pending?: Centavos | null;
   /** Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
@@ -2333,6 +2333,8 @@ export interface OrderEvent {
   kind: OrderEventKind;
   note?: string | null;
   reason_code?: string | null;
+  /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. */
+  unproven?: boolean;
 }
 
 /**

@@ -185,12 +185,15 @@ export async function readKitchenOrders(db: LocalDb, nowMs: number): Promise<Ord
  * "Revisado" count on a screen (`checksAllergy`, `marksReady`).
  */
 export async function readKitchenStaff(db: LocalDb): Promise<Map<string, boolean>> {
-  const found = new Map<string, boolean>();
-  for (const row of await db.query(`SELECT doc FROM staff ORDER BY sort_order, id`)) {
-    const person = JSON.parse(String(row.doc)) as PosStaff;
-    found.set(person.id, hasPermission(person.permissions, 'pos.kitchen'));
-  }
-  return found;
+  const rows = await db.query(`SELECT doc FROM staff ORDER BY sort_order, id`);
+  return kitchenStaffOf(rows.map((row) => JSON.parse(String(row.doc)) as PosStaff));
+}
+
+/** Each person of the staff list with whether they hold `pos.kitchen` (#1571). */
+function kitchenStaffOf(people: readonly PosStaff[]): Map<string, boolean> {
+  return new Map(
+    people.map((person) => [person.id, hasPermission(person.permissions, 'pos.kitchen')]),
+  );
 }
 
 export async function readStations(db: LocalDb): Promise<Station[]> {
@@ -280,6 +283,11 @@ export interface Floor {
   waiters: readonly { id: string; name: string }[];
   /** #1543: the location's active stations: only kitchen ones hold a tile's "En cocina". */
   stations?: readonly Station[];
+  /**
+   * #1573: the staff list with who holds `pos.kitchen`: a tile's "Lista para servir" counts a
+   * "Listo" as Cocina does (`marksReady`).
+   */
+  kitchen?: ReadonlyMap<string, boolean>;
 }
 
 /**
@@ -318,8 +326,8 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
   }
   const names: Record<string, string> = {};
   const waiters: { id: string; name: string }[] = [];
-  for (const row of staffRows) {
-    const person = JSON.parse(String(row.doc)) as PosStaff;
+  const people = staffRows.map((row) => JSON.parse(String(row.doc)) as PosStaff);
+  for (const person of people) {
     names[person.id] = person.display_name;
     if (person.is_active && hasPermission(person.permissions, 'pos.sell')) {
       waiters.push({ id: person.id, name: person.display_name });
@@ -337,6 +345,7 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     elsewhere: loose,
     names,
     stations: await readStations(db),
+    kitchen: kitchenStaffOf(people),
   };
 }
 

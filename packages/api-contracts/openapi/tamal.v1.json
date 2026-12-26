@@ -1091,7 +1091,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.115.0 (#1576, proposed, \"propina-tuya\") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout or receipt names is stored and flagged `duplicate_hand_in`, and its amount still left its drawer.",
+            "description": "Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.118.0 (#1576, proposed, \"propina-tuya\") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout or receipt names is stored and flagged `duplicate_hand_in`, and its amount still left its drawer.",
             "title": "Covers Payment Ids"
           },
           "created_at": {
@@ -1154,7 +1154,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's \"Recibir\". It moves that cash into the drawer's count and takes it off the waiter's \"por entregar\". Since v0.115.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card tips to (required there).",
+            "description": "Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's \"Recibir\". It moves that cash into the drawer's count and takes it off the waiter's \"por entregar\". Since v0.118.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card tips to (required there).",
             "title": "From Staff Id"
           },
           "id": {
@@ -4111,7 +4111,7 @@
       },
       "HandIn": {
         "additionalProperties": false,
-        "description": "Since v0.79.0 (#1250, proposed): a waiter's cash at the table, one line per person. Since\nv0.89.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and\nit is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):\nwhat is still to hand over is `amount + tips - received` (never below 0; the report lists\nit as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale. Since\nv0.115.0 (#1576, proposed, \"propina-tuya\") she keeps her cash tips: `pending` and `received`\ncount only the cash for sales (`amount`), never `tips`.",
+        "description": "Since v0.79.0 (#1250, proposed): a waiter's cash at the table, one line per person. Since\nv0.89.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and\nit is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):\nwhat is still to hand over is `amount + tips - received` (never below 0; the report lists\nit as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale. Since\nv0.118.0 (#1576, proposed, \"propina-tuya\") she keeps her cash tips: `pending` and `received`\ncount only the cash for sales (`amount`), never `tips`.",
         "properties": {
           "amount": {
             "description": "Cash applied to checks, tips left out.",
@@ -4136,7 +4136,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with what a refund paid from the drawer before a receipt took back, plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.115.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
+            "description": "Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with what a refund paid from the drawer before a receipt took back, plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.118.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
             "title": "Pending"
           },
           "received": {
@@ -8035,6 +8035,12 @@
               }
             ],
             "title": "Reason Code"
+          },
+          "unproven": {
+            "default": false,
+            "description": "Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet.",
+            "title": "Unproven",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17598,7 +17604,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.115.0"
+    "version": "0.118.0"
   },
   "openapi": "3.1.0",
   "paths": {

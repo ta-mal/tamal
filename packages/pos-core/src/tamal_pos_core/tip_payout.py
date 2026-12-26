@@ -64,7 +64,7 @@ def tips_paid_of(
 def payouts_of_orders(
     cash_movements: Iterable[CashMovement], orders: Iterable[Order]
 ) -> list[CashMovement]:
-    """What a snapshot sends beside `orders` (since v0.115.0): every payout that names a payment
+    """What a snapshot sends beside `orders` (since v0.118.0): every payout that names a payment
     of one of them, whatever shift paid it, by id. Without one paid in a shift that has closed
     since, a device would show those tips as still owed and its cashier would pay them again.
     The real API's `sync_read._TIP_PAYOUTS`."""
