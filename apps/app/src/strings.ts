@@ -1573,8 +1573,9 @@ export const S = {
           n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
       },
       // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out can
-      // be for later. Chips under the bar: "Ahora" (default) "15 min" "30 min" "45 min" "Otra
-      // hora"; the dishes reach the kitchen 15 minutes before; "Mandar ya" sends them at once.
+      // be for later. One chip in the order's bar, "Ahora" (default) or "Recoge 13:40", opens
+      // "¿Para cuándo?": "Ahora" "15 min" "30 min" "45 min" and "Otra hora"; the dishes reach the
+      // kitchen 15 minutes before; "Mandar ya" sends them at once.
       pickup: {
         group: '¿Para cuándo?',
         now: 'Ahora',
@@ -1582,9 +1583,8 @@ export const S = {
         presets: [15, 30, 45] as readonly number[],
         other: 'Otra hora',
         at: (clock: string) => `Recoge ${clock}`,
-        title: '¿A qué hora recoge?',
+        atWord: 'Recoge',
         subtitle: 'La hora de hoy en que viene el cliente.',
-        label: 'Hora',
         save: 'Guardar',
         past: 'Esa hora ya pasó. Elige una hora que falte.',
         fireNow: 'Mandar ya',

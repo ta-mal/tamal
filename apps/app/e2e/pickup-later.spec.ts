@@ -1,13 +1,14 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish, unfold } from './helpers';
+import { shot } from './r7-helpers';
 import { navigation } from './shell-helpers';
 
 /**
- * A take-out for later (TM-1649), against the mock API: the "¿Para cuándo?" chips cost one tap
- * for 15, 30 or 45 min and none for "Ahora"; "Recoge HH:MM" shows on the lit chip, on the floor
- * card and in Cocina, where the order waits under "Programados" until "Mandar ya"; a named,
- * timed take-out is never behind "Ver todos". Every test pairs its own tablet (what it sells stays
+ * A take-out for later (TM-1649), against the mock API: the "¿Para cuándo?" chip in the order's
+ * bar costs two taps for 15, 30 or 45 min (the chip, the preset) and none for "Ahora"; "Recoge
+ * HH:MM" shows on the lit chip, on the floor card and in Cocina, where the order waits under
+ * "Programados" until "Mandar ya"; a named, timed take-out is never behind "Ver todos". Every test pairs its own tablet (what it sells stays
  * on the tablet), makes its own dish and gives its orders names no other run uses.
  */
 
@@ -41,7 +42,26 @@ async function removeDish(page: Page, id: string): Promise<void> {
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 const sinMesa = (page: Page) => page.getByRole('region', { name: 'Sin mesa' });
-const bar = (page: Page) => page.getByRole('group', { name: '¿Para cuándo?' });
+/** The one "¿Para cuándo?" chip in the order's bar; it opens the sheet with the presets. */
+const chip = (page: Page) => page.getByTestId('pickup-bar');
+const presets = (page: Page) =>
+  page.getByRole('dialog').getByRole('group', { name: '¿Para cuándo?' });
+
+/** A preset: the chip, then the preset in the sheet (two taps); the sheet closes on the choice. */
+async function preset(page: Page, label: string, taps?: Taps): Promise<void> {
+  if (taps === undefined) await chip(page).click();
+  else await taps.tap(chip(page));
+  const button = presets(page).getByRole('button', { name: label, exact: true });
+  if (taps === undefined) await button.click();
+  else await taps.tap(button);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+/** The hour on the lit chip ("13:40"), read from its name: a phone shows the hour only. */
+async function litClock(page: Page): Promise<string> {
+  await expect(chip(page)).toHaveAccessibleName(/^¿Para cuándo\? Recoge \d{1,2}:\d{2}$/);
+  return (CLOCK.exec((await chip(page).getAttribute('aria-label')) ?? '') ?? [''])[0];
+}
 
 /** A tablet of its own: what it sells stays on it, so no other test sees these orders. */
 async function tablet(page: Page): Promise<void> {
@@ -67,7 +87,7 @@ async function startTakeout(page: Page, taps?: Taps): Promise<void> {
   if (taps === undefined) await button.click();
   else await taps.tap(button);
   await expect(page.getByRole('heading', { name: /Para llevar/ })).toBeVisible();
-  await expect(bar(page)).toBeVisible();
+  await expect(chip(page)).toBeVisible();
 }
 
 async function name(page: Page, who: string): Promise<void> {
@@ -108,30 +128,31 @@ async function openFloor(page: Page): Promise<void> {
 test.describe('a take-out for later (TM-1649)', () => {
   test.setTimeout(150_000);
 
-  test('"30 min" is one tap after the dish and "Ahora" needs none', async ({ page }, info) => {
+  test('"30 min" is two taps after the dish and "Ahora" needs none', async ({ page }, info) => {
     const dish = unique('Pozole');
     const id = await makeDish(page, dish);
     try {
       await tablet(page);
 
-      // "30 min": Para llevar, the dish, then exactly one tap on the chip.
+      // "30 min": Para llevar, the dish, then the chip and the preset: two taps (it was one when
+      // the chips were a row of their own, which cost the menu a row of dishes).
       const later = new Taps();
       await startTakeout(page, later);
       await addDish(page, dish, later);
       const afterDish = later.count;
-      await expect(bar(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      await later.tap(bar(page).getByRole('button', { name: '30 min', exact: true }));
+      await expect(chip(page)).toHaveAccessibleName('¿Para cuándo? Ahora');
+      await preset(page, '30 min', later);
       const pickupTaps = later.count - afterDish;
-      expect(pickupTaps).toBe(1);
-      const lit = bar(page).getByRole('button', { name: /^Recoge \d/ });
-      await expect(lit).toHaveAttribute('aria-pressed', 'true');
-      await expect(bar(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
+      expect(pickupTaps).toBe(2);
+      expect(await litClock(page)).not.toBe('');
+      await chip(page).click();
+      await expect(presets(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
         'aria-pressed',
         'false',
       );
+      await shot(page, 'pickup-sheet');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await send(page, later);
       await expect(page.getByText(/Programado/).first()).toBeVisible();
       info.annotations.push({
@@ -148,10 +169,7 @@ test.describe('a take-out for later (TM-1649)', () => {
         await startTakeout(page, now);
         await addDish(page, dishNow, now);
         const beforeBar = now.count;
-        await expect(bar(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
-          'aria-pressed',
-          'true',
-        );
+        await expect(chip(page)).toHaveAccessibleName('¿Para cuándo? Ahora');
         expect(now.count - beforeBar).toBe(0);
         await send(page, now);
         await expect(ticket(page).getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
@@ -185,11 +203,10 @@ test.describe('a take-out for later (TM-1649)', () => {
       await startTakeout(page);
       await name(page, who);
       await addDish(page, dish);
-      await bar(page).getByRole('button', { name: '30 min', exact: true }).click();
-      const lit = bar(page).getByRole('button', { name: /^Recoge \d/ });
-      await expect(lit).toHaveAttribute('aria-pressed', 'true');
-      const clock = (CLOCK.exec(await lit.innerText()) ?? [''])[0];
+      await preset(page, '30 min');
+      const clock = await litClock(page);
       expect(clock).not.toBe('');
+      await expect(chip(page)).toContainText(`Recoge ${clock}`);
       await send(page);
       await expect(page.getByText(/Programado/).first()).toBeVisible();
 
@@ -240,11 +257,8 @@ test.describe('a take-out for later (TM-1649)', () => {
       await startTakeout(page);
       await name(page, who);
       await addDish(page, dish);
-      await bar(page).getByRole('button', { name: '45 min', exact: true }).click();
-      await expect(bar(page).getByRole('button', { name: /^Recoge \d/ })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await preset(page, '45 min');
+      expect(await litClock(page)).not.toBe('');
       await send(page);
       await expect(page.getByText(/Programado/).first()).toBeVisible();
 

@@ -1,4 +1,5 @@
 import type { Order } from '@tamal/api-client';
+import type { ReactNode } from 'react';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { orderTitle } from '../orders';
@@ -14,6 +15,8 @@ interface OrderHeaderProps {
   headingLevel: 1 | 2;
   /** #1246: the optional name chip of an order with no table; left out: no chip. */
   nameChip?: { name: string | null; onOpen: () => void } | undefined;
+  /** #1649: a take-out's "¿Para cuándo?" chip, beside the name chip; left out: none. */
+  pickup?: ReactNode;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
@@ -33,6 +36,7 @@ export function OrderHeader({
   foldGuests = false,
   headingLevel,
   nameChip,
+  pickup,
   onTransfer,
   onCancel,
   pending = false,
@@ -41,7 +45,7 @@ export function OrderHeader({
   const people = foldGuests && order?.guests != null ? ` · ${S.pos.guests(order.guests)}` : '';
   return (
     <header
-      className={`pos-order-head${nameChip?.name != null ? ' has-name' : ''}`}
+      className={`pos-order-head${nameChip?.name != null ? ' has-name' : ''}${pickup != null ? ' has-pickup' : ''}`}
       data-has-name={nameChip?.name != null ? 'true' : undefined}
     >
       <button type="button" className="pos-back-button" onClick={onBack}>
@@ -68,6 +72,7 @@ export function OrderHeader({
           </span>
         </button>
       )}
+      {pickup}
       {onTransfer !== undefined && (
         <button
           type="button"

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { heldOrders, pickupClock } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
 import { S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
 import { PickupSheet } from './PickupSheet';
 import '../orderName.css';
 
@@ -19,18 +20,20 @@ interface Props {
   /** The order, once it exists: its server reading and whether its dishes are held. */
   order: Order | null;
   timeZone: string | null;
-  /** Saves a choice (null: "Ahora"). One tap for a preset. */
+  /** Saves a choice (null: "Ahora"). One tap for a preset once the sheet is open. */
   onChoose: (pickupAt: string | null) => void;
   /** "Mandar ya": the held dishes go to the kitchen now; left out: the person cannot sell. */
   onFire?: (() => void) | undefined;
+  /** TM-1346: the order is still being read; the chip is in its place but cannot be pressed. */
+  pending?: boolean;
 }
 
 /**
- * #1649 "¿Para cuándo?": under the order bar of a take-out. "Ahora" is the default and needs no
- * tap; "15 min", "30 min" and "45 min" are one tap each; "Otra hora" opens a time field. With a
- * time set the last chip reads "Recoge 13:40". A take-out sent for later also offers "Mandar ya".
+ * #1649 "¿Para cuándo?": one chip in the order's bar of a take-out, so the menu keeps its rows.
+ * It reads "Ahora" (the default: no tap) or "Recoge 13:40"; a tap opens the sheet with Ahora,
+ * 15, 30 and 45 min (one tap each), a time field, and "Mandar ya" for dishes held from Cocina.
  */
-export function PickupBar({ pickupAt, order, timeZone, onChoose, onFire }: Props) {
+export function PickupBar({ pickupAt, order, timeZone, onChoose, onFire, pending = false }: Props) {
   const [choosing, setChoosing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -46,57 +49,49 @@ export function PickupBar({ pickupAt, order, timeZone, onChoose, onFire }: Props
   const clock =
     pickupAt === null ? null : pickupClock({ pickup_at: pickupAt, pickup_due_at: due }, timeZone);
   const held = order !== null && heldOrders([order], onServerClock(now)).length > 0;
+  const said = clock === null ? T.now : T.at(clock);
   return (
-    <div className="pos-pickup-bar" role="group" aria-label={T.group} data-testid="pickup-bar">
+    <>
       <button
         type="button"
-        className="pos-chip"
-        aria-pressed={pickupAt === null}
-        onClick={() => {
-          onChoose(null);
-        }}
-      >
-        {T.now}
-      </button>
-      {T.presets.map((minutes) => (
-        <button
-          key={minutes}
-          type="button"
-          className="pos-chip"
-          aria-pressed={false}
-          onClick={() => {
-            onChoose(presetPickup(minutes, Date.now()));
-          }}
-        >
-          {T.preset(minutes)}
-        </button>
-      ))}
-      <button
-        type="button"
-        className="pos-chip"
-        aria-pressed={clock !== null}
+        className={`pos-pickup-chip${clock === null ? '' : ' is-set'}${held ? ' is-held' : ''}`}
+        data-testid="pickup-bar"
+        aria-haspopup="dialog"
+        aria-label={`${T.group} ${said}`}
+        title={T.group}
+        disabled={pending}
         onClick={() => {
           setChoosing(true);
         }}
       >
-        {clock === null ? T.other : T.at(clock)}
+        <Icon name="clock" />
+        {clock === null ? (
+          <span>{T.now}</span>
+        ) : (
+          // On a phone the word goes (the clock icon says it) and the hour stays.
+          <span>
+            <span className="pos-pickup-word">{T.atWord} </span>
+            {clock}
+          </span>
+        )}
       </button>
-      {held && onFire !== undefined && (
-        <button type="button" className="btn btn-primary pos-pickup-fire" onClick={onFire}>
-          {T.fireNow}
-        </button>
-      )}
       {choosing && (
         <PickupSheet
           timeZone={timeZone}
+          pickupAt={pickupAt}
           initial={pickupAt === null ? '' : (clockInput(pickupAt, timeZone) ?? '')}
-          onSave={onChoose}
+          heldFor={held ? clock : null}
+          onChoose={onChoose}
+          onPreset={(minutes) => {
+            onChoose(presetPickup(minutes, Date.now()));
+          }}
+          onFire={held ? onFire : undefined}
           onClose={() => {
             setChoosing(false);
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

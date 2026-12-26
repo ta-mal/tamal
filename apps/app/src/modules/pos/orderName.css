@@ -1,16 +1,104 @@
-/* #1649: "¿Para cuándo?" under the bar of a take-out: chips in one wrapping row, 48 px to tap. */
-.pos-pickup-bar {
+/* #1649: "¿Para cuándo?" is one chip in the bar of a take-out, beside the name chip: a row of
+   its own under the bar took a row of dishes off the menu at every size. It never wraps; on a
+   phone the word "Recoge" goes and the hour stays. Lit (solid) once a time is set. */
+.pos-pickup-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pos-pickup-chip .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-pickup-chip.is-set {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-pickup-chip:active {
+  transform: scale(0.97);
+}
+.pos-pickup-chip:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+/* Between the name chip (it pushes the group right) and "Mover o unir". */
+.pos-name-chip + .pos-pickup-chip,
+.pos-pickup-chip + .pos-transfer-button {
+  margin-left: 0;
+}
+/* The chip's room comes from the name chip: in a take-out's bar it is its pencil at every size,
+   as once the order has a name (its words stay for a screen reader and as its tip). */
+.pos-order-head.has-pickup .pos-name-chip > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pos-order-head.has-pickup .pos-name-chip {
+  flex: none;
+  justify-content: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+}
+/* A phone: the clock alone says "Ahora" (its name says it aloud), the hour once one is set. */
+@media (max-width: 720px) {
+  .pos-pickup-chip {
+    justify-content: center;
+    min-width: 48px;
+    padding: 0 10px 0 8px;
+  }
+  .pos-pickup-chip:not(.is-set) {
+    width: 48px;
+    padding: 0;
+  }
+  .pos-pickup-chip:not(.is-set) > span,
+  .pos-pickup-word {
+    display: none;
+  }
+}
+/* A short phone's bar buttons are 44 px wide and 40 tall (orderShort.css): the chips match. */
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head .pos-pickup-chip,
+  .pos-order-head.has-pickup .pos-name-chip {
+    min-height: 40px;
+  }
+  .pos-order-head .pos-pickup-chip:not(.is-set),
+  .pos-order-head.has-pickup .pos-name-chip {
+    width: 44px;
+  }
+}
+/* The sheet: the chips in one row (they wrap on a narrow phone), 56 px; "Mandar ya" above them. */
+.pos-pickup-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.pos-pickup-presets .pos-chip {
+  flex: 1 0 auto;
+  min-height: 56px;
+}
+.pos-pickup-held {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-.pos-pickup-bar .pos-chip {
-  min-height: 48px;
-}
-.pos-pickup-fire {
-  margin-inline-start: auto;
-  min-height: 48px;
+  gap: 8px 12px;
+  margin-bottom: 16px;
 }
 
 /* #1282: the name of an order with no table is what tells two takeouts apart, so on a phone and a

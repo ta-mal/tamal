@@ -658,6 +658,13 @@ export function OrderScreen({
       ? nameState.offered
       : provisional.table_id == null && provisional.status === 'open';
   const chipName = provisional === null ? nameState.name : (provisional.name ?? null);
+  // #1649: the pickup chip too is in its place from the first frame (not pressable until read).
+  const pickupOffered =
+    provisional === null
+      ? pickupState.offered
+      : provisional.table_id == null &&
+        provisional.channel === 'takeout' &&
+        provisional.status === 'open';
   const header = (
     <OrderHeader
       order={shown}
@@ -675,6 +682,25 @@ export function OrderScreen({
               },
             }
           : undefined
+      }
+      pickup={
+        // #1649: in the bar, so the menu under it keeps its rows of dishes.
+        canSell && pickupOffered ? (
+          <PickupBar
+            pickupAt={provisional === null ? pickupState.pickupAt : (provisional.pickup_at ?? null)}
+            order={shown}
+            timeZone={voidInfo.timeZone}
+            pending={provisional !== null}
+            onChoose={pickupState.choose}
+            onFire={
+              order === null
+                ? undefined
+                : () => {
+                    commands?.fireKitchen(order.id).catch(() => undefined);
+                  }
+            }
+          />
+        ) : undefined
       }
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
@@ -909,21 +935,6 @@ export function OrderScreen({
   return (
     <div className="pos-order">
       {header}
-      {canSell && pickupState.offered && provisional === null && (
-        <PickupBar
-          pickupAt={pickupState.pickupAt}
-          order={order}
-          timeZone={voidInfo.timeZone}
-          onChoose={pickupState.choose}
-          onFire={
-            order === null
-              ? undefined
-              : () => {
-                  commands?.fireKitchen(order.id).catch(() => undefined);
-                }
-          }
-        />
-      )}
       <OrderSyncNote />
       <JoinNotice text={joinNotice.text} />
       {order !== null && (

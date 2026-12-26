@@ -20,24 +20,44 @@ export function usePickup(target: OrderTarget, order: Order | null) {
   /** What the chips show while a save is in flight (`undefined`: the order's own). */
   const [pending, setPending] = useState<string | null | undefined>(undefined);
   const saves = useRef(0);
+  /** A save that landed while the order on screen still had the old time: cleared when it moves. */
+  const landed = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const shownAt = order?.pickup_at ?? null;
+  const shownRef = useRef(shownAt);
+  shownRef.current = shownAt;
 
   const save = useCallback(
     (orderId: string, next: string | null) => {
       if (commands === null) return;
       const mine = ++saves.current;
+      landed.current = false;
       setPending(next);
       commands
         .setPickup(orderId, next)
-        .catch((failure: unknown) => {
-          setError(messageOf(failure));
-        })
-        .finally(() => {
-          if (saves.current === mine) setPending(undefined);
-        });
+        .then(
+          () => {
+            if (saves.current !== mine) return;
+            // The order read back may come a render later: until then the chip keeps the choice,
+            // or it would show the old time for a moment.
+            if (shownRef.current === next) setPending(undefined);
+            else landed.current = true;
+          },
+          (failure: unknown) => {
+            setError(messageOf(failure));
+            if (saves.current === mine) setPending(undefined);
+          },
+        )
+        .catch(() => undefined);
     },
     [commands],
   );
+
+  useEffect(() => {
+    if (!landed.current) return;
+    landed.current = false;
+    setPending(undefined);
+  }, [shownAt]);
 
   const choose = useCallback(
     (next: string | null) => {
