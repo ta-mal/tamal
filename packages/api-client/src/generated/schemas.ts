@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.101.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.103.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2257,7 +2257,8 @@ export type OrderEventKind =
   | 'discount_removed'
   | 'qr_checkout_started'
   | 'qr_checkout_ended'
-  | 'kitchen_ready';
+  | 'kitchen_ready'
+  | 'served';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**

@@ -8,6 +8,8 @@ import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
+import { servedTargets } from './kitchenWait';
+import { createServeQueue } from './serveQueue';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import { useJoinBills } from './useJoinBills';
@@ -99,6 +101,47 @@ export function useFloorActions({
     setFailure(null);
     setToast(next);
   }, []);
+
+  // #1543: "Lista para servir" hides the chip at once; `serveQueue` saves the `served` mark after
+  // UNDO_MS with the tapper's own commands, so "Deshacer" can take back a wrong tap. Leaving the
+  // floor saves what waits. A saved mark's ids stay held, so the chip does not flicker back
+  // before the floor re-reads; a failed one's are let go and the error shows.
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const release = useCallback((ids: readonly string[]) => {
+    const gone = new Set(ids);
+    setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
+  }, []);
+  const [queue] = useState(() =>
+    createServeQueue((error, targets) => {
+      setFailure(messageOf(error));
+      release(targets.flatMap((t) => t.lineIds));
+    }, UNDO_MS),
+  );
+  useEffect(
+    () => () => {
+      queue.flush();
+    },
+    [queue],
+  );
+  const serve = useCallback(
+    (each: FloorTable) => {
+      if (commands === null) return;
+      const targets = servedTargets(each.orders, Date.now(), floor.stations ?? []);
+      if (targets.length === 0) return;
+      const ids = targets.flatMap((t) => t.lineIds);
+      setHeld((all) => new Set([...all, ...ids]));
+      const key = queue.hold(targets, commands);
+      say({
+        text: S.pos.kitchen.served(each.table.label),
+        undo: () => {
+          if (!queue.undo(key)) return Promise.reject(new Error(STALE));
+          release(ids);
+          return Promise.resolve();
+        },
+      });
+    },
+    [commands, floor.stations, queue, release, say],
+  );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
   const moveTo = useCallback(
@@ -275,5 +318,8 @@ export function useFloorActions({
     node,
     join: joiner.join,
     bandOf: joiner.bandOf,
+    /** #1543: "Lista para servir" tapped, and the lines waiting out its "Deshacer". */
+    serve: canSell ? serve : undefined,
+    held,
   };
 }

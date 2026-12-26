@@ -57,8 +57,17 @@ export interface KitchenTicketView {
   addition: boolean;
 }
 
+/**
+ * #1543: "Lista para servir" tapped on a table's tile: adds `served` naming the dishes that went to
+ * the table. Set once like `kitchen_ready`: the earliest event naming a line stands.
+ */
+export function recordServed(order: Order, lineIds: readonly string[], actor: Actor): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [eventOf('served', actor, at, { line_ids: [...lineIds] })]);
+}
+
 /** The station a `sent` event is for: a dish with no station goes where "Enviar" sends it. */
-function stationOf(event: OrderEvent, stations: readonly Station[]): string | null {
+export function stationOf(event: OrderEvent, stations: readonly Station[]): string | null {
   const named = event.data?.station_id;
   if (typeof named === 'string' && stations.some((s) => s.id === named)) return named;
   const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];

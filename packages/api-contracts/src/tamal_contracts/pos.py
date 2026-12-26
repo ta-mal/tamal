@@ -485,6 +485,11 @@ class OrderEventKind(StrEnum):
     # the Cocina screens of the location hide the lines it names. Since v0.80.0 (TM-1441,
     # proposed) its `by` needs `pos.kitchen`: stored and flagged `permission_missing` without.
     kitchen_ready = "kitchen_ready"
+    # Since v0.103.0 (#1543, proposed): a waiter tapped "Lista para servir" on a table's tile and
+    # the dishes went to the table. `data` is `{line_ids}`. Added like any event (union by id); a
+    # line is served from the earliest such event that names it (`tamal_pos_core.served_at`), and
+    # nothing un-serves it. Its `by` needs `pos.sell`: stored and flagged `permission_missing`.
+    served = "served"
 
 
 class OrderEvent(Model):

@@ -1,5 +1,10 @@
-import type { Order } from '@tamal/api-client';
-import { KITCHEN_HOURS, KITCHEN_SLOW_MIN, minutesSince } from '../../../local/kitchenDocs';
+import type { Order, OrderLine, Station } from '@tamal/api-client';
+import {
+  KITCHEN_HOURS,
+  KITCHEN_SLOW_MIN,
+  minutesSince,
+  stationOf,
+} from '../../../local/kitchenDocs';
 import { liveLineIds } from '../../../local/orderDocs';
 
 /**
@@ -8,6 +13,11 @@ import { liveLineIds } from '../../../local/orderDocs';
  * opened; once the kitchen has marked every sent dish the tile says so instead. It reads the
  * same facts as the Cocina screen (the order's `sent` and `kitchen_ready` events), so a tile and
  * a ticket always agree. Nothing here reads a clock but the one it is given.
+ *
+ * #1543 (proposed): a dish a waiter marked served (a `served` event, set once) no longer counts,
+ * so the chip clears and the tile shows the time open again; a dish sent later starts the clock
+ * again. Only tickets of stations of kind kitchen count: nothing says whether a station's
+ * Cocina screen is in use, and a bar is the station whose drinks nobody marks "Listo".
  */
 
 export { KITCHEN_SLOW_MIN };
@@ -18,31 +28,56 @@ export type KitchenWait =
   /** Every dish that was sent has its "Listo". */
   | { state: 'ready' };
 
-/** The ids the kitchen has marked ready on this order. */
-function readyIds(order: Order): Set<string> {
-  const ready = new Set<string>();
+export interface KitchenWaitOptions {
+  /** The location's stations; none known: every ticket counts, as before #1543. */
+  stations?: readonly Station[] | undefined;
+  /** Lines this tablet marked served and has not saved yet (the "Deshacer" window). */
+  served?: ReadonlySet<string> | undefined;
+}
+
+/** The ids the events of `kind` name on this order (`kitchen_ready` or `served`). */
+function namedIds(order: Order, kind: 'kitchen_ready' | 'served'): Set<string> {
+  const found = new Set<string>();
   for (const event of order.events ?? []) {
-    if (event.kind !== 'kitchen_ready') continue;
+    if (event.kind !== kind) continue;
     const ids = event.data?.line_ids;
-    if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
+    if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') found.add(id);
   }
-  return ready;
+  return found;
+}
+
+/** A sent ticket the tile waits for: its ids, its live lines and which of them are unserved. */
+interface Ticket {
+  orderId: string;
+  at: string;
+  ids: string[];
+  live: OrderLine[];
+  unserved: OrderLine[];
+  ready: boolean;
 }
 
 /**
- * The kitchen's state for the orders of one table, or null when no dish is out (nothing sent, or
- * what was sent is voided or older than a shift, which Cocina no longer lists either).
+ * The tickets of a kitchen station sent in the last shift that still stand on the order and have
+ * a dish not yet served (the tile's and the chip's business).
  */
-// TODO: #1543 a served mark ends "ready"; only kitchen-kind stations should count here.
-export function kitchenWaitOf(orders: readonly Order[], nowMs: number): KitchenWait | null {
+function waitingTickets(
+  orders: readonly Order[],
+  nowMs: number,
+  { stations: known, served: held }: KitchenWaitOptions,
+): Ticket[] {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
-  let oldest: number | null = null;
-  let any = false;
+  const stations = known ?? [];
+  const found: Ticket[] = [];
   for (const order of orders) {
-    const ready = readyIds(order);
+    const ready = namedIds(order, 'kitchen_ready');
+    const served = namedIds(order, 'served');
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
       if (event.kind !== 'sent' || Date.parse(event.at) < since) continue;
+      // A bar (or any station not of kind kitchen) does not hold the tile up (#1543).
+      // TODO: #1545 a station's own "uses its Cocina screen" setting, in place of its kind.
+      const station = stationOf(event, stations);
+      if (station !== null && stations.find((s) => s.id === station)?.kind !== 'kitchen') continue;
       const listed = event.data?.line_ids;
       const ids = Array.isArray(listed)
         ? listed.filter((id): id is string => typeof id === 'string')
@@ -50,21 +85,67 @@ export function kitchenWaitOf(orders: readonly Order[], nowMs: number): KitchenW
       if (ids.length === 0) continue;
       const live = [...liveLineIds(order, ids)]
         .map((id) => byId.get(id))
-        .filter((line) => line !== undefined && line.void == null);
+        .filter((line): line is OrderLine => line !== undefined && line.void == null);
       // Nothing of this ticket stands on the order any more: the kitchen waits for nothing.
       if (live.length === 0) continue;
-      any = true;
-      if (ids.every((id) => ready.has(id))) continue;
-      // The line's own `sent_at` is the truth; the event's time stands in when it is missing.
-      const sentAt = live.reduce(
-        (least, line) => Math.min(least, Date.parse(line?.sent_at ?? event.at)),
-        Date.parse(event.at),
-      );
-      oldest = oldest === null ? sentAt : Math.min(oldest, sentAt);
+      const unserved = live.filter((line) => !served.has(line.id) && held?.has(line.id) !== true);
+      // Every dish of it went to the table: the tile is done with it.
+      if (unserved.length === 0) continue;
+      found.push({
+        orderId: order.id,
+        at: event.at,
+        ids,
+        live,
+        unserved,
+        ready: ids.every((id) => ready.has(id)),
+      });
     }
   }
-  if (!any) return null;
+  return found;
+}
+
+/**
+ * The kitchen's state for the orders of one table, or null when no dish is out (nothing sent, or
+ * what was sent is voided, served or older than a shift, which Cocina no longer lists either).
+ */
+export function kitchenWaitOf(
+  orders: readonly Order[],
+  nowMs: number,
+  options: KitchenWaitOptions = {},
+): KitchenWait | null {
+  const tickets = waitingTickets(orders, nowMs, options);
+  if (tickets.length === 0) return null;
+  let oldest: number | null = null;
+  for (const ticket of tickets) {
+    if (ticket.ready) continue;
+    // The line's own `sent_at` is the truth; the event's time stands in when it is missing.
+    const sentAt = ticket.live.reduce(
+      (least, line) => Math.min(least, Date.parse(line.sent_at ?? ticket.at)),
+      Date.parse(ticket.at),
+    );
+    oldest = oldest === null ? sentAt : Math.min(oldest, sentAt);
+  }
   if (oldest === null) return { state: 'ready' };
   const minutes = minutesSince(new Date(oldest).toISOString(), nowMs);
   return { state: 'waiting', minutes, slow: minutes >= KITCHEN_SLOW_MIN };
+}
+
+/**
+ * What one tap on "Lista para servir" marks served: per order of the table, the dishes the chip
+ * stands for. Empty unless the tile shows the chip (every counted dish is ready).
+ */
+export function servedTargets(
+  orders: readonly Order[],
+  nowMs: number,
+  stations: readonly Station[],
+): { orderId: string; lineIds: string[] }[] {
+  const tickets = waitingTickets(orders, nowMs, { stations });
+  if (tickets.length === 0 || tickets.some((ticket) => !ticket.ready)) return [];
+  const byOrder = new Map<string, Set<string>>();
+  for (const ticket of tickets) {
+    const ids = byOrder.get(ticket.orderId) ?? new Set<string>();
+    for (const line of ticket.unserved) ids.add(line.id);
+    byOrder.set(ticket.orderId, ids);
+  }
+  return [...byOrder].map(([orderId, ids]) => ({ orderId, lineIds: [...ids] }));
 }

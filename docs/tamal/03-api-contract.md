@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.101.0** (`API_VERSION` 0.101.0; v0.101.0, 2026-12-25, #1447, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.103.0** (`API_VERSION` 0.103.0; v0.103.0, 2026-12-25, #1543, proposed, recommended default
+(ERMO did not answer): additive, order event kind `served` (`data` `{line_ids}`): a waiter's one tap on a table tile's "Lista para servir"
+marks those dishes served; added like any event (union by id), a line is served from the earliest such event naming it (set once) and
+nothing un-serves it; its `by` needs `pos.sell` (stored and flagged `permission_missing` without); migration
+`20261226000000_order_event_served.sql` (enum value); minimum app unchanged (an older tablet ignores the event and keeps its chip);
+HEADS-UP: 0.101.0 is #1540 (TM-1447) and 0.102.0 is TM-1544's, so this takes 0.103.0; v0.101.0, 2026-12-25, #1447, proposed, recommended default
 (ERMO did not answer): no field changes, no migration; a take-off that raced a fold (a person voided a dish on a bill while another device, which
 still saw it live, folded the bill away, and the take-off is the earlier void) is carried on to the fold's copy by the device that rang the dish,
 with a `merged_out` and a `merged_in` event of its own (`line_count` 0, `carried_take_offs`); the server leaves that void out of the `pos.void`
@@ -2154,6 +2159,14 @@ Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
+
+**Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
+servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that
+went to the table). It is added like any event (union by id), so every tablet ends with the same
+events in any order of arrival; a line is served from the earliest `served` event that names it
+(set once: `tamal_pos_core.served_at`) and nothing un-serves it. Its `by` needs `pos.sell`: without
+it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
+dishes not served, and only tickets of stations of kind `kitchen`.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),

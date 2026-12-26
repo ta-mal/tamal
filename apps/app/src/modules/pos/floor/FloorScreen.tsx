@@ -198,6 +198,9 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           onActions={actions.open}
           dimmedFor={dimmed}
           pick={moving ? (floorTable.orders.length === 0 ? 'target' : 'blocked') : null}
+          stations={floor.stations}
+          held={actions.held}
+          onServed={actions.serve}
         />
         {floorTable.orders.length > 1 && !moving && (
           <TwoBillsBand
