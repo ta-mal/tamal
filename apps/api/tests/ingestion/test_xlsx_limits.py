@@ -42,8 +42,8 @@ def _with_dimension(data: bytes, ref: str) -> bytes:
 
 def test_a_workbook_too_big_once_unzipped_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     data = _book(["Clave", "Descripción"], ["P1", "Taco"])
-    monkeypatch.setattr(xlsx, "MAX_UNZIPPED_BYTES", 1000)
-    with pytest.raises(UnreadableFile) as e:
+    monkeypatch.setattr(xlsx, "MAX_UNZIPPED", 1000)
+    with pytest.raises(MalformedReport) as e:
         xlsx.open_workbook(data)
     assert "demasiado grande" in e.value.message_es
 

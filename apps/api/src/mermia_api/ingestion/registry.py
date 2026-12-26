@@ -16,6 +16,7 @@ from xml.etree.ElementTree import Element
 
 from openpyxl.workbook.workbook import Workbook
 
+from mermia_api.ingestion import bounded
 from mermia_api.ingestion.errors import ReportError, UnknownReport, UnreadableFile
 from mermia_api.ingestion.parsers import (
     cfdi_factura,
@@ -24,7 +25,7 @@ from mermia_api.ingestion.parsers import (
     sr_recetas,
     sr_ventas_por_dia,
 )
-from mermia_api.ingestion.xlsx import open_workbook
+from mermia_api.ingestion.xlsx import TOO_MUCH_ES, open_workbook
 from mermia_api.ingestion.xmldoc import SR_HINT, looks_like_xml, parse_xml
 from mermia_contracts.batch import NormalizedBatch
 
@@ -86,10 +87,11 @@ XML_PARSERS: tuple[XmlParser, ...] = (
 def parse_file(data: bytes) -> NormalizedBatch:
     """The NormalizedBatch for an SR export, a MermIA template or a CFDI invoice. Raises a
     ReportError (with a Spanish message) when the file cannot be read, matches no parser, or does
-    not add up."""
+    not add up. A workbook is read in a process of its own, with a deadline (`bounded`)."""
     if looks_like_xml(data):
         return _parse_xml(data)
-    return _parse_xlsx(data)
+    answer = bounded.read(__name__, data, TOO_MUCH_ES)
+    return NormalizedBatch.model_validate_json(answer)
 
 
 @contextmanager
@@ -144,3 +146,7 @@ def _unknown(hint: str = "") -> UnknownReport:
         f"Restaurant: {known}; o {xml}.{hint}",
         "no parser fingerprint matched",
     )
+
+
+if __name__ == "__main__":  # the process `parse_file` starts
+    bounded.answer(lambda data: _parse_xlsx(data).model_dump_json(by_alias=True))
