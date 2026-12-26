@@ -73,8 +73,14 @@ STICKY = frozenset(
 
 
 # #1597 (proposed): "Rehacer" sends a dish to the kitchen again, a waiter's act like sending.
+# #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
 SELLING_EVENTS = frozenset(
-    {OrderEventKind.sent, OrderEventKind.split_changed, OrderEventKind.line_remade}
+    {
+        OrderEventKind.sent,
+        OrderEventKind.split_changed,
+        OrderEventKind.line_remade,
+        OrderEventKind.kitchen_fired,
+    }
 )
 
 

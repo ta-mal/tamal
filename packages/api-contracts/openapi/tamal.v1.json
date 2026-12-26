@@ -7757,6 +7757,32 @@
             "title": "Payments",
             "type": "array"
           },
+          "pickup_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.135.0 (#1649, proposed, recommended default \"para-cuando\"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set, the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`).",
+            "title": "Pickup At"
+          },
+          "pickup_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.135.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has.",
+            "title": "Pickup Due At"
+          },
           "reopen_count": {
             "default": 0,
             "maximum": 9999.0,
@@ -7905,6 +7931,19 @@
             ],
             "description": "Clock of `note`.",
             "title": "Note"
+          },
+          "pickup": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.135.0 (#1649): clock of `pickup_at`. Set it too when going back to \"Ahora\".",
+            "title": "Pickup"
           },
           "split": {
             "anyOf": [
@@ -8092,7 +8131,8 @@
           "served",
           "allergy_checked",
           "event_vouched",
-          "line_remade"
+          "line_remade",
+          "kitchen_fired"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -17658,7 +17698,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.131.0"
+    "version": "0.135.0"
   },
   "openapi": "3.1.0",
   "paths": {

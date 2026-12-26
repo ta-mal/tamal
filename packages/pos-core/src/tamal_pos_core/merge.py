@@ -91,6 +91,7 @@ from tamal_pos_core.identity import (
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
+from tamal_pos_core.pickup import with_pickup_due
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
 from tamal_pos_core.references import (
@@ -355,6 +356,7 @@ _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
     "name": ("name",),
     "channel": ("channel",),
     "discount": ("discount",),
+    "pickup": ("pickup_at",),  # #1649; `pickup_due_at` is the server's (`pickup.with_pickup_due`)
 }
 # #1618: the checks that share a dish are part of its `check` fact, so they move with `check_id`.
 _LINE_FACTS: Mapping[str, tuple[str, ...]] = {
@@ -670,6 +672,8 @@ def merge_order(
         code = PushRejection.out_of_range
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
     merged = with_verified_approvals(stored, merged, ctx)  # the server's mark (#796)
+    # #1649 (proposed): the pickup time on the server's clock, worked out once per change
+    merged = with_pickup_due(stored, merged, ctx)
 
     # A merge's voids of lines it moved to the other order in this push are no waste (#612,
     # #626).
