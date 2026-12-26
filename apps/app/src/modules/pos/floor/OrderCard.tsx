@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { S } from '../../../strings';
 import { Icon, type IconName } from '../../../ui/Icon';
 import { amountText, minutesOpen, orderTitle, stageOf } from '../orders';
+import type { KitchenWait } from './kitchenWait';
 import { OrderFacts, STAGE_PILL } from './TableTile';
 
 const CHANNEL_ICON: Readonly<Record<Order['channel'], IconName>> = {
@@ -17,19 +18,32 @@ interface OrderCardProps {
   now: number;
   who: (staffId: string) => string | null;
   onOpen: (order: Order) => void;
+  /** #1600: the kitchen's state of an order with no table: "Lista para entregar" or the wait. */
+  wait?: KitchenWait | null | undefined;
+  /** #1600: the one-line summary of the dishes; left out or empty: no line. */
+  summary?: string | undefined;
 }
 
 /**
  * One open order as a row to tap: among the orders with no table, and when a table has more
- * than one. The folio tells two takeaway orders apart.
+ * than one. The folio tells two takeaway orders apart; an order with no name shows it in full
+ * colour, as that is all that tells its bag from another.
  */
-export const OrderCard = memo(function OrderCard({ order, now, who, onOpen }: OrderCardProps) {
+export const OrderCard = memo(function OrderCard({
+  order,
+  now,
+  who,
+  onOpen,
+  wait,
+  summary,
+}: OrderCardProps) {
   const stage = stageOf(order, now);
   const minutes = minutesOpen(order, now);
+  const unnamed = order.table_label == null && (order.name == null || order.name === '');
   return (
     <button
       type="button"
-      className={`pos-card is-${stage}`}
+      className={`pos-card is-${stage}${wait?.state === 'ready' ? ' is-ready' : ''}`}
       data-order-id={order.id}
       onClick={() => {
         onOpen(order);
@@ -40,11 +54,30 @@ export const OrderCard = memo(function OrderCard({ order, now, who, onOpen }: Or
       </span>
       <span className="pos-card-text">
         <b>
-          {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
+          {orderTitle(order)}{' '}
+          <small className={`pos-folio${unnamed ? ' is-bare' : ''}`}>{order.folio}</small>
         </b>
         <small>
-          <OrderFacts order={order} who={who(order.assigned_to)} minutes={minutes} />
+          <OrderFacts
+            order={order}
+            who={who(order.assigned_to)}
+            minutes={minutes}
+            {...(wait?.state === 'waiting'
+              ? { waiting: { minutes: wait.minutes, slow: wait.slow } }
+              : {})}
+          />
         </small>
+        {summary !== undefined && summary !== '' && (
+          <small className="pos-card-dishes" data-testid="card-dishes">
+            {summary}
+          </small>
+        )}
+        {wait?.state === 'ready' && (
+          <span className="pos-pill is-ready pos-card-ready" data-testid="card-kitchen-ready">
+            <Icon name="check" />
+            {S.pos.kitchen.readyTakeout}
+          </span>
+        )}
       </span>
       <span className="pos-card-end">
         <span className="pos-card-amount">{amountText(order)}</span>

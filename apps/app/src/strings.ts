@@ -458,6 +458,9 @@ export const S = {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
       waitingSpoken: (minutes: number) => `En cocina ${elapsedSpokenText(minutes)}`,
       ready: 'Lista para servir',
+      // DECISION (proposed, recommended default, waiter loop r11, #1600): a take-out card in
+      // "Sin mesa" says its bag is ready the way a tile does, in the words of a bag.
+      readyTakeout: 'Lista para entregar',
       // DECISION (proposed, 2026-12-25, #1543): one tap on the chip marks the dishes served.
       serveSpoken: (table: string) => `Mesa ${table}, Lista para servir. Toca cuando la sirvas.`,
       served: (table: string) => `Mesa ${table}: servida.`,

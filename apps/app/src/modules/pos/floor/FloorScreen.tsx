@@ -6,11 +6,12 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
 import { usePosContext } from '../PosContext';
-import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
+import { filterAreas, openOrdersOf, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
+import { dishSummary, takeoutKitchen, takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
@@ -144,7 +145,15 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     () => (listAll ? summary : summarize(floor, staffId)),
     [listAll, summary, floor, staffId],
   );
-  const elsewhere = useMemo(() => byAttention(floor.elsewhere), [floor.elsewhere]);
+  // #1600: ready bags first and always shown; each card's kitchen state is the tile's rule.
+  const kitchenOptions = useMemo(
+    () => ({ stations: floor.stations, kitchen: floor.kitchen, served: actions.held }),
+    [floor.stations, floor.kitchen, actions.held],
+  );
+  const { ordered: elsewhere, shown: elsewhereShown } = useMemo(
+    () => takeoutsReadyFirst(floor.elsewhere, now, kitchenOptions),
+    [floor.elsewhere, now, kitchenOptions],
+  );
   const open = useMemo(() => openOrdersOf(floor).length, [floor]);
   const occupied = listAll
     ? S.pos.floor.occupied(summary.occupied, summary.tables)
@@ -353,7 +362,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
             {/* #1300: the list shows the first two cards (CSS), one row, so the tables stay in the
                 first screen; this button, in the head so it takes no row, opens the rest in place
                 and is there only past two. */}
-            {elsewhere.length > 2 && (
+            {elsewhere.length > elsewhereShown && (
               <button
                 type="button"
                 className="btn btn-outline pos-elsewhere-all"
@@ -372,12 +381,14 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
             <p className="pos-detail-empty">{S.pos.floor.elsewhereEmpty}</p>
           ) : (
             <ul className="pos-card-list">
-              {elsewhere.map((order) => (
-                <li key={order.id}>
+              {elsewhere.map((order, index) => (
+                <li key={order.id} className={index >= elsewhereShown ? 'is-folded' : undefined}>
                   <OrderCard
                     order={order}
                     now={now}
                     who={who}
+                    wait={takeoutKitchen(order, now, kitchenOptions)}
+                    summary={dishSummary(order, catalog?.weightItems)}
                     onOpen={(chosen) => {
                       setPicked({ kind: 'order', orderId: chosen.id });
                     }}
