@@ -30,10 +30,7 @@ The corte lists every payout with the waiter it paid, as it lists any cash out. 
 # TODO: #1592: flag a card refund after a payout paid its tip.
 # TODO: #1609: check a payout again once its payments arrive, or in the corte (one naming only
 # payments the server does not hold yet is not flagged whatever its amount).
-# TODO: #1602: leave out of `waiter_at` a hand-over the server flags (a `from` that was not the
-# holder then, or made by neither the holder nor a manager).
 
-import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
 from uuid import UUID
 
@@ -47,6 +44,8 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.context import PushContext
+from tamal_pos_core.hand_overs import canonical_staff as _staff
+from tamal_pos_core.hand_overs import waiter_at as waiter_at  # #1602: the rule is `hand_overs`
 from tamal_pos_core.table_cash import cross_stands
 
 
@@ -60,75 +59,6 @@ def payout_stands(movement: CashMovement) -> bool:
     (`permission_missing`, `identity_unverified`, `unknown_staff`), so a waiter's own tablet
     cannot mark tips paid. One held still took its cash from its drawer."""
     return is_tip_payout(movement) and cross_stands(movement)
-
-
-def _ms(at: dt.datetime) -> dt.datetime:
-    """To the millisecond, as the app's `Date.parse` reads an instant."""
-    return at.replace(microsecond=at.microsecond // 1000 * 1000)
-
-
-def _staff(value: object) -> UUID | None:
-    """An id as the app compares it: the canonical lowercase spelling only (the app compares the
-    text), so any other is nobody on both sides."""
-    if not isinstance(value, str):
-        return None
-    try:
-        staff = UUID(value)
-    except ValueError:
-        return None
-    return staff if str(staff) == value else None
-
-
-def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
-    """Who held the order at `at`: the waiter before the first hand-over (`waiter_changed`) that
-    came after it, else the one the last hand-over before it named, else after the last one
-    the holder the hand-overs leave (`_holder`), never `assigned_to` alone. The app's
-    `waiterAt`; a `from` or `to` that is no id is nobody (None)."""
-    moves = sorted(
-        (
-            (_ms(e.at), str(e.id), e.data.get("from"), e.data.get("to"))
-            for e in order.events
-            if e.kind is OrderEventKind.waiter_changed
-            and isinstance(e.data.get("from"), str)
-            and isinstance(e.data.get("to"), str)
-        ),
-        key=lambda m: (m[0], m[1]),
-    )
-    pairs = [(str(m[2]), str(m[3])) for m in moves]
-    if not moves:
-        return _holder(order, pairs)
-    when = _ms(at)
-    # security review: before the first hand-over the table was who opened it (the app's first
-    # hand-over is from her), never that hand-over's `from`, which a silent reassign, or later
-    # hand-overs back to it, can steer. The cost (#1602): with two quick hand-overs whose clocks
-    # came out reversed (#1275), a payment between them reads as the opener's
-    who: UUID | None = order.opened_by
-    for (moved_at, _, _, _), (_, to) in zip(moves, pairs, strict=True):
-        if moved_at > when:
-            return who
-        who = _staff(to)
-    return _holder(order, pairs)
-
-
-def _holder(order: Order, moves: list[tuple[str, str]]) -> UUID | None:
-    """Who holds the order after its last hand-over, from the facts never rewritten, never from
-    `assigned_to` (security review, #1591: a reassign with no hand-over, and the app's next
-    hand-over `from` it, must not move a tip; #1602 flags it later): who opened the order counts
-    1 and each hand-over adds 1 to its `to` and takes 1 from its `from`, so in an honest history
-    the holder alone ends at 1 in any order of the events' clocks (#1275), and a clock is the
-    tablet's. Else (a broken history) the last hand-over's `to` above 0, else the last `to`.
-    Counted by the ids as written, as the app does; an id that is not one reads as nobody
-    (None). The cost: when two offline tablets hand the same table on at once, the wrong one
-    can end above 0 (#1602)."""
-    held: dict[str, int] = {str(order.opened_by): 1}
-    for frm, to in moves:
-        held[to] = held.get(to, 0) + 1
-        held[frm] = held.get(frm, 0) - 1
-    above = [who for who, n in held.items() if n > 0]
-    if len(above) == 1:
-        return _staff(above[0])
-    later = [to for _, to in moves if held[to] > 0] or [to for _, to in moves]
-    return _staff(later[-1]) if later else order.opened_by
 
 
 def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
@@ -196,7 +126,7 @@ def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1576, #1591: a payout that pays a tip (`pays`) another standing payout the server holds
     (`ctx.tip_payouts`) already paid: two drawers paid the same tip. The other counts for a tip
     it pays now, or one of an order its waiter ever held (`_held_by`: security review, a
-    hand-over pushed later or a silent reassign, unchecked until #1602, must not make a second
+    hand-over pushed later or a silent reassign (#1602 flags it, `hand_overs`) must not make a second
     payout of a paid tip look clean), never for a tip of a table its waiter never held (so a
     cashier's payout to herself never makes the honest one a second one once the order is on
     the server, unless she opened the table or rang a line on it; two payouts that both arrive

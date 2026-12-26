@@ -1182,7 +1182,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.123.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.125.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1328,7 +1328,12 @@ def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> No
     ]
     # the same work with nothing behind the name on it is stored, and flagged for a manager
     bare = PushResponse.model_validate(
-        push([], _new_order().model_copy(update={"opened_by": demo.MARISOL})).json()
+        push(
+            [],
+            _new_order().model_copy(
+                update={"opened_by": demo.MARISOL, "assigned_to": demo.MARISOL}
+            ),
+        ).json()
     )
     assert [(r.outcome, r.flags) for r in bare.results] == [
         (PushOutcome.applied, [p.SyncFlag.identity_unverified])

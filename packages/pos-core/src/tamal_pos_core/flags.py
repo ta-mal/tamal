@@ -33,6 +33,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
+from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
@@ -345,6 +346,8 @@ def state_flags_of_order(
         line.menu_item_id not in ctx.menu_item_ids for line in order.lines
     ):
         flags.add(SyncFlag.unknown_menu_item)
+    if hand_over_unverified(order):  # #1602: a hand-over or reassign that moves no tip
+        flags.add(SyncFlag.hand_over_unverified)
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)

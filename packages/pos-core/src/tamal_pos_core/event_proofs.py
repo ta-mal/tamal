@@ -15,6 +15,9 @@ the order of arrival every device ends with the same marks. Pure: no clock, no d
 event naming it (`data.event_id`), with the manager's PIN proof in `authorized_by`. That is a new
 fact, added by id like any event; it counts when the server proved it (its own mark is false) and
 its `authorized_by` held `pos.void` when it arrived (`unvouched_vouches` marks it otherwise).
+
+#1602 (proposed): a hand-over made by someone who is neither its giver, its receiver nor a
+manager is marked the same way (`unbacked_hand_overs`), so it moves no tip.
 """
 
 from collections.abc import Callable, Collection, Iterable, Mapping
@@ -59,6 +62,34 @@ def unvouched_vouches(
     )
 
 
+def unbacked_hand_overs(
+    stored: Order | None, merged: Order, staff: Mapping[UUID, Collection[Permission]] | None
+) -> frozenset[UUID]:
+    """#1602 (proposed): the new hand-overs (`waiter_changed`) whose maker (`by`) is neither
+    their giver (`data.from`) nor their receiver (`data.to`), when neither `by` nor
+    `authorized_by` holds `pos.reopen` in `staff` (the server's list as it arrives). The server
+    marks them like an event it could not prove, so none counts toward who held the table
+    (`hand_overs.counted_hand_overs`). None when the staff is not known, as every permission
+    check. Handing a table over stays open to anyone with `pos.sell` (#170): the mark only
+    changes whose tips are whose."""
+    if staff is None:
+        return frozenset()
+    held = {event.id for event in stored.events} if stored is not None else set()
+
+    def manager(who: UUID | None) -> bool:
+        return who is not None and Permission.pos_reopen in staff.get(who, ())
+
+    return frozenset(
+        event.id
+        for event in merged.events
+        if event.kind is OrderEventKind.waiter_changed
+        and event.id not in held
+        and str(event.by) not in (event.data.get("from"), event.data.get("to"))
+        and not manager(event.by)
+        and not manager(event.authorized_by)
+    )
+
+
 def vouched_events(order: Order) -> frozenset[UUID]:
     """#1580 (proposed): the ids the order's unmarked `event_vouched` events name (`data.event_id`):
     a marked event among them counts again. The marks are the server's, so every device that
@@ -95,6 +126,7 @@ def with_event_marks(
     `staff` shows no `pos.void` behind: `unvouched_vouches`), whatever the device wrote; each
     event it held keeps its own."""
     unproven = unproven | unvouched_vouches(stored, merged, staff)
+    unproven = unproven | unbacked_hand_overs(stored, merged, staff)  # #1602
     held = {event.id for event in stored.events} if stored is not None else set()
     events = [
         event
