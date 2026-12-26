@@ -336,7 +336,7 @@ export function useOrderActions(
   /** The ids of the dishes sold by weight: their lines have kilos, not a count. */
   weightItems?: ReadonlySet<string>,
   /** Called with the stations when an "Enviar" went out whole (#1038). */
-  onSent?: (stationNames: string[], rerouted: SentReroute[]) => void,
+  onSent?: (stationNames: string[], rerouted: SentReroute[], scheduled?: string) => void,
 ): OrderActions {
   const commands = useOrderCommands();
   const stations = useStations();
@@ -657,7 +657,10 @@ export function useOrderActions(
             // One entry per station: each printer has its own reason (#1129).
             setSendNote(stationsNote(false, failed));
           } else if (maybe.length === 0 && result.sent.length > 0) {
-            const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
+            // #1649: a take-out for later says it is scheduled, not that it went to Cocina.
+            const text =
+              result.held?.text ??
+              S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
             if (outNow.length > 0) {
               // #1623: the dish that ran out is still on the ticket: the waiter stays to swap it.
               setSendNote({
@@ -672,6 +675,7 @@ export function useOrderActions(
             onSentRef.current?.(
               result.sent.map((s) => s.stationName),
               [],
+              result.held?.text,
             );
           }
         } catch (failure) {

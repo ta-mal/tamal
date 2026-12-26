@@ -1,0 +1,115 @@
+import type { Station } from '@tamal/api-client';
+import { composeTicket, ticketToText } from '@tamal/escpos';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver, PrintJob } from '../print/queue';
+import { applySnapshot } from './apply';
+import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { kitchenTickets } from './kitchenDocs';
+import { createOrderCommands } from './orderStore';
+import { readKitchenOrders, readOrder } from './queries';
+import { readOwed } from './pickupOwed';
+
+// #1649: a take-out for later: Enviar marks the dishes sent and prints nothing; the ticket comes
+// out when this tablet is told, and says when the guest comes.
+
+const COCINA: Station = {
+  id: id(700),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const TACO = { ...PASTOR, station_id: COCINA.id };
+const START = Date.parse('2026-12-16T18:00:00Z');
+const PICKUP = '2026-12-16T19:40:00.000Z';
+
+async function tablet() {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({ stations: [COCINA], menu_items: [TACO, AGUA], staff: [ANA] }),
+  );
+  let clock = START;
+  const jobs: PrintJob[] = [];
+  const driver: PrintDriver = {
+    print: (job) => {
+      jobs.push(job);
+      return Promise.resolve({ ok: true });
+    },
+  };
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions: ['pos.sell'] },
+    () => (clock += 1000),
+    () => driver,
+  );
+  return { db, commands, jobs };
+}
+
+const paper = (job: PrintJob | undefined) =>
+  job === undefined
+    ? ''
+    : ticketToText(composeTicket(job.ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+
+describe('a take-out for later at Enviar (#1649)', () => {
+  it('marks the dishes sent, prints nothing, and says it is scheduled', async () => {
+    const { db, commands, jobs } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    const result = await commands.sendOrder(open.id);
+    expect(jobs).toHaveLength(0);
+    expect(result.held?.text).toMatch(/^Programado para las 13:40/);
+    const saved = await readOrder(db, open.id);
+    expect((saved?.lines ?? []).every((line) => line.sent_at != null)).toBe(true);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'sent')).toHaveLength(1);
+  });
+
+  it('stays off Cocina until "Mandar ya", then prints with RECOGE on the ticket', async () => {
+    const { db, commands, jobs } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    const eventId = (await readOrder(db, open.id))?.events?.find((e) => e.kind === 'sent')?.id;
+    const listed = async () =>
+      kitchenTickets(
+        await readKitchenOrders(db, START + 5000),
+        [COCINA],
+        COCINA.id,
+        START + 5000,
+        new Map([[ANA.id, true]]),
+        new Set(),
+        START + 5000,
+      );
+    expect(await listed()).toHaveLength(0);
+
+    await commands.fireKitchen(open.id);
+    expect(await listed()).toHaveLength(1);
+    const outcome = await commands.printHeldKitchen(open.id, eventId ?? '');
+    expect(outcome).toEqual({ ok: true });
+    expect(jobs).toHaveLength(1);
+    expect(paper(jobs[0])).toContain('RECOGE 13:40');
+    expect(readOwed().has(eventId ?? '')).toBe(false);
+  });
+
+  it('an order with no pickup time sends and prints as always', async () => {
+    const { commands, jobs } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    const result = await commands.sendOrder(open.id);
+    expect(result.held).toBeUndefined();
+    expect(jobs).toHaveLength(1);
+    expect(paper(jobs[0])).not.toContain('RECOGE');
+  });
+});

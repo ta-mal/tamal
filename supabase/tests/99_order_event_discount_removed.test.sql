@@ -22,7 +22,7 @@ select is(
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'cancelled')),
   array[
     'cancelled', 'discount_removed', 'kitchen_ready', 'served', 'allergy_checked', 'event_vouched',
-    'line_remade'
+    'line_remade', 'kitchen_fired'
   ],
   'it sits right after cancelled, where tamal_contracts.pos.OrderEventKind has it'
 );

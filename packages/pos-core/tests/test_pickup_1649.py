@@ -48,7 +48,8 @@ def _takeout(pickup_in_min: float | None, *, set_at: float = 0, tablet_ahead: fl
 
 
 def test_the_lead_is_one_constant_of_15_minutes() -> None:
-    assert KITCHEN_LEAD_MINUTES == 15 and KITCHEN_LEAD == dt.timedelta(minutes=15)
+    assert KITCHEN_LEAD_MINUTES == 15
+    assert dt.timedelta(minutes=15) == KITCHEN_LEAD
 
 
 def test_a_later_order_is_held_then_fires_at_server_time_less_the_lead() -> None:

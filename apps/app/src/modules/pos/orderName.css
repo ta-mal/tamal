@@ -1,3 +1,18 @@
+/* #1649: "¿Para cuándo?" under the bar of a take-out: chips in one wrapping row, 48 px to tap. */
+.pos-pickup-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-pickup-bar .pos-chip {
+  min-height: 48px;
+}
+.pos-pickup-fire {
+  margin-inline-start: auto;
+  min-height: 48px;
+}
+
 /* #1282: the name of an order with no table is what tells two takeouts apart, so on a phone and a
    portrait tablet it is the last thing to give way. The folio goes first, then the words of the
    buttons ("Volver", "Cambiar nombre", "Mover o unir" become their icons, their names stay for a

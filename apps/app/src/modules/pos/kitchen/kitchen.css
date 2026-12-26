@@ -285,3 +285,50 @@
 .cocina-ready:disabled {
   opacity: 0.6;
 }
+/* #1649: "Programados": take-outs for later, compact, above the live tickets. */
+.cocina-held {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.cocina-held-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+.cocina-held-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cocina-held-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.cocina-held-name {
+  flex: 1 1 12ch;
+}
+.cocina-held-fire {
+  min-block-size: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-held-fire:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.cocina-pickup {
+  font-weight: 800;
+}

@@ -119,11 +119,39 @@ describe('the order of the cards and how many show', () => {
   });
 
   it('every ready card shows, however many; otherwise the first two', () => {
-    expect(takeoutsReadyFirst([marta, forged, rest, luis, bare], now, kitchen).shown).toBe(2);
-    const three = takeout(6, { ready: 'proven' });
-    expect(takeoutsReadyFirst([marta, forged, rest, luis, bare, three], now, kitchen).shown).toBe(
+    const plain = (n: number, ready: false | 'proven') => takeout(n, { ready });
+    const quiet = [plain(11, false), plain(12, false), plain(13, false)];
+    const ready = [plain(14, 'proven'), plain(15, 'proven')];
+    expect(takeoutsReadyFirst([...quiet, plain(17, 'proven')], now, kitchen).shown).toBe(2);
+    expect(takeoutsReadyFirst([...quiet, ...ready, plain(16, 'proven')], now, kitchen).shown).toBe(
       3,
     );
-    expect(takeoutsReadyFirst([marta, forged, rest], now, kitchen).shown).toBe(2);
+    expect(takeoutsReadyFirst(quiet, now, kitchen).shown).toBe(2);
+  });
+
+  // #1649: a name or a pickup time is what tells the bag apart: never behind "Ver todos".
+  it('named take-outs show without "Ver todos"', () => {
+    const plain = [takeout(11), takeout(12), takeout(13)];
+    expect(takeoutsReadyFirst([...plain, marta, rest, forged], now, kitchen).shown).toBe(3);
+    expect(takeoutsReadyFirst([...plain, marta, rest, luis], now, kitchen).shown).toBe(3);
+    expect(takeoutsReadyFirst([...plain, takeout(14, { name: '   ' })], now, kitchen).shown).toBe(
+      2,
+    );
+  });
+
+  it('take-outs for later come after the ready ones, soonest pickup first, then the named', () => {
+    const later = { ...takeout(7), pickup_at: at(90) };
+    const sooner = { ...takeout(8), pickup_at: at(60) };
+    const synced = { ...takeout(9), pickup_at: at(120), pickup_due_at: at(40) };
+    const plain = takeout(10);
+    const { ordered, shown } = takeoutsReadyFirst(
+      [plain, later, marta, sooner, luis, synced],
+      now,
+      kitchen,
+    );
+    expect(ordered.map((o) => o.id)).toEqual(
+      [luis, synced, sooner, later, marta, plain].map((o) => o.id),
+    );
+    expect(shown).toBe(5);
   });
 });

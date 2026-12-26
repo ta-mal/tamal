@@ -589,7 +589,7 @@ class OrderEventKind(StrEnum):
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
     line_remade = "line_remade"
-    # Since v0.135.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`Order.pickup_at`):
+    # Since v0.135.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
     # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it

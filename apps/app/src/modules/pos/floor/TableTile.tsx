@@ -42,9 +42,12 @@ export function OrderFacts({
   who,
   minutes,
   waiting,
+  pickup,
 }: {
   order: Order;
   who: string | null;
+  /** #1649: "13:40" when the guest comes for a take-out for later: shown as "Recoge 13:40". */
+  pickup?: string | null | undefined;
   minutes?: number;
   /** #1600: the food's wait (whole minutes): shown as "En cocina N min" in place of the time open. */
   waiting?: { minutes: number; slow: boolean };
@@ -56,6 +59,9 @@ export function OrderFacts({
     facts.push(
       <Said seen={S.pos.guests(order.guests)} spoken={S.pos.guestsSpoken(order.guests)} />,
     );
+  }
+  if (pickup != null && pickup !== '') {
+    facts.push(<b className="pos-pickup">{S.pos.kitchen.pickup(pickup)}</b>);
   }
   if (waiting !== undefined) {
     facts.push(

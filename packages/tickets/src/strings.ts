@@ -41,6 +41,9 @@ export const paper = {
     wasPrepared: 'Ya estaba preparado',
     voidedBy: (name: string) => `Canceló: ${name}`,
     sentAt: (time: string) => `Enviado ${time}`,
+    // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
+    // later prints the time the guest comes, in big letters under the header.
+    pickup: (time: string) => `RECOGE ${time}`,
     // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25,
     // #1547): a ticket with a dish marked "Alergia" opens with an inverted banner, and the dish
     // carries its allergy inverted under it (the printers have no red).

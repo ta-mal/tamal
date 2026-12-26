@@ -12,8 +12,8 @@ select is(
      join pg_namespace n on n.oid = t.typnamespace
     where n.nspname = 'app' and t.typname = 'order_event_kind'
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'allergy_checked')),
-  array['allergy_checked', 'event_vouched', 'line_remade'],
-  'line_remade sits last, where tamal_contracts.pos.OrderEventKind has it'
+  array['allergy_checked', 'event_vouched', 'line_remade', 'kitchen_fired'],
+  'line_remade sits where tamal_contracts.pos.OrderEventKind has it (then #1649''s kitchen_fired)'
 );
 
 select has_column('public', 'pos_order_event', 'waste_cost', 'an event has the server''s cost of a remade dish');

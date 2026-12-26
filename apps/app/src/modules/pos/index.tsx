@@ -5,6 +5,7 @@ import { SentToast, sentText, type SentNotice } from './SentToast';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useSyncState } from '../../local/store';
+import { S } from '../../strings';
 import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
@@ -12,6 +13,7 @@ import { CocinaScreen } from './kitchen/CocinaScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { QrToast } from './QrToast';
+import { ScheduledPrint } from './ScheduledPrint';
 import { UndoChargeToast } from './UndoChargeToast';
 import type { OrderTarget } from './useOrderActions';
 
@@ -55,15 +57,19 @@ export default function PosModule(props: ModuleScreenProps) {
             setFresh((n) => n + 1);
             setOrdering(target);
           }}
-          onSent={({ orderId, title, stations, rerouted }) => {
+          onSent={({ orderId, title, stations, rerouted, scheduled }) => {
             setSentNotice({
               target: { ...ordering, orderId, pay: false, split: false },
-              text: sentText(title, stations, rerouted),
+              text:
+                scheduled === undefined
+                  ? sentText(title, stations, rerouted)
+                  : S.pos.orderScreen.pickup.heldToast(title, scheduled),
             });
             setOrdering(null);
           }}
         />
         <QrToast />
+        <ScheduledPrint />
         <UndoChargeToast onOpen={setOrdering} />
       </>
     );
@@ -86,6 +92,7 @@ export default function PosModule(props: ModuleScreenProps) {
     <>
       <ModulePlaceholder {...props} built={built} />
       {paired && floor && <QrToast />}
+      {paired && floor && <ScheduledPrint />}
       {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
       {paired && floor && (
         <SentToast
