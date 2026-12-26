@@ -1,4 +1,4 @@
-"""TM-1632 (contract v0.131.0, proposed, recommended default "como-tarjeta"), in the database.
+"""TM-1632 (contract v0.132.0, proposed, recommended default "como-tarjeta"), in the database.
 
 - A cash tip the cashier takes into the drawer on a waiter's table is owed to that waiter: the
   server's corte says it (`tips_owed_to_waiters`) and the drawer expects it until it is paid.

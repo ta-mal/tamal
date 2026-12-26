@@ -236,6 +236,13 @@ export function formatCentavos(centavos: number): string {
   return PESOS.format(centavos / 100);
 }
 
+const FRACTIONS: Readonly<Record<number, string>> = { 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
+
+/** #1618: one check's part of a dish `parts` checks share: "½", "⅓", then "1/7". */
+export function shareFraction(parts: number): string {
+  return FRACTIONS[parts] ?? `1/${String(parts)}`;
+}
+
 /** "14 min", "1 h 05": a time on a tile or a card. */
 function elapsedText(minutes: number): string {
   return minutes < 60
@@ -1100,6 +1107,16 @@ export const S = {
           'el gerente lo revisa',
         ].join(' · '),
       pickCheck: (name: string) => `Cuenta de ${name}`,
+      // DECISION (proposed, recommended default, waiter loop r13, #1618): in "Por platillo" a dish
+      // can be shared by two or more checks in equal parts, as Toast does: "Compartir" on its row,
+      // then a tap on each check that shares it. Each check pays "½ Guacamole"; the first check
+      // takes the leftover centavo. Text: "Compartir", "½ en cada cuenta",
+      // "Toca otra cuenta para compartir el platillo.".
+      share: 'Compartir',
+      shareDish: (name: string) => `Compartir ${name}`,
+      shareChecks: (name: string) => `Cuentas que comparten ${name}`,
+      sharedIn: (parts: number) => `${shareFraction(parts)} en cada cuenta`,
+      shareOne: 'Toca otra cuenta para compartir el platillo.',
       confirm: 'Dividir',
       saving: 'Guardando…',
       single: 'Volver a una cuenta',

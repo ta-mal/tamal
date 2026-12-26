@@ -400,7 +400,16 @@ def _table_label(table_id: UUID, order: p.Order | None) -> str:
 def _is_shared(order: p.Order, line: p.OrderLine) -> bool:
     """#1289: in a split by seat a dish with no seat belongs to every check of the split."""
     # TODO: #1369 the guest bill has no field for a check's part of the shared dishes.
+    if line.share_check_ids and order.split_mode is not p.SplitMode.equal:
+        return False  # #1618: shared by some checks only (`_on_check`)
     return order.split_mode is p.SplitMode.by_seat and line.seat is None
+
+
+def _on_check(order: p.Order, line: p.OrderLine, check_id: UUID) -> bool:
+    """The line is on this check: its own, or one of the checks that share it (#1618)."""
+    if line.share_check_ids and order.split_mode is not p.SplitMode.equal:
+        return check_id in line.share_check_ids
+    return line.check_id == check_id
 
 
 def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> GuestBill:
@@ -428,13 +437,16 @@ def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> G
                 name=line.name,
                 qty=line.qty,
                 modifiers=[m.name for m in line.modifiers],
-                check_id=None if equal or _is_shared(order, line) else line.check_id,
+                # A dish some checks share (#1618) has no one check: null, like a shared one.
+                check_id=None
+                if equal or _is_shared(order, line) or line.share_check_ids
+                else line.check_id,
                 discount=line.amounts.discount,
                 amount=line.amounts.net,
             )
             for line in order.lines
             if counts(line)
-            and (only is None or equal or _is_shared(order, line) or line.check_id == only)
+            and (only is None or equal or _is_shared(order, line) or _on_check(order, line, only))
         ],
         subtotal=t.subtotal,
         discount=t.discount,

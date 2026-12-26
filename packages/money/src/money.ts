@@ -281,6 +281,89 @@ function sumOf(amounts: readonly Amounts[]): { total: bigint; tax: bigint; disco
   };
 }
 
+/** #1618: no check shares a dish more than this many ways (`MAX_SHARE_CHECKS` in pos.py). */
+const MAX_SHARE_CHECKS = 20;
+
+function readShares(line: OrderLine, checkIds: ReadonlySet<string>): void {
+  const sharers: unknown = line.share_check_ids ?? [];
+  if (!Array.isArray(sharers)) throw new MoneyError(`${line.id}: share_check_ids is not a list`);
+  if (sharers.length === 0) return;
+  const ids = sharers as string[];
+  if (
+    ids.length < 2 ||
+    ids.length > MAX_SHARE_CHECKS ||
+    new Set(ids).size !== ids.length ||
+    !ids.includes(line.check_id)
+  ) {
+    throw new MoneyError(
+      `${line.id}: a shared dish has 2 to ${String(MAX_SHARE_CHECKS)} checks, its check_id among them`,
+    );
+  }
+  for (const id of ids) {
+    if (!checkIds.has(id)) {
+      throw new MoneyError(`${line.id} points at check ${id}, which is not in the order`);
+    }
+  }
+}
+
+/** The checks that share a dish by `seq` (then id), each with its part of `amounts`. */
+function sharesExact(
+  sharers: readonly string[],
+  seqOf: ReadonlyMap<string, number>,
+  amounts: Amounts,
+): { checkId: string; amounts: Amounts }[] {
+  const ids = [...sharers].sort(
+    (a, b) => (seqOf.get(a) ?? 0) - (seqOf.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0),
+  );
+  const n = BigInt(ids.length);
+  const net = splitExact(amounts.net, n);
+  const tax = splitExact(amounts.tax, n);
+  const discount = splitExact(amounts.discount, n);
+  return ids.map((checkId, i) => ({
+    checkId,
+    amounts: { gross: 0n, net: net[i] ?? 0n, tax: tax[i] ?? 0n, discount: discount[i] ?? 0n },
+  }));
+}
+
+/** #1618: one check's part of a shared dish ("½ Guacamole $45.00"). */
+export interface LineShare {
+  checkId: string;
+  /** 1 for the first check by `seq`. */
+  part: number;
+  /** How many checks share the dish. */
+  parts: number;
+  total: Centavos;
+  tax: Centavos;
+  discount: Centavos;
+}
+
+/**
+ * #1618 (proposed): what each check that shares `line` pays of it, the checks by `seq` (then id),
+ * each of the line's net, IVA and discount divided evenly with the leftover centavos to the first
+ * (money rule 9, `line_shares` in money.py). Empty for a line no checks share. `line` has its
+ * amounts computed (`computeOrder`).
+ */
+export function lineShares(line: OrderLine, checks: readonly Check[]): LineShare[] {
+  const sharers = line.share_check_ids ?? [];
+  if (sharers.length === 0) return [];
+  const seqOf = new Map(checks.map((check) => [check.id, check.seq]));
+  const a = line.amounts;
+  const parts = sharesExact(sharers, seqOf, {
+    gross: 0n,
+    net: integer(a.net, 'net', 0n),
+    tax: integer(a.tax, 'tax', 0n),
+    discount: integer(a.discount, 'discount', 0n),
+  });
+  return parts.map(({ checkId, amounts }, i) => ({
+    checkId,
+    part: i + 1,
+    parts: parts.length,
+    total: carried(amounts.net, 'total', 0n) as Centavos,
+    tax: carried(amounts.tax, 'tax', 0n) as Centavos,
+    discount: carried(amounts.discount, 'discount', 0n) as Centavos,
+  }));
+}
+
 // The public functions, with the names of money.py ---------------------------------------------
 
 /** A decimal string to the nearest integer, a half away from zero: "2.5" is 3, "-2.5" is -3. */
@@ -373,6 +456,10 @@ export function computeOrder(order: Order): Order {
       throw new MoneyError(`${id} points at check ${check_id}, which is not in the order`);
     }
   }
+  // #1618: the Python `OrderLine` and `Order` models refuse these shares too.
+  for (const line of orderLines) readShares(line, checkIds);
+  const seqOf = new Map(order.checks.map((check) => [check.id, check.seq]));
+  const sharedApart = order.split_mode !== 'equal';
 
   const rows = orderLines.map((line) => {
     const facts = readLine(line);
@@ -404,7 +491,15 @@ export function computeOrder(order: Order): Order {
     const amounts = { gross: row.gross, discount, net, tax: taxExact(net, row.facts.rate) };
     amountsOf.set(row.line, amounts);
     const sameCheck = ofCheck.get(row.line.check_id);
-    if (bySeat && row.line.seat == null) sharedByAll.push(amounts);
+    const sharers = row.line.share_check_ids ?? [];
+    if (sharedApart && sharers.length > 0) {
+      // #1618: each check that shares the dish takes its part, the first by seq the leftover.
+      for (const part of sharesExact(sharers, seqOf, amounts)) {
+        const list = ofCheck.get(part.checkId);
+        if (list) list.push(part.amounts);
+        else ofCheck.set(part.checkId, [part.amounts]);
+      }
+    } else if (bySeat && row.line.seat == null) sharedByAll.push(amounts);
     else if (sameCheck) sameCheck.push(amounts);
     else ofCheck.set(row.line.check_id, [amounts]);
   });

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.131.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.132.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1272,7 +1272,7 @@ export interface GuestCheck {
 export interface GuestBillLine {
   /** What it costs after discounts, with IVA. */
   amount: Centavos;
-  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). */
+  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). Since v0.131.0 (#1618) also null for a dish some checks share (`share_check_ids`); a check's bill lists it when that check is one of them, with the whole dish's amounts. */
   check_id: string | null;
   /** Its own discount and its share of the order's. */
   discount: Centavos;
@@ -2382,6 +2382,11 @@ export interface OrderLine {
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
+  /**
+   * Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
+   * @maxItems 20
+   */
+  share_check_ids?: string[];
   /** The item's short name when it was sold (`MenuItem.short_name`): what a kitchen ticket prints. None: the ticket prints `name`. */
   short_name?: string | null;
   /** Since v0.36.0 (#760, proposed): whether the item was sold by weight when the line was created (`MenuItem.sold_by_weight`): true, `qty` is kilos, also a whole number the server wrote back as '2'; false, a count. Set once on the device and fixed like the name and price. Absent or null (a line from before v0.36.0): unknown, read it as a weight when the menu says the item is sold by weight, else as a count. */
@@ -4035,9 +4040,9 @@ export interface ShiftReport {
   tax: Centavos;
   /** Centavos, >= 0. */
   tips: Centavos;
-  /** Since v0.131.0 (#1632, proposed, recommended default "como-tarjeta"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). */
+  /** Since v0.132.0 (#1632, proposed, recommended default "como-tarjeta"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). */
   tips_owed_to_waiters?: Centavos;
-  /** Since v0.131.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in `expected_cash`. */
+  /** Since v0.132.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in `expected_cash`. */
   tips_paid_to_waiters?: Centavos;
   /** Centavos, >= 0. */
   voids_amount: Centavos;

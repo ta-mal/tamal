@@ -3712,7 +3712,7 @@
                 "type": "null"
               }
             ],
-            "description": "The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0).",
+            "description": "The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). Since v0.131.0 (#1618) also null for a dish some checks share (`share_check_ids`); a check's bill lists it when that check is one of them, with the whole dish's amounts.",
             "title": "Check Id"
           },
           "discount": {
@@ -8265,6 +8265,17 @@
             ],
             "description": "When it was sent to its station. The earliest one stands.",
             "title": "Sent At"
+          },
+          "share_check_ids": {
+            "default": [],
+            "description": "Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Share Check Ids",
+            "type": "array"
           },
           "short_name": {
             "anyOf": [
@@ -14762,7 +14773,7 @@
           },
           "tips_owed_to_waiters": {
             "default": 0,
-            "description": "Since v0.131.0 (#1632, proposed, recommended default \"como-tarjeta\"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`). Printed \"Por pagar a meseros\" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
+            "description": "Since v0.132.0 (#1632, proposed, recommended default \"como-tarjeta\"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`). Printed \"Por pagar a meseros\" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips Owed To Waiters",
@@ -14770,7 +14781,7 @@
           },
           "tips_paid_to_waiters": {
             "default": 0,
-            "description": "Since v0.131.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed \"Pagadas a meseros\" under the tips. Already in `expected_cash`.",
+            "description": "Since v0.132.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed \"Pagadas a meseros\" under the tips. Already in `expected_cash`.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tips Paid To Waiters",
@@ -17663,7 +17674,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.131.0"
+    "version": "0.132.0"
   },
   "openapi": "3.1.0",
   "paths": {
