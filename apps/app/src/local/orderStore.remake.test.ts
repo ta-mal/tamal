@@ -1,4 +1,4 @@
-import type { Permission, Shift, Station } from '@tamal/api-client';
+import type { Order, Permission, Shift, Station } from '@tamal/api-client';
 import { centavos } from '@tamal/api-client';
 import { paper } from '@tamal/tickets';
 import { describe, expect, it } from 'vitest';
@@ -271,6 +271,24 @@ describe('the REHACER ticket on Cocina (#1597)', () => {
     const after = await readOrder(db, sent.id);
     const listo = (after?.events ?? []).filter((e) => e.kind === 'kitchen_ready').at(-1);
     expect(listo?.data).toEqual({ station_id: COCINA.id, line_ids: [], remake_ids: [remake?.id] });
+  });
+
+  it('shows no REHACER ticket for a dish nobody sent (security review round 2)', async () => {
+    const { driver } = printer();
+    const { db, commands } = await tablet(driver, ['pos.sell', 'pos.pay', 'pos.kitchen']);
+    const sent = await sentTableOf(db, commands);
+    const taco = sent.lines?.find((l) => l.station_id === COCINA.id);
+    const { order } = await commands.remakeDish(sent.id, taco?.id ?? '', {
+      note: 'Sin cebolla',
+      reasonCode: null,
+    });
+    // What a modified tablet could push: the same remake on the dish as if never sent.
+    const unsent: Order = {
+      ...order,
+      lines: (order.lines ?? []).map((l) => (l.id === taco?.id ? { ...l, sent_at: null } : l)),
+    };
+    const tickets = kitchenTickets([unsent], [COCINA, BARRA], COCINA.id, NOW, new Map());
+    expect(tickets.filter((t) => t.remake !== null)).toEqual([]);
   });
 });
 

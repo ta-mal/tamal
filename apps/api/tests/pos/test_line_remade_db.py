@@ -56,6 +56,15 @@ def _remake(device: UUID, by: UUID, at: dt.datetime, line: UUID) -> p.OrderEvent
     )
 
 
+def _sent(order: p.Order) -> p.Order:
+    """The order with its dishes sent to the kitchen a minute after it opened: only a sent dish
+    can be remade (an unsent one's remake gets no cost)."""
+    sent_at = order.opened_at + dt.timedelta(minutes=1)
+    return order.model_copy(
+        update={"lines": [line.model_copy(update={"sent_at": sent_at}) for line in order.lines]}
+    )
+
+
 def _event(order: p.Order | None, event_id: UUID) -> p.OrderEvent:
     assert order is not None
     (found,) = [e for e in order.events if e.id == event_id]
@@ -66,7 +75,7 @@ def _event(order: p.Order | None, event_id: UUID) -> p.OrderEvent:
 def test_a_remake_is_stored_at_its_recipe_cost_and_the_bill_stays(rig: Rig) -> None:
     tablet = rig.device()
     waiter = rig.person("cashier")
-    base = paid_order(rig, tablet, waiter, on(DAY, 13), 2800, qty="2")
+    base = _sent(paid_order(rig, tablet, waiter, on(DAY, 13), 2800, qty="2"))
     when = on(DAY, 13) + dt.timedelta(minutes=40)
     # The tablet claims a cost of its own: the server writes the recipe's.
     remake = _remake(tablet, waiter, when, base.lines[0].id).model_copy(update={"waste_cost": 1})
@@ -100,7 +109,7 @@ def test_a_remake_is_stored_at_its_recipe_cost_and_the_bill_stays(rig: Rig) -> N
 def test_the_cost_is_set_once(rig: Rig) -> None:
     tablet = rig.device()
     waiter = rig.person("cashier")
-    base = paid_order(rig, tablet, waiter, on(DAY, 13), 2800)
+    base = _sent(paid_order(rig, tablet, waiter, on(DAY, 13), 2800))
     when = on(DAY, 13) + dt.timedelta(minutes=40)
     remake = _remake(tablet, waiter, when, base.lines[0].id)
     document = edited(base, events=[*base.events, remake], updated_at=when)
@@ -123,7 +132,7 @@ def test_the_cost_is_set_once(rig: Rig) -> None:
 def test_a_dish_with_no_recipe_cost_is_stored_with_none(rig: Rig) -> None:
     tablet = rig.device()
     waiter = rig.person("cashier")
-    base = paid_order(rig, tablet, waiter, on(DAY, 13), 2800)
+    base = _sent(paid_order(rig, tablet, waiter, on(DAY, 13), 2800))
     when = on(DAY, 13) + dt.timedelta(minutes=40)
     remake = _remake(tablet, waiter, when, base.lines[0].id)
     rig.sent_on_order_day = True
@@ -137,7 +146,7 @@ def test_a_dish_with_no_recipe_cost_is_stored_with_none(rig: Rig) -> None:
 def test_a_remake_in_someone_elses_name_is_stored_marked_and_flagged(rig: Rig) -> None:
     tablet = rig.device()
     waiter, other = rig.person("cashier"), rig.person("waiter")
-    base = paid_order(rig, tablet, waiter, on(DAY, 13), 2800)
+    base = _sent(paid_order(rig, tablet, waiter, on(DAY, 13), 2800))
     when = on(DAY, 13) + dt.timedelta(minutes=40)
     forged = _remake(tablet, other, when, base.lines[0].id)
     rig.sent_on_order_day = True

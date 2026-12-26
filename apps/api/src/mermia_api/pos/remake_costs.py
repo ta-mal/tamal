@@ -32,11 +32,14 @@ def wanted(
     pushed: Iterable[Order],
     stored: Mapping[UUID, Order],
     business_date_of: Callable[[dt.datetime], dt.date],
+    device_id: UUID | None = None,
 ) -> list[tuple[UUID, dt.date]]:
     """The (dish, day) pairs to read: the dish of each line a remake the server does not hold
     names (a line of this push or one it holds: the remake may name a line sent earlier), on the
-    date the merge gives that order (a stored order keeps its own). Sorted, at most `MAX_PAIRS`."""
+    date the merge gives that order (a stored order keeps its own). Sorted, at most `MAX_PAIRS`;
+    past it, a warning names the pushing device and the orders whose remakes got no cost."""
     pairs: set[tuple[UUID, dt.date]] = set()
+    orders: list[UUID] = []
     for order in pushed:
         held = stored.get(order.id)
         known = {e.id for e in held.events} if held is not None else set()
@@ -47,6 +50,7 @@ def wanted(
         }
         if not named:
             continue
+        orders.append(order.id)
         day = held.business_date if held is not None else business_date_of(order.opened_at)
         lines = [*order.lines, *(held.lines if held is not None else [])]
         pairs |= {
@@ -56,9 +60,12 @@ def wanted(
         }
     if len(pairs) > MAX_PAIRS:
         _log.warning(
-            "remake costs: %d (dish, day) pairs past the %d a push reads; no cost for them",
+            "remake costs: %d (dish, day) pairs past the %d a push reads; no cost for them"
+            " (device %s, orders %s)",
             len(pairs) - MAX_PAIRS,
             MAX_PAIRS,
+            device_id,
+            ", ".join(str(o) for o in orders[:20]),
         )
     return sorted(pairs)[:MAX_PAIRS]
 
@@ -70,7 +77,7 @@ def load(
     stored: Mapping[UUID, Order],
     business_date_of: Callable[[dt.datetime], dt.date],
 ) -> CostOn:
-    pairs = wanted(pushed, stored, business_date_of)
+    pairs = wanted(pushed, stored, business_date_of, device_id)
     costs: dict[tuple[UUID, dt.date], int] = {}
     if pairs:
         rows = conn.execute(

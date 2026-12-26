@@ -163,7 +163,9 @@ function remakeTickets(
   const ready = readyRemakes(order, kitchen);
   return (order.events ?? []).flatMap((event) => {
     const line = remadeLine(order, event);
-    if (line === undefined || ready.has(event.id) || Date.parse(event.at) < since) return [];
+    // A dish nobody sent has nothing to remake (only a modified tablet pushes one; the corte
+    // does not count it either).
+    if (line?.sent_at == null || ready.has(event.id) || Date.parse(event.at) < since) return [];
     if (stationOf(event, stations) !== stationId) return [];
     const reason = event.reason_code ?? null;
     return [
