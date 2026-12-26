@@ -464,6 +464,32 @@
   color: var(--muted-foreground);
   font-weight: 500;
 }
+/* #1600: an order with no name is told from another by its number alone. */
+.pos-folio.is-bare {
+  color: var(--foreground);
+  font-weight: 700;
+}
+/* #1600: the dishes, one line that is cut with "…" (the summary names two at most). */
+.pos-card-text .pos-card-dishes {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.pos-card-text .pos-card-ready {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.pos-card-ready .icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.pos-card.is-ready {
+  border-color: var(--success);
+}
 .pos-card-end {
   display: grid;
   justify-items: end;
