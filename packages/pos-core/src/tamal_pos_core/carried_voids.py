@@ -53,13 +53,16 @@ that made the copy (a held `merged_in` event from S, at an instant S was merged 
 `copy_of` names the copy as a version's, the copy's id that version's here, held with the same
 dish and `sent_at`), and S holds a line of that version with the same dish and `sent_at`, taken
 off by a person (not a fold's move) before that fold and before the carry (up to the clock
-tolerance after, a faster tablet's clock), with a void the server held or this push proves that
-would be allowed on the copy (`_raced_now`). A second fold of S into this order by a tablet that
-had not seen the first writes its marks with the first fold's ids, so they are not stored and
-its void stays held (#1539). Left open, as above: once a dish rung on S is taken off with a
-manager's PIN, the tablet that rang it, modified, can fold S into this order after the take-off
-with a "copy" it sends to the kitchen again and carry the void on to it: one cooked dish free,
-never a dish charged twice (#1539).
+tolerance after, a faster tablet's clock; after the fold it never reaches: the fold's own
+`merged` void is then the earlier one and stands, review round 2), with a void the server held
+or this push proves that would be allowed on the copy (`_raced_now`). The marks may also be the
+held fold's own, at its instant and by its person (security round 2): that needs the same tablet
+and the same proven take-off, so it opens nothing past the residual below. A second fold of S
+into this order by a tablet that had not seen the first writes its marks with the first fold's
+ids, so they are not stored and its void stays held (#1539). Left open, as above: once a dish
+rung on S is taken off with a manager's PIN, the tablet that rang it, modified, can fold S into
+this order after the take-off with a "copy" it sends to the kitchen again and carry the void on
+to it: one cooked dish free, never a dish charged twice (#1539).
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.
@@ -238,13 +241,13 @@ def _raced_now(
     tolerance: dt.timedelta,
     device: UUID | None,
 ) -> set[UUID]:
-    """#1447: the candidates a later mark of a bill S the server held merged into `order`
-    carries: the server held the fold of S that made the copy (`held_folds`: a `merged_in` event
-    from S at an instant the held S was merged in, naming the copy as a version V's, held with the
-    same dish and `sent_at`), and S holds a line of V with the same dish and `sent_at`, rung on
-    the pushing `device` (only the tablet that rang it carries it on: security round 1), taken off
-    by a person before that fold and before the mark, with a void the server held or this push
-    proves that would be allowed on the copy."""
+    """#1447: the candidates a mark (a later one, or the held fold's own) of a bill S the server
+    held merged into `order` carries: the server held the fold of S that made the copy
+    (`held_folds`: a `merged_in` event from S at an instant the held S was merged in, naming the
+    copy as a version V's, held with the same dish and `sent_at`), and S holds a line of V with
+    the same dish and `sent_at`, rung on the pushing `device` (only the tablet that rang it
+    carries it on: security round 1), taken off by a person before that fold and before the
+    mark, with a void the server held or this push proves that would be allowed on the copy."""
     again = _folded_again(order, sight, held)
     if not again or device is None:
         return set()

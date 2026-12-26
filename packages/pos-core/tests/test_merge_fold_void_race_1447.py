@@ -143,10 +143,21 @@ def test_a_take_off_stamped_after_the_fold_is_no_race() -> None:
     assert kitchen_voids([after[A], after[C]])[0] == 2
 
 
-def test_a_take_off_stamped_a_little_after_the_fold_by_a_fast_clock_is_carried() -> None:
-    held = _held(off=void(FOLD + 60, authorized_by=MANAGER))
-    flags, _ = push(_carry(held), held)
-    assert MISSING not in flags[A]
+def test_a_take_off_stamped_a_little_after_the_fold_by_a_fast_clock_is_lost() -> None:
+    """The fold writes its own `merged` void at its instant and the earlier void stands (rule 2b):
+    a take-off a fast clock stamps after the fold is lost on C, so there is nothing to carry and
+    A's copy stays live for a manager to take off there (#1539; review round 2). The clock
+    tolerance only lets the carry's own instant fall a little before the take-off's."""
+    taken = V1.model_copy(update={"void": void(FOLD + 60, authorized_by=MANAGER)})
+    _, held = push(
+        [bill(3, [taken], [], id=C)], {A: bill(1, [A1], [], id=A), C: bill(3, [V1], [], id=C)}
+    )
+    fold_a = bill(1, [A1, V1_A], [merged_in(1, FOLD, C, [entry(V1_A.id, V1.id, V1.id)])], id=A)
+    fold_c = bill(3, [moved(V1, FOLD)], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A))
+    _, after = push([fold_a, fold_c], held)
+    lost = after[C].lines[0].void
+    assert lost is not None and lost.reason_code == "merged"
+    assert [x.id for x in live(after[A])] == [A1.id, V1_A.id]
 
 
 def test_a_waiters_take_off_of_a_sent_dish_carries_no_exemption() -> None:

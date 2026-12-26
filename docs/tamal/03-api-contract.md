@@ -1253,8 +1253,10 @@ The details:
    the copy's id that version's on the order, the copy held there with the same dish and
    `sent_at`); and S holds a line of that version (its own id, or S's `copy_of` names it),
    the same dish, sent at the copy's instant, voided by a person (no fold's `merged` void)
-   before that fold and before the carried void (or up to the clock tolerance after either),
-   with a void the server held or the push proves that would be allowed on the copy.
+   before that fold and before the carried void (or up to the clock tolerance after either;
+   a take-off stamped after the fold never gets here, since the fold's own `merged` void is
+   then the earlier one and stands), with a void the server held or the push proves that would
+   be allowed on the copy.
    Otherwise the order is held `permission_missing`. The corte counts the take-off once, on S
    (5.5). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
