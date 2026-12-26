@@ -751,7 +751,10 @@ export function recordRemake(
     throw new PosError('invalid', 'unknown reason');
   }
   const at = instantOf(actor.now);
-  const data = { line_id: line.id, ...(input.stationId === null ? {} : { station_id: input.stationId }) };
+  const data = {
+    line_id: line.id,
+    ...(input.stationId === null ? {} : { station_id: input.stationId }),
+  };
   const event: OrderEvent = {
     ...eventOf('line_remade', actor, at, data),
     note: note === '' ? null : note,

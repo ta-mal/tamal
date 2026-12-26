@@ -26,14 +26,18 @@ export interface RemakeTotals {
   withoutCost: number;
 }
 
-/** The remakes of `orders`, what their dishes cost (capped) and how many have no cost. */
+/**
+ * The remakes of `orders` (of a sent line still on its order: a dish taken off counts as its
+ * void only), what their dishes cost (capped) and how many have no cost.
+ */
 export function remakeTotals(orders: readonly Order[]): RemakeTotals {
   let count = 0;
   let withoutCost = 0;
   const costs: Centavos[] = [];
   for (const order of orders) {
     for (const event of order.events ?? []) {
-      if (remadeLine(order, event) === undefined) continue;
+      const line = remadeLine(order, event);
+      if (line === undefined || line.void != null || line.sent_at == null) continue;
       count += 1;
       if (event.waste_cost == null) withoutCost += 1;
       else costs.push(event.waste_cost);

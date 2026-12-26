@@ -87,6 +87,11 @@ def _remake(
     )
 
 
+VOID = p.LineVoid(
+    at=at(40), by=CASHIER, authorized_by=None, reason_code="wrong_item", was_prepared=True
+)
+
+
 def _base(*lines: p.OrderLine) -> p.Order:
     return order(list(lines or [_sent()]), events=[event(1, "sent", t=10)])
 
@@ -219,6 +224,18 @@ def test_the_corte_counts_each_remake_with_its_cost() -> None:
 def test_a_remake_naming_no_line_of_its_order_is_no_remake() -> None:
     doc = _merged(None, _with(_base(), _remake(5, t=30, line_n=99)), KNOWN)
     assert _corte(doc).remakes_count == 0
+
+
+def test_a_remake_of_a_dish_taken_off_or_never_sent_counts_only_as_what_it_is() -> None:
+    """Skeptic round 1: one tablet voids a dish while another, offline, remakes it. The void
+    counts the dish on the corte; its remake is not counted a second time. A line nobody sent
+    has nothing to remake (the tablet refuses it; a modified one's counts nowhere)."""
+    remade = _merged(None, _with(_base(), _remake(5, t=30)), KNOWN)
+    (dish,) = remade.lines
+    taken_off = remade.model_copy(update={"lines": [dish.model_copy(update={"void": VOID})]})
+    never_sent = remade.model_copy(update={"lines": [dish.model_copy(update={"sent_at": None})]})
+    assert _corte(taken_off).remakes_count == 0
+    assert _corte(never_sent).remakes_count == 0
 
 
 def test_no_remake_no_numbers() -> None:

@@ -1161,7 +1161,7 @@ export function createOrderCommands(
               lines: [line],
               remake: {
                 change: event.note ?? null,
-                reason: reason === null ? null : (paper.kitchen.remakeReasons[reason] ?? reason),
+                reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
                 by: context.staff[event.by] ?? null,
               },
               sentAt: event.at,
@@ -1173,7 +1173,12 @@ export function createOrderCommands(
       },
       async ({ order, stationId }, outcome) => {
         if (!outcome.ok) {
-          const ticket = { ticket: 'kitchen' as const, station_id: stationId, line_ids: [], remake_id: eventId };
+          const ticket = {
+            ticket: 'kitchen' as const,
+            station_id: stationId,
+            line_ids: [],
+            remake_id: eventId,
+          };
           await recordFailure(await writable(database), orderId, ticket, outcome.reason, order);
         }
         return outcome;

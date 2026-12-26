@@ -2394,7 +2394,8 @@ ignored and it never changes once set. A Cocina screen shows each remake as its 
 neither the dish's first ticket nor the other way round. A REHACER paper that did not come out is a
 `print_failed` with `remake_id`. The shift report counts the remakes of the orders it counts as sales
 (`remakes_count`, `remakes_cost` the sum of their `waste_cost`, `remakes_without_cost` those with none); a
-`line_remade` whose `line_id` names no line of its order is not counted.
+`line_remade` whose `line_id` names no line of its order, or a line voided or never sent, is not counted
+(a voided dish counts as its void only).
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),

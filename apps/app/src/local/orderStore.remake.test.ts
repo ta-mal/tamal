@@ -152,7 +152,7 @@ describe('Rehacer on a sent dish (#1597)', () => {
     const { db, commands } = await tablet(driver);
     const sent = await sentTableOf(db, commands);
     const paid = await commands.pay(sent.id, {
-      checkId: sent.checks?.[0]?.id ?? '',
+      checkId: sent.checks[0]?.id ?? '',
       method: 'cash',
       amount: sent.totals.total,
       tip: 0,
@@ -229,7 +229,11 @@ describe('Rehacer on a sent dish (#1597)', () => {
 
 describe('the REHACER ticket on Cocina (#1597)', () => {
   const NOW = Date.parse('2026-12-16T18:30:00Z');
-  const wall = async (db: Awaited<ReturnType<typeof tablet>>['db'], orderId: string, at = COCINA) => {
+  const wall = async (
+    db: Awaited<ReturnType<typeof tablet>>['db'],
+    orderId: string,
+    at = COCINA,
+  ) => {
     const order = await readOrder(db, orderId);
     return kitchenTickets(order === null ? [] : [order], [COCINA, BARRA], at.id, NOW, new Map());
   };

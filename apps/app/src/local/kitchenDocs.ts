@@ -174,13 +174,15 @@ function remakeTickets(
         stationId,
         sentAt: event.at,
         lineIds: [],
-        lines: [{ ...view(line, weightItems), voided: order.status === 'cancelled' || line.void != null }],
+        lines: [
+          { ...view(line, weightItems), voided: order.status === 'cancelled' || line.void != null },
+        ],
         addition: false,
         ...allergyOfTicket([line], checked),
         remakeIds: [event.id],
         remake: {
           change: event.note ?? null,
-          reason: reason === null ? null : (paper.kitchen.remakeReasons[reason] ?? reason),
+          reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
         },
       },
     ];

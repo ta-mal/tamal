@@ -20,28 +20,34 @@ Conn = psycopg.Connection[Any]
 CostOn = Callable[[UUID, dt.date], int | None]
 
 
+MAX_PAIRS = 200
+"""The most (dish, day) pairs one push reads (the SQL takes no more either). A push past it is
+abnormal (a remake is one dish); the remakes past it are stored with no cost, never refused."""
+
+
 def wanted(
     pushed: Iterable[Order],
     stored: Mapping[UUID, Order],
     business_date_of: Callable[[dt.datetime], dt.date],
-) -> tuple[set[UUID], set[dt.date]]:
-    """The dishes and days to read: every dish of an order whose push brings a remake the server
-    does not hold (the lines it holds too: a remake may name a line sent in an earlier push), on
-    the date the merge gives that order (a stored order keeps its own)."""
-    items: set[UUID] = set()
-    days: set[dt.date] = set()
+) -> list[tuple[UUID, dt.date]]:
+    """The (dish, day) pairs to read: the dish of each line a remake the server does not hold
+    names (a line of this push or one it holds: the remake may name a line sent earlier), on the
+    date the merge gives that order (a stored order keeps its own). Sorted, at most `MAX_PAIRS`."""
+    pairs: set[tuple[UUID, dt.date]] = set()
     for order in pushed:
         held = stored.get(order.id)
         known = {e.id for e in held.events} if held is not None else set()
-        if not any(
-            e.kind is OrderEventKind.line_remade and e.id not in known for e in order.events
-        ):
+        named = {
+            str(e.data.get("line_id", "")).lower()
+            for e in order.events
+            if e.kind is OrderEventKind.line_remade and e.id not in known
+        }
+        if not named:
             continue
-        items |= {line.menu_item_id for line in order.lines}
-        if held is not None:
-            items |= {line.menu_item_id for line in held.lines}
-        days.add(held.business_date if held is not None else business_date_of(order.opened_at))
-    return items, days
+        day = held.business_date if held is not None else business_date_of(order.opened_at)
+        lines = [*order.lines, *(held.lines if held is not None else [])]
+        pairs |= {(line.menu_item_id, day) for line in lines if str(line.id) in named}
+    return sorted(pairs)[:MAX_PAIRS]
 
 
 def load(
@@ -51,12 +57,12 @@ def load(
     stored: Mapping[UUID, Order],
     business_date_of: Callable[[dt.datetime], dt.date],
 ) -> CostOn:
-    items, days = wanted(pushed, stored, business_date_of)
+    pairs = wanted(pushed, stored, business_date_of)
     costs: dict[tuple[UUID, dt.date], int] = {}
-    if items and days:
+    if pairs:
         rows = conn.execute(
             "select item_id, on_day, cost from app.pos_push_dish_costs(%s, %s, %s)",
-            (device_id, sorted(items), sorted(days)),
+            (device_id, [item for item, _ in pairs], [day for _, day in pairs]),
         ).fetchall()
         costs = {(item, day): cost for item, day, cost in rows}
     return lambda item, day: costs.get((item, day))

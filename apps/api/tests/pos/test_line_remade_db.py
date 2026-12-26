@@ -164,3 +164,24 @@ def test_a_remake_in_someone_elses_name_is_stored_marked_and_flagged(rig: Rig) -
     assert result.outcome in {PushOutcome.applied, PushOutcome.merged}, "never refused"
     assert SyncFlag.identity_unverified in result.flags
     assert _event(rig.stored(base.id), forged.id).unproven is True
+
+
+@pytest.mark.usefixtures("recipe_cost")
+def test_the_cost_reader_answers_only_its_pairs_at_the_device_location(rig: Rig) -> None:
+    """`app.pos_push_dish_costs` (security review round 1): the pairs asked, never every dish on
+    every day; a dish id of no dish of the device's tenant gives nothing; past 200 pairs nothing
+    more is read."""
+    tablet = rig.device()
+    stranger = uuid4()
+    other_day = DAY + dt.timedelta(days=1)
+    query = "select item_id, on_day, cost from app.pos_push_dish_costs(%s, %s, %s)"
+    with psycopg.connect(rig.db_url) as admin:
+        admin.execute("set role service_role")
+        asked = admin.execute(query, (tablet, [rig.item, stranger], [DAY, other_day])).fetchall()
+        crossed = admin.execute(query, (tablet, [stranger, rig.item], [DAY, other_day])).fetchall()
+        padded = admin.execute(
+            query, (tablet, [*([stranger] * 200), rig.item], [*([other_day] * 200), DAY])
+        ).fetchall()
+    assert asked == [(rig.item, DAY, 3150)]
+    assert crossed == [], "the rig's dish on the other day has no cost; no cross product"
+    assert padded == [], "the 201st pair is not read"

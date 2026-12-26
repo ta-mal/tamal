@@ -58,6 +58,10 @@ begin
 end
 $change$;
 
+-- The recipe cost of each (dish, day) pair a push's new remakes need, at the pushing device's own
+-- location (`app.dish_costs` reads only that location's tenant's active dishes, so another
+-- tenant's ids give nothing). Pairs, not every dish on every day, and at most 200 of them: the
+-- backend asks for fewer (`mermia_api.pos.remake_costs.MAX_PAIRS`); a pair past that gets no cost.
 create function app.pos_push_dish_costs(p_device_id uuid, p_menu_items uuid[], p_days date[])
 returns table (item_id uuid, on_day date, cost bigint)
 language plpgsql stable security definer set search_path = ''
@@ -66,11 +70,17 @@ declare
   loc uuid;
 begin
   select d.location_id into loc from app.pos_push_device(p_device_id) d;
+  if loc is null then
+    return;
+  end if;
   return query
-    select c.menu_item_id, x.day, c.cost
-    from (select distinct day from unnest(p_days) u(day)) x
-    cross join (select distinct id from unnest(p_menu_items) u(id)) i
-    cross join lateral app.dish_costs(loc, x.day, i.id) c
+    select c.menu_item_id, w.day, c.cost
+    from (
+      select distinct u.id, u.day
+      from unnest(p_menu_items[1:200], p_days[1:200]) u(id, day)
+      where u.id is not null and u.day is not null
+    ) w
+    cross join lateral app.dish_costs(loc, w.day, w.id) c
     where c.cost is not null;
 end
 $$;

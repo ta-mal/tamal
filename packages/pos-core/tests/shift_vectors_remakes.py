@@ -2,7 +2,19 @@
 
 from typing import Any
 
-from pos_documents import WAITER, at, edit, event, line, order, payment, shift, shift_close, uid
+from pos_documents import (
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    shift,
+    shift_close,
+    uid,
+    void,
+)
 
 from tamal_contracts import pos as p
 
@@ -39,8 +51,9 @@ def remakes() -> list[tuple[Any, ...]]:
         id=uid(9, 1),
         folio="A-0001",
     )
+    taken_off = line(4, 2500).model_copy(update={"sent_at": at(11), "void": void(19)})
     second = order(
-        [line(2, 4000).model_copy(update={"sent_at": at(11)})],
+        [line(2, 4000).model_copy(update={"sent_at": at(11)}), taken_off],
         payments=[payment(2, 4000, t=21, shift_id=S1)],
         id=uid(9, 2),
         folio="A-0002",
@@ -57,7 +70,14 @@ def remakes() -> list[tuple[Any, ...]]:
             _remake(6, one.upper(), 6300, 26),
             _remake(7, two, 900, 27),  # another order's line: no remake of this one
         ),
-        _closed(second, 31, _remake(8, two, None, 28), _remake(9, "{" + two + "}", 100, 29)),
+        _closed(
+            second,
+            31,
+            _remake(8, two, None, 28),
+            _remake(9, "{" + two + "}", 100, 29),
+            # A dish taken off (another tablet's void raced the remake): the void counts it.
+            _remake(11, str(uid(2, 4)), 700, 18),
+        ),
         edit(still_open, 32, events=[_remake(10, three, 2000, 32)]),
     ]
     return [
@@ -65,7 +85,8 @@ def remakes() -> list[tuple[Any, ...]]:
             "remakes",
             "Remakes count on the sold checks' corte with their recipe cost, or none; one naming "
             "no line of its order, or naming it in another form than the canonical id, counts "
-            "nowhere; an open order's waits for its sale.",
+            "nowhere; one of a dish taken off counts as the void only; an open order's waits "
+            "for its sale.",
             closed.id,
             [closed],
             docs,

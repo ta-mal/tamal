@@ -60,6 +60,11 @@ export const paper = {
       mal_hecho: 'Salió mal',
       accidente: 'Se cayó',
     } as Readonly<Record<string, string>>,
+    /** A remake's reason code in words: a code the list does not have is shown as it came. */
+    remakeReasonOf: (code: string): string =>
+      Object.hasOwn(paper.kitchen.remakeReasons, code)
+        ? (paper.kitchen.remakeReasons[code] ?? code)
+        : code,
     allergen: {
       peanut: 'Cacahuate',
       tree_nuts: 'Nueces',

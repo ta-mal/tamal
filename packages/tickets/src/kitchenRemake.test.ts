@@ -46,7 +46,7 @@ describe('the REHACER ticket (#1597)', () => {
     expect(JSON.stringify(ticket.blocks)).toMatch(/"REHACER"[^}]*"invert":true/);
   });
 
-  it('still prints the dish\'s allergy and its first note', () => {
+  it("still prints the dish's allergy and its first note", () => {
     const allergic = {
       ...first,
       note: 'Bien dorado',
@@ -63,6 +63,15 @@ describe('the REHACER ticket (#1597)', () => {
     const out = text(remakeTicket(first, { change: null, reason: null, by: 'Ana' }));
     expect(out).toContain(paper.kitchen.remake);
     expect(out).not.toContain('CAMBIO');
+  });
+});
+
+describe('a remake reason in words (#1597, security review round 1)', () => {
+  it('says the known codes and shows any other code as it came, never an inherited property', () => {
+    expect(paper.kitchen.remakeReasonOf('mal_hecho')).toBe('Salió mal');
+    expect(paper.kitchen.remakeReasonOf('constructor')).toBe('constructor');
+    expect(paper.kitchen.remakeReasonOf('__proto__')).toBe('__proto__');
+    expect(paper.kitchen.remakeReasonOf('otra_cosa')).toBe('otra_cosa');
   });
 });
 
