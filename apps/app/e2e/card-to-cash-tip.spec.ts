@@ -74,6 +74,20 @@ test.describe('card to cash after the terminal failed (#1610)', () => {
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $2.25');
   });
 
+  test('a card is undone on the Cobrado sheet only: after Listo no toast offers it', async ({
+    page,
+  }) => {
+    const label = await paySheet(page);
+    await method(page, 'Tarjeta').check();
+    await pay(page).getByRole('button', { name: 'Cobrar $85.00' }).click();
+    await expect(page.getByTestId('undo-charge-sheet')).toBeVisible();
+    await page.getByRole('button', { name: 'Listo', exact: true }).click();
+    await expect(tableCard(page, label)).toContainText('Libre');
+    // Well inside the card's minute, the floor carries no "Deshacer cobro".
+    await expect(page.getByTestId('undo-toast')).toBeAttached();
+    await expect(page.getByTestId('undo-charge')).toHaveCount(0);
+  });
+
   test('on a phone the tip, the change and Listo are all in view', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await paySheet(page);
@@ -94,8 +108,6 @@ test.describe('card to cash after the terminal failed (#1610)', () => {
     await chip(page, /^15%/).click();
     await pay(page).getByRole('button', { name: 'Cobrar $97.75' }).click();
     await expect(page.getByTestId('paid-tip')).toHaveText('Incluye propina $12.75');
-    // The card's undo is on the sheet only: no toast over it.
-    await expect(page.getByTestId('undo-charge')).toHaveCount(0);
     await page.getByTestId('undo-charge-sheet').click();
 
     // No manager: the pay sheet asks for the $85.00 again, cash first, no tip.

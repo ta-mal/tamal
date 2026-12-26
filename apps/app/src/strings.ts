@@ -1436,6 +1436,8 @@ export const S = {
         { code: 'charged_wrong', label: 'Se cobró mal' },
         { code: 'wrong_method', label: 'Método de pago equivocado' },
         { code: 'customer_changed', label: 'El cliente cambió de forma de pago' },
+        // #1610: the reopen's reason has its reversal twin; a closed bill needs both steps.
+        { code: 'card_failed', label: 'El pago con tarjeta no pasó' },
         { code: 'other', label: 'Otro motivo' },
       ] as readonly { code: string; label: string }[],
       note: 'Nota (opcional)',

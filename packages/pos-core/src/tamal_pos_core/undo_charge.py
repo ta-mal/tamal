@@ -75,13 +75,15 @@ RECEIPT_BOUND = UNDO_WINDOWS[PaymentMethod.cash].receipt
 
 def unvouched_undos(stored: Order | None, merged: Order, ctx: PushContext) -> frozenset[UUID]:
     """#1334 (proposed, recommended default): the payments of `merged` whose no-PIN
-    `undo_charge` reversal the server received more than `RECEIPT_BOUND` after the payment.
+    `undo_charge` reversal the server received more than its method's `receipt` window
+    (`UNDO_WINDOWS`) after the payment.
     The dates on the reversal are the tablet's word; the server's own receipts are not: each
     is the instant it first stored the payment and its reversal (`ctx.payments_received`,
     `ctx.reversals_received`); one it has no receipt for is being stored by this push, so
     `ctx.received_at`. A payment and its reversal that arrive together (offline) are 0 apart:
-    the tablet's dates, at most `WINDOW`, are all there is, as before. Worked out again from the
-    stored receipts on every push, so the verdict does not depend on who pushes later. No
+    the tablet's dates, at most the method's `dates` window, are all there is, as before.
+    Worked out again from the stored receipts on every push, so the verdict does not depend on
+    who pushes later. No
     server clock (`received_at` None): not asked."""
     if ctx.received_at is None:
         return frozenset()

@@ -307,6 +307,7 @@ def _with_late_refunds(
     return sorted(found, key=lambda c: (c.at, c.order_id, c.kind, str(c.payment_id or c.line_id)))
 
 
+# TODO: #1613 list the no-PIN `undo_charge` reversals (cash and card) by method and person.
 def shift_report(
     shift: Shift,
     orders: Iterable[Order],

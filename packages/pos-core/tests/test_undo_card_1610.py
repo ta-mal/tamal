@@ -72,8 +72,8 @@ def test_somebody_elses_card_payment_keeps_the_manager_rule() -> None:
     assert SyncFlag.permission_missing in flags_of(undone(charged("card"), by=WAITER))
 
 
-def test_a_transfer_or_other_payment_keeps_the_manager_rule() -> None:
-    for method in ("transfer", "other"):
+def test_a_transfer_other_or_qr_payment_keeps_the_manager_rule() -> None:
+    for method in ("transfer", "other", "qr"):
         assert SyncFlag.permission_missing in flags_of(undone(charged(method)))
 
 
