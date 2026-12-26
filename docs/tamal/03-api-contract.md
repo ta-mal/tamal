@@ -7,8 +7,10 @@ sent, never refused, and flags the order (a flag that happened: it stays when th
 kitchen (Cocina marks the dish while it is still agotado) and to managers, never to the waiter; migration
 `20261226140000_pos_sold_out_sent.sql` (the flag in `app.sync_flags()`, and `app.pos_push_context` answers the push's dishes held
 agotado); minimum app version unchanged (0.11.0); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0
-(TM-1618, #1628) merged first and 0.132.0 is claimed by open work (#1637, and Arturo's side), so this takes 0.133.0 (migration
-20261226140000: 20261226130000 is #1645's); v0.131.0, 2026-12-26, #1618, proposed, recommended default
+(TM-1618, #1628) and 0.132.0 (TM-1464, #1645) merged first, so this takes 0.133.0 (migration 20261226140000, after #1645's
+20261226130000); v0.132.0, 2026-12-26, #1464, proposed:
+additive, `newest_first` in `GET /v1/inventory/movements` (the last to happen first; by default as they were written), no migration,
+minimum app version unchanged; v0.131.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
@@ -822,7 +824,7 @@ document holds the rate, the tips and the four reason lists (`app.tenant_setting
 | POST | `/v1/inventory/counts/{id}/close` | Close a count | `inventory.write` |
 | PUT | `/v1/inventory/counts/{id}/lines` | Save counted quantities | `inventory.count` |
 | GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `costing.read` |
-| GET | `/v1/inventory/movements` | The stock ledger | `costing.read` |
+| GET | `/v1/inventory/movements` | The stock ledger; `newest_first` puts the last to happen first (v0.132.0) | `costing.read` |
 | GET | `/v1/inventory/production` | List production batches | `inventory.read` |
 | POST | `/v1/inventory/production` | Record a production batch | `inventory.write` |
 | GET | `/v1/inventory/stock` | What should be on the shelf | `inventory.read` |

@@ -3,6 +3,7 @@ import {
   type BaseUnit,
   type Ingredient,
   type MenuItem,
+  type ReasonOption,
   newIdempotencyKey,
 } from '@tamal/api-client';
 import { useServerData } from '../../admin/kit';
@@ -60,6 +61,16 @@ export function WasteSheet({
     place,
     onExpired,
     '',
+  );
+  // The server refuses a reason the restaurant took out. "Otro" always works.
+  const { data: kept } = useServerData<readonly ReasonOption[]>(
+    async () => (await api.call('getSettings')).waste_reasons,
+    place,
+    onExpired,
+    '',
+  );
+  const reasons = REASONS.filter(
+    ([code]) => code === 'other' || kept === null || kept.some((r) => r.code === code),
   );
 
   const subjects: Subject[] = [
@@ -172,7 +183,7 @@ export function WasteSheet({
           >
             <Pick
               label={T.merma.motivo}
-              options={REASONS}
+              options={reasons}
               value={reason}
               onChange={setReason}
               invalid={tried && reason === null}
