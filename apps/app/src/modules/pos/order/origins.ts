@@ -67,12 +67,53 @@ export function byOriginOrder<L extends { id: string }>(
     .map(({ line }) => line);
 }
 
-/** "Mesa 1 · Mesa 2", with " · lo pedido después va en Mesa 1" when some dishes are shared. */
+/**
+ * #1625: the shares (check numbers by dish) are exactly the split by table's: each dish asked for
+ * after the join shared by every check, and no other dish shared.
+ */
+export function holdsOriginShares(
+  shares: Readonly<Record<string, readonly number[]>>,
+  split: OriginSplit,
+): boolean {
+  const lines = Object.keys(shares);
+  return (
+    lines.length === Object.keys(split.shares).length &&
+    lines.every((line) => {
+      const want = split.shares[line];
+      const have = shares[line] ?? [];
+      return want?.length === have.length && want.every((seq, index) => have[index] === seq);
+    })
+  );
+}
+
+/**
+ * The split by table's preview names (#1621): the sheet keeps every table's own dish on its
+ * table's check, each check with at least one. #1641: a dish the sheet shares, and one asked for
+ * after the join, belong to no table, so they may sit anywhere (like `originCheckName`).
+ */
+export function picksByOrigin(
+  split: OriginSplit,
+  placement: Readonly<Record<string, number>>,
+  shareRows: Readonly<Record<string, readonly number[]>>,
+): boolean {
+  const own = new Set<number>();
+  for (const [line, seq] of Object.entries(split.placement)) {
+    if (split.shares[line] !== undefined || shareRows[line] !== undefined) continue;
+    if (placement[line] !== seq) return false;
+    own.add(seq);
+  }
+  return own.size === split.count;
+}
+
+/**
+ * "Mesa 1 · Mesa 2", with " · lo compartido se divide entre las mesas" when some dishes were asked
+ * for after the join (#1625: every check shares them in equal parts).
+ */
 export function originChipNote(split: OriginSplit): string {
   const names = split.names.map((name) => S.pos.split.originName(name.label));
   return split.shared.length === 0
     ? S.pos.split.byOriginTables(names.join(' · '))
-    : S.pos.split.byOriginShared(names.join(' · '), names[0] ?? '');
+    : S.pos.split.byOriginShared(names.join(' · '));
 }
 
 /**
@@ -94,8 +135,10 @@ export function originCheckName(
   for (const each of inSplit) {
     const keys = new Map<string, string | null>();
     for (const line of order.lines ?? []) {
-      // TODO: #1641 skip a dish some checks share (it sits on the first of them).
       if (line.check_id !== each.id || !counts(line)) continue;
+      // #1641: a dish some checks share sits on the first of them; it is no check's own (two or
+      // more ids make a share, as in `currentShares`).
+      if ((line.share_check_ids ?? []).length > 1) continue;
       const origin = origins.byLine.get(line.id);
       if (origin === undefined || origin === 'shared') continue;
       keys.set(originKey(origin), origin.label);
