@@ -49,6 +49,20 @@ async function dueOf(page: Page): Promise<number> {
   return Number(match[1].replace(/,/g, '')) * 100 + Number(match[2]);
 }
 
+/** What the tiles of "Mis mesas" show, in centavos. */
+async function tilesOwed(page: Page): Promise<number> {
+  const tiles = page.getByRole('region', { name: 'Mis mesas' }).locator('.pos-table');
+  const owed = await tiles.evaluateAll((all) =>
+    all.map((tile) => {
+      const m = /\$([\d,]+)\.(\d{2})/.exec(tile.textContent);
+      return m?.[1] === undefined || m[2] === undefined
+        ? 0
+        : Number(m[1].replace(/,/g, '')) * 100 + Number(m[2]);
+    }),
+  );
+  return owed.reduce((sum, each) => sum + each, 0);
+}
+
 /**
  * The floor is every spec's: Chromium, Firefox and the other workers sell on it while this test
  * runs, so a total read now is not the total read a few seconds later (#1535 failed in CI with a
@@ -89,6 +103,13 @@ test.describe('the floor summary follows "Mis mesas" (#1535)', () => {
     await expect(summary(page)).toContainText('ocupadas');
     await expect(table(page, label)).toBeVisible();
     const floorBefore = await freezeFloor(page);
+    // Specs that let their sales reach the mock sell as Ana on tables only their own tablet has:
+    // those orders are on her line but have no tile here. With the pulls held, that part stays.
+    await view(page).getByRole('button', { name: 'Mis mesas' }).click();
+    await expect(summary(page)).toContainText(/\d+ mesas? tuyas?/);
+    const unseen = (await dueOf(page)) - (await tilesOwed(page));
+    await view(page).getByRole('button', { name: 'Todas' }).click();
+    await expect(summary(page)).toContainText('ocupadas');
 
     await table(page, label).click();
     await orderOpened(page);
@@ -124,15 +145,8 @@ test.describe('the floor summary follows "Mis mesas" (#1535)', () => {
     await expect(summary(page)).not.toContainText('ocupadas');
     // What her own tables show adds up to what the line says (the demo gives Ana a table too).
     const mine = page.getByRole('region', { name: 'Mis mesas' });
-    const owed = await mine.locator('.pos-table').evaluateAll((tiles) =>
-      tiles.map((tile) => {
-        const m = /\$([\d,]+)\.(\d{2})/.exec(tile.textContent);
-        return m?.[1] === undefined || m[2] === undefined
-          ? 0
-          : Number(m[1].replace(/,/g, '')) * 100 + Number(m[2]);
-      }),
-    );
-    await expect.poll(() => dueOf(page)).toBe(owed.reduce((sum, each) => sum + each, 0));
+    const owed = await tilesOwed(page);
+    await expect.poll(() => dueOf(page)).toBe(owed + unseen);
     // Beto's $40.00 is not on hers (her line is her own tiles, and his table is not among them),
     // and it is still on the floor's line. Not `floorAll - 4000`: the other tables of the floor
     // are other people's and need not be Beto's.
