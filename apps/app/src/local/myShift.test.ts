@@ -61,6 +61,8 @@ function pay(check: string, p: PayOf): Payment {
 interface OrderOf {
   n: number;
   by?: string;
+  /** Who opened it, when the table was handed over since (`by` holds it now). */
+  openedBy?: string;
   status?: Order['status'];
   total: number;
   payments?: PayOf[];
@@ -124,7 +126,7 @@ function orderOf(o: OrderOf): Order {
     table_id: o.table === undefined ? id(4000 + o.n) : o.table,
     table_label: o.table === null ? null : `M${String(o.n)}`,
     assigned_to: o.by ?? ANA,
-    opened_by: o.by ?? ANA,
+    opened_by: o.openedBy ?? o.by ?? ANA,
     opened_at: T0,
     device_id: SHIFT.device_id,
     closed_at: status === 'closed' ? T1 : null,
@@ -487,6 +489,7 @@ describe('myShiftOf', () => {
     const split = orderOf({
       n: 1,
       by: BETO,
+      openedBy: ANA,
       total: 10001,
       split: true,
       payments: [
@@ -521,6 +524,7 @@ describe('myShiftOf', () => {
     const order = orderOf({
       n: 1,
       by: CARLA,
+      openedBy: ANA,
       total: 4000,
       payments: [{ n: 1, amount: 4000, tip: 400, at: T2 }],
       events: [

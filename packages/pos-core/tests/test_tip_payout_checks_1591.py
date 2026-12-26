@@ -270,6 +270,25 @@ def test_a_reassign_back_to_an_earlier_holder_never_takes_her_tip() -> None:
     assert waiter_at(edit(again, 40, assigned_to=ANA), paid_at) == WAITER
 
 
+def test_a_silent_reassign_then_a_real_hand_over_never_takes_her_tip() -> None:
+    # security review: Pedro was paid; a modified tablet sets the table to Ana with no
+    # hand-over, then Ana hands it on with her own PIN: before the first hand-over the table
+    # was who opened it, so the tip stays Pedro's
+    paid_at = CARD.payments[0].created_at
+    moved = edit(CARD, 30, assigned_to=ANA)
+    on = _handed(moved, 40, to=OTHER_CASHIER, frm=ANA)
+    assert waiter_at(on, paid_at) == WAITER
+
+
+def test_two_offline_hand_overs_of_one_table_then_back_keep_his_tip() -> None:
+    # review: two offline tablets both hand Pedro's table on (to Ana, to the cashier); the
+    # cashier hands it back to Pedro, who is paid after: his tip
+    forked = _handed(_handed(CARD, 5), 6, to=OTHER_CASHIER)
+    back = _handed(forked, 7, to=WAITER, frm=OTHER_CASHIER)
+    assert back.assigned_to == WAITER
+    assert waiter_at(back, at(60)) == WAITER
+
+
 def test_quick_hand_overs_with_clocks_out_of_order_still_read_assigned_to() -> None:
     # #1275: Pedro to Ana to the cashier on a fast tablet; the events' clocks came out reversed
     paid_at = CARD.payments[0].created_at

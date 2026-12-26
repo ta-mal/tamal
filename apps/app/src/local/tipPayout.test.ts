@@ -159,6 +159,24 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
       ],
     } as unknown as Order;
     expect(waiterAt(again, Date.parse(T1))).toBe(PEDRO);
+    // set to Ana with no hand-over, then Ana hands it on with her PIN: before the first
+    // hand-over the table was who opened it
+    const on = {
+      ...card,
+      assigned_to: id(13),
+      events: [move(6, '2026-12-13T19:30:00Z', ANA, id(13))],
+    } as unknown as Order;
+    expect(waiterAt(on, Date.parse(T1))).toBe(PEDRO);
+    // two offline tablets both hand Pedro's table on, then it comes back to him
+    const forked = {
+      ...card,
+      events: [
+        move(7, '2026-12-13T18:30:00Z', PEDRO, ANA),
+        move(8, '2026-12-13T18:31:00Z', PEDRO, id(13)),
+        move(9, '2026-12-13T18:32:00Z', id(13), PEDRO),
+      ],
+    } as unknown as Order;
+    expect(waiterAt(forked, Date.parse(T1))).toBe(PEDRO);
     // #1275: two quick hand-overs whose clocks came out reversed still read assigned_to
     const quick = {
       ...card,

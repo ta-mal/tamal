@@ -88,9 +88,10 @@ export function waiterAt(order: Order, atMs: number): string {
         : [];
     })
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-  const first = moves[0];
-  if (first === undefined) return holderOf(order, []);
-  let who = first.from;
+  if (moves.length === 0) return holderOf(order, []);
+  // #1591 security review: before the first hand-over the table was who opened it (the app's
+  // first hand-over is from her), not the first one's `from`, which a silent reassign can steer
+  let who = order.opened_by;
   for (const move of moves) {
     if (move.at > atMs) return who;
     who = move.to;
@@ -102,11 +103,12 @@ export function waiterAt(order: Order, atMs: number): string {
 }
 
 /**
- * `assigned_to` when the facts never rewritten back it: who opened the order counts 1, each
- * hand-over adds 1 to its `to` and takes 1 from its `from` (`changeWaiter` writes one with every
- * change), so in an honest history only the holder is above 0, whatever order the events' clocks
- * put them in (#1275). Else, a reassign with no hand-over (#1591 security review; the server
- * flags it later, #1602), the one person above 0, or the last hand-over's `to`, or who opened it.
+ * `assigned_to` when the facts never rewritten back it (`changeWaiter` writes a hand-over with
+ * every change): it is the last hand-over's `to` in clock order (who opened the order, with
+ * none), or the only person above 0 when who opened it counts 1 and each hand-over adds 1 to its
+ * `to` and takes 1 from its `from` (#1275: two quick hand-overs whose clocks came out reversed).
+ * Else, a reassign with no hand-over (#1591 security review; the server flags it later, #1602):
+ * that only person above 0, else the last hand-over's `to`.
  */
 function holderOf(order: Order, moves: readonly { from: string; to: string }[]): string {
   const held = new Map<string, number>([[order.opened_by, 1]]);
@@ -114,10 +116,11 @@ function holderOf(order: Order, moves: readonly { from: string; to: string }[]):
     held.set(to, (held.get(to) ?? 0) + 1);
     held.set(from, (held.get(from) ?? 0) - 1);
   }
-  if ((held.get(order.assigned_to) ?? 0) > 0) return order.assigned_to;
   const above = [...held].filter(([, n]) => n > 0).map(([who]) => who);
-  if (above.length === 1) return above[0] ?? order.opened_by;
-  return moves.at(-1)?.to ?? order.opened_by;
+  const last = moves.at(-1)?.to ?? order.opened_by;
+  const only = above.length === 1 ? above[0] : undefined;
+  if (order.assigned_to === last || order.assigned_to === only) return order.assigned_to;
+  return only ?? last;
 }
 
 export interface WaiterTips {
