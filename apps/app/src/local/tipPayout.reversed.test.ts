@@ -132,4 +132,37 @@ describe('a tip paid out and then refunded (#1592)', () => {
     // another waiter's Mi turno says nothing of it
     expect(tipsOf(orders, moves, ANA).paidReversed).toEqual([]);
   });
+
+  it('adds a tip of an earlier day refunded today, and nothing else of other days (skeptic review round 2)', () => {
+    const YESTERDAY = '2026-12-12';
+    const before = (n: number, pays: Payment[], more: Partial<Order> = {}): Order => ({
+      ...order(n, pays),
+      business_date: YESTERDAY,
+      ...more,
+    });
+    const today = refunded(card(10, 3683), '2026-12-13T15:00:00Z');
+    const thatDay = refunded(card(11, 500), '2026-12-12T22:00:00Z');
+    const elsewhere = refunded(card(12, 700), '2026-12-13T15:00:00Z');
+    const anas = refunded(card(13, 900, { created_by: ANA }), '2026-12-13T15:00:00Z');
+    const orders = [
+      before(10, [today]),
+      before(11, [thatDay]),
+      before(12, [elsewhere], { location_id: id(999) }),
+      before(13, [anas], { assigned_to: ANA, opened_by: ANA }),
+    ];
+    const moves = [
+      payout(10, PEDRO, [today.id, thatDay.id, elsewhere.id], '2026-12-12T21:00:00Z'),
+      payout(11, ANA, [anas.id], '2026-12-12T21:00:00Z'),
+    ];
+    const dayOf = (at: string) => at.slice(0, 10);
+    const input = { orders, movements: moves, locationId: LOCATION_ID, today: '2026-12-13', dayOf };
+    expect(waiterTipsOf({ ...input, staffId: PEDRO }).paidReversed).toEqual([
+      { id: today.id, tip: 3683, folio: 'A-0020' },
+    ]);
+    expect(waiterTipsOf({ ...input, staffId: ANA }).paidReversed).toEqual([
+      { id: anas.id, tip: 900, folio: 'A-0023' },
+    ]);
+    // without the day of an instant, only today's orders and open shifts count, as before
+    expect(tipsOf(orders, moves).paidReversed).toEqual([]);
+  });
 });
