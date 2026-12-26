@@ -1,0 +1,32 @@
+/* #1623: an unsent dish that ran out wears a red chip and "Cambiar"; Enviar leaves it out. */
+.pos-tline-out {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pos-tline.is-out > .pos-tline-main {
+  color: var(--muted-foreground);
+}
+.pos-tline-out .pos-swap {
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.pos-sold-out-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--destructive);
+}
+/* The prompt over the menu while "Cambiar" waits for the dish that takes its place. */
+.pos-swap-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-weight: 600;
+}
