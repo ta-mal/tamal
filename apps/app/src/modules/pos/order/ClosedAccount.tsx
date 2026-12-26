@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
+import { printerCutOff } from '../printCutOff';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, useUndoOffer } from '../undoOffer';
 import { messageOf, printFailureText } from '../useOrderActions';
@@ -61,7 +62,9 @@ export function ClosedAccount({
             ? { bad: false, text: S.pos.floor.reprinted(order.folio) }
             : {
                 bad: true,
-                text: S.pos.floor.reprintFailed(order.folio, printFailureText(outcome.reason)),
+                text: printerCutOff(outcome.reason)
+                  ? S.pos.floor.reprintOffline(order.folio)
+                  : S.pos.floor.reprintFailed(order.folio, printFailureText(outcome.reason)),
               },
         );
       },

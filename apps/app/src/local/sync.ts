@@ -263,8 +263,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     set({ outbox: next });
   }
 
-  async function countOutbox(db: LocalDb, locationId: string | null): Promise<number> {
+  async function countOutbox(
+    db: LocalDb,
+    locationId: string | null,
+    stillMine: () => boolean = () => true,
+  ): Promise<number> {
     const counts = await readOutbox(db, locationId);
+    // TM-1568: a cycle of a run that stopped meanwhile writes nothing more.
+    if (!stillMine()) return 0;
     setOutbox(counts);
     return (
       counts.waiting +
@@ -399,9 +405,12 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       set({ hasSnapshot });
       if (offline(connectivity.getState())) {
         // The device says there is no network: do not ask. What is on the device is enough.
-        // TODO: #1568 keep `upgradeRequired` here, as the connectivity listener does.
-        await countOutbox(db, run.locationId);
-        set({ phase: 'idle', problem: 'unreachable' });
+        // TM-1568: an app too old, or a session the server ended, keeps its own word, as the
+        // connectivity listener does: neither ends with the outage.
+        await countOutbox(db, run.locationId, stillMine);
+        if (!stillMine()) return;
+        const keeps = state.problem === 'upgradeRequired' || state.problem === 'unauthenticated';
+        set({ phase: 'idle', problem: keeps ? state.problem : 'unreachable' });
         return;
       }
       // What this device sold goes first: a snapshot or a pull never has to wait on it.
@@ -607,6 +616,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       generation += 1;
       const mine = generation;
       stuckOrders = new Map();
+      // TODO: #1568 zero `waiting`/`cashWaiting` here: until `countOutbox` they are the old location's.
       setOutbox({ misplaced: 0 });
       // The cycle in flight belongs to the old run: it ends without writing more (`stillMine`)
       // and its loop stops there. A new pairing's cycles wait for the database to be empty.
@@ -665,7 +675,12 @@ export type SyncStatus =
   /** The server accepts only a newer app (`426`): selling offline goes on until it is updated. */
   | 'update'
   /** Something went wrong that waiting will not fix by itself soon. */
-  | 'attention';
+  | 'attention'
+  /**
+   * TM-1568: the server refused an order or a cash movement of this device, or refused an order
+   * for this device or location: nothing sends it from here, a manager must look.
+   */
+  | 'notUploaded';
 
 export function syncStatus(state: SyncState): SyncStatus {
   if (!state.active) return 'off';
@@ -679,7 +694,11 @@ export function syncStatus(state: SyncState): SyncStatus {
   // "Al día" only with nothing of this location on its way (TM-1563): a sale the server has not
   // confirmed is "Sincronizando…" until it is, or says the push failed.
   const { outbox } = state;
-  // TODO: #1568 decide what refused, misplaced and paused orders read instead of "Al día".
+  // TM-1568 (design 9, "No se pudo subir · avisa al gerente"): what the server refused stays on
+  // the device and never goes up by itself, so it is neither "Al día" nor "Sincronizando…".
+  // Another location's orders are not this one's to send: they do not count.
+  if (outbox.refused + outbox.cashRefused + outbox.misplaced > 0) return 'notUploaded';
   if (outbox.waiting + outbox.cashWaiting === 0) return 'upToDate';
+  // TODO: #1568 an order paused as stuck for no answer reads "Sincronizando…" however long it lasts.
   return outbox.problem !== null && outbox.problem !== 'unreachable' ? 'attention' : 'syncing';
 }

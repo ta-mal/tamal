@@ -309,7 +309,9 @@ test.describe('the PIN (contract 5.7)', () => {
     await expect(page.getByText('Sin internet: puedes entrar con tu PIN.')).toBeVisible();
     await enter(page, 'Beto', '2222');
     await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
-    await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
+    // TM-1568: one "Sin internet" chip, the sync chip's (design 9).
+    await expect(page.getByRole('button', { name: 'Sin internet · se guarda aquí' })).toBeVisible();
+    await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toHaveCount(0);
   });
 
   test('a PIN typed too long ago for the server asks for the PIN again', async ({ page }) => {

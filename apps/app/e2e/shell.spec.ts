@@ -75,7 +75,9 @@ test.describe('what each person sees (#139)', () => {
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await enter(page, 'Beto', '2222');
-    await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
+    // TM-1568: one "Sin internet" chip, the sync chip's (design 9).
+    await expect(page.getByRole('button', { name: 'Sin internet · se guarda aquí' })).toBeVisible();
+    await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toHaveCount(0);
     expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Cocina']);
   });
 });

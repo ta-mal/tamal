@@ -63,15 +63,18 @@ export interface SettleReport {
 export interface OutboxCounts {
   /** Orders of this location on their way to the server. */
   waiting: number;
-  /** Orders the server refused: kept on the device for a person to see. */
+  /** Orders of this location the server refused: kept on the device for a person to see. */
   refused: number;
-  /** Orders of another location (or of none, when not paired): kept, not sent from here. */
+  /**
+   * Orders of another location (or of none, when not paired), refused or not: kept, not sent
+   * from here.
+   */
   elsewhere: number;
   /** Shifts and cash movements of this location on their way to the server (#832). */
   cashWaiting: number;
-  /** Shifts and cash movements the server refused: kept on the device. */
+  /** Shifts and cash movements of this location the server refused: kept on the device. */
   cashRefused: number;
-  /** Shifts and cash movements of another location (or of none): kept, not sent from here. */
+  /** Shifts and cash movements of another location (or of none), refused or not: kept here. */
   cashElsewhere: number;
   /** When the oldest change that has not reached the server was made, by the device's clock. */
   oldestQueuedAt: number | null;
@@ -441,28 +444,31 @@ export async function forgetBatch(db: LocalDb): Promise<void> {
  * What waits, for the screen; `locationId` null (not paired) counts every row of a known
  * location as elsewhere. A row whose location is not known (its order or shift is not held) is
  * never hidden as elsewhere: it counts as waiting, paired or not, for orders, shifts and cash
- * alike (#966).
+ * alike (#966). TM-1568: a refused row is counted as refused only for its own location (or an
+ * unknown one); another location's counts as elsewhere, so "No se pudo subir" on this location's
+ * chip is about this location. Every row is still counted once.
  */
 export async function readOutbox(db: LocalDb, locationId: string | null): Promise<OutboxCounts> {
   const [row] = await db.query(
     `SELECT
        COALESCE(SUM(p.refused IS NULL AND (json_extract(o.doc, '$.location_id') IS NULL
          OR json_extract(o.doc, '$.location_id') IS ?)), 0) AS waiting,
-       COALESCE(SUM(p.refused IS NOT NULL), 0) AS refused,
-       COALESCE(SUM(p.refused IS NULL AND json_extract(o.doc, '$.location_id') IS NOT NULL
+       COALESCE(SUM(p.refused IS NOT NULL AND (json_extract(o.doc, '$.location_id') IS NULL
+         OR json_extract(o.doc, '$.location_id') IS ?)), 0) AS refused,
+       COALESCE(SUM(json_extract(o.doc, '$.location_id') IS NOT NULL
          AND json_extract(o.doc, '$.location_id') IS NOT ?), 0) AS elsewhere,
        MIN(CASE WHEN p.refused IS NULL AND (json_extract(o.doc, '$.location_id') IS NULL
          OR json_extract(o.doc, '$.location_id') IS ?) THEN p.queued_at END) AS oldest
      FROM order_pending p LEFT JOIN pos_order o ON o.id = p.order_id`,
-    [locationId, locationId, locationId],
+    [locationId, locationId, locationId, locationId],
   );
   // #832: the shifts this device opened or closed and the cash movements it wrote wait in the
   // same way (`shift_pending`, `cash_pending`); a movement's location is its shift's.
   const [cash] = await db.query(
     `SELECT
        COALESCE(SUM(refused IS NULL AND (loc IS NULL OR loc IS ?)), 0) AS waiting,
-       COALESCE(SUM(refused IS NOT NULL), 0) AS refused,
-       COALESCE(SUM(refused IS NULL AND loc IS NOT NULL AND loc IS NOT ?), 0) AS elsewhere,
+       COALESCE(SUM(refused IS NOT NULL AND (loc IS NULL OR loc IS ?)), 0) AS refused,
+       COALESCE(SUM(loc IS NOT NULL AND loc IS NOT ?), 0) AS elsewhere,
        MIN(CASE WHEN refused IS NULL AND (loc IS NULL OR loc IS ?) THEN queued_at END) AS oldest
      FROM (
        SELECT p.refused AS refused, json_extract(s.doc, '$.location_id') AS loc,
@@ -474,7 +480,7 @@ export async function readOutbox(db: LocalDb, locationId: string | null): Promis
          LEFT JOIN pos_cash_movement m ON m.id = p.movement_id
          LEFT JOIN pos_shift s ON s.id = m.shift_id
      )`,
-    [locationId, locationId, locationId],
+    [locationId, locationId, locationId, locationId],
   );
   const times = [row?.oldest, cash?.oldest]
     .filter((t) => t !== null && t !== undefined)

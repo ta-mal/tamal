@@ -156,6 +156,9 @@ describe('the chip while orders wait (TM-1563)', () => {
     await engine.syncNow();
     connectivity.set({ network: 'offline' });
     expect(syncStatus(engine.getState())).toBe('update');
+    // TM-1568: a cycle that starts while offline (a sale asks for a push) keeps it too.
+    await engine.syncNow();
+    expect(syncStatus(engine.getState())).toBe('update');
   });
 
   // A guard: this already held before TM-1563 (a failed cycle said so); it must keep holding.
@@ -221,8 +224,16 @@ describe('"Al día" needs nothing waiting (TM-1563)', () => {
     [{ waiting: 1, problem: 'failed' }, {}, 'attention'],
     [{ waiting: 1 }, { problem: 'unreachable' }, 'offline'],
     [{ waiting: 1 }, { problem: 'unreachable', phase: 'pulling' }, 'offline'],
-    // Refused orders and another location's are not on their way: nothing sends them from here.
-    [{ refused: 1, elsewhere: 1 }, {}, 'upToDate'],
+    // Another location's orders are not on their way: nothing sends them from here.
+    [{ elsewhere: 1, cashElsewhere: 1 }, {}, 'upToDate'],
+    // TM-1568 (design 9, "No se pudo subir · avisa al gerente"): an order or a cash movement the
+    // server refused, or an order it refused for this device or location (it stays waiting and
+    // nothing sends it from here), is never "Al día" nor "Sincronizando…".
+    [{ refused: 1, elsewhere: 1 }, {}, 'notUploaded'],
+    [{ cashRefused: 1 }, {}, 'notUploaded'],
+    [{ waiting: 1, misplaced: 1 }, {}, 'notUploaded'],
+    // No internet still says so first: those orders do not go up meanwhile either.
+    [{ refused: 1 }, { problem: 'unreachable' }, 'offline'],
   ])('outbox %o, state %o is %s', (box, patch, word) => {
     expect(syncStatus({ ...base, ...patch, outbox: { ...outbox, ...box } })).toBe(word);
   });
