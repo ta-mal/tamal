@@ -1600,6 +1600,13 @@ export const S = {
       correctHint: (amount: string) => `Se capturó ${amount}. Escribe el monto correcto.`,
       rightAmount: 'Monto correcto',
       correctionOf: 'Corrige un movimiento anterior',
+      // DECISION (proposed, recommended default, 2026-12-25, #1530): correcting a receipt of a
+      // closed corte's cash asks a manager's PIN before it saves, never a held correction after
+      correctClosedNote:
+        'Este efectivo es de un corte cerrado: corregirlo necesita el PIN de un gerente.',
+      correctTypePin: (name: string) => pinAsk(name, 'para corregir este recibo'),
+      correctNoApprovers:
+        'Ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo corrija.',
       // #1028 (proposed): a person without the cash permission asks a manager's PIN on the spot
       approvalWho: 'Gerente que autoriza',
       approvalChoose:
