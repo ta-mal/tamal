@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.123.0** (`API_VERSION` 0.123.0; v0.123.0, 2026-12-26, #1591, proposed, recommended default:
+Date: 2026-12-02. Status: **proposed, v0.124.0** (`API_VERSION` 0.124.0; v0.124.0, 2026-12-26, #1610, proposed, recommended default
+(ERMO did not answer): no field changes, no migration; the no-PIN "Deshacer cobro" covers the charger's own `card` payment too, for a
+terminal that failed after Cobrar, with wider windows (button 60 s, dates 90 s, server receipt 120 s; section 5.1 rule 2e; shared vectors
+`vectors/undo_charge.json`); minimum app version unchanged (an older tablet never makes a card undo and reads one like any reversal);
+0.122.0 (TM-1565, #1598) and 0.123.0 (TM-1591, #1607) merged first;
+v0.123.0, 2026-12-26, #1591, proposed, recommended default:
 a `tip_payout` pays only the card tips of the waiter it names, the one who held the order when the payment was made (`waiter_changed`
 events and `opened_by`, never `assigned_to` alone), read alike by every device and the server; three `happened` flags set on a payout when it arrives and the
 server holds the payments it names: `tip_not_theirs`, `tip_amount_mismatch`, `tip_paid_self` (the last needs no payment); payouts are
@@ -1293,7 +1298,15 @@ The details:
    (the undo then equals never having charged). A tablet that was offline between the charge
    and the undo, or whose push waits more than a minute, needs the manager. The undone payment
    leaves every total (`paid`, the corte, "Mi turno") like any reversed payment, and the two
-   facts are the audit trail. No field changes; no migration.
+   facts are the audit trail. No field changes; no migration. From v0.124.0 (#1610, proposed,
+   recommended default; ERMO did not answer) a `card` payment is undone the same way, for a
+   terminal that failed after the cashier recorded the payment: every condition above holds
+   with `card` in place of `cash`, and its windows are wider, the tablet offering the button
+   for 60 seconds on the Cobrado sheet only, the reversal dated at most 90 seconds after the
+   payment, and the server receiving it at most 120 seconds after it first stored the
+   payment. `transfer`, `other` and `qr` keep the manager rule. Each method's windows are in
+   the shared vectors `vectors/undo_charge.json`, which the server and the tablet test
+   themselves against.
 
 2f. **A join carries a take-off to the other copy of the dish** (v0.82.0, proposed, #1444;
    recommended default, ERMO did not answer). Two tablets that fold one bill into two bills of

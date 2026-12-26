@@ -29,7 +29,7 @@ const SHIFT: Shift = {
   flags: [],
 };
 
-async function charged(method: 'cash' | 'card' = 'cash', part = false, who = WHO) {
+async function charged(method: 'cash' | 'card' | 'transfer' = 'cash', part = false, who = WHO) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
@@ -53,7 +53,9 @@ async function charged(method: 'cash' | 'card' = 'cash', part = false, who = WHO
     method,
     amount: part ? due - 1000 : due,
     tip: 0,
-    ...(method === 'cash' ? { tendered: part ? due - 1000 : due } : { reference: '1234' }),
+    ...(method === 'cash'
+      ? { tendered: part ? due - 1000 : due }
+      : { reference: method === 'card' ? '1234' : 'TR1234' }),
   });
   return { db, commands, closed, time, make };
 }
@@ -185,11 +187,30 @@ describe('Deshacer cobro (#1287)', () => {
     expect(alone.reopen_count).toBe(2);
   });
 
-  it('is refused for a card payment and a payment of somebody else', async () => {
+  it('takes a card payment back too, for a minute, then needs a manager (#1610)', async () => {
     const card = await charged('card');
+    const paymentId = card.closed.payments?.[0]?.id ?? '';
+    card.time.now += 59_000;
+    const after = await card.commands.undoCharge(card.closed.id, paymentId);
+    expect(after.status).toBe('open');
+    expect(after.payments?.[0]?.reversal).toMatchObject({
+      by: ANA.id,
+      authorized_by: null,
+      reason_code: 'undo_charge',
+    });
+    expect(after.totals.due).toBe(card.closed.totals.total);
+    const late = await charged('card');
+    late.time.now += 61_000;
     await expect(
-      card.commands.undoCharge(card.closed.id, card.closed.payments?.[0]?.id ?? ''),
-    ).rejects.toMatchObject({ code: 'undo_not_cash' });
+      late.commands.undoCharge(late.closed.id, late.closed.payments?.[0]?.id ?? ''),
+    ).rejects.toMatchObject({ code: 'undo_expired' });
+  });
+
+  it('is refused for a transfer and a payment of somebody else', async () => {
+    const transfer = await charged('transfer');
+    await expect(
+      transfer.commands.undoCharge(transfer.closed.id, transfer.closed.payments?.[0]?.id ?? ''),
+    ).rejects.toMatchObject({ code: 'undo_not_method' });
     const other = await charged();
     const stranger = other.make({ ...WHO, staffId: id(399) });
     await expect(

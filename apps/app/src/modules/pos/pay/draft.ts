@@ -27,6 +27,21 @@ export interface Form {
   reference: string;
   /** #1399: the card terminal picked ('' none); only read for a card, when two or more are in use. */
   terminalId?: string;
+  /** #1610: the tip picked on each other method, kept for when the cashier goes back to it. */
+  tipsByMethod?: Partial<Record<TakenMethod, { tip: string; tipText: string }>>;
+}
+
+/**
+ * #1610 (proposed, recommended default, waiter loop r12): another method tapped. A tip belongs to
+ * the method it was picked on: the new method shows its own (none until picked there), so a 15 %
+ * picked for a card never rides silently into a cash chip, and going back to the card finds its
+ * 15 % again. A reference belongs to its method too (a card's last digits are no transfer key).
+ */
+export function switchMethod(form: Form, method: TakenMethod): Form {
+  if (method === form.method) return form;
+  const kept = { ...form.tipsByMethod, [form.method]: { tip: form.tip, tipText: form.tipText } };
+  const own = kept[method] ?? { tip: 'none', tipText: '' };
+  return { ...form, method, reference: '', tip: own.tip, tipText: own.tipText, tipsByMethod: kept };
 }
 
 /** The check being paid, as its own totals say. */

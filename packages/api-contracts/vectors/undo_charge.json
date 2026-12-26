@@ -1,0 +1,7 @@
+{
+ "about": "Contract 03 section 5.1 rule 2e (#1287, #1334, #1610). The no-PIN \"Deshacer cobro\" windows, per payment method, in milliseconds after the payment: `ui_ms` how long the tablet offers the button, `dates_ms` the most the reversal may be dated after the payment's `created_at` (the tablet's word), `receipt_ms` the most the server may receive the reversal after it first stored the payment (its own clock). A method not listed keeps the manager rule. The server (`tamal_pos_core.undo_charge.UNDO_WINDOWS`) and the tablet (`apps/app/src/local/undoCharge.ts`) test themselves against these numbers.",
+ "windows": {
+  "cash": { "ui_ms": 10000, "dates_ms": 30000, "receipt_ms": 60000 },
+  "card": { "ui_ms": 60000, "dates_ms": 90000, "receipt_ms": 120000 }
+ }
+}

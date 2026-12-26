@@ -1,11 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { UNDO_CHARGE_WINDOW_MS } from '../../local/undoCharge';
+import { UNDO_CHARGE_WINDOWS_MS } from '../../local/undoCharge';
 
 /**
  * #1287: the one charge the tablet still offers to undo ("Deshacer cobro"). A cash payment, whole
- * or a part (TM-1319), is offered for `UNDO_CHARGE_WINDOW_MS`, on the Cobrado sheet and on a toast
- * wherever the waiter went after it. Only the latest charge is offered; the window is counted
- * from the payment's own `created_at`, the instant the server counts it from.
+ * or a part (TM-1319), is offered for its window, on the Cobrado sheet and on a toast wherever
+ * the waiter went after it; a card payment (#1610) for its own longer window, on the Cobrado
+ * sheet only, until "Listo". Only the latest charge is offered; the window is counted from the
+ * payment's own `created_at`, the instant the server counts it from.
  */
 export interface UndoOffer {
   orderId: string;
@@ -21,6 +22,13 @@ export interface UndoOffer {
   at: number;
   /** True when this payment closed the bill; false for a part payment on a bill still open. */
   closed: boolean;
+  /** #1610: the payment's method; a card is offered on the Cobrado sheet only. Cash when left out. */
+  method?: keyof typeof UNDO_CHARGE_WINDOWS_MS;
+}
+
+/** How long `offer` stands after its payment, in ms. */
+export function offerWindowMs(offer: Pick<UndoOffer, 'method'>): number {
+  return UNDO_CHARGE_WINDOWS_MS[offer.method ?? 'cash'];
 }
 
 let current: UndoOffer | null = null;
@@ -76,17 +84,18 @@ export function useUndoOffer(): UndoOffer | null {
     () => current,
   );
   const at = offer?.at;
+  const windowMs = offer === null ? 0 : offerWindowMs(offer);
   useEffect(() => {
     if (at === undefined) return;
     const timer = window.setTimeout(
       () => {
         if (current?.at === at) clearUndo();
       },
-      Math.max(0, at + UNDO_CHARGE_WINDOW_MS - Date.now()),
+      Math.max(0, at + windowMs - Date.now()),
     );
     return () => {
       window.clearTimeout(timer);
     };
-  }, [at]);
-  return offer !== null && Date.now() - offer.at <= UNDO_CHARGE_WINDOW_MS ? offer : null;
+  }, [at, windowMs]);
+  return offer !== null && Date.now() - offer.at <= windowMs ? offer : null;
 }
