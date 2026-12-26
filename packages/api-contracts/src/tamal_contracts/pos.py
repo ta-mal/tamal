@@ -533,6 +533,15 @@ class OrderEventKind(StrEnum):
     # un-checks it; the waiter's order shows "Revisado por cocina". Its `by` needs `pos.kitchen`,
     # like "Listo": stored and flagged `permission_missing` without it, never refused.
     allergy_checked = "allergy_checked"
+    # Since v0.121.0 (#1580, proposed): a manager vouched for an event the server marked
+    # `unproven` (an honest "Listo" that arrived late, say). `data` is `{event_id, cycle}`: the
+    # marked event of this order, and the order's `reopen_count`, which the manager's PIN proof
+    # signs like a cancel's (section 5.7). Its `authorized_by` needs `pos.void`, with the proof,
+    # every time. Added like any event (union by id); the marked event keeps its mark, and a
+    # `kitchen_ready`, `allergy_checked` or `served` so vouched counts again. A vouch the server
+    # could not prove, or whose `authorized_by` lacks `pos.void` (or is missing), is stored,
+    # flagged and marked `unproven` itself, so it vouches for nothing.
+    event_vouched = "event_vouched"
 
 
 class OrderEvent(Model):
@@ -557,7 +566,10 @@ class OrderEvent(Model):
         "changed. A Cocina screen, the waiter's order and the floor's tile count no "
         "`kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged "
         "cook's id for the kitchen's. False on an event the device made and the server has not "
-        "answered yet.",
+        "answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count "
+        "either; any of the three counts again once an `event_vouched` of the order that is not "
+        "marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked "
+        "`pos.void` when it arrived is marked too.",
     )
 
 
