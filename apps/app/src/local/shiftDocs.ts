@@ -8,7 +8,7 @@ import type {
   Shift,
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
-import { HAND_IN_REASON } from '@tamal/tickets';
+import { HAND_IN_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { CLOCK_SKEW_MS } from './copyOf';
 import { atTable, COVERS_MAX, type PendingHandIn, tableCash } from './handIn';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
@@ -130,6 +130,38 @@ export function handInReceipts(
   return [receipt(first, 0), ...chunks.map((chunk, i) => receipt(chunk, i + 1))];
 }
 
+/**
+ * #1576 (proposed, recommended default "propina-tuya"): the payouts of a waiter's card tips at her
+ * "Recibir": one `tip_payout` naming her and the card payments whose tips it pays, out of the
+ * drawer. More than `COVERS_MAX` payments are paid in several. None when nothing is owed.
+ */
+export function tipPayouts(
+  shiftId: string,
+  staffId: string,
+  owed: readonly { id: string; tip: Centavos }[],
+  actor: Actor,
+): CashMovement[] {
+  const out: CashMovement[] = [];
+  for (let i = 0; i < owed.length; i += COVERS_MAX) {
+    const chunk = owed.slice(i, i + COVERS_MAX);
+    const amount = chunk.reduce((a, p) => a + p.tip, 0);
+    if (amount <= 0) continue;
+    out.push({
+      id: uuidv7(actor.now),
+      shift_id: shiftId,
+      kind: 'tip_payout',
+      amount: cents(amount, 'the amount', 1),
+      reason_code: TIP_PAYOUT_REASON,
+      from_staff_id: staffId,
+      covers_payment_ids: chunk.map((p) => p.id),
+      created_at: iso(actor.now),
+      created_by: actor.by,
+      device_id: actor.deviceId,
+    });
+  }
+  return out;
+}
+
 export function recordMovement(input: MovementInput, actor: Actor): CashMovement {
   if (!['cash_in', 'cash_out', 'withdrawal', 'write_off'].includes(input.kind)) {
     throw new PosError('invalid', 'a correction is made with correctMovement');
@@ -191,6 +223,11 @@ export function correctMovement(
   // #1502: a write-off is in no drawer, so a correction (a signed effect on the drawer) cannot fix it
   if (original.kind === 'write_off') {
     throw new PosError('invalid', 'a write-off moves no drawer, so it is never corrected');
+  }
+  // #1576: a payout of a waiter's card tips is the cash that went to her; a correction would
+  // leave her tips paid with no cash out, so it is never corrected (the count shows a mistake)
+  if (original.kind === 'tip_payout') {
+    throw new PosError('invalid', 'a payout of card tips is never corrected');
   }
   if (input.reasonCode.trim() === '') throw new PosError('reason_required', 'a reason is needed');
   const right = cents(input.rightAmount, 'the amount', 0);

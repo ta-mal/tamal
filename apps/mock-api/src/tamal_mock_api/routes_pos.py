@@ -115,6 +115,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
     snap = demo.snapshot()
     now = _now()
     left = STATE.left_shifts(now)
+    open_orders, shift_orders = STATE.open_orders(), STATE.shift_orders(now)
     return snap.model_copy(
         update={
             "cursor": str(STATE.seq),
@@ -124,10 +125,11 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "menu_items": STATE.menu_items(),
             "modifier_groups": STATE.modifier_groups(),
             "staff": pos_staff(caller.verifier_key),
-            "open_orders": STATE.open_orders(),
+            "open_orders": open_orders,
             "open_shifts": STATE.open_shifts(),
-            "shift_orders": STATE.shift_orders(now),
-            "cash_movements": STATE.snapshot_cash(left),
+            "shift_orders": shift_orders,
+            # #1576: with the payouts of the card tips of the orders it sends
+            "cash_movements": STATE.snapshot_cash(left, [*open_orders, *shift_orders]),
             "payment_shifts": STATE.payment_shifts(now),
             "left_shifts": left,
         }

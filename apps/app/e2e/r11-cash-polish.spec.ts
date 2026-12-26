@@ -17,7 +17,7 @@ import { navigation } from './shell-helpers';
  * Blind round 11, the cash hand-in screens (#1506, #1508, #1509, #1510). Beto opens a shift on
  * this tablet and Ana (a waiter) charges $137.00 cash at her own table:
  * - #1509 "Bloquear" says she still holds the cash, and links to Mi turno;
- * - #1510 "Traes $X por entregar" is as big as "Mis ventas";
+ * - #1510 "Entrega $X al cajero" (#1576 wording) is as big as "Mis ventas";
  * - #1506 the "Por entregar" row in Caja and in the close sheet gives its words room, clear of
  *   the buttons;
  * - #1510 the receipt in Caja names her; "Corregir" opens on the amount selected, with the
@@ -153,7 +153,7 @@ for (const [size, viewport] of [
           await page.getByRole('button', { name: 'Bloquear' }).click();
           const leave = page.getByTestId('leave-sheet');
           await expect(leave).toBeVisible();
-          await check(leave).toContainText(/Traes \$[\d,]+\.\d{2} por entregar/);
+          await check(leave).toContainText(/Entrega \$[\d,]+\.\d{2} al cajero/);
           await shot(page, '1509-leave-sheet');
           await leave.getByRole('button', { name: /^Ver mi/ }).click();
           await expect(page.getByTestId('mine-hand-in')).toBeVisible();

@@ -4,6 +4,9 @@ import { paper } from './strings';
 /** The reason code of a `cash_in` that receives a waiter's cash at the table (#1449). */
 export const HAND_IN_REASON = 'waiter_hand_in';
 
+/** #1576: the reason code of a `tip_payout`: the cashier paid a waiter her card tips. */
+export const TIP_PAYOUT_REASON = 'waiter_card_tips';
+
 /**
  * #1502 (proposed, "dar-por-perdido"): the reason codes of a manager's write-off of a closed
  * corte's cash (`write_off`): she no longer works here, or the close listed it by mistake.
@@ -61,6 +64,8 @@ export function staffName(context: TicketContext, id: string | null | undefined)
 export function reasonLabel(context: TicketContext, code: string): string {
   // #1449: the cashier's "Recibir" has a reason of its own, whatever the restaurant's list says
   if (code === HAND_IN_REASON) return context.reasons?.[code] ?? paper.shift.handInReason;
+  // #1576: and so does a payout of a waiter's card tips
+  if (code === TIP_PAYOUT_REASON) return context.reasons?.[code] ?? paper.shift.tipPayoutReason;
   // #1502: and so does a write-off
   if ((WRITE_OFF_REASONS as readonly string[]).includes(code)) {
     return context.reasons?.[code] ?? paper.shift.writeOffReason[code as WriteOffReason];
