@@ -5,6 +5,7 @@ import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
+import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
 import { useLongPress } from './useLongPress';
 import '../floor.css';
@@ -99,6 +100,8 @@ export const TableTile = memo(function TableTile({
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
+  // Once the bill is asked for or paid the food is out: the clock is the time open again.
+  const wait = stage === 'open' ? kitchenWaitOf(orders, now) : null;
   const withActions = onActions !== undefined && first !== undefined;
   const press = useLongPress(() => {
     if (withActions) onActions(floorTable);
@@ -131,6 +134,7 @@ export const TableTile = memo(function TableTile({
           floorTable={floorTable}
           stage={stage}
           minutes={minutes}
+          wait={wait}
           who={who}
           dimmedFor={dimmedFor}
           pick={pick}
@@ -157,6 +161,7 @@ function TileBody({
   floorTable,
   stage,
   minutes,
+  wait,
   who,
   dimmedFor,
   pick,
@@ -164,6 +169,8 @@ function TileBody({
   floorTable: FloorTable;
   stage: TableStage;
   minutes: number;
+  /** #1541: the food's wait, or null (then the clock is the time open). */
+  wait: KitchenWait | null;
   who: (staffId: string) => string | null;
   dimmedFor: string | null | undefined;
   pick: 'target' | 'blocked' | null | undefined;
@@ -193,10 +200,27 @@ function TileBody({
             )}
           </span>
           <span className="pos-table-foot">
-            <span className="pos-table-time">
-              <Icon name="clock" />
-              <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
-            </span>
+            {wait?.state === 'ready' ? (
+              <span className="pos-pill is-ready" data-testid="tile-kitchen-ready">
+                {S.pos.kitchen.ready}
+              </span>
+            ) : wait?.state === 'waiting' ? (
+              <span
+                className={`pos-table-time${wait.slow ? ' is-slow' : ''}`}
+                data-testid="tile-kitchen-wait"
+              >
+                <Icon name="clock" />
+                <Said
+                  seen={S.pos.kitchen.waiting(wait.minutes)}
+                  spoken={S.pos.kitchen.waitingSpoken(wait.minutes)}
+                />
+              </span>
+            ) : (
+              <span className="pos-table-time">
+                <Icon name="clock" />
+                <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
+              </span>
+            )}
             <span className="pos-table-amount">{tableAmountText(orders)}</span>
           </span>
         </>

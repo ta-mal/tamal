@@ -14,6 +14,12 @@ import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs'
 /** How long a sent ticket stays on the screen with no "Listo": a shift's worth, never forever. */
 export const KITCHEN_HOURS = 12;
 
+/**
+ * A ticket (or a table's wait for food, #1541) turns amber after this many minutes without a
+ * "Listo"; Cocina turns it red after twice as many.
+ */
+export const KITCHEN_SLOW_MIN = 10;
+
 /** "Listo" on the lines of one ticket of a station. */
 export function recordKitchenReady(
   order: Order,
