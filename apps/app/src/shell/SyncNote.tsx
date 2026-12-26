@@ -30,6 +30,7 @@ export function SyncNote() {
     // A retry with no network is a blink of "syncing" between two "Sin internet" chips (D29):
     // the chip, and its explanation, stay put unless the attempt lasts. TM-1568: so does "No se
     // pudo subir" through each routine pull.
+    // TODO: #1584 hold "No se pudo sincronizar" (`attention`) too: its blink moves a phone's floor.
     if (
       status === 'syncing' &&
       (shown === 'upToDate' || shown === 'offline' || shown === 'notUploaded')

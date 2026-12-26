@@ -173,10 +173,20 @@ export async function foldBill(
     .map((spec) => spec.id)
     .filter((copyId) => !(survivor.lines ?? []).some((line) => line.id === copyId))
     .sort();
+  // #1539 item 6b (proposed, recommended default): a fold that carries a take-off (a copy it
+  // writes taken off) names those copies in its marks' ids, so a second fold of the same bill by
+  // a tablet that had not seen the first keeps marks of its own: the server stores them beside
+  // the first fold's and can tie the carried void to them (`carried_voids.py`). Two tablets that
+  // saw the same take-offs still write one fold; the bill is cancelled once.
+  const off = Object.values(plan)
+    .filter((spec) => spec.voided)
+    .map((spec) => spec.id)
+    .sort();
+  const carries = off.length === 0 ? [] : ['off', ...off];
   const eventIds = {
-    merged_out: await stableId('merged_out', source.id, survivor.id),
+    merged_out: await stableId('merged_out', source.id, survivor.id, ...carries),
     cancelled: await stableId('cancelled', source.id, survivor.id),
-    merged_in: await stableId('merged_in', source.id, survivor.id, ...added),
+    merged_in: await stableId('merged_in', source.id, survivor.id, ...added, ...carries),
   };
   return mergeOrders(source, survivor, step, {
     plan,

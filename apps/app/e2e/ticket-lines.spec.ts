@@ -69,10 +69,10 @@ for (const size of SIZES) {
       await page.keyboard.press('Enter');
       await expect(lines.nth(0).getByRole('button', { name: /^Cambiar/ })).toBeVisible();
       await expect(ticket(page).getByRole('button', { name: /^Cambiar/ })).toHaveCount(1);
-      await ticket(page)
-        .getByRole('button', { name: /^Enviar/ })
-        .click();
-      await expect(ticket(page).getByRole('alert')).toBeVisible();
+      // The "no printer" note can show while a station's lines are still drawn unsent, sorted
+      // after the sent ones; they move back when its stamp lands. A tap then can select the line
+      // that moves away (main CI run 51915494796). `send` waits for "Todo enviado" (#1581).
+      await send(page);
       await lines.nth(1).locator('.pos-tline-main').click();
       const void1 = lines.nth(1).getByRole('button', { name: /^Anular/ });
       const disc1 = lines.nth(1).getByRole('button', { name: /^Descuento/ });

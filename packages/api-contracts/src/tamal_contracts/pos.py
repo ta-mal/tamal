@@ -550,7 +550,7 @@ class OrderEvent(Model):
     data: dict[str, JsonValue] = {}
     unproven: bool = Field(
         default=False,
-        description="Since v0.113.0 (#1575, proposed): the server could not prove this event's "
+        description="Since v0.116.0 (#1575, proposed): the server could not prove this event's "
         "person when it first received it: no PIN session of `by` on the device that pushed it "
         "(or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device "
         "never sets it, and what a push brings is ignored. Set once with the event, never "
