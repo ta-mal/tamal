@@ -162,3 +162,62 @@ def test_a_carry_onto_a_copy_on_a_check_whose_payment_was_reversed_is_carried() 
     held = _folded(payments=[reversed_pay])
     flags, _ = push(_carry(held), held)
     assert MISSING not in flags[A]
+
+
+def _seated(orders: dict[UUID, p.Order] | list[p.Order], seat: int | None) -> Any:
+    """`orders` with A's copy of V1 at `seat` (a seat never changes, so held and pushed agree)."""
+
+    def at_seat(order: p.Order) -> p.Order:
+        lines = [x.model_copy(update={"seat": seat}) if x.id == V1_A.id else x for x in order.lines]
+        return order.model_copy(update={"lines": lines})
+
+    if isinstance(orders, dict):
+        return {k: at_seat(v) if k == A else v for k, v in orders.items()}
+    return [at_seat(x) if x.id == A else x for x in orders]
+
+
+EQUAL = {"split_mode": p.SplitMode.equal, "checks": [check(1, (1, 2)), check(2, (2, 2))]}
+BY_SEAT = {"split_mode": p.SplitMode.by_seat, "checks": [check(1), check(2)]}
+OTHER_PAID = [payment(1, 5000, check_n=2, t=150)]
+
+
+def test_a_carry_onto_a_copy_in_an_equal_split_with_another_check_paid_is_held() -> None:
+    """#1539 item 9 (proposed, recommended default): in an equal split every dish is shared by
+    all the checks, so a payment on another check paid part of the copy: a manager looks."""
+    held = _folded(**EQUAL, payments=OTHER_PAID)
+    flags, after = push(_carry(held), held)
+    assert MISSING in flags[A]
+    assert [x.id for x in live(after[A])] == [A1.id]
+
+
+def test_a_carry_onto_a_copy_with_no_seat_in_a_split_by_seat_with_another_check_paid_is_held() -> (
+    None
+):
+    """#1539 item 9: in a split by seat a dish with no seat is shared by all the checks."""
+    held = _folded(**BY_SEAT, payments=OTHER_PAID)
+    flags, _ = push(_carry(held), held)
+    assert MISSING in flags[A]
+
+
+def test_a_carry_onto_a_seated_copy_with_only_another_seats_check_paid_is_carried() -> None:
+    """A seated dish belongs to its own check alone: another seat's payment holds nothing."""
+    held = _seated(_folded(**BY_SEAT, payments=OTHER_PAID), 1)
+    flags, after = push(_seated(_carry(held), 1), held)
+    assert MISSING not in flags[A]
+    assert [x.id for x in live(after[A])] == [A1.id]
+
+
+def test_a_push_that_ends_the_equal_split_while_it_carries_still_reads_the_other_checks() -> None:
+    """The split as the server held it or as the push leaves it: a push that turns the equal
+    split into a split by dish while it carries the void is still held."""
+    held = _folded(**EQUAL, payments=OTHER_PAID)
+    pushed = _carry(held)
+    pushed[0] = pushed[0].model_copy(
+        update={
+            "split_mode": p.SplitMode.by_item,
+            "checks": [check(1), check(2)],
+            "changed_at": p.OrderChangedAt(split=at(CARRY - 1)),
+        }
+    )
+    flags, _ = push(pushed, held)
+    assert MISSING in flags[A]

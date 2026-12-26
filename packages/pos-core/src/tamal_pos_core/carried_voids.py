@@ -66,8 +66,10 @@ after the take-off with a "copy" it sends to the kitchen again and carry the voi
 no PIN; since #1539 item 8 the corte counts that void once with the take-off it carries.
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
-paid before the void (`_on_paid_checks`), a join's carry included: a void there would leave
-money nobody is told to give back, so the bill is held for a manager.
+paid before the void (`paid_carries.on_paid_checks`), a join's carry included: a void there
+would leave money nobody is told to give back, so the bill is held for a manager. Since #1539
+item 9 a dish every check of a split shares (an equal split, or no seat in a split by seat) is on
+a paid check when any check of the order took a payment before the void.
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.
@@ -75,8 +77,9 @@ grows with the bills' lines and events, never with their product.
 A void the server already accepted stays accepted: one the held document carries unchanged on a
 line it held sent, at the instant of a held `merged_in` event, by nobody's authorization, when the
 held order was not flagged `permission_missing` (a later push of the bill alone, S out of sight),
-unless a later push brings a payment on the copy's check stamped at or before the void
-(`_on_paid_checks`, #1539 item 7d).
+unless a later push leaves the copy on a check with a payment stamped at or before the void: it
+brings such a payment, moves the copy onto a check that has one, or splits the bill so the copy
+is shared by a check that has one (`paid_carries.on_paid_checks`, #1539 items 7d and 9).
 A bill held for a carried void stays held whatever reaches the server later; a person clears it.
 """
 
@@ -100,6 +103,7 @@ from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.identity import Act, void_act
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
+from tamal_pos_core.paid_carries import on_paid_checks
 
 type Proven = Callable[[Act], bool]
 
@@ -380,31 +384,4 @@ def carried_voids(
         if sight is not None
         else set()
     )
-    return frozenset((now | _accepted_before(order, held)) - _on_paid_checks(order, held))
-
-
-def _on_paid_checks(order: Order, held: Order | None) -> set[UUID]:
-    """#1539 item 7d (proposed, recommended default): the voided lines of `order` whose check,
-    as the server held it or as this push leaves it (security round 1: a push that moves the copy
-    to another check of a split and carries the void is still on the paid one), took a payment
-    stamped at or before the void and not reversed by then. A void carried on to one is not
-    taken with no PIN: the dish would leave a paid check with money nobody is told to give back,
-    so a manager looks (the tablet already carries nothing there). Read by the stamps, so a
-    payment that reaches the server after the carry ends the same as one sent with it; a payment
-    after the take-off holds nothing."""
-    payments = {x.id: x for x in (*(held.payments if held is not None else ()), *order.payments)}
-    was = {x.id: x.check_id for x in held.lines} if held is not None else {}
-    found: set[UUID] = set()
-    for line in order.lines:
-        void = line.void
-        if void is None:
-            continue
-        checks = {line.check_id, was.get(line.id, line.check_id)}
-        if any(
-            x.check_id in checks
-            and x.created_at <= void.at
-            and (x.reversal is None or x.reversal.at > void.at)
-            for x in payments.values()
-        ):
-            found.add(line.id)
-    return found
+    return frozenset((now | _accepted_before(order, held)) - on_paid_checks(order, held))

@@ -1,4 +1,4 @@
-import type { Order } from '@tamal/api-client';
+import type { Order, OrderLine, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { racedTakeOffs } from './foldCopies';
 import { World } from './foldWorld.testing';
@@ -74,7 +74,8 @@ describe('a take-off that raced a fold is carried on (#1447)', () => {
     expect(await rescueOne(world.read('Z'), carried.source, world.actor('Z'))).toBeNull();
   });
 
-  it('leaves the copy on a check that took a payment', async () => {
+  /** The server's C and A once Y's take-off raced X's fold, with A's live copy of C's dish. */
+  async function raced(): Promise<{ c: Order; a: Order; copy: OrderLine; z: string }> {
     const world = twoBills(1);
     world.takeOff('Y', 'C', C_DISH);
     await world.fold('X');
@@ -86,10 +87,29 @@ describe('a take-off that raced a fold is carried on (#1447)', () => {
     const dish = world.dishes[C_DISH];
     const copy = (a.lines ?? []).find((line) => line.menu_item_id === dish && line.void == null);
     if (copy === undefined) throw new Error('no copy on A');
-    const payment = { check_id: copy.check_id } as NonNullable<Order['payments']>[number];
-    const z = world.actor('Z').deviceId;
+    return { c, a, copy, z: world.actor('Z').deviceId };
+  }
+
+  const paidOn = (checkId: string): Payment => ({ check_id: checkId }) as Payment;
+
+  it('leaves the copy on a check that took a payment', async () => {
+    const { c, a, copy, z } = await raced();
     expect(racedTakeOffs(c, a, z).size).toBe(1);
-    expect(racedTakeOffs(c, { ...a, payments: [payment] }, z).size).toBe(0);
+    expect(racedTakeOffs(c, { ...a, payments: [paidOn(copy.check_id)] }, z).size).toBe(0);
+  });
+
+  // #1539 item 9 (proposed, recommended default): a dish every check of the split shares is on
+  // a paid check when any check of the bill took a payment, as on the server.
+  it('leaves a copy every check shares when another check took a payment', async () => {
+    const { c, a, copy, z } = await raced();
+    const other = 'b0000000-0000-4000-8000-000000000002';
+    const paid = { ...a, payments: [paidOn(other)] };
+    expect(racedTakeOffs(c, paid, z).size).toBe(1);
+    expect(racedTakeOffs(c, { ...paid, split_mode: 'equal' }, z).size).toBe(0);
+    expect(racedTakeOffs(c, { ...paid, split_mode: 'by_seat' }, z).size).toBe(0);
+    const seated = (a.lines ?? []).map((x) => (x.id === copy.id ? { ...x, seat: 1 } : x));
+    const bySeat: Order = { ...paid, split_mode: 'by_seat', lines: seated };
+    expect(racedTakeOffs(c, bySeat, z).size).toBe(1);
   });
 
   it('a manager takes 1 of 3 off C while X folds C into A: the other 2 count, once', async () => {
