@@ -197,6 +197,19 @@ export async function enter(
         .or(page.getByText(/^Sin internet/))
         .first(),
     ).toBeVisible({ timeout: 30_000 });
+    // TM-1549: the floor is drawn from the tablet's own database before its first pull ends, and
+    // that pull takes away what the floor showed (a takeout another test left on the shared mock
+    // shows in "Sin mesa", above the areas, until the pull says it is gone), so every table moves
+    // up while "Sincronizando…" shows. A tap in that moment presses a tile and releases on the
+    // one that moved under the pointer: lost, and the step still passes. The floor is settled
+    // when the first pull is over.
+    await expect(
+      page
+        .getByText('Al día', { exact: true })
+        .or(page.getByText(/^Sin internet/))
+        .first(),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Sincronizando…')).toHaveCount(0);
   }
 }
 

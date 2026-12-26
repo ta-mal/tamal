@@ -168,8 +168,13 @@ export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
     done.order.status === 'closed' &&
     (done.payment.change ?? 0) === 0;
   // The latest onClose, so a screen that rebuilds its handler never restarts the wait.
-  const leave = useRef(onClose);
-  leave.current = onClose;
+  // TM-1549: a bill this sheet closed may not be closed yet on the screen under it (its database
+  // reads answer later): the screen then still has the plain `onClose`, which only drops the sheet
+  // and leaves the closed bill with a second "Listo" and a second receipt. Leaving a closed bill
+  // is the screen's `onLeaveClosed` whenever it gave one.
+  const finish = done?.order.status === 'closed' ? (onLeaveClosed ?? onClose) : onClose;
+  const leave = useRef(finish);
+  leave.current = finish;
   useEffect(() => {
     if (!autoLeave || !clean) return;
     const timer = window.setTimeout(() => {
@@ -187,7 +192,7 @@ export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
       <Sheet
         title={T.doneTitle}
         subtitle={formatCentavos(cappedSum([payment.amount, payment.tip ?? 0] as Centavos[]))}
-        onClose={onClose}
+        onClose={finish}
         footer={
           <>
             {left > 0 && (
@@ -212,7 +217,7 @@ export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
                 else setUndone(payment.id);
               }}
             />
-            <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onClose}>
+            <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={finish}>
               {T.finish}
             </button>
           </>

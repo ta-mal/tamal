@@ -173,12 +173,17 @@ for (const [device, width, height] of [
       await expect(panel(page)).toBeHidden();
       await expect(mark(page, 'Aguacate Hass')).toBeFocused();
 
+      // TM-1549: the notice comes a moment after the panel goes. A tap on what it covers moves
+      // the pointer onto it, which holds it open for good (and Playwright retries the tap
+      // forever): wait for the notice, then for it to go with the pointer away, and only then tap.
+      const notice = page.getByText('Alerta marcada como vista');
+      await expect(notice).toBeVisible();
+      await notice.hover(); // what Firefox does on a runner some of the time: forced every time
+      await page.mouse.move(0, 0);
+      await expect(notice).toBeHidden({ timeout: 20_000 });
       await scrollUnderNotice(page, 'summary');
       await page.getByText('Ya vistas (1)').click();
       await expect(page.getByText('Solo vuelven a avisarte si el problema empeora.')).toBeVisible();
-      // the notice is over the row, and it stays while the mouse is on it
-      await page.mouse.move(0, 0);
-      await expect(page.getByText('Alerta marcada como vista')).toBeHidden({ timeout: 20_000 });
       await page.getByRole('button', { name: /^Suadero/ }).click();
       await expect(panel(page).getByRole('button', { name: 'Marcar como vista' })).toBeHidden();
       await panel(page).getByRole('button', { name: 'Abrir insumo' }).click();
