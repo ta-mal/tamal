@@ -9,6 +9,7 @@ const T = S.pos.cash;
  * Ana $36.83 (A-0012)"), and what to do in words. Nothing is owed again and no payout is undone:
  * the manager decides, so this list has no button.
  */
+// TODO: #1659 let a manager mark a row settled (recovered or absorbed), so it is not collected twice.
 export function TipsReversed(props: { rows: readonly DeskTipReversed[] }) {
   if (props.rows.length === 0) return null;
   return (
@@ -17,7 +18,9 @@ export function TipsReversed(props: { rows: readonly DeskTipReversed[] }) {
         {props.rows.map((r) => (
           <li key={r.paymentId} className="cash-row" data-testid="cash-tip-reversed">
             <span className="cash-what">
-              <b>{T.reversedTipRow(r.name ?? T.unknownWaiter, formatCentavos(r.tip), r.folio)}</b>
+              <b>
+                {T.reversedTipRow(r.name ?? T.reversedTipNobody, formatCentavos(r.tip), r.folio)}
+              </b>
             </span>
           </li>
         ))}

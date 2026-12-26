@@ -440,6 +440,7 @@ def shift_report(
     people |= {h.staff_id for h in hands_kept}
     # #1592 (proposed, "pagada-sin-ganar"): this drawer's payments reversed after (or before) a
     # payout of any drawer paid their tip: paid, no longer earned, listed for a manager
+    # TODO: #1660 rank and cap a row by what its payout paid, and list a stray payment's somewhere.
     reversed_here = [
         pay
         for o in taken

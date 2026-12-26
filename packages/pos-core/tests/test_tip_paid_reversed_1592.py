@@ -140,3 +140,19 @@ def test_the_paying_and_the_refunding_tablets_merge_to_the_same_list_in_either_o
             (report.tips_paid_reversed, tuple(i.payout_id for i in report.tips_paid_reversed_items))
         )
     assert ends == {(CARD_TIP, (payout.id,))}
+
+
+def test_two_refunds_in_the_same_millisecond_list_by_payment_id_as_the_tablet_does() -> None:
+    """Skeptic review round 1: the tablet reads an instant to the millisecond (`Date.parse`), so
+    two refunds within one millisecond are listed by the payment's id on both."""
+    card, drawer = CARD, _drawer()
+    first, second = sorted([card, drawer], key=lambda d: str(_pay_id(d)))
+    # the payment listed first by id is refunded later within the same millisecond
+    docs = [_reversed(first, 50.0009), _reversed(second, 50.0001)]
+    payouts = [
+        _to(WAITER, [_pay_id(card)], amount=CARD_TIP, t=40),
+        _to(WAITER, [_pay_id(drawer)], n=2, t=41),
+    ]
+    payments = [pay for d in docs for pay in d.payments]
+    rows = paid_then_reversed(payments, docs, payouts)
+    assert [r.payment_id for r in rows] == [_pay_id(first), _pay_id(second)]

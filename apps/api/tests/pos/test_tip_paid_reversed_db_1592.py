@@ -90,3 +90,24 @@ def test_a_refund_that_arrives_first_ends_the_same_and_flags_the_payout(day: Day
     assert report.tips_paid_reversed == TIP
     assert [r.payout_id for r in report.tips_paid_reversed_items] == [payout.id]
     assert (report.tips_owed_to_waiters, report.tips_paid_to_waiters) == (0, TIP)
+
+
+@pytest.mark.db
+def test_a_payout_from_another_drawer_is_listed_and_named_on_the_payments_corte(day: Day) -> None:
+    """Skeptic review round 1: the tip of a payment charged into one drawer, paid by another,
+    then refunded, is listed on the corte of the payment's drawer, and that corte can name her
+    (the server reads the other drawers' payouts of its orders)."""
+    rig, waiter, manager = day.rig, day.rig.person("waiter"), day.rig.person("manager")
+    shift, other = _open(day), _open(day)
+    sale = _card(rig, day.centro, waiter, shift.id)
+    answer = rig.push(day.centro, orders=[sale], shifts=[shift, other], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    elsewhere = _movement(other, PAYOUT, TIP, waiter, day.cashier, sale.payments[0].id, 100)
+    assert _push(rig, day, elsewhere, 95) == []
+    rig.push(day.centro, orders=[_refunded(sale, day.cashier, manager, 120)], sent=SENT)
+    report = _report(day, shift)
+    assert [(r.staff_id, r.payout_id) for r in report.tips_paid_reversed_items] == [
+        (waiter, elsewhere.id)
+    ]
+    assert waiter in report.staff_names
+    assert _report(day, other).tips_paid_reversed_items == []

@@ -233,6 +233,12 @@ export interface WaiterTipsInput {
    * evening (else they would drop out of Caja with no record).
    */
   openShifts?: ReadonlySet<string>;
+  /**
+   * #1592 security review round 1: the location's business day of an instant (`businessToday`),
+   * so a tip paid her on an earlier day and refunded today is in `paidReversed`. Absent: only
+   * the refunds of today's orders and of `openShifts` are.
+   */
+  dayOf?: ((instant: string) => string | null) | undefined;
 }
 
 /**
@@ -280,12 +286,14 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     list.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
   const cardOwed = unpaid(card);
   const drawerCashOwed = unpaid(drawer);
-  // #1592: her refunded payments of the same days a payout to her paid
+  // #1592: her refunded payments of the same days a payout to her paid, or refunded today
   const refunded = here.flatMap((o) =>
     (o.payments ?? []).filter(
       (p) =>
         p.reversal != null &&
-        ((today !== null && o.business_date === today) || open.has(p.shift_id)),
+        ((today !== null && o.business_date === today) ||
+          open.has(p.shift_id) ||
+          (today !== null && input.dayOf?.(p.reversal.at) === today)),
     ),
   );
   const paidReversed = paidThenReversed(refunded, input.orders, input.movements)

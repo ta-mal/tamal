@@ -4068,7 +4068,7 @@ export interface ShiftReport {
   /** Since v0.136.0 (#1592, proposed, recommended default "pagada-sin-ganar"): the tips of this shift's payments (those whose drawer is this shift's) that a standing payout of any drawer paid to the waiter and that were reversed or refunded since, whichever arrived first: paid, but no longer earned. Never owed again and never taken back by itself; a manager decides. Every one, not only those the list below keeps. Printed "Pagadas y revertidas" under the tips, each by waiter and folio. */
   tips_paid_reversed?: Centavos;
   /**
-   * Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` (then the payment's id). At most 50, the biggest `tip` first; `tips_paid_reversed_omitted` counts the rest.
+   * Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` (then the payment's id). At most 50: the biggest `tips` are kept, listed in that order; `tips_paid_reversed_omitted` counts the rest.
    * @maxItems 50
    */
   tips_paid_reversed_items?: TipPaidReversed[];

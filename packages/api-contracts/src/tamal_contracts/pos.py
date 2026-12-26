@@ -1533,7 +1533,7 @@ class ShiftReport(Model):
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
         description="Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` "
-        "(then the payment's id). At most 50, the biggest `tip` first; "
+        "(then the payment's id). At most 50: the biggest `tips` are kept, listed in that order; "
         "`tips_paid_reversed_omitted` counts the rest.",
     )
     tips_paid_reversed_omitted: Omitted = Field(

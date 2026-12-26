@@ -1735,6 +1735,7 @@ export const S = {
       // nothing is owed again and no payout is undone
       reversedTipRow: (name: string, amount: string, folio: string) =>
         `Propina pagada y revertida: ${name} ${amount} (${folio})`,
+      reversedTipNobody: 'un mesero',
       reversedTipsHint:
         'El cobro se revirtió después de pagar la propina. El mesero ya la tiene: el gerente decide si la devuelve (anótala como entrada de efectivo) o si la absorbe el restaurante.',
       // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): the same

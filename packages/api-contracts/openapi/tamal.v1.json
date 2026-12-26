@@ -14789,7 +14789,7 @@
           },
           "tips_paid_reversed_items": {
             "default": [],
-            "description": "Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` (then the payment's id). At most 50, the biggest `tip` first; `tips_paid_reversed_omitted` counts the rest.",
+            "description": "Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` (then the payment's id). At most 50: the biggest `tips` are kept, listed in that order; `tips_paid_reversed_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/TipPaidReversed"
             },

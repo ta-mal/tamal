@@ -438,8 +438,8 @@ async function handInsOf(db: LocalDb, shift: Shift): Promise<DeskHandIn[]> {
 /**
  * #1592 (proposed, recommended default "pagada-sin-ganar"): the tips a payout paid a waiter whose
  * payment was refunded or reversed since (`paidThenReversed`), of the orders this tablet holds of
- * the location's business today or charged into this shift, with every standing payout it holds.
- * Whatever `waiters_collect` says: a payout happened.
+ * the location's business today, charged into this shift or refunded today, with every standing
+ * payout it holds. Whatever `waiters_collect` says: a payout happened.
  */
 async function tipsReversedOf(
   db: LocalDb,
@@ -451,11 +451,17 @@ async function tipsReversedOf(
   const today =
     location == null ? null : businessToday(location, new Date(onServerClock(nowMs)).toISOString());
   const orders = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+  // security review round 1: or refunded today, though paid on an earlier day by a drawer since
+  // closed (that corte lists it as well)
+  const refundedToday = (at: string) =>
+    location != null && today !== null && businessToday(location, at) === today;
   const refunded = orders.flatMap((o) =>
     (o.payments ?? []).filter(
       (p) =>
         p.reversal != null &&
-        ((today !== null && o.business_date === today) || p.shift_id === shift.id),
+        ((today !== null && o.business_date === today) ||
+          p.shift_id === shift.id ||
+          refundedToday(p.reversal.at)),
     ),
   );
   if (refunded.length === 0) return [];

@@ -169,7 +169,12 @@ def paid_then_reversed(
                 reversed_at=pay.reversal.at,
             )
         )
-    return sorted(rows, key=lambda r: (r.reversed_at, str(r.payment_id)))
+    # skeptic review round 1: to the millisecond, as the tablet reads an instant (`Date.parse`)
+    return sorted(rows, key=lambda r: (_to_ms(r.reversed_at), str(r.payment_id)))
+
+
+def _to_ms(at: dt.datetime) -> dt.datetime:
+    return at.replace(microsecond=at.microsecond // 1000 * 1000)
 
 
 def _tips_paid(
