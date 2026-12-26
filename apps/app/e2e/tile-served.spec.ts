@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from './base';
-import { enter, floorDrawn, leaveOrder, pairByLink, tapDish } from './helpers';
+import { enter, floorDrawn, leaveOrder, lockTablet, pairByLink, tapDish } from './helpers';
+import { listOrderIds } from './server-orders';
 import { navigation } from './shell-helpers';
 
 /**
@@ -170,6 +171,59 @@ test.describe('the served mark on a table tile (#1543)', () => {
     // A dish sent after the tap starts "En cocina" again.
     await sendDish(a, own.label, flan);
     await expect(tile(a, own.label).getByTestId('tile-kitchen-wait')).toHaveText(/En cocina/);
+  });
+
+  // #1550 items 3 and 4: the floor's hook hands the mark the tapper's commands at the tap. A
+  // person change always goes through the lock screen, which leaves the floor: the mark is saved
+  // then, in the tapper's name, and the next person gets no "Deshacer" of it.
+  test('a tap then a lock within Deshacer: the mark stands, in the tapper’s name', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
+    const pozole = unique('Pozole');
+    await makeDish(page, pozole, 'kitchen');
+    const staff = await page.request.get('/v1/staff?limit=200', { headers: OWNER });
+    const beto = (
+      (await staff.json()) as { items: { id: string; display_name: string }[] }
+    ).items.find((s) => s.display_name === 'Beto');
+    if (beto === undefined) throw new Error('The demo staff is missing Beto.');
+    const a = await tablet(browser, baseURL, own);
+
+    await sendDish(a, own.label, pozole);
+    await navigation(a).getByRole('button', { name: 'Cocina', exact: true }).click();
+    const ticket = a.getByTestId('cocina-ticket').filter({ hasText: pozole });
+    await expect(ticket).toHaveCount(1);
+    await ticket.getByRole('button', { name: /^Listo/ }).click();
+    await expect(a.getByRole('button', { name: 'Deshacer' })).toHaveCount(0, { timeout: 15_000 });
+    await navigation(a).getByRole('button', { name: 'Mesas', exact: true }).click();
+    await floorDrawn(a);
+    await expect(chip(a, own.label)).toBeVisible();
+
+    // Beto taps the chip and locks the tablet at once; Ana signs in.
+    await chip(a, own.label).click();
+    await expect(a.getByTestId('floor-toast')).toContainText(`Mesa ${own.label}: servida.`);
+    await lockTablet(a);
+    await enter(a, 'Ana', '3333');
+    await floorDrawn(a);
+    await expect(tile(a, own.label)).toBeVisible();
+    await expect(a.getByTestId('floor-toast')).toBeEmpty();
+    await expect(chip(a, own.label)).toHaveCount(0);
+
+    // On the server: one `served` mark, Beto's.
+    await expect
+      .poll(
+        async () => {
+          const [orderId] = await listOrderIds(page.request, OWNER, `table_id=${own.id}`);
+          if (orderId === undefined) return [];
+          const order = await page.request.get(`/v1/orders/${orderId}`, { headers: OWNER });
+          const body = (await order.json()) as { events?: { kind: string; by: string }[] };
+          return (body.events ?? []).filter((e) => e.kind === 'served').map((e) => e.by);
+        },
+        { timeout: 40_000 },
+      )
+      .toEqual([beto.id]);
   });
 
   test('a bar drink nobody marks "Listo" does not hold "En cocina" up', async ({
