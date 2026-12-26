@@ -228,14 +228,18 @@ class OriginSplit:
     """The dishes added after the join, in the bill's order: every check shares them."""
     names: list[Origin]
     """The table of each check, by number."""
+    shares: dict[UUID, list[int]]
+    """#1625: every check number (1..count) for each dish in `shared`, saved as its
+    `share_check_ids`, so the checks pay it in equal parts (money rule 9)."""
 
 
 def origin_split(order: Order, bills: Mapping[UUID, Order]) -> OriginSplit | None:
     """#1621 "Por mesa de origen": one check per table whose dishes still count, in the order of
     `Origins.tables` (the bill's own table first), each dish on its table's check and the dishes
-    added after the join (`shared`) on check 1 until the shared dish lands (#1625). None when the
-    bill joined no other table, or fewer than two tables (or more than `MAX_CHECKS`) still have a
-    dish."""
+    added after the join (`shared`) shared by every check in equal parts (#1625, #1618's shared
+    dish: the first check by number takes the leftover centavos), their own check the first. None
+    when the bill joined no other table, or fewer than two tables (or more than `MAX_CHECKS`)
+    still have a dish."""
     found = line_origins(order, bills)
     if found.joined_at is None:
         return None
@@ -258,4 +262,11 @@ def origin_split(order: Order, bills: Mapping[UUID, Order]) -> OriginSplit | Non
         else:
             placement[x.id] = 1
             shared.append(x.id)
-    return OriginSplit(count=len(names), placement=placement, shared=shared, names=names)
+    every = list(range(1, len(names) + 1))
+    return OriginSplit(
+        count=len(names),
+        placement=placement,
+        shared=shared,
+        names=names,
+        shares={x: list(every) for x in shared},
+    )

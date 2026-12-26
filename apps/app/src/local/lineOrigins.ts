@@ -253,13 +253,20 @@ export interface OriginSplit {
   shared: string[];
   /** The table of each check, by number. */
   names: Origin[];
+  /**
+   * #1625: every check number (1..count) for each dish in `shared`, saved as its
+   * `share_check_ids`, so the checks pay it in equal parts (money rule 9).
+   */
+  shares: Record<string, number[]>;
 }
 
 /**
  * #1621 "Por mesa de origen": one check per table whose dishes still count, in the order of
  * `Origins.tables` (the bill's own table first), each dish on its table's check and the dishes
- * added after the join (`shared`) on check 1 until the shared dish lands (#1625). Null when the bill joined no other table, or fewer
- * than two tables (or more than 20) still have a dish. Server: `line_origins.origin_split`.
+ * added after the join (`shared`) shared by every check in equal parts (#1625, #1618's shared
+ * dish: the first check by number takes the leftover centavos), their own check the first. Null
+ * when the bill joined no other table, or fewer than two tables (or more than 20) still have a
+ * dish. Server: `line_origins.origin_split`.
  */
 export function originSplit(
   order: Order,
@@ -286,5 +293,7 @@ export function originSplit(
       placement[line.id] = names.findIndex((name) => originKey(name) === originKey(origin)) + 1;
     }
   }
-  return { count: names.length, placement, shared, names };
+  const every = names.map((_, index) => index + 1);
+  const shares = Object.fromEntries(shared.map((id) => [id, [...every]]));
+  return { count: names.length, placement, shared, names, shares };
 }

@@ -1149,7 +1149,8 @@ export function OrderScreen({
           }}
           origins={origins}
           onByOrigin={async (split) => {
-            await commands.splitByItem(order.id, split.count, split.placement);
+            // #1625: what came after the join is shared by every table's check.
+            await commands.splitByItem(order.id, split.count, split.placement, split.shares);
           }}
           onSingle={async () => {
             await commands.unsplit(order.id);
