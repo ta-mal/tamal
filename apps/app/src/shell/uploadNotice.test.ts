@@ -82,6 +82,20 @@ describe('the app-wide notice (TM-1563)', () => {
     expect(uploadedNow()).toBeNull();
   });
 
+  it('the engine still shows the old location for a moment after forget: no notice comes of it', () => {
+    fake.emit({ problem: 'unreachable' }, { waiting: 2 });
+    fake.forget();
+    // The new pairing's first cycle starts while `forget` still counts: old problem, old count.
+    fake.emit({ hasSnapshot: false, problem: 'unreachable' }, { waiting: 2 });
+    fake.emit({}, { waiting: 0, elsewhere: 2 });
+    fake.emit({ problem: null, hasSnapshot: true }, { waiting: 0, elsewhere: 2 });
+    expect(uploadedNow()).toBeNull();
+    // The new location in step: its own orders kept offline later say so as usual.
+    fake.emit({ problem: 'unreachable' }, { waiting: 1 });
+    fake.emit({ problem: null }, { waiting: 0 });
+    expect(uploadedNow()).toBe(1);
+  });
+
   it('a notice on screen goes when the tablet is un-paired', () => {
     fake.emit({ problem: 'unreachable' }, { waiting: 1 });
     fake.emit({ problem: null }, { waiting: 0 });

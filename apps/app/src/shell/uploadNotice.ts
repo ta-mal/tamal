@@ -12,6 +12,8 @@ const NOTICE_MS = 8000;
  */
 let watch: UploadWatch = NO_WATCH;
 let shown: number | null = null;
+/** Un-paired since the last "Al día": what the engine shows may still be the old location's. */
+let afterForget = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -22,6 +24,14 @@ function tell(): void {
 function check(): void {
   const state = localSync.getState();
   const status = syncStatus(state);
+  // After an un-pair the engine still shows the old location for a moment (its problem, its
+  // count) while `forget` empties the database and a new pairing may already run: nothing is
+  // counted until the new location is first in step ("Al día").
+  if (afterForget) {
+    if (status === 'upToDate') afterForget = false;
+    watch = NO_WATCH;
+    return;
+  }
   watch = watchUploads(watch, status, state.outbox);
   // Un-paired: a notice still on screen belongs to the location the tablet left.
   if (status === 'off' && shown !== null) {
@@ -47,6 +57,7 @@ localSync.subscribe(check);
 // Told by `forgetLocal` itself, since a new pairing may start before the engine reads "off".
 onForget(() => {
   watch = NO_WATCH;
+  afterForget = true;
   clearTimeout(timer);
   if (shown === null) return;
   shown = null;

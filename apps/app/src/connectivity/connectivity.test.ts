@@ -104,10 +104,25 @@ describe('the connectivity store', () => {
     try {
       const connectivity = createConnectivity({ probe: () => Promise.resolve() });
       expect(connectivity.getState().network).toBe('offline');
-      connectivity.reportApi(true);
+      connectivity.reportApi(true, Date.now() - 1000);
       expect(connectivity.getState()).toEqual({ network: 'offline', api: 'reachable' });
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('an answer to a call made after the device said offline proves a network (TM-1563)', () => {
+    // `navigator.onLine` can be wrong: a call that went out after it said so and got an answer
+    // shows there is a network, so sync is not held back waiting for an `online` event.
+    vi.useFakeTimers({ now: 1_000_000 });
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      const connectivity = createConnectivity({ probe: () => Promise.resolve() });
+      connectivity.reportApi(true, 1_000_500);
+      expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
   });
 });
@@ -130,7 +145,7 @@ describe('observeApi', () => {
       report,
     );
     await expect(api.call('getMe')).resolves.toEqual({ ok: true });
-    expect(report).toHaveBeenCalledWith(true);
+    expect(report).toHaveBeenCalledWith(true, expect.any(Number));
   });
 
   it('counts an error from the server as an answer: it is there', async () => {
@@ -140,7 +155,7 @@ describe('observeApi', () => {
       report,
     );
     await expect(api.call('getMe')).rejects.toThrow(ApiError);
-    expect(report).toHaveBeenCalledWith(true);
+    expect(report).toHaveBeenCalledWith(true, expect.any(Number));
   });
 
   it.each(['network_error', 'timeout'] as const)('reports %s as unreachable', async (code) => {
@@ -150,7 +165,7 @@ describe('observeApi', () => {
       report,
     );
     await expect(api.listAll('listMenuItems')).rejects.toThrow(ApiError);
-    expect(report).toHaveBeenCalledWith(false);
+    expect(report).toHaveBeenCalledWith(false, expect.any(Number));
   });
 
   it.each([
@@ -166,7 +181,7 @@ describe('observeApi', () => {
         report,
       );
       await expect(api.call('getMe')).rejects.toThrow(ApiError);
-      expect(report).toHaveBeenCalledWith(false);
+      expect(report).toHaveBeenCalledWith(false, expect.any(Number));
     },
   );
 
@@ -177,7 +192,7 @@ describe('observeApi', () => {
       report,
     );
     await expect(api.call('getMe')).rejects.toThrow(ApiError);
-    expect(report).toHaveBeenCalledWith(true);
+    expect(report).toHaveBeenCalledWith(true, expect.any(Number));
   });
 
   it('says nothing about a call the app cancelled itself', async () => {
@@ -199,6 +214,6 @@ describe('observeApi', () => {
     const pages = [];
     for await (const page of api.pages('listMenuItems')) pages.push(page);
     expect(pages).toHaveLength(1);
-    expect(report).toHaveBeenCalledWith(true);
+    expect(report).toHaveBeenCalledWith(true, expect.any(Number));
   });
 });
