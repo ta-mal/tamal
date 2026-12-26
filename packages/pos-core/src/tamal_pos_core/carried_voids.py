@@ -40,7 +40,29 @@ holds (any other void keeps the rule, and the bill that stays is held `permissio
   is taken off with no PIN and no flag, and the corte counts no void for it (one cooked dish free
   per such take-off; never a dish charged twice). Closing it needs the server's own receive
   order (the fold behind the copy held before L's take-off was received): lines and events have
-  no receive time yet, so a migration (#1447).
+  no receive time yet, so a migration (#1539).
+
+#1447 (proposed, recommended default): a take-off that raced a fold. A person takes a dish off S
+while another tablet, which still saw it live, folds S into this order: the earlier void stands on
+S and the fold's copy stays live here. The tablet that rang the dish carries it on later
+(`foldRescue.ts` `carryRaced`): the copy's void by the person of a `merged_in` event from S at
+its instant, with S's `merged_out` into this order at that instant (`_folded_again`). The server
+leaves it out of the check only when this push comes from the device that rang S's line (its
+`device_id`: security round 1), it held, before this push, S merged into this order by the fold
+that made the copy (a held `merged_in` event from S, at an instant S was merged in, whose
+`copy_of` names the copy as a version's, the copy's id that version's here, held with the same
+dish and `sent_at`), and S holds a line of that version with the same dish and `sent_at`, taken
+off by a person (not a fold's move) before that fold and before the carry (up to the clock
+tolerance after, a faster tablet's clock; after the fold it never reaches: the fold's own
+`merged` void is then the earlier one and stands, review round 2), with a void the server held
+or this push proves that would be allowed on the copy (`_raced_now`). The marks may also be the
+held fold's own, at its instant and by its person (security round 2): that needs the same tablet
+and the same proven take-off, so it opens nothing past the residual below. A second fold of S
+into this order by a tablet that had not seen the first writes its marks with the first fold's
+ids, so they are not stored and its void stays held (#1539). Left open, as above: once a dish
+rung on S is taken off with a manager's PIN, the tablet that rang it, modified, can fold S into
+this order after the take-off with a "copy" it sends to the kitchen again and carry the void on
+to it: one cooked dish free, never a dish charged twice (#1539).
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.
@@ -63,7 +85,9 @@ from tamal_pos_core.copy_of import (
     before_join,
     copies_in,
     copies_on,
+    held_folds,
     joins_into,
+    taken_off_by_version,
 )
 from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.identity import Act, void_act
@@ -178,7 +202,93 @@ def _taken_off(
     return proven(void_act(line.id, line.void))
 
 
-# TODO: #1447 a sent copy reaching the server after the join that carried a void onto it (the
+def _folded_again(
+    order: Order, sight: MergeSight, held: Order
+) -> dict[tuple[dt.datetime, UUID], list[tuple[Order, Order]]]:
+    """#1447: the bills S the server held merged into `order` already that this push marks
+    folded into it again (a `merged_in` here and S's `merged_out` into it at one instant), each
+    with what the server held of it, by the instant and the person of the mark. S is of this
+    order's table as the server held both."""
+    found: dict[tuple[dt.datetime, UUID], list[tuple[Order, Order]]] = {}
+    instants: dict[UUID, frozenset[dt.datetime]] = {}
+    for event in order.events:
+        source_id = as_id(event.data.get("from_order_id"))
+        if event.kind is not OrderEventKind.merged_in or source_id is None:
+            continue
+        held_source = sight.held.get(source_id) or sight.sources.get(source_id)
+        if (
+            held_source is None
+            or held_source.merged_into_order_id != order.id
+            or held_source.table_id != held.table_id
+        ):
+            continue
+        source = sight.orders.get(source_id) or held_source
+        if source_id not in instants:
+            instants[source_id] = joins_into(source, order)
+        joined = found.setdefault((event.at, event.by), [])
+        if event.at in instants[source_id] and all(s.id != source_id for s, _ in joined):
+            joined.append((source, held_source))
+    return found
+
+
+def _raced_now(
+    order: Order,
+    sight: MergeSight,
+    held: Order,
+    candidates: set[UUID],
+    staff: Staff | None,
+    proven: Proven,
+    tolerance: dt.timedelta,
+    device: UUID | None,
+) -> set[UUID]:
+    """#1447: the candidates a mark (a later one, or the held fold's own) of a bill S the server
+    held merged into `order` carries: the server held the fold of S that made the copy
+    (`held_folds`: a `merged_in` event from S at an instant the held S was merged in, naming the
+    copy as a version V's, held with the same dish and `sent_at`), and S holds a line of V with
+    the same dish and `sent_at`, rung on the pushing `device` (only the tablet that rang it
+    carries it on: security round 1), taken off by a person before that fold and before the
+    mark, with a void the server held or this push proves that would be allowed on the copy."""
+    again = _folded_again(order, sight, held)
+    if not again or device is None:
+        return set()
+    folds = held_folds(held)
+    was = {x.id: x for x in held.lines}
+    per_source: dict[UUID, tuple[frozenset[dt.datetime], dict[UUID, list[OrderLine]]]] = {}
+    kept: dict[UUID, dict[UUID, OrderLine]] = {}
+    found: set[UUID] = set()
+    for copy in order.lines:
+        before = was.get(copy.id)
+        if copy.id not in candidates or copy.void is None or before is None:
+            continue
+        if copy_key(before) != copy_key(copy) or before.sent_at != copy.sent_at:
+            continue
+        for source, held_source in again.get((copy.void.at, copy.void.by), ()):
+            if source.id not in per_source:
+                per_source[source.id] = (
+                    joins_into(held_source, held),
+                    taken_off_by_version(source),
+                )
+                kept[source.id] = {x.id: x for x in held_source.lines}
+            folded, offs = per_source[source.id]
+            if any(
+                fold in folded
+                and from_id == source.id
+                and line.device_id == device
+                and copy_key(line) == copy_key(copy)
+                and line.sent_at == copy.sent_at
+                and line.void is not None
+                and before_join(line.void, fold, tolerance)
+                and before_join(line.void, copy.void.at, tolerance)
+                and may_void(staff, copy, line.void)
+                and _taken_off(line, held_source, kept[source.id], proven)
+                for fold, from_id, version in folds.get(copy.id, ())
+                for line in offs.get(version, ())
+            ):
+                found.add(copy.id)
+    return found
+
+
+# TODO: #1539 a sent copy reaching the server after the join that carried a void onto it (the
 # other bill out of that push), and a take-off of a dish unsent there, are still held.
 def _carried_now(
     order: Order,
@@ -187,6 +297,7 @@ def _carried_now(
     staff: Staff | None,
     proven: Proven,
     tolerance: dt.timedelta,
+    device: UUID | None,
 ) -> set[UUID]:
     if held is None:  # no fold copy the server held: nothing is carried
         return set()
@@ -198,7 +309,7 @@ def _carried_now(
     # each bill's lines taken off, by their copy's id on this order, and as the server held it
     copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
     kept: dict[UUID, dict[UUID, OrderLine]] = {}
-    found: set[UUID] = set()
+    found = _raced_now(order, sight, held, candidates, staff, proven, tolerance, device)
     for copy in order.lines:
         if copy.id not in candidates:
             continue
@@ -249,10 +360,17 @@ def carried_voids(
     staff: Staff | None,
     proven: Proven,
     tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE,
+    device: UUID | None = None,
 ) -> frozenset[UUID]:
     """The lines of `order` (as merged now) whose void is a person's void a join carried, which
     `pos.void` leaves out (see the module). `held`: what the server held before this push;
     `proven`: whether this push proves an act (a manager's PIN behind a take-off); `tolerance`:
-    the clock tolerance (a take-off stamped up to it after the join counts as before it)."""
-    now = _carried_now(order, sight, held, staff, proven, tolerance) if sight is not None else set()
+    the clock tolerance (a take-off stamped up to it after the join counts as before it);
+    `device`: the pushing device (#1447: only the tablet that rang a dish carries on a take-off
+    that raced a fold; None carries none)."""
+    now = (
+        _carried_now(order, sight, held, staff, proven, tolerance, device)
+        if sight is not None
+        else set()
+    )
     return frozenset(now | _accepted_before(order, held))

@@ -1,0 +1,126 @@
+import type { Order } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { racedTakeOffs } from './foldCopies';
+import { World } from './foldWorld.testing';
+import { rescueOne } from './foldRescue';
+import { kitchenVoids } from './shiftRules';
+
+/**
+ * #1447 (proposed, recommended default): a take-off that raced a fold. A manager takes C's dish
+ * off on one tablet while another tablet, which still saw it live, folds C into A. When the
+ * take-off is the earlier void it stands on C, and the tablet that rang the dish carries it on to
+ * A's copy once it sees C folded away: the dish is off on every bill and the corte counts the
+ * take-off once, on C. A take-off the fold came before is lost: the dish stays on A.
+ */
+
+/** `judged`: every dish is judged (the oracle leaves out the rest of a partial void it reads as a
+ * change of a sent dish, so that case checks the quantities). */
+function expectSettled(world: World, judged = true): void {
+  const { expected, charged } = world.oracle();
+  if (judged) expect(expected.every((each) => each !== null)).toBe(true);
+  expect(charged).toEqual(expected);
+  for (const view of world.views.values()) {
+    for (const [orderId, doc] of world.server) expect(view.get(orderId)).toEqual(doc);
+  }
+}
+
+/** X opens A, Z opens C with its dish (`qty`, sent or not); every tablet holds both bills. */
+function twoBills(qty: number, send = true): World {
+  const world = new World(['X', 'Y', 'Z']);
+  world.open('X', 'A');
+  world.open('Z', 'C');
+  if (qty > 1) world.change('Z', 'C', 1, qty);
+  if (send) world.send('Z', 'C');
+  for (const device of ['X', 'Z'] as const) world.push(device);
+  for (const device of ['X', 'Y', 'Z'] as const) world.pull(device);
+  return world;
+}
+
+const C_DISH = 1;
+
+describe('a take-off that raced a fold is carried on (#1447)', () => {
+  it('a manager takes the sent dish off C while X folds C into A', async () => {
+    const world = twoBills(1);
+    world.takeOff('Y', 'C', C_DISH); // with a manager's PIN, before the fold by the clocks
+    await world.fold('X'); // X still sees the dish live on C
+    world.push('Y');
+    world.push('X');
+    await world.settle();
+    expectSettled(world);
+    expect(world.quantities()).toEqual(['1', '0']);
+    expect(kitchenVoids([...world.server.values()]).count).toBe(1);
+  });
+
+  it('only the tablet that rang the dish carries the take-off on', async () => {
+    const world = twoBills(1);
+    world.takeOff('Y', 'C', C_DISH);
+    await world.fold('X');
+    world.push('Y');
+    world.push('X');
+    for (const device of ['X', 'Y', 'Z'] as const) world.pull(device);
+    const c = world.server.get(world.bills.get('C') ?? '');
+    if (c === undefined) throw new Error('no bill C');
+    expect(await rescueOne(world.read('Y'), c, world.actor('Y'))).toBeNull();
+    expect(await rescueOne(world.read('X'), c, world.actor('X'))).toBeNull();
+    const carried = await rescueOne(world.read('Z'), c, world.actor('Z'));
+    const marks = (carried?.target.events ?? []).filter((e) => e.kind === 'merged_in');
+    expect(marks.at(-1)?.data).toMatchObject({ line_count: 0, carried_take_offs: 1 });
+    // Once carried, nothing more to carry.
+    if (carried === null) throw new Error('nothing carried');
+    world.write('Z', carried.source);
+    world.write('Z', carried.target);
+    expect(await rescueOne(world.read('Z'), carried.source, world.actor('Z'))).toBeNull();
+  });
+
+  it('leaves the copy on a check that took a payment', async () => {
+    const world = twoBills(1);
+    world.takeOff('Y', 'C', C_DISH);
+    await world.fold('X');
+    world.push('Y');
+    world.push('X');
+    const c = world.server.get(world.bills.get('C') ?? '');
+    const a = world.server.get(world.bills.get('A') ?? '');
+    if (c === undefined || a === undefined) throw new Error('no bills');
+    const dish = world.dishes[C_DISH];
+    const copy = (a.lines ?? []).find((line) => line.menu_item_id === dish && line.void == null);
+    if (copy === undefined) throw new Error('no copy on A');
+    const payment = { check_id: copy.check_id } as NonNullable<Order['payments']>[number];
+    const z = world.actor('Z').deviceId;
+    expect(racedTakeOffs(c, a, z).size).toBe(1);
+    expect(racedTakeOffs(c, { ...a, payments: [payment] }, z).size).toBe(0);
+  });
+
+  it('a manager takes 1 of 3 off C while X folds C into A: the other 2 count, once', async () => {
+    const world = twoBills(3);
+    world.partOff('Y', 'C', C_DISH);
+    await world.fold('X');
+    world.push('X');
+    world.push('Y');
+    await world.settle();
+    expectSettled(world, false);
+    expect(world.quantities()).toEqual(['1', '2']);
+    expect(world.charged()).toEqual([1, 1]);
+  });
+
+  it('a waiter takes the unsent dish off C while X folds C into A', async () => {
+    const world = twoBills(1, false);
+    world.takeOff('Y', 'C', C_DISH);
+    await world.fold('X');
+    world.push('X');
+    world.push('Y');
+    await world.settle();
+    expectSettled(world);
+    expect(world.quantities()).toEqual(['1', '0']);
+  });
+
+  it('a take-off the fold came before is lost: the dish stays on A', async () => {
+    const world = twoBills(1);
+    await world.fold('X');
+    world.takeOff('Y', 'C', C_DISH); // Y had not pulled the fold
+    world.push('X');
+    world.push('Y');
+    await world.settle();
+    expectSettled(world);
+    expect(world.quantities()).toEqual(['1', '1']);
+  });
+});
