@@ -148,6 +148,14 @@ def test_a_dish_with_no_recipe_cost_has_none() -> None:
     )
 
 
+def test_a_remake_of_a_dish_never_sent_costs_nothing() -> None:
+    """Skeptic round 2: a modified tablet's remake of a line nobody sent is stored (never
+    refused) but gets no cost, so it reads no recipe cost the corte would not count."""
+    unsent = line(1, 8500, "1")
+    doc = _merged(None, _with(order([unsent]), _remake(5, t=30)), KNOWN)
+    assert _event(doc, uid(7, 5)).waste_cost is None
+
+
 def test_a_remake_by_a_forged_id_is_stored_flagged_and_marked() -> None:
     forged = _remake(5, t=30, device=1, by=CASHIER)
     doc = _merged(None, _with(_base(), forged), MODIFIED)

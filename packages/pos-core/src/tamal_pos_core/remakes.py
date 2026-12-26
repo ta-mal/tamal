@@ -41,7 +41,8 @@ def _cost(
     order: Order, event: OrderEvent, cost_on: Callable[[UUID, dt.date], int | None]
 ) -> int | None:
     line = remade_line(order, event)
-    if line is None:
+    # A line nobody sent has nothing to remake: no cost read (the corte does not count it).
+    if line is None or line.sent_at is None:
         return None
     each = cost_on(line.menu_item_id, order.business_date)
     if each is None:

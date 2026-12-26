@@ -8,6 +8,7 @@ Runs as the backend, in the push's transaction.
 """
 
 import datetime as dt
+import logging
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 from uuid import UUID
@@ -15,6 +16,8 @@ from uuid import UUID
 import psycopg
 
 from tamal_contracts.pos import Order, OrderEventKind
+
+_log = logging.getLogger(__name__)
 
 Conn = psycopg.Connection[Any]
 CostOn = Callable[[UUID, dt.date], int | None]
@@ -46,7 +49,17 @@ def wanted(
             continue
         day = held.business_date if held is not None else business_date_of(order.opened_at)
         lines = [*order.lines, *(held.lines if held is not None else [])]
-        pairs |= {(line.menu_item_id, day) for line in lines if str(line.id) in named}
+        pairs |= {
+            (line.menu_item_id, day)
+            for line in lines
+            if str(line.id) in named and line.sent_at is not None
+        }
+    if len(pairs) > MAX_PAIRS:
+        _log.warning(
+            "remake costs: %d (dish, day) pairs past the %d a push reads; no cost for them",
+            len(pairs) - MAX_PAIRS,
+            MAX_PAIRS,
+        )
     return sorted(pairs)[:MAX_PAIRS]
 
 

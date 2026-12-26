@@ -2388,7 +2388,7 @@ and is proven like any event (v0.117.0: `unproven`, `identity_unverified`); no m
 changes: no line, amount or status, so the bill stays as it was and a paid check stays closed. The server
 writes `OrderEvent.waste_cost` (centavos) when it first stores the event: the dish's recipe cost per
 portion (per kilo for a dish sold by weight) on the order's business date times the line's quantity,
-rounded half up once; null without a recipe cost. Like `unproven` it is the server's: a device's value is
+rounded half up once; null without a recipe cost, or when the line was never sent. Like `unproven` it is the server's: a device's value is
 ignored and it never changes once set. A Cocina screen shows each remake as its own REHACER ticket; its
 "Listo" is a `kitchen_ready` with `line_ids: []` and `data.remake_ids` naming the remakes, so it clears
 neither the dish's first ticket nor the other way round. A REHACER paper that did not come out is a

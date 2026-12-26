@@ -1137,6 +1137,7 @@ export function createOrderCommands(
    * on its first ticket). A failure is `print_failed` naming the remake; a tablet with no printer
    * or no station answers null and records nothing.
    */
+  // TODO: #1608 "Reimprimir rehacer" for a REHACER ticket that did not come out.
   async function printRemake(orderId: string, eventId: string): Promise<PrintOutcome | null> {
     return printOutside(
       orderId,
