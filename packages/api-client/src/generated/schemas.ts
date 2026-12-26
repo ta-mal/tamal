@@ -337,7 +337,10 @@ export type SyncFlag =
   | 'reference_redacted'
   | 'device_qr_fact'
   | 'table_cash_cleared'
-  | 'duplicate_hand_in';
+  | 'duplicate_hand_in'
+  | 'tip_not_theirs'
+  | 'tip_amount_mismatch'
+  | 'tip_paid_self';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**
@@ -349,7 +352,7 @@ export interface CashMovement {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   corrects_id?: string | null;
-  /** Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.120.0 (#1576, proposed, "propina-tuya") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout or receipt names is stored and flagged `duplicate_hand_in`, and its amount still left its drawer. */
+  /** Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.120.0 (#1576, proposed, "propina-tuya") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout paid is stored and flagged `duplicate_hand_in`, and its amount still left its drawer. Since v0.123.0 (#1591, proposed): a payout pays only the card tips of the waiter it names, `from_staff_id`: the waiter who held the order when the card payment was made (the order's `waiter_changed` events; before the first, `opened_by`; after the last, never `assigned_to` alone: with `opened_by` counting 1 and each hand-over adding 1 to its `to` and taking 1 from its `from`, the only person above 0, else the last `to` above 0, else the last `to`), read by every device and the server alike once they hold the order. A payment it names that is not such a tip (another waiter's, another location's, not a card payment or with no tip) stays owed to its waiter, and the payout is flagged `tip_not_theirs` when the server already holds that payment as it arrives. Only payouts are matched against payouts (`duplicate_hand_in`), and receipts against receipts: a payout of a tip is a duplicate when another stored payout pays it, or names it and goes to a waiter who ever held the order (assigned, handed, opened it or rang a line on it). */
   covers_payment_ids?: string[] | null;
   created_at: string;
   created_by: string;

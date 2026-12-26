@@ -36,6 +36,7 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
+from tamal_pos_core.tip_payout import paid_twice, payout_flags
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -62,6 +63,10 @@ STICKY = frozenset(
         # #1496: a receipt of a closed shift's cash arrived after another of the same cash.
         # #1511: or a receipt covering a payment another stored receipt covers.
         SyncFlag.duplicate_hand_in,
+        # #1591: a card-tip payout that did not match the tips it names, when it arrived.
+        SyncFlag.tip_not_theirs,
+        SyncFlag.tip_amount_mismatch,
+        SyncFlag.tip_paid_self,
     }
 )
 
@@ -493,12 +498,11 @@ def _covered_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1511 (proposed): a receipt that covers a payment another receipt the server holds
     already covers (`ctx.covered_payments`): most often a waiter's cash received in two drawers,
     her shift's and another open shift's. Its own id is not another receipt. #1576: a payout of a
-    waiter's card tips (`tip_payout`) that names a tip another payout the server holds already
-    paid is flagged the same way (`table_cash.covered_payments_of` reads both)."""
-    if (
-        movement.kind not in (CashMovementKind.cash_in, CashMovementKind.tip_payout)
-        or movement.covers_payment_ids is None
-    ):
+    waiter's card tips that pays a tip another payout already paid is flagged the same way;
+    #1591: against payouts only (`tip_payout.paid_twice`), and a receipt against receipts only."""
+    if movement.kind is CashMovementKind.tip_payout:
+        return paid_twice(movement, ctx)
+    if movement.kind is not CashMovementKind.cash_in or movement.covers_payment_ids is None:
         return False
     held = ctx.covered_payments
     return any(held.get(i, movement.id) != movement.id for i in movement.covers_payment_ids)
@@ -568,6 +572,9 @@ def flags_of_cash_movement(
         or _taken_from_received(movement, ctx, target)
     ):
         flags.add(SyncFlag.duplicate_hand_in)
+    # #1591 (proposed): a payout of card tips that is not its waiter's, not their sum, or paid
+    # by the cashier to herself
+    flags |= payout_flags(movement, ctx)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)
     if clock_is_off(ctx, movement.created_at):
