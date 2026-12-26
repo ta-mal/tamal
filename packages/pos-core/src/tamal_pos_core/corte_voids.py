@@ -46,13 +46,14 @@ a tablet the ones it holds) until they meet.
 """
 
 import datetime as dt
+import re
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEventKind, OrderLine
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderLine
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
-from tamal_pos_core.copy_of import MERGED, as_id, copies_in, joins_into
+from tamal_pos_core.copy_of import MERGED, CopyOf, copies_in, joins_into
 from tamal_pos_core.merge_copies import LineKey, copy_key
 from tamal_pos_core.voided_qty import voided_gross, voided_qty
 
@@ -65,11 +66,40 @@ for a carry at it to be tied. An honest mark names one; past it the carry counts
 bill with many marks cannot make the corte read every take-off of many bills per carry."""
 
 
+_CANONICAL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_CLAIM_IDS = ("copy", "dish", "line")
+
+
+def _id(value: object) -> UUID | None:
+    """An id an event names, for the corte: a UUID written in its canonical form (any case), and
+    nothing else. Python's `UUID()` also reads braces, `urn:uuid:` and other forms the tablet's
+    reader does not; an event's data is stored as the device sent it, so reading only this form
+    keeps the server and the tablet tying the same carries (review round 2)."""
+    return UUID(value) if isinstance(value, str) and _CANONICAL.fullmatch(value) else None
+
+
+def _claims(events: Iterable[OrderEvent]) -> dict[UUID, CopyOf]:
+    """`copies_in` over the `copy_of` entries whose copy, dish and line are canonical ids
+    (`_id`): any other entry is dropped before the entries of one copy are weighed."""
+    kept: list[OrderEvent] = []
+    for e in events:
+        entries = e.data.get("copy_of")
+        if isinstance(entries, list):
+            valid = [
+                x
+                for x in entries
+                if isinstance(x, dict) and all(_id(x.get(k)) is not None for k in _CLAIM_IDS)
+            ]
+            e = e.model_copy(update={"data": {**e.data, "copy_of": valid}})
+        kept.append(e)
+    return copies_in(kept)
+
+
 def _marks(order: Order) -> _Marks:
     """The bills each `merged_in` event of `order` names, by its instant and its person."""
     found: dict[tuple[dt.datetime, UUID], set[UUID]] = {}
     for event in order.events:
-        source = as_id(event.data.get("from_order_id"))
+        source = _id(event.data.get("from_order_id"))
         if event.kind is OrderEventKind.merged_in and source is not None:
             found.setdefault((event.at, event.by), set()).add(source)
     return {key: frozenset(ids) for key, ids in found.items()}
@@ -111,10 +141,10 @@ def _raced(target: Order, source: Order) -> dict[UUID, dt.datetime]:
     for e in target.events:
         if (
             e.kind is OrderEventKind.merged_in
-            and as_id(e.data.get("from_order_id")) == source.id
+            and _id(e.data.get("from_order_id")) == source.id
             and e.at in folded
         ):
-            for copy in copies_in([e]):
+            for copy in _claims([e]):
                 found[copy] = max(found.get(copy, e.at), e.at)
     return found
 
@@ -134,7 +164,7 @@ class _Corte:
     def versions(self, order: Order) -> dict[UUID, UUID]:
         """The version each copy `order`'s `copy_of` names carries, by copy id."""
         if order.id not in self._versions:
-            claims = copies_in(order.events)
+            claims = _claims(order.events)
             self._versions[order.id] = {copy: of.line for copy, of in claims.items()}
         return self._versions[order.id]
 

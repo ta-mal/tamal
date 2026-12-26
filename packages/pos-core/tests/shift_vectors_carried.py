@@ -3,6 +3,7 @@ carry tied to the take-off it carries counts once; one the corte cannot tie coun
 and on the tablet alike."""
 
 import datetime as dt
+from collections.abc import Callable
 from typing import Any
 
 from fold_world_docs import A, B, C, carried, entry, merged_in, push
@@ -42,6 +43,45 @@ def _joined() -> list[p.Order]:
     joined_a, joined_b = join(held, c_b.model_copy(update={"void": JOIN_OFF}), [], [])
     _, after = push([with_carried(joined_a, c_a.id), joined_b], held)
     return [_closed(after[A]), after[B], after[C]]
+
+
+def _ids_as(a: p.Order, form: Callable[[str], str]) -> p.Order:
+    """A with the ids its `merged_in` events from C name (`from_order_id`, each `copy_of` entry's
+    copy, dish and line) written in another form, as a device may send them."""
+
+    def entry_as(x: Any) -> Any:
+        return {**x, **{k: form(x[k]) for k in ("copy", "dish", "line")}}
+
+    def event_as(e: p.OrderEvent) -> p.OrderEvent:
+        if e.kind is not p.OrderEventKind.merged_in or e.data.get("from_order_id") != str(C):
+            return e
+        data = {**e.data, "from_order_id": form(str(C))}
+        data["copy_of"] = [entry_as(x) for x in _entries(e)]
+        return e.model_copy(update={"data": data})
+
+    return a.model_copy(update={"events": [event_as(e) for e in a.events]})
+
+
+def _entries(e: p.OrderEvent) -> list[dict[str, Any]]:
+    """The `copy_of` entries of a `merged_in` event, as the test docs write them."""
+    found: Any = e.data.get("copy_of", []) if e.kind is p.OrderEventKind.merged_in else []
+    return list(found)
+
+
+def _claimed_twice(a: p.Order) -> p.Order:
+    """A whose event naming the carry's copy names it first in capitals as a copy of another
+    line: the first entry of a copy is the one read, on the server and the tablet."""
+    copy = str(V1_A.id)
+
+    def event_as(e: p.OrderEvent) -> p.OrderEvent:
+        entries = _entries(e)
+        named = [x for x in entries if x.get("copy") == copy]
+        if not named:
+            return e
+        wrong = {**named[0], "copy": copy.upper(), "line": str(uid(7, 9))}
+        return e.model_copy(update={"data": {**e.data, "copy_of": [wrong, *entries]}})
+
+    return a.model_copy(update={"events": [event_as(e) for e in a.events]})
 
 
 def _line(a: p.Order, **update: Any) -> p.Order:
@@ -84,8 +124,28 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
     apart = _line(a, sent_at=at(70))
     pinned = _void(a, authorized_by=MANAGER)
     off_by_micros = _void(a, at=at(CARRY) + dt.timedelta(microseconds=400))
+    upper = _ids_as(a, str.upper)
+    prefixed = _ids_as(a, lambda x: f"uuid:{x}")
     shifts = [shift(1)]
     return [
+        (
+            "carried_take_off_with_ids_in_capitals",
+            "A's events name C, the copy and its version in capital letters: the same ids, so "
+            "the carry is tied as in carried_take_off_once (one void).",
+            S1, shifts, [upper, c], [], [],
+        ),
+        (
+            "carried_take_off_with_ids_in_another_form",
+            "A's events name C, the copy and its version as `uuid:<id>`: no canonical id, so "
+            "nothing ties the carry on the server or the tablet, and both count (review round 2).",
+            S1, shifts, [prefixed, c], [], [],
+        ),
+        (
+            "carried_take_off_copy_named_twice",
+            "A's event names the carry's copy twice, first in capitals as a copy of another line: "
+            "the first is read, the version is not C's take-off, so both count (review round 2).",
+            S1, shifts, [_claimed_twice(a), c], [], [],
+        ),
         (
             "carried_take_off_by_a_join",
             "A manager took the copy on B off; B's tablet joined B into A and carried the take-off "

@@ -1716,8 +1716,10 @@ was folded into A names X and L's void is before that instant (or up to the tole
 Each take-off backs one carry at most: carries are taken by their void's instant, then id, each
 with the earliest take-off left (then the smallest id). Any other void of a sent line counts,
 carried or not (a void counted twice beats a cooked dish hidden), and no flag is read, so the
-same orders give the same count whatever reached the server first; ids compare as UUIDs and
-instants to the microsecond, on the device too. Every fact of a carry is a device's, so a
+same orders give the same count whatever reached the server first; an id an event names
+(`from_order_id`, a `copy_of` entry's `copy`, `dish`, `line`) ties only in its canonical UUID
+form (8-4-4-4-12 hex digits, any case), and instants compare to the microsecond, on the device
+too. Every fact of a carry is a device's, so a
 modified device that writes an honest carry's facts exactly hides one cooked dish per take-off,
 the take-off itself counted, by whoever made it: no role is read, so a person's own take-off with
 no PIN backs a carry too (and is held `permission_missing`) (rule 2f). From v0.82.0 to v0.104.0 the corte left out a carried void it could tie

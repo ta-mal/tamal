@@ -20,51 +20,45 @@ import { instantMs } from './shiftRules';
  * up to the clock tolerance after), for the same units, and V: a fold copy of V on S, or V rung on
  * S and copied by a fold of S into A that L was taken off before (up to the tolerance). Each
  * take-off backs one carry, by the carries' void instant then id. Anything else counts: a void
- * counted twice beats a cooked dish hidden. Ids compare as the UUIDs the server reads (any letter
- * case, braces, dashes or not); instants to the microsecond, as the server compares them.
+ * counted twice beats a cooked dish hidden. An id an event names counts only in its canonical
+ * UUID form (any case, read in lower case); instants to the microsecond, as the server reads them.
  */
 
 /** The most bills one mark may name for a carry at it to be tied (`MAX_MARK_SOURCES`). */
 const MAX_MARK_SOURCES = 4;
 
 const ms = instantMs;
-const UUID_HEX = /^[0-9a-f]{32}$/;
+const CANONICAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
- * An id as the server reads it (Python's `UUID()`: `urn:uuid:` or braces around it, dashes or
- * not, any case), as 32 lower-case hex digits; anything else is no id and matches nothing.
+ * An id as the corte reads it on the server (`corte_voids._id`): a UUID in its canonical form,
+ * any case, compared in lower case; anything else is no id and matches nothing.
  */
 function idOf(value: string): string {
-  const hex = value
-    .toLowerCase()
-    .replace(/^urn:uuid:/, '')
-    .replace(/^\{(.*)\}$/, '$1')
-    .replaceAll('-', '');
-  return UUID_HEX.test(hex) ? hex : `not-an-id:${value}`;
+  return CANONICAL.test(value) ? value.toLowerCase() : `not-an-id:${value}`;
 }
 const markKey = (at: string, by: string): string => `${ms(at)}|${idOf(by)}`;
-const isId = (value: unknown): boolean =>
+const isId = (value: unknown): value is string =>
   typeof value === 'string' && !idOf(value).startsWith('not-an-id:');
 
 /**
  * The version each copy the `merged_in` events' `copy_of` name carries, by copy id, read as the
- * server reads it (`copy_of.copies_in`): an entry whose copy, dish or line is no UUID is dropped
- * before the entries of one copy are weighed.
+ * server reads it (`corte_voids._claims`): an entry whose copy, dish or line is no canonical id is
+ * dropped, and the others read in lower case, before the entries of one copy are weighed.
  */
 function claimsIn(events: readonly OrderEvent[]): Map<string, string> {
   const valid = events.map((e) => {
     const list: unknown = e.data?.copy_of;
     if (!Array.isArray(list)) return e;
-    const kept = (list as unknown[]).filter(
-      (x) =>
-        typeof x === 'object' &&
-        x !== null &&
-        isId((x as Record<string, unknown>).copy) &&
-        isId((x as Record<string, unknown>).dish) &&
-        isId((x as Record<string, unknown>).line),
-    );
+    const kept = (list as unknown[]).flatMap((x) => {
+      if (typeof x !== 'object' || x === null) return [];
+      const entry = x as Record<string, unknown>;
+      const { copy, dish, line } = entry;
+      if (!isId(copy) || !isId(dish) || !isId(line)) return [];
+      return [{ ...entry, copy: idOf(copy), dish: idOf(dish), line: idOf(line) }];
+    });
     return { ...e, data: { ...e.data, copy_of: kept } };
   });
-  return new Map([...copiesIn(valid)].map(([copy, of]) => [idOf(copy), idOf(of.line)]));
+  return new Map([...copiesIn(valid)].map(([copy, of]) => [copy, of.line]));
 }
 
 /** The instants `source`, a bill of `target`'s table merged into it, was folded into it at (its
