@@ -132,6 +132,7 @@ def crud(
     settle: Callable[[Any, Any], Any] | None = None,
     listed: bool = True,
     patch: Callable[[Any, Any], Any] = patched,
+    archive: Callable[[Any], None] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
@@ -141,7 +142,8 @@ def crud(
     the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
     `listed=False` leaves out the list route: the caller registers its own, with filters;
     `can_read=False` the read by id, for a resource the contract only lists. `patch` is for an
-    update with a field the resource does not have (an ingredient's `unit_cost`).
+    update with a field the resource does not have (an ingredient's `unit_cost`). `archive` is
+    for a resource the mock remembers as archived: it is given the row.
     """
     label = noun.replace("_", " ")
 
@@ -165,7 +167,8 @@ def crud(
                 bool, Query(description="Also return archived rows.")
             ] = False,
         ) -> Page[resource]:  # type: ignore[valid-type]
-            return page([show(row, auth) for row in items()], limit, cursor)
+            rows = [r for r in items() if include_inactive or getattr(r, "is_active", True)]
+            return page([show(row, auth) for row in rows], limit, cursor)
 
     @router.post(
         path,
@@ -214,5 +217,7 @@ def crud(
             description="Hides it from now on. History that points at it is kept.",
         )
         def archive_(id: UUID) -> Response:
-            find(items(), id, what_es)
+            row = find(items(), id, what_es)
+            if archive is not None:
+                archive(row)
             return Response(status_code=204)

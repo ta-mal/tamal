@@ -9,7 +9,9 @@ table (`Order.table_id` null), is owed by nobody as before; `ShiftReport.tips_pa
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.11.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
 out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0 (TM-1618, #1628) merged
-first and Arturo's side claimed 0.132.0, so this takes 0.133.0; v0.131.0, 2026-12-26, #1618, proposed, recommended default
+first and 0.132.0 went to TM-1464 (#1645), so this takes 0.133.0; v0.132.0, 2026-12-26, #1464, proposed:
+additive, `newest_first` in `GET /v1/inventory/movements` (the last to happen first; by default as they were written), no migration,
+minimum app version unchanged; v0.131.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
@@ -823,7 +825,7 @@ document holds the rate, the tips and the four reason lists (`app.tenant_setting
 | POST | `/v1/inventory/counts/{id}/close` | Close a count | `inventory.write` |
 | PUT | `/v1/inventory/counts/{id}/lines` | Save counted quantities | `inventory.count` |
 | GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `costing.read` |
-| GET | `/v1/inventory/movements` | The stock ledger | `costing.read` |
+| GET | `/v1/inventory/movements` | The stock ledger; `newest_first` puts the last to happen first (v0.132.0) | `costing.read` |
 | GET | `/v1/inventory/production` | List production batches | `inventory.read` |
 | POST | `/v1/inventory/production` | Record a production batch | `inventory.write` |
 | GET | `/v1/inventory/stock` | What should be on the shelf | `inventory.read` |
