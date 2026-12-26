@@ -1,6 +1,14 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  keptSalesSettled,
+  leaveOrder,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * #1242 (design 08 sections 3 and 5.7): a table's actions straight from Mesas, against the mock.
@@ -82,6 +90,8 @@ async function sell(page: Page, label: string, dish: string): Promise<void> {
   await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByTestId('order-total')).toHaveText('$40.00');
   await leaveOrder(page);
+  // On the phone the floor moves while the sync chip settles after the sale (#1581).
+  await keptSalesSettled(page);
 }
 
 for (const [name, size] of [

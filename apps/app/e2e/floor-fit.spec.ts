@@ -1,5 +1,13 @@
 import { expect, type Page, test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  keptSalesSettled,
+  leaveOrder,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * #1263: the floor of a tablet shows its tables first. At 1280 x 800 a waiter saw one row of
@@ -110,6 +118,8 @@ for (const size of SIZES) {
       await tapDish(menu.getByRole('button', { name: dish }));
       await expect(page.getByTestId('order-total')).toHaveText('$40.00');
       await leaveOrder(page);
+      // The floor moves while the sync chip settles after the sale: tap once it has (#1581).
+      await keptSalesSettled(page);
       await page.getByRole('button', { name: `Acciones de Mesa ${first}` }).click();
       await page
         .getByRole('dialog', { name: `Mesa ${first}` })
