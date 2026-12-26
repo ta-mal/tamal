@@ -102,6 +102,19 @@ export const PURCHASING_ES = {
   errorCada: (unit: string) =>
     `Escribe cuánto trae cada ${unit === 'pza' ? 'pieza' : unitName(unit)}.`,
 
+  mismo: {
+    pregunta: '¿Es lo mismo que ya anotaste a mano?',
+    texto: (day: string, qty: string, name: string, money: string) =>
+      `${/^\d/.test(day) ? `El ${day}` : day} anotaste ${qty} de ${short(name)} por ${money}.`,
+    si: 'Sí, es lo mismo',
+    no: 'No, llegó aparte',
+    seCancela: 'Se cancela lo que anotaste a mano',
+    seSuma: 'Se suma a lo que anotaste a mano',
+    falto: 'La factura ya se guardó, pero falta cancelar lo que anotaste a mano. Intenta de nuevo.',
+    contar: (names: readonly string[]) =>
+      `Compra guardada. Vuelve a contar ${new Intl.ListFormat('es-MX').format(names.map(short))}, porque ya se había contado.`,
+  },
+
   gasto: {
     pregunta: '¿Lo guardas como gasto?',
     monto: (money: string, tax: boolean) => (tax ? `${money} sin IVA` : money),

@@ -555,6 +555,8 @@ def test_the_list_is_newest_first_in_pages_and_filters(s: Shop) -> None:
     first = s.ok("GET", URL)["items"][0]
     assert (first["folio"], first["unmatched_lines"]) == ("A-1042", 2)
     assert first["ingredient_names"] == ["Jitomate", "Limón"]
+    brought = {x["ingredient_id"]: x["qty"] for x in first["goods"]}
+    assert brought == {s.tomato: "20000", s.lime: "1000"}
 
 
 def test_a_category_only_taught_can_still_be_deleted(s: Shop) -> None:

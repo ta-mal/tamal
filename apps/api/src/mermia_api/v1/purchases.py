@@ -52,7 +52,14 @@ select jsonb_build_object('id', d.id, 'location_id', d.location_id,
   'capture', case d.kind when 'nota_photo' then 'photo' else d.kind::text end,
   'document_date', d.document_date, 'total', coalesce(d.total, 0), 'folio', d.folio,
   'unmatched_lines', count(l.id) filter (where l.match <> 'matched'),
-  'ingredient_names', coalesce(jsonb_agg(distinct i.name) filter (where i.id is not null), '[]'))
+  'ingredient_names', coalesce(jsonb_agg(distinct i.name) filter (where i.id is not null), '[]'),
+  'goods', coalesce((
+    select jsonb_agg(jsonb_build_object('ingredient_id', g.id, 'qty', trim_scale(g.qty)::text)
+      order by g.id)
+    from (select x.ingredient_id as id, sum(x.qty_base) as qty from public.purchase_line x
+      where x.tenant_id = d.tenant_id and x.purchase_doc_id = d.id
+        and x.ingredient_id is not null and x.qty_base is not null group by x.ingredient_id) g
+    ), '[]'))
 from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 left join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id

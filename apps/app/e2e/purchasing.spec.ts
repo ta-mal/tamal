@@ -455,3 +455,124 @@ test('goods typed by hand are in the list, and are found by what came', async ({
   await page.getByRole('searchbox', { name: 'Buscar compra' }).fill('zzz');
   await expect(page.getByText('No hay resultados para “zzz”')).toBeVisible();
 });
+
+/** Goods typed by hand today (their day comes back), as "Llegó mercancía" saves them. */
+async function typeJitomate(
+  page: Page,
+): Promise<{ day: string; id: string; place: string; ingredient: string }> {
+  const headers = { Authorization: 'Bearer mock-owner' };
+  const read = async (path: string) =>
+    (
+      (await (await page.request.get(path, { headers })).json()) as {
+        items: { id: string; name: string }[];
+      }
+    ).items;
+  const [place] = await read('/v1/locations');
+  const ingredient =
+    (await read('/v1/ingredients?limit=200')).find((i) => i.name === 'Jitomate')?.id ?? '';
+  const made = await page.request.post('/v1/inventory/receipts', {
+    headers,
+    data: {
+      location_id: place?.id,
+      ingredient_id: ingredient,
+      qty: '20',
+      unit: 'kg',
+      paid: 62000,
+      includes_iva: false,
+    },
+  });
+  expect(made.ok()).toBe(true);
+  const { document_date, id } = (await made.json()) as { document_date: string; id: string };
+  return { day: document_date, id, place: place?.id ?? '', ingredient };
+}
+const dated = (day: string) =>
+  Buffer.from(xml('1042').toString().replace('Fecha="2026-12-01', `Fecha="${day}`));
+const onHand = async (page: Page, { place, ingredient }: { place: string; ingredient: string }) => {
+  const headers = { Authorization: 'Bearer mock-owner' };
+  const answer = await page.request.get(`/v1/inventory/stock?location_id=${place}&limit=200`, {
+    headers,
+  });
+  const { items } = (await answer.json()) as {
+    items: { ingredient_id: string; on_hand: string }[];
+  };
+  return Number(items.find((i) => i.ingredient_id === ingredient)?.on_hand);
+};
+
+test('what was typed by hand is asked, and the same goods come in once', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  const had = await onHand(page, typed);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await expect(page.getByText('¿Es lo mismo que ya anotaste a mano?')).toBeVisible();
+  await expect(page.getByText('Hoy anotaste 20 kg de Jitomate por $620.00.')).toBeVisible();
+  await expect(page.getByText('Falta aclarar 1 producto')).toBeVisible();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Responde esta pregunta para guardar.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sí, es lo mismo' })).toBeFocused();
+  await look(page, 'mismo-1pregunta');
+  await click(page, 'Sí, es lo mismo');
+  await expect(page.getByText(/Se cancela lo que anotaste a mano/)).toBeVisible();
+  // changing the line asks again
+  await click(page, 'Cambiar JITOM SALAD 10K');
+  await click(page, 'Listo');
+  await click(page, 'Sí, es lo mismo');
+  await look(page, 'mismo-2listo');
+
+  // the invoice is saved and the rest fails: nothing is lost, and saving again only goes on
+  await page.route(`**/v1/purchases/${typed.id}/reverse`, (route) => route.abort());
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/^La factura ya se guardó/)).toBeVisible();
+  await look(page, 'mismo-3falla');
+  await page.unrouteAll();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+  await expect(row(page, 'Jitomate').filter({ hasText: 'Cancelada' })).toBeVisible();
+  await expect(row(page, 'A-1042')).toBeVisible();
+  expect(await onHand(page, typed)).toBe(had);
+});
+
+test('goods that came apart are added, and an invoice says so when typing them again', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  const had = await onHand(page, typed);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'No, llegó aparte');
+  await expect(page.getByText(/Se suma a lo que anotaste a mano/)).toBeVisible();
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible();
+  expect(await onHand(page, typed)).toBe(had + 20_000);
+
+  await click(page, 'Llegó mercancía');
+  const box = sheet(page, 'Llegó mercancía');
+  await box.getByRole('searchbox').fill('jitomate');
+  await box.getByRole('searchbox').press('Enter');
+  await expect(box.getByText('Ya entraron 20 kg con una factura')).toBeVisible();
+  await expect(box.getByText(/^Factura A-1042 de Verduras La Huerta, hoy\./)).toBeVisible();
+  const dir = process.env.TAMAL_SHOTS;
+  if (dir !== undefined) await page.screenshot({ path: `${dir}/mismo-4llego.png` });
+});
+
+test('goods counted since are said, as the invoice adds them to the count', async ({ page }) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  await page.route(`**/v1/purchases/${typed.id}`, async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as { cancel: object };
+    const cancel = { ...json.cancel, stock_stays: ['Jitomate'] };
+    await route.fulfill({ response: answer, json: { ...json, cancel } });
+  });
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  await click(page, 'Guardar compra');
+  await expect(
+    page.getByText(/Vuelve a contar Jitomate, porque ya se había contado/),
+  ).toBeVisible();
+});

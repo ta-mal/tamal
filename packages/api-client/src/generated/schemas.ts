@@ -2815,11 +2815,19 @@ export interface PageProductionBatch {
   next_cursor?: string | null;
 }
 
+export interface PurchasedGood {
+  ingredient_id: string;
+  /** Of all its lines, in the ingredient's base unit. */
+  qty: DecimalString;
+}
+
 export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
 export interface PurchaseSummary {
   capture: CaptureMethod;
   document_date: string;
   folio?: string | null;
+  /** What it brings in, to see that the same goods are not saved twice. */
+  goods?: PurchasedGood[];
   id: string;
   /** To name and find a purchase with no supplier. */
   ingredient_names?: string[];

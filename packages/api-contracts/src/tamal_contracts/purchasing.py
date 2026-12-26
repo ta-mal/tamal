@@ -188,6 +188,11 @@ class Purchase(Model):
     )
 
 
+class PurchasedGood(Model):
+    ingredient_id: UUID
+    qty: Qty = Field(description="Of all its lines, in the ingredient's base unit.")
+
+
 class PurchaseSummary(Model):
     id: UUID
     location_id: UUID
@@ -200,6 +205,9 @@ class PurchaseSummary(Model):
     folio: str | None = None
     ingredient_names: list[str] = Field(
         default=[], description="To name and find a purchase with no supplier."
+    )
+    goods: list[PurchasedGood] = Field(
+        default=[], description="What it brings in, to see that the same goods are not saved twice."
     )
 
 

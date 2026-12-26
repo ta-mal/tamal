@@ -12004,6 +12004,15 @@
             ],
             "title": "Folio"
           },
+          "goods": {
+            "default": [],
+            "description": "What it brings in, to see that the same goods are not saved twice.",
+            "items": {
+              "$ref": "#/components/schemas/PurchasedGood"
+            },
+            "title": "Goods",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -12200,6 +12209,31 @@
           }
         },
         "title": "PurchaseUpdate",
+        "type": "object"
+      },
+      "PurchasedGood": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "qty": {
+            "description": "Of all its lines, in the ingredient's base unit.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "qty"
+        ],
+        "title": "PurchasedGood",
         "type": "object"
       },
       "PushEntity": {

@@ -1,7 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
 Date: 2026-12-02. Status: **proposed, v0.139.0** (`API_VERSION` 0.139.0; v0.139.0, 2026-12-26, #1469, proposed:
-additive, `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
+additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
+`PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
 `CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
 HEADS-UP: open PRs claim 0.135.0 to 0.138.0 (#1650, #1657, #1661, #1662); v0.134.0, 2026-12-26, #1626, proposed, recommended default:
 additive, `SyncFlag.sold_out_sent`: a line the server first learns was sent (`sent_at`) at or after the instant its dish was marked

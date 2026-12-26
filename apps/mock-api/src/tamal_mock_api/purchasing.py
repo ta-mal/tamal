@@ -16,7 +16,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode
 from tamal_mock_api import demo
-from tamal_mock_api.inventory import InventoryState
+from tamal_mock_api.inventory import InventoryState, goods_of
 from tamal_mock_api.kit import ApiError, find
 
 D = Decimal
@@ -307,6 +307,10 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
             update={
                 "folio": p.folio,
                 "ingredient_names": [x.ingredient_name for x in p.lines if x.ingredient_name],
+                "goods": [
+                    pu.PurchasedGood(ingredient_id=id, qty=qty)
+                    for id, (qty, _) in goods_of(p).items()
+                ],
             }
         )
         for p in rows

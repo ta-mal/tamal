@@ -124,7 +124,7 @@ def _count_before() -> tuple[inv.Count, list[inv.StockMovement]]:
     return count, moves
 
 
-def _goods(purchase: pu.Purchase) -> dict[UUID, tuple[Decimal, int]]:
+def goods_of(purchase: pu.Purchase) -> dict[UUID, tuple[Decimal, int]]:
     """What a purchase brought: base units and centavos of each ingredient."""
     out: dict[UUID, tuple[Decimal, int]] = {}
     for x in purchase.lines:
@@ -526,7 +526,7 @@ class InventoryState:
 
     def enter(self, purchase: pu.Purchase) -> None:
         """A confirmed invoice: its ingredients come in, each at what all its lines paid for it."""
-        for id, (qty, paid) in _goods(purchase).items():
+        for id, (qty, paid) in goods_of(purchase).items():
             cost = _six(D(paid) / 100 / qty) if paid else self.ingredients[id].current_cost
             self._set_price(purchase.id, id, cost)
             kind, source = inv.MovementKind.purchase, inv.MovementSource.purchase
@@ -556,7 +556,7 @@ class InventoryState:
 
     def cancel_preview(self, purchase: pu.Purchase, spends: bool) -> pu.CancelPreview:
         costs, below = [], []
-        for id, (qty, _) in _goods(purchase).items():
+        for id, (qty, _) in goods_of(purchase).items():
             row, price = self.ingredients[id], self._price_after_cancel(purchase.id, id)
             if price is not None and price.before != price.after:
                 costs.append(
@@ -574,7 +574,7 @@ class InventoryState:
             pu.CancelledExpense(category_name=names[e.category_id], amount=e.amount)
             for e in self.expenses_of(purchase.id)
         ]
-        goods = _goods(purchase)
+        goods = goods_of(purchase)
         stays = sorted(self.ingredients[i].name for i in goods if self._counted_since(purchase, i))
         return pu.CancelPreview(
             costs=costs, below_zero=below, stock_stays=stays, expenses=gone if spends else None
@@ -591,7 +591,7 @@ class InventoryState:
             )  # fmt: skip
         gone = {"status": pu.PurchaseStatus.reversed}
         self.purchases[id] = made.model_copy(update=gone)
-        for key, (qty, _) in _goods(made).items():
+        for key, (qty, _) in goods_of(made).items():
             kind, source = inv.MovementKind.purchase_reversal, inv.MovementSource.purchase
             if not self._counted_since(made, key):
                 self._move(kind, source, id, key, -qty)
