@@ -13,7 +13,42 @@ const unitName = (unit: string) => MEASURES[unit] ?? unit;
 const many = (unit: string) =>
   /^\p{L}{4,}$/u.test(unit) ? `${unit}${/[aeiouáéíóú]$/i.test(unit) ? 's' : 'es'}` : unit;
 
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1); // "Aguacate Hass" keeps its Hass
+
 export const PURCHASING_ES = {
+  pedido: {
+    titulo: 'Pedido sugerido',
+    volver: 'Insumos',
+    entrada: (n: number) => `Queda poco de ${pl(n, 'insumo', 'insumos')}`,
+    ver: 'Ver pedido sugerido',
+    ayuda: 'Lo que falta para llegar a lo que quieres tener. Cambia lo que no te sirva.',
+    sinProveedor: 'Sin proveedor',
+    sinProveedorTexto: 'No hay compras de estos insumos con proveedor',
+    deUltima: 'A quien le compraste la última vez',
+    hay: (qty: string) => `Hay ${qty}`,
+    precio: (money: string, unit: string) => `${money} por ${unit}`,
+    sinCosto: 'Sin costo',
+    trae: (name: string, qty: string) => `Cada ${name} trae ${qty}`,
+    cantidad: (name: string, unit: string) => `Cantidad de ${name}, en ${unit}`,
+    mas: (name: string) => `Pedir más ${name}`,
+    menos: (name: string) => `Pedir menos ${name}`,
+    incluir: (name: string) => `Pedir ${name}`,
+    sinMaximo: (qty: string) =>
+      `Solo llega a tu mínimo, ${qty}. No has dicho cuánto quieres tener.`,
+    ponerMaximo: 'Decir cuánto quiero tener',
+    maximo: (name: string) => `¿Cuánto ${lower(name)} quieres tener?`,
+    maximoCampo: 'Comprar hasta tener',
+    maximoError: (qty: string) => `Escribe más de ${qty}, que es tu mínimo.`,
+    guardarMaximo: 'Guardar',
+    maximoListo: 'Cantidad guardada',
+    total: 'Aproximado, sin IVA',
+    compartir: 'Compartir',
+    compartirA: (who: string) => `Compartir pedido de ${who}`,
+    compartido: 'Compartido hoy',
+    elige: 'Elige al menos un insumo para compartir.',
+    vacio: 'No falta comprar nada',
+    vacioTexto: 'Todo está arriba de su mínimo. Cuando algo baje, aquí vas a ver cuánto pedir.',
+  },
   titulo: 'Compras',
   subir: 'Subir factura',
   llego: 'Llegó mercancía',
