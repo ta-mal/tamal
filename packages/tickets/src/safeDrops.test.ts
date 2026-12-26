@@ -38,6 +38,7 @@ const FIX = move(4, {
   kind: 'correction',
   amount: centavos(250000),
   corrects_id: TYPO.id,
+  note: 'Eran 500',
   created_at: '2026-12-01T20:01:00Z',
 });
 
@@ -71,11 +72,12 @@ describe('the corte lists the drops to the safe apart (#1656)', () => {
     const drops = section(printed(report), 'RETIROS A CAJA FUERTE');
     expect(drops).toMatch(/Retiro +\$1,000\.00/);
     expect(drops).toMatch(/Retiro +\$3,000\.00/);
-    expect(drops).toMatch(/Corrección +\$2,500\.00/);
+    // review R1: a correction reads as its effect on the drops, so the lines add up to the total
+    expect(drops).toMatch(/Corrección +-\$2,500\.00 Nota: Eran 500/);
     expect(drops).toMatch(/Total a caja fuerte +\$1,500\.00/);
     expect(drops).toMatch(/No es un gasto\./);
     expect(drops).not.toMatch(/Depósito al banco/);
-    expect(drops).not.toMatch(/más de lo que había/);
+    expect(drops).not.toMatch(/abajo de cero/);
   });
 
   it('keeps bank deposits and other cash outs in the movements, without the drops', () => {
@@ -85,10 +87,10 @@ describe('the corte lists the drops to the safe apart (#1656)', () => {
     expect(moves).not.toMatch(/\$1,000\.00|\$2,500\.00/);
   });
 
-  it('flags drops of more than the drawer held with the report’s amount', () => {
+  it('flags a drawer below zero with the report’s amount, blaming no one movement', () => {
     const over = printed({ ...report, safe_drops_over: centavos(50000) });
     expect(section(over, 'RETIROS A CAJA FUERTE')).toMatch(
-      /Se retiró \$500\.00 más de lo que había en el cajón\./,
+      /Debía haber quedó \$500\.00 abajo de cero: salió más efectivo del que había\. Revisa los retiros y las salidas\./,
     );
   });
 

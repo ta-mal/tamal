@@ -1521,11 +1521,12 @@ class ShiftReport(Model):
     )
     safe_drops_over: NonNegativeCents = Field(
         default=0,
-        description="Since v0.137.0 (#1656, proposed): how far the drops left the drawer below "
-        "zero: what `expected_cash` is below 0, at most `safe_drops` (0 when it is not below "
-        "0). A drop of more than the drawer held is stored, never refused; the corte flags it "
-        "with this amount. Read from the documents alone, so any order of arrival ends the "
-        "same.",
+        description="Since v0.137.0 (#1656, proposed): on a corte with drops to the safe, how "
+        "far `expected_cash` is below 0 (0 with no drop, or when it is not below 0): more cash "
+        "left the drawer than it held, by a drop of more than the drawer held or by any other "
+        "cash out; it blames no one movement. A drop is stored, never refused; the corte's drops "
+        "section flags this amount. Read from the documents alone, so any order of arrival ends "
+        "the same.",
     )
     opening_float: NonNegativeCents = Field(
         description="The float that stands (since v0.8): the resolution's, else the shift's. "

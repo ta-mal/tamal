@@ -4,8 +4,8 @@ Date: 2026-12-02. Status: **proposed, v0.137.0** (`API_VERSION` 0.137.0; v0.137.
 default "retiro-fuerte" (waiter loop r19, design addition): a cash drop to the safe is a `withdrawal` with the reserved reason
 `SAFE_DROP_REASON` ("safe_drop"); it leaves the drawer as any withdrawal (rule 14), with the same `pos.cash_movement` rule and
 manager's PIN proof; `ShiftReport.safe_drops` sums this shift's drops (each less its corrections, never below 0) and
-`safe_drops_over` says how far they left `expected_cash` below zero (a drop of more than the drawer held is stored, never refused,
-and flagged there), both read from the documents alone; the corte prints "RETIROS A CAJA FUERTE" apart from bank deposits and other
+`safe_drops_over`, on a corte with drops, says how far `expected_cash` is below zero, blaming no one movement (a drop of more than
+the drawer held is stored, never refused, and flagged there), both read from the documents alone; the corte prints "RETIROS A CAJA FUERTE" apart from bank deposits and other
 cash outs; no migration; minimum app unchanged, 0.11.0 (an older tablet counts a drop as the withdrawal it is, so its drawer stays
 right, and names its reason by the code); HEADS-UP: 0.134.0 to 0.136.0 are taken by open PRs (#1638, #1650, TM-1592), so this takes
 0.137.0; v0.133.0, 2026-12-26, #1632, proposed, recommended

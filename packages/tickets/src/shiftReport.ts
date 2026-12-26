@@ -61,9 +61,10 @@ function safeDropIds(movements: readonly CashMovement[]): Set<string> {
 }
 
 /**
- * #1656 (proposed, "retiro-fuerte"): "RETIROS A CAJA FUERTE": each drop and correction of one, as
- * the documents hold them, the report's total (`safe_drops`), and, when the drops left the drawer
- * below zero, by how much (`safe_drops_over`). Nothing on a corte with no drop.
+ * #1656 (proposed, "retiro-fuerte"): "RETIROS A CAJA FUERTE": each drop, and each correction of one
+ * as its effect on the drops (review R1: a correction that gives $25 back to the drawer reads
+ * "-$25.00" here, so the lines add up to the total), the report's total (`safe_drops`), and, when
+ * "Debía haber" is below zero, by how much (`safe_drops_over`). Nothing on a corte with no drop.
  */
 function safeDropBlocks(
   report: ShiftReport,
@@ -75,7 +76,11 @@ function safeDropBlocks(
   const blocks: TicketBlock[] = [rule(), text(paper.shift.safeDrops, { bold: true })];
   for (const m of moves) {
     const label = `${formatClock(m.created_at, zone)} ${paper.shift.movement[m.kind]}`;
-    blocks.push(row(label, formatCentavos(m.amount)));
+    // a correction's amount is its signed effect on the drawer: on the drops it is the opposite
+    const amount = m.kind === 'correction' ? centavos(-Number(m.amount)) : m.amount;
+    blocks.push(row(label, formatCentavos(amount)));
+    const note = m.note?.trim();
+    if (note !== undefined && note !== '') blocks.push(text(`   ${paper.shift.note(note)}`));
     const by = report.staff_names[m.created_by];
     if (by !== undefined) blocks.push(text(`   ${paper.shift.by(by)}`));
     const authorizer = m.authorized_by == null ? undefined : report.staff_names[m.authorized_by];

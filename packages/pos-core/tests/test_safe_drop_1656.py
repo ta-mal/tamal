@@ -148,11 +148,19 @@ def test_a_drop_of_more_than_the_drawer_holds_is_kept_and_flagged_in_the_corte()
     assert _report([_sale(1, 60000)], [over]).safe_drops_over == 0
 
 
-def test_a_cash_out_that_empties_the_drawer_is_no_over_drop() -> None:
+def test_the_flag_says_how_far_the_drawer_is_below_zero_and_blames_no_one_movement() -> None:
+    # review R1: a drop the drawer covered, then a supplier paid from it: the corte's drops section
+    # says how far "Debía haber" is below zero (all of it), not that the drop was too big
+    drop, out = _drop(1, 100000), _out(2, 80000, "supplier_payment")
+    report = _report([], [drop, out])
+    # 1,500.00 - 1,000.00 - 800.00 = -300.00
+    assert report.expected_cash == -30000
+    assert report.safe_drops_over == 30000
+    # a small drop beside a large cash out: the whole 600.00 below zero, not the drop's 100.00
     report = _report([], [_out(1, 200000, "supplier_payment"), _drop(2, 10000)])
-    # 1,500.00 - 2,000.00 - 100.00 = -600.00: the drop is 100.00, at most that is over
     assert report.expected_cash == -60000
-    assert report.safe_drops_over == 10000
+    assert report.safe_drops_over == 60000
+    # with no drop the drops section is not printed and nothing is flagged there
     assert _report([], [_out(1, 200000, "supplier_payment")]).safe_drops_over == 0
 
 

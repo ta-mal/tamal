@@ -3,10 +3,11 @@
 A drop is a `withdrawal` with the reason `SAFE_DROP_REASON` (Caja's "Retiro a caja fuerte"). It
 leaves the drawer as any withdrawal (`shifts.expected_cash_of`), so the corte's "Debía haber" and
 Caja's "Efectivo en caja ahora" fall by it alike. The corte sums the drops apart from bank
-deposits and other cash outs (`ShiftReport.safe_drops`), and says how far they left the drawer
-below zero (`ShiftReport.safe_drops_over`): a drop of more than the drawer held is stored and
-flagged, never refused. Both are read from the documents alone, so any order of arrival ends the
-same. The tablet's `apps/app/src/local/safeDrop.ts` is the same rule (shared corte vectors).
+deposits and other cash outs (`ShiftReport.safe_drops`), and on a corte with drops says how far
+the drawer is below zero (`ShiftReport.safe_drops_over`): a drop of more than the drawer held is
+stored and flagged there, never refused. Both are read from the documents alone, so any order of
+arrival ends the same. The tablet's `apps/app/src/local/safeDrop.ts` is the same rule (shared
+corte vectors).
 """
 
 from collections.abc import Iterable
@@ -35,6 +36,8 @@ def safe_drops_of(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> int
 
 
 def safe_drops_over(safe_drops: int, expected_cash: int) -> int:
-    """How far the drops left the drawer below zero: what `expected_cash` (the drawer's "Debía
-    haber", the drops in it) is below 0, at most the drops themselves."""
-    return min(safe_drops, max(0, -expected_cash))
+    """On a corte with drops, how far `expected_cash` (the drawer's "Debía haber", the drops in
+    it) is below 0: more cash left than the drawer held, by a drop or by any other cash out (it
+    blames no one movement: the drawer at each drop's instant is not worked out). 0 with no
+    drop."""
+    return max(0, -expected_cash) if safe_drops > 0 else 0

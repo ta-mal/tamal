@@ -41,6 +41,13 @@ def safe_drops() -> list[tuple[Any, ...]]:
     ]  # fmt: skip
     over = [_drop(7, 200000, 30)]
     closed = shift(1, close=shift_close(60, 0), t=60)
+    # review R1: a correction that gives back more than its drop (a rogue device) counts 0 there;
+    # a drop the drawer covered, then a supplier paid past what was left
+    small = _drop(8, 10000, 30)
+    rogue = [small, cash(9, 15000, shift_id=S1, t=40, kind=p.CashMovementKind.correction,
+                         corrects_id=small.id, reason_code=SAFE_DROP_REASON)]  # fmt: skip
+    after = [_drop(10, 100000, 30), cash(11, 80000, shift_id=S1, t=40,
+                                         reason_code="supplier_payment")]  # fmt: skip
     return [
         (
             "safe_drops_apart",
@@ -60,5 +67,17 @@ def safe_drops() -> list[tuple[Any, ...]]:
             "The same over-drop on a closed corte, read against the cash it was counted "
             "against (#1656).",
             S1, [closed], [], over, [],
+        ),
+        (
+            "safe_drops_corrected_below_zero",
+            "A correction that gives back more than its drop: that drop counts 0, never less "
+            "(#1656).",
+            S1, [shift(1)], [], rogue, [],
+        ),
+        (
+            "safe_drops_below_zero_after_cash_out",
+            "A drop the drawer covered, then a supplier paid past what was left: the corte says "
+            "how far the drawer is below zero, all of it (#1656, review R1).",
+            S1, [shift(1)], [], after, [],
         ),
     ]  # fmt: skip

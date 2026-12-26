@@ -118,14 +118,23 @@ def test_a_drop_needs_the_cash_permission_and_a_managers_real_pin(day: Day) -> N
     allowed = _allowed(rig, _move(shift, 10000, waiter, 91), manager, signed_kind="withdrawal")
     # the manager's PIN for a cash out, moved onto a drop: it signs another kind of movement
     moved = _allowed(rig, _move(shift, 10000, waiter, 92), manager, signed_kind="cash_out")
-    answer = rig.push(device, cash=[alone, allowed, moved], sessions=sessions, sent=SENT)
+    # the manager's real PIN for a withdrawal to the bank, copied onto a drop of the same amount
+    deposit = _allowed(rig, _move(shift, 10000, waiter, 93, reason="bank_deposit"), manager,
+                       signed_kind="withdrawal")  # fmt: skip
+    copied = _move(shift, 10000, waiter, 94).model_copy(
+        update={"authorized_by": manager, "authorization_proof": deposit.authorization_proof}
+    )
+    cash = [alone, allowed, moved, deposit, copied]
+    answer = rig.push(device, cash=cash, sessions=sessions, sent=SENT)
     assert "permission_missing" in _flags(answer, alone)
     assert _flags(answer, allowed) == []
-    assert _flags(answer, moved) != []
-    # every one is stored and its cash left the drawer
+    assert _flags(answer, deposit) == []
+    for borrowed in (moved, copied):
+        assert "identity_unverified" in _flags(answer, borrowed)
+    # every one is stored and its cash left the drawer; the bank withdrawal is no drop
     report = _report(day, shift)
-    assert report.safe_drops == 30000
-    assert report.expected_cash == FLOAT - 30000
+    assert report.safe_drops == 40000
+    assert report.expected_cash == FLOAT - 50000
 
 
 @pytest.mark.db

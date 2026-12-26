@@ -51,10 +51,11 @@ export function dropChoices(
 }
 
 /**
- * How far the drops left the drawer below zero (`ShiftReport.safe_drops_over`): what
- * `expectedCash` (the corte's "Debía haber", the drops in it) is below 0, at most the drops.
+ * On a corte with drops, how far `expectedCash` (the corte's "Debía haber", the drops in it) is
+ * below 0 (`ShiftReport.safe_drops_over`): more cash left than the drawer held, by a drop or by
+ * any other cash out; it blames no one movement. 0 with no drop. `safe_drop.py` is the same rule.
  */
 export function safeDropsOver(safeDrops: Centavos, expectedCash: Centavos): Centavos {
-  const below = expectedCash < 0 ? -Number(expectedCash) : 0;
-  return Math.min(safeDrops, below) as Centavos;
+  if (safeDrops <= 0 || expectedCash >= 0) return 0 as Centavos;
+  return -Number(expectedCash) as Centavos;
 }
