@@ -1,4 +1,5 @@
 import {
+  type Allergen,
   centavos,
   type Centavos,
   decimal,
@@ -56,6 +57,33 @@ export interface ItemForm {
   stationId?: string;
   /** An open-price dish's own floor in pesos, as typed (#750); "" = none. Left out: not touched. */
   minPrice?: string;
+  /** #1544: what the dish has, as typed; "" = none. Left out: not touched. */
+  description?: string;
+  /** #1544: the allergens marked. None marked: the restaurant has not said. Left out: not touched. */
+  allergens?: readonly Allergen[];
+}
+
+export const MAX_DESCRIPTION = 240;
+
+/** The contract's order of the allergens (`tamal_contracts.catalog.Allergen`). */
+export const ALLERGENS: readonly Allergen[] = [
+  'peanut',
+  'tree_nuts',
+  'milk',
+  'egg',
+  'gluten',
+  'soy',
+  'fish',
+  'shellfish',
+  'sesame',
+  'mustard',
+  'celery',
+  'sulfites',
+];
+
+/** Once each, in the contract's order: what the server stores, so equal sets compare equal. */
+export function inOrder(list: readonly Allergen[]): Allergen[] {
+  return ALLERGENS.filter((a) => list.includes(a));
 }
 
 /** A rate without trailing zeros, as a string: "0.1600" is "0.16", "0.0000" is "0". */
@@ -97,12 +125,14 @@ export interface ItemErrors {
   category?: true;
   price?: true;
   minPrice?: true;
+  description?: true;
 }
 
 export function validateItem(form: ItemForm): ItemErrors {
   const name = form.name.trim();
   const errors: ItemErrors = {};
   if (name === '' || name.length > MAX_NAME) errors.name = true;
+  if ((form.description ?? '').trim().length > MAX_DESCRIPTION) errors.description = true;
   if (form.categoryId === '') errors.category = true;
   if (pesosToCents(form.price) === null) errors.price = true;
   if (form.minPrice !== undefined && form.minPrice.trim() !== '') {
@@ -114,6 +144,7 @@ export function validateItem(form: ItemForm): ItemErrors {
 
 /** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
 export function createBody(form: ItemForm, locationId: string | null = null): MenuItemCreate {
+  const said = (form.description ?? '').trim();
   return {
     // Only for an account limited to one location: the dish is that location's own.
     ...(locationId === null ? {} : { location_id: locationId }),
@@ -131,6 +162,10 @@ export function createBody(form: ItemForm, locationId: string | null = null): Me
     ...(form.stationId !== undefined && form.stationId !== ''
       ? { station_id: form.stationId }
       : {}),
+    ...(said === '' ? {} : { description: said }),
+    ...(form.allergens !== undefined && form.allergens.length > 0
+      ? { allergens: inOrder(form.allergens) }
+      : {}),
   };
 }
 
@@ -144,6 +179,8 @@ export function formOf(item: MenuItem): ItemForm {
     taxRate: normRate(item.tax_rate),
     stationId: item.station_id ?? '',
     minPrice: item.min_price != null ? centsToPesos(item.min_price) : '',
+    description: item.description ?? '',
+    allergens: inOrder(item.allergens ?? []),
   };
 }
 
@@ -177,6 +214,18 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
     ...(typed.minPrice === undefined
       ? {}
       : { minPrice: typed.minPrice === was.minPrice ? now.minPrice : typed.minPrice }),
+    ...(typed.description === undefined
+      ? {}
+      : {
+          description: typed.description === was.description ? now.description : typed.description,
+        }),
+    ...(typed.allergens === undefined
+      ? {}
+      : {
+          allergens: sameList(inOrder(typed.allergens), was.allergens ?? [])
+            ? (now.allergens ?? [])
+            : typed.allergens,
+        }),
   };
 }
 
@@ -217,6 +266,15 @@ export function updateBody(
     if (floor !== (item.min_price ?? null) && (floor !== null || form.minPrice.trim() === '')) {
       body.min_price = floor;
     }
+  }
+  if (form.description !== undefined) {
+    // #1544: a blank description clears it (a null); the server keeps it trimmed.
+    const said = form.description.trim();
+    if (said !== (item.description ?? '')) body.description = said === '' ? null : said;
+  }
+  if (form.allergens !== undefined) {
+    const marked = inOrder(form.allergens);
+    if (!sameList(marked, inOrder(item.allergens ?? []))) body.allergens = marked;
   }
   if (Object.keys(body).length === 0) return null;
   // Tax and station are per location: the form shows one location's, so it writes that one's.
@@ -285,5 +343,8 @@ export function duplicateBody(
     sold_by_weight: item.sold_by_weight ?? false,
     ...(item.min_weight_kg != null ? { min_weight_kg: item.min_weight_kg } : {}),
     ...(item.min_price != null ? { min_price: item.min_price } : {}),
+    // #1544: the copy has what the dish has until the owner changes it.
+    ...(item.description != null ? { description: item.description } : {}),
+    ...((item.allergens ?? []).length > 0 ? { allergens: inOrder(item.allergens ?? []) } : {}),
   };
 }

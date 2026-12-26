@@ -19,6 +19,8 @@ import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
+import { emptySearchText, isAllergenQuery } from './dishInfo';
+import { DishInfoSheet } from './DishInfoSheet';
 import { MarkSheet } from './MarkSheet';
 import { rankingOf, rememberRanking } from './rankingMemory';
 import { useCatsFade } from './useCatsFade';
@@ -67,6 +69,8 @@ interface ItemCardProps {
   onTap: (item: MenuItem) => void;
   onExtras: (item: MenuItem) => void;
   onNote: (item: MenuItem) => void;
+  /** #1544: the "i" in the card's corner: what the dish has and its allergens. */
+  onInfo: (item: MenuItem) => void;
   /** A long press on the face (#1244): a manager marks the dish sold out, or back. Absent: none. */
   onHold?: ((item: MenuItem) => void) | undefined;
 }
@@ -167,6 +171,7 @@ const ItemCard = memo(function ItemCard({
   onTap,
   onExtras,
   onNote,
+  onInfo,
   onHold,
 }: ItemCardProps) {
   const available = isAvailable(item);
@@ -222,6 +227,19 @@ const ItemCard = memo(function ItemCard({
             <span className="pos-sr">{S.pos.menu.unsentSpoken(count)}</span>
           </span>
         )}
+      </button>
+      {/* #1544: a sibling of the face (a button cannot hold one), so the face's tap still adds. */}
+      <button
+        type="button"
+        className="pos-tile-info"
+        aria-label={S.pos.menu.info}
+        aria-describedby={nameId}
+        data-testid="dish-info-open"
+        onClick={() => {
+          onInfo(item);
+        }}
+      >
+        <Icon name="info" />
       </button>
       {/* #1278: the way to mark a dish sold out, or back, is on the card (the long press stays). */}
       {!available && onHold !== undefined && (
@@ -306,6 +324,12 @@ export function MenuPane({
   const canMark = pos !== null;
   const [marking, setMarking] = useState<MenuItem | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
+  // #1544: the dish whose "i" was tapped. The card keeps it by id, so a sync while it is open
+  // shows the dish as it is now.
+  const [infoId, setInfoId] = useState<string | null>(null);
+  const openInfo = useCallback((item: MenuItem) => {
+    setInfoId(item.id);
+  }, []);
   // What the server refused of a mark made here (even offline, minutes ago): read it.
   const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
   const confirmMark = useCallback(
@@ -401,6 +425,13 @@ export function MenuPane({
     () => (searching ? search(index, deferredQuery) : onTop ? top : (current?.items ?? [])),
     [searching, index, deferredQuery, current, onTop, top],
   );
+  // #1544: a search for an allergen says that only the dishes that mention it are shown.
+  const allergenSearch = searching && isAllergenQuery(deferredQuery);
+  const empty = emptySearchText(deferredQuery);
+  const info =
+    infoId === null
+      ? undefined
+      : sections.flatMap((section) => section.items).find((item) => item.id === infoId);
 
   return (
     <section className="pos-menu" aria-label={S.pos.menu.label}>
@@ -507,8 +538,8 @@ export function MenuPane({
         <div className="pos-empty">
           {searching ? (
             <>
-              <b>{S.pos.menu.noResultsTitle(deferredQuery.trim())}</b>
-              <span>{S.pos.menu.noResultsBody}</span>
+              <b>{empty.title}</b>
+              <span>{empty.body}</span>
             </>
           ) : (
             <>
@@ -519,6 +550,12 @@ export function MenuPane({
         </div>
       ) : (
         <ul className="pos-items">
+          {allergenSearch && (
+            <li className="pos-items-note" data-testid="allergen-search-note">
+              <Icon name="alert" />
+              <span>{S.pos.dishInfo.onlyMention}</span>
+            </li>
+          )}
           {shown.map((item) => (
             <li key={item.id}>
               <ItemCard
@@ -529,11 +566,21 @@ export function MenuPane({
                 onTap={onTap}
                 onExtras={onExtras}
                 onNote={onNote}
+                onInfo={openInfo}
                 onHold={canMark ? setMarking : undefined}
               />
             </li>
           ))}
         </ul>
+      )}
+      {info !== undefined && (
+        <DishInfoSheet
+          item={info}
+          onAdd={onTap}
+          onClose={() => {
+            setInfoId(null);
+          }}
+        />
       )}
       {marking !== null && pos !== null && (
         <MarkSheet

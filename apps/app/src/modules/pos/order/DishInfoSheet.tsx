@@ -1,0 +1,93 @@
+import type { MenuItem } from '@tamal/api-client';
+import { formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
+import { Sheet } from '../floor/FloorSheet';
+import '../orderSheet.css';
+import { allergensOf, hasAllergenData } from './dishInfo';
+import { isAvailable } from './menu';
+
+const T = S.pos.dishInfo;
+
+/**
+ * #1544: what a dish has and its allergens, as the restaurant wrote them. Shown in the sheet the
+ * card's "i" opens and at the top of the dish's own sheet. With no allergens marked it says the
+ * restaurant has not said ("Sin información de alérgenos; pregunta en cocina."), never "none".
+ */
+export function DishInfo({
+  item,
+  withDescription = true,
+}: {
+  item: MenuItem;
+  withDescription?: boolean;
+}) {
+  const allergens = allergensOf(item);
+  const description = item.description?.trim() ?? '';
+  return (
+    <div className="pos-dish-info" data-testid="dish-info">
+      {withDescription && (
+        <div className="pos-dish-info-row">
+          <span className="pos-label">{T.has}</span>
+          <p className={description === '' ? 'pos-dish-info-none' : undefined}>
+            {description === '' ? T.noDescription : description}
+          </p>
+        </div>
+      )}
+      <div className="pos-dish-info-row">
+        <span className="pos-label">{T.allergens}</span>
+        {hasAllergenData(item) ? (
+          <p className="pos-allergens">
+            <span className="pos-sr">{T.contains}: </span>
+            {allergens.map((a) => (
+              <span key={a} className="pos-allergen">
+                <Icon name="alert" />
+                {T.allergen[a]}
+              </span>
+            ))}
+          </p>
+        ) : (
+          <p className="pos-dish-info-none is-unknown">{T.noAllergenData}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface Props {
+  item: MenuItem;
+  /** Adds the dish as the card's face does (a required choice still opens its sheet). */
+  onAdd: (item: MenuItem) => void;
+  onClose: () => void;
+}
+
+/** The sheet of the card's "i": read it to the guest, then add the dish or close. */
+export function DishInfoSheet({ item, onAdd, onClose }: Props) {
+  const available = isAvailable(item);
+  return (
+    <Sheet
+      onClose={onClose}
+      title={T.title(item.name)}
+      subtitle={available ? formatCentavos(item.price) : S.pos.menu.soldOut}
+      {...(available
+        ? {
+            footer: (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos pos-submit"
+                onClick={() => {
+                  onClose();
+                  onAdd(item);
+                }}
+              >
+                {T.add}
+              </button>
+            ),
+          }
+        : {})}
+    >
+      <div className="pos-item-form">
+        <DishInfo item={item} />
+        <p className="pos-field-hint">{T.whoSays}</p>
+      </div>
+    </Sheet>
+  );
+}

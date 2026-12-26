@@ -11,10 +11,12 @@ import {
 } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
+import { DishInfoFields } from './DishInfoFields';
 import { GroupPicker } from './GroupPicker';
 import { SoldOut } from './SoldOut';
 import {
   centsToPesos,
+  inOrder,
   afterAvailability,
   afterDishRefusal,
   createBody,
@@ -73,12 +75,15 @@ function start(item: MenuItem | null, perLocation: boolean): Form {
       }
     : {};
   return item === null
-    ? { name: '', categoryId: '', price: '', groupIds: [], ...own }
+    ? { name: '', categoryId: '', price: '', groupIds: [], description: '', allergens: [], ...own }
     : {
         name: item.name,
         categoryId: item.category_id,
         price: centsToPesos(item.price),
         groupIds: item.modifier_group_ids ?? [],
+        // #1544: what the dish has and its allergens
+        description: item.description ?? '',
+        allergens: inOrder(item.allergens ?? []),
         // #750: an open-price dish has a floor to set; any other has none to show.
         ...(item.open_price === true
           ? { minPrice: item.min_price != null ? centsToPesos(item.min_price) : '' }
@@ -549,6 +554,13 @@ export function ItemForm({
           </span>
         </div>
       )}
+      <DishInfoFields
+        description={form.description ?? ''}
+        allergens={form.allergens ?? []}
+        invalid={errors.description === true}
+        onChange={set}
+      />
+
       {choose !== null && (
         <div className="field">
           <label htmlFor={`${id}-place`}>{S.menu.placeLabel}</label>

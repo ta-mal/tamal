@@ -114,10 +114,60 @@ class MenuCategoryUpdate(Model):
     _check_target = field_validator("target_food_cost_pct")(_percent)
 
 
+class Allergen(StrEnum):
+    """Since v0.102.0 (#1544, proposed): the allergens a dish can be marked with, in this order
+    (NOM-051's list of declared allergens, plus sesame, mustard and celery). The screen names them
+    in Spanish: Cacahuate, Nueces, Leche, Huevo, Trigo/gluten, Soya, Pescado, Mariscos (crustaceans
+    and molluscs), Ajonjolí, Mostaza, Apio, Sulfitos."""
+
+    peanut = "peanut"
+    tree_nuts = "tree_nuts"
+    milk = "milk"
+    egg = "egg"
+    gluten = "gluten"
+    soy = "soy"
+    fish = "fish"
+    shellfish = "shellfish"
+    sesame = "sesame"
+    mustard = "mustard"
+    celery = "celery"
+    sulfites = "sulfites"
+
+
+DESCRIPTION_MAX = 240
+_DESCRIPTION = (
+    "Since v0.102.0 (#1544, proposed): what the dish has, as the restaurant writes it for the "
+    "staff ('Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro'). Trimmed; null: none."
+)
+_ALLERGENS = (
+    "Since v0.102.0 (#1544, proposed): the allergens the restaurant says the dish contains, once "
+    "each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no "
+    "allergen information, never that the dish is free of them."
+)
+
+
+def _description(value: str | None) -> str | None:
+    if value is None:
+        return None
+    kept = value.strip()
+    if not kept or len(kept) > DESCRIPTION_MAX:
+        raise ValueError(f"a description has 1 to {DESCRIPTION_MAX} characters")
+    return kept
+
+
+def _allergens(value: list[Allergen] | None) -> list[Allergen] | None:
+    if value is None:
+        return None
+    chosen = set(value)
+    return [a for a in Allergen if a in chosen]
+
+
 class MenuItem(Model):
     id: UUID
     name: Name
     short_name: str | None = Field(default=None, max_length=24, description="For kitchen tickets.")
+    description: str | None = Field(default=None, description=_DESCRIPTION)
+    allergens: list[Allergen] = Field(default=[], max_length=len(Allergen), description=_ALLERGENS)
     category_id: UUID
     kind: MenuItemKind
     price: NonNegativeCents = Field(description="With IVA, for the location asked for.")
@@ -140,10 +190,15 @@ class MenuItem(Model):
     target_food_cost_pct: Pct | None = _target("the dish")
     version: int
 
+    _check_description = field_validator("description")(_description)
+    _check_allergens = field_validator("allergens")(_allergens)
+
 
 class MenuItemCreate(Model):
     name: Name
     short_name: str | None = Field(default=None, max_length=24)
+    description: str | None = Field(default=None, description=_DESCRIPTION)
+    allergens: list[Allergen] = Field(default=[], max_length=len(Allergen), description=_ALLERGENS)
     category_id: UUID
     kind: MenuItemKind = MenuItemKind.dish
     price: NonNegativeCents
@@ -158,10 +213,19 @@ class MenuItemCreate(Model):
     min_weight_kg: Qty | None = _min_kg()
     min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
 
+    _check_description = field_validator("description")(_description)
+    _check_allergens = field_validator("allergens")(_allergens)
+
 
 class MenuItemUpdate(Model):
     name: Name | None = None
     short_name: str | None = Field(default=None, max_length=24)
+    description: str | None = Field(default=None, description=f"{_DESCRIPTION} A null clears it.")
+    allergens: list[Allergen] | None = Field(
+        default=None,
+        max_length=len(Allergen),
+        description=f"{_ALLERGENS} The whole list: `[]` clears it; never null.",
+    )
     category_id: UUID | None = None
     kind: MenuItemKind | None = None
     price: NonNegativeCents | None = None
@@ -185,6 +249,8 @@ class MenuItemUpdate(Model):
     version: int | None = None
 
     _check_target = field_validator("target_food_cost_pct")(_percent)
+    _check_description = field_validator("description")(_description)
+    _check_allergens = field_validator("allergens")(_allergens)
 
 
 class IngredientEffect(Model):

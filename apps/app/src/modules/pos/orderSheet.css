@@ -331,3 +331,54 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* #1544: what a dish has and its allergens. Allergens are a caution (ochre), not an error (wine);
+   "no information" is drawn as loudly as a list, so it never reads as "nothing to worry about". */
+.pos-dish-info {
+  display: grid;
+  gap: 14px;
+}
+.pos-dish-info-row {
+  display: grid;
+  gap: 6px;
+}
+.pos-dish-info-row p {
+  margin: 0;
+  line-height: 1.4;
+}
+.pos-dish-info-none {
+  color: var(--muted-foreground);
+}
+.pos-dish-info-none.is-unknown {
+  padding: 10px 12px;
+  border: 1px dashed var(--warning-line);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
+.pos-allergens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-allergen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--warning-line);
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-weight: 700;
+}
+.pos-allergen .icon {
+  width: 16px;
+  height: 16px;
+}
+.pos-item-form > .pos-dish-info {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
