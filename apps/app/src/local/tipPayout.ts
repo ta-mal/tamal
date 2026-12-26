@@ -31,6 +31,7 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 export function owedByDrawer(pay: Payment, order: Order): boolean {
   if ((pay.tip ?? 0) <= 0) return false;
   if (pay.method === 'card') return true;
+  // TODO: #1643 read the table the order had when it was paid, and decide named orders (#1246).
   return (
     pay.method === 'cash' &&
     order.table_id != null &&

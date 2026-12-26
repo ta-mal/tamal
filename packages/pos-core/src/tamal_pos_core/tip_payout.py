@@ -82,6 +82,8 @@ def owed_by_drawer(pay: Payment, order: Order) -> bool:
         return False
     if pay.method is PaymentMethod.card:
         return True
+    # TODO: #1643 read the table the order had when it was paid (`table_id` can change later),
+    # and decide a waiter's named order with no table (#1246).
     return (
         pay.method is PaymentMethod.cash
         and order.table_id is not None
@@ -100,7 +102,8 @@ def pays(
     (`orders`, by payment id): a tip the drawer owes (`owed_by_drawer`: a card tip, or #1632 a
     cash tip taken into a drawer) of the waiter it names, the one who held the order when it was
     paid (`waiter_at`). Never one of another location (`elsewhere`). True when the order is in
-    neither: the reader cannot tell whose it is."""
+    neither: the reader cannot tell whose it is. A reversed payment is not checked here: what
+    is owed skips it (`tips_owed_of`) and a payout naming one is flagged (`payout_flags`)."""
     if payment_id in elsewhere:
         return False
     order = orders.get(payment_id)

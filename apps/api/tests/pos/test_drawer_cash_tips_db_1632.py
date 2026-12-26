@@ -10,6 +10,7 @@
   cash stays in this drawer's count.
 """
 
+from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import pytest
@@ -28,11 +29,34 @@ SALE, TIP = 57900, 5790
 PAYOUT = p.CashMovementKind.tip_payout
 
 
-def _at_the_drawer(rig: Rig, device: UUID, waiter: UUID, cashier: UUID, shift: UUID) -> p.Order:
+@pytest.fixture
+def table(day: Day) -> Iterator[UUID]:
+    """A table of the location, this test's own (#1632: only a cash tip on a table is owed)."""
+    rig, area, table = day.rig, uuid4(), uuid4()
+    rig.conn.execute(
+        "insert into public.dining_area (id, tenant_id, location_id, name)"
+        " values (%s, %s, %s, 'TM-1632')",
+        (area, rig.tenant, rig.here),
+    )
+    rig.conn.execute(
+        "insert into public.dining_table (id, tenant_id, location_id, area_id, label)"
+        " values (%s, %s, %s, %s, 'T1632')",
+        (table, rig.tenant, rig.here, area),
+    )
+    rig.conn.commit()
+    yield table
+    rig.conn.rollback()
+    rig.conn.execute("delete from public.dining_table where id = %s", (table,))
+    rig.conn.execute("delete from public.dining_area where id = %s", (area,))
+    rig.conn.commit()
+
+
+def _at_the_drawer(rig: Rig, device: UUID, waiter: UUID, cashier: UUID, shift: UUID,
+                   table: UUID) -> p.Order:  # fmt: skip
     """Her table, charged in cash at the register by the cashier with a tip: closed."""
     check = uuid4()
     order = rig.order(device, waiter, [rig.line(device, check, waiter, price=SALE, t=60)],
-                      check=check, t=60)  # fmt: skip
+                      check=check, t=60, table_id=table, table_label="T1632")  # fmt: skip
     pay = p.Payment(
         id=uuid4(), check_id=check, shift_id=shift, method=p.PaymentMethod.cash, amount=SALE,
         tip=TIP, created_at=at(80), created_by=cashier, device_id=device, at_table=False,
@@ -50,12 +74,15 @@ def _push(rig: Rig, day: Day, movement: p.CashMovement, minute: int) -> list[str
 
 
 @pytest.mark.db
-def test_a_cash_tip_at_the_drawer_is_owed_to_her_and_paid_to_her_alone(day: Day) -> None:
+def test_a_cash_tip_at_the_drawer_is_owed_to_her_and_paid_to_her_alone(
+    day: Day, table: UUID
+) -> None:
     rig, waiter, other = day.rig, day.rig.person("waiter"), day.rig.person("waiter")
     shift = _open(day)
-    sale = _at_the_drawer(rig, day.centro, waiter, day.cashier, shift.id)
+    sale = _at_the_drawer(rig, day.centro, waiter, day.cashier, shift.id, table)
     answer = rig.push(day.centro, orders=[sale], shifts=[shift], sent=SENT)
     assert all(r.code is None for r in answer.results), answer
+    assert "sync_conflict" not in answer.results[0].flags  # the table is the location's
     pay = sale.payments[0].id
 
     before = _report(day, shift)
@@ -77,10 +104,10 @@ def test_a_cash_tip_at_the_drawer_is_owed_to_her_and_paid_to_her_alone(day: Day)
 
 
 @pytest.mark.db
-def test_a_payout_from_another_drawer_pays_it_in_this_corte(day: Day) -> None:
+def test_a_payout_from_another_drawer_pays_it_in_this_corte(day: Day, table: UUID) -> None:
     rig, waiter = day.rig, day.rig.person("waiter")
     shift, other = _open(day), _open(day)
-    sale = _at_the_drawer(rig, day.centro, waiter, day.cashier, shift.id)
+    sale = _at_the_drawer(rig, day.centro, waiter, day.cashier, shift.id, table)
     answer = rig.push(day.centro, orders=[sale], shifts=[shift, other], sent=SENT)
     assert all(r.code is None for r in answer.results), answer
     assert _report(day, shift).tips_owed_to_waiters == TIP
