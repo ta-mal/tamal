@@ -1,0 +1,102 @@
+import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
+import type { KitchenStaff } from '../modules/pos/order/allergy';
+import { remadeLine } from './corteRemakes';
+import { KITCHEN_HOURS, kitchenLineView, type KitchenLineView, stationOf } from './kitchenDocs';
+import { countedReady, idsOf } from './kitchenRecall';
+import { liveLineIds } from './orderDocs';
+
+/**
+ * #1658 (proposed, recommended default, waiter loop r20): Cocina's "Listas". The station's tickets
+ * marked "Listo" in the last `LISTAS_MINUTES`, newest first, each with the "Listo" events that
+ * cleared it, which "Volver a cocina" names (`recordKitchenRecalled`). It reads the same facts as
+ * the pending list (`kitchenTickets`), so a ticket is on exactly one of them. Nothing here reads a
+ * clock but the one it is given.
+ */
+
+/** How far back "Listas" reaches: a slip of the thumb is noticed well within it. */
+export const LISTAS_MINUTES = 15;
+
+export interface ReadyTicketView {
+  /** The order and the `sent` (or `line_remade`) event: the same key as on the pending list. */
+  key: string;
+  orderId: string;
+  order: Pick<Order, 'channel' | 'table_label' | 'name'>;
+  stationId: string;
+  /** When "Enviar" was tapped (ISO): where the ticket goes back in the pending list. */
+  sentAt: string;
+  /** The latest "Listo" that cleared it (ISO): "lista hace 2 min". */
+  readyAt: string;
+  /** The counted "Listo" events naming the ticket: what "Volver a cocina" takes back. */
+  eventIds: string[];
+  lines: KitchenLineView[];
+  /** A REHACER ticket (#1597). */
+  remake: boolean;
+}
+
+/** Each id a counted "Listo" names (`line_ids` or `remake_ids`), with the events naming it. */
+function coverOf(events: readonly OrderEvent[], field: 'line_ids' | 'remake_ids') {
+  const cover = new Map<string, OrderEvent[]>();
+  for (const event of events) {
+    for (const id of idsOf(event.data?.[field])) cover.set(id, [...(cover.get(id) ?? []), event]);
+  }
+  return cover;
+}
+
+/** The row of a ticket the `covering` events cleared, or null when that was too long ago. */
+function rowOf(
+  base: Omit<ReadyTicketView, 'readyAt' | 'eventIds'>,
+  covering: readonly OrderEvent[],
+  since: number,
+): ReadyTicketView | null {
+  const unique = [...new Map(covering.map((e) => [e.id, e] as const)).values()];
+  if (unique.length === 0) return null;
+  const readyAt = unique.map((e) => e.at).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+  if (Date.parse(readyAt) < since) return null;
+  return { ...base, readyAt, eventIds: unique.map((e) => e.id).sort() };
+}
+
+export function readyTickets(
+  orders: readonly Order[],
+  stations: readonly Station[],
+  stationId: string,
+  nowMs: number,
+  kitchen: KitchenStaff,
+  weightItems: ReadonlySet<string> = new Set(),
+): ReadyTicketView[] {
+  const sentSince = nowMs - KITCHEN_HOURS * 3600_000;
+  const since = nowMs - LISTAS_MINUTES * 60_000;
+  const found: ReadyTicketView[] = [];
+  for (const order of orders) {
+    // A cancelled order is never cooked again: nothing to take back.
+    if (order.status === 'cancelled') continue;
+    const counted = countedReady(order, kitchen);
+    if (counted.length === 0) continue;
+    const byLine = coverOf(counted, 'line_ids');
+    const byRemake = coverOf(counted, 'remake_ids');
+    const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+    for (const event of order.events ?? []) {
+      if (Date.parse(event.at) < sentSince || stationOf(event, stations) !== stationId) continue;
+      const base = { key: `${order.id}:${event.id}`, orderId: order.id, order, stationId };
+      if (event.kind === 'sent') {
+        const ids = idsOf(event.data?.line_ids);
+        if (ids.length === 0 || !ids.every((id) => byLine.has(id))) continue;
+        const shown = [...liveLineIds(order, ids)]
+          .map((id) => byId.get(id))
+          .filter((line): line is OrderLine => line !== undefined);
+        if (shown.length === 0) continue;
+        const lines = shown.map((line) => kitchenLineView(line, weightItems));
+        const covering = ids.flatMap((id) => byLine.get(id) ?? []);
+        const row = rowOf({ ...base, sentAt: event.at, lines, remake: false }, covering, since);
+        if (row !== null) found.push(row);
+      } else if (event.kind === 'line_remade') {
+        const line = remadeLine(order, event);
+        if (line?.sent_at == null) continue;
+        const lines = [kitchenLineView(line, weightItems)];
+        const covering = byRemake.get(event.id) ?? [];
+        const row = rowOf({ ...base, sentAt: event.at, lines, remake: true }, covering, since);
+        if (row !== null) found.push(row);
+      }
+    }
+  }
+  return found.sort((a, b) => b.readyAt.localeCompare(a.readyAt) || a.key.localeCompare(b.key));
+}

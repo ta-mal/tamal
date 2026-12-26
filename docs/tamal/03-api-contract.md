@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.133.0** (`API_VERSION` 0.133.0; v0.133.0, 2026-12-26, #1632, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.138.0** (`API_VERSION` 0.138.0; v0.138.0, 2026-12-26, #1658, proposed, recommended
+default (waiter loop r20, design addition): additive, the order event kind `kitchen_recalled` ("Volver a cocina" on a ticket of
+Cocina's "Listas", `{station_id, event_ids}`: the `kitchen_ready` events it takes back, never rewritten; its `by` needs `pos.kitchen`,
+else `permission_missing`; it counts by "Listo"'s rule, `unproven` and the staff list; `tamal_pos_core.kitchen_ready_lines`, shared
+vectors `kitchen_recall.json`; section "A 'Listo' taken back"); migration `20261226180000_pos_kitchen_recalled.sql` (the enum value);
+minimum app version unchanged (an older tablet ignores the event and keeps reading the ticket ready until it reloads); HEADS-UP:
+0.134.0 to 0.137.0 are claimed by #1638, #1650, #1657 and #1661, so this takes 0.138.0; v0.133.0, 2026-12-26, #1632, proposed, recommended
 default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a drawer (not `Payment.at_table`) by someone other
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
@@ -2478,7 +2484,8 @@ raises the price) and is added like any event.
 "Listo" on a sent ticket adds an `OrderEvent` of kind `kitchen_ready` with `by`, `at` and `data`:
 `station_id` and `line_ids` (the lines of that ticket). It is added like any event (union by id, on
 an order in any status), so every Cocina screen of the location agrees once they
-sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line.
+sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line (since
+v0.138.0, #1658: but a `kitchen_recalled` naming that event takes it back; see "A 'Listo' taken back").
 Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role, the waiter, the
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
@@ -2530,6 +2537,22 @@ marked counts nowhere until vouched, like a marked "Listo" (the app offers a vou
 and "Revisado"; the waiter taps "Lista para servir" again). The cook can also tap "Listo" or "Revisado"
 again with her own PIN. `data.event_id` counts only in the id's canonical form (lowercase, with hyphens,
 as a device writes it), so the server and every tablet read the same vouch.
+
+**A "Listo" taken back, "Volver a cocina"** (since v0.138.0, #1658, proposed, recommended default,
+waiter loop r20). Cocina's "Listas" lists the station's tickets marked "Listo" in the last 15 minutes;
+"Volver a cocina" on one adds an `OrderEvent` of kind `kitchen_recalled` with `by`, `at` and `data`:
+`station_id` and `event_ids` (the `kitchen_ready` events of the order that cleared the ticket, each id in
+its canonical form). It is added like any event (union by id). The `kitchen_ready` events it names are
+never rewritten: they stop counting, so a line is ready while some counted `kitchen_ready` that no counted
+`kitchen_recalled` names, names it (`tamal_pos_core.kitchen_ready_lines`; the tablet's twin reads the same
+shared vectors, `kitchen_recall.json`). The ticket is back on Cocina in its place by send time, the floor
+tile and a take-out card no longer read it ready, and a dish already `served` stays served. A later
+"Listo" is a new event and counts; a `kitchen_ready` that arrives after a recall and that the recall does
+not name counts too. Nothing reads a clock, so every device ends the same in any order of arrival, the
+recall before the "Listo" included. Its `by` needs `pos.kitchen`, like "Listo" (without it the order is
+stored and flagged `permission_missing`, never refused), and a recall counts by "Listo"'s own rule: not
+one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
+list shows without `pos.kitchen`; a person the list no longer has still counts.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

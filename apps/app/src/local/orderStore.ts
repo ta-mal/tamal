@@ -88,6 +88,7 @@ import {
   recordKitchenReady,
   recordServed,
 } from './kitchenDocs';
+import { recordKitchenRecalled } from './kitchenRecall';
 import {
   type Catalog,
   readCatalog,
@@ -318,6 +319,16 @@ export interface OrderCommands {
     lineIds: readonly string[],
     /** #1597: "Listo" on a REHACER ticket names its remake (`data.remake_ids`). */
     remakeIds?: readonly string[],
+  ): Promise<Order>;
+  /**
+   * #1658 (proposed, recommended default): "Volver a cocina" on a ticket of Cocina's "Listas":
+   * adds `kitchen_recalled` naming the "Listo" events that cleared it (`pos.kitchen`, like
+   * "Listo"). The "Listo" stays as it was; every screen reads the ticket as not ready once synced.
+   */
+  recallKitchenReady(
+    orderId: string,
+    stationId: string,
+    readyEventIds: readonly string[],
   ): Promise<Order>;
   /**
    * #1597 (proposed, "rehacer-libre"): "Rehacer" on a sent dish. Adds a `line_remade` event (who,
@@ -1858,6 +1869,20 @@ export function createOrderCommands(
                 line_ids: [...lineIds],
                 ...(remakeIds.length === 0 ? {} : { remake_ids: [...remakeIds] }),
               },
+              actor,
+            ),
+          false,
+        ),
+      ),
+
+    recallKitchenReady: (orderId, stationId, readyEventIds) =>
+      kitchening(() =>
+        onOrder(
+          orderId,
+          (order, actor) =>
+            recordKitchenRecalled(
+              order,
+              { station_id: stationId, event_ids: [...readyEventIds] },
               actor,
             ),
           false,

@@ -5,12 +5,14 @@ import {
   minutesSince,
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
+import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas';
 import { useOrderCommands } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { K } from './kitchenStrings';
+import { ListasPanel } from './ListasPanel';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
 
@@ -76,6 +78,10 @@ export function CocinaScreen() {
   // ticket is taken back with "Deshacer". Leaving the screen saves what is waiting.
   const [held, setHeld] = useState<readonly Held[]>([]);
   const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
+  // #1658: "Listas" open in place of the pending tickets, what is being sent back, and the toast.
+  const [listasOpen, setListasOpen] = useState(false);
+  const [recalling, setRecalling] = useState<ReadonlySet<string>>(() => new Set());
+  const [recalled, setRecalled] = useState<string | null>(null);
   const timers = useRef(new Map<string, { timer: number; ticket: KitchenTicketView }>());
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
@@ -125,6 +131,23 @@ export function CocinaScreen() {
         : kitchenTickets(orders, stations, station.id, now, kitchen, weightItems),
     [orders, stations, station, now, kitchen, weightItems],
   );
+  const listas = useMemo(
+    () =>
+      station === undefined || orders === null
+        ? []
+        : readyTickets(orders, stations, station.id, now, kitchen, weightItems),
+    [orders, stations, station, now, kitchen, weightItems],
+  );
+  // The toast "Mesa 2: vuelve a cocina." goes after UNDO_MS, like the "Listo" one.
+  useEffect(() => {
+    if (recalled === null) return;
+    const timer = window.setTimeout(() => {
+      setRecalled(null);
+    }, UNDO_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [recalled]);
 
   useEffect(() => {
     const live = new Set(tickets.map((t) => t.key));
@@ -160,6 +183,26 @@ export function CocinaScreen() {
       setChecking((all) => {
         const next = new Set(all);
         next.delete(ticket.key);
+        return next;
+      });
+    }
+  }
+
+  // #1658: "Volver a cocina" saves at once (a new fact; a wrong one is undone with "Listo") and
+  // shows the pending tickets again, the one sent back in its place by age.
+  async function recall(row: ReadyTicketView) {
+    setError(null);
+    setRecalling((all) => new Set(all).add(row.key));
+    try {
+      await commands?.recallKitchenReady(row.orderId, row.stationId, row.eventIds);
+      setRecalled(K.recalled(orderTitle(row.order)));
+      setListasOpen(false);
+    } catch {
+      setError(K.recallFailed);
+    } finally {
+      setRecalling((all) => {
+        const next = new Set(all);
+        next.delete(row.key);
         return next;
       });
     }
@@ -201,9 +244,27 @@ export function CocinaScreen() {
             ))}
           </div>
         )}
+        <button
+          type="button"
+          className="cocina-station cocina-listas-chip"
+          aria-pressed={listasOpen}
+          aria-label={K.listasFor(listas.length)}
+          data-testid="cocina-listas-chip"
+          onClick={() => {
+            setListasOpen((open) => !open);
+          }}
+        >
+          {K.listas}
+          {listas.length > 0 && <b className="cocina-listas-count">{listas.length}</b>}
+        </button>
         <span className="cocina-count" role="status">
           {K.count(shown.length)}
         </span>
+        {recalled !== null && (
+          <p className="cocina-undo" role="status" data-testid="cocina-recalled">
+            <span>{recalled}</span>
+          </p>
+        )}
         {held
           .filter((h) => !h.saved)
           .map((h) => (
@@ -226,7 +287,19 @@ export function CocinaScreen() {
           {error}
         </p>
       )}
-      {shown.length === 0 ? (
+      {listasOpen ? (
+        <ListasPanel
+          rows={listas}
+          now={now}
+          recalling={recalling}
+          onRecall={(row) => {
+            void recall(row);
+          }}
+          onClose={() => {
+            setListasOpen(false);
+          }}
+        />
+      ) : shown.length === 0 ? (
         <div className="cocina-empty" data-testid="cocina-empty">
           <strong>{K.empty}</strong>
           <span>{K.emptyHint}</span>

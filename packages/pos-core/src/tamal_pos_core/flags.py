@@ -77,6 +77,16 @@ SELLING_EVENTS = frozenset(
     {OrderEventKind.sent, OrderEventKind.split_changed, OrderEventKind.line_remade}
 )
 
+# The Cocina screen's acts, whose person needs `pos.kitchen`: "Listo" (TM-1441), "Revisado" on an
+# allergy (#1547) and "Volver a cocina" (#1658, proposed).
+KITCHEN_EVENTS = frozenset(
+    {
+        OrderEventKind.kitchen_ready,
+        OrderEventKind.allergy_checked,
+        OrderEventKind.kitchen_recalled,
+    }
+)
+
 
 def in_contract_order(flags: Iterable[SyncFlag]) -> list[SyncFlag]:
     """No duplicates, in the order the contract declares them: stable for answers and tests."""
@@ -186,13 +196,12 @@ def _order_has_permissions(
     # The person an order is assigned to (a hand-over, TM-850) sells too.
     sellers.append(order.assigned_to)
     needs += [(Permission.pos_sell, who, None) for who in sellers if who in staff]
-    # "Listo" on a Cocina ticket (TM-1441), and its "Revisado" on an allergy (#1547): its person
-    # needs `pos.kitchen`, no authorizer.
+    # "Listo" on a Cocina ticket (TM-1441), its "Revisado" on an allergy (#1547) and its "Volver a
+    # cocina" (#1658): its person needs `pos.kitchen`, no authorizer.
     needs += [
         (Permission.pos_kitchen, event.by, None)
         for event in order.events
-        if event.kind in {OrderEventKind.kitchen_ready, OrderEventKind.allergy_checked}
-        and event.by in staff
+        if event.kind in KITCHEN_EVENTS and event.by in staff
     ]
     # A manager's vouch for a marked event (#1580): its authorizer needs `pos.void`, always.
     for event in order.events:
