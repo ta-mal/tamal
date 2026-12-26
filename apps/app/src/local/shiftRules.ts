@@ -319,6 +319,8 @@ export function refundShift(payment: Payment, drawer: Shift, known: Shifts): str
   const back = payment.reversal;
   if (!atTable(payment) || back?.device_id == null) return null;
   if (back.device_id === drawer.device_id || back.by === payment.created_by) return null;
+  // TODO: #1560 `at` is the device's clock: a closed shift should pay only a reversal the
+  // server stored by the time it stored the close
   const at = ms(back.at);
   const then = [...known.values()].filter(
     (s) =>

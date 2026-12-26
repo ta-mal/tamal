@@ -304,6 +304,8 @@ def _reversal_devices_stamped(stored: Order | None, pushed: Order, ctx: PushCont
             same = kept is not None and kept.model_copy(update={"device_id": None}) == (
                 sent.model_copy(update={"device_id": None})
             )
+            # TODO: #1560 a reversal re-pushed with an earlier `at` takes the pushing device:
+            # keep the stored one's device and flag a different one
             device = kept.device_id if same and kept is not None else ctx.device_id
             if sent.device_id != device:
                 pay = pay.model_copy(

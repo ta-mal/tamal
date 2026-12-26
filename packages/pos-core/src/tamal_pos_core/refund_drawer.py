@@ -32,6 +32,8 @@ def refund_shift(payment: Payment, drawer: Shift, shifts: Iterable[Shift]) -> UU
         return None
     if back.device_id == drawer.device_id or back.by == payment.created_by:
         return None
+    # TODO: #1560 `at` is the device's clock: a closed shift should pay only a reversal the
+    # server stored by the time it stored the close
     then = [
         s
         for s in shifts
