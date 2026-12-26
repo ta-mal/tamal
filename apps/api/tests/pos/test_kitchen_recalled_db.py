@@ -112,7 +112,12 @@ def test_two_tablets_listo_and_recall_end_the_same_in_either_order(rig: Rig, fir
     try:
         for tablet, document in arrivals:
             _, answer = pushed(rig, tablet, [document])
-            assert answer.results[0].outcome in {PushOutcome.applied, PushOutcome.merged}
+            # A's copy brings nothing new when B's, which holds A's "Listo", came first.
+            assert answer.results[0].outcome in {
+                PushOutcome.applied,
+                PushOutcome.merged,
+                PushOutcome.unchanged,
+            }
     finally:
         rig.sent_on_order_day = False
 
