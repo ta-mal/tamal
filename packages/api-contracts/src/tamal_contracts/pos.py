@@ -569,7 +569,7 @@ class OrderEvent(Model):
         "answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count "
         "either; any of the three counts again once an `event_vouched` of the order that is not "
         "marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked "
-        "`pos.void` when it arrived is marked too. Since v0.125.0 (#1602, proposed): so is a "
+        "`pos.void` when it arrived is marked too. Since v0.127.0 (#1602, proposed): so is a "
         "`waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither "
         "`by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than "
         "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
@@ -634,7 +634,7 @@ class SyncFlag(StrEnum):
     tip_not_theirs = "tip_not_theirs"
     tip_amount_mismatch = "tip_amount_mismatch"
     tip_paid_self = "tip_paid_self"
-    # Since v0.125.0 (#1602, proposed): the order has a table hand-over (`waiter_changed`) the
+    # Since v0.127.0 (#1602, proposed): the order has a table hand-over (`waiter_changed`) the
     # server does not count toward who held it: marked `unproven` (no PIN session of its maker, or
     # a maker who was neither its `from`, its `to` nor a manager) and not vouched for, or whose
     # `from` did not hold the order by the hand-overs counted before it (two tablets handing it
@@ -1059,7 +1059,7 @@ class CashMovement(Model):
         "`duplicate_hand_in`, and its amount still left its drawer. Since v0.123.0 (#1591, "
         "proposed): a payout pays only the card tips of the waiter it names, `from_staff_id`: "
         "the waiter who held the order when the card payment was made, never read from "
-        "`assigned_to`. Since v0.125.0 (#1602, proposed): from the hand-overs that count: a "
+        "`assigned_to`. Since v0.127.0 (#1602, proposed): from the hand-overs that count: a "
         "`waiter_changed` not marked `unproven` (or vouched for) whose `from` held the order by "
         "the ones counted before it, chained from `opened_by`, each time the earliest (by `at`, "
         "then id) from whoever holds it (a vouched one counts whoever holds it); each takes "

@@ -1,4 +1,4 @@
--- #1602 (proposed, recommended default; contract v0.125.0): the server checks each table
+-- #1602 (proposed, recommended default; contract v0.127.0): the server checks each table
 -- hand-over before it decides whose card tips are whose.
 --
 -- One flag (tamal_contracts.pos.SyncFlag): hand_over_unverified, on an order with a

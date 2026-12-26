@@ -104,6 +104,16 @@ class PushContext:
     reversals_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
     """#1334: the same for each payment's reversal, by payment id (`reversal_received_at`)."""
 
+    voids_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1539 items 4 and 7: when the server stored the void each held line holds, by line id
+    (`pos_order_line.void_received_at`, the database's clock, never a device's). Filled in only
+    for a push that may carry a take-off (`fold_receipts.receipts_needed`); a line with no entry
+    has no receipt (being stored by this push, or voided before the receipts were kept)."""
+
+    events_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1539 items 4 and 7: the same for each held order event, by event id (the row's
+    `created_at`). `fold_receipts.received_first` orders a take-off against a fold by them."""
+
     sent_at: dt.datetime | None = None
     """`PushRequest.sent_at`, the device's clock. `merge_push` fills it in."""
 

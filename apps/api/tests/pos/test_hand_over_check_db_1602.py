@@ -1,4 +1,4 @@
-"""TM-1602 (contract v0.125.0, proposed, recommended default), in the database.
+"""TM-1602 (contract v0.127.0, proposed, recommended default), in the database.
 
 - A hand-over made by a waiter who is neither its giver, its receiver nor a manager is stored,
   never refused: the server marks the event `unproven` and flags the order

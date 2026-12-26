@@ -67,6 +67,7 @@ from tamal_contracts.sync import (
 from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
 from tamal_pos_core.carried_voids import fold_sources_needed
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
+from tamal_pos_core.fold_receipts import receipts_needed
 from tamal_pos_core.undo_charge import UNDO_CHARGE_REASON
 
 log = logging.getLogger(__name__)
@@ -333,6 +334,11 @@ def _merge_and_write(
             conn, device.device_id, [order.id for order in orders]
         )
         stored = replace(stored, payments_received=paid_at, reversals_received=reversed_at)
+    # #1539 items 4 and 7: only a push near a fold needs the server's receipts of the held voids
+    # and `merged_in` events, of the orders it names and the bills behind their folds.
+    if wanted := receipts_needed(orders, [*stored.orders.values(), *fold_sources.values()]):
+        voids_at, events_at = push_store.load_fold_receipts(conn, device.device_id, wanted)
+        stored = replace(stored, voids_received=voids_at, events_received=events_at)
     # #292: a payment into another location's shift is stored as sent: the contract rejects a
     # cash movement for it but never a sale (03 section 5.2). The shift report counts only the
     # payments of its own location, and since contract v0.9 the reports of the order's location
@@ -444,6 +450,8 @@ def _merge_and_write(
                 cash_movements=stored.cash_movements,
                 payments_received=stored.payments_received,
                 reversals_received=stored.reversals_received,
+                voids_received=stored.voids_received,
+                events_received=stored.events_received,
                 pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
                 fold_sources=fold_sources,
             ),

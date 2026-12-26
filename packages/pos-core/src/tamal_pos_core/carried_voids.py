@@ -68,7 +68,10 @@ no PIN; since #1539 item 8 the corte counts that void once with the take-off it 
 #1539 item 1: a join's carry the server stored on an unsent copy that a later push brings sent is
 tied the same way, the join held and the fold new (`late_copies.sent_late`). Item 2 (proposed):
 a take-off of a dish unsent on S stays held (cooked apart). Item 3 (proposed): a carry on L
-stands on its origin's take-off (`chain_carries.Joined.carries_origin`).
+stands on its origin's take-off (`chain_carries.Joined.carries_origin`). Items 4 and 7
+(proposed): a take-off the server held before this push came before the carry, and one it stored
+before the fold came before the fold (and stands on S, the fold's move put back), whatever the
+stamps say (`fold_receipts`).
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
 paid before the void (`paid_carries.on_paid_checks`), a join's carry included: a void there
@@ -107,6 +110,7 @@ from tamal_pos_core.copy_of import (
     taken_off_by_version,
 )
 from tamal_pos_core.flags import Staff, may_void
+from tamal_pos_core.fold_receipts import NO_RECEIPTS, FoldReceipts, before_carry, received_first
 from tamal_pos_core.late_copies import late_sources_needed, sent_late
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
@@ -247,6 +251,7 @@ def _raced_now(
     proven: Proven,
     tolerance: dt.timedelta,
     device: UUID | None,
+    receipts: FoldReceipts,
 ) -> set[UUID]:
     """#1447: the candidates a mark (a later one, or the held fold's own) of a bill S the server
     held merged into `order` carries: the server held the fold of S that made the copy
@@ -254,7 +259,9 @@ def _raced_now(
     copy as a version V's, held with the same dish and `sent_at`), and S holds a line of V with
     the same dish and `sent_at`, rung on the pushing `device` (only the tablet that rang it
     carries it on: security round 1), taken off by a person before that fold and before the
-    mark, with a void the server held or this push proves that would be allowed on the copy."""
+    mark, with a void the server held or this push proves that would be allowed on the copy.
+    #1539 items 4 and 7: before the fold by the stamps or by the server's receipts, before the
+    mark by the stamps or held before this push (`fold_receipts`)."""
     again = _folded_again(order, sight, held)
     if not again or device is None:
         return set()
@@ -284,11 +291,14 @@ def _raced_now(
                 and copy_key(line) == copy_key(copy)
                 and line.sent_at == copy.sent_at
                 and line.void is not None
-                and before_join(line.void, fold, tolerance)
-                and before_join(line.void, copy.void.at, tolerance)
+                and (
+                    before_join(line.void, fold, tolerance)
+                    or received_first(line.void, kept[source.id].get(line.id), event, receipts)
+                )
+                and before_carry(line.void, copy.void.at, tolerance, kept[source.id].get(line.id))
                 and may_void(staff, copy, line.void)
                 and _taken_off(line, held_source, kept[source.id], proven)
-                for fold, from_id, version in folds.get(copy.id, ())
+                for fold, from_id, version, event in folds.get(copy.id, ())
                 for line in offs.get(version, ())
             ):
                 found.add(copy.id)
@@ -304,6 +314,7 @@ def _carried_now(
     tolerance: dt.timedelta,
     device: UUID | None,
     chains: bool,
+    receipts: FoldReceipts,
 ) -> set[UUID]:
     if held is None:  # no fold copy the server held: nothing is carried
         return set()
@@ -316,7 +327,7 @@ def _carried_now(
     copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
     kept: dict[UUID, dict[UUID, OrderLine]] = {}
     chained: dict[UUID, Joined | None] = {}
-    found = _raced_now(order, sight, held, candidates, staff, proven, tolerance, device)
+    found = _raced_now(order, sight, held, candidates, staff, proven, tolerance, device, receipts)
     for copy in order.lines:
         if copy.id not in candidates:
             continue
@@ -330,7 +341,16 @@ def _carried_now(
                 copies[source.id] = copies_on(source, order.id, off)
                 kept[source.id] = {x.id: x for x in held_source.lines} if held_source else {}
                 # #1539 item 3: its own carries (never a chain: no loop), read once, when needed
-                own = partial(carried_voids, source, sight, held_source, staff, proven, tolerance)
+                own = partial(
+                    carried_voids,
+                    source,
+                    sight,
+                    held_source,
+                    staff,
+                    proven,
+                    tolerance,
+                    receipts=receipts,
+                )
                 chained[source.id] = (
                     Joined(held_source, sight.sources, partial(own, device, chains=False))
                     if chains and held_source
@@ -340,7 +360,8 @@ def _carried_now(
             for line, version in copies[source.id].get(copy.id, ()):
                 assert line.void is not None
                 if (
-                    before_join(line.void, copy.void.at, tolerance)
+                    # #1539 item 7: or the server held the take-off before this push
+                    before_carry(line.void, copy.void.at, tolerance, kept[source.id].get(line.id))
                     and copy_key(copy) == copy_key(line)
                     and copy.sent_at == line.sent_at  # sent with L, by the tablets' stamps
                     and folds.made(copy, version, source.id)
@@ -384,15 +405,17 @@ def carried_voids(
     device: UUID | None = None,
     *,
     chains: bool = True,
+    receipts: FoldReceipts = NO_RECEIPTS,
 ) -> frozenset[UUID]:
     """The lines of `order` (as merged now) whose void is a person's void a join carried, which
     `pos.void` leaves out (see the module). `held`: what the server held before this push;
     `proven`: whether this push proves an act (a manager's PIN behind a take-off); `tolerance`:
     the clock tolerance (a take-off stamped up to it after the join counts as before it);
     `device`: the pushing device (#1447: only the tablet that rang a dish carries on a take-off
-    that raced a fold; None carries none); `chains`: read a carry of a carry (#1539 item 3)."""
+    that raced a fold; None carries none); `chains`: read a carry of a carry (#1539 item 3);
+    `receipts`: the server's own receipts of held voids and events (#1539 items 4 and 7)."""
     now = (
-        _carried_now(order, sight, held, staff, proven, tolerance, device, chains)
+        _carried_now(order, sight, held, staff, proven, tolerance, device, chains, receipts)
         | sent_late(order, sight, held, staff, tolerance)
         if sight is not None
         else set()
