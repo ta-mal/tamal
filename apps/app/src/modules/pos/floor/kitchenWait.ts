@@ -55,6 +55,7 @@ function namedIds(
   const found = new Set<string>();
   for (const event of order.events ?? []) {
     if (event.kind !== kind) continue;
+    // TODO: #1580 a `served` the server marked unproven still counts here.
     if (kind === 'kitchen_ready' && !marksReady(event, kitchen)) continue;
     const ids = event.data?.line_ids;
     if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') found.add(id);

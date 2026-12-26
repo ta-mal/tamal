@@ -38,6 +38,7 @@ export type KitchenEvent = Pick<OrderEvent, 'by' | 'unproven'>;
  * #1575 (proposed, recommended default): nor one the server marked `unproven` (no PIN session of
  * its person on the tablet that pushed it: a modified app passing a real cook's id).
  */
+// TODO: #1580 tablets older than this app still count a marked event (minimum app version).
 export const checksAllergy = (event: KitchenEvent, kitchen: KitchenStaff): boolean =>
   event.unproven !== true && kitchen.get(event.by) === true;
 

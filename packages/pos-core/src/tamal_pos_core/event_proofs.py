@@ -29,6 +29,7 @@ def unproven_events(acts: Iterable[Act], proven: Callable[[Act], bool]) -> froze
     )
 
 
+# TODO: #1580 a mark set on an honest late event stays for good (no manager can clear it).
 def with_event_marks(stored: Order | None, merged: Order, unproven: frozenset[UUID]) -> Order:
     """Each event the server did not hold gets its mark from this push (`unproven`), whatever the
     device wrote; each event it held keeps its own."""
