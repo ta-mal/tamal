@@ -3,6 +3,7 @@ import { formatLineQty } from '@tamal/tickets';
 import {
   allergyText,
   checkedAllergies,
+  checksAllergy,
   isProven,
   type KitchenStaff,
   marksReady,
@@ -92,18 +93,28 @@ export interface DoubtfulEvent {
 /**
  * #1580: the marked, unvouched "Listo" events naming a line of the ticket (`lineIds`), and the
  * marked "Revisado" events naming one of its dishes with an allergy (`allergyLineIds`), in the
- * order's order. What a manager may vouch for on Cocina.
+ * order's order. What a manager may vouch for on Cocina: only an event a vouch would make count
+ * (its person may mark it, `kitchen`: #1571), so a confirmed doubt never leaves the ticket stuck.
+ * A vouch for a marked `served` counts too, but no screen offers one yet.
  */
+// TODO: #1580 a floor path to vouch for a marked "served" (the waiter taps "Lista para servir" again).
 export function doubtfulOf(
   order: Pick<Order, 'events'>,
   lineIds: readonly string[],
   allergyLineIds: readonly string[],
+  kitchen: KitchenStaff,
 ): DoubtfulEvent[] {
   const vouched = vouchedIds(order);
   const found: DoubtfulEvent[] = [];
   for (const event of order.events ?? []) {
     if (event.kind !== 'kitchen_ready' && event.kind !== 'allergy_checked') continue;
     if (isProven(event, vouched)) continue;
+    const once = new Set([event.id]);
+    const would =
+      event.kind === 'kitchen_ready'
+        ? marksReady(event, kitchen, once)
+        : checksAllergy(event, kitchen, once);
+    if (!would) continue;
     const ids: unknown = event.data?.line_ids;
     const mine = event.kind === 'kitchen_ready' ? lineIds : allergyLineIds;
     if (!Array.isArray(ids) || !ids.some((x) => typeof x === 'string' && mine.includes(x)))
@@ -239,7 +250,12 @@ export function kitchenTickets(
       // cook still sees the ticket, with every dish under "NO PREPARAR", until "Listo".
       const cancelled = order.status === 'cancelled';
       const allergy = allergyOfTicket(shown, checked);
-      const doubtful = doubtfulOf(order, ids, allergy.allergyChecked ? [] : allergy.allergyLineIds);
+      const doubtful = doubtfulOf(
+        order,
+        ids,
+        allergy.allergyChecked ? [] : allergy.allergyLineIds,
+        kitchen,
+      );
       found.push({
         key: `${order.id}:${event.id}`,
         orderId: order.id,

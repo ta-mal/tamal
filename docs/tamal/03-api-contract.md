@@ -2374,8 +2374,10 @@ order is flagged `permission_missing` too). A `kitchen_ready`, `allergy_checked`
 counts again once such a vouch names it, everywhere the mark is read (and in
 `tamal_pos_core.allergy_checked_at` and `served_at`); the marked event itself keeps `unproven: true`. The
 answer is the same in any order of arrival, the vouch before the event included. A `served` the server
-marked counts nowhere until vouched, like a marked "Listo". The cook can also tap "Listo" or "Revisado"
-again with her own PIN.
+marked counts nowhere until vouched, like a marked "Listo" (the app offers a vouch only on Cocina's "Listo"
+and "Revisado"; the waiter taps "Lista para servir" again). The cook can also tap "Listo" or "Revisado"
+again with her own PIN. `data.event_id` counts only in the id's canonical form (lowercase, with hyphens,
+as a device writes it), so the server and every tablet read the same vouch.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

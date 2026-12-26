@@ -71,9 +71,12 @@ def vouched_events(order: Order) -> frozenset[UUID]:
         if not isinstance(named, str):
             continue
         try:
-            found.add(UUID(named))
+            target = UUID(named)
         except ValueError:
             continue
+        # Only the canonical spelling (lowercase, hyphens): a tablet compares the string as written.
+        if str(target) == named:
+            found.add(target)
     return frozenset(found)
 
 

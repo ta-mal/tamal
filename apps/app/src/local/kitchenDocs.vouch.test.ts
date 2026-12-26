@@ -104,6 +104,18 @@ describe('a Cocina ticket with an event the server could not prove', () => {
     const [ticket] = tickets(order);
     expect(ticket?.allergyChecked).toBe(true);
     expect(ticket?.doubtful).toEqual([]);
-    expect(doubtfulOf(order, [DISH], [DISH])).toEqual([]);
+    expect(doubtfulOf(order, [DISH], [DISH], STAFF)).toEqual([]);
+  });
+
+  it('offers no vouch that could not make the event count', () => {
+    const ready = ev(1, 'kitchen_ready', 12, true);
+    const check = ev(2, 'allergy_checked', 11, true);
+    const order = orderOf([ready, check]);
+    // The person is on the list without `pos.kitchen`: neither would count once vouched.
+    expect(doubtfulOf(order, [DISH], [DISH], new Map([[COOK, false]]))).toEqual([]);
+    // A person the list no longer has: a "Listo" would count, a "Revisado" would not (#1571).
+    expect(doubtfulOf(order, [DISH], [DISH], new Map())).toEqual([
+      { eventId: ready.id, kind: 'kitchen_ready', by: COOK },
+    ]);
   });
 });

@@ -13,6 +13,7 @@ Also: a marked `served` no longer counts (`served_at`), unless vouched; and a pu
 event id twice, one copy forged and one proven, marks the event (issue item 5).
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from uuid import UUID
 
@@ -126,6 +127,22 @@ def test_a_managers_vouch_makes_a_marked_revisado_count_and_keeps_its_mark() -> 
     assert _mark(document, forged.id) is True, "the mark is set once; the vouch is a new fact"
     assert _mark(document, vouch.id) is False
     assert allergy_checked_at(document, staff=STAFF) == {DISH: forged.at}
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [str.upper, lambda s: "{" + s + "}", lambda s: s.replace("-", "")],
+    ids=["upper", "braces", "no-hyphens"],
+)
+def test_a_vouch_naming_its_event_in_another_spelling_counts_nowhere(
+    spelling: Callable[[str], str],
+) -> None:
+    """A tablet compares `data.event_id` as written; the server reads only that form too."""
+    forged = _kitchen(5, "allergy_checked", t=20, device=1)
+    vouch = _vouch(6, forged.id, t=30)
+    odd = vouch.model_copy(update={"data": {"event_id": spelling(str(forged.id)), "cycle": 0}})
+    document = _forged_then(odd)
+    assert allergy_checked_at(document, staff=STAFF) == {}
 
 
 @pytest.mark.parametrize(
