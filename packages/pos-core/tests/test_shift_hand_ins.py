@@ -192,3 +192,20 @@ def test_a_refund_after_the_receipt_takes_the_cash_back_out_of_the_expected_cash
 def test_a_receipt_above_what_she_took_is_kept_out_of_the_expected_cash() -> None:
     report = _report([_paid(1, 30000)], [_received(1, 50000)])
     assert report.expected_cash == 180000  # the 200.00 above her cash is not in the drawer
+
+
+def test_a_hand_in_refunded_after_the_close_stays_a_hand_in_line() -> None:
+    """#1433: Pedro took 120.00 at the table before the close (at 100) and it was refunded after
+    it (at 150). The closed shift keeps the money its cashier counted (contract 5.5 rule 3), so
+    the 120.00 is still in `by_method` and still his line to hand over."""
+    closed = OPEN.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": shift_close(100, by=CASHIER)}
+    )
+    taken = _paid(1, 12000)
+    pay = taken.payments[0].model_copy(update={"reversal": reversal(150, by=CASHIER)})
+    taken = taken.model_copy(update={"payments": [pay]})
+    report = shift_report(closed, [taken], [], location_name="Centro", names={}, shifts=[closed])
+    assert [(m.method, m.amount) for m in report.by_method] == [(p.PaymentMethod.cash, 12000)]
+    assert [(h.staff_id, h.count, h.amount, h.pending) for h in report.hand_ins] == [
+        (WAITER, 1, 12000, 12000)
+    ]

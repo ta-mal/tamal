@@ -3,7 +3,7 @@ import type { CashMovement, Order, Shift, ShiftReport } from '@tamal/api-client'
 import { MoneyError } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { localShiftReport } from './shiftReport';
-import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
+import { expectedCashOf, shiftsById } from './shiftRules';
 
 /**
  * The corte of the tablet against the server's, on the same documents: the cases are worked out
@@ -92,14 +92,14 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
     if (shift === undefined) throw new Error(`${each.name}: shift_id is not in shifts`);
     const known = shiftsById(each.shifts);
     const ours = each.orders.filter((o) => o.location_id === shift.location_id);
-    const taken = ordersTaken(shift, ours, known, each.closed_weekdays);
+    // #1489: every order of the location (a refund this drawer paid of another drawer's cash)
     const movements = each.cash_movements.filter((m) => m.shift_id === shift.id);
     const capped = Math.abs(each.expected.expected_cash) === Number.MAX_SAFE_INTEGER;
-    expect(expectedCashOf(shift, taken, movements, known, each.closed_weekdays, true)).toBe(
+    expect(expectedCashOf(shift, ours, movements, known, each.closed_weekdays, true)).toBe(
       each.expected.expected_cash,
     );
     // #970: a close never saves a sum at the cap as a fact: it still refuses, only the corte shows it
-    const closing = () => expectedCashOf(shift, taken, movements, known, each.closed_weekdays);
+    const closing = () => expectedCashOf(shift, ours, movements, known, each.closed_weekdays);
     if (capped) expect(closing).toThrow(MoneyError);
     else expect(closing()).toBe(each.expected.expected_cash);
   });

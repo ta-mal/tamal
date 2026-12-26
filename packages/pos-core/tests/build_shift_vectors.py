@@ -48,6 +48,7 @@ from shift_vectors_hand_ins import (
 from shift_vectors_lists import lists_edges, lists_flood
 from shift_vectors_partial_voids import partial_voids
 from shift_vectors_qr import qr_in_review
+from shift_vectors_refunds import hand_ins_refunded_after_close, hand_ins_refunded_elsewhere
 from test_shift_report import NAMES, _courtesy, _day, _sent
 
 from tamal_contracts import pos as p
@@ -584,6 +585,7 @@ CASES: list[Callable[[], list[Case]]] = [
     _long_list, _courtesy_flood, _edges, qr_in_review, lists_flood,
     lists_edges, sums_past_the_cap, ranking_at_the_cap, partial_voids, hand_ins, hand_ins_flood,
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
+    hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.104.0** (`API_VERSION` 0.104.0; v0.104.0, 2026-12-25, #1544, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.106.0** (`API_VERSION` 0.106.0; v0.106.0, 2026-12-25, #1489, #1433, proposed, recommended
+default: no field change, no migration; section 5.5: a waiter's cash at the table that someone other than her reverses on another register of
+the location, while a shift of that register is open (`PaymentReversal.device_id`, the server's stamp; `at` from that shift's `opened_at` to its
+`close.at`), comes out of THAT shift's `expected_cash`, never out of the payment's drawer's, covered by a receipt or not, and stays hers to hand
+over in the payment's drawer (`HandIn.pending`) until received; only while the payment is out of its drawer's money (a refund after that
+drawer's close stays in what it counted, rule 3); `PosSnapshot.payment_shifts` also carries that shift once closed; new shared corte vectors
+(`hand_ins_refunded_on_another_register`, `refund_paid_by_another_register`, `hand_ins_refunded_after_close`); minimum app version unchanged (no
+new fact); HEADS-UP: 0.105.0 is #1552 (TM-1539), so this takes 0.106.0; v0.104.0, 2026-12-25, #1544, proposed, recommended default
 (ERMO did not answer): additive, `MenuItem.description` (what the dish has, 1 to 240 characters, trimmed, null = none) and
 `MenuItem.allergens` (a list of `Allergen`: `peanut`, `tree_nuts`, `milk`, `egg`, `gluten`, `soy`, `fish`, `shellfish`, `sesame`,
 `mustard`, `celery`, `sulfites`; once each, in that order; empty = the restaurant has not said, never "contains none"), also on
