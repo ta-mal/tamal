@@ -16,6 +16,8 @@ export {
   type ExpectedCash,
   expectedCash,
   lineGross,
+  type LineShare,
+  lineShares,
   roundHalfUp,
   splitEvenly,
   taxIncluded,

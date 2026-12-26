@@ -21,6 +21,10 @@ Rules:
 10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
 11. A line counts unless it was voided or superseded (`superseded_by`). One that does not
     count keeps its gross for the trail and adds nothing.
+12. A dish some checks share (`share_check_ids`, #1618; contract section 4 rule 9) is divided
+    evenly between them, its net, IVA and discount each, the checks by `seq` and the first
+    taking the leftover centavos (`line_shares`). An equal split ignores it: there every check
+    shares everything.
 
 The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
 the centavos the contract carries. A document that never went through the models gets the
@@ -28,6 +32,7 @@ same `ValueError` here, not an arithmetic error.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
@@ -143,6 +148,45 @@ def counts(line: OrderLine) -> bool:
     return line.void is None and line.superseded_by is None
 
 
+@dataclass(frozen=True)
+class LineShare:
+    """#1618: one check's part of a shared dish ("½ Guacamole $45.00")."""
+
+    check_id: UUID
+    part: int  # 1 for the first check by `seq`
+    parts: int  # how many checks share the dish
+    total: int
+    tax: int
+    discount: int
+
+
+def line_shares(line: OrderLine, checks: Sequence[Check]) -> list[LineShare]:
+    """#1618 (proposed): what each check that shares `line` pays of it, the checks by `seq` (then
+    id), each of the line's net, IVA and discount divided evenly with the leftover centavos to the
+    first (money rule 9). Empty for a line no checks share. `line` has its amounts computed."""
+    if not line.share_check_ids:
+        return []
+    seq = {c.id: c.seq for c in checks}
+    if any(c not in seq for c in line.share_check_ids):
+        raise ValueError(f"line {line.id}: a check that shares it is not in the order")
+    ids = sorted(line.share_check_ids, key=lambda c: (seq[c], c))
+    n = len(ids)
+    a = line.amounts
+    return [
+        LineShare(check_id=c, part=i, parts=n, total=total, tax=tax, discount=discount)
+        for i, (c, total, tax, discount) in enumerate(
+            zip(
+                ids,
+                split_evenly(a.net, n),
+                split_evenly(a.tax, n),
+                split_evenly(a.discount, n),
+                strict=True,
+            ),
+            1,
+        )
+    ]
+
+
 def check_status(totals: Totals) -> CheckStatus:
     """Paid: it has a live payment and nothing is due. A reversal makes it open again."""
     return CheckStatus.paid if totals.paid > 0 and totals.due <= 0 else CheckStatus.open
@@ -195,8 +239,18 @@ def compute_order(order: Order) -> Order:
         # and its amounts are divided evenly (the first checks take the extra centavo).
         by_seat = order.split_mode is SplitMode.by_seat
         members = [c for c in ordered if c.in_split] if by_seat else []
-        unseated = [x.amounts for x in lines if counts(x) and x.seat is None] if members else []
+        # #1618: a dish some checks share is theirs alone, never in the dishes every check shares.
+        unseated = (
+            [x.amounts for x in lines if counts(x) and x.seat is None and not x.share_check_ids]
+            if members
+            else []
+        )
         share = {c.id: (0, 0, 0) for c in ordered}
+        shared_parts: dict[UUID, list[LineShare]] = {c.id: [] for c in ordered}
+        for x in lines:
+            if counts(x):
+                for part in line_shares(x, ordered):
+                    shared_parts[part.check_id].append(part)
         if unseated:
             s_total, s_tax, s_discount = _line_sums(unseated)
             n = len(members)
@@ -212,7 +266,14 @@ def compute_order(order: Order) -> Order:
             own = [
                 x.amounts
                 for x in lines
-                if counts(x) and x.check_id == check.id and not (members and x.seat is None)
+                if counts(x)
+                and not x.share_check_ids
+                and x.check_id == check.id
+                and not (members and x.seat is None)
+            ]
+            own += [
+                LineAmounts(gross=0, discount=y.discount, net=y.total, tax=y.tax)
+                for y in shared_parts[check.id]
             ]
             o_total, o_tax, o_discount = _line_sums(own)
             a, b, d = share[check.id]
