@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.109.0** (`API_VERSION` 0.109.0; v0.109.0, 2026-12-25, #1547, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.110.0** (`API_VERSION` 0.110.0; v0.110.0, 2026-12-26, #1575 and #1573, proposed, recommended
+default: additive, `OrderEvent.unproven`, the server's mark on an event whose person it could not prove when it first received it (no PIN
+session of `by` on the device that pushed it), set once, ignored on push; Cocina, the waiter's order and the floor tile count no "Listo" or
+"Revisado" marked so (section "Dishes ready"); migration `20261226030000_pos_order_event_unproven.sql`; minimum app version unchanged
+(0.8.0): an older tablet ignores the mark and trusts every kitchen event, as it did; v0.109.0, 2026-12-25, #1547, proposed, recommended default
 (design addition, ERMO to confirm): `OrderLine.allergy` (`LineAllergy`: `allergens` from the fixed `Allergen` list, `other`), set once with
 the line and fixed like its note, and the order event kind `allergy_checked` (a Cocina screen's "Revisado", `{station_id, line_ids}`, needs
 `pos.kitchen`; section "Dishes ready"); additive, migration `20261226020000_pos_line_allergy.sql`; HEADS-UP: 0.108.0 is #1566 (TM-1560), so
@@ -2254,6 +2258,17 @@ the waiter sees the dish unchecked again), still syncs and is stored as is, but 
 checked, and `tamal_pos_core.allergy_checked_at`, given the same list, does not count it either. A "Listo"
 counts unless the list shows its `by` without `pos.kitchen`, so a cook who left in the shift does not bring
 done tickets back (a ticket such a "Listo" cleared leaves Cocina even with its allergy unchecked).
+Since v0.110.0 (#1575, #1573, proposed, recommended default): the server answers for each event's person.
+When a push brings an event the server has not seen, it checks that its `by` had a PIN session on the
+device that pushed it (and the proof of its `authorized_by`, section 5.7). One that fails is stored, never
+refused, the order is flagged `identity_unverified` as before, and that event carries `unproven: true`.
+`OrderEvent.unproven` is the server's, like `flags`: a device never sets it and what a push brings is
+ignored; it is set once when the event first arrives and never changes, so every device ends with the same
+marks in any order of arrival. A device counts no "Revisado" and no "Listo" marked so, whoever it names: a
+modified tablet passing a real cook's id clears no ticket and checks no dish (Cocina, the waiter's order and
+the floor tile's "Lista para servir" alike; `tamal_pos_core.allergy_checked_at` skips it too). An event the
+device made and the server has not answered yet carries no mark and counts. The floor tile reads a "Listo"
+with the same rule as Cocina (the staff list and the mark). An event stored before v0.110.0 carries false.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

@@ -126,7 +126,7 @@ export function useFloorActions({
   const serve = useCallback(
     (each: FloorTable) => {
       if (commands === null) return;
-      const targets = servedTargets(each.orders, Date.now(), floor.stations ?? []);
+      const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
       if (targets.length === 0) return;
       const ids = targets.flatMap((t) => t.lineIds);
       setHeld((all) => new Set([...all, ...ids]));
@@ -140,7 +140,7 @@ export function useFloorActions({
         },
       });
     },
-    [commands, floor.stations, queue, release, say],
+    [commands, floor.stations, floor.kitchen, queue, release, say],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */

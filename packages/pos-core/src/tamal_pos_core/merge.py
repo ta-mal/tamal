@@ -62,6 +62,7 @@ from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_ev
 from tamal_pos_core.carried_voids import carried_voids
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.copy_of import births
+from tamal_pos_core.event_proofs import unproven_events, with_event_marks
 from tamal_pos_core.flags import (
     STICKY,
     changes_money_facts,
@@ -721,6 +722,10 @@ def merge_order(
     new_acts = [replace(a, not_before=floor) for a in new_acts]
     if _unproven(new_acts, ctx, signed_at):
         flags.add(SyncFlag.identity_unverified)
+    # #1575 (proposed): and which new event it was, so a forged cook's "Listo" or "Revisado"
+    # counts on no screen while the real ones still do (set once, the server's).
+    unproven = unproven_events(new_acts, lambda act: not _unproven([act], ctx, signed_at))
+    merged = with_event_marks(stored, merged, unproven)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
     # Like every act check, asked only where the server checks PIN proofs.
     if ctx.proof_keys is not UNCHECKED and removed_without_a_trail(stored, merged):

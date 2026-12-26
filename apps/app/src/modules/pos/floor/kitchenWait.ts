@@ -6,6 +6,7 @@ import {
   stationOf,
 } from '../../../local/kitchenDocs';
 import { liveLineIds } from '../../../local/orderDocs';
+import { type KitchenStaff, marksReady } from '../order/allergy';
 
 /**
  * #1541: what a table's tile says about its food. The clock of a table with food in the kitchen
@@ -33,14 +34,28 @@ export interface KitchenWaitOptions {
   stations?: readonly Station[] | undefined;
   /** Lines this tablet marked served and has not saved yet (the "Deshacer" window). */
   served?: ReadonlySet<string> | undefined;
+  /**
+   * #1573: the staff list with who holds `pos.kitchen`, as Cocina reads it. A "Listo" counts as
+   * Cocina counts it (`marksReady`); none known: only the server's `unproven` mark is read.
+   */
+  kitchen?: KitchenStaff | undefined;
 }
 
-/** The ids the events of `kind` name on this order (`kitchen_ready` or `served`). */
-// TODO: #1573 count a `kitchen_ready` by `marksReady` (allergy.ts), as Cocina does (#1571).
-function namedIds(order: Order, kind: 'kitchen_ready' | 'served'): Set<string> {
+const NOBODY: KitchenStaff = new Map();
+
+/**
+ * The ids the events of `kind` name on this order (`kitchen_ready` or `served`). A "Listo" only
+ * from whom Cocina takes one (#1573, #1575: `marksReady`), so a tile and a ticket agree.
+ */
+function namedIds(
+  order: Order,
+  kind: 'kitchen_ready' | 'served',
+  kitchen: KitchenStaff = NOBODY,
+): Set<string> {
   const found = new Set<string>();
   for (const event of order.events ?? []) {
     if (event.kind !== kind) continue;
+    if (kind === 'kitchen_ready' && !marksReady(event, kitchen)) continue;
     const ids = event.data?.line_ids;
     if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') found.add(id);
   }
@@ -64,13 +79,13 @@ interface Ticket {
 function waitingTickets(
   orders: readonly Order[],
   nowMs: number,
-  { stations: known, served: held }: KitchenWaitOptions,
+  { stations: known, served: held, kitchen }: KitchenWaitOptions,
 ): Ticket[] {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   const stations = known ?? [];
   const found: Ticket[] = [];
   for (const order of orders) {
-    const ready = namedIds(order, 'kitchen_ready');
+    const ready = namedIds(order, 'kitchen_ready', kitchen);
     const served = namedIds(order, 'served');
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
@@ -139,8 +154,9 @@ export function servedTargets(
   orders: readonly Order[],
   nowMs: number,
   stations: readonly Station[],
+  kitchen?: KitchenStaff,
 ): { orderId: string; lineIds: string[] }[] {
-  const tickets = waitingTickets(orders, nowMs, { stations });
+  const tickets = waitingTickets(orders, nowMs, { stations, kitchen });
   if (tickets.length === 0 || tickets.some((ticket) => !ticket.ready)) return [];
   const byOrder = new Map<string, Set<string>>();
   for (const ticket of tickets) {

@@ -27,23 +27,31 @@ export const stillMarking = (item: MenuItem, allergy: LineAllergy | null): boole
  */
 export type KitchenStaff = ReadonlyMap<string, boolean>;
 
+/** A kitchen event as the screens weigh it: its person, and the server's `unproven` mark. */
+export type KitchenEvent = Pick<OrderEvent, 'by' | 'unproven'>;
+
 /**
  * #1571 (proposed, recommended default): a "Revisado" counts only when its person holds
  * `pos.kitchen` in the staff list. One by anybody else, or by a person the list does not have (a
  * forged id, or a cook who left: the waiter sees the dish unchecked again), syncs and the server stores
  * and flags it, never refusing it; no screen reads the dish as checked. The safe side.
+ * #1575 (proposed, recommended default): nor one the server marked `unproven` (no PIN session of
+ * its person on the tablet that pushed it: a modified app passing a real cook's id).
  */
-// TODO: #1575 also skip an event whose person the server could not prove (a forged cook's `by`).
-export const checksAllergy = (event: Pick<OrderEvent, 'by'>, kitchen: KitchenStaff): boolean =>
-  kitchen.get(event.by) === true;
+export const checksAllergy = (event: KitchenEvent, kitchen: KitchenStaff): boolean =>
+  event.unproven !== true && kitchen.get(event.by) === true;
 
 /**
  * #1571 (proposed, recommended default): a "Listo" counts unless the staff list shows its person
  * without `pos.kitchen`. A person the list no longer has (a cook who left in the shift) still
  * clears the ticket, so no done ticket comes back on Cocina; a "Listo" is no safety signal.
+ * #1575 (proposed, recommended default): never one the server marked `unproven`, so a forged
+ * "Listo" takes no ticket (an allergy not yet checked included) off Cocina or the floor. A cook's
+ * honest "Listo" was proven when it arrived, so one who left since still counts. An event this
+ * tablet made and the server has not answered yet carries no mark and counts.
  */
-export const marksReady = (event: Pick<OrderEvent, 'by'>, kitchen: KitchenStaff): boolean =>
-  kitchen.get(event.by) !== false;
+export const marksReady = (event: KitchenEvent, kitchen: KitchenStaff): boolean =>
+  event.unproven !== true && kitchen.get(event.by) !== false;
 
 export { sameAllergy };
 
