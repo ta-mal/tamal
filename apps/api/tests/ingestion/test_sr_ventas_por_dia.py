@@ -12,7 +12,7 @@ import pytest
 from openpyxl import Workbook
 
 from mermia_api.ingestion.errors import MalformedReport, UnknownReport
-from mermia_api.ingestion.registry import parse_file
+from mermia_api.ingestion.registry import _parse_xlsx, parse_file
 
 HEADER = [
     "Fecha",
@@ -276,7 +276,7 @@ def test_a_sheet_with_too_many_rows_is_refused(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(sr_ventas_por_dia, "MAX_ROWS", 1)
     with pytest.raises(MalformedReport) as e:
-        parse_file(report(MON, TUE))
+        _parse_xlsx(report(MON, TUE))
     assert "renglones" in e.value.message_es
 
 

@@ -8,7 +8,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { billBalance, type CreditShare, creditShares } from '@tamal/money';
+import { billBalance, type CreditShare, creditShares, lineShares } from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
   formatCentavos,
@@ -108,12 +108,27 @@ function header(input: BillInput, title: string, when: string): TicketBlock[] {
   return blocks;
 }
 
-function lineBlocks(order: Order, line: OrderLine, context: TicketContext): TicketBlock[] {
+/** #1618: a check's part of a dish checks share, as `@tamal/money`'s `lineShares` gives it. */
+interface SharePart {
+  parts: number;
+  total: number;
+  discount: number;
+}
+
+function lineBlocks(
+  order: Order,
+  line: OrderLine,
+  context: TicketContext,
+  part?: SharePart,
+): TicketBlock[] {
+  const qty = formatLineQty(line, context.weightItems);
   const blocks: TicketBlock[] = [
-    row(
-      `${formatLineQty(line, context.weightItems)} ${line.name}`,
-      formatCentavos(line.amounts.gross),
-    ),
+    part === undefined
+      ? row(`${qty} ${line.name}`, formatCentavos(line.amounts.gross))
+      : row(
+          `${paper.bill.sharePart(part.parts, line.qty === '1' ? null : qty)} ${line.name}`,
+          formatCentavos((part.total + part.discount) as Centavos),
+        ),
   ];
   // #1286: every choice is printed, so a guest checks the bill against what they asked for: a
   // modifier that costs something with a "+", a free one ("Maíz") plain, then the dish's note.
@@ -133,7 +148,8 @@ function lineBlocks(order: Order, line: OrderLine, context: TicketContext): Tick
     // With a discount on the whole order too, the line's amount mixes both: the total
     // discount is printed once, below, and the line only says that it has its own.
     const hasOrderDiscount = order.discount !== undefined && order.discount !== null;
-    blocks.push(row(`   ${label}`, hasOrderDiscount ? '' : formatDeduction(line.amounts.discount)));
+    const amount = part === undefined ? line.amounts.discount : (part.discount as Centavos);
+    blocks.push(row(`   ${label}`, hasOrderDiscount ? '' : formatDeduction(amount)));
   }
   return blocks;
 }
@@ -218,11 +234,26 @@ function build(input: BillInput, paid: boolean): Ticket {
   // In an equal split every check shares every line; otherwise a check owns its lines.
   // #1289: in a split by seat a dish with no seat is no check's own: each check prints its part.
   const bySeat = order.split_mode === 'by_seat';
+  // #1618: a dish some checks share prints on each of their bills, with that check's part.
+  const parts = new Map<string, SharePart>();
+  if (check !== undefined && !equal) {
+    for (const line of allLines) {
+      const part = lineShares(line, order.checks).find((each) => each.checkId === check.id);
+      if (part !== undefined) parts.set(line.id, part);
+    }
+  }
+  const sharedByChecks = (line: OrderLine) => (line.share_check_ids ?? []).length > 0;
   const lines =
     check === undefined || equal
       ? allLines
-      : allLines.filter((line) => line.check_id === check.id && !(bySeat && line.seat == null));
-  const sharedLines = bySeat ? allLines.filter((line) => line.seat == null) : [];
+      : allLines.filter((line) =>
+          sharedByChecks(line)
+            ? parts.has(line.id)
+            : line.check_id === check.id && !(bySeat && line.seat == null),
+        );
+  const sharedLines = bySeat
+    ? allLines.filter((line) => line.seat == null && !sharedByChecks(line))
+    : [];
   const totals = check === undefined ? order.totals : check.totals;
   // What a payment on another check of the table covers of this one (#1058).
   const shares = creditShares(order.checks);
@@ -244,11 +275,16 @@ function build(input: BillInput, paid: boolean): Ticket {
     );
   }
   blocks.push(rule());
-  for (const line of lines) blocks.push(...lineBlocks(order, line, input.context));
+  for (const line of lines) {
+    blocks.push(...lineBlocks(order, line, input.context, parts.get(line.id)));
+  }
   if (check !== undefined && sharedLines.length > 0 && check.in_split !== false) {
     // What is left of the check once its own dishes are taken out is its part of the shared
     // ones (#1429: said with their names, so the guest knows what the amount is for).
-    const own = lines.reduce((sum, line) => sum + line.amounts.net, 0);
+    const own = lines.reduce(
+      (sum, line) => sum + (parts.get(line.id)?.total ?? line.amounts.net),
+      0,
+    );
     const names = [...new Set(sharedLines.map((line) => line.name))].join(', ');
     blocks.push(
       row(
