@@ -191,3 +191,55 @@ export const LOST_ES = {
   cargando: 'Cargando el dinero perdido…',
   error: 'No pudimos cargar el dinero perdido.',
 } as const;
+
+/** Texts of "Tu resumen del sábado" (#214), on the screen and in the message to share. */
+export const DAILY_ES = {
+  titulo: (weekday: string) => `Tu resumen del ${weekday}`,
+  entrada: 'Ventas, utilidad y lo que hay que revisar',
+  sinVentasAyer: 'Ayer no hubo ventas',
+  ultimo: (day: string) => `Tu último resumen es del ${day}.`,
+  volver: 'Finanzas',
+  won: (loss: boolean) => (loss ? 'Perdiste' : 'Ganaste'),
+  ofSales: (pct: string) => `${pct}% de tus ventas`,
+  sold: 'Vendiste ',
+  inTickets: (n: number, change: string) =>
+    ` en ${n === 1 ? '1 cuenta' : `${n.toLocaleString('es-MX')} cuentas`}${change}.`,
+  change: (pct: number | null, was: string) =>
+    pct === null
+      ? ''
+      : pct === 0
+        ? `, igual que ${was}`
+        : `, ${Math.abs(pct)}% ${pct > 0 ? 'más' : 'menos'} que ${was}`,
+  gross: (pesos: string, margin: string | null) =>
+    `Quitando insumos y merma te quedaron ${pesos}${margin === null ? '' : `, un margen de ${margin}%`}.`,
+  costs: (pesos: string) => `La nómina, los gastos y las comisiones del día fueron ${pesos}.`,
+  notEnough: (pesos: string) =>
+    `No alcanzó para la nómina, los gastos y las comisiones del día, que fueron ${pesos}.`,
+  split: (loss: boolean) =>
+    loss ? 'No alcanzó para los gastos del día' : 'A dónde se fue lo que vendiste',
+  piece: { sales: 'Vendiste', supplies: 'Insumos y merma', costs: 'Nómina, gastos y comisiones' },
+  rest: (loss: boolean) => (loss ? 'Te faltó' : 'Te quedó'),
+  week: 'Ventas de los últimos 7 días',
+  noSales: 'sin ventas',
+  places: 'Por sucursal',
+  placeSold: (pesos: string) => `Vendió ${pesos}`,
+  placeWon: (loss: boolean) => (loss ? 'Perdió' : 'Ganó'),
+  placeLine: (name: string, sales: string, loss: boolean, profit: string) =>
+    `${name}: vendió ${sales} y ${loss ? 'perdió' : 'ganó'} ${profit}.`,
+  review: 'Para revisar',
+  held: (n: number) =>
+    n === 1
+      ? '1 cuenta en revisión no suma ventas ni costos'
+      : `${n} cuentas en revisión no suman ventas ni costos`,
+  heldTitle: 'Cuentas en revisión',
+  heldWhy: 'Todavía no cuentan en tus ventas.',
+  heldTotal: 'Sin contar',
+  ticket: (folio: string) => `Cuenta ${folio}`,
+  alerts: (n: number) => times(n, 'alerta pendiente', 'alertas pendientes'),
+  more: (n: number) => ` y ${n} más`,
+  inFinance: 'Ver en Finanzas',
+  share: 'Compartir',
+  loading: 'Cargando tu resumen…',
+  error: 'No pudimos cargar tu resumen.',
+  partial: 'No pudimos cargar las sucursales o lo que hay que revisar.',
+} as const;
