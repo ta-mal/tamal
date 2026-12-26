@@ -16513,7 +16513,8 @@
           "tip_not_theirs",
           "tip_amount_mismatch",
           "tip_paid_self",
-          "hand_over_unverified"
+          "hand_over_unverified",
+          "sold_out_sent"
         ],
         "title": "SyncFlag",
         "type": "string"

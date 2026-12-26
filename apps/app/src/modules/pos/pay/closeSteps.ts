@@ -42,6 +42,7 @@ export async function closeSteps(
   let kitchen: string | null = null;
   if (!done.kitchen) {
     try {
+      // TODO: #1639 hold a dish that ran out while the pay sheet was open (it is still charged).
       const sent = await run.sendOrder(orderId);
       const [bad] = sent.failed;
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
