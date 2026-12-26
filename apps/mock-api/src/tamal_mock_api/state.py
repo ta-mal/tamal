@@ -77,11 +77,19 @@ END_HISTORY_MAX = 32
 # `pos.pay`.
 QR_ACTOR = demo.uid("staff:qr-system")
 QR_DEVICE = demo.uid("device:qr-system")
+
+
+def _remake_cost_on(item: UUID, day: object) -> int | None:
+    """#1597: a demo dish's recipe cost per portion (the demo lives on one day), or None."""
+    return demo.dish_cost(demo.ITEM[item]).cost if item in demo.ITEM else None
+
+
 _CONTEXT = PushContext(
     location_id=demo.LOC,
     device_id=demo.DEVICE,
     proof_keys=UNCHECKED,
     menu_item_ids=frozenset(demo.ITEM),
+    remake_cost_on=_remake_cost_on,
     staff={
         **{person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
         QR_ACTOR: frozenset({Permission.pos_pay}),

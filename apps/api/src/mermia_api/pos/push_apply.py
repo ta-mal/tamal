@@ -51,7 +51,14 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
-from mermia_api.pos import menu_prices, push_prepare, push_store, sales_facts, sales_reproject
+from mermia_api.pos import (
+    menu_prices,
+    push_prepare,
+    push_store,
+    remake_costs,
+    sales_facts,
+    sales_reproject,
+)
 from mermia_api.pos.push_store import Conn, PushDevice
 from tamal_contracts.pos import CashMovementKind, Order, SyncFlag
 from tamal_contracts.sync import (
@@ -379,6 +386,8 @@ def _merge_and_write(
         menu_prices=menu_prices.load(
             conn, device.device_id, orders, stored.orders, day_of, today=day_of(received_at)
         ),
+        # #1597: the recipe cost of the dishes the push's new remakes throw away
+        remake_cost_on=remake_costs.load(conn, device.device_id, orders, stored.orders, day_of),
         staff=known.staff,
         table_cash_staff=known.table_cash_staff,
         former_staff=known.former_staff,
