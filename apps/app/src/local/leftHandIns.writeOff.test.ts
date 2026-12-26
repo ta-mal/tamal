@@ -105,7 +105,7 @@ describe('a manager writes off a closed corte’s cash nobody will hand over (#1
     expect(more).toEqual([]);
     expect(off).toMatchObject({
       kind: 'write_off',
-      amount: 3500,
+      amount: 3000, // #1576: her 5.00 cash tip is hers, never left with her
       reason_code: 'write_off_mistake',
       from_staff_id: ANA.id,
       from_shift_id: closed.id,
@@ -120,12 +120,12 @@ describe('a manager writes off a closed corte’s cash nobody will hand over (#1
     expect(desk?.movements.map((m) => m.kind)).toEqual(['write_off']);
     const corte = await readShiftReport(db, closed.id);
     expect(corte?.report.hand_ins).toMatchObject([
-      { staff_id: ANA.id, pending: 0, received_after_close: 0, written_off: 3500 },
+      { staff_id: ANA.id, pending: 0, received_after_close: 0, written_off: 3000 },
     ]);
     expect(await readMyShift(db, ANA.id)).toMatchObject({
       toHandIn: 0,
       toHandInClosed: 0,
-      writtenOffClosed: 3500,
+      writtenOffClosed: 3000,
     });
     // nothing is left to write off or to receive, and a write-off is never corrected
     await expect(as(GERENTE).writeOffLeftHandIn(ANA.id, 'write_off_left')).rejects.toMatchObject({

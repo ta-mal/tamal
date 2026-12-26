@@ -616,6 +616,11 @@ All 12 decided: ERMO, 2026-12-15, each as recommended below. (The sections above
     days; no contract change.
 12. **Mi turno for waiters.** Decided: ERMO, 2026-12-15: **yes, read-only**, from the device's orders plus the
     server's when online; tip-outs and payroll stay out (PRODUCT.md "Not doing").
+    Addition, proposed (#1576 "propina-tuya", 2026-12-26, ERMO to confirm): where waiters collect,
+    her hand-in card says what of her money is hers, three lines: "Entrega $X al cajero (tus
+    ventas en efectivo)", "Propinas en efectivo: $Y, son tuyas", "Propinas con tarjeta: $Z, te las
+    paga el cajero al recibir" ("ya te las pagó" once paid). The cashier's one "Recibir" pays her
+    own card tips from the drawer; nothing is shared between staff, so it is no tip-out.
 
 ## 12. What a build agent must not do
 

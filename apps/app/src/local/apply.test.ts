@@ -442,6 +442,43 @@ describe('a page of a pull', () => {
   });
 });
 
+describe('a payout of a waiter’s card tips (#1576)', () => {
+  it('stays while the device keeps the order it paid a tip of, though its shift went', async () => {
+    const db = await fresh();
+    const tipped = {
+      ...order(530),
+      payments: [{ id: id(1530), method: 'card', tip: 700, shift_id: id(690), created_at: T0 }],
+    } as Order;
+    const of = (n: number, kind: CashMovement['kind'], covers?: string[]) =>
+      ({
+        id: id(n),
+        shift_id: id(699), // a drawer this device does not hold
+        kind,
+        amount: centavos(700),
+        reason_code: 'waiter_card_tips',
+        from_staff_id: ANA.id,
+        ...(covers === undefined ? {} : { covers_payment_ids: covers }),
+        created_at: T0,
+        created_by: ANA.id,
+        device_id: id(900),
+      }) as CashMovement;
+    await applySnapshot(
+      db,
+      snapshotOf({
+        open_orders: [tipped],
+        cash_movements: [
+          of(701, 'tip_payout', [id(1530)]),
+          of(702, 'tip_payout', [id(1999)]), // a tip of an order no longer here
+          of(703, 'cash_out'),
+        ],
+      }),
+    );
+    await applyPull(db, { ...pullOf('11'), server_time: T0 });
+    const kept = (await db.query(`SELECT id FROM pos_cash_movement ORDER BY id`)).map((r) => r.id);
+    expect(kept).toEqual([id(701)]);
+  });
+});
+
 describe('forgetting the location', () => {
   it('leaves nothing behind: no menu, no orders, no cursor', async () => {
     const db = await fresh();

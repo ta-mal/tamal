@@ -22,11 +22,12 @@ let sent = 0;
 const payAfterSend = { current: false };
 
 interface Screen {
+  noTable: boolean;
   unsentCount: number;
   sending: boolean;
   sendNote: SendNote | null;
 }
-const base: Screen = { unsentCount: 1, sending: false, sendNote: null };
+const base: Screen = { noTable: false, unsentCount: 1, sending: false, sendNote: null };
 const screen = (now: Partial<Screen> = {}) =>
   render(() =>
     usePayAsk({
@@ -142,5 +143,89 @@ describe('usePayAsk: Cuenta with dishes unsent (#1214)', () => {
     flushEffects();
     expect(paid).toEqual([true]);
     expect(shown).toEqual([]);
+  });
+});
+
+describe('usePayAsk: an order with no table (#1594)', () => {
+  it('Cobrar sends at once with no question and opens the pay sheet after a clean send', () => {
+    screen({ noTable: true }).ask();
+    expect(sent).toBe(1);
+    expect(payAfterSend.current).toBe(true);
+    expect(screen({ noTable: true }).asking).toBeNull();
+    screen({ noTable: true, sending: true });
+    screen({ noTable: true, unsentCount: 0, sendNote: { tone: 'ok', text: 'Enviado.' } });
+    flushEffects();
+    screen({ noTable: true, unsentCount: 0 });
+    flushEffects();
+    expect(paid).toEqual([true]);
+  });
+
+  it('a ticket that did not come out never blocks the pay sheet', () => {
+    screen({ noTable: true }).ask();
+    screen({ noTable: true, sending: true });
+    screen({
+      noTable: true,
+      unsentCount: 0,
+      sendNote: { tone: 'bad', text: 'No salió el ticket.' },
+    });
+    flushEffects();
+    screen({ noTable: true, unsentCount: 0 });
+    flushEffects();
+    expect(paid).toEqual([true]);
+  });
+
+  it('a printer note while the order still shows the dish unsent: the pay sheet opens once it shows sent', () => {
+    screen({ noTable: true }).ask();
+    screen({ noTable: true, sending: true });
+    const bad: SendNote = { tone: 'bad', text: 'No salió el ticket.' };
+    screen({ noTable: true, unsentCount: 1, sendNote: bad });
+    flushEffects();
+    expect(paid).toEqual([]);
+    screen({ noTable: true, unsentCount: 0, sendNote: bad });
+    flushEffects();
+    expect(paid).toEqual([true]);
+  });
+
+  it('a send that saved nothing keeps the cashier on the order once the wait is over', () => {
+    vi.useFakeTimers();
+    screen({ noTable: true }).ask();
+    screen({ noTable: true, sending: true });
+    screen({ noTable: true, unsentCount: 1, sendNote: { tone: 'bad', text: 'No se guardó.' } });
+    flushEffects();
+    vi.advanceTimersByTime(3_100);
+    expect(paid).toEqual([]);
+    expect(payAfterSend.current).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('a send that ends with no note and the dish still unsent does not leave Cobrar armed; the next Cobrar goes on', () => {
+    vi.useFakeTimers();
+    screen({ noTable: true }).ask();
+    screen({ noTable: true, sending: true });
+    screen({ noTable: true, unsentCount: 1 });
+    flushEffects();
+    vi.advanceTimersByTime(3_100);
+    expect(payAfterSend.current).toBe(false);
+    expect(paid).toEqual([]);
+    // Refused once: the next Cobrar opens the pay sheet instead of sending again.
+    const before = sent;
+    screen({ noTable: true }).ask();
+    expect(sent).toBe(before);
+    expect(paid).toEqual([true]);
+    vi.useRealTimers();
+  });
+
+  it('a refused send says its note on the pay sheet only for the send that Cobrar started', () => {
+    expect(screen({ noTable: true }).paySend).toBe(false);
+    screen({ noTable: true }).ask();
+    expect(screen({ noTable: true }).paySend).toBe(true);
+    screen({ noTable: true, unsentCount: 0 }).ask();
+    expect(screen({ noTable: true, unsentCount: 0 }).paySend).toBe(false);
+  });
+
+  it('with nothing unsent Cobrar opens the pay sheet and sends nothing', () => {
+    screen({ noTable: true, unsentCount: 0 }).ask();
+    expect(paid).toEqual([true]);
+    expect(sent).toBe(0);
   });
 });

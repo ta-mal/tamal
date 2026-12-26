@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 025d5fdb4c2ba27e3debd1da7a1523fbce91cfea1092fc0857e562d6bc854970
+migrations_sha256: c0d1c377a3f1b2ac8a4c07a53659d01bd96fd40ed9edfaddd94577a9d9633b01
 """
 
 import datetime as dt
@@ -63,6 +63,7 @@ class CashMovementKind(StrEnum):
     withdrawal = "withdrawal"
     correction = "correction"
     write_off = "write_off"
+    tip_payout = "tip_payout"
 
 
 class Channel(StrEnum):

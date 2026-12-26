@@ -158,7 +158,8 @@ describe('the cash desk on the tablet', () => {
       expect(paid.payments?.at(-1)).toMatchObject({ method: 'cash', at_table: true });
       const state = await readCashDesk(db, DEVICE);
       expect(state?.expected).toBe(50000); // the float only: the cash is Ana's
-      expect(state?.handIns).toMatchObject([{ staffId: ANA.id, name: 'Ana', pending: 3500 }]);
+      // #1576 (propina-tuya): her 5.00 cash tip is hers; she hands in the 30.00 sale
+      expect(state?.handIns).toMatchObject([{ staffId: ANA.id, name: 'Ana', pending: 3000 }]);
     });
 
     it('Recibir moves it into the drawer count once, naming her', async () => {
@@ -167,12 +168,12 @@ describe('the cash desk on the tablet', () => {
       const got = await shifts.receiveHandIn(ANA.id);
       expect(got).toMatchObject({
         kind: 'cash_in',
-        amount: 3500,
+        amount: 3000,
         from_staff_id: ANA.id,
         reason_code: 'waiter_hand_in',
       });
       const state = await readCashDesk(db, DEVICE);
-      expect(state?.expected).toBe(53500);
+      expect(state?.expected).toBe(53000);
       expect(state?.handIns).toEqual([]);
       await expect(shifts.receiveHandIn(ANA.id)).rejects.toMatchObject({
         code: 'nothing_to_receive',

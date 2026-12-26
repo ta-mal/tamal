@@ -78,7 +78,8 @@ describe('cash a waiter still holds at the close (#1474)', () => {
     const { cashier } = await anaCharged();
     await cashier.receiveHandIn(ANA.id);
     const closed = await cashier.close({ counted: COUNT, note: null });
-    expect(closed.close?.expected_cash).toBe(53500);
+    // #1576: the 30.00 sale; her 5.00 cash tip is hers
+    expect(closed.close?.expected_cash).toBe(53000);
     expect(closed.close?.hand_ins_left).toBeUndefined();
   });
 
@@ -90,7 +91,7 @@ describe('cash a waiter still holds at the close (#1474)', () => {
     const got = await cashier.receiveHandIn(ANA.id);
     expect(got).toMatchObject({
       kind: 'cash_in',
-      amount: 3500,
+      amount: 3000,
       from_staff_id: ANA.id,
       covers_payment_ids: paid.map((p) => p.id),
     });
@@ -102,7 +103,7 @@ describe('cash a waiter still holds at the close (#1474)', () => {
     expect(closed.close).toMatchObject({
       by: GERENTE.id,
       expected_cash: 50000,
-      hand_ins_left: [{ staff_id: ANA.id, amount: 3500 }],
+      hand_ins_left: [{ staff_id: ANA.id, amount: 3000 }],
     });
   });
 
@@ -115,8 +116,8 @@ describe('cash a waiter still holds at the close (#1474)', () => {
     expect(closed.close?.hand_ins_left).toEqual([
       {
         staff_id: ANA.id,
-        amount: 3500,
-        payments: [{ payment_id: paid?.id, amount: 3500 }],
+        amount: 3000,
+        payments: [{ payment_id: paid?.id, amount: 3000 }],
         short: 0,
         spare: 0,
       },

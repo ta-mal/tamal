@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Centavos } from '@tamal/api-client';
 import type { OtherHandIn } from '../../../local/crossHandIns';
-import type { DeskHandIn } from '../../../local/shiftStore';
+import type { DeskHandIn, DeskTipsOwed } from '../../../local/shiftStore';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 
@@ -13,12 +13,15 @@ interface Row {
   name: string;
   pending: number;
   elsewhere: { cashier: string | null; amount: number }[];
+  /** #1576: her card tips "Recibir" pays from the drawer. */
+  tips: number;
 }
 
 function rowsOf(
   own: readonly DeskHandIn[],
   others: readonly OtherHandIn[],
   names: ReadonlyMap<string, string>,
+  tips: readonly DeskTipsOwed[] = [],
 ): Row[] {
   const rows = new Map<string, Row>();
   const rowOf = (staffId: string): Row => {
@@ -29,6 +32,7 @@ function rowsOf(
       name: names.get(staffId) ?? T.unknownWaiter,
       pending: 0,
       elsewhere: [],
+      tips: 0,
     };
     rows.set(staffId, fresh);
     return fresh;
@@ -43,6 +47,11 @@ function rowsOf(
     row.pending += o.hand.pending;
     row.elsewhere.push({ cashier: names.get(o.openedBy) ?? null, amount: o.hand.pending });
   }
+  for (const t of tips) {
+    const row = rowOf(t.staffId);
+    row.name = t.name ?? row.name;
+    row.tips += t.amount;
+  }
   return [...rows.values()];
 }
 
@@ -51,18 +60,26 @@ function rowsOf(
  * they have not handed over yet. One tap on "Recibir" moves what a waiter holds into the drawer's
  * count (a cash-in that names her). Not a shortage: it was never in the drawer. #1511 (proposed,
  * "cualquier-turno"): with what her tablet charged into another open shift of the location, said
- * on her row; the same tap receives it too.
+ * on her row; the same tap receives it too. #1576 (proposed, "propina-tuya"): her row also says
+ * the card tips the same tap pays her from the drawer, before it; a waiter owed only card tips
+ * has a row whose tap pays them.
  */
 export function HandIns(props: {
   handIns: readonly DeskHandIn[];
   others?: readonly OtherHandIn[];
+  tips?: readonly DeskTipsOwed[];
   staffNames?: ReadonlyMap<string, string>;
   onReceive: (staffId: string) => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
-  const rows = rowsOf(props.handIns, props.others ?? [], props.staffNames ?? new Map());
+  const rows = rowsOf(
+    props.handIns,
+    props.others ?? [],
+    props.staffNames ?? new Map(),
+    props.tips ?? [],
+  );
   if (rows.length === 0) return null;
   const receive = (staffId: string) => {
     // a ref, not the state: two taps in one frame must receive it once
@@ -90,23 +107,32 @@ export function HandIns(props: {
         {rows.map((h) => (
           <li key={h.staffId} className="cash-row" data-testid="cash-handin">
             <span className="cash-what">
-              <b>{T.handInOwes(h.name, formatCentavos(h.pending as Centavos))}</b>
+              <b>
+                {h.pending > 0
+                  ? T.handInOwes(h.name, formatCentavos(h.pending as Centavos))
+                  : T.tipsOnlyOwed(h.name)}
+              </b>
               {h.elsewhere.map((e, i) => (
                 <small key={i} className="cash-note" data-testid="cash-handin-elsewhere">
                   {T.handInElsewhere(formatCentavos(e.amount as Centavos), e.cashier)}
                 </small>
               ))}
+              {h.tips > 0 && (
+                <small className="cash-note cash-pay-tips" data-testid="cash-handin-tips">
+                  {T.handInPayTips(formatCentavos(h.tips as Centavos))}
+                </small>
+              )}
             </span>
             <button
               type="button"
               className="btn btn-primary btn-pos"
-              aria-label={T.receiveAria(h.name)}
+              aria-label={h.pending > 0 ? T.receiveAria(h.name) : T.payTipsAria(h.name)}
               disabled={busy !== null}
               onClick={() => {
                 receive(h.staffId);
               }}
             >
-              {T.receive}
+              {h.pending > 0 ? T.receive : T.payTips}
             </button>
           </li>
         ))}

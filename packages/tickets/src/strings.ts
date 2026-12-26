@@ -172,6 +172,8 @@ export const paper = {
     handInReceivedElsewhere: 'Recibido en otra caja',
     handInPending: (name: string) => `Por entregar: ${name}`,
     handInReason: 'Entrega de mesero',
+    // #1576 (proposed, "propina-tuya"): the reason of a payout of a waiter's card tips
+    tipPayoutReason: 'Pago a mesero',
     // #1502 (proposed, "dar-por-perdido"): what a manager wrote off; never counted as owed
     handInWrittenOff: 'Dado por perdido',
     writeOffReason: {
@@ -205,6 +207,8 @@ export const paper = {
       withdrawal: 'Retiro',
       correction: 'Corrección',
       write_off: 'Dado por perdido',
+      // #1576 (proposed, "propina-tuya"): the cashier paid a waiter her card tips from the drawer
+      tip_payout: 'Propinas con tarjeta pagadas',
     } satisfies Record<CashMovementKind, string>,
     by: (name: string) => `Registró ${name}`,
     authorizedBy: (name: string) => `Autorizó ${name}`,

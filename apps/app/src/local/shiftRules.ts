@@ -8,7 +8,7 @@ import type {
   ShiftClose,
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
-import { atTable, type TableCash, tableCash } from './handIn';
+import { atTable, handInWorth, type TableCash, tableCash } from './handIn';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -396,7 +396,8 @@ export function ordersTaken(
 
 /**
  * What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed,
- * and (#1502) a write-off of a closed corte's cash nothing: it is in no drawer.
+ * and (#1502) a write-off of a closed corte's cash nothing: it is in no drawer. #1576: a payout
+ * of a waiter's card tips (`tip_payout`) is cash out, whatever its flags.
  */
 export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): Centavos {
   if (movement.kind === 'write_off') return 0 as Centavos;
@@ -432,10 +433,10 @@ export function expectedCashOf(
     // a waiter's cash that left the drawer again: a refund the drawer paid (#1475, #1485)
     tableCash(shift, counted, out, movements, paidElsewhere(shift, out, all)).takenBack,
     // #1489: another drawer's waiter's cash this one paid back (`taken` holds every order)
-    ...refundsPaidBy(shift, taken, known, closedWeekdays).flatMap((p) => [
-      negateCentavos(p.amount),
-      negateCentavos(p.tip ?? ZERO),
-    ]),
+    // #1576: the sale cash it held, never her tip (`handInWorth`)
+    ...refundsPaidBy(shift, taken, known, closedWeekdays).map((p) =>
+      negateCentavos(handInWorth(p) as Centavos),
+    ),
   ]);
 }
 
