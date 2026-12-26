@@ -35,6 +35,8 @@ def unproven_events(acts: Iterable[Act], proven: Callable[[Act], bool]) -> froze
     )
 
 
+# TODO: #1580 item 4 (threat model): the vouch's proof does not sign `data.event_id`, and a
+# modified tablet can brute-force a PIN offline (contract 5.7); record the limit or go further.
 def unvouched_vouches(
     stored: Order | None, merged: Order, staff: Mapping[UUID, Collection[Permission]] | None
 ) -> frozenset[UUID]:
