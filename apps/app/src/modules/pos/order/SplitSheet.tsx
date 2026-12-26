@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { PosError } from '../../../local/orderDocs';
 import {
   currentPlacement,
+  currentShares,
   MAX_CHECKS,
   openingChoices,
   placeDishes,
@@ -20,7 +21,13 @@ import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
 import { type OriginSplit, type Origins, originSplit } from '../../../local/lineOrigins';
 import { counts } from './lines';
-import { byOriginOrder, dishOriginText, originChipNote } from './origins';
+import {
+  byOriginOrder,
+  dishOriginText,
+  holdsOriginShares,
+  originChipNote,
+  picksByOrigin,
+} from './origins';
 
 const T = S.pos.split;
 
@@ -144,29 +151,31 @@ export function SplitSheet({
   const bySeatShown = bySeatSaved && keepsSeats;
 
   // #1621: the sheet's dishes sit by table as "Por mesa de origen" puts them: its checks are named
-  // "Mesa 1", "Mesa 2" in the preview.
+  // "Mesa 1", "Mesa 2" in the preview (#1641: a shared dish belongs to no table's check).
   const byOriginPicked =
     byOrigin !== null &&
     mode === 'by_item' &&
     count === byOrigin.count &&
-    Object.entries(byOrigin.placement).every(([line, seq]) => placement[line] === seq);
+    picksByOrigin(byOrigin, placement, shareRows);
 
   // #1621: "Por mesa de origen" is lit while the saved split and the sheet both hold it.
   const byOriginShown = useMemo(() => {
     if (byOrigin === null || order.split_mode !== 'by_item' || mode !== 'by_item') return false;
-    // #1618: a shared dish (saved, or being picked in the sheet) is not the split by table: a tap
-    // on the chip splits by table again, unsharing it, instead of closing the sheet.
-    if (Object.keys(shareRows).length > 0) return false;
-    if (
-      (order.lines ?? []).some((line) => counts(line) && (line.share_check_ids ?? []).length > 0)
-    ) {
-      return false;
-    }
     const inSplit = order.checks.filter((check) => check.in_split !== false).length;
     if (inSplit !== byOrigin.count || count !== byOrigin.count) return false;
     const now = currentPlacement(order);
-    return Object.entries(byOrigin.placement).every(
-      ([line, seq]) => now[line] === seq && placement[line] === seq,
+    if (
+      !Object.entries(byOrigin.placement).every(
+        ([line, seq]) => now[line] === seq && placement[line] === seq,
+      )
+    ) {
+      return false;
+    }
+    // #1625: what came after the join is shared by every check, saved and in the sheet. #1618:
+    // any other share (saved, or being picked in the sheet) is not the split by table: a tap on
+    // the chip splits by table again instead of closing the sheet.
+    return (
+      holdsOriginShares(currentShares(order), byOrigin) && holdsOriginShares(shareRows, byOrigin)
     );
   }, [order, byOrigin, mode, count, placement, shareRows]);
 
