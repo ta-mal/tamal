@@ -259,6 +259,28 @@ SHORT_NAMES = {
     "P060": "FLAN",
 }
 
+# #1544: what a waiter can tell a guest. Allergens are `tamal_contracts.catalog.Allergen` values;
+# a dish with a description and no allergens is one the restaurant has not said about (the POS
+# says "Sin información de alérgenos"), as is every dish not listed here.
+DISH_INFO: dict[str, tuple[str, tuple[str, ...]]] = {
+    "P001": (
+        "Tortilla de maíz, cerdo al pastor, piña, cebolla y cilantro. "
+        "Se sirven con salsa macha de cacahuate y ajonjolí.",
+        ("peanut", "sesame"),
+    ),
+    "P009": ("Tortilla de harina, queso Oaxaca, cerdo al pastor y piña.", ("milk", "gluten")),
+    "P020": ("Tortilla de maíz hecha a mano y queso Oaxaca.", ("milk",)),
+    "P025": ("Telera, cerdo al pastor, aguacate, jitomate, cebolla y frijol.", ("gluten",)),
+    "P030": ("Aguacate, jitomate, cebolla, cilantro, chile serrano y limón; totopos de maíz.", ()),
+    "P040": ("Arroz, leche, azúcar y canela.", ("milk",)),
+    "P050": (
+        "Cerveza clara, limón, sal, salsa inglesa, salsa picante y chile en polvo.",
+        ("gluten", "fish"),
+    ),
+    "P060": ("Huevo, leche condensada, leche evaporada, queso crema y caramelo.", ("milk", "egg")),
+    "P062": ("Masa de harina de trigo frita, azúcar y canela.", ("gluten",)),
+}
+
 
 def menu_price(code: str) -> int:
     """Gross centavos with IVA at Centro."""

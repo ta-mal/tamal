@@ -517,6 +517,31 @@
   padding: 0;
   list-style: none;
 }
+/* #1544: the twelve allergens as a grid of ticks; "Qué lleva" as a short text box. */
+.menu-allergen-pick {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0 12px;
+}
+.field textarea.menu-description {
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: 400 16px/1.4 var(--font-sans);
+  box-shadow: var(--shadow-sm);
+  caret-color: var(--primary);
+  resize: vertical;
+}
+.field textarea.menu-description:focus {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.2);
+}
+.field textarea.menu-description[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
 .check {
   display: flex;
   align-items: center;

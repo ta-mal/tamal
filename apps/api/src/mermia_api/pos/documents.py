@@ -13,7 +13,8 @@ What a device at the location sees of each thing:
   `station_id` and `is_available` are the location's (`menu_item_location`), and the station only
   when it is an active station of this location; `modifier_group_ids` only the active groups, in
   the order they are asked (TM-289: what a fresh snapshot leaves out, a pull leaves out too).
-  `has_recipe`: a confirmed recipe in effect today.
+  `has_recipe`: a confirmed recipe in effect today. `description` and `allergens` (#1544): the
+  item's own, what a waiter tells a guest.
 - `ModifierGroup.options[].ingredient_effects`: always empty. Recipe quantities are costing data
   a POS role may not read.
 - `PosStaff.pin`: a verifier made for the asking device (`verifier_hash(its verifier key, the
@@ -75,7 +76,8 @@ select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
              join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
              where mg.tenant_id = i.tenant_id and mg.menu_item_id = i.id and g.is_active
              order by mg.sort_order, g.id),
-       i.open_price, i.sold_by_weight, i.min_weight_kg, i.min_price
+       i.open_price, i.sold_by_weight, i.min_weight_kg, i.min_price,
+       i.description, i.allergens
 from {_IDS}
 join public.menu_item i on i.tenant_id = %(tenant)s and i.id = x.id
 join public.tenant t on t.id = i.tenant_id
@@ -121,6 +123,7 @@ def menu_items(
             sku=r[8], sort_order=r[9], is_active=r[10], is_available=r[11], has_recipe=r[12],
             version=r[13], modifier_group_ids=list(r[14]), open_price=r[15],
             sold_by_weight=r[16], min_weight_kg=r[17], min_price=r[18],
+            description=r[19], allergens=list(r[20]),
         )
         for r in rows
     ]  # fmt: skip
