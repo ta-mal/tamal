@@ -1050,7 +1050,9 @@ class CashMovement(Model):
         "waiter's, another location's, not a card payment or with no tip) stays owed to its "
         "waiter, and the payout is flagged `tip_not_theirs` when the server already holds that "
         "payment as it arrives. Only payouts are matched against payouts (`duplicate_hand_in`), "
-        "and receipts against receipts.",
+        "and receipts against receipts: a payout of a tip is a duplicate when another stored "
+        "payout pays it, or names it and goes to a waiter who ever held the order (assigned, "
+        "handed, opened it or rang a line on it).",
     )
     from_shift_id: UUID | None = Field(
         default=None,

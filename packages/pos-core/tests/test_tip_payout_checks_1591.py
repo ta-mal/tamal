@@ -229,6 +229,16 @@ def test_a_payout_flagged_for_one_foreign_id_still_paid_the_rest() -> None:
     assert second.flags == [SyncFlag.duplicate_hand_in]
 
 
+def test_a_silent_reassign_after_a_payout_never_makes_a_second_one_clean() -> None:
+    # security review round 3: Pedro opened and kept the table and was paid; a modified tablet
+    # pushes the order reassigned to Ana with no hand-over, and a payout to her of his tip
+    held = _arrive([CARD], _to(WAITER, 1, t=31))
+    ctx = _ctx([CARD], list(held.values()), OTHER.device_id)
+    moved = edit(CARD, 40, assigned_to=ANA)
+    (second,) = _merge(ctx, moved, _to(ANA, 2, t=41, into=OTHER))
+    assert SyncFlag.duplicate_hand_in in second.flags
+
+
 def test_a_payment_left_unread_cannot_hide_a_payout() -> None:
     # security review round 2: a flood of made-up ids pushes Pedro's past the push's limits
     ctx = replace(_ctx([], [], OPEN.device_id), tips_unread=frozenset({_pay_id(CARD)}))

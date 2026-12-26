@@ -31,8 +31,7 @@ export function pays(
   if (order === undefined) return true;
   const pay = (order.payments ?? []).find((p) => p.id === paymentId);
   return (
-    pay !== undefined &&
-    pay.method === 'card' &&
+    pay?.method === 'card' &&
     (pay.tip ?? 0) > 0 &&
     waiterAt(order, Date.parse(pay.created_at)) === payout.from_staff_id
   );

@@ -338,7 +338,8 @@ MAX_TIP_PAYOUTS = 500
 naming them are read (a tablet's payouts name its waiters' card payments of a day), so a forged
 push cannot make the push read more. A payment left unread is in `TipChecks.unread`: a payout
 naming one is flagged `tip_amount_mismatch` (security review: made-up ids never hide a real
-one)."""
+one). Past the stored-payout limit every payment the push names counts as unread, so every
+payout of that push is flagged (false flags, never a hidden tip)."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -170,9 +170,11 @@ def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1576, #1591: a payout that pays a tip (`pays`) another standing payout the server holds
     (`ctx.tip_payouts`) already paid: two drawers paid the same tip. The other counts for a tip
     it pays now, or one of an order its waiter ever held (`_held_by`: security review, a
-    hand-over pushed later, unchecked until #1602, must not make a second payout of a paid tip
-    look clean), never for a tip of a table its waiter never held (so a cashier's payout to
-    herself that arrived before the order never makes the honest one after it a second one).
+    hand-over pushed later or a silent reassign, unchecked until #1602, must not make a second
+    payout of a paid tip look clean), never for a tip of a table its waiter never held (so a
+    cashier's payout to herself never makes the honest one a second one once the order is on
+    the server; two payouts that both arrive before it are both read as paying, and the second
+    is flagged).
     Its own id is not another payout. Receipts are not read here
     (`table_cash.covered_payments_of` is receipts only)."""
     if not is_tip_payout(movement):
@@ -194,8 +196,12 @@ def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
 
 
 def _held_by(order: Order) -> set[UUID | None]:
-    """Everyone who held the order at some time: `assigned_to` and each hand-over's ends."""
-    ends: set[UUID | None] = {order.assigned_to}
+    """Everyone who held the order at some time: `assigned_to`, each hand-over's ends, and
+    from facts never rewritten, who opened it and who rang its lines (security review round 3:
+    `assigned_to` can change with no hand-over, so it alone could drop the waiter who was
+    paid). Not who took its payments: a cashier's payout to herself stays no payout of it."""
+    ends: set[UUID | None] = {order.assigned_to, order.opened_by}
+    ends |= {line.created_by for line in order.lines}
     for e in order.events:
         if e.kind is OrderEventKind.waiter_changed:
             ends |= {_staff(e.data.get("from")), _staff(e.data.get("to"))}
