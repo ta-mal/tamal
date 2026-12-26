@@ -108,8 +108,9 @@ def test_a_dish_taken_off_leaves_its_table_without_a_check() -> None:
 
 
 def test_a_join_of_thousands_of_dishes_reads_each_bill_once() -> None:
-    """Review (security round 1): event data has no size limit. A chained join of 3,000 dishes
-    reads each bill's joins once, not once per dish (seconds per call before)."""
+    """Review (security round 1, skeptic round 2): event data has no size limit. A chained join
+    of 3,000 dishes reads each bill's joins and table moves once, not once per dish (seconds per
+    call before)."""
     count = 3000
     target, middle, first = (UUID(int=n) for n in (1, 2, 3))
     copies = [UUID(int=10_000 + i) for i in range(count)]
@@ -139,8 +140,20 @@ def test_a_join_of_thousands_of_dishes_reads_each_bill_once() -> None:
             data=data,
         )
 
+    # Review round 2: the source bill's table moves are not sorted again for each dish either.
+    moves = [
+        p.OrderEvent(
+            id=UUID(int=60_000 + i),
+            kind=p.OrderEventKind.table_changed,
+            at=at - dt.timedelta(seconds=count - i),
+            by=UUID(int=1),
+            device_id=UUID(int=20),
+            data={"from_table_id": str(UUID(int=600 + i)), "to_table_id": str(UUID(int=601 + i))},
+        )
+        for i in range(2000)
+    ]
     bills = {
-        first: bill(first, 503, dishes, []),
+        first: bill(first, 503, dishes, moves),
         middle: bill(
             middle, 502, middles, [join(1, first, list(zip(middles, dishes, strict=True)))]
         ),

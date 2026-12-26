@@ -105,12 +105,15 @@ def _side(event: OrderEvent, prefix: str) -> Origin:
     )
 
 
-def _table_at(bill: Order, at: int | None) -> Origin:
-    """The table `bill` was on at instant `at`, from its `table_changed` events."""
-    moves = _ordered(bill.events, OrderEventKind.table_changed)
-    if at is not None and moves:
-        before = [m for m in moves if _us(m.at) <= at]
-        return _side(before[-1], "to") if before else _side(moves[0], "from")
+def _table_at(bill: Order, at: int | None, moves: list[OrderEvent] | None = None) -> Origin:
+    """The table `bill` was on at instant `at` (None: now), from its `table_changed` events
+    (`moves`, oldest first, when the caller already sorted them)."""
+    if at is not None:
+        if moves is None:
+            moves = _ordered(bill.events, OrderEventKind.table_changed)
+        if moves:
+            before = [m for m in moves if _us(m.at) <= at]
+            return _side(before[-1], "to") if before else _side(moves[0], "from")
     if bill.table_id is None:
         return UNKNOWN
     return Origin(bill.table_id, _text(bill.table_label))
@@ -143,6 +146,7 @@ def _dish_origin(
         if source is not None:
             return _dish_origin(bills, source, dish, depth + 1, sources)
     # The bill is gone with its join: the table it had then is the one it has now.
+    # TODO: #1630 read the source's own origins at its join (its shared dishes, a move before).
     return _table_at(bill, None)
 
 
@@ -161,13 +165,15 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
     """The origins of `order`'s dishes; `bills` holds the other bills in sight, by id."""
     by_id = {x.id: x for x in order.lines}
     copied: dict[UUID, Origin] = {}
-    # Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes,
-    # whatever table it moved to since; they read as its home table.
-    folded: set[UUID] = set()
+    # Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes. A
+    # fold before or with the bill's join reads as its home table (the table at the join).
+    # A fold after the bill's join brings what the joined party asked for: shared. Copy -> instant.
+    folded: dict[UUID, int] = {}
     joined_at: int | None = None
     sources: dict[UUID, dict[UUID, UUID]] = {}
+    moves = _ordered(order.events, OrderEventKind.table_changed)
     for mark in _marks(order):
-        own = _table_at(order, mark.at)
+        own = _table_at(order, mark.at, moves)
         taken: dict[UUID, Origin] = {}
         for copy, dish in mark.copies.items():
             if copy in by_id and copy not in copied and copy not in taken:
@@ -183,17 +189,18 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
         for copy, origin in taken.items():
             copied[copy] = origin
             if origin.table is not None and origin.key == own.key:
-                folded.add(copy)
+                folded[copy] = mark.at
         # A bill not in sight proves no other table: it may be a fold of this one.
         if joined_at is None and any(o.table is not None and o.key != own.key for o in found):
             joined_at = mark.at
-    home = _table_at(order, joined_at)
+    home = _table_at(order, joined_at, moves)
     by_line: dict[UUID, LineOrigin] = {}
     for x in order.lines:
         root = _root(x, by_id)
         known = copied.get(root.id)
         if root.id in folded:
-            by_line[x.id] = home
+            after = joined_at is not None and folded[root.id] > joined_at
+            by_line[x.id] = SHARED if after else home
         elif known is not None:
             by_line[x.id] = known
         elif joined_at is not None and _us(root.created_at) >= joined_at:

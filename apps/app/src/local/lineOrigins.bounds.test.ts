@@ -41,7 +41,7 @@ function bill(
 }
 
 describe('a join carrying thousands of dishes', () => {
-  it('reads each bill once, not once per dish (stays fast)', () => {
+  it("reads each bill's joins and moves once, not once per dish (stays fast)", () => {
     const count = 3000;
     const [target, middle, first] = [uuid(1), uuid(2), uuid(3)];
     const copies = Array.from({ length: count }, (_, i) => uuid(10_000 + i));
@@ -53,8 +53,15 @@ describe('a join carrying thousands of dishes', () => {
       at: AT,
       data: { from_order_id: from, copy_of: pairs.map(([copy, dish]) => ({ copy, dish })) },
     });
+    // Review round 2: the source bill's table moves are not sorted again for each dish either.
+    const moves = Array.from({ length: 2000 }, (_, i) => ({
+      id: uuid(60_000 + i),
+      kind: 'table_changed' as const,
+      at: new Date(Date.parse(AT) - (count - i) * 1000).toISOString(),
+      data: { from_table_id: uuid(600 + i), to_table_id: uuid(601 + i) },
+    }));
     const bills = new Map([
-      [first, bill(first, uuid(503), dishes, [])],
+      [first, bill(first, uuid(503), dishes, moves)],
       [
         middle,
         bill(middle, uuid(502), middles, [

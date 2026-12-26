@@ -2070,8 +2070,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     known table other than the bill's own (by `table_changed` events, the table it was on at that
     instant) is the bill's join; a fold of the bill's own table, or a bill the reader does not
     hold, is none. A line rung on the bill before it comes from that table; after it, it is
-    shared; a copy from the bill's own table at its join (a fold) is the bill's own dish and
-    comes from that same table, wherever the bill moved since; a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
+    shared; a copy from the table the bill was on at that copy's join (a fold) is the bill's own
+    dish: a fold before the bill's join, or at its instant, comes from the table the bill was on
+    at its join (like a line rung before it), a fold after it is shared; a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
     compare in whole microseconds, ids in canonical form. "Por mesa de origen" puts each dish on
     its table's check (the bill's own table first, then by join), the shared ones on check 1, and
     saves it as an ordinary `by_item` split (rule 5).
