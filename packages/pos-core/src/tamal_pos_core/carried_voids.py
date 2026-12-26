@@ -65,6 +65,9 @@ taken off with a manager's PIN, the tablet that rang it, modified, can fold S in
 after the take-off with a "copy" it sends to the kitchen again and carry the void on to it with
 no PIN; since #1539 item 8 the corte counts that void once with the take-off it carries.
 
+#1539 item 1: a join's carry the server stored on an unsent copy that a later push brings sent is
+tied the same way, the join held and the fold new (`late_copies.sent_late`).
+
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
 paid before the void (`paid_carries.on_paid_checks`), a join's carry included: a void there
 would leave money nobody is told to give back, so the bill is held for a manager. Since #1539
@@ -101,6 +104,7 @@ from tamal_pos_core.copy_of import (
 )
 from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.identity import Act, void_act
+from tamal_pos_core.late_copies import late_sources_needed, sent_late
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
 from tamal_pos_core.paid_carries import on_paid_checks
@@ -141,12 +145,20 @@ def fold_sources_needed(pushed: Iterable[Order], stored: Mapping[UUID, Order]) -
     nothing else). None past `MAX_FOLD_SOURCES`: a push cannot make the server read a location's
     bills, and a void it cannot tie to a fold is held. It reads the pushed order, not the merged
     one `_carried_now` checks, so its list may under-read (that void is held), never read past
-    the held folds that name a candidate, at most `MAX_FOLD_SOURCES` bills."""
+    the held folds that name a candidate and the joined bills of `late_copies` (#1539 item 1),
+    at most `MAX_FOLD_SOURCES` bills."""
+    # TODO: #1586 apply the cap per order, so one order past it holds no other order's carries.
     needed: set[UUID] = set()
     for order in pushed:
         held = stored.get(order.id)
-        candidates = _candidates(order, held) if held is not None else set()
-        if held is None or not candidates:
+        if held is None:
+            continue
+        # #1539 item 1: the joined bill behind a carry held on a copy this push sends
+        needed |= late_sources_needed(order, held) - stored.keys()
+        if len(needed) > MAX_FOLD_SOURCES:
+            return []
+        candidates = _candidates(order, held)
+        if not candidates:
             continue
         for event in held.events:
             source_id = as_id(event.data.get("from_order_id"))
@@ -299,8 +311,8 @@ def _raced_now(
     return found
 
 
-# TODO: #1539 a sent copy reaching the server after the join that carried a void onto it (the
-# other bill out of that push), and a take-off of a dish unsent there, are still held.
+# TODO: #1539 item 2 a take-off of a dish unsent on the joined bill is still held. Item 1 (a sent
+# copy reaching the server after the join that carried a void onto it) is `late_copies`.
 def _carried_now(
     order: Order,
     sight: MergeSight,
@@ -381,6 +393,7 @@ def carried_voids(
     that raced a fold; None carries none)."""
     now = (
         _carried_now(order, sight, held, staff, proven, tolerance, device)
+        | sent_late(order, sight, held, staff, tolerance)
         if sight is not None
         else set()
     )
