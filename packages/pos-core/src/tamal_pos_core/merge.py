@@ -755,7 +755,13 @@ def merge_order(
     auto = auto_join_of(merged, sight) if sight is not None else NO_AUTO_JOIN
     # #1444: a person's void a join carried to the copy of the same dish needs no new PIN.
     carried = carried_voids(
-        merged, sight, stored, ctx.staff, partial(_proven, ctx=ctx), ctx.clock_skew_tolerance
+        merged,
+        sight,
+        stored,
+        ctx.staff,
+        partial(_proven, ctx=ctx),
+        ctx.clock_skew_tolerance,
+        device=ctx.device_id,
     )
     auto = replace(auto, lines=auto.lines | carried)
     # #1334: a no-PIN undo the server received too long after the payment is stored, never

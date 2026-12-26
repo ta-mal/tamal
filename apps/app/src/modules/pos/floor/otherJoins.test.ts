@@ -47,6 +47,26 @@ describe('joins another tablet made, seen from the floor', () => {
     expect(joinsByOthers(after, known, ME)).toEqual([]);
   });
 
+  // #1447: the rescue's mark that only carried a take-off on moved no dish.
+  it('says nothing of a mark that only carried a take-off on', () => {
+    const known: KnownMarks = new Map();
+    joinsByOthers(floorOf([bill(1), bill(2)]), known, ME);
+    const marked = withMark(bill(1), 'm1', OTHER);
+    const events = (marked.events ?? []).map((e) =>
+      e.id === 'm1' ? { ...e, data: { line_count: 0, carried_take_offs: 1 } } : e,
+    );
+    expect(joinsByOthers(floorOf([{ ...marked, events }]), known, ME)).toEqual([]);
+    // A mark that names copies moved dishes, whatever else it says: it is told.
+    const withCopies = (marked.events ?? []).map((e) =>
+      e.id === 'm1'
+        ? { ...e, id: 'm2', data: { line_count: 0, carried_take_offs: 1, copy_of: [] } }
+        : e,
+    );
+    expect(joinsByOthers(floorOf([{ ...marked, events: withCopies }]), known, ME)).toEqual([
+      MESA.id,
+    ]);
+  });
+
   it('never tells this tablet about its own join', () => {
     const known: KnownMarks = new Map();
     joinsByOthers(floorOf([bill(1), bill(2)]), known, ME);

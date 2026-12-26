@@ -233,6 +233,33 @@ def joins_into(source: Order, target: Order) -> frozenset[dt.datetime]:
     )
 
 
+def held_folds(order: Order) -> dict[UUID, list[tuple[dt.datetime, UUID, UUID]]]:
+    """#1447: each copy the `merged_in` events of `order` name in their `copy_of`, with the
+    event's instant, the bill it came from and the version it says the copy is, by copy id, for
+    the copies whose id is that version's on the order. Read once per order (round 1 review: a
+    push must not make the server rescan the events per line)."""
+    found: dict[UUID, list[tuple[dt.datetime, UUID, UUID]]] = {}
+    for event in order.events:
+        source_id = as_id(event.data.get("from_order_id"))
+        if event.kind is not OrderEventKind.merged_in or source_id is None:
+            continue
+        for copy, claim in copies_in([event]).items():
+            if copy == stable_id("line", claim.line, order.id):
+                found.setdefault(copy, []).append((event.at, source_id, claim.line))
+    return found
+
+
+def taken_off_by_version(source: Order) -> dict[UUID, list[OrderLine]]:
+    """#1447: `source`'s lines taken off by a person (not a fold's `merged` move), by the version
+    each carries (`versions_of`; a line that names none carries itself)."""
+    versions = versions_of(source)
+    found: dict[UUID, list[OrderLine]] = {}
+    for x in source.lines:
+        if x.void is not None and x.void.reason_code != MERGED:
+            found.setdefault(versions.get(x.id, x.id), []).append(x)
+    return found
+
+
 class CarriedInCorte:
     """#1444: a void a join wrote on an order's copy of a dish a person took off after a station
     received it, on the bill it joined (`carried_voids`). That take-off is counted on its own
@@ -241,8 +268,10 @@ class CarriedInCorte:
     (`copies_on`) sent at the copy's instant (by the tablets' stamps) and taken off before it
     (`before_join`), and sees the fold that made the copy (`Folds.made`: the bill it came from is
     in `orders` too); never on an order held `permission_missing`. The corte cannot tell what the
-    server held before a push, so the merge's check is stricter. Anything else is counted: a void
-    counted twice is better than one hidden. Each bill's events and `copy_of` are read once."""
+    server held before a push, so the merge's check is stricter. Since #1447 also a void a later
+    mark of that bill carried onto the copy a fold of it made of a sent line taken off before
+    that fold (a take-off that raced it, `_raced`). Anything else is counted: a void counted
+    twice is better than one hidden. Each bill's events and `copy_of` are read once."""
 
     def __init__(
         self, orders: Mapping[UUID, Order], tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
@@ -252,6 +281,9 @@ class CarriedInCorte:
         self._joins: dict[UUID, dict[tuple[dt.datetime, UUID], list[Order]]] = {}
         self._copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
         self._folds: dict[UUID, Folds] = {}
+        self._held_folds: dict[UUID, dict[UUID, list[tuple[dt.datetime, UUID, UUID]]]] = {}
+        self._offs: dict[UUID, dict[UUID, list[OrderLine]]] = {}
+        self._folded: dict[UUID, frozenset[dt.datetime]] = {}
 
     def _joins_of(self, order: Order) -> dict[tuple[dt.datetime, UUID], list[Order]]:
         """The bills joined into `order`, by the instant and the person of each join."""
@@ -283,6 +315,34 @@ class CarriedInCorte:
             found = self._copies[source.id] = copies_on(source, target, off)
         return found
 
+    def _raced(self, order: Order, source: Order, line: OrderLine) -> bool:
+        """#1447: `line` is the copy a fold of `source` into `order` made of a line a person had
+        taken off on `source` before that fold and before `line`'s void (a take-off that raced
+        the fold, carried on later): a `merged_in` event from `source` at an instant it was
+        merged into `order` names `line` as the copy of a version V, `line`'s id is V's on
+        `order`, and `source` holds a sent line of V of the same dish, sent at the same instant,
+        taken off by a person (not a fold's move)."""
+        void = line.void
+        assert void is not None
+        folds = self._held_folds.get(order.id)
+        if folds is None:
+            folds = self._held_folds[order.id] = held_folds(order)
+        if source.id not in self._offs:  # a bill is merged into one bill only
+            self._offs[source.id] = taken_off_by_version(source)
+            self._folded[source.id] = joins_into(source, order)
+        folded = self._folded[source.id]
+        return any(
+            fold in folded
+            and from_id == source.id
+            and x.void is not None
+            and x.sent_at == line.sent_at
+            and copy_key(x) == copy_key(line)
+            and before_join(x.void, fold, self._tolerance)
+            and before_join(x.void, void.at, self._tolerance)
+            for fold, from_id, version in folds.get(line.id, ())
+            for x in self._offs[source.id].get(version, ())
+        )
+
     def carried(self, order: Order, line: OrderLine) -> bool:
         void = line.void
         if void is None or void.authorized_by is not None:
@@ -290,6 +350,8 @@ class CarriedInCorte:
         if SyncFlag.permission_missing in order.flags:
             return False
         for source in self._joins_of(order).get((void.at, void.by), ()):
+            if self._raced(order, source, line):
+                return True
             for x, version in self._copies_of(source, order.id).get(line.id, ()):
                 assert x.void is not None
                 if (

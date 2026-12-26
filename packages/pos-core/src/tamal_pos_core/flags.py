@@ -35,7 +35,7 @@ from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
-from tamal_pos_core.table_cash import is_cross_receipt
+from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -528,10 +528,15 @@ def flags_of_cash_movement(
         # (`table_cash.CROSS_HELD_BY`). One whose target the server does not hold (it arrived
         # first, or names a movement it never had) cannot be told apart from such a correction,
         # so it is a manager's too (security review); a tablet pushes the receipt first.
+        # #1527: so is correcting a receipt of a closed shift's left cash (`is_left_receipt`, a
+        # manager's itself): it changes what that corte says was received after the close, and
+        # changes nothing there while flagged (`table_cash.received_after_close`)
         if movement.kind is CashMovementKind.correction:
             aimed = target if target is not None and target.id == movement.corrects_id else None
-            if aimed is None or (
-                is_cross_receipt(aimed) and _held_closed(aimed.from_shift_id, ctx)
+            if (
+                aimed is None
+                or is_left_receipt(aimed)
+                or (is_cross_receipt(aimed) and _held_closed(aimed.from_shift_id, ctx))
             ):
                 manager = True
         if manager and not _allowed(

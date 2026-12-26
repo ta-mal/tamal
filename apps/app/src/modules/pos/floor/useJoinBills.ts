@@ -50,7 +50,9 @@ export function useAutoJoin(
   useEffect(() => {
     if (commands === null || deviceId === null || floor === null || paused) return;
     // #1268: dishes this tablet folded onto a bill that another tablet had folded away go on to
-    // the bill that one went into. A no-op (one query) when nothing is stranded.
+    // the bill that one went into, and (#1447) a take-off of a dish it rang that raced a fold is
+    // carried on. One query and a few reads (folded bills of the last two days with such a
+    // take-off) when there is nothing to do.
     commands.rescueStrandedDishes().catch(() => undefined);
     for (const [tableId, orders] of doubledTables(floor)) {
       if (only !== undefined && only !== tableId) continue;

@@ -35,9 +35,12 @@ def test_a_second_receipt_of_the_same_cash_is_stored_and_flagged(day: Day) -> No
     manager, waiter = day.rig.person("manager"), day.rig.person("waiter")
     closed, following = _shifts(day, manager, waiter)
     first = _receipt(closed, following, waiter, manager)
-    (result,) = day.rig.push(day.centro, cash=[first], sent=SENT).results
+    # TM-1527: behind the manager's PIN session, or the first is held and receives nothing
+    sessions = [day.rig.session(day.centro, manager, at(135))]
+    answer = day.rig.push(day.centro, cash=[first], sessions=sessions, sent=SENT)
+    (result,) = [r for r in answer.results if r.id == first.id]
     assert result.outcome.value == "applied", result
-    assert p.SyncFlag.duplicate_hand_in not in result.flags
+    assert result.flags == [], result
 
     second = _receipt(closed, following, waiter, manager)
     (result,) = day.rig.push(day.centro, cash=[second], sent=SENT).results
@@ -66,7 +69,9 @@ def test_an_old_closed_shift_stays_in_the_snapshot_while_her_cash_is_owed(day: D
         reason_code="counted_wrong", corrects_id=receipt.id, created_at=at(150),
         created_by=manager, device_id=following.device_id,
     )  # fmt: skip
-    day.rig.push(day.centro, cash=[receipt, fix], sent=SENT)
+    # TM-1527: behind the manager's PIN session, or the correction is held and counts for nothing
+    sessions = [day.rig.session(day.centro, manager, at(135))]
+    day.rig.push(day.centro, cash=[receipt, fix], sessions=sessions, sent=SENT)
     snap = _snapshot(day)
     assert closed.id in {s.id for s in snap.left_shifts}
     assert {receipt.id, fix.id} <= {m.id for m in snap.cash_movements}

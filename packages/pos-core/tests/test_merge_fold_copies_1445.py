@@ -6,9 +6,10 @@ stays.
    superseded version is backed by the line it copies, so no `price_changed`.
 2. A version sent and taken off by a manager on one tablet's bill while another tablet's fold
    held its copy sent on the bill that stays: the fold carries the manager's void (`#1444`).
-   When the server already holds that bill merged into the same one, no join of the push
-   carries the void, so the bill that stays is held `permission_missing` and both voids count
-   (#1444 review round 3; #1447).
+   When the server already holds that bill merged into the same one, a second fold's marks have
+   the first fold's ids, so no mark of the push carries the void: the bill that stays is held
+   `permission_missing` and both voids count (#1444 review round 3; #1447 review round 1;
+   #1539).
 3. Two tablets each changed C's unsent dish and each folded it: the change born last counts,
    whatever instant each fold copied it at (`data.copy_of[].at`)."""
 
@@ -63,9 +64,12 @@ def test_the_copy_of_a_superseded_version_is_no_price_change() -> None:
 
 def test_a_second_fold_of_the_same_bill_carrying_a_take_off_is_held_and_counted() -> None:
     """X's tablet folded C into A (A's copy of V1 sent, live) before it saw a manager take V1
-    off on Y's tablet; Y, offline, then folds C into A too, its copy taken off and unsent. The
-    server already holds C merged into A, so no join of this push carries the take-off: A is
-    held for a manager, and the corte counts both voids."""
+    off on Y's tablet; Y, offline, then folds C into A too, its copy taken off and unsent. A
+    tablet gives a fold's marks ids made from the two bills and the copies (`tableJoin.ts`), so
+    Y's marks have X's ids and the server, adding events by id, keeps X's: no mark of this push
+    is at Y's void, nothing carries it, and A is held for a manager while the corte counts both
+    voids (#1447 review round 1). The tablet that rang V1 carries a raced take-off on with marks
+    of its own (`test_merge_fold_void_race_1447.py`); this void, stored first, stays held."""
     v1 = sent(3, 61, item=2)
     v1_off = v1.model_copy(update={"void": void(80, authorized_by=MANAGER)})
     v1_a = copy(v1, A, 200)
@@ -73,11 +77,11 @@ def test_a_second_fold_of_the_same_bill_carrying_a_take_off_is_held_and_counted(
         A: bill(1, [A1, v1_a], [merged_in(1, 200, C, [entry(v1_a.id, v1.id, v1.id)])], id=A),
         C: bill(3, [v1_off], out_events(3, 200, A), id=C, **gone(3, 200, A)),
     }
-    # TODO: #1447 a second fold of a bill the server holds merged into the same target, carrying
+    # TODO: #1539 a second fold of a bill the server holds merged into the same target, carrying
     # a take-off the first fold had not seen, is held for a manager.
     y_copy = carried(copy(v1, A, FOLD, sent_at=None), FOLD)
-    y_a = bill(1, [A1, y_copy], [merged_in(5, FOLD, C, [entry(v1_a.id, v1.id, v1.id)])], id=A)
-    y_c = bill(3, [v1_off], out_events(4, FOLD, A), id=C, **gone(4, FOLD, A))
+    y_a = bill(1, [A1, y_copy], [merged_in(1, FOLD, C, [entry(v1_a.id, v1.id, v1.id)])], id=A)
+    y_c = bill(3, [v1_off], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A))
     flags, after = push([y_a, y_c], held)
     assert SyncFlag.permission_missing in flags[A]
     assert [x.id for x in live(after[A])] == [A1.id]

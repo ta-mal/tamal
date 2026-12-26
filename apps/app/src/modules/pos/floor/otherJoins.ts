@@ -8,8 +8,22 @@ import type { Floor } from '../../../local/queries';
  */
 export type KnownMarks = Map<string, Set<string>>;
 
-const marksOf = (order: Order) =>
-  (order.events ?? []).filter((event) => event.kind === 'merged_in');
+/**
+ * The bill's `merged_in` marks of joins. #1447: a mark that moved no dish and only carried
+ * take-offs on (`carried_take_offs`, the stranded-dish rescue's) is no join: nobody is told.
+ */
+export const joinMarksOf = (order: Order) =>
+  (order.events ?? []).filter(
+    (event) =>
+      event.kind === 'merged_in' &&
+      !(
+        event.data?.line_count === 0 &&
+        typeof event.data.carried_take_offs === 'number' &&
+        event.data.copy_of === undefined
+      ),
+  );
+
+const marksOf = joinMarksOf;
 
 /**
  * The tables whose bills another device joined since the last call. `known` is updated in place.

@@ -63,20 +63,29 @@ export function crossStands(movement: Pick<CashMovement, 'flags'>): boolean {
 }
 
 /**
+ * #1527 (proposed): a receipt of a closed corte's left cash, or a correction of one, that counts
+ * in that closed corte: none of `WRITE_OFF_HELD_BY` on it. The server's `left_stands`.
+ */
+export const leftStands = crossStands;
+
+/**
  * #1487 (proposed, "siguiente-turno"): what later shifts received from each waiter of what the
  * close of `shiftId` left with her: the `cash_in` movements of any shift that name it
- * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. The
- * server's `received_after_close`.
+ * (`from_shift_id`) plus the corrections that point at them, never below 0 per person. #1527: a
+ * correction of such a receipt is a manager's too; a receipt or a correction the server held
+ * (`leftStands` false) receives nothing here (it stays in its own drawer's count). The server's
+ * `received_after_close`.
  */
 export function receivedAfterClose(
   shiftId: string,
   movements: readonly CashMovement[],
 ): Map<string, number> {
-  const fixes = fixesOf(movements);
+  const fixes = fixesOf(movements.filter(leftStands));
   const got = new Map<string, number>();
   for (const m of movements) {
     if (m.kind !== 'cash_in' || m.from_shift_id !== shiftId || m.from_staff_id == null) continue;
     if (isCrossReceipt(m)) continue; // #1511: received while the shift was open
+    if (!leftStands(m)) continue; // #1527: held as not a manager's
     got.set(m.from_staff_id, (got.get(m.from_staff_id) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
   }
   for (const [who, amount] of got) got.set(who, Math.max(0, amount));

@@ -115,7 +115,8 @@ def test_a_receipt_of_a_shift_closed_in_the_same_push_is_not_flagged() -> None:
 def test_receive_correct_and_receive_the_rest_in_one_push_flags_nothing() -> None:
     """Skeptic round 1: a correction in the same push lowers what its receipt received."""
     first = _receipt(1)
-    fixed = _fix(2, first, -3000)
+    # #1527: the correction of such a receipt is a manager's too, or it lowers nothing
+    fixed = _fix(2, first, -3000).model_copy(update={"authorized_by": MANAGER})
     rest = _receipt(3, t=41).model_copy(update={"amount": 3000})
     merged = merge_push(
         push(first, fixed, rest, device_id=DEVICE0),
