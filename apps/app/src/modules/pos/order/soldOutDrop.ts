@@ -1,5 +1,5 @@
 import type { Order, OrderLine } from '@tamal/api-client';
-import { PosError, removeLine } from '../../../local/orderDocs';
+import { removeLine } from '../../../local/orderDocs';
 
 /**
  * #1626 (skeptic rounds 4 and 5): which sold-out dishes nobody sent Cobrar and Cuenta may take
@@ -17,11 +17,12 @@ export function droppableSoldOut(
   const keys = new Set<string>();
   let rest = order;
   for (const row of rows) {
+    // Any refusal keeps the dish: this runs while the screen draws, so it never throws.
     try {
       rest = removeLine(rest, row.line.id, { by: '', deviceId: '', now: Date.now() });
       keys.add(row.key);
-    } catch (error) {
-      if (!(error instanceof PosError)) throw error;
+    } catch {
+      continue;
     }
   }
   return keys;

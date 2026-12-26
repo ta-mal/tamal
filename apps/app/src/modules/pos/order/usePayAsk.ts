@@ -169,6 +169,7 @@ export function usePayAsk({
   );
 
   // #1626: the sold-out dishes are off the order on screen: send the rest, or go on.
+  // TODO: #1639 a dish that runs out during the drop leaves it waiting (a new Cobrar asks again).
   useEffect(() => {
     if (dropping === null || !dropping.done || soldOut > 0) return;
     setDropping(null);
