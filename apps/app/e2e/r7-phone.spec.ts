@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './base';
+import { tapDish } from './helpers';
 import {
   floorAsBeto,
   isPhone,
@@ -52,23 +53,36 @@ for (const size of PHONES) {
       page,
     }) => {
       const [name] = await makeReal(page, 1);
+      expect(name).toBeTruthy();
       const label = await floorAsBeto(page, size);
       await openTable(page, label);
       await clearSearch(page);
-      const tile = page.locator('.pos-tile').nth(2);
-      const tapped = await tile.boundingBox();
-      await tile
-        .getByRole('button')
-        .first()
-        .click({ position: { x: 20, y: 10 } });
+      // #1612: the test's own dish, by name, in its own category (the first). The n-th tile was
+      // whatever the shared menu put there: the menu opens on "Lo más pedido" only when the sales
+      // landed first, other tests' dishes come and go, and a dish that asks for a choice first
+      // shows no "added" notice.
+      const firstCategory = menu(page).locator('.pos-cats .pos-chip:not([data-tab="top"])').first();
+      await firstCategory.press('Enter');
+      await expect(firstCategory).toHaveAttribute('aria-pressed', 'true');
+      const tile = page.locator('.pos-order .pos-tile', {
+        has: page.locator('.pos-item', { hasText: name ?? '' }),
+      });
+      await tile.evaluate((el) => {
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
+      // A key press on the dish itself: a list that moves under a click can't send it elsewhere.
+      await tapDish(tile.locator('.pos-item'));
       const toast = page.getByTestId('added-toast').locator('.pos-toast');
       await expect(toast).toBeVisible();
       await page.evaluate(() =>
         Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))),
       );
+      // Both measured now: a dish that landed meanwhile may have moved the tile.
       const note = await toast.boundingBox();
+      const tapped = await tile.boundingBox();
       await shot(page, 'phone-toast');
       expect(tapped).not.toBeNull();
+      expect(note).not.toBeNull();
       if (tapped !== null && note !== null) {
         const apart = note.y + note.height <= tapped.y || note.y >= tapped.y + tapped.height;
         expect(
@@ -76,7 +90,6 @@ for (const size of PHONES) {
           `toast ${JSON.stringify(note)} over the tapped tile ${JSON.stringify(tapped)}`,
         ).toBe(true);
       }
-      expect(name).toBeTruthy();
     });
 
     test('after a send and after a split the menu keeps its rows', async ({ page }) => {
