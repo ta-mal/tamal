@@ -64,7 +64,7 @@ from tamal_pos_core import (
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.table_cash import covered_payments_of, is_cross_receipt, left_received_of
-from tamal_pos_core.tip_payout import payouts_of_orders
+from tamal_pos_core.tip_payout import by_payment, is_tip_payout, payouts_of_orders
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
@@ -229,6 +229,9 @@ class PosState:
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`
             covered_payments=covered_payments_of(m for _, m in self.cash.values()),
+            # #1591: a payout is checked against the tips it names, and against other payouts
+            tip_payouts={m.id: m for _, m in self.cash.values() if is_tip_payout(m)},
+            tip_orders=by_payment(order for _, order in self.orders.values()),
             # #1521: what a close left is read with other drawers' receipts of its cash
             cross_receipts={
                 m.id: m

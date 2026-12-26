@@ -1,4 +1,4 @@
--- #1597 (proposed, recommended default "rehacer-libre"; contract v0.123.0): "Rehacer" on a sent dish, a
+-- #1597 (proposed, recommended default "rehacer-libre"; contract v0.124.0): "Rehacer" on a sent dish, a
 -- remake with no manager's PIN and no price change.
 --
 -- 1. A new value of app.order_event_kind, `line_remade`, last, where tamal_contracts.pos.OrderEventKind

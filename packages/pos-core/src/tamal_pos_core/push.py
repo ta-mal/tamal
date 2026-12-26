@@ -306,6 +306,10 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 backed_by[order.id] = backed_by.get(order.id, frozenset()) | merged_order.backed_by
     # #1496: what a receipt's closed shift left, that shift closed in this push too
     ctx = replace(ctx, left_closes={k: s for k, s in shifts.items() if s.close is not None})
+    # #1591: whose tip each payment a payout names is, read from this push's orders too
+    pushed_pays = {pay.id: o for o in changed_orders.values() for pay in o.payments}
+    if pushed_pays:
+        ctx = replace(ctx, tip_orders={**ctx.tip_orders, **pushed_pays})
     for movement in checked.cash_movements:
         if isinstance(movement, PushResult):
             results.append(movement)
@@ -350,6 +354,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             covered = covered_payments_of([merged])
             if covered:
                 ctx = replace(ctx, covered_payments={**covered, **ctx.covered_payments})
+            # #1591: and a later payout in this push of a tip this one pays
+            if merged.kind is CashMovementKind.tip_payout and merged.id not in ctx.refused_cash:
+                ctx = replace(ctx, tip_payouts={**ctx.tip_payouts, merged.id: merged})
             # #1521: what a close left is read with another drawer's receipt of its cash, or a
             # correction of one, merged earlier in this push (as merged, with its flags); never
             # one the server refuses before writing (security review of #1524)

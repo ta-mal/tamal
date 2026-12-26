@@ -17,7 +17,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import CashMovement, PinSession, Shift
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 
 DEFAULT_CLOCK_SKEW_TOLERANCE = dt.timedelta(minutes=5)
 # How long after a PIN was typed the server still takes that person's work on that device as
@@ -156,7 +156,29 @@ class PushContext:
     """#1511 (proposed): by payment id, a receipt the server already holds that covers it
     (`CashMovement.covers_payment_ids`, in any shift of the location): a new receipt that covers
     one of them is stored and flagged `duplicate_hand_in` (two drawers count that cash).
-    `merge_push` adds each new receipt of the push."""
+    `merge_push` adds each new receipt of the push. #1591: receipts only (`cash_in`); payouts
+    are matched against payouts (`tip_payouts`)."""
+
+    tip_payouts: Mapping[UUID, CashMovement] = field(default_factory=dict)
+    """#1591 (proposed): by id, the payouts of card tips (`tip_payout`) the server already holds
+    that name a payment the push's payouts name, with their flags: a new payout that pays a tip
+    one of them pays is `duplicate_hand_in` (`tip_payout.paid_twice`). `merge_push` adds each
+    new payout of the push."""
+
+    tip_orders: Mapping[UUID, Order] = field(default_factory=dict)
+    """#1591 (proposed): by payment id, the order of this location the server holds with that
+    payment, for the payments the push's payouts name: whose tip each is (`tip_payout.pays`).
+    A payment in neither this nor `tips_elsewhere` is not on the server yet: nothing is told
+    of it. `merge_push` adds the push's own orders."""
+
+    tips_unread: frozenset[UUID] = frozenset()
+    """#1591 (security review): the payments the push's payouts name that the caller did not
+    read, past its limits: a payout naming one is flagged `tip_amount_mismatch` (it cannot be
+    checked), so a flood of made-up ids never hides a real one."""
+
+    tips_elsewhere: frozenset[UUID] = frozenset()
+    """#1591: the payments the push's payouts name that the server holds in another location of
+    the tenant: no tip of theirs is paid from this drawer (`tip_not_theirs`)."""
 
     cross_receipts: Mapping[UUID, CashMovement] = field(default_factory=dict)
     """#1521 (proposed): by id, the receipts the server already holds of a waiter's cash charged

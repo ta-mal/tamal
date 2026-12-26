@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.123.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.124.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -337,7 +337,10 @@ export type SyncFlag =
   | 'reference_redacted'
   | 'device_qr_fact'
   | 'table_cash_cleared'
-  | 'duplicate_hand_in';
+  | 'duplicate_hand_in'
+  | 'tip_not_theirs'
+  | 'tip_amount_mismatch'
+  | 'tip_paid_self';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**
@@ -349,7 +352,7 @@ export interface CashMovement {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   corrects_id?: string | null;
-  /** Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.120.0 (#1576, proposed, "propina-tuya") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout or receipt names is stored and flagged `duplicate_hand_in`, and its amount still left its drawer. */
+  /** Since v0.93.0 (#1475, proposed): only with `from_staff_id`. The payments at the table of that waiter this receipt receives, by id (it may be empty: a receipt that makes up what an earlier one fell short of). A covered payment reversed later was paid back from the drawer; one no receipt covers is still hers to hand over. Ids that are not her cash at the table of this shift count for nothing. Null: a receipt from before v0.93.0, counted by its amount alone. Since v0.120.0 (#1576, proposed, "propina-tuya") a payment at the table is worth its `amount` to the receipt, never its `tip`: the waiter keeps her cash tips; what a receipt received above the amounts it covers (an older app's, with her tips in it) is no cash the drawer expects. A `tip_payout` names the card payments whose tips it pays (required there, at least one): a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` pays no tip (its amount still left its drawer); a payout naming a payment another stored payout paid is stored and flagged `duplicate_hand_in`, and its amount still left its drawer. Since v0.123.0 (#1591, proposed): a payout pays only the card tips of the waiter it names, `from_staff_id`: the waiter who held the order when the card payment was made (the order's `waiter_changed` events; before the first, `opened_by`; after the last, never `assigned_to` alone: with `opened_by` counting 1 and each hand-over adding 1 to its `to` and taking 1 from its `from`, the only person above 0, else the last `to` above 0, else the last `to`), read by every device and the server alike once they hold the order. A payment it names that is not such a tip (another waiter's, another location's, not a card payment or with no tip) stays owed to its waiter, and the payout is flagged `tip_not_theirs` when the server already holds that payment as it arrives. Only payouts are matched against payouts (`duplicate_hand_in`), and receipts against receipts: a payout of a tip is a duplicate when another stored payout pays it, or names it and goes to a waiter who ever held the order (assigned, handed, opened it or rang a line on it). */
   covers_payment_ids?: string[] | null;
   created_at: string;
   created_by: string;
@@ -2337,7 +2340,7 @@ export interface OrderEvent {
   reason_code?: string | null;
   /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. */
   unproven?: boolean;
-  /** Since v0.123.0 (#1597, proposed): on a `line_remade`, what the dish thrown away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by weight) on the order's business date, times the line's quantity, rounded once. The server's, like `unproven`: set once when the server first stores the event, never changed, and what a push brings is ignored. Null: the dish has no recipe cost, the event is no remake, or the server has not answered yet. */
+  /** Since v0.124.0 (#1597, proposed): on a `line_remade`, what the dish thrown away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by weight) on the order's business date, times the line's quantity, rounded once. The server's, like `unproven`: set once when the server first stores the event, never changed, and what a push brings is ignored. Null: the dish has no recipe cost, the event is no remake, or the server has not answered yet. */
   waste_cost?: Centavos | null;
 }
 
@@ -4000,15 +4003,15 @@ export interface ShiftReport {
   qr_in_review_omitted?: number;
   /** Since v0.54.0 (#954, proposed): the tips of every payment in review, listed or not. */
   qr_in_review_tips?: Centavos;
-  /** Since v0.123.0 (#1597): the sum of their `waste_cost`: what the dishes thrown away cost at their recipe cost. */
+  /** Since v0.124.0 (#1597): the sum of their `waste_cost`: what the dishes thrown away cost at their recipe cost. */
   remakes_cost?: Centavos;
   /**
-   * Since v0.123.0 (#1597, proposed): the dishes remade with "Rehacer" on the orders of this shift's sales (the `line_remade` events that name a line of their order), each once.
+   * Since v0.124.0 (#1597, proposed): the dishes remade with "Rehacer" on the orders of this shift's sales (the `line_remade` events that name a line of their order), each once.
    * @minimum 0
    */
   remakes_count?: number;
   /**
-   * Since v0.123.0 (#1597): of `remakes_count`, those with no `waste_cost` (no recipe cost, or not answered by the server yet), printed "sin costo registrado".
+   * Since v0.124.0 (#1597): of `remakes_count`, those with no `waste_cost` (no recipe cost, or not answered by the server yet), printed "sin costo registrado".
    * @minimum 0
    */
   remakes_without_cost?: number;
