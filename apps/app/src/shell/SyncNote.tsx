@@ -31,8 +31,7 @@ export function SyncNote() {
     // the chip, and its explanation, stay put unless the attempt lasts. TM-1568: so does "No se
     // pudo subir" through each routine pull.
     // TM-1584: so do "No se pudo sincronizar" and "Actualiza la app": on a phone their text takes
-    // another number of rows than "Sincronizando…", and the floor moved at each pull. (The row
-    // also keeps room for two lines of chips, `.greeting-notes` in frame.css.)
+    // another number of rows than "Sincronizando…", and the floor moved at each pull.
     if (
       status === 'syncing' &&
       (shown === 'upToDate' ||
