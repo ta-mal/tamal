@@ -37,6 +37,7 @@ import {
   tableCashOf,
 } from './shiftRules';
 import { keepOrders } from './corteKept';
+import { correctionIsManagers } from './correctionNeeds';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -50,6 +51,7 @@ import { localWrites, notifyWrite } from './writes';
  *
  * Who may: opening and closing need `pos.shift`, a movement or a correction `pos.cash_movement`
  * (a person without it asks a manager to do it; a manager's PIN on the spot is #175's next step).
+ * #1530: a correction of a closed corte's receipt needs `pos.reopen` too (`correctionIsManagers`).
  */
 
 export interface CashDesk {
@@ -90,6 +92,11 @@ export interface CashDesk {
    * corrects it. Both stay in their drawer's `expected` until then.
    */
   receivedTwice: ReadonlySet<string>;
+  /**
+   * #1530: the ids of this drawer's receipts of a closed corte's cash (`correctionIsManagers`):
+   * correcting one needs `pos.reopen` too, so Caja asks a manager's PIN before it saves.
+   */
+  managerFixes: ReadonlySet<string>;
   /** #1510: the people this tablet knows by id, so a receipt can say whose cash it was. */
   staffNames: ReadonlyMap<string, string>;
 }
@@ -260,6 +267,12 @@ export async function heldShifts(db: LocalDb): Promise<Shift[]> {
   return rows.map((row) => JSON.parse(String(row.doc)) as Shift);
 }
 
+/** #1530: the shifts this tablet holds open (a 'stale' one is not), this tablet's own included. */
+async function openShiftIds(db: LocalDb, shift: Shift): Promise<ReadonlySet<string>> {
+  const open = (await heldShifts(db)).filter((s) => s.status === 'open').map((s) => s.id);
+  return new Set([...open, shift.id]);
+}
+
 /**
  * What the shift's drawer should hold, as the server works it out (`shiftRules.expectedCashOf`):
  * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
@@ -309,6 +322,10 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const receivedTwice = new Set([...left.twice].filter((one) => mine.has(one)));
   const staffNames = await staffNamesOf(db);
   const otherHandIns = await otherHandInsOf(db, shift);
+  const open = await openShiftIds(db, shift);
+  const managerFixes = new Set(
+    standing.filter((m) => correctionIsManagers(m, open)).map((m) => m.id),
+  );
   const desk = {
     shift,
     movements,
@@ -317,6 +334,7 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
     otherHandIns,
     leftHandIns,
     receivedTwice,
+    managerFixes,
     staffNames,
   };
   try {
@@ -392,41 +410,82 @@ export function createShiftCommands(
   const actorAt = (now: number): Actor => ({ by: who.staffId, deviceId: who.deviceId, now });
 
   /**
-   * A command on this tablet's open shift. With `approval`, a person who lacks `permission` is
-   * allowed by that manager (who must hold it): `work` then gets the approval to sign with.
+   * With `approval`, a person who lacks some of `permissions` is allowed by that manager, who must
+   * hold every one she lacks (the server's rule: the maker or the authorizer holds each). One PIN
+   * covers them all, so nobody is asked twice. Null: she holds them all and needs no manager.
+   */
+  async function allowedFor(
+    db: LocalDb,
+    permissions: readonly string[],
+    approval: CashApproval | undefined,
+  ): Promise<CashApproval | null> {
+    const lacking: string[] = [];
+    let refusal: unknown = null;
+    for (const permission of permissions) {
+      try {
+        await can(db, who.staffId, permission);
+      } catch (refused) {
+        lacking.push(permission);
+        refusal ??= refused;
+      }
+    }
+    if (lacking.length === 0) return null;
+    if (approval === undefined) throw refusal;
+    // The sheet offers only the right people, but the PIN's owner is checked here too: the
+    // server flags `permission_missing` for a proof by someone who may not allow it.
+    await can(db, who.staffId, 'pos.shift'); // the asker is active staff of this tablet
+    for (const permission of lacking) {
+      try {
+        await can(db, approval.staffId, permission);
+      } catch {
+        throw new PosError('approver_not_allowed', 'that person may not allow this');
+      }
+    }
+    return approval;
+  }
+
+  /**
+   * A command on this tablet's open shift. With `approval`, a person who lacks the permission is
+   * allowed by that manager (who must hold it): `work` then gets the approval to sign with. #1530:
+   * `needs` may be worked out from the open shift (what a correction needs depends on its target).
    */
   function onOpenShift<T>(
-    permission: string,
+    needs: string | ((db: LocalDb, shift: Shift) => Promise<readonly string[]>),
     work: (db: LocalDb, shift: Shift, actor: Actor, approval: CashApproval | null) => Promise<T>,
     approval?: CashApproval,
   ): Promise<T> {
     return serially(async () => {
       try {
         const db = await writable(database);
-        let allowedBy: CashApproval | null = null;
-        try {
-          await can(db, who.staffId, permission);
-        } catch (refused) {
-          if (approval === undefined) throw refused;
-          // The sheet offers only the right people, but the PIN's owner is checked here too: the
-          // server flags `permission_missing` for a proof by someone who may not allow it.
-          await can(db, who.staffId, 'pos.shift'); // the asker is active staff of this tablet
-          try {
-            await can(db, approval.staffId, permission);
-          } catch {
-            throw new PosError('approver_not_allowed', 'that person may not allow this');
-          }
-          allowedBy = approval;
-        }
+        // a fixed permission is checked before the shift is read, as it always was
+        let allowedBy = typeof needs === 'string' ? await allowedFor(db, [needs], approval) : null;
         const shift = await myShift(db, who.deviceId);
         if (shift === null)
           throw new PosError('no_open_shift', 'no cash shift is open on this tablet');
+        if (typeof needs !== 'string')
+          allowedBy = await allowedFor(db, await needs(db, shift), approval);
         return await work(db, shift, actorAt(clock()), allowedBy);
       } finally {
         // A proof key is for one proof: whatever happened, it ends here.
         approval?.keys.proofKey.fill(0);
       }
     });
+  }
+
+  /**
+   * #1530: a correction needs `pos.cash_movement`, and `pos.reopen` too when its target is a
+   * closed corte's receipt (`correctionIsManagers`), so the PIN is asked before, never held after.
+   */
+  async function correctionNeeds(
+    db: LocalDb,
+    shift: Shift,
+    movementId: string,
+  ): Promise<readonly string[]> {
+    const target = (await standingOf(db, shift.id)).find((m) => m.id === movementId);
+    if (target === undefined) return ['pos.cash_movement']; // `correct` says it is not here
+    return correctionIsManagers(target, await openShiftIds(db, shift))
+      ? ['pos.cash_movement', 'pos.reopen']
+      : ['pos.cash_movement'];
   }
 
   /** The movement with the manager's name and proof on it, made once it is known to be valid. */
@@ -588,10 +647,9 @@ export function createShiftCommands(
       return settleLeftHandIn(staffId, 'write_off', reason, approval);
     },
 
-    // TODO: #1530 a receipt of a closed corte's cash is a manager's to correct (`pos.reopen`)
     correct: (movementId, { approval, ...input }) =>
       onOpenShift(
-        'pos.cash_movement',
+        (db, shift) => correctionNeeds(db, shift, movementId),
         async (db, shift, actor, allowedBy) => {
           // a refused movement is in no drawer: nothing to correct (Caja offers no "Corregir")
           const all = await standingOf(db, shift.id);

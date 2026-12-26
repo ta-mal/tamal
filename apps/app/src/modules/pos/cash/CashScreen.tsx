@@ -28,6 +28,7 @@ import { Ledger, time } from './Ledger';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
 import { CashApproval } from './CashApproval';
+import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
@@ -207,6 +208,11 @@ export function CashScreen() {
   // A person without the cash permission has a manager's PIN allow each movement (#1028)
   const askManager =
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
+  // #1530: and a correction of a closed corte's receipt asks one who may reopen, before it saves
+  const askToCorrect = (movement: CashMovement) =>
+    pos === null
+      ? null
+      : correctionAsk(movement.id, desk.managerFixes, pos.permissions, pos.authority);
   const labelOf = (code: string) =>
     reasons.find((r) => r.code === code)?.label ??
     (code === HAND_IN_REASON
@@ -278,8 +284,10 @@ export function CashScreen() {
         }}
         onRemoveTwice={(movement) => {
           // #1508: a person who may not record cash gets the sheet, already filled in: only the
-          // manager's PIN is left to type
-          if (askManager !== null) {
+          // manager's PIN is left to type; #1530: so does one who may not reopen, for a closed
+          // corte's receipt
+          // TODO: #1556 a test of this branch (the sheet on $0.00 with the manager pad)
+          if (askToCorrect(movement) !== null) {
             setPanel({ kind: 'correct', movement, toZero: true });
             return Promise.resolve();
           }
@@ -312,7 +320,8 @@ export function CashScreen() {
                   ...reasons,
                 ]
           }
-          authority={askManager}
+          authority={pos?.authority ?? null}
+          ask={askToCorrect(panel.movement)}
           onSave={(input) => commands.correct(panel.movement.id, input)}
           onClose={close}
         />
@@ -653,8 +662,13 @@ function CorrectSheet(props: {
   /** #1508: opens on $0.00 (the receipt another drawer also took is taken out of this one). */
   toZero: boolean;
   reasons: Reason[];
-  /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */
+  /** The tablet's PIN check; used only when `ask` is set (null only with no POS context). */
   authority: Authority | null;
+  /**
+   * Set when the person may not correct it alone (`correctionAsk`): a manager's PIN saves it,
+   * #1028 without `pos.cash_movement`, #1530 a closed corte's receipt without `pos.reopen`.
+   */
+  ask: CorrectionAsk | null;
   onSave: (input: {
     rightAmount: number;
     reasonCode: string;
@@ -668,13 +682,14 @@ function CorrectSheet(props: {
   const [reason, setReason] = useState(props.movement.reason_code);
   const save = useSave(props.onClose);
   const typed = parsePesos(amount);
+  const { ask } = props;
   return (
     <SaveSheet
       title={T.correctTitle}
       hint={T.correctHint(formatCentavos(props.movement.amount))}
       error={save.error}
       busy={save.busy}
-      noSave={props.authority !== null}
+      noSave={ask !== null}
       onClose={props.onClose}
       onSave={() => {
         const cents = parsePesos(amount);
@@ -687,9 +702,18 @@ function CorrectSheet(props: {
     >
       <AmountField label={T.rightAmount} value={amount} onChange={setAmount} replaceOnFocus />
       <ReasonField reasons={props.reasons} value={reason} onChange={setReason} />
-      {props.authority !== null && (
+      {ask?.closedCorte === true && (
+        <p className="cash-note" role="note" data-testid="cash-correct-closed">
+          {T.correctClosedNote}
+        </p>
+      )}
+      {ask !== null && props.authority !== null && (
         <CashApproval
           authority={props.authority}
+          approvers={ask.approvers}
+          {...(ask.closedCorte
+            ? { typePin: T.correctTypePin, noApprovers: T.correctNoApprovers }
+            : {})}
           formReady={typed !== null && reason !== ''}
           onApproved={async (manager, keys) => {
             if (typed === null) return;
