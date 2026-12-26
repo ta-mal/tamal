@@ -152,6 +152,11 @@ export interface KitchenLineView {
   seat: number | null;
   /** Cancelled since it was sent: the cook sees it struck out and does not make it. */
   voided: boolean;
+  /**
+   * #1626: the server flagged the order `sold_out_sent` (a dish went to the kitchen after it ran
+   * out) and this dish is agotado on the menu now: the cook sees "Agotado" and tells the waiter.
+   */
+  soldOut: boolean;
 }
 
 export interface KitchenTicketView {
@@ -216,6 +221,7 @@ export function kitchenLineView(
     allergy: line.allergy == null ? null : allergyText(line.allergy),
     seat: line.seat ?? null,
     voided: line.void != null,
+    soldOut: false,
   };
 }
 
@@ -294,10 +300,13 @@ export function kitchenTickets(
   nowMs: number,
   kitchen: KitchenStaff,
   weightItems: ReadonlySet<string> = new Set(),
+  /** #1626: the dishes agotado on this tablet's menu now. */
+  soldOutItems: ReadonlySet<string> = new Set(),
 ): KitchenTicketView[] {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   const found: KitchenTicketView[] = [];
   for (const order of orders) {
+    const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket.
     const ready = readyLineIds(order, kitchen);
@@ -334,10 +343,15 @@ export function kitchenTickets(
         stationId,
         sentAt: event.at,
         lineIds: ids,
-        lines: shown.map((line) => ({
-          ...kitchenLineView(line, weightItems),
-          voided: cancelled || line.void != null,
-        })),
+        lines: shown.map((line) => {
+          const voided = cancelled || line.void != null;
+          return {
+            ...kitchenLineView(line, weightItems),
+            voided,
+            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
+            soldOut: flagged && !voided && soldOutItems.has(line.menu_item_id),
+          };
+        }),
         addition: index > 0,
         ...allergy,
         doubtful,

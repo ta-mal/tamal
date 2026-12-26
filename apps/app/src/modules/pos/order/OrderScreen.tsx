@@ -78,6 +78,7 @@ import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
+import { droppableSoldOut } from './soldOutDrop';
 import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -272,7 +273,6 @@ export function OrderScreen({
   );
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
-  const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
   // #1623: the unsent rows whose dish ran out (live: the menu follows the availability pushes).
   const soldOutKeys = useMemo(() => {
     const byId = new Map(
@@ -287,6 +287,33 @@ export function OrderScreen({
         .map((row) => row.key),
     );
   }, [rows, catalog]);
+  // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
+  // the leave question and Cobrar's question name it apart (`soldOutCount`).
+  const unsentCount = useMemo(
+    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
+    [rows, soldOutKeys],
+  );
+  const soldOutCount = useMemo(
+    () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
+    [rows, soldOutKeys],
+  );
+  // #1626: what Cobrar and Cuenta take off: each sold-out dish whose removal a payment does not
+  // refuse (`droppableSoldOut`); the others stay, as charged, so the cashier is never kept on the
+  // order by a removal that cannot save.
+  const droppableKeys = useMemo(
+    () =>
+      order === null || soldOutKeys.size === 0
+        ? new Set<string>()
+        : droppableSoldOut(
+            order,
+            unsentRows(rows).filter((row) => soldOutKeys.has(row.key)),
+          ),
+    [order, rows, soldOutKeys],
+  );
+  const droppableCount = useMemo(
+    () => pieces(unsentRows(rows).filter((row) => droppableKeys.has(row.key))),
+    [rows, droppableKeys],
+  );
   // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
   const [swapping, setSwapping] = useState<string | null>(null);
   const swapName =
@@ -344,11 +371,13 @@ export function OrderScreen({
   const seatStrip =
     voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
   const seatNow = seatStrip ? pickedSeat : null;
-  // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
-  // TODO: #1626 a sold-out line stays unsent here but is still on the bill that gets charged.
+  // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all. #1626: a
+  // sold-out one never goes and comes off the bill before the pay sheet (`dropSoldOut`).
   const sendAll = useCallback(() => {
     actions.send(undefined, soldOutKeys);
   }, [actions, soldOutKeys]);
+  const { drop } = actions;
+  const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
   const { printBill } = actions;
   const showBill = useCallback(
@@ -363,6 +392,8 @@ export function OrderScreen({
     canSell,
     noTable: !hasTable,
     unsentCount,
+    soldOut: droppableCount,
+    dropSoldOut,
     sending: actions.sending,
     sendNote: actions.sendNote,
     sendAll,
@@ -429,7 +460,8 @@ export function OrderScreen({
       leaving ||
       billing !== null ||
       actions.sending ||
-      payAsk.asking !== null,
+      payAsk.asking !== null ||
+      payAsk.dropping,
     onJoined: (stays) => {
       setOrderId((current) => (current === null || current === stays ? current : stays));
     },
@@ -1087,6 +1119,7 @@ export function OrderScreen({
         <PayUnsentSheet
           kind={payAsk.asking.kind}
           unsent={unsentCount}
+          soldOut={droppableCount}
           onClose={payAsk.dismiss}
           onPay={payAsk.goAnyway}
           onSendAndPay={payAsk.sendAndGo}
@@ -1095,6 +1128,7 @@ export function OrderScreen({
       {leaving && (
         <LeaveSheet
           unsent={unsentCount}
+          soldOut={soldOutCount}
           onClose={() => {
             setLeaving(false);
           }}

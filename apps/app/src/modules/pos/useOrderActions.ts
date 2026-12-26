@@ -281,6 +281,12 @@ export interface OrderActions {
    * and the options that still apply (`input.options`).
    */
   swap: (rowKey: string, item: MenuItem, input?: Omit<DishInput, 'menuItemId'>) => void;
+  /**
+   * #1626: the unsent rows named are taken off the order (a sold-out dish before Cobrar). Runs
+   * behind any change still being saved; resolves true once every row is off, false when a save
+   * failed (the error is shown as for any change).
+   */
+  drop: (rowKeys: ReadonlySet<string>) => Promise<boolean>;
   sending: boolean;
   /**
    * #1362: a change (the first dish opens the order) is still being saved. The order is not read
@@ -544,6 +550,38 @@ export function useOrderActions(
       });
     },
     [queue],
+  );
+
+  // #1626: the unsent rows named go off the order (a sold-out dish before Cobrar), behind any
+  // change still being saved and before any send queued after it. True once all are off.
+  const drop = useCallback<OrderActions['drop']>(
+    (rowKeys) =>
+      new Promise<boolean>((resolve) => {
+        if (commands === null) {
+          resolve(false);
+          return;
+        }
+        queue(async (cmd, now) => {
+          if (now === null) {
+            resolve(false);
+            return Promise.reject(new Error('no order'));
+          }
+          try {
+            let order = now;
+            for (const key of rowKeys) {
+              // A row already off (or sent meanwhile) is left as it is.
+              const row = rowOf(order, key);
+              if (row !== undefined) order = await cmd.removeDish(order.id, row.line.id);
+            }
+            resolve(true);
+            return order;
+          } catch (failure) {
+            resolve(false);
+            throw failure;
+          }
+        });
+      }),
+    [commands, queue],
   );
 
   const [sending, setSending] = useState(false);
@@ -1120,6 +1158,7 @@ export function useOrderActions(
     undoRows,
     replace,
     swap,
+    drop,
     remove,
     send,
     sending,
