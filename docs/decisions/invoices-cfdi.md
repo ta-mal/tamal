@@ -4,8 +4,9 @@ Owners: Arturo for ERP purchasing, including the CFDI XML import into a draft pu
 
 ## Now
 
-Status (2026-12-07): supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
+Status (2026-12-26): the suggested order per supplier is built (#204); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
 
+- 2026-12-26: #204: the suggested order, per supplier, from Inventario (`GET /v1/purchasing/reorder-suggestions`), shared by WhatsApp or copy.
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0): in Compras an uploaded XML becomes a draft purchase; confirming it adds stock, costs and expenses, and cancelling takes them back (`money.md`, "An invoice line can be saved as an expense"). The XML is not kept.
 - 2026-12-07: on main: the CFDI 4.0 supplier invoice parser (#108, 2026-11-07), tolerance wording (#111), and CFDI lines turned into price proposals (#110, merged 2026-12-04). Nothing writes a price until an approver confirms.
 - 2026-12-07: not done: keeping the invoice record (`purchase_doc`, `purchase_line` rows). Issue #112 was closed as not planned on 2026-12-01 and continues in #201 (owner Arturo). The CFDI import into a draft purchase is #202 (open, Arturo). The "Done when" of MR-36 needs a real invoice from a pilot.
@@ -19,6 +20,17 @@ Status (2026-12-07): supplier CFDI lines become price proposals (#110); keeping 
 - Options: defer, or fix now. The fix needs invoice times stored, which ties to #201 (formerly #112). Arturo's review of #110 said "Open edge cases moved to #285, fine as follow-up". No recommendation or decider is recorded in #285. Discussed: issue #285.
 
 ## Decisions
+
+### 2026-12-26 · Suggested order: what to ask for and from whom
+
+- Status: active
+- Recorded by: the TM-204 work (issue #204); the owner approved the screen design ("por proveedor").
+- Why: the order should need no setup: what was last bought says who sells it.
+- What it means:
+  - Only ingredients under this location's minimum. Up to the maximum (without one, up to the minimum), rounded up to whole purchase units; stock below zero counts as zero.
+  - The supplier is that of the last confirmed purchase with a supplier, this location's before another's; cancelled and draft purchases do not count. `ingredient.default_supplier_id` is not read.
+  - Changes to the list are not saved on the server; "Compartido hoy" is kept on the device only.
+- Links: issue #204.
 
 ### 2026-11-07 · Supplier invoices become price proposals, never direct writes (owner-confirmed decisions 1, 8, 9, 12)
 

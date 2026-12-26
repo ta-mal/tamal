@@ -28,6 +28,8 @@ export interface InventoryAccess {
   canWaste: boolean;
   /** `purchasing.write`: goods in. */
   canReceive: boolean;
+  /** `purchasing.read`: the suggested order. */
+  canOrder: boolean;
 }
 
 const said = (error: unknown) =>
