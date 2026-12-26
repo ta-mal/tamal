@@ -1483,14 +1483,14 @@ class ShiftReport(Model):
     )
     tips_paid_to_waiters: NonNegativeCents = Field(
         default=0,
-        description="Since v0.132.0 (#1632, proposed): the `tip_payout` movements of this "
+        description="Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this "
         "shift (`cash_movements`), whatever their flags: the tips this drawer paid out to "
         'waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in '
         "`expected_cash`.",
     )
     tips_owed_to_waiters: NonNegativeCents = Field(
         default=0,
-        description='Since v0.132.0 (#1632, proposed, recommended default "como-tarjeta"): '
+        description='Since v0.133.0 (#1632, proposed, recommended default "como-tarjeta"): '
         "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
         "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
         "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
