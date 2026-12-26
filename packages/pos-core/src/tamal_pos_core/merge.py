@@ -290,12 +290,12 @@ def _reversal_devices_stamped(
     it back with another device, or none, changes nothing); any other is the pushing device's,
     whatever was sent. A waiter's cash reversed on its drawer's register was paid back from the
     drawer (`table_cash`). The server's own facts (a QR refund, `ctx.server_made`) name none.
-    #1560 (proposed, recommended default): once the server holds a reversal stamped with a
-    device, that device stays, even when a later push brings a different reversal of the payment
-    with an earlier `at` that replaces it (set once, earliest wins): like the reversal's receipt
-    time, the stamp records the server's first receipt, so a register cannot claim a refund
-    another one made by dating its own earlier. True with the order when such a different
-    reversal came from another device than the stamped one (the order is flagged
+    #1560 (proposed, recommended default): once the server holds a reversal, its stamp stays
+    (a null one from before v0.93.0 too), even when a later push brings a different reversal of
+    the payment with an earlier `at` that replaces it (set once, earliest wins): the stamp
+    records the server's first receipt, so a register cannot claim a refund another one made by
+    dating its own earlier. True with the order when such a different reversal came from another
+    device than the stamped one, any device for a null stamp (the order is flagged
     `totals_mismatch`, in either order of arrival)."""
     if ctx.server_made:
         return pushed, False
@@ -313,11 +313,11 @@ def _reversal_devices_stamped(
             same = kept is not None and kept.model_copy(update={"device_id": None}) == (
                 sent.model_copy(update={"device_id": None})
             )
-            if kept is not None and kept.device_id is not None:
-                device: UUID | None = kept.device_id
-                disagreed = disagreed or (not same and ctx.device_id != kept.device_id)
-            else:
-                device = kept.device_id if same and kept is not None else ctx.device_id
+            # #1560: a held stamp stays, a null one (before v0.93.0) too; a different reversal
+            # from another device than the stamped one (any, for a null stamp) is flagged
+            device = ctx.device_id if kept is None else kept.device_id
+            if kept is not None and not same and ctx.device_id != kept.device_id:
+                disagreed = True
             if sent.device_id != device:
                 pay = pay.model_copy(
                     update={"reversal": sent.model_copy(update={"device_id": device})}

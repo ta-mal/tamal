@@ -262,6 +262,7 @@ def _after_close(
                 continue
             if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
                 found.append(_paid(o, pay, known, weekdays))
+            # TODO: #1567 list a refund of this drawer stored after the close, as #1560 does
             if (
                 pay.reversal is not None
                 and pay.reversal.at > closed
@@ -285,9 +286,13 @@ def _with_late_refunds(
     late: Collection[UUID],
 ) -> list[AfterClose]:
     """#1560 (proposed): `rows` and a `refunded` row for each waiter's cash of another drawer
-    this closed shift would have paid back (`refunds_paid_by`) whose reversal the server stored
-    after it stored the close (`late`): out of what the close counted, so it is said, at the
-    reversal's `at` (the device's), sorted as `_after_close` sorts."""
+    this closed shift paid back (`refunds_paid_by`) whose reversal the server stored after it
+    stored the close (`late`). The refund stays in the expected cash: its own register made it
+    while the shift was open, and an offline register pushes its close before its orders, as a
+    late payment of the shift's own device still counts (`flags.late_for_its_shift`). Listed so
+    the counted corte never changes silently: its difference changes by exactly this row. Dated
+    at the reversal's `at` (the device's, so maybe before the close), sorted as `_after_close`
+    sorts."""
     found = list(rows)
     for o in orders:
         paid = refunds_paid_by(shift, [o], shifts=known.values(), closed_weekdays=weekdays)
@@ -378,15 +383,9 @@ def shift_report(
         min(
             MAX_CENTS,
             # #1511: with other shifts' receipts that name this one; #1489: of every order of
-            # the location, so another drawer's waiter's cash this one paid back is in it;
-            # #1560: but for a reversal the server stored after it stored this shift's close
+            # the location, so another drawer's waiter's cash this one paid back is in it
             expected_cash_of(
-                shift,
-                ours,
-                listed_movements,
-                shifts=known.values(),
-                closed_weekdays=week,
-                late_reversals=late,
+                shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
             ),
         ),
     )
