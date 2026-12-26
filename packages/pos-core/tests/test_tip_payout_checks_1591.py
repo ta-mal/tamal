@@ -198,7 +198,8 @@ def test_two_honest_payouts_still_flag_the_second() -> None:
 
 def test_a_second_payout_after_a_late_hand_over_is_still_flagged() -> None:
     # review round 1: Pedro was paid; a hand-over to Ana from before the payment arrives later
-    # (real or, until #1602, forged), so Caja offers the tip to Ana: her payout is a second one
+    # (real, or backdated by its giver or receiver, #1602), so Caja offers the tip to Ana: her
+    # payout is a second one
     held = _arrive([CARD], _to(WAITER, 1, t=31))
     handed = _handed(CARD, 5)
     ctx = _ctx([handed], list(held.values()), OPEN.device_id)
@@ -291,8 +292,9 @@ def test_a_silent_reassign_to_a_middle_holder_after_reversed_clocks_takes_no_tip
 
 def test_a_tip_between_two_hand_overs_with_reversed_clocks_reads_as_the_openers() -> None:
     # the cost (#1602): Pedro to Ana on a fast tablet (clock 50); Ana takes a card payment
-    # (clock 45) and hands to the cashier (clock 47). Before the first hand-over by clock the
-    # table is who opened it, as no `from` there can be trusted, so the payment reads as Pedro's
+    # (clock 45) and hands to the cashier (clock 47). #1602: both chain in their real order, and
+    # no hand-over takes effect before the one that gave its `from` the table (no tablet clock
+    # tells which side the payment was on), so the payment reads as Pedro's
     first = _handed(CARD, 50, to=ANA, frm=WAITER)
     both = _handed(first, 47, to=OTHER_CASHIER, frm=ANA)
     assert waiter_at(both, at(45)) == WAITER

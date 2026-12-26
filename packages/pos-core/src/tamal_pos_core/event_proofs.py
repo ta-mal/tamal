@@ -15,8 +15,12 @@ the order of arrival every device ends with the same marks. Pure: no clock, no d
 event naming it (`data.event_id`), with the manager's PIN proof in `authorized_by`. That is a new
 fact, added by id like any event; it counts when the server proved it (its own mark is false) and
 its `authorized_by` held `pos.void` when it arrived (`unvouched_vouches` marks it otherwise).
+
+#1602 (proposed): a hand-over made by someone who is neither its giver, its receiver nor a
+manager is marked the same way (`unbacked_hand_overs`), so it moves no tip.
 """
 
+import datetime as dt
 from collections.abc import Callable, Collection, Iterable, Mapping
 from uuid import UUID
 
@@ -59,6 +63,54 @@ def unvouched_vouches(
     )
 
 
+def unbacked_hand_overs(
+    stored: Order | None, merged: Order, staff: Mapping[UUID, Collection[Permission]] | None
+) -> frozenset[UUID]:
+    """#1602 (proposed): the new hand-overs (`waiter_changed`) whose maker (`by`) is neither
+    their giver (`data.from`) nor their receiver (`data.to`), when neither `by` nor
+    `authorized_by` holds `pos.reopen` in `staff` (the server's list as it arrives). The server
+    marks them like an event it could not prove, so none counts toward who held the table
+    (`hand_overs.counted_hand_overs`). None when the staff is not known, as every permission
+    check. Handing a table over stays open to anyone with `pos.sell` (#170): the mark only
+    changes whose tips are whose."""
+    if staff is None:
+        return frozenset()
+    held = {event.id for event in stored.events} if stored is not None else set()
+
+    def manager(who: UUID | None) -> bool:
+        return who is not None and Permission.pos_reopen in staff.get(who, ())
+
+    return frozenset(
+        event.id
+        for event in merged.events
+        if event.kind is OrderEventKind.waiter_changed
+        and event.id not in held
+        and str(event.by) not in (event.data.get("from"), event.data.get("to"))
+        and not manager(event.by)
+        and not manager(event.authorized_by)
+    )
+
+
+def ahead_hand_overs(
+    stored: Order | None, merged: Order, received_at: dt.datetime | None, tolerance: dt.timedelta
+) -> frozenset[UUID]:
+    """#1602 security review (proposed): the new hand-overs dated later than the server's clock
+    as the push arrives (`received_at`, the one instant a tablet cannot choose), past the clock
+    skew tolerance. No honest tablet writes one; a giver who dates his hand-over hours ahead would
+    keep the receiver's tips until then. Marked like an unproven event. None when the server's
+    clock is not known."""
+    if received_at is None:
+        return frozenset()
+    held = {event.id for event in stored.events} if stored is not None else set()
+    return frozenset(
+        event.id
+        for event in merged.events
+        if event.kind is OrderEventKind.waiter_changed
+        and event.id not in held
+        and event.at > received_at + tolerance
+    )
+
+
 def vouched_events(order: Order) -> frozenset[UUID]:
     """#1580 (proposed): the ids the order's unmarked `event_vouched` events name (`data.event_id`):
     a marked event among them counts again. The marks are the server's, so every device that
@@ -90,11 +142,17 @@ def with_event_marks(
     merged: Order,
     unproven: frozenset[UUID],
     staff: Mapping[UUID, Collection[Permission]] | None = None,
+    *,
+    received_at: dt.datetime | None = None,
+    tolerance: dt.timedelta = dt.timedelta(0),
 ) -> Order:
     """Each event the server did not hold gets its mark from this push (`unproven`, and a vouch
     `staff` shows no `pos.void` behind: `unvouched_vouches`), whatever the device wrote; each
-    event it held keeps its own."""
+    event it held keeps its own. #1602: and a hand-over by neither end nor a manager
+    (`unbacked_hand_overs`), or dated ahead of `received_at` (`ahead_hand_overs`)."""
     unproven = unproven | unvouched_vouches(stored, merged, staff)
+    unproven = unproven | unbacked_hand_overs(stored, merged, staff)
+    unproven = unproven | ahead_hand_overs(stored, merged, received_at, tolerance)
     held = {event.id for event in stored.events} if stored is not None else set()
     events = [
         event

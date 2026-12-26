@@ -731,7 +731,10 @@ def merge_order(
     # #1575 (proposed): and which new event it was, so a forged cook's "Listo" or "Revisado"
     # counts on no screen while the real ones still do (set once, the server's).
     unproven = unproven_events(new_acts, lambda act: not _unproven([act], ctx, signed_at))
-    merged = with_event_marks(stored, merged, unproven, ctx.staff)  # #1580: and vouches
+    merged = with_event_marks(  # #1580: and vouches; #1602: and hand-overs
+        stored, merged, unproven, ctx.staff,
+        received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
+    )  # fmt: skip
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
     # Like every act check, asked only where the server checks PIN proofs.
     if ctx.proof_keys is not UNCHECKED and removed_without_a_trail(stored, merged):

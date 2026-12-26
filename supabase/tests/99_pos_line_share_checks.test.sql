@@ -1,5 +1,5 @@
 -- #1618: the checks that share a dish (pos_order_line.share_check_ids,
--- migrations/20261226100000_pos_line_share_checks.sql). The push and the document carry them:
+-- migrations/20261226120000_pos_line_share_checks.sql). The push and the document carry them:
 -- apps/api/tests/pos/test_line_share_checks_db.py. Rolled back.
 begin;
 select * from no_plan();

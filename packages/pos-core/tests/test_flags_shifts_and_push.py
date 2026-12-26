@@ -98,7 +98,8 @@ def test_unknown_menu_item() -> None:
 
 def test_unknown_staff() -> None:
     assert flags_of(order([line(1, by=STRANGER)])) == [SyncFlag.unknown_staff]
-    assert flags_of(order([line(1)], assigned_to=STRANGER)) == [SyncFlag.unknown_staff]
+    alone = order([line(1)], opened_by=STRANGER, assigned_to=STRANGER)
+    assert flags_of(alone) == [SyncFlag.unknown_staff]
     assert flags_of(order([line(1)], events=[event(1, by=STRANGER)])) == [SyncFlag.unknown_staff]
     authorized = order([line(1)])
     authorized = edit(
@@ -859,7 +860,7 @@ def test_a_pin_session_with_a_wrong_proof_stands_behind_nothing() -> None:
     made_up = real.model_copy(update={"proof": "A" * 43 + "="})
     for forged in (as_manager, moved, made_up):
         who = forged.staff_id
-        mine = order([line(1, by=who, t=600)], opened_by=who, opened_at=at(600))
+        mine = order([line(1, by=who, t=600)], opened_by=who, assigned_to=who, opened_at=at(600))
         merged = merge_push(push_with([forged], mine), StoredDocuments(), CHECKED)
         assert [(r.outcome, r.flags) for r in merged.results] == [
             (PushOutcome.applied, [SyncFlag.identity_unverified]),
@@ -995,7 +996,8 @@ def test_only_what_is_new_to_the_server_is_asked_for() -> None:
     for it when they pushed: it is not asked again, and not of this device."""
     ana = pin_session(1, WAITER, t=0)
     held = StoredDocuments(pin_sessions={ana.id: ana})
-    theirs = order([line(1, by=MANAGER)], opened_by=MANAGER)  # written on another device
+    # written on another device
+    theirs = order([line(1, by=MANAGER)], opened_by=MANAGER, assigned_to=MANAGER)
     held = replace(held, orders={theirs.id: theirs})
     mine = edit(theirs, 10, lines=[*theirs.lines, line(2, t=10, by=WAITER)])
     assert merge_push(push_with([], mine), held, CHECKED).results[0].flags == []
