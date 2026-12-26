@@ -1529,6 +1529,11 @@ export const S = {
       typePin: (name: string) => pinAsk(name, 'para revertir el cobro'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // DECISION (proposed, recommended default, 2026-12-26, #1592 "pagada-sin-ganar"): before
+      // the PIN, a payment whose tip a cashier already paid a waiter says so
+      tipPaidOut: (tip: string, waiter: string) =>
+        `La propina de ${tip} ya se le pagó en efectivo a ${waiter}. Si reviertes, queda en el corte como pagada y revertida, y el gerente decide si la devuelve.`,
+      unknownWaiter: 'un mesero',
     },
     reopen: {
       button: 'Reabrir cuenta',
@@ -1634,6 +1639,10 @@ export const S = {
         `Propinas en efectivo en caja: ${amount}, te las paga el cajero`,
       drawerCashTipsPaid: (amount: string) =>
         `Propinas en efectivo en caja: ${amount}, ya te las pagó`,
+      // DECISION (proposed, recommended default, 2026-12-26, #1592 "pagada-sin-ganar"): a tip
+      // the cashier paid her whose payment was refunded since stays hers until the manager says
+      paidReversedTips: (amount: string, folios: readonly string[]) =>
+        `Propinas de cobros revertidos (${folios.join(', ')}): ${amount}, ya te las pagaron. Tu gerente decide si las devuelves.`,
       // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): the open
       // shift her cash counts in, named by who opened it; any cashier can receive it.
       toHandInShift: (amount: string, cashier: string | null) =>
@@ -1736,6 +1745,14 @@ export const S = {
       receiveAria: (name: string) => `Recibir el efectivo de ${name}`,
       handInReason: 'Entrega de mesero',
       handInsHint: 'No cuenta en el cajón hasta que lo recibas.',
+      // DECISION (proposed, recommended default, 2026-12-26, #1592 "pagada-sin-ganar"): a tip
+      // paid to a waiter whose payment was refunded since is listed for the manager to decide;
+      // nothing is owed again and no payout is undone
+      reversedTipRow: (name: string, amount: string, folio: string) =>
+        `Propina pagada y revertida: ${name} ${amount} (${folio})`,
+      reversedTipNobody: 'un mesero',
+      reversedTipsHint:
+        'El cobro se revirtió después de pagar la propina. El mesero ya la tiene: el gerente decide si la devuelve (anótala como entrada de efectivo) o si la absorbe el restaurante.',
       // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): the same
       // "Recibir" pays her card tips from the drawer; said on her row before the tap.
       handInPayTips: (amount: string) =>

@@ -73,11 +73,31 @@ function remakeBlocks(report: ShiftReport): TicketBlock[] {
 function waiterTipBlocks(report: ShiftReport): TicketBlock[] {
   const paid = report.tips_paid_to_waiters ?? centavos(0);
   const owed = report.tips_owed_to_waiters ?? centavos(0);
-  if (paid === 0 && owed === 0) return [];
+  if (paid === 0 && owed === 0) return reversedTipBlocks(report);
   return [
     row(`   ${paper.shift.tipsPaidToWaiters}`, formatCentavos(paid)),
     row(`   ${paper.shift.tipsOwedToWaiters}`, formatCentavos(owed)),
+    ...reversedTipBlocks(report),
   ];
+}
+
+/**
+ * #1592 (proposed, "pagada-sin-ganar"): the tips paid to waiters whose payment was refunded or
+ * reversed since, each by waiter and folio, and that a manager decides; none on a corte with
+ * none (or from before v0.136.0).
+ */
+function reversedTipBlocks(report: ShiftReport): TicketBlock[] {
+  const sum = report.tips_paid_reversed ?? centavos(0);
+  if (sum === 0) return [];
+  const blocks: TicketBlock[] = [row(`   ${paper.shift.tipsPaidReversed}`, formatCentavos(sum))];
+  for (const item of report.tips_paid_reversed_items ?? []) {
+    const who = report.staff_names[item.staff_id] ?? '?';
+    blocks.push(row(`     ${who} ${item.folio}`, formatCentavos(item.tip)));
+  }
+  const left = report.tips_paid_reversed_omitted ?? 0;
+  if (left > 0) blocks.push(text(`     ${paper.shift.omitted(left)}`));
+  blocks.push(text(`     ${paper.shift.tipsPaidReversedNote}`));
+  return blocks;
 }
 
 /** Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. */
