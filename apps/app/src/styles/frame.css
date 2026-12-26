@@ -440,7 +440,7 @@
 .chip.chip-button::after {
   content: '';
   position: absolute;
-  inset: -8px 0;
+  inset: -10px 0 -6px;
 }
 .sync-note {
   display: flex;
@@ -503,23 +503,41 @@
     padding-inline: 10px;
     white-space: nowrap;
   }
-  .greeting-notes:has(.sync-note .chip:not(.chip-ok)) > .conn-link {
-    display: none;
-  }
-  /* A change more than a day old says what to do; its count would not fit beside it. */
-  .greeting-notes .sync-note:has([data-testid='outbox-late']) [data-testid='outbox-count'] {
-    display: none;
-  }
-  .greeting-notes .sync-explain {
+  /* Kept in the page, out of sight, so a screen reader still has its region. */
+  .greeting-notes:has(.sync-note .chip:not(.chip-ok), .sync-note [data-testid='uploaded-notice'])
+    > .conn-link {
     position: absolute;
-    inset: 100% 0 auto;
-    z-index: 5;
-    margin-top: 4px;
-    padding: 10px 12px;
-    border-radius: var(--radius-xs);
-    background: var(--card, #fff);
-    box-shadow: var(--shadow-card);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
+  /* "Sin internet: la tablet sigue funcionando." is the fresher word while the sync chip still
+     says "Al día" (it names the same thing once the sync chip catches up). */
+  .greeting-notes:has(> .conn-link .chip-warn) .sync-note .chip-ok:not([data-testid]) {
+    display: none;
+  }
+  /* A change more than a day old says what to do, and nothing else would fit beside it. */
+  .greeting-notes .sync-note:has([data-testid='outbox-late']) > :not([data-testid='outbox-late']) {
+    display: none;
+  }
+  .greeting-notes [data-testid='outbox-late'] {
+    font-size: 12px;
+  }
+}
+.greeting-notes {
+  position: relative;
+}
+.greeting-notes .sync-explain {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 5;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-xs);
+  background: var(--card, #fff);
+  box-shadow: var(--shadow-card);
 }
 
 .module {

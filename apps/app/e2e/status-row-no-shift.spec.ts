@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './base';
 import { enter, floorDrawn, giveOwnTable, leaveOrder, pairByLink } from './helpers';
-import { makeDishes, shot, tapFace, unique } from './r6-helpers';
+import { expectNoSideScroll, makeDishes, shot, tapFace, unique } from './r6-helpers';
 
 /**
  * TM-1590 (#1590): the sync status row never moves the floor or the order screen when its words
@@ -119,6 +119,53 @@ for (const size of SCREENS) {
       expect(await tops(page), 'where the first table has been').toHaveLength(1);
     });
 
+    test('the late chip takes no row and no width: the floor stays put', async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await giveOwnTable(page);
+      const dish = unique('Agua');
+      await makeDishes(page, [dish]);
+      await gatePush(page);
+      await pairByLink(page);
+      await enter(page, 'Ana', '3333');
+      await floorDrawn(page);
+      const note = page.locator('.sync-note');
+      await expect(note).toContainText('Al día');
+      await page
+        .getByRole('group', { name: 'Pedido sin mesa' })
+        .getByRole('button', { name: 'Para llevar' })
+        .click();
+      await tapFace(page, dish);
+      await leaveOrder(page);
+      await pushIs(page, 'fail');
+      await expect(note).toContainText('No se pudo sincronizar', { timeout: 30_000 });
+      await expect(page.locator('.pos-table').first()).toBeVisible();
+      await settled(page);
+      await watch(page, '.pos-table');
+
+      // The late chip needs a change a day old, and a device clock moved a day on locks the
+      // screen: its words are put in the row by hand, exactly as the app draws them (SyncNote).
+      await page.evaluate(() => {
+        const late = document.createElement('span');
+        late.className = 'chip chip-bad';
+        late.dataset.testid = 'outbox-late';
+        late.setAttribute('data-testid', 'outbox-late');
+        late.textContent = 'Más de un día sin subir · avisa al gerente';
+        document.querySelector('.sync-note')?.append(late);
+      });
+      await expect(note.getByTestId('outbox-late')).toBeVisible();
+      // It stands alone: nothing else would fit beside it.
+      if (size.width < 600) await expect(note.getByTestId('outbox-count')).toBeHidden();
+      await settled(page);
+      await shot(page, `1590-${size.name}-late`);
+      const chip = await note.getByTestId('outbox-late').boundingBox();
+      expect(
+        (chip?.x ?? 0) + (chip?.width ?? 9999),
+        'the late chip ends inside the screen',
+      ).toBeLessThanOrEqual(size.width);
+      await expectNoSideScroll(page);
+      expect(await tops(page), 'where the first table has been').toHaveLength(1);
+    });
+
     test('the floor stays put as the row goes to "Sin internet" and back', async ({
       page,
       context,
@@ -137,6 +184,12 @@ for (const size of SCREENS) {
       await expect(page.locator('.sync-note')).toContainText('Sin internet', { timeout: 30_000 });
       await settled(page);
       await shot(page, `1590-${size.name}-offline`);
+      // The explanation the chip opens takes no room, and Escape (or a tap elsewhere) puts it away.
+      await page.locator('.sync-note .chip-button').click();
+      await expect(page.getByTestId('sync-explain')).toBeVisible();
+      await shot(page, `1590-${size.name}-offline-explained`);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('sync-explain')).toHaveCount(0);
 
       await context.setOffline(false);
       await expect(page.locator('.sync-note')).toContainText('Al día', { timeout: 30_000 });
