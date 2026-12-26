@@ -1,4 +1,4 @@
-import type { Order, OrderEvent, Station } from '@tamal/api-client';
+import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id } from '../../../local/fixtures.testing';
 import { lineOf, MINUTE, openOrderOf, T0_MS } from './orders.testing';
@@ -81,6 +81,18 @@ describe('the one-line dish summary', () => {
     expect(dishSummary(takeout(1, { dishes: ['Gringa', 'Gringa'] }))).toBe('2 Gringa');
     expect(dishSummary(takeout(1, { dishes: ['Gringa', 'Corona', 'Flan'] }))).toBe(
       '1 Gringa · 1 Corona · …',
+    );
+  });
+
+  it('a dish sold by weight keeps its kilos, even a whole number of them', () => {
+    const base = takeout(1, { dishes: ['Carne asada'] });
+    const [line] = base.lines ?? [];
+    if (line === undefined) throw new Error('fixture');
+    const kilos = { ...line, qty: '2' as unknown as OrderLine['qty'], sold_by_weight: true };
+    const again = { ...kilos, id: id(950) };
+    expect(dishSummary({ ...base, lines: [kilos] })).toBe('2 kg Carne asada');
+    expect(dishSummary({ ...base, lines: [kilos, again] })).toBe(
+      '2 kg Carne asada · 2 kg Carne asada',
     );
   });
 

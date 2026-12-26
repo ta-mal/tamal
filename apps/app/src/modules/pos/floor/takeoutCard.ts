@@ -1,6 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
-import { counts, wholeQty } from '../order/lines';
+import { counts, isWeightLine, wholeQty } from '../order/lines';
 import { stageOf } from '../orders';
 import { byAttention } from './floor';
 import { type KitchenWait, type KitchenWaitOptions, kitchenWaitOf } from './kitchenWait';
@@ -31,25 +31,26 @@ export function takeoutKitchen(
  * added twice as one. After two dishes it ends with "· …". Empty when nothing stands.
  */
 export function dishSummary(order: Order, weightItems?: ReadonlySet<string>): string {
-  const parts: string[] = [];
-  const whole = new Map<string, number>();
+  // A dish sold by count: its first line keeps its place and a repeat adds to the count. A
+  // weight ("2 kg") is its own entry, even when its quantity is a whole number.
+  const entries: { name: string; qty: number | null; text: string }[] = [];
+  const byName = new Map<string, number>();
   for (const line of (order.lines ?? []).filter(counts)) {
-    const qty = wholeQty(line.qty);
+    const qty = isWeightLine(line, weightItems) ? null : wholeQty(line.qty);
     if (qty === null) {
-      parts.push(`${formatLineQty(line, weightItems)} ${line.name}`);
+      entries.push({ name: line.name, qty: null, text: formatLineQty(line, weightItems) });
       continue;
     }
-    // The first of a dish keeps its place; a repeat adds to it.
-    const slot = whole.get(line.name);
-    if (slot === undefined) {
-      whole.set(line.name, parts.length);
-      parts.push(`${qty} ${line.name}`);
+    const slot = byName.get(line.name);
+    const entry = slot === undefined ? undefined : entries[slot];
+    if (entry?.qty != null) {
+      entry.qty += qty;
     } else {
-      const text = parts[slot] ?? '';
-      const before = Number(text.slice(0, text.indexOf(' ')));
-      parts[slot] = `${before + qty} ${line.name}`;
+      byName.set(line.name, entries.length);
+      entries.push({ name: line.name, qty, text: '' });
     }
   }
+  const parts = entries.map((e) => `${e.qty === null ? e.text : String(e.qty)} ${e.name}`);
   const named = parts.slice(0, NAMED).join(' · ');
   return parts.length > NAMED ? `${named} · …` : named;
 }
