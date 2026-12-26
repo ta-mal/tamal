@@ -15,8 +15,8 @@ import { navigation } from './shell-helpers';
 /**
  * #1449 (proposed, recommended default "entrega-caja"): the cash a waiter takes at the table
  * belongs to the cashier's open shift once she hands it over. Beto opens the shift on the tablet,
- * Ana (a waiter, PIN 3333) charges $137.00 in cash at her own table: her Mi turno says "Traes
- * $137.00 por entregar" more than before, Beto's Caja says "Por entregar: Ana $137.00" (not a
+ * Ana (a waiter, PIN 3333) charges $137.00 in cash at her own table: her Mi turno says "Entrega
+ * $137.00 al cajero" more than before (#1576), Beto's Caja says "Por entregar: Ana $137.00" (not a
  * shortage: the drawer still expects the float only), and "Recibir" moves it into the drawer.
  * The mock is shared and never reset, so Ana's Mi turno is read before and after, never as an
  * absolute; the shift in Caja is this test's own (a tablet of its own).
@@ -64,8 +64,9 @@ function centavosOf(text: string | null): number {
 async function toHandIn(page: Page): Promise<number> {
   await mineTab(page).click();
   await expect(page.getByTestId('mine-sales')).toBeVisible();
-  const card = page.getByTestId('mine-hand-in');
-  return (await card.count()) === 0 ? 0 : centavosOf(await card.textContent());
+  // #1576: the card also says whose tips are whose; the amount to hand in is its own figure
+  const amount = page.getByTestId('mine-hand-in-amount');
+  return (await amount.count()) === 0 ? 0 : centavosOf(await amount.textContent());
 }
 
 for (const [name, viewport] of [
@@ -131,7 +132,7 @@ for (const [name, viewport] of [
 
           // Her Mi turno: she holds the cash.
           expect(await toHandIn(page)).toBe(before + 13700);
-          await expect(page.getByTestId('mine-hand-in')).toContainText('por entregar');
+          await expect(page.getByTestId('mine-hand-in')).toContainText('al cajero');
           await lockTablet(page);
 
           // Beto's Caja: Por entregar, and no shortage at the close of an empty drawer.

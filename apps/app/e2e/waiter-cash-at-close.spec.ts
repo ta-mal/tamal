@@ -57,9 +57,10 @@ function centavosOf(text: string | null): number {
 async function holds(page: Page): Promise<{ all: number; closed: number }> {
   await mineTab(page).click();
   await expect(page.getByTestId('mine')).toBeVisible();
-  const card = page.getByTestId('mine-hand-in');
-  if ((await card.count()) === 0) return { all: 0, closed: 0 };
-  const all = centavosOf(await card.locator('h3').textContent());
+  // #1576: the amount to hand in is its own figure; the card also says whose tips are whose
+  const amount = page.getByTestId('mine-hand-in-amount');
+  if ((await amount.count()) === 0) return { all: 0, closed: 0 };
+  const all = centavosOf(await amount.textContent());
   const part = page.getByTestId('mine-hand-in-closed');
   return { all, closed: (await part.count()) === 0 ? 0 : centavosOf(await part.textContent()) };
 }

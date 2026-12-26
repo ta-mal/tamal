@@ -184,12 +184,17 @@ def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UU
     `cash_in`), the earliest by (`created_at`, id) when several do: `PushContext.covered_payments`,
     as the real API's `app.pos_push_covered` reads it. #1524: never a receipt of another shift's
     cash held as not a cashier's (`cross_stands`): it receives nothing there, so a manager's redo
-    of it is no second receipt. The shift's own receipt covers what it names, flagged or not."""
+    of it is no second receipt. The shift's own receipt covers what it names, flagged or not.
+    #1576: a payout of a waiter's card tips (`tip_payout`) names payments too, so a second payout
+    of the same tip is flagged as a receipt would be; never one held as not a cashier's
+    (`cross_stands`, security review: it pays nothing, so the cashier's own payout after it is no
+    second one)."""
     got: dict[UUID, UUID] = {}
     receipts = [
         m
         for m in cash_movements
-        if m.kind is CashMovementKind.cash_in and (cross_stands(m) or not is_cross_receipt(m))
+        if (m.kind is CashMovementKind.cash_in and (cross_stands(m) or not is_cross_receipt(m)))
+        or (m.kind is CashMovementKind.tip_payout and cross_stands(m))
     ]
     for m in sorted(receipts, key=lambda m: (m.created_at, str(m.id))):
         for i in m.covers_payment_ids or ():
@@ -217,7 +222,8 @@ class WaiterCash:
     """One person's cash at the table in a shift."""
 
     collected: int
-    """Cash and tips she took at the table, in the shift's money (live, or counted by a close)."""
+    """Cash she took at the table for sales, in the shift's money (live, or counted by a close);
+    #1576: her cash tips left out (`hand_in_worth`)."""
     received: int
     """What the cashier received from her (`received_from`)."""
     pending: int
@@ -248,8 +254,12 @@ class TableCash:
     what receipts from before v0.93.0 received above what she still had."""
 
 
-def _value(pay: Payment) -> int:
-    return pay.amount + pay.tip
+def hand_in_worth(pay: Payment) -> int:
+    """#1576 (proposed, recommended default "propina-tuya"): what a waiter's cash at the table is
+    worth to the drawer: the cash for the sale (`amount`). Her cash tip (`tip`) is hers to keep,
+    so it is never handed over, received, taken back by a refund the drawer paid, or left with
+    her by a close. Before v0.120.0 it was `amount + tip`."""
+    return pay.amount
 
 
 def table_cash(
@@ -269,7 +279,7 @@ def table_cash(
     live: dict[UUID, dict[UUID, int]] = {}
     for pay in in_money:
         if at_table(pay):
-            live.setdefault(pay.created_by, {})[pay.id] = _value(pay)
+            live.setdefault(pay.created_by, {})[pay.id] = hand_in_worth(pay)
     out: dict[UUID, dict[UUID, Payment]] = {}
     for pay in reversed_out:
         if at_table(pay) and pay.reversal is not None:
@@ -321,7 +331,9 @@ def table_cash(
 
         # #1489: one another register's open shift paid back is still hers (or received here),
         # and out of that drawer, not this one, covered or not
-        refunded = {i: _value(p) for i, p in gone.items() if i in paid_elsewhere or from_drawer(p)}
+        refunded = {
+            i: hand_in_worth(p) for i, p in gone.items() if i in paid_elsewhere or from_drawer(p)
+        }
         taken_back += sum(v for i, v in refunded.items() if i not in paid_elsewhere)
         # #1511: handed over in another open shift's drawer: hers no more. A payment this
         # shift's own receipt covers too is read as that receipt says (`duplicate_hand_in`).

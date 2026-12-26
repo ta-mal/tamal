@@ -225,13 +225,13 @@ export function receivedFrom(
 /** One waiter's cash at the table, in the shift's money, and what is still to hand over. */
 export interface PendingHandIn {
   staffId: string;
-  /** Cash and tips she took at the table (the counted, live payments). */
+  /** Cash she took at the table for sales (the counted, live payments); #1576: tips left out. */
   collected: Centavos;
   received: Centavos;
   /** What she still has to hand over, never below 0: what the cashier can receive now. */
   pending: Centavos;
-  /** #1475: her payments in `pending` no receipt names yet (with cash and tips), by id: what a
-   * "Recibir" covers. */
+  /** #1475: her payments in `pending` no receipt names yet (#1576: each worth its sale cash), by
+   * id: what a "Recibir" covers. */
   uncovered: { id: string; amount: Centavos }[];
   /** A receipt from before v0.93.0 (no payments named) received from her in this shift. */
   legacy: boolean;
@@ -255,7 +255,14 @@ export interface TableCash {
   takenBack: Centavos;
 }
 
-const value = (p: Payment): number => p.amount + (p.tip ?? 0);
+/**
+ * #1576 (proposed, recommended default "propina-tuya"): what a waiter's cash at the table is worth
+ * to the drawer: the cash for the sale (`amount`). Her cash tip is hers to keep, so it is never
+ * handed over, received, taken back by a refund the drawer paid, or left with her by a close.
+ * The server's `table_cash.hand_in_worth`.
+ */
+export const handInWorth = (p: Pick<Payment, 'amount'>): number => p.amount;
+const value = handInWorth;
 
 /**
  * `table_cash`: each person's cash at the table in the shift, and what left its drawer again.

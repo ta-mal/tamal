@@ -276,6 +276,18 @@ order by y.order_id"""
 # closed shifts they were paid into. Indexed by `pos_order_day_id_idx` (tenant_id, location_id,
 # business_date, id; migration 20261209200000). Not capped, like `_SHIFT_ORDERS`: one location's
 # orders of one business day.
+# #1576 (proposed, "propina-tuya"): the payouts of a waiter's card tips that name a payment of
+# the orders the snapshot sends (`tip_payout`, `covers_payment_ids`), whatever shift they were
+# paid in: without one paid in a shift that has closed since, a device would show her tips as
+# still owed and its cashier would pay them again. `pos_cash_movement_covers_idx` serves it.
+_TIP_PAYOUTS = """
+select m.id from public.pos_cash_movement m
+where m.tenant_id = %(tenant)s and m.location_id = %(location)s and m.kind = 'tip_payout'
+  and m.covers_payment_ids && array(
+    select p.id from public.pos_payment p
+    where p.tenant_id = %(tenant)s and p.location_id = %(location)s
+      and p.order_id = any(%(orders)s))
+order by m.id"""
 _DAY_ORDERS = """
 select o.id from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s and o.status <> 'open'
@@ -452,7 +464,9 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
     # still shows that cash as received
     named = sorted({*left, *documents["open_shifts"]})
     late = [row[0] for row in conn.execute(_LEFT_RECEIPTS, {**params, "left": named})]
-    documents["cash_movements"] = sorted({*documents["cash_movements"], *late})
+    # TM-1576: and the payouts of the card tips of the orders it sends
+    paid = [row[0] for row in conn.execute(_TIP_PAYOUTS, params)]
+    documents["cash_movements"] = sorted({*documents["cash_movements"], *late, *paid})
     # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
     return SnapshotScope(
         cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents

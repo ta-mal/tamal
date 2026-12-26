@@ -14,6 +14,7 @@ the last thing it sent.
 """
 
 import datetime as dt
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
@@ -63,6 +64,7 @@ from tamal_pos_core import (
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.table_cash import covered_payments_of, is_cross_receipt, left_received_of
+from tamal_pos_core.tip_payout import payouts_of_orders
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
@@ -507,14 +509,19 @@ class PosState:
             now=now,
         )
 
-    def snapshot_cash(self, left: list[Shift]) -> list[CashMovement]:
+    def snapshot_cash(self, left: list[Shift], orders: Iterable[Order] = ()) -> list[CashMovement]:
         """The open shifts' movements and (#1487) every receipt that names one of `left`, and
-        (#1511) one of the open shifts (another drawer received a waiter's cash of it)."""
+        (#1511) one of the open shifts (another drawer received a waiter's cash of it), and
+        (#1576) every payout of a waiter's card tips that names a payment of `orders` (the
+        snapshot's)."""
         mine = self.cash_of_open_shifts()
         seen = {m.id for m in mine}
         named = [*left, *self.open_shifts()]
-        late = left_receipts((m for _, m in self.cash.values()), named)
-        return mine + [m for m in late if m.id not in seen]
+        every = [m for _, m in self.cash.values()]
+        late = left_receipts(every, named)
+        out = mine + [m for m in late if m.id not in seen]
+        seen |= {m.id for m in late}
+        return out + [m for m in payouts_of_orders(every, orders) if m.id not in seen]
 
     def pull(self, cursor: str, limit: int) -> PullPage:
         """What changed after `cursor`, oldest first, at most `limit` things, and where that

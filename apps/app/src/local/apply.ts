@@ -282,6 +282,16 @@ function pruneOrders(serverTime: string, today: string | null): SqlStatement {
  * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
  * to come. Runs after `pruneOrders`, on the same page.
  */
+/**
+ * #1576 (proposed, "propina-tuya"): a payout of a waiter's card tips that names a payment of an
+ * order this device keeps stays, though its own shift went (the snapshot sends it the same way,
+ * `_TIP_PAYOUTS`): without it her Mi turno would show those tips owed and a cashier would pay
+ * them again.
+ */
+const PAYS_A_KEPT_TIP = `(json_extract(doc, '$.kind') = 'tip_payout' AND EXISTS (
+      SELECT 1 FROM json_each(pos_cash_movement.doc, '$.covers_payment_ids') AS k,
+        pos_order, json_each(pos_order.doc, '$.payments') AS pay
+      WHERE json_extract(pay.value, '$.id') = k.value))`;
 const NOTHING_KEEPS_SHIFT = `id NOT IN (SELECT shift_id FROM shift_pending)
     AND id NOT IN (SELECT m.shift_id FROM cash_pending p JOIN pos_cash_movement m
                    ON m.id = p.movement_id)
@@ -308,7 +318,8 @@ export function pruneStaleShifts(): SqlStatement[] {
             WHERE id NOT IN (SELECT movement_id FROM cash_pending)
               AND shift_id IN (SELECT id FROM pos_shift WHERE ${stale})
               AND COALESCE(json_extract(doc, '$.from_shift_id'), '') NOT IN (${staying})
-              AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})`,
+              AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})
+              AND NOT ${PAYS_A_KEPT_TIP}`,
     },
     { sql: `DELETE FROM pos_shift WHERE ${stale}` },
   ];
@@ -438,7 +449,8 @@ function pruneShifts(serverTime: string): SqlStatement[] {
             WHERE id NOT IN (SELECT movement_id FROM cash_pending)
               AND shift_id NOT IN (SELECT id FROM pos_shift)
               AND COALESCE(json_extract(doc, '$.from_shift_id'), '') NOT IN (SELECT id FROM pos_shift)
-              AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})`,
+              AND COALESCE(json_extract(doc, '$.corrects_id'), '') NOT IN (${named})
+              AND NOT ${PAYS_A_KEPT_TIP}`,
     },
     dropKeptOrphans(),
   ];
