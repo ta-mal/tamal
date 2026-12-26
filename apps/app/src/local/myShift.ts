@@ -17,6 +17,7 @@ import { readState } from './orderStore';
 import { onServerClock } from './serverClock';
 import { qrInReviewIds } from './shiftReport';
 import { waiterAt, waiterTipsOf } from './tipPayout';
+import { handOverEnds, holderAtClose, salesByWaiter } from './waiterSales';
 
 /**
  * "Mi turno" (#1245, design 08 section 5.9: "my sales today, my tips by method"): one waiter's
@@ -28,8 +29,10 @@ import { waiterAt, waiterTipsOf } from './tipPayout';
  * a cashier's close no longer takes them off her screen mid-service. The device keeps the day's
  * closed orders (the snapshot's `shift_orders` since contract 0.97.0, `pruneOrders`).
  *
- * - Sales: the paid checks (`closed`) of today that belong to the waiter now (`assigned_to`);
- *   `totals.total`, which has no tip.
+ * - Sales: #1640 (proposed, recommended default "venta-por-cobro"): of today's paid bills
+ *   (`closed`), each payment's part of `totals.total` (no tip) is the sale of who held the table
+ *   when it was taken, by the verified hand-overs the tips follow (`waiterSales.ts`); a bill is
+ *   one "cuenta cobrada" of who held it when it closed.
  * - Tips: the live payments of the waiter's orders of today (a table still open included: the
  *   tip of a part already paid is theirs), by method. A payment a QR in review (#950) is no money
  *   in hand yet, so it is left out here as in the corte.
@@ -56,12 +59,38 @@ export interface OpenTable {
   partPaid: boolean;
 }
 
+/**
+ * #1640: a paid bill of today that she and someone else sold (a table handed over between its
+ * payments), with her part of it: "Mesa 5 · $75.00 cobrados antes de pasarla a Beto" (`gave`) or
+ * "Mesa 5 · $75.00 · te la pasó Ana".
+ */
+export interface HandedBill {
+  orderId: string;
+  tableLabel: string | null;
+  name: string | null;
+  channel: Order['channel'];
+  /** Her part of the sale. */
+  amount: Centavos;
+  /** She handed it on (someone else held it when it closed); else it was handed to her. */
+  gave: boolean;
+  /** The other person's name, when the device knows it. */
+  other: string | null;
+}
+
 export interface MyShift {
   /** False when no cash shift is open (her day's sales and tips still count, #1507). */
   hasShift: boolean;
-  /** #1507: her paid checks of the business day, whichever shift took them. */
+  /**
+   * #1507: her day shows (else the "no shift" notice): a shift is open, or she has a paid bill,
+   * a sale or a tip today (#1640: a sale on a bill someone else closed counts too).
+   */
+  hasDay: boolean;
+  /** #1507: her paid checks of the business day, whichever shift took them (#1640: her part). */
   sales: Centavos;
+  /** #1640: the paid bills she held when they closed. */
   billsPaid: number;
+  /** #1640: the paid bills she sold part of with someone else, oldest first. */
+  handedBills: HandedBill[];
   /** Different tables the waiter had today, open or paid. */
   tablesServed: number;
   tips: Centavos;
@@ -172,7 +201,40 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // #1507: her day, whatever shift took it (a closed one included)
   const today = input.today;
   const ofToday = (o: Order) => today !== null && o.business_date === today;
-  const sold = mine.filter((o) => o.status === 'closed' && countsAsTicket(o) && ofToday(o));
+  // #1640: today's paid bills, each one's sale split by who held the table at each payment; a
+  // bill is the "cuenta cobrada" of who held it when it closed. Never `assigned_to`, so a
+  // hand-over the server could not verify moves no sale, as it moves no tip
+  const paidToday = here.filter((o) => o.status === 'closed' && countsAsTicket(o) && ofToday(o));
+  const sold = paidToday.filter((o) => holderAtClose(o) === staffId);
+  const parts = paidToday.flatMap((o) => {
+    const shares = salesByWaiter(o);
+    const amount = shares.get(staffId) ?? 0;
+    return amount > 0 ? [{ order: o, amount: amount as Centavos, shares }] : [];
+  });
+  const handedBills: HandedBill[] = parts
+    .filter(
+      ({ order, shares }) =>
+        holderAtClose(order) !== staffId || [...shares.keys()].some((who) => who !== staffId),
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(a.order.opened_at) - Date.parse(b.order.opened_at) ||
+        (a.order.id < b.order.id ? -1 : 1),
+    )
+    .map(({ order, amount }) => {
+      const gave = holderAtClose(order) !== staffId;
+      const ends = handOverEnds(order, staffId);
+      const other = gave ? ends.gaveTo : ends.gotFrom;
+      return {
+        orderId: order.id,
+        tableLabel: order.table_label ?? null,
+        name: order.name ?? null,
+        channel: order.channel,
+        amount,
+        gave,
+        other: other === null ? null : (input.staffNames?.get(other) ?? null),
+      };
+    });
   // The tips of the payments this person took on today's orders, whoever holds the table now.
   const tipped = here
     .filter(ofToday)
@@ -193,9 +255,14 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   });
 
   const tables = new Set<string>();
-  for (const o of [...openOrders, ...sold]) if (o.table_id != null) tables.add(o.table_id);
-  // Every order of this person (any status) or with a tip of theirs: what could be unsynced.
-  const involved = new Set([...mine, ...tipped.map((t) => t.order)].map((o) => o.id));
+  for (const o of [...openOrders, ...sold, ...parts.map((x) => x.order)]) {
+    if (o.table_id != null) tables.add(o.table_id);
+  }
+  // Every order of this person (any status), with a tip or a sale of theirs: what could be
+  // unsynced.
+  const involved = new Set(
+    [...mine, ...tipped.map((t) => t.order), ...parts.map((x) => x.order)].map((o) => o.id),
+  );
   const refused = input.refusedOrderIds ?? new Set<string>();
   // #1505: a cash movement the server refused (`cash_pending.refused`) settles nothing: it stored
   // none of it
@@ -236,12 +303,16 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // into its own shift on an earlier day (`tipsOwedOf`)
   const tips = waiterTipsOf({ orders: here, movements: standing, staffId, locationId, today });
 
+  const sales = cappedSum(parts.map((x) => x.amount));
+  const tipsTotal = cappedSum(payments.map((p) => p.tip ?? ZERO));
   return {
     hasShift,
-    sales: cappedSum(sold.map((o) => o.totals.total)),
+    hasDay: hasShift || sold.length > 0 || sales > 0 || tipsTotal > 0,
+    sales,
     billsPaid: sold.length,
+    handedBills,
     tablesServed: tables.size,
-    tips: cappedSum(payments.map((p) => p.tip ?? ZERO)),
+    tips: tipsTotal,
     tipsByMethod,
     open,
     openOwed: cappedSum(open.map((t) => t.owed)),

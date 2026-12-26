@@ -502,9 +502,10 @@ describe('myShiftOf', () => {
     const beto = base([split], { staffId: BETO });
     expect(ana.tips).toBe(500);
     expect(beto.tips).toBe(100);
-    // The sale (the paid check) is the one who holds it at the end.
-    expect(ana.sales).toBe(0);
-    expect(beto.sales).toBe(10001);
+    // #1640: so is each payment's part of the sale; the bill is Beto's "cuenta cobrada"
+    expect(ana.sales).toBe(5000);
+    expect(beto.sales).toBe(5001);
+    expect([ana.billsPaid, beto.billsPaid]).toEqual([0, 1]);
     const report = localShiftReport({
       shift: SHIFT,
       shifts: [SHIFT],
