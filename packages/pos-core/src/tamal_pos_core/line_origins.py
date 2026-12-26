@@ -116,15 +116,32 @@ def _table_at(bill: Order, at: int | None) -> Origin:
     return Origin(bill.table_id, _text(bill.table_label))
 
 
-def _dish_origin(bills: Mapping[UUID, Order], bill_id: UUID, dish: UUID, depth: int) -> Origin:
+def _sources(bill: Order) -> dict[UUID, UUID]:
+    """The bill each dish copied into `bill` came from: its oldest join that carries it."""
+    found: dict[UUID, UUID] = {}
+    for mark in _marks(bill):
+        for dish in mark.copies.values():
+            found.setdefault(dish, mark.source)
+    return found
+
+
+def _dish_origin(
+    bills: Mapping[UUID, Order],
+    bill_id: UUID,
+    dish: UUID,
+    depth: int,
+    sources: dict[UUID, dict[UUID, UUID]],
+) -> Origin:
     bill = bills.get(bill_id)
     if bill is None:
         return UNKNOWN
     if depth < MAX_JOIN_DEPTH:
-        for mark in _marks(bill):
-            for _, carried in sorted(mark.copies.items(), key=lambda kv: str(kv[0])):
-                if carried == dish:
-                    return _dish_origin(bills, mark.source, dish, depth + 1)
+        # Each bill's joins are read once per call (`sources`), however many dishes it carries.
+        if bill_id not in sources:
+            sources[bill_id] = _sources(bill)
+        source = sources[bill_id].get(dish)
+        if source is not None:
+            return _dish_origin(bills, source, dish, depth + 1, sources)
     # The bill is gone with its join: the table it had then is the one it has now.
     return _table_at(bill, None)
 
@@ -144,24 +161,29 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
     """The origins of `order`'s dishes; `bills` holds the other bills in sight, by id."""
     by_id = {x.id: x for x in order.lines}
     copied: dict[UUID, Origin] = {}
+    # Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes,
+    # whatever table it moved to since; they read as its home table.
+    folded: set[UUID] = set()
     joined_at: int | None = None
+    sources: dict[UUID, dict[UUID, UUID]] = {}
     for mark in _marks(order):
         own = _table_at(order, mark.at)
-        found: list[Origin] = []
+        taken: dict[UUID, Origin] = {}
         for copy, dish in mark.copies.items():
-            if copy not in by_id or copy in copied:
-                continue
-            origin = _dish_origin(bills, mark.source, dish, 1)
-            copied[copy] = origin
-            found.append(origin)
+            if copy in by_id and copy not in copied and copy not in taken:
+                taken[copy] = _dish_origin(bills, mark.source, dish, 1, sources)
         if mark.legacy:
             # A join from before `copy_of` (#1440): its copies are the lines born at its instant.
             source = bills.get(mark.source)
             origin = UNKNOWN if source is None else _table_at(source, None)
             for x in order.lines:
-                if x.id not in copied and _us(x.created_at) == mark.at:
-                    copied[x.id] = origin
-                    found.append(origin)
+                if x.id not in copied and x.id not in taken and _us(x.created_at) == mark.at:
+                    taken[x.id] = origin
+        found = list(taken.values())
+        for copy, origin in taken.items():
+            copied[copy] = origin
+            if origin.table is not None and origin.key == own.key:
+                folded.add(copy)
         # A bill not in sight proves no other table: it may be a fold of this one.
         if joined_at is None and any(o.table is not None and o.key != own.key for o in found):
             joined_at = mark.at
@@ -170,7 +192,9 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
     for x in order.lines:
         root = _root(x, by_id)
         known = copied.get(root.id)
-        if known is not None:
+        if root.id in folded:
+            by_line[x.id] = home
+        elif known is not None:
             by_line[x.id] = known
         elif joined_at is not None and _us(root.created_at) >= joined_at:
             by_line[x.id] = SHARED
@@ -178,8 +202,8 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
             by_line[x.id] = home
     tables = [home]
     if joined_at is not None:
-        for origin in copied.values():
-            if all(t.key != origin.key for t in tables):
+        for copy, origin in copied.items():
+            if copy not in folded and all(t.key != origin.key for t in tables):
                 tables.append(origin)
     return Origins(joined_at=joined_at, by_line=by_line, tables=tables)
 
@@ -202,8 +226,9 @@ class OriginSplit:
 def origin_split(order: Order, bills: Mapping[UUID, Order]) -> OriginSplit | None:
     """#1621 "Por mesa de origen": one check per table whose dishes still count, in the order of
     `Origins.tables` (the bill's own table first), each dish on its table's check and the dishes
-    added after the join shared by every check. None when the bill joined no other table, or fewer
-    than two tables (or more than `MAX_CHECKS`) still have a dish."""
+    added after the join (`shared`) on check 1 until the shared dish lands (#1625). None when the
+    bill joined no other table, or fewer than two tables (or more than `MAX_CHECKS`) still have a
+    dish."""
     found = line_origins(order, bills)
     if found.joined_at is None:
         return None

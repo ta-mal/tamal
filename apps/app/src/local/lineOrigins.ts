@@ -116,21 +116,34 @@ function tableAt(bill: Order, at: number | null): Origin {
   return table === null ? UNKNOWN : { table, label: textOf(bill.table_label) };
 }
 
+/** The bill each dish copied into `bill` came from: its oldest join that carries it. */
+function sourcesOf(bill: Order): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const mark of marksOf(bill)) {
+    for (const dish of mark.copies.values()) if (!found.has(dish)) found.set(dish, mark.from);
+  }
+  return found;
+}
+
 /** Where `dish` was first rung, following it through the bills it was copied from. */
 function dishOrigin(
   bills: ReadonlyMap<string, Order>,
   billId: string,
   dish: string,
   depth: number,
+  sources: Map<string, Map<string, string>>,
 ): Origin {
   const bill = bills.get(billId);
   if (bill === undefined) return UNKNOWN;
   if (depth < MAX_JOIN_DEPTH) {
-    for (const mark of marksOf(bill)) {
-      for (const [, carried] of [...mark.copies].sort(([a], [b]) => (a < b ? -1 : 1))) {
-        if (carried === dish) return dishOrigin(bills, mark.from, dish, depth + 1);
-      }
+    // Each bill's joins are read once per call (`sources`), however many dishes it carries.
+    let known = sources.get(billId);
+    if (known === undefined) {
+      known = sourcesOf(bill);
+      sources.set(billId, known);
     }
+    const from = known.get(dish);
+    if (from !== undefined) return dishOrigin(bills, from, dish, depth + 1, sources);
   }
   // The bill is gone with its join: the table it had then is the one it has now.
   return tableAt(bill, null);
@@ -141,9 +154,10 @@ function rootOf(line: OrderLine, byId: ReadonlyMap<string, OrderLine>): OrderLin
   const seen = new Set<string>();
   let at = line;
   for (;;) {
-    seen.add(at.id);
-    const before = at.replaces_line_id == null ? undefined : byId.get(at.replaces_line_id);
-    if (before === undefined || seen.has(before.id)) return at;
+    seen.add(at.id.toLowerCase());
+    const before =
+      at.replaces_line_id == null ? undefined : byId.get(at.replaces_line_id.toLowerCase());
+    if (before === undefined || seen.has(before.id.toLowerCase())) return at;
     at = before;
   }
 }
@@ -154,29 +168,34 @@ function rootOf(line: OrderLine, byId: ReadonlyMap<string, OrderLine>): OrderLin
  */
 export function lineOrigins(order: Order, bills: ReadonlyMap<string, Order>): Origins {
   const lines = order.lines ?? [];
-  const byId = new Map(lines.map((line) => [line.id, line]));
+  // Lines by canonical id (lower case), as `copy_of` names them.
+  const byId = new Map(lines.map((line) => [line.id.toLowerCase(), line]));
   const marks = marksOf(order);
   const copied = new Map<string, Origin>();
+  // Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes,
+  // whatever table it moved to since; they read as its home table.
+  const folded = new Set<string>();
   // Where each copy came from, and which marks joined another table.
   let joinedAt: number | null = null;
+  const sources = new Map<string, Map<string, string>>();
   for (const mark of marks) {
     const own = tableAt(order, mark.at);
     const found: Origin[] = [];
-    for (const [copy, dish] of mark.copies) {
-      if (!byId.has(copy) || copied.has(copy)) continue;
-      const origin = dishOrigin(bills, mark.from, dish, 1);
+    const take = (copy: string, origin: Origin) => {
       copied.set(copy, origin);
       found.push(origin);
+      if (origin.table !== null && originKey(origin) === originKey(own)) folded.add(copy);
+    };
+    for (const [copy, dish] of mark.copies) {
+      if (!byId.has(copy) || copied.has(copy)) continue;
+      take(copy, dishOrigin(bills, mark.from, dish, 1, sources));
     }
     if (mark.legacy) {
       // A join from before `copy_of` (#1440): its copies are the lines born at its instant.
       const source = bills.get(mark.from);
       const origin = source === undefined ? UNKNOWN : tableAt(source, null);
-      for (const line of lines) {
-        if (!copied.has(line.id) && instantUs(line.created_at) === mark.at) {
-          copied.set(line.id, origin);
-          found.push(origin);
-        }
+      for (const [id, line] of byId) {
+        if (!copied.has(id) && instantUs(line.created_at) === mark.at) take(id, origin);
       }
     }
     // A bill this device does not hold proves no other table: it may be a fold of this one.
@@ -191,13 +210,16 @@ export function lineOrigins(order: Order, bills: ReadonlyMap<string, Order>): Or
   const byLine = new Map<string, LineOrigin>();
   for (const line of lines) {
     const root = rootOf(line, byId);
-    const origin =
-      copied.get(root.id) ??
-      (joinedAt !== null && instantUs(root.created_at) >= joinedAt ? 'shared' : home);
+    const rootId = root.id.toLowerCase();
+    const origin = folded.has(rootId)
+      ? home
+      : (copied.get(rootId) ??
+        (joinedAt !== null && instantUs(root.created_at) >= joinedAt ? 'shared' : home));
     byLine.set(line.id, origin);
   }
   const tables: Origin[] = [home];
-  for (const origin of copied.values()) {
+  for (const [copy, origin] of copied) {
+    if (folded.has(copy)) continue;
     if (!tables.some((known) => originKey(known) === originKey(origin))) tables.push(origin);
   }
   return { joinedAt, byLine, tables: joinedAt === null ? [home] : tables };
@@ -219,7 +241,7 @@ export interface OriginSplit {
 /**
  * #1621 "Por mesa de origen": one check per table whose dishes still count, in the order of
  * `Origins.tables` (the bill's own table first), each dish on its table's check and the dishes
- * added after the join shared by every check. Null when the bill joined no other table, or fewer
+ * added after the join (`shared`) on check 1 until the shared dish lands (#1625). Null when the bill joined no other table, or fewer
  * than two tables (or more than 20) still have a dish. Server: `line_origins.origin_split`.
  */
 export function originSplit(

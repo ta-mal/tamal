@@ -15,6 +15,7 @@ import { S } from '../../../strings';
 
 const T = S.pos.ticket.origin;
 
+// TODO: #1629 a bill with no table that received a table reads "Sin mesa" for its own dishes.
 /** "De Mesa 2" or "Compartido" under a dish; null when the bill joined no other table. */
 export function dishOriginText(origins: Origins | null, lineId: string): string | null {
   if (origins?.joinedAt == null) return null;

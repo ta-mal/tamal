@@ -19,17 +19,20 @@ export function joinedBillIds(order: Order): string[] {
 /**
  * #1621: the bills joined into `order`, and the bills joined into those (a chained join), as far
  * as `lineOrigins` follows them: what it reads to say which table each dish came from. A bill
- * this tablet does not hold is left out (its dishes read as "another table").
+ * this tablet does not hold, or one of another location (a join never crosses locations), is
+ * left out: its dishes read as "another table". Each id is read at most once.
  */
 export async function readJoinedBills(db: LocalDb, order: Order): Promise<Map<string, Order>> {
   const bills = new Map<string, Order>();
+  const tried = new Set<string>([order.id.toLowerCase()]);
   let next = joinedBillIds(order);
   for (let depth = 0; depth < MAX_JOIN_DEPTH && next.length > 0; depth += 1) {
     const found: string[] = [];
     for (const id of next) {
-      if (bills.has(id) || id === order.id.toLowerCase()) continue;
+      if (tried.has(id)) continue;
+      tried.add(id);
       const bill = await readOrder(db, id);
-      if (bill === null) continue;
+      if (bill?.location_id !== order.location_id) continue;
       bills.set(id, bill);
       found.push(...joinedBillIds(bill));
     }

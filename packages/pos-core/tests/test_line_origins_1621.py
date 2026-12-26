@@ -5,12 +5,14 @@ shared). The cases are the contract's vectors (`vectors/line_origins.json`), the
 
 import datetime as dt
 import json
+import time
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import pytest
 from pos_documents import line, order
+from pydantic import JsonValue
 
 from tamal_contracts import pos as p
 from tamal_pos_core.line_origins import SHARED, line_origins, origin_split
@@ -91,7 +93,7 @@ def test_the_split_by_origin_is_the_vectors(case: dict[str, Any]) -> None:
 
 def test_a_dish_taken_off_leaves_its_table_without_a_check() -> None:
     """Mesa 2's only dish was taken off: one table is left, so there is nothing to split by."""
-    case = CASES[-1]
+    case = next(c for c in CASES if c["name"].startswith("a join from before copy_of"))
     bills = {UUID(k): _bill(k, v) for k, v in case["bills"].items()}
     target = bills[UUID(case["order"])]
     copy = UUID("00000000-0000-0000-000c-000000000021")
@@ -103,3 +105,50 @@ def test_a_dish_taken_off_leaves_its_table_without_a_check() -> None:
     )
     lines = [x.model_copy(update={"void": voided}) if x.id == copy else x for x in target.lines]
     assert origin_split(target.model_copy(update={"lines": lines}), bills) is None
+
+
+def test_a_join_of_thousands_of_dishes_reads_each_bill_once() -> None:
+    """Review (security round 1): event data has no size limit. A chained join of 3,000 dishes
+    reads each bill's joins once, not once per dish (seconds per call before)."""
+    count = 3000
+    target, middle, first = (UUID(int=n) for n in (1, 2, 3))
+    copies = [UUID(int=10_000 + i) for i in range(count)]
+    middles = [UUID(int=20_000 + i) for i in range(count)]
+    dishes = [UUID(int=30_000 + i) for i in range(count)]
+    at = _instant("2026-12-26T16:00:00Z")
+
+    def bill(bill_id: UUID, table: int, ids: list[UUID], events: list[p.OrderEvent]) -> p.Order:
+        base = line(1)
+        return order(
+            [base.model_copy(update={"id": x}) for x in ids],
+            events=events,
+            id=bill_id,
+            table_id=UUID(int=table),
+            table_label=str(table),
+        )
+
+    def join(n: int, source: UUID, pairs: list[tuple[UUID, UUID]]) -> p.OrderEvent:
+        copy_of: list[JsonValue] = [{"copy": str(c), "dish": str(d)} for c, d in pairs]
+        data: dict[str, JsonValue] = {"from_order_id": str(source), "copy_of": copy_of}
+        return p.OrderEvent(
+            id=UUID(int=40_000 + n),
+            kind=p.OrderEventKind.merged_in,
+            at=at,
+            by=UUID(int=1),
+            device_id=UUID(int=20),
+            data=data,
+        )
+
+    bills = {
+        first: bill(first, 503, dishes, []),
+        middle: bill(
+            middle, 502, middles, [join(1, first, list(zip(middles, dishes, strict=True)))]
+        ),
+    }
+    joined = bill(target, 501, copies, [join(2, middle, list(zip(copies, dishes, strict=True)))])
+    started = time.perf_counter()
+    found = line_origins(joined, bills)
+    spent = time.perf_counter() - started
+    origin = found.by_line[copies[0]]
+    assert origin != SHARED and origin.key == str(UUID(int=503))
+    assert spent < 2.0

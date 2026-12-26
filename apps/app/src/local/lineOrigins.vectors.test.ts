@@ -72,7 +72,7 @@ describe('the origins of a joined bill are the vectors (#1621)', () => {
     expect(
       Object.fromEntries(
         [...found.byLine].map(([id, origin]) => [
-          id,
+          id.toLowerCase(),
           origin === 'shared' ? origin : originKey(origin),
         ]),
       ),
@@ -92,7 +92,12 @@ describe('the split by origin is the vectors (#1621)', () => {
       return;
     }
     expect(split?.count).toBe(each.expect.split.count);
-    expect(split?.shared).toEqual(each.expect.split.shared);
-    expect(split?.placement).toEqual(each.expect.split.placement);
+    // The vectors name lines in canonical form (lower case); a bill may carry them in any case.
+    expect(split?.shared.map((id) => id.toLowerCase())).toEqual(each.expect.split.shared);
+    expect(
+      Object.fromEntries(
+        Object.entries(split?.placement ?? {}).map(([id, seq]) => [id.toLowerCase(), seq]),
+      ),
+    ).toEqual(each.expect.split.placement);
   });
 });
