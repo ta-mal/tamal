@@ -7,6 +7,7 @@ Owner: both founders.
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
 - 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
+- 2026-12-26: the daily summary (#214) is a screen inside Finanzas: the last day with sales, two charts (where the sales went, the last seven days), what to review and a text to share; its phone notice waits for #213.
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-19: the POS guests are optional chips inside the order; a free table opens straight on the menu (#1134, this PR).
 - 2026-12-19: the waiter's phone order screen follows design section 7 (menu first, a bottom bar with Enviar and Cuenta always in view, one-row head; #1144, on main once its first PR merges); the floor tiles, the dish sheet and tablet portrait remain on #1144.
@@ -537,3 +538,9 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: waiter loop round 6 found that no screen says what to do when a guest asks for a factura with an RFC; after "Listo" the table is free and the waiter guesses. Making facturas from Tamal is planned later (CFDI epic #215).
 - What it means: one quiet secondary line on the "Cuenta" sheet and on the "Cobrado" sheet once the check is paid: "¿Pide factura? Aún no se hace desde Tamal. Anota su RFC y correo, y avisa a un gerente antes de que se vaya." No extra taps. It is replaced by a real "Factura" action when the CFDI flow ships (`# TODO: #215` in the code). The round-6 idea of a "charge the card on the terminal first" line was not built: the pay design (`08-pos-design.md` section 6.1) has no hint spot on the card choice, and the reference field's own hint is already there.
 - Links: issues #1558, #215, `handoffs/waiter-loop/round-06.md`.
+
+### 2026-12-26 The daily summary is one screen of Finanzas (#214)
+- Decided by: Arturo
+- Why: owners asked for yesterday already digested; a table of figures is Finanzas' own job.
+- What it means: money comes from one read of the income statement by day, so it cannot differ from Finanzas; a day without sales has no summary, the last one with sales is offered. The notice (with #213): 8:00, amounts shown on a locked phone unless the person hides them.
+- Links: issues #214, #213.

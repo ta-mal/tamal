@@ -98,6 +98,7 @@ from tamal_pos_core.references import (
     redact_order_texts,
     redact_shift_texts,
 )
+from tamal_pos_core.remakes import with_waste_costs
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     floats_the_shift_had,
@@ -731,6 +732,8 @@ def merge_order(
         stored, merged, unproven, ctx.staff,
         received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
     )  # fmt: skip
+    # #1597 (proposed): what a new remake's dish cost, the server's like the mark (set once)
+    merged = with_waste_costs(stored, merged, ctx.remake_cost_on)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
     # Like every act check, asked only where the server checks PIN proofs.
     if ctx.proof_keys is not UNCHECKED and removed_without_a_trail(stored, merged):

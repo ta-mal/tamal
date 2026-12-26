@@ -51,6 +51,20 @@ function movementBlocks(
   return blocks;
 }
 
+/**
+ * #1597: the dishes remade with "Rehacer" and what the dishes thrown away cost, with how many had
+ * no recipe cost. Nothing when there was no remake (an older server's report has none either).
+ */
+function remakeBlocks(report: ShiftReport): TicketBlock[] {
+  const count = report.remakes_count ?? 0;
+  if (count === 0) return [];
+  const without = report.remakes_without_cost ?? 0;
+  const cost = report.remakes_cost ?? centavos(0);
+  const blocks: TicketBlock[] = [row(paper.shift.remakes(count), formatCentavos(cost))];
+  if (without > 0) blocks.push(text(paper.shift.remakesWithoutCost(without)));
+  return blocks;
+}
+
 /** Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. */
 function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const blocks: TicketBlock[] = [];
@@ -300,6 +314,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
     ...courtesyBlocks(report, context),
     row(paper.shift.voids(report.voids_count), formatCentavos(report.voids_amount)),
+    ...remakeBlocks(report),
     row(paper.shift.tips, formatCentavos(report.tips)),
     row(paper.shift.ordersClosed, String(report.orders_closed)),
     row(paper.shift.ordersCancelled, String(report.orders_cancelled)),

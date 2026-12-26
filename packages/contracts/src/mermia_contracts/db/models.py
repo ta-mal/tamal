@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 57672217b94dc5265b352a55c9f41d8d680be8af98c5045772e34389b4d288f5
+migrations_sha256: 4af3a83b1683e9defd6a56df9bba76c7372cb4bd224f2478b9c2a3093975cd66
 """
 
 import datetime as dt
@@ -175,6 +175,7 @@ class OrderEventKind(StrEnum):
     served = "served"
     allergy_checked = "allergy_checked"
     event_vouched = "event_vouched"
+    line_remade = "line_remade"
 
 
 class OrderStatus(StrEnum):
@@ -1249,6 +1250,7 @@ class PosOrderEventRow(RowModel):
     created_at: AwareDatetime
     authorization_proof: str | None = None
     unproven: bool
+    waste_cost: Cents | None = None
 
 
 class PosOrderLineRow(RowModel):

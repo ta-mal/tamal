@@ -135,6 +135,11 @@ class PushContext:
     push names), each with the instant it was marked (`availability_changed_at`; None: marked
     before that instant was kept). None: `sold_out_sent` is never raised."""
 
+    remake_cost_on: Callable[[UUID, dt.date], int | None] | None = None
+    """#1597 (proposed): a dish's recipe cost per portion (per kilo when sold by weight) at the
+    location on a business date, in centavos; None: it has none. What a new `line_remade` event
+    costs (`remakes.with_waste_costs`). None: every new remake is stored with no cost."""
+
     staff: Mapping[UUID, Collection[Permission]] | None = None
     """Every known staff member and what they may do. None: `unknown_staff` and
     `permission_missing` are never raised."""

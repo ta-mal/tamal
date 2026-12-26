@@ -404,6 +404,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onReprintVoid?: (stationId: string, stationName: string) => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
+  /** #1597 "Rehacer": a sent dish goes to the kitchen again. Left out: no button. */
+  onRemake?: (line: OrderLine) => void;
   /** #1241 "Repetir": the lines of a sent round, to copy as unsent. Left out: no button. */
   onRepeat?: (lineIds: readonly string[]) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -448,6 +450,7 @@ export function Ticket({
   voidReprints = [],
   onReprintVoid,
   onVoid,
+  onRemake,
   onRepeat,
   voided,
   weightItems,
@@ -785,6 +788,18 @@ export function Ticket({
                       {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
                     </span>
                     <span className="pos-tline-actions is-sent-actions">
+                      {onRemake !== undefined && (
+                        <button
+                          type="button"
+                          className="pos-remake-btn"
+                          aria-label={S.pos.remake.buttonLine(row.line.name)}
+                          onClick={() => {
+                            onRemake(row.line);
+                          }}
+                        >
+                          {S.pos.remake.button}
+                        </button>
+                      )}
                       <DiscountButton
                         line={row.line}
                         onDiscount={onDiscount}

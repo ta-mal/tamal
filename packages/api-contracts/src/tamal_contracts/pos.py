@@ -520,6 +520,8 @@ class OrderEventKind(StrEnum):
     # as ready ("Listo"). `data` is `{station_id, line_ids}`. Added like any event (union by id);
     # the Cocina screens of the location hide the lines it names. Since v0.80.0 (TM-1441,
     # proposed) its `by` needs `pos.kitchen`: stored and flagged `permission_missing` without.
+    # Since v0.129.0 (#1597, proposed) `data.remake_ids` may list `line_remade` events of the
+    # order: "Listo" on a REHACER ticket names the remake there, with `line_ids` empty.
     kitchen_ready = "kitchen_ready"
     # Since v0.103.0 (#1543, proposed): a waiter tapped "Lista para servir" on a table's tile and
     # the dishes went to the table. `data` is `{line_ids}`. Added like any event (union by id); a
@@ -542,6 +544,22 @@ class OrderEventKind(StrEnum):
     # could not prove, or whose `authorized_by` lacks `pos.void` (or is missing), is stored,
     # flagged and marked `unproven` itself, so it vouches for nothing.
     event_vouched = "event_vouched"
+    # Since v0.129.0 (#1597, proposed): "Rehacer" on a sent dish: the kitchen makes it again and
+    # the bill does not change. `data` is `{line_id, station_id}`: the order's sent line remade
+    # (the whole line) and the station whose ticket says REHACER; `note` is what changes ("Sin
+    # cebolla"), `reason_code` an optional quick reason (`REMAKE_REASONS`). No manager's PIN: its
+    # `by` needs `pos.sell` (stored and flagged `permission_missing` without it) and is proven
+    # like any event (`unproven`, section 5.7). Added like any event (union by id); each one is a
+    # remake. The corte counts it (`ShiftReport.remakes_count`) at the dish's recipe cost the
+    # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
+    # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
+    line_remade = "line_remade"
+
+
+REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
+"""Since v0.129.0 (#1597, proposed): the quick reasons the app offers for a remake
+(`OrderEvent.reason_code` of a `line_remade`): the guest asked for it another way, it came out
+wrong, it was dropped. Another code is stored as sent and printed as it is."""
 
 
 class OrderEvent(Model):
@@ -575,6 +593,15 @@ class OrderEvent(Model):
         "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
         "counts toward who held the order (whose card tips are whose) only once an "
         "`event_vouched` of the order that is not marked names it.",
+    )
+    waste_cost: NonNegativeCents | None = Field(
+        default=None,
+        description="Since v0.129.0 (#1597, proposed): on a `line_remade`, what the dish thrown "
+        "away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by "
+        "weight) on the order's business date, times the line's quantity, rounded once. The "
+        "server's, like `unproven`: set once when the server first stores the event, never "
+        "changed, and what a push brings is ignored. Null: the dish has no recipe cost, the "
+        "event is no remake, or the server has not answered yet.",
     )
 
 
@@ -1413,6 +1440,24 @@ class ShiftReport(Model):
     )
     voids_count: int
     voids_amount: NonNegativeCents
+    remakes_count: int = Field(
+        default=0,
+        ge=0,
+        description='Since v0.129.0 (#1597, proposed): the dishes remade with "Rehacer" on '
+        "the orders of this shift's sales (the `line_remade` events that name a line of their "
+        "order), each once.",
+    )
+    remakes_cost: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.129.0 (#1597): the sum of their `waste_cost`: what the dishes "
+        "thrown away cost at their recipe cost.",
+    )
+    remakes_without_cost: int = Field(
+        default=0,
+        ge=0,
+        description="Since v0.129.0 (#1597): of `remakes_count`, those with no `waste_cost` "
+        '(no recipe cost, or not answered by the server yet), printed "sin costo registrado".',
+    )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
     opening_float: NonNegativeCents = Field(
