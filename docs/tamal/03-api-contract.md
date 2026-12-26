@@ -2119,8 +2119,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     dish and comes from the table the bill was on at its join (like a line rung before it), also
     when the fold came after it (an offline tablet's bill of the table); a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
     compare in whole microseconds, ids in canonical form. "Por mesa de origen" puts each dish on
-    its table's check (the bill's own table first, then by join), the shared ones on check 1, and
-    saves it as an ordinary `by_item` split (rule 5).
+    its table's check (the bill's own table first, then by join), the shared ones on every check
+    in equal parts (#1625: `share_check_ids` naming all of them, the dish on check 1; money rule
+    9), and saves it as an ordinary `by_item` split (rule 5).
 
 ### 5.4 After a push
 

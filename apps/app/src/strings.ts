@@ -1087,15 +1087,13 @@ export const S = {
       bySeatShared: (count: number) => `${count} asientos · lo sin asiento se reparte`,
       // DECISION (proposed, recommended default, waiter loop r14, #1621): after a join, "Por mesa
       // de origen", 1 tap: one check per table the dishes came from, named "Mesa 2" on the strip
-      // and in Cobrar; what was asked for after the join goes on the first table's check until the
-      // shared dish lands. Text: "Por mesa de origen", "Mesa 1 · Mesa 2", "Mesa 1 · Mesa 2 · lo
-      // pedido después va en Mesa 1".
+      // and in Cobrar. Text: "Por mesa de origen", "Mesa 1 · Mesa 2".
       byOrigin: 'Por mesa de origen',
       byOriginTables: (names: string) => names,
-      // TODO: #1625 once the shared dish (TM-1618, `share_check_ids`) is on main, what came after
-      // the join is shared by every check and this reads "… · lo pedido después se reparte".
-      byOriginShared: (names: string, first: string) =>
-        `${names} · lo pedido después va en ${first}`,
+      // DECISION (proposed, recommended default, #1625): what was asked for after the join is
+      // shared by every table's check in equal parts (TM-1618's shared dish). Text: "Mesa 1 ·
+      // Mesa 2 · lo compartido se divide entre las mesas".
+      byOriginShared: (names: string) => `${names} · lo compartido se divide entre las mesas`,
       originName: (table: string | null) => (table === null ? 'Otra mesa' : `Mesa ${table}`),
       mode: 'Cómo dividir',
       parts: 'Partes',
