@@ -45,7 +45,7 @@ export function MineScreen() {
   // #1576 (proposed, "propina-tuya"): where waiters collect, what of her money is hers: her cash
   // tips she keeps, her card tips the cashier pays at "Recibir" (or already paid), and #1632 the
   // cash tips taken at the register on her tables, in the drawer until the cashier pays them
-  const tipLines = shift.collects
+  const collectLines = shift.collects
     ? [
         shift.cashTipsKept > 0 && (
           <p key="cash" className="mine-tip-line" data-testid="mine-cash-tips">
@@ -77,8 +77,18 @@ export function MineScreen() {
             {T.drawerCashTipsPaid(formatCentavos(shift.drawerCashTipsPaid))}
           </p>
         ),
-      ].filter(Boolean)
+      ]
     : [];
+  // #1592 (proposed, "pagada-sin-ganar"): a tip paid her whose payment was refunded since, in
+  // words, wherever a payout happened
+  const tipLines = [
+    ...collectLines,
+    shift.paidReversedTips > 0 && (
+      <p key="reversed" className="mine-tip-line" data-testid="mine-tips-paid-reversed">
+        {T.paidReversedTips(formatCentavos(shift.paidReversedTips), shift.paidReversedFolios)}
+      </p>
+    ),
+  ].filter(Boolean);
   // #1449, #1474: what she still holds, the open shift's and what a closed corte left with her
   const handIn =
     shift.toHandIn > 0 || tipLines.length > 0 ? (

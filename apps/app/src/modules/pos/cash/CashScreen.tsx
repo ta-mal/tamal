@@ -24,6 +24,7 @@ import { HandIns } from './HandIns';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
+import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { Ledger, time } from './Ledger';
 import type { Authority } from '../../../pin/authority';
@@ -302,6 +303,7 @@ export function CashScreen() {
           commands.writeOffLeftHandIn(staffId, reason, approval)
         }
       />
+      <TipsReversed rows={desk.tipsReversed} />
       <Ledger
         desk={desk}
         labelOf={labelOf}

@@ -41,6 +41,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.tip_payout import is_tip_payout
 
 log = logging.getLogger(__name__)
 
@@ -385,7 +386,17 @@ def read_shift_report(
         m for text in row[4] if (m := _parsed(CashMovement, "of shift " + str(row[0]), text))
     ]
     others = [z for text in row[5] if (z := _parsed(Shift, "near shift " + str(row[0]), text))]
+    # #1632: other drawers' payouts of its orders' tips
+    payouts = [
+        m for text in row[16] if (m := _parsed(CashMovement, "payout of " + str(row[0]), text))
+    ]
     people = {shift.opened_by, *(m.created_by for m in movements)}
+    # #1592: the waiter of each payout, so a tip paid and then reversed is listed by her name
+    people |= {
+        m.from_staff_id
+        for m in [*movements, *payouts]
+        if is_tip_payout(m) and m.from_staff_id is not None
+    }
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     people |= {z.opened_by for z in others}  # the other side of a moved sale (#383)
     # who gave and who allowed each courtesy the corte lists (#847)
@@ -427,9 +438,7 @@ def read_shift_report(
         voids_only=row[11],
         # #1632: tips owed to waiters only where they collect; payouts of other drawers
         waiters_collect=bool(row[15]),
-        tip_payouts=[
-            m for text in row[16] if (m := _parsed(CashMovement, "payout of " + str(row[0]), text))
-        ],
+        tip_payouts=payouts,
     )
 
 

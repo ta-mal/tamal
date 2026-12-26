@@ -1121,6 +1121,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -2317,6 +2320,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -3148,6 +3154,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -3652,6 +3661,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -4097,6 +4109,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -4847,6 +4862,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -5544,6 +5562,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "card",
@@ -5851,6 +5872,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -6158,6 +6182,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -6715,6 +6742,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -7292,6 +7322,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -7896,6 +7929,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -8372,6 +8408,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -8776,6 +8815,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -9091,6 +9133,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -9398,6 +9443,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -10804,6 +10852,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "transfer",
@@ -19564,6 +19615,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "transfer",
@@ -19845,6 +19899,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -20122,6 +20179,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -20431,6 +20491,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -20740,6 +20803,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -21479,6 +21545,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -22218,6 +22287,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -22957,6 +23029,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -23406,6 +23481,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "card",
@@ -23842,6 +23920,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -24305,6 +24386,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -24799,6 +24883,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "voucher",
@@ -25353,6 +25440,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -25618,6 +25708,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -33214,6 +33307,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -41144,6 +41240,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -52536,6 +52635,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -60565,6 +60667,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -62778,6 +62883,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -70825,6 +70933,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -71821,6 +71932,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -72252,6 +72366,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -74309,6 +74426,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -74457,6 +74577,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -81784,6 +81907,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -89971,6 +90097,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -91604,6 +91733,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -92752,6 +92884,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -93931,6 +94066,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -94291,6 +94429,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -94734,6 +94875,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 1000,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -102231,6 +102375,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -103199,6 +103346,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -103636,6 +103786,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -104109,6 +104262,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -104617,6 +104773,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -104902,6 +105061,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -105162,6 +105324,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -105683,6 +105848,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -106166,6 +106334,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -106575,6 +106746,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -106916,6 +107090,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -107415,6 +107592,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -107987,6 +108167,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -108558,6 +108741,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -108845,6 +109031,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -109160,6 +109349,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -109466,6 +109658,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -109750,6 +109945,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [],
     "safe_drops": 0,
@@ -110034,6 +110232,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -110835,6 +111036,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -111852,6 +112056,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -112638,6 +112845,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -113610,6 +113820,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -114114,6 +114327,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -114863,6 +115079,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -115372,6 +115591,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -115881,6 +116103,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -116390,6 +116615,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -116894,6 +117122,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -117398,6 +117629,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -117906,6 +118140,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -118414,6 +118651,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -119163,6 +119403,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -119736,6 +119979,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -120239,6 +120485,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -120742,6 +120991,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -121245,6 +121497,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -121748,6 +122003,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -122251,6 +122509,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -122772,6 +123033,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -123257,6 +123521,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -123955,6 +124222,9 @@
     "remakes_without_cost": 1,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "card",
@@ -124983,6 +125253,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 7790,
     "tips_owed_to_waiters": 5683,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -126072,6 +126345,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 5683,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -126091,6 +126367,1150 @@
     "safe_drops_over": 0,
     "opening_float": 150000,
     "expected_cash": 254390,
+    "counted_cash": null,
+    "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [
+     {
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "count": 1,
+      "amount": 13000,
+      "tips": 6000,
+      "received": 0,
+      "pending": 13000,
+      "received_after_close": 0,
+      "written_off": 0,
+      "received_elsewhere": 0
+     }
+    ],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "drawer_tips_paid_then_reversed",
+   "why": "Pedro's cash tip refunded after its payout, and his card tip refunded before another drawer's payout paid it: both stay paid, neither is owed again, and the corte lists both as paid but no longer earned (#1592).",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000007a1202",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000015",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "00000000-0000-0000-0000-000000895441",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0001",
+     "channel": "dine_in",
+     "table_id": "00000000-0000-0000-0000-000000000004",
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:21-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8481",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 57900,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 57900,
+        "discount": 0,
+        "net": 57900,
+        "tax": 7986
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 57900,
+        "subtotal": 49914,
+        "discount": 0,
+        "tax": 7986,
+        "total": 57900,
+        "tip": 0,
+        "paid": 0,
+        "due": 57900
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d81",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 57900,
+       "tip": 5790,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:20-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000d",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": {
+        "at": "2026-12-01T14:01:10-06:00",
+        "by": "00000000-0000-0000-0000-00000000000d",
+        "authorized_by": null,
+        "authorization_proof": null,
+        "reason_code": "wrong_method",
+        "note": null,
+        "device_id": null
+       }
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc1",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:21-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 57900,
+      "subtotal": 49914,
+      "discount": 0,
+      "tax": 7986,
+      "total": 57900,
+      "tip": 0,
+      "paid": 0,
+      "due": 57900
+     },
+     "updated_at": "2026-12-01T14:01:10-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895442",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0002",
+     "channel": "dine_in",
+     "table_id": "00000000-0000-0000-0000-000000000004",
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:23-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8482",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 10000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 10000,
+        "discount": 0,
+        "net": 10000,
+        "tax": 1379
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "open",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 10000,
+        "subtotal": 8621,
+        "discount": 0,
+        "tax": 1379,
+        "total": 10000,
+        "tip": 0,
+        "paid": 0,
+        "due": 10000
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d82",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "card",
+       "amount": 10000,
+       "tip": 3683,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:22-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": {
+        "at": "2026-12-01T14:00:50-06:00",
+        "by": "00000000-0000-0000-0000-00000000000d",
+        "authorized_by": null,
+        "authorization_proof": null,
+        "reason_code": "wrong_method",
+        "note": null,
+        "device_id": null
+       }
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc2",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:23-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 10000,
+      "subtotal": 8621,
+      "discount": 0,
+      "tax": 1379,
+      "total": 10000,
+      "tip": 0,
+      "paid": 0,
+      "due": 10000
+     },
+     "updated_at": "2026-12-01T14:00:50-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895443",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0003",
+     "channel": "dine_in",
+     "table_id": "00000000-0000-0000-0000-000000000004",
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:25-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8483",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 13000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 13000,
+        "discount": 0,
+        "net": 13000,
+        "tax": 1793
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 13000,
+        "subtotal": 11207,
+        "discount": 0,
+        "tax": 1793,
+        "total": 13000,
+        "tip": 6000,
+        "paid": 13000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d83",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 13000,
+       "tip": 6000,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": true,
+       "created_at": "2026-12-01T14:00:24-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc3",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:25-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 13000,
+      "subtotal": 11207,
+      "discount": 0,
+      "tax": 1793,
+      "total": 13000,
+      "tip": 6000,
+      "paid": 13000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:25-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895444",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0004",
+     "channel": "dine_in",
+     "table_id": "00000000-0000-0000-0000-000000000004",
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:27-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8484",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 8000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 8000,
+        "discount": 0,
+        "net": 8000,
+        "tax": 1103
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 8000,
+        "subtotal": 6897,
+        "discount": 0,
+        "tax": 1103,
+        "total": 8000,
+        "tip": 800,
+        "paid": 8000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d84",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 8000,
+       "tip": 800,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:26-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc4",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:27-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 8000,
+      "subtotal": 6897,
+      "discount": 0,
+      "tax": 1103,
+      "total": 8000,
+      "tip": 800,
+      "paid": 8000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:27-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895445",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0005",
+     "channel": "dine_in",
+     "table_id": "00000000-0000-0000-0000-000000000004",
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:41-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8485",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 20000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 20000,
+        "discount": 0,
+        "net": 20000,
+        "tax": 2759
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 20000,
+        "subtotal": 17241,
+        "discount": 0,
+        "tax": 2759,
+        "total": 20000,
+        "tip": 2000,
+        "paid": 20000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d85",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 20000,
+       "tip": 2000,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:40-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000d",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000004c4b9a",
+       "kind": "waiter_changed",
+       "at": "2026-12-01T14:00:30-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000015",
+       "reason_code": null,
+       "note": null,
+       "data": {
+        "from": "00000000-0000-0000-0000-00000000000b",
+        "to": "00000000-0000-0000-0000-00000000000f"
+       },
+       "unproven": false,
+       "waste_cost": null
+      },
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc5",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:41-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 20000,
+      "subtotal": 17241,
+      "discount": 0,
+      "tax": 2759,
+      "total": 20000,
+      "tip": 2000,
+      "paid": 20000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:41-06:00",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-000000895446",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "business_date": "2026-12-01",
+     "folio": "A-0006",
+     "channel": "dine_in",
+     "table_id": null,
+     "table_label": null,
+     "guests": null,
+     "status": "closed",
+     "split_mode": "none",
+     "reopen_count": 0,
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000b",
+     "assigned_to": "00000000-0000-0000-0000-00000000000b",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "closed_at": "2026-12-01T14:00:29-06:00",
+     "cancelled_at": null,
+     "merged_into_order_id": null,
+     "note": null,
+     "name": null,
+     "discount": null,
+     "changed_at": {
+      "table": null,
+      "guests": null,
+      "assigned_to": null,
+      "note": null,
+      "name": null,
+      "channel": null,
+      "discount": null,
+      "split": null
+     },
+     "lines": [
+      {
+       "id": "00000000-0000-0000-0000-0000001e8486",
+       "menu_item_id": "00000000-0000-0000-0000-000000000064",
+       "name": "Item 0",
+       "short_name": null,
+       "qty": "1",
+       "sold_by_weight": null,
+       "price": 9000,
+       "price_approval": null,
+       "tax_rate": "0.16",
+       "modifiers": [],
+       "note": null,
+       "allergy": null,
+       "seat": null,
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "share_check_ids": [],
+       "station_id": null,
+       "created_at": "2026-12-01T14:00:00-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000b",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "sent_at": null,
+       "round_id": null,
+       "void": null,
+       "replaces_line_id": null,
+       "superseded_by": null,
+       "discount": null,
+       "changed_at": {
+        "check": null,
+        "discount": null
+       },
+       "amounts": {
+        "gross": 9000,
+        "discount": 0,
+        "net": 9000,
+        "tax": 1241
+       }
+      }
+     ],
+     "checks": [
+      {
+       "id": "00000000-0000-0000-0000-0000000f4241",
+       "seq": 1,
+       "label": null,
+       "equal_part": null,
+       "in_split": true,
+       "status": "paid",
+       "fiscal_status": "none",
+       "totals": {
+        "gross": 9000,
+        "subtotal": 7759,
+        "discount": 0,
+        "tax": 1241,
+        "total": 9000,
+        "tip": 900,
+        "paid": 9000,
+        "due": 0
+       }
+      }
+     ],
+     "payments": [
+      {
+       "id": "00000000-0000-0000-0000-0000005b8d86",
+       "check_id": "00000000-0000-0000-0000-0000000f4241",
+       "shift_id": "00000000-0000-0000-0000-0000007a1201",
+       "method": "cash",
+       "amount": 9000,
+       "tip": 900,
+       "tip_approval": null,
+       "tendered": null,
+       "change": null,
+       "reference": null,
+       "terminal_id": null,
+       "at_table": false,
+       "created_at": "2026-12-01T14:00:28-06:00",
+       "created_by": "00000000-0000-0000-0000-00000000000d",
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reversal": null
+      }
+     ],
+     "events": [
+      {
+       "id": "00000000-0000-0000-0000-0000006acfc6",
+       "kind": "closed",
+       "at": "2026-12-01T14:00:29-06:00",
+       "by": "00000000-0000-0000-0000-00000000000b",
+       "authorized_by": null,
+       "authorization_proof": null,
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "reason_code": null,
+       "note": null,
+       "data": {},
+       "unproven": false,
+       "waste_cost": null
+      }
+     ],
+     "totals": {
+      "gross": 9000,
+      "subtotal": 7759,
+      "discount": 0,
+      "tax": 1241,
+      "total": 9000,
+      "tip": 900,
+      "paid": 9000,
+      "due": 0
+     },
+     "updated_at": "2026-12-01T14:00:29-06:00",
+     "flags": []
+    }
+   ],
+   "cash_movements": [
+    {
+     "id": "00000000-0000-0000-0000-0000005b8d81",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "tip_payout",
+     "amount": 5790,
+     "reason_code": "waiter_card_tips",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-0000005b8d81"
+     ],
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:01:00-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000005b8d82",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "tip_payout",
+     "amount": 2000,
+     "reason_code": "waiter_card_tips",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-0000005b8d85"
+     ],
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:01:01-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000005b8d83",
+     "shift_id": "00000000-0000-0000-0000-0000007a1202",
+     "kind": "tip_payout",
+     "amount": 3683,
+     "reason_code": "waiter_card_tips",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": null,
+     "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+     "covers_payment_ids": [
+      "00000000-0000-0000-0000-0000005b8d82"
+     ],
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:01:02-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000015",
+     "flags": []
+    }
+   ],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "waiters_collect": true,
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "open",
+     "close": null,
+     "updated_at": "2026-12-01T14:00:00-06:00",
+     "flags": [],
+     "received": [],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 6,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 117900,
+    "tax": 16261,
+    "tips": 9700,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "tips_paid_to_waiters": 7790,
+    "tips_owed_to_waiters": 2000,
+    "tips_paid_reversed": 9473,
+    "tips_paid_reversed_items": [
+     {
+      "order_id": "00000000-0000-0000-0000-000000895442",
+      "folio": "A-0002",
+      "payment_id": "00000000-0000-0000-0000-0000005b8d82",
+      "method": "card",
+      "tip": 3683,
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "payout_id": "00000000-0000-0000-0000-0000005b8d83",
+      "reversed_at": "2026-12-01T14:00:50-06:00"
+     },
+     {
+      "order_id": "00000000-0000-0000-0000-000000895441",
+      "folio": "A-0001",
+      "payment_id": "00000000-0000-0000-0000-0000005b8d81",
+      "method": "cash",
+      "tip": 5790,
+      "staff_id": "00000000-0000-0000-0000-00000000000b",
+      "payout_id": "00000000-0000-0000-0000-0000005b8d81",
+      "reversed_at": "2026-12-01T14:01:10-06:00"
+     }
+    ],
+    "tips_paid_reversed_omitted": 0,
+    "by_method": [
+     {
+      "method": "cash",
+      "count": 4,
+      "amount": 50000,
+      "tips": 9700
+     }
+    ],
+    "cash_movements": [
+     {
+      "id": "00000000-0000-0000-0000-0000005b8d81",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "tip_payout",
+      "amount": 5790,
+      "reason_code": "waiter_card_tips",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": [
+       "00000000-0000-0000-0000-0000005b8d81"
+      ],
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:01:00-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000005b8d82",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "tip_payout",
+      "amount": 2000,
+      "reason_code": "waiter_card_tips",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": null,
+      "from_staff_id": "00000000-0000-0000-0000-00000000000b",
+      "covers_payment_ids": [
+       "00000000-0000-0000-0000-0000005b8d85"
+      ],
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:01:01-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": []
+     }
+    ],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 150000,
+    "expected_cash": 182910,
     "counted_cash": null,
     "difference": null,
     "paid_not_in_sales": 0,
@@ -126466,6 +127886,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -126704,6 +128127,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -126872,6 +128298,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -127027,6 +128456,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {
@@ -127201,6 +128633,9 @@
     "remakes_without_cost": 0,
     "tips_paid_to_waiters": 0,
     "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
     "by_method": [],
     "cash_movements": [
      {

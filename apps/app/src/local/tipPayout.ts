@@ -1,4 +1,4 @@
-import type { CashMovement, Centavos, Order, Payment } from '@tamal/api-client';
+import type { CashMovement, Centavos, Order, Payment, TipPaidReversed } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import { waiterAt } from './handOvers';
 import { atTable, crossStands } from './handIn';
@@ -93,6 +93,66 @@ export function tipsOwedOfPayments(
 }
 
 /**
+ * #1592 (proposed, recommended default "pagada-sin-ganar"): of `payments`, each reversed or
+ * refunded one whose tip a standing payout paid (`tipsPaidOf` over every payout in `movements`,
+ * whatever drawer paid it), with the waiter and the payout, by (`reversal.at`, id). Read from the
+ * payment's set-once reversal and the payouts, so a refund that arrives before or after the
+ * payout ends the same. The tip stays paid: nothing is owed again and no payout is undone; a
+ * manager decides. The server's `paid_then_reversed`.
+ */
+export function paidThenReversed(
+  payments: readonly Payment[],
+  orders: readonly Order[],
+  movements: readonly CashMovement[],
+): TipPaidReversed[] {
+  const byPayment = new Map<string, Order>();
+  for (const o of orders) for (const p of o.payments ?? []) byPayment.set(p.id, o);
+  const payouts = new Map(movements.filter(isTipPayout).map((m) => [m.id, m]));
+  const paid = tipsPaidOf([...payouts.values()], undefined, orders);
+  const rows: TipPaidReversed[] = [];
+  for (const pay of payments) {
+    const order = byPayment.get(pay.id);
+    const payoutId = paid.get(pay.id);
+    const staffId = payoutId === undefined ? null : (payouts.get(payoutId)?.from_staff_id ?? null);
+    if (order === undefined || payoutId === undefined || pay.reversal == null || staffId === null) {
+      continue;
+    }
+    rows.push({
+      order_id: order.id,
+      folio: order.folio,
+      payment_id: pay.id,
+      method: pay.method,
+      tip: pay.tip ?? (0 as Centavos),
+      staff_id: staffId,
+      payout_id: payoutId,
+      reversed_at: pay.reversal.at,
+    });
+  }
+  return rows.sort(
+    (a, b) =>
+      Date.parse(a.reversed_at) - Date.parse(b.reversed_at) ||
+      (a.payment_id < b.payment_id ? -1 : a.payment_id > b.payment_id ? 1 : 0),
+  );
+}
+
+/**
+ * #1592 (proposed, "pagada-sin-ganar"): the tip of payment `paymentId` of `order` a standing
+ * payout already paid, and the waiter it paid (`tipsPaidOf`): what "Revertir" tells the manager
+ * before the PIN. Null when no payout paid it.
+ */
+export function tipPaidOutOf(
+  order: Order,
+  paymentId: string,
+  movements: readonly CashMovement[],
+): { tip: Centavos; staffId: string } | null {
+  const payoutId = tipsPaidOf(movements, undefined, [order]).get(paymentId);
+  const staffId = movements.find((m) => m.id === payoutId)?.from_staff_id ?? null;
+  const pay = (order.payments ?? []).find((p) => p.id === paymentId);
+  if (payoutId === undefined || staffId === null || pay === undefined) return null;
+  return { tip: pay.tip ?? (0 as Centavos), staffId };
+}
+
+/**
  * By card payment id, the payout that paid its tip: the earliest that names it and pays it
  * (`pays`: #1591, to the waiter who earned it, read from `orders`), by (`created_at`, id). The
  * server's `tips_paid_of`. Security review: never a payout the server holds as not a cashier's
@@ -149,6 +209,14 @@ export interface WaiterTips {
   drawerCashOwedTotal: Centavos;
   /** #1632: her cash tips taken into a drawer today a payout already paid. */
   drawerCashPaid: Centavos;
+  /**
+   * #1592 (proposed, "pagada-sin-ganar"): her tips of today (or of a shift still open) a payout
+   * paid her whose payment was refunded or reversed since, oldest refund first: she has them, no
+   * longer earned; a manager decides. Never in `cardPaid`, `drawerCashPaid` or anything owed.
+   */
+  paidReversed: { id: string; tip: Centavos; folio: string }[];
+  /** #1592: the sum of `paidReversed`. */
+  paidReversedTotal: Centavos;
 }
 
 export interface WaiterTipsInput {
@@ -165,6 +233,12 @@ export interface WaiterTipsInput {
    * evening (else they would drop out of Caja with no record).
    */
   openShifts?: ReadonlySet<string>;
+  /**
+   * #1592 security review round 1: the location's business day of an instant (`businessToday`),
+   * so a tip paid her on an earlier day and refunded today is in `paidReversed`. Absent: only
+   * the refunds of today's orders and of `openShifts` are.
+   */
+  dayOf?: ((instant: string) => string | null) | undefined;
 }
 
 /**
@@ -212,6 +286,19 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     list.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
   const cardOwed = unpaid(card);
   const drawerCashOwed = unpaid(drawer);
+  // #1592: her refunded payments of the same days a payout to her paid, or refunded today
+  const refunded = here.flatMap((o) =>
+    (o.payments ?? []).filter(
+      (p) =>
+        p.reversal != null &&
+        ((today !== null && o.business_date === today) ||
+          open.has(p.shift_id) ||
+          (today !== null && input.dayOf?.(p.reversal.at) === today)),
+    ),
+  );
+  const paidReversed = paidThenReversed(refunded, input.orders, input.movements)
+    .filter((r) => r.staff_id === staffId)
+    .map((r) => ({ id: r.payment_id, tip: r.tip, folio: r.folio }));
   return {
     cashKept: cappedSum(kept.map(tipOf)),
     cardOwed,
@@ -220,5 +307,7 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     drawerCashOwed,
     drawerCashOwedTotal: cappedSum(drawerCashOwed.map((p) => p.tip)),
     drawerCashPaid: cappedSum(drawer.filter((p) => paid.has(p.id)).map(tipOf)),
+    paidReversed,
+    paidReversedTotal: cappedSum(paidReversed.map((r) => r.tip)),
   };
 }
