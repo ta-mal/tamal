@@ -18,7 +18,11 @@ export function seatCheckName(order: Order, check: Check): string | null {
   for (const each of inSplit) {
     const seats = new Set<number>();
     for (const line of order.lines ?? []) {
-      if (line.check_id === each.id && counts(line) && line.seat != null) seats.add(line.seat);
+      // #1618: a dish some checks share is no one seat's.
+      const alone = (line.share_check_ids ?? []).length === 0;
+      if (line.check_id === each.id && counts(line) && line.seat != null && alone) {
+        seats.add(line.seat);
+      }
     }
     const [seat] = [...seats];
     if (seats.size !== 1 || seat === undefined || taken.has(seat)) return null;

@@ -94,6 +94,7 @@ export function originCheckName(
   for (const each of inSplit) {
     const keys = new Map<string, string | null>();
     for (const line of order.lines ?? []) {
+      // TODO: #1641 skip a dish some checks share (it sits on the first of them).
       if (line.check_id !== each.id || !counts(line)) continue;
       const origin = origins.byLine.get(line.id);
       if (origin === undefined || origin === 'shared') continue;

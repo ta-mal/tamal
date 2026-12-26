@@ -84,6 +84,8 @@ export function moveStranded(
     id: plan[line.id]?.id ?? uuidv7(actor.now),
     // #1289, #1369: placed as a new dish is: its seat's check, else the first unpaid check.
     ...placeNewDish(target, line.seat),
+    // #1618: its shares name the folded bill's checks; it goes as a new dish goes, unshared.
+    share_check_ids: [],
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,
