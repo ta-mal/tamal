@@ -36,6 +36,7 @@ from collections.abc import Callable
 
 from tamal_contracts import pin
 from tamal_contracts.pos import LineVoid, Order, OrderLine
+from tamal_pos_core.copy_of import MERGED
 from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.identity import Act, void_act
 
@@ -88,6 +89,23 @@ def _proven_change(
     return proven(void_act(line.id, mine))
 
 
+def _fold_move_over_take_off(held: LineVoid, mine: LineVoid | None) -> bool:
+    """#1539 items 4 and 7 (proposed, recommended default): the pushed void is a fold's own move
+    of the dish (reason `merged`, nobody's authorization, not waste) and the held one a person's
+    take-off. A tablet that still saw the dish live folded its bill after the server stored the
+    take-off (stamped later by a faster clock): the take-off is put back and stands, as for any
+    unproven change, but that honest race is no forgery to flag `identity_unverified` (that
+    sticky flag would also keep the take-off from being carried, `chain_carries.taken_off`).
+    Putting the held void back changes nothing, so sparing the flag opens nothing."""
+    return (
+        mine is not None
+        and mine.reason_code == MERGED
+        and mine.authorized_by is None
+        and not mine.was_prepared
+        and held.reason_code != MERGED
+    )
+
+
 def held_voids_kept(
     stored: Order | None,
     pushed: Order,
@@ -114,7 +132,8 @@ def held_voids_kept(
                 put_back = True
             elif not _proven_change(line, before, sent.get(line.id), proven, staff):
                 line = line.model_copy(update={"void": before})
-                put_back = flagged = True
+                put_back = True
+                flagged = flagged or not _fold_move_over_take_off(before, sent.get(line.id))
         lines.append(line)
     if not put_back:
         return merged, False

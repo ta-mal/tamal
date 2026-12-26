@@ -289,19 +289,20 @@ def joins_into(source: Order, target: Order) -> frozenset[dt.datetime]:
     )
 
 
-def held_folds(order: Order) -> dict[UUID, list[tuple[dt.datetime, UUID, UUID]]]:
+def held_folds(order: Order) -> dict[UUID, list[tuple[dt.datetime, UUID, UUID, UUID]]]:
     """#1447: each copy the `merged_in` events of `order` name in their `copy_of`, with the
-    event's instant, the bill it came from and the version it says the copy is, by copy id, for
-    the copies whose id is that version's on the order. Read once per order (round 1 review: a
-    push must not make the server rescan the events per line)."""
-    found: dict[UUID, list[tuple[dt.datetime, UUID, UUID]]] = {}
+    event's instant, the bill it came from, the version it says the copy is and the event's id
+    (#1539 items 4 and 7: its receipt), by copy id, for the copies whose id is that version's on
+    the order. Read once per order (round 1 review: a push must not make the server rescan the
+    events per line)."""
+    found: dict[UUID, list[tuple[dt.datetime, UUID, UUID, UUID]]] = {}
     for event in order.events:
         source_id = as_id(event.data.get("from_order_id"))
         if event.kind is not OrderEventKind.merged_in or source_id is None:
             continue
         for copy, claim in copies_in([event]).items():
             if copy == stable_id("line", claim.line, order.id):
-                found.setdefault(copy, []).append((event.at, source_id, claim.line))
+                found.setdefault(copy, []).append((event.at, source_id, claim.line, event.id))
     return found
 
 

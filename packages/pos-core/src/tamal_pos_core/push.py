@@ -55,6 +55,11 @@ class StoredDocuments:
     reversals_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
     """#1334: when it stored the reversal each of them holds, by payment id (a replacing
     reversal is a new receipt, #1560)."""
+    voids_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1539 items 4 and 7: when the server first stored each held line's void, by line id, of
+    `orders` and `fold_sources` (`PushContext.voids_received`)."""
+    events_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1539 items 4 and 7: the same for each held order event, by event id."""
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
     """The PIN sessions of the pushing device: the ones the push names, and the ones that can
     stand behind what it brings (those that started within `pin_session_max` before the
@@ -223,6 +228,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         sent_at=request.sent_at,
         payments_received=stored.payments_received,
         reversals_received=stored.reversals_received,
+        # #1539 items 4 and 7: the server's receipts of held voids and events, for the carries
+        voids_received={**ctx.voids_received, **stored.voids_received},
+        events_received={**ctx.events_received, **stored.events_received},
         closed_shifts={**ctx.closed_shifts, **closed_before},
         # #1521: the stored receipts of another shift's cash and corrections it is given too
         cross_receipts={

@@ -112,6 +112,23 @@ describe('a take-off that raced a fold is carried on (#1447)', () => {
     expect(racedTakeOffs(c, bySeat, z).size).toBe(1);
   });
 
+  // #1539 items 4 and 7 (proposed, recommended default): a take-off that stands on C came first,
+  // by its stamp or by the server's receipt (it stored the take-off before the fold, and the
+  // fold's move was put back). A fast clock may stamp it minutes after the fold: still carried,
+  // and the server judges it by its receipts.
+  it('carries a take-off standing on C though a fast clock stamped it after the fold', async () => {
+    const { c, a, z } = await raced();
+    const fold = (c.events ?? []).find((e) => e.kind === 'merged_out');
+    if (fold === undefined) throw new Error('no fold');
+    const late = new Date(Date.parse(fold.at) + 400_000).toISOString();
+    const lines = (c.lines ?? []).map((x) =>
+      x.void != null && x.void.reason_code !== 'merged'
+        ? { ...x, void: { ...x.void, at: late } }
+        : x,
+    );
+    expect(racedTakeOffs({ ...c, lines }, a, z).size).toBe(1);
+  });
+
   it('a manager takes 1 of 3 off C while X folds C into A: the other 2 count, once', async () => {
     const world = twoBills(3);
     world.partOff('Y', 'C', C_DISH);

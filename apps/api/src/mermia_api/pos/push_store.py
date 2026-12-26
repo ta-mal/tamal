@@ -85,6 +85,10 @@ class Stored:
     """#1334: when the server first stored each payment of the pushed orders (its own clock)."""
     reversals_received: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1334: and each payment's reversal, by payment id."""
+    voids_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1539 items 4 and 7: when the server first stored each held line's void, by line id."""
+    events_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1539 items 4 and 7: and each held `merged_in` event, by event id."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,6 +284,24 @@ def load_payment_receipts(
     paid = {payment_id: received for payment_id, received, _ in rows}
     undone = {payment_id: back for payment_id, _, back in rows if back is not None}
     return paid, undone
+
+
+def load_fold_receipts(
+    conn: Conn, device_id: UUID, orders: Iterable[UUID]
+) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
+    """#1539 items 4 and 7: when the server first stored each void of these orders' lines (by
+    line id) and each of their `merged_in` events (by event id), by its own clock. The merge
+    orders a take-off against the fold and the carry by them (`tamal_pos_core.fold_receipts`)."""
+    wanted = sorted(set(orders), key=str)
+    if not wanted:
+        return {}, {}
+    rows = conn.execute(
+        "select kind, id, received_at from app.pos_push_fold_receipts(%s, %s)",
+        (device_id, wanted),
+    ).fetchall()
+    voids = {line_id: at for kind, line_id, at in rows if kind == "void"}
+    events = {event_id: at for kind, event_id, at in rows if kind == "event"}
+    return voids, events
 
 
 def load_left_received(

@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.122.0** (`API_VERSION` 0.122.0; v0.122.0, 2026-12-26, #1565 and #1539, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.124.0** (`API_VERSION` 0.124.0; v0.124.0, 2026-12-26, #1539 items 4 and 7, proposed,
+recommended default: no field change; migration `20261226070000_pos_line_void_received.sql` keeps the server's receipt of each line's
+void; a take-off the server held before the carry's push, or stored before the fold's `merged_in` event, counts as before them whatever
+the stamps say; a fold's own `merged` move put back over a held take-off raises no `identity_unverified`; the device that rang a dish
+carries a take-off standing on the folded bill without comparing stamps (5.1 rule 2f, "The server's receive times order a take-off");
+minimum app version unchanged (an older device still compares stamps and leaves such a copy for a manager, as before); HEADS-UP: 0.123.0
+is claimed by #1607 (TM-1591), so this takes 0.124.0; v0.122.0, 2026-12-26, #1565 and #1539, proposed, recommended
 default (ERMO did not answer): no field change, no migration; the corte's carry tie (5.5): a join's carry of a carried void the corte
 tied to its take-off is tied to that carry, so a chained carry counts once (a carry tied to a carry backs none); a copy is a version's
 copy only under the id made from the version and its order, on the carry's order and the take-off's; a carry reads only the take-offs of
@@ -1435,6 +1441,28 @@ The details:
    v0.106.0 that void counted in the corte; since v0.107.0 (#1539 item 8) the corte counts it
    once with the take-off it carries (5.2), so that second cooked dish goes unseen, one per
    take-off, the take-off itself counted, by whoever made it. No field changes; no migration.
+
+   **The server's receive times order a take-off** (v0.124.0, #1539 items 4 and 7, proposed,
+   recommended default). The server keeps, by its own clock and never a device's, when it first
+   stored each line's void (`pos_order_line.void_received_at`) and each order event (its row's
+   `created_at`). In the two carries above (a join's, and a take-off that raced a fold), a
+   person's take-off (no fold's `merged` reason) on S counts as before the carried void also
+   when the server held it unchanged before the push that brings the carry, whatever the
+   stamps say (a slow clock carrying, or a fast one taking off); and, for a take-off that raced
+   a fold, as before that fold also when the server stored it strictly before it stored the
+   fold's `merged_in` event. Such a take-off stands on S even when stamped after the fold: a
+   push whose fold's own `merged` void (no `authorized_by`, not prepared) would replace a
+   person's void the server holds without a proof of its own has it put back (rule 2c) and,
+   since this version, raises no `identity_unverified` for it (the honest race of a device that
+   still saw the dish live). The device that rang the dish carries any person's take-off that
+   stands on S onto the copy, without comparing stamps. A void stored before this version has
+   no receipt and is judged by its stamps. Still not carried: a take-off that reaches the server
+   after the fold and is stamped after it (the fold's move is the earlier void and stands, so
+   the dish stays on the order for a manager), and one a fold proven by a person who may void
+   the line replaced (rule 2c). The corte (5.2) reads the orders only, as a device's must equal
+   it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
+   is not tied to it, and both count (more voids, never fewer). No field changes; migration
+   `20261226070000_pos_line_void_received.sql`.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
