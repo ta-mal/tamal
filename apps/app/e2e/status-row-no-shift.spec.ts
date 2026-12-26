@@ -166,6 +166,44 @@ for (const size of SCREENS) {
       expect(await tops(page), 'where the first table has been').toHaveLength(1);
     });
 
+    test('with no internet and a late change both words stay, on one line', async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await giveOwnTable(page);
+      await pairByLink(page);
+      await enter(page, 'Ana', '3333');
+      await floorDrawn(page);
+      await expect(page.locator('.pos-table').first()).toBeVisible();
+      await expect(page.locator('.sync-note')).toContainText('Al día');
+      await settled(page);
+      await watch(page, '.pos-table');
+      await context.setOffline(true);
+      const note = page.locator('.sync-note');
+      await expect(note.locator('.chip-button')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => {
+        const late = document.createElement('span');
+        late.className = 'chip chip-bad';
+        late.setAttribute('data-testid', 'outbox-late');
+        late.innerHTML =
+          'Más de un día sin subir<span class="chip-tail"> · avisa al gerente</span>';
+        document.querySelector('.sync-note')?.append(late);
+      });
+      await settled(page);
+      await shot(page, `1590-${size.name}-offline-late`);
+      const offline = await note.locator('.chip-button').boundingBox();
+      const late = await note.getByTestId('outbox-late').boundingBox();
+      expect(offline).not.toBeNull();
+      expect(late).not.toBeNull();
+      expect(Math.abs((offline?.y ?? 0) - (late?.y ?? 99)), 'on one line').toBeLessThan(2);
+      expect((late?.x ?? 0) + (late?.width ?? 9999), 'ends inside the screen').toBeLessThanOrEqual(
+        size.width,
+      );
+      await expectNoSideScroll(page);
+      expect(await tops(page), 'where the first table has been').toHaveLength(1);
+    });
+
     test('the floor stays put as the row goes to "Sin internet" and back', async ({
       page,
       context,

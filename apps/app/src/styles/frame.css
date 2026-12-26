@@ -519,7 +519,14 @@
     display: none;
   }
   /* A change more than a day old says what to do, and nothing else would fit beside it. */
-  .greeting-notes .sync-note:has([data-testid='outbox-late']) > :not([data-testid='outbox-late']) {
+  .greeting-notes
+    .sync-note:has([data-testid='outbox-late'])
+    > :not([data-testid='outbox-late'], .chip-button, .sync-explain) {
+    display: none;
+  }
+  /* But with no internet that is the first thing to say: both stay, each cut to its head
+     ("Sin internet", "Más de un día sin subir"), which fits 360 px. */
+  .greeting-notes .sync-note:has([data-testid='outbox-late']):has(.chip-button) .chip-tail {
     display: none;
   }
   .greeting-notes [data-testid='outbox-late'] {

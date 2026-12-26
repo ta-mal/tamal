@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSyncState } from '../local/store';
 import { type SyncStatus, syncStatus } from '../local/sync';
 import { S } from '../strings';
+import { ChipWords } from './ChipWords';
 import { outboxNotice } from './outboxNotice';
 import { useUploadedNotice } from './uploadNotice';
 import { noticeShowsIn } from './uploadWatch';
@@ -95,7 +96,7 @@ export function SyncNote() {
             setExplaining((open) => !open);
           }}
         >
-          {S.sync.offline}
+          <ChipWords text={S.sync.offline} />
         </button>
       ) : uploadedHere && uploaded !== null ? (
         <span className="chip chip-ok" data-testid="uploaded-notice">
@@ -116,7 +117,7 @@ export function SyncNote() {
       )}
       {notice.late && (
         <span className="chip chip-bad" data-testid="outbox-late">
-          {S.sync.unsentLate}
+          <ChipWords text={S.sync.unsentLate} />
         </span>
       )}
     </div>
