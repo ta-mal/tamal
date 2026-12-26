@@ -138,7 +138,16 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # is the one rule 2 picks. The answer carries when the database first stored each payment, end
 # or reopen event of the orders and each shift read (`created_at`, one clock), each order's
 # `end_received_at` (#466) and `end_history` (#476), and the shift's `close_received_at`, for
-# `tamal_pos_core.moved_sales`. And (#472) which of the orders' sales facts count no ticket
+# `tamal_pos_core.moved_sales`. #1489 (proposed): also the location's orders of a business date
+# from `NEXT_DRAWER_REACH` + 1 days before the shift's to a day after with a waiter's cash at the
+# table reversed on the shift's register while it was open (`reversal_device_id`, `reversal_at`;
+# `pos_order (tenant_id, location_id, business_date)` then `pos_payment (tenant_id, order_id)`):
+# this drawer may have paid that refund (`tamal_pos_core.refunds_paid_by`); and, in `near`, the
+# shift open on the register each of the orders' waiter's cash was reversed on, then
+# (`refund_drawer.refund_shift`), so the payment's own corte reads that refund as that drawer's;
+# `refunds` is `materialized` (as `late`, #434) so each shift row checks a short list, never
+# re-reads `ours` and its payments.
+# And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
@@ -170,6 +179,14 @@ with s as (
          or exists (select 1 from public.pos_order_event e
                     where e.tenant_id = o.tenant_id and e.order_id = o.id
                       and e.kind = 'reopened'))
+  union
+  select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
+  where o.location_id = s.location_id
+    and o.business_date between s.business_date - {REACH} - 1 and s.business_date + 1
+    and exists (select 1 from public.pos_payment y
+                where y.tenant_id = o.tenant_id and y.order_id = o.id and y.at_table
+                  and y.reversal_device_id = s.device_id and y.reversal_at >= s.opened_at
+                  and y.reversal_at <= coalesce(s.closed_at, 'infinity'::timestamptz))
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id and o.business_date = s.business_date
@@ -234,6 +251,10 @@ with s as (
   join public.pos_shift n on n.tenant_id = y.tenant_id and n.id = y.shift_id
   where n.location_id = s.location_id and n.id <> s.id and n.closed_at is not null
     and y.created_at_device > n.closed_at
+), refunds as materialized (
+  select y.reversal_device_id as device_id, y.reversal_at as at
+  from ours o join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id
+  where y.at_table and y.reversal_device_id is not null
 ), near as materialized (
   select z.tenant_id, z.id, z.created_at from s join public.pos_shift z on z.tenant_id = s.tenant_id
   where z.location_id = s.location_id and z.id <> s.id
@@ -242,6 +263,9 @@ with s as (
           and z.business_date between s.business_date - {REACH} and s.business_date + {REACH})
          or z.id in (select y.shift_id from public.pos_payment y
                      join ours o on y.tenant_id = o.tenant_id and y.order_id = o.id)
+         or exists (select 1 from refunds r
+                    where r.device_id = z.device_id and z.opened_at <= r.at
+                      and (z.closed_at is null or r.at <= z.closed_at))
          or exists (select 1 from late l
                     where l.device_id = z.device_id
                       and {in_reach("l.business_date", "z.business_date", "s.week")}

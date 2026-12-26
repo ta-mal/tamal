@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.105.0** (`API_VERSION` 0.105.0; v0.105.0, 2026-12-25, #1539, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.106.0** (`API_VERSION` 0.106.0; v0.106.0, 2026-12-25, #1489, #1433, proposed, recommended
+default: no field change, no migration; section 5.5: a waiter's cash at the table that someone other than her reverses on another register of
+the location, while a shift of that register is open (`PaymentReversal.device_id`, the server's stamp; `at` from that shift's `opened_at` to its
+`close.at`), comes out of THAT shift's `expected_cash`, never out of the payment's drawer's, covered by a receipt or not, and stays hers to hand
+over in the payment's drawer (`HandIn.pending`) until received; only while the payment is out of its drawer's money (a refund after that
+drawer's close stays in what it counted, rule 3); `PosSnapshot.payment_shifts` also carries that shift once closed; new shared corte vectors
+(`hand_ins_refunded_on_another_register`, `refund_paid_by_another_register`, `hand_ins_refunded_after_close`); minimum app version unchanged (no
+new fact); HEADS-UP: 0.105.0 is #1552 (TM-1539), so this takes 0.106.0; v0.105.0, 2026-12-25, #1539, proposed, recommended default
 (ERMO did not answer): no field changes, no migration; the corte counts a take-off a join or a device carried on to a copy (rule 2f) on
 that copy too, like any void of a sent line, on the server and on the device (5.2): a modified device could otherwise carry a manager's
 take-off on to a copy it sent to the kitchen again and hide the second dish; a carried void on a copy whose check (as the server held it
@@ -1871,7 +1878,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; since v0.106.0 (#1489, proposed), also the closed shift of another register that paid back a waiter's cash at the table of such an order (section 5.5: open on the register the reversal was made on, at its `at`). |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -1883,6 +1890,8 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
+One known gap (#1489, proposed): an open shift's register that paid back a waiter's cash at the table of an order of an earlier business day,
+whose shifts are all closed, does not get that order, so the device's expected cash leaves that refund out; the server's corte counts it.
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own

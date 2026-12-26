@@ -343,9 +343,10 @@ def shift_report(
         -MAX_CENTS,
         min(
             MAX_CENTS,
-            # #1511: with other shifts' receipts that name this one
+            # #1511: with other shifts' receipts that name this one; #1489: of every order of
+            # the location, so another drawer's waiter's cash this one paid back is in it
             expected_cash_of(
-                shift, taken, listed_movements, shifts=known.values(), closed_weekdays=week
+                shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
             ),
         ),
     )
