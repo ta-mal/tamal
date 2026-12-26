@@ -92,12 +92,13 @@ def test_a_join_carrying_many_take_offs_parses_each_copy_of_a_few_times(
     assert parsed[0] <= 20 * (_entries(held.values()) + _entries(joined))
 
 
-def test_the_corte_of_many_carried_take_offs_parses_each_copy_of_a_few_times(
-    parsed: list[int],
-) -> None:
+def test_the_corte_of_many_carried_take_offs_reads_no_copy_of(parsed: list[int]) -> None:
+    """#1539: every carried void counts, so the corte reads no `copy_of` at all."""
     held, joined = _world()
     _, after = push(joined, held)
     bills = list(after.values())
     parsed[0] = 0
-    assert kitchen_voids(bills) == kitchen_voids([after[B], after[C]])
-    assert parsed[0] <= 20 * _entries(bills)
+    count, _ = kitchen_voids(bills)
+    assert count == kitchen_voids([after[B], after[C]])[0] + kitchen_voids([after[A]])[0]
+    assert kitchen_voids([after[A]])[0] > 0
+    assert parsed[0] == 0

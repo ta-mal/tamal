@@ -6,8 +6,8 @@ tablet's tap folded C into A (TAP): each of A and B holds a copy of the dish, wi
 from the dish and the bill. A manager takes the copy on B off (all of it, or 1 of 3), then B's
 tablet joins B into A (JOIN_B): the join writes the manager's void on A's copy too, by the person
 joining with nobody's PIN, at the join's instant. The server takes that void as the manager's,
-carried (`carried_voids`): no `permission_missing`, no `sync_conflict`, and the corte counts the
-void once (on B)."""
+carried (`carried_voids`): no `permission_missing`, no `sync_conflict`; since #1539 the corte
+counts the void on B and its carry on A."""
 
 from typing import Any
 from uuid import UUID
@@ -93,10 +93,10 @@ def test_a_whole_void_on_b_is_carried_to_as_copy() -> None:
     assert flags[A] == []
     assert flags[B] == []
     assert sorted(x.id for x in live(after[A])) == sorted([A1.id, stable("line", B1.id, A)])
-    # The carried void is the manager's on B, counted once there (with the moves of B's own dish
-    # and of C's); A's copy counts no void. The corte sees C, the fold behind A's copy.
-    assert kitchen_voids([after[A], after[B], after[C]])[0] == 3
-    assert kitchen_voids([after[A], after[B]])[0] == 3  # without C: A's counted, not hidden
+    # The manager's take-off on B, the moves of B's own dish and of C's, and since #1539 the
+    # carried void on A's copy too: the corte cannot tell a carry from a forged one.
+    assert kitchen_voids([after[A], after[B], after[C]])[0] == 4
+    assert kitchen_voids([after[A], after[B]])[0] == 3  # C out of sight: all but C's move
     # Pushed again later, A alone (B out of sight), it stays accepted.
     flags, _ = push([after[A]], after)
     assert flags[A] == []

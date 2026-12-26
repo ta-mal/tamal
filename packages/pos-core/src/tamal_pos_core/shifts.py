@@ -25,7 +25,6 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
-from tamal_pos_core.copy_of import CarriedInCorte
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.table_cash import (
     TableCash,
@@ -399,19 +398,16 @@ def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
     """The voids a report counts, and the gross they took off: lines that were voided after
     a station received them. A line taken back before it was sent, and a line another line
     replaced, are corrections of a ticket nobody cooked, not voids."""
-    # A void of some of a line's units is worth those units, not the line (#1309). A take-off a
-    # join carried to another copy of the dish counts once, on its own bill (#1444).
+    # A void of some of a line's units is worth those units, not the line (#1309). #1539
+    # (proposed, recommended default): a take-off a join or a tablet carried on to another copy
+    # of the dish (#1444, #1447) counts on that copy too. The server takes such a carry over
+    # facts a tablet writes, so a modified one could send a "copy" to the kitchen again and carry
+    # a manager's take-off on to it; a take-off counted twice beats a cooked dish hidden.
     count = 0
     amount = 0
-    listed = list(orders)
-    carried = CarriedInCorte({order.id: order for order in listed})
-    for order in listed:
+    for order in orders:
         for line in order.lines:
-            if (
-                line.void is not None
-                and line.sent_at is not None
-                and not carried.carried(order, line)
-            ):
+            if line.void is not None and line.sent_at is not None:
                 count += 1
                 amount += voided_gross(order.lines, line)
     return count, amount

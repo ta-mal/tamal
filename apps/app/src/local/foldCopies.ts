@@ -50,19 +50,6 @@ function copyKey(line: OrderLine): string {
   );
 }
 
-/** `source`, a bill of `target`'s table, was merged into it with a `merged_out` event at `at`. */
-function joinedAt(source: Order, target: Order, at: number): boolean {
-  return (
-    source.merged_into_order_id === target.id &&
-    source.table_id != null &&
-    source.table_id === target.table_id &&
-    (source.events ?? []).some(
-      (e) =>
-        e.kind === 'merged_out' && Date.parse(e.at) === at && e.data?.into_order_id === target.id,
-    )
-  );
-}
-
 /**
  * A take-off made before a join at `at` (server `copy_of.before_join`): stamped before it, or up
  * to the clock tolerance after it (a faster tablet's clock), unless it is the join's own void of
@@ -145,80 +132,6 @@ export function racedTakeOffs(
     }
   }
   return found;
-}
-
-/**
- * #1447: `line` is the copy a fold of `source` into `order` made of a sent line a person had
- * taken off on `source` before that fold and before `line`'s void (server
- * `CarriedInCorte._raced`).
- */
-function racedCopy(order: Order, source: Order, line: OrderLine): boolean {
-  if (line.void == null) return false;
-  const voided = Date.parse(line.void.at);
-  const outs = foldedAt(source, order);
-  const versions = copiesIn(source.events ?? []);
-  const key = copyKey(line);
-  return (order.events ?? []).some((e) => {
-    const at = Date.parse(e.at);
-    if (e.data?.from_order_id !== source.id || !outs.has(at)) return false;
-    const claim = copiesIn([e]).get(line.id);
-    if (claim === undefined) return false;
-    return (source.lines ?? []).some(
-      (x) =>
-        (versions.get(x.id)?.line ?? x.id) === claim.line &&
-        x.void != null &&
-        x.void.reason_code !== 'merged' &&
-        x.sent_at != null &&
-        sameInstant(x.sent_at, line.sent_at) &&
-        copyKey(x) === key &&
-        beforeJoin(x.void, at) &&
-        beforeJoin(x.void, voided),
-    );
-  });
-}
-
-/**
- * A void the corte counts: of a line a station received (contract 5.5), but not one a join
- * carried (#1444) of a take-off counted on its own bill (server `copy_of.CarriedInCorte`):
- * by the joiner at a `merged_in` event's instant, with nobody's authorization, on a bill not held
- * `permission_missing`, when `orders` holds the bill joined then, of this table, with the same
- * dish as a fold copy (its `copy_of` names the line with another version: a dish rung there backs
- * nothing) sent at the same instant and taken off before (`beforeJoin`), or (#1447) the copy a
- * fold of that bill made of a sent line taken off before that fold (`racedCopy`). Anything else counts:
- * twice is better than hidden. The server
- * also ties the copy's id to the dish's version and to the fold behind it; the tablet's ids take
- * a hash it cannot make here at once, and its own documents name only copies it made.
- */
-export function isKitchenVoid(
-  order: Order,
-  line: OrderLine,
-  orders: ReadonlyMap<string, Order>,
-): boolean {
-  if (line.void == null || line.sent_at == null) return false;
-  const { authorized_by, by } = line.void;
-  const at = Date.parse(line.void.at);
-  if (authorized_by != null || (order.flags ?? []).includes('permission_missing')) return true;
-  const key = copyKey(line);
-  const sent = Date.parse(line.sent_at);
-  const carried = (order.events ?? []).some((e) => {
-    if (e.kind !== 'merged_in' || Date.parse(e.at) !== at || e.by !== by) return false;
-    const from: unknown = e.data?.from_order_id;
-    const source = typeof from === 'string' ? orders.get(from) : undefined;
-    if (source === undefined || !joinedAt(source, order, at)) return false;
-    // #1447: a take-off that raced the fold behind the copy, carried on later.
-    if (racedCopy(order, source, line)) return true;
-    const copies = copiesIn(source.events ?? []);
-    return (source.lines ?? []).some(
-      (x) =>
-        (copies.get(x.id)?.line ?? x.id) !== x.id &&
-        x.void != null &&
-        x.sent_at != null &&
-        Date.parse(x.sent_at) === sent &&
-        beforeJoin(x.void, at) &&
-        copyKey(x) === key,
-    );
-  });
-  return !carried;
 }
 
 /** What a planned copy of `line` is taken off with, sent or not: unsent when it is off (#1444). */

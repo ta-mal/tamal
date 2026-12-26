@@ -53,47 +53,19 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
     await world.settle();
     expectSettled(world);
     expect(world.quantities()).toEqual(['1', '1', '0']);
-    // The corte counts the take-off once, on B (with the move of C's dish), not on A again.
+    // #1539: the take-off on B, the move of C's dish, and A's carried void: the corte counts a
+    // carried take-off on its copy too, as it cannot tell it from a forged one.
     const bills = [...world.server.values()];
-    expect(kitchenVoids(bills).count).toBe(2);
-    // Without B in sight, or on A held for a manager, A's carried void is counted too.
+    expect(kitchenVoids(bills).count).toBe(3);
     const a = world.server.get(world.bills.get('A') ?? '');
     if (a === undefined) throw new Error('no bill A');
     expect(kitchenVoids([a]).count).toBe(1);
-    const held = { ...a, flags: ['permission_missing' as const] };
-    expect(kitchenVoids(bills.map((o) => (o.id === a.id ? held : o))).count).toBe(3);
-    // B's copy sent at another instant than A's: two tickets, two dishes, so A's counts too.
-    const later = (sent: string) => new Date(Date.parse(sent) + 1_000).toISOString();
-    const apart = bills.map((o) =>
-      o.id !== world.bills.get('B')
-        ? o
-        : {
-            ...o,
-            lines: (o.lines ?? []).map((l) =>
-              l.void?.authorized_by != null && l.sent_at != null
-                ? { ...l, sent_at: later(l.sent_at) }
-                : l,
-            ),
-          },
-    );
-    expect(kitchenVoids(apart).count).toBe(3);
-    // B's line no fold copy (B's `copy_of` names none): a dish rung there, so A's counts too.
-    const plain = bills.map((o) =>
-      o.id !== world.bills.get('B')
-        ? o
-        : {
-            ...o,
-            events: (o.events ?? []).map((e) =>
-              e.kind === 'merged_in' ? { ...e, data: { ...e.data, copy_of: [] } } : e,
-            ),
-          },
-    );
-    expect(kitchenVoids(plain).count).toBe(3);
   });
 
   it('a manager on a fast clock takes it off B after the join by its own clock', async () => {
     // Z's clock 2 min fast: its take-off is stamped after Y's join, within the clock tolerance,
-    // so the server's corte (`copy_of.before_join`) counts it before the join, and so does this.
+    // so the join still carries it (`copy_of.before_join`). #1539: the corte counts the take-off,
+    // the move of C's dish and A's carried void.
     const world = await foldedTwice(1, { Z: 120_000 });
     world.push('Y');
     world.pull('Z');
@@ -104,7 +76,7 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
     world.push('Y');
     await world.settle();
     expectSettled(world);
-    expect(kitchenVoids([...world.server.values()]).count).toBe(2);
+    expect(kitchenVoids([...world.server.values()]).count).toBe(3);
   });
 
   it.each(SKEWS)('a manager takes 1 of 3 off the copy on B, then B joins A (%o)', async (skews) => {

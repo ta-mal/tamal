@@ -1,0 +1,120 @@
+"""#1539 (proposed, recommended default): a carried take-off of a sent dish always counts in the
+corte, and nothing is carried onto a copy on a check that took a payment.
+
+A join (#1444), or the tablet that rang a dish after a fold raced its take-off (#1447), writes
+the take-off again on the fold's copy of the dish, by the person on that tablet and nobody's PIN.
+The server takes it as the take-off it carries only over facts a tablet writes (the fold, its
+`copy_of`, the copy's id and `sent_at`). A modified tablet can write all of them: after a manager
+takes a dish off a bill, it folds that bill into another one with a "copy" it sends to the
+kitchen again, and carries the take-off on to it. Before #1539 the corte left that void out, so a
+second cooked dish went off with no void anywhere; with a manager signed in on it, as many as it
+liked. Now the corte counts every void of a sent line, the carried one included: a take-off
+counted twice is better than a cooked dish hidden."""
+
+from typing import Any
+from uuid import UUID
+
+from fold_world_docs import (
+    A,
+    C,
+    bill,
+    carried,
+    copy,
+    entry,
+    ev,
+    gone,
+    live,
+    merged_in,
+    out_events,
+    push,
+    sent,
+)
+from pos_documents import MANAGER, at, line, payment, void
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_pos_core.shifts import kitchen_voids
+
+FOLD, CARRY = 200, 500
+MISSING = SyncFlag.permission_missing
+A1 = line(1, price=12000, t=1, item=0)
+V1 = sent(3, 61, item=2)
+V1_A = copy(V1, A, FOLD)
+TAKEN = V1.model_copy(update={"void": void(80, authorized_by=MANAGER)})
+
+
+def _folded(**a_header: Any) -> dict[UUID, p.Order]:
+    """What the server holds once the tablet that rang V1 folded C into A after the manager took
+    V1 off C (stamped at :80, before the fold): A holds a sent "copy" of V1, which a modified
+    tablet sends to the kitchen again."""
+    fold = merged_in(1, FOLD, C, [entry(V1_A.id, V1.id, V1.id)])
+    return {
+        A: bill(1, [A1, V1_A], [fold], id=A, **a_header),
+        C: bill(3, [TAKEN], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A)),
+    }
+
+
+def _carry(held: dict[UUID, p.Order], *, by: UUID | None = None) -> list[p.Order]:
+    """The same tablet carries the take-off on to A's copy: its void and a pair of marks."""
+    a, c = held[A], held[C]
+    off = carried(V1_A, CARRY)
+    mark = merged_in(7, CARRY, C, []).model_copy(
+        update={"data": {"from_order_id": str(C), "line_count": 0, "carried_take_offs": 1}}
+    )
+    out = ev(9, "merged_out", CARRY, into_order_id=str(A))
+    if by is not None:
+        assert off.void is not None
+        off = off.model_copy(update={"void": off.void.model_copy(update={"by": by})})
+        mark, out = mark.model_copy(update={"by": by}), out.model_copy(update={"by": by})
+    lines = [off if x.id == V1_A.id else x for x in a.lines]
+    return [
+        a.model_copy(update={"lines": lines, "events": [*a.events, mark]}),
+        c.model_copy(update={"events": [*c.events, out]}),
+    ]
+
+
+def test_a_forged_carry_from_a_modified_tablet_shows_as_a_void_in_the_corte() -> None:
+    """The server cannot tell this carry from an honest one, so it takes it with no PIN (#1447)
+    and A no longer charges the copy; the corte lists both voids: the manager's take-off on C and
+    the copy's on A."""
+    held = _folded()
+    flags, after = push(_carry(held), held)
+    assert MISSING not in flags[A]
+    assert [x.id for x in live(after[A])] == [A1.id]
+    assert kitchen_voids([after[A], after[C]]) == (2, 2 * V1.price)
+    # What A took off counts on A's own, wherever C's sale fell.
+    assert kitchen_voids([after[A]]) == (1, V1.price)
+
+
+def test_a_carry_by_a_person_who_may_void_counts_whatever_the_server_held() -> None:
+    """A manager signed in on the modified tablet: the fold and the carry in one push prove
+    nothing, but she holds `pos.void`, so nothing is held. The corte counts the copy's void (before
+    #1539 the corte's own look at the bills left it out)."""
+    held = _folded()
+    open_c = bill(3, [TAKEN], [], id=C)
+    flags, after = push(_carry(held, by=MANAGER), {A: bill(1, [A1], [], id=A), C: open_c})
+    assert MISSING not in flags[A]
+    assert kitchen_voids([after[A], after[C]])[0] == 2
+
+
+def test_a_carry_onto_a_copy_on_a_check_that_took_a_payment_is_held() -> None:
+    """The tablet carries nothing onto a paid check (#1447); the server no longer takes such a
+    void with no PIN either: a dish taken off a check that was paid leaves money to give back, so
+    a manager looks (#1539 item 7d). Stored, never refused."""
+    held = _folded(payments=[payment(1, 5000, t=150)])
+    flags, after = push(_carry(held), held)
+    assert MISSING in flags[A]
+    assert [x.id for x in live(after[A])] == [A1.id]
+
+
+def test_a_carry_onto_a_copy_on_a_check_whose_payment_was_reversed_is_carried() -> None:
+    reversed_pay = payment(1, 5000, t=150).model_copy(
+        update={
+            "reversal": p.PaymentReversal(
+                at=at(160), by=MANAGER, authorized_by=MANAGER, reason_code="wrong_method"
+            )
+        }
+    )
+    held = _folded(payments=[reversed_pay])
+    flags, _ = push(_carry(held), held)
+    assert MISSING not in flags[A]

@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.103.0** (`API_VERSION` 0.103.0; v0.103.0, 2026-12-25, #1543, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.104.0** (`API_VERSION` 0.104.0; v0.104.0, 2026-12-25, #1539, proposed, recommended default
+(ERMO did not answer): no field changes, no migration; the corte counts a take-off a join or a device carried on to a copy (rule 2f) on
+that copy too, like any void of a sent line, on the server and on the device (5.2): a modified device could otherwise carry a manager's
+take-off on to a copy it sent to the kitchen again and hide the second dish; a carried void on a copy on a check with a payment not reversed
+is no longer left out of the `pos.void` check (held `permission_missing`, never refused); minimum app unchanged (an older device's own corte
+counts one void fewer for a carried take-off until it updates); HEADS-UP: main is 0.103.0 and TM-1544 (#1548) announced 0.102.0, so this
+takes 0.104.0; v0.103.0, 2026-12-25, #1543, proposed, recommended default
 (ERMO did not answer): additive, order event kind `served` (`data` `{line_ids}`): a waiter's one tap on a table tile's "Lista para servir"
 marks those dishes served; added like any event (union by id), a line is served from the earliest such event naming it (set once) and
 nothing un-serves it; its `by` needs `pos.sell` (stored and flagged `permission_missing` without); migration
@@ -1226,17 +1232,19 @@ The details:
    `copy_of` are the device's, so they prove nothing until the server holds the fold.
    Otherwise the order is held `permission_missing`.
    Held unchanged by an order not flagged `permission_missing`, it stays accepted on later
-   pushes; an order held for it stays held whatever arrives later. The corte counts the
-   take-off once, on its own bill (5.5). Known limits: a take-off of a dish not sent on S at
+   pushes; an order held for it stays held whatever arrives later. Since v0.104.0 (#1539) the
+   corte counts the carried void on the copy as well as the take-off on its own bill (5.2).
+   Known limits: a take-off of a dish not sent on S at
    the instant its copy was sent on the order that stays (unsent there, or sent apart), and a
    sent copy that reaches the server after the join carried a void onto it, are held
    `permission_missing` for a manager (never refused, the dish is off on every bill; #1539).
    Left open: the fold the server holds behind a copy may have
    reached it after the take-off, and a device can write a line with the copy's id and a
    `merged_in` naming it, so once a dish that came by a fold is taken off, a modified device
-   can take a new line of that dish off on another bill of the table with no PIN and no void in
-   the corte; closing it needs the server's own receive times (#1539). No field changes; no
-   migration.
+   can take a new line of that dish off on another bill of the table with no PIN; since
+   v0.104.0 (#1539) that void counts in the corte (the server's receive times would not close
+   it: a manager signed in on a modified device orders the pushes as it likes). No field
+   changes; no migration.
 
    **A take-off that raced a fold** (v0.101.0, proposed, #1447; recommended default, ERMO did
    not answer). A person takes a dish off bill S while another device, which still saw it
@@ -1262,16 +1270,18 @@ The details:
    a take-off stamped after the fold never gets here, since the fold's own `merged` void is
    then the earlier one and stands), with a void the server held or the push proves that would
    be allowed on the copy.
-   Otherwise the order is held `permission_missing`. The corte counts the take-off once, on S
-   (5.5). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
+   Otherwise the order is held `permission_missing`. Since v0.104.0 (#1539, proposed), none of
+   the carried voids of this rule is left out of the check on a copy on a check with a payment
+   not reversed (the order is held `permission_missing`: the dish would leave a paid check), and
+   the corte counts each carried void on its copy too (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
    check that took a payment, an order that stays already closed, a device that never comes
    back; a second fold of S by a device that had not seen the first writes its events with the
-   first fold's ids (client rule 17), so its void is held. Left open (#1539): once a dish rung
-   on S is taken off with a manager's PIN, the device that rang it, modified, can fold S after
-   the take-off with a copy it sends to the kitchen again and carry the void on to it: one
-   cooked dish with no void in the corte, never a dish charged twice. No field changes; no
-   migration.
+   first fold's ids (client rule 17), so its void is held. Once a dish rung on S is taken off
+   with a manager's PIN, the device that rang it, modified, can fold S after the take-off with a
+   copy it sends to the kitchen again and carry the void on to it with no PIN; since v0.104.0
+   (#1539) that void counts in the corte, so the second cooked dish shows there, by the person
+   on that device. No field changes; no migration.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
@@ -1658,20 +1668,12 @@ Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter
 numbers a manager reads say exactly that: `OrderSummary.voided_lines` and a shift report's
 `voids_count` count the voided lines that have `sent_at`, and `voids_amount` is their gross. A line
 voided before anyone sent it (a waiter's correction) and a superseded line are in the order's
-trail and in no count, nor (v0.82.0, #1444) a take-off a join carried to another copy of the
-dish (rule 2f: a void by the person joining at one of the order's `merged_in` instants, no
-`authorized_by`), counted once on its own bill: only when the corte has that bill (merged into
-the order at that instant, of its table, holding the dish sent at the copy's instant and
-voided before, or up to
-the clock tolerance after; on the server also the copy's id is that dish's version's and the
-corte has the bill of the fold behind the copy, as rule 2f reads it) and the order is not flagged
-`permission_missing`. Since v0.101.0 (#1447, proposed) also a take-off that raced a fold, carried
-on later (rule 2f): the void by the person of a `merged_in` event from S at its instant, on the
-copy a fold of S made (named in that fold's `copy_of`; on the server also the copy's id is the
-version's), when the corte has S, merged into the order at both instants, holding that version
-of the dish sent at the copy's instant and voided by a person before the fold and before the
-carried void (or up to the clock tolerance after), and the order is not flagged
-`permission_missing`. Otherwise the void counts, twice if need be: never hidden.
+trail and in no count. Since v0.104.0 (#1539, proposed, recommended default) a take-off a join
+or a device carried to another copy of the dish (rule 2f, v0.82.0 and v0.101.0) counts on that
+copy too, as any void of a sent line: the server takes a carry over facts a device writes, so a
+modified device could carry a manager's take-off on to a copy it sent to the kitchen again, and
+a take-off counted twice beats a cooked dish hidden (from v0.82.0 to v0.103.0 the corte left out
+a carried void it could tie to its bill). The device's own corte counts the same.
 `tamal_pos_core.kitchen_voids` is the sum.
 
 ### 5.3 What the client must do

@@ -37,10 +37,10 @@ holds (any other void keeps the rule, and the bill that stays is held `permissio
   a manager's PIN, a modified tablet can, after the take-off, push a new line on another bill of
   the table with that dish's copy id there and its `sent_at`, plus a `merged_in` naming it as the
   copy from a fold of the real bill C (or of a made-up one), and then join S into it: that line
-  is taken off with no PIN and no flag, and the corte counts no void for it (one cooked dish free
-  per such take-off; never a dish charged twice). Closing it needs the server's own receive
-  order (the fold behind the copy held before L's take-off was received): lines and events have
-  no receive time yet, so a migration (#1539).
+  is taken off with no PIN and no flag. Since #1539 (proposed, recommended default) the corte
+  counts that void (`shifts.kitchen_voids` counts every void of a sent line), so the cooked dish
+  shows, by the person on that tablet. The server's own receive times would not close it: a
+  manager signed in on a modified tablet orders the copy, the take-off and the carry as it likes.
 
 #1447 (proposed, recommended default): a take-off that raced a fold. A person takes a dish off S
 while another tablet, which still saw it live, folds S into this order: the earlier void stands on
@@ -59,10 +59,14 @@ or this push proves that would be allowed on the copy (`_raced_now`). The marks 
 held fold's own, at its instant and by its person (security round 2): that needs the same tablet
 and the same proven take-off, so it opens nothing past the residual below. A second fold of S
 into this order by a tablet that had not seen the first writes its marks with the first fold's
-ids, so they are not stored and its void stays held (#1539). Left open, as above: once a dish
-rung on S is taken off with a manager's PIN, the tablet that rang it, modified, can fold S into
-this order after the take-off with a "copy" it sends to the kitchen again and carry the void on
-to it: one cooked dish free, never a dish charged twice (#1539).
+ids, so they are not stored and its void stays held (#1539). As above: once a dish rung on S is
+taken off with a manager's PIN, the tablet that rang it, modified, can fold S into this order
+after the take-off with a "copy" it sends to the kitchen again and carry the void on to it with
+no PIN; since #1539 the corte counts that void, so the second cooked dish shows there.
+
+#1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
+with a payment not reversed (`_on_paid_checks`): the tablet carries nothing there, and a void
+there would leave money nobody is told to give back, so the bill is held for a manager.
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.
@@ -373,4 +377,13 @@ def carried_voids(
         if sight is not None
         else set()
     )
-    return frozenset(now | _accepted_before(order, held))
+    return frozenset((now - _on_paid_checks(order)) | _accepted_before(order, held))
+
+
+def _on_paid_checks(order: Order) -> set[UUID]:
+    """#1539 item 7d (proposed, recommended default): the lines of `order` on a check with a
+    payment not reversed. A void carried on to one is not taken with no PIN: the dish would leave
+    a paid check with money nobody is told to give back, so a manager looks (the tablet already
+    carries nothing there). One the server accepted before stays accepted."""
+    paid = {x.check_id for x in order.payments if x.reversal is None}
+    return {x.id for x in order.lines if x.check_id in paid}
