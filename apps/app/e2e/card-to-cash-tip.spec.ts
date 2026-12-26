@@ -74,6 +74,18 @@ test.describe('card to cash after the terminal failed (#1610)', () => {
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $2.25');
   });
 
+  test('on a phone the tip, the change and Listo are all in view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await paySheet(page);
+    await chip(page, /^15%/).click();
+    await expect(pay(page).getByTestId('pay-sum')).toBeInViewport();
+    await chip(page, '$100.00').click();
+    await expect(page.getByTestId('paid-tip')).toBeInViewport();
+    await expect(page.getByTestId('change-due')).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Listo', exact: true })).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath('phone-cobrado.png') });
+  });
+
   test('a card recorded before the terminal failed: one tap, no PIN, and cash is one more', async ({
     page,
   }) => {
