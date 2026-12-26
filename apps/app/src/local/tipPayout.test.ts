@@ -167,16 +167,27 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
       events: [move(6, '2026-12-13T19:30:00Z', ANA, id(13))],
     } as unknown as Order;
     expect(waiterAt(on, Date.parse(T1))).toBe(PEDRO);
-    // two offline tablets both hand Pedro's table on, then it comes back to him
-    const forked = {
+    // Pedro to Ana to id(13), clocks reversed (#1275), then set to Ana with no hand-over
+    const middle = {
       ...card,
+      assigned_to: ANA,
       events: [
-        move(7, '2026-12-13T18:30:00Z', PEDRO, ANA),
-        move(8, '2026-12-13T18:31:00Z', PEDRO, id(13)),
-        move(9, '2026-12-13T18:32:00Z', id(13), PEDRO),
+        move(7, '2026-12-13T19:30:00Z', PEDRO, ANA),
+        move(8, '2026-12-13T19:29:00Z', ANA, id(13)),
       ],
     } as unknown as Order;
-    expect(waiterAt(forked, Date.parse(T1))).toBe(PEDRO);
+    expect(waiterAt(middle, Date.parse('2026-12-13T20:00:00Z'))).toBe(id(13));
+    // Pedro to Ana on a fast tablet; Ana is paid, then hands to id(13), both before it by clock:
+    // the payment is Ana's (a hand-over named her)
+    const between = {
+      ...card,
+      assigned_to: id(13),
+      events: [
+        move(10, '2026-12-13T19:30:00Z', PEDRO, ANA),
+        move(11, '2026-12-13T19:20:00Z', ANA, id(13)),
+      ],
+    } as unknown as Order;
+    expect(waiterAt(between, Date.parse('2026-12-13T19:10:00Z'))).toBe(ANA);
     // #1275: two quick hand-overs whose clocks came out reversed still read assigned_to
     const quick = {
       ...card,

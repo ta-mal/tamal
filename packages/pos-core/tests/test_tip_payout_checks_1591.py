@@ -280,13 +280,22 @@ def test_a_silent_reassign_then_a_real_hand_over_never_takes_her_tip() -> None:
     assert waiter_at(on, paid_at) == WAITER
 
 
-def test_two_offline_hand_overs_of_one_table_then_back_keep_his_tip() -> None:
-    # review: two offline tablets both hand Pedro's table on (to Ana, to the cashier); the
-    # cashier hands it back to Pedro, who is paid after: his tip
-    forked = _handed(_handed(CARD, 5), 6, to=OTHER_CASHIER)
-    back = _handed(forked, 7, to=WAITER, frm=OTHER_CASHIER)
-    assert back.assigned_to == WAITER
-    assert waiter_at(back, at(60)) == WAITER
+def test_a_silent_reassign_to_a_middle_holder_after_reversed_clocks_takes_no_tip() -> None:
+    # security review: Pedro to Ana, then Ana to the cashier, whose event's clock came out
+    # earlier (#1275); a modified tablet then sets the table to Ana with no hand-over. The
+    # events' order is the tablets' clocks, so it backs nobody: the cashier still holds it
+    first = _handed(CARD, 50, to=ANA, frm=WAITER)
+    both = _handed(first, 49, to=OTHER_CASHIER, frm=ANA)
+    assert waiter_at(edit(both, 70, assigned_to=ANA), at(60)) == OTHER_CASHIER
+
+
+def test_a_tip_between_two_hand_overs_with_reversed_clocks_is_the_middle_holders() -> None:
+    # review: Pedro to Ana on a fast tablet (clock 50); Ana takes a card payment (clock 45) and
+    # hands to the cashier (clock 47). Ana is backed (a hand-over named her), so before the
+    # first hand-over by clock the table reads as hers
+    first = _handed(CARD, 50, to=ANA, frm=WAITER)
+    both = _handed(first, 47, to=OTHER_CASHIER, frm=ANA)
+    assert waiter_at(both, at(45)) == ANA
 
 
 def test_quick_hand_overs_with_clocks_out_of_order_still_read_assigned_to() -> None:
