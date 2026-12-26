@@ -78,6 +78,13 @@
   font-weight: 600;
 }
 
+/* #1594: the send before Cobrar did not print for want of a network: yellow, as the chip. */
+.pos-receipt-note.is-warn {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
+
 .pos-paid-lines {
   display: grid;
   gap: 2px;
