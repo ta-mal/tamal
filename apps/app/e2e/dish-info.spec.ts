@@ -127,7 +127,8 @@ test.describe('what a dish has and its allergens (#1544)', () => {
     await expect(menu(a).locator('.pos-empty')).toContainText('Revisa cómo está escrito');
   });
 
-  // Review of #1548: on a phone the "i" sits over the name's row, never over Nota or "...".
+  // Review of #1548: on a phone the "i" sits over the name's row, never over Nota or "...", and
+  // keeps a target the thumb can hit.
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 360, height: 640 },
@@ -152,7 +153,9 @@ test.describe('what a dish has and its allergens (#1544)', () => {
         expect(acts).not.toBeNull();
         if (info === null || acts === null) return;
         expect(info.y + info.height).toBeLessThanOrEqual(acts.y + 0.5);
-        expect(info.height).toBeGreaterThanOrEqual(20);
+        // Proposed design departure: as tall as the name's row (28 px at least), 56 px wide.
+        expect(info.height).toBeGreaterThanOrEqual(27.5);
+        expect(info.width).toBeGreaterThanOrEqual(48);
       } finally {
         await page.request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
       }

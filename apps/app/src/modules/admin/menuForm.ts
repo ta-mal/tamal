@@ -81,9 +81,12 @@ export const ALLERGENS: readonly Allergen[] = [
   'sulfites',
 ];
 
-/** Once each, in the contract's order: what the server stores, so equal sets compare equal. */
+/** Once each, in the contract's order: what the server stores, so equal sets compare equal. A
+ * value this app does not know (a newer server's) is kept, after the known ones, so saving the
+ * dish never deletes an allergen the owner cannot see as a tick here. */
 export function inOrder(list: readonly Allergen[]): Allergen[] {
-  return ALLERGENS.filter((a) => list.includes(a));
+  const unknown = [...new Set(list.filter((a) => !ALLERGENS.includes(a)))];
+  return [...ALLERGENS.filter((a) => list.includes(a)), ...unknown];
 }
 
 /** A rate without trailing zeros, as a string: "0.1600" is "0.16", "0.0000" is "0". */

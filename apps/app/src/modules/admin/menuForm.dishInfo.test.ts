@@ -31,6 +31,18 @@ describe('dish info in the menu editor', () => {
     expect(formOf(told)).toMatchObject({ description: 'Con piña', allergens: ['peanut'] });
   });
 
+  it('keeps an allergen this app does not know when the owner ticks another (review of #1548)', () => {
+    const lupin = 'lupin' as unknown as NonNullable<MenuItem['allergens']>[number];
+    const newer = { ...ITEM, allergens: [lupin] };
+    const ticked = {
+      ...formOf(newer),
+      allergens: [...(formOf(newer).allergens ?? []), 'egg' as const],
+    };
+    expect(updateBody(newer, ticked)?.allergens).toEqual(['egg', lupin]);
+    expect(updateBody(newer, formOf(newer))?.allergens).toBeUndefined();
+    expect(duplicateBody(newer).allergens).toEqual([lupin]);
+  });
+
   it('refuses a description over 240 characters', () => {
     expect(validateItem(form({ description: 'x'.repeat(241) })).description).toBe(true);
     expect(validateItem(form({ description: 'x'.repeat(240) })).description).toBeUndefined();

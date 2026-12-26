@@ -13,7 +13,8 @@
     --act: 44px;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) var(--act);
+    /* #1544: the name's row is at least 28 px, the height of the "i" over it. */
+    grid-template-rows: minmax(28px, 1fr) var(--act);
     position: relative;
   }
   .pos-order-body .pos-tile > .pos-item {
@@ -37,10 +38,12 @@
     height: var(--act);
   }
   /* #1544: the "i" ends where the buttons' row begins, so it never covers the top of Nota or
-     "..." (a one-line name's row is about 27 px); a little wider to keep its target. */
+     "..." (a one-line name's row is 28 px, a two-line one about 44). Proposed design departure
+     (08 §7 asks 48 px each way): a 48 px tall "i" would cost the second row of dishes (#1260),
+     so it is the name row's height and 56 px wide. */
   .pos-order-body .pos-tile > .pos-tile-info {
-    width: 48px;
-    height: min(44px, calc(100% - var(--act)));
+    width: 56px;
+    height: min(48px, calc(100% - var(--act)));
   }
   .pos-order-body .pos-tile > .pos-tile-acts {
     grid-row: 2;

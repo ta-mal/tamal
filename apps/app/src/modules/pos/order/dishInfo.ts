@@ -67,13 +67,16 @@ export function infoWords(item: MenuItem): string[] {
 }
 
 /** Something typed reads as an allergen ("cacahuate", "nuez", "gluten", "maris"): three letters
- * or more that begin an allergen's word, or a word that begins with one ("cacahuatito"). */
+ * or more that begin an allergen's word, or a word that begins with one of five letters or more
+ * ("mostazas"; not "manitas" for "mani"). */
 export function isAllergenQuery(query: string): boolean {
   return wordsOf(query).some(
     (typed) =>
       typed.length >= 3 &&
       ORDER.some((a) =>
-        ALLERGEN_WORDS[a].some((word) => word.startsWith(typed) || typed.startsWith(word)),
+        ALLERGEN_WORDS[a].some(
+          (word) => word.startsWith(typed) || (word.length >= 5 && typed.startsWith(word)),
+        ),
       ),
   );
 }

@@ -62,6 +62,8 @@ describe('the empty search', () => {
 
   it('keeps the spelling hint for a dish name', () => {
     expect(isAllergenQuery('tcos')).toBe(false);
+    expect(isAllergenQuery('manitas')).toBe(false);
+    expect(isAllergenQuery('mostazas')).toBe(true);
     expect(emptySearchText('tcos').body).toMatch(/escrito/);
   });
 });
