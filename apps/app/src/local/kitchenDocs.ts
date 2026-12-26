@@ -1,5 +1,6 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
+import { allergyText, checkedAllergies } from '../modules/pos/order/allergy';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 
 /**
@@ -20,6 +21,31 @@ export const KITCHEN_HOURS = 12;
  */
 export const KITCHEN_SLOW_MIN = 10;
 
+/**
+ * #1547: "Revisado" on a ticket with dishes marked "Alergia": adds `allergy_checked` naming them.
+ * Set once like `kitchen_ready`: the earliest event naming a line stands.
+ */
+export function recordAllergyChecked(
+  order: Order,
+  checked: { station_id: string; line_ids: string[] },
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [eventOf('allergy_checked', actor, at, { ...checked })]);
+}
+
+/** The ticket's dishes with an allergy, and whether the kitchen checked every one of them. */
+function allergyOfTicket(
+  lines: readonly OrderLine[],
+  checked: ReadonlyMap<string, string>,
+): { allergyLineIds: string[]; allergyChecked: boolean } {
+  const allergyLineIds = lines.filter((l) => l.allergy != null && l.void == null).map((l) => l.id);
+  return {
+    allergyLineIds,
+    allergyChecked: allergyLineIds.length > 0 && allergyLineIds.every((id) => checked.has(id)),
+  };
+}
+
 /** "Listo" on the lines of one ticket of a station. */
 export function recordKitchenReady(
   order: Order,
@@ -37,6 +63,8 @@ export interface KitchenLineView {
   name: string;
   modifiers: string[];
   note: string | null;
+  /** #1547: "Cacahuate, Ajonjolí" when the dish is marked "Alergia"; null: none marked. */
+  allergy: string | null;
   seat: number | null;
   /** Cancelled since it was sent: the cook sees it struck out and does not make it. */
   voided: boolean;
@@ -55,6 +83,10 @@ export interface KitchenTicketView {
   lines: KitchenLineView[];
   /** The station already got a ticket of this order before this one. */
   addition: boolean;
+  /** #1547: the ticket's live dishes marked "Alergia": what its "Revisado" names. */
+  allergyLineIds: string[];
+  /** #1547: the kitchen checked every dish with an allergy on this ticket ("Revisado"). */
+  allergyChecked: boolean;
 }
 
 /**
@@ -84,6 +116,7 @@ function view(line: OrderLine, weightItems: ReadonlySet<string>): KitchenLineVie
       m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ${m.name}` : m.name,
     ),
     note: line.note?.trim() === undefined || line.note.trim() === '' ? null : line.note.trim(),
+    allergy: line.allergy == null ? null : allergyText(line.allergy),
     seat: line.seat ?? null,
     voided: line.void != null,
   };
@@ -103,6 +136,7 @@ export function kitchenTickets(
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   const found: KitchenTicketView[] = [];
   for (const order of orders) {
+    const checked = checkedAllergies(order);
     const ready = new Set<string>();
     for (const event of order.events ?? []) {
       if (event.kind !== 'kitchen_ready') continue;
@@ -140,6 +174,7 @@ export function kitchenTickets(
           voided: cancelled || line.void != null,
         })),
         addition: index > 0,
+        ...allergyOfTicket(shown, checked),
       });
     });
   }

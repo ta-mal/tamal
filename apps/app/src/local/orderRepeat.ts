@@ -82,6 +82,8 @@ export async function repeatLines(
             qty: modifier.qty ?? 1,
           })),
           note: line.note ?? null,
+          // #1547: a round repeated for a guest with an allergy keeps the mark.
+          allergy: line.allergy ?? null,
           seat: line.seat ?? null,
         },
         at,

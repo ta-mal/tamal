@@ -12,6 +12,7 @@ And the cash of a shift from its documents (`expected_cash_of`), which is what t
 a device that starts in the middle of a shift has to add up to.
 """
 
+from tamal_pos_core.allergy import allergy_checked_at
 from tamal_pos_core.context import (
     DEFAULT_CLOCK_SKEW_TOLERANCE,
     UNCHECKED,
@@ -56,6 +57,7 @@ __all__ = [
     "PushMerge",
     "StoredDocuments",
     "Unchecked",
+    "allergy_checked_at",
     "business_date",
     "check_push",
     "counted_payments_of",

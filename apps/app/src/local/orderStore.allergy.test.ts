@@ -1,0 +1,116 @@
+import type { MenuItem, Order, Permission, Station } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver } from '../print/queue';
+import { applySnapshot } from './apply';
+import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { kitchenTickets } from './kitchenDocs';
+import { createOrderCommands } from './orderStore';
+import { readKitchenOrders, readOrder } from './queries';
+
+// #1547: a dish marked "Alergia" travels with its line to the Cocina screen, and the kitchen's
+// "Revisado" is an order event (`allergy_checked`) the waiter's tablet reads.
+
+const TABLE_ID = id(401);
+const COCINA: Station = {
+  id: id(710),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const MOLE: MenuItem = { ...PASTOR, station_id: COCINA.id, allergens: ['peanut', 'sesame'] };
+const NO_PRINTER: PrintDriver = {
+  print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
+};
+
+async function tablet() {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ stations: [COCINA], menu_items: [MOLE], staff: [ANA] }));
+  let clock = Date.parse('2026-12-16T18:00:00Z');
+  const as = (permissions: Permission[]) =>
+    createOrderCommands(
+      () => Promise.resolve(db),
+      { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions },
+      () => (clock += 1000),
+      () => NO_PRINTER,
+    );
+  return { db, commands: as(['pos.sell', 'pos.kitchen']), as, now: () => clock + 1000 };
+}
+
+const ticketsOf = (orders: Order[], now: number) =>
+  kitchenTickets(orders, [COCINA], COCINA.id, now);
+
+describe('a dish marked Alergia (#1547)', () => {
+  it('keeps its allergy on the line and shows it on the Cocina ticket', async () => {
+    const { db, commands, now } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: MOLE.id, allergy: { allergens: ['sesame', 'peanut'], other: false } },
+    );
+    expect(order.lines?.[0]?.allergy).toEqual({ allergens: ['peanut', 'sesame'], other: false });
+    await commands.sendOrder(order.id);
+
+    const [ticket] = ticketsOf(await readKitchenOrders(db, now()), now());
+    expect(ticket?.lines[0]?.allergy).toBe('Cacahuate, Ajonjolí');
+    expect(ticket?.allergyLineIds).toEqual(ticket?.lineIds);
+    expect(ticket?.allergyChecked).toBe(false);
+  });
+
+  it('a second tap of the same dish without the allergy is a line of its own', async () => {
+    const { commands } = await tablet();
+    const where = { orderId: null, tableId: TABLE_ID };
+    let order = await commands.addDish(where, {
+      menuItemId: MOLE.id,
+      allergy: { allergens: ['peanut'], other: false },
+    });
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: MOLE.id });
+    const live = (order.lines ?? []).filter((l) => l.superseded_by == null);
+    expect(live.map((l) => [l.qty, l.allergy ?? null])).toEqual([
+      ['1', { allergens: ['peanut'], other: false }],
+      ['1', null],
+    ]);
+  });
+
+  it('"Revisado" adds allergy_checked naming the ticket\'s dishes with an allergy', async () => {
+    const { db, commands, now } = await tablet();
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: MOLE.id, allergy: { allergens: [], other: true }, note: 'Fresa' },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: MOLE.id });
+    await commands.sendOrder(order.id);
+    const [ticket] = ticketsOf(await readKitchenOrders(db, now()), now());
+    expect(ticket?.lines.map((l) => l.allergy)).toEqual(['Otra (ver nota)', null]);
+
+    await commands.markAllergyChecked(order.id, COCINA.id, ticket?.allergyLineIds ?? []);
+
+    const saved = await readOrder(db, order.id);
+    const checked = (saved?.events ?? []).filter((e) => e.kind === 'allergy_checked');
+    expect(checked).toHaveLength(1);
+    expect(checked[0]?.data).toEqual({
+      station_id: COCINA.id,
+      line_ids: ticket?.allergyLineIds,
+    });
+    const [after] = ticketsOf(await readKitchenOrders(db, now()), now());
+    expect(after?.allergyChecked).toBe(true);
+  });
+
+  it('a person without pos.kitchen cannot mark it Revisado', async () => {
+    const { db, commands, as } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: MOLE.id, allergy: { allergens: ['peanut'], other: false } },
+    );
+    await commands.sendOrder(order.id);
+    const lineIds = (order.lines ?? []).map((l) => l.id);
+    await expect(
+      as(['pos.sell']).markAllergyChecked(order.id, COCINA.id, lineIds),
+    ).rejects.toMatchObject({ code: 'kitchen_permission_missing' });
+    const saved = await readOrder(db, order.id);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'allergy_checked')).toHaveLength(0);
+  });
+});

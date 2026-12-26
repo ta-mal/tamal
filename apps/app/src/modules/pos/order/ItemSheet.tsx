@@ -1,4 +1,4 @@
-import type { MenuItem, OrderLine } from '@tamal/api-client';
+import type { LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
 import { useId, useRef, useState } from 'react';
 import { OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
@@ -9,6 +9,7 @@ import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
+import { AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
@@ -56,6 +57,8 @@ export interface Choice {
   unitPrice?: number;
   options: { optionId: string }[];
   note: string | null;
+  /** #1547: the guest's allergy, marked with the note sheet's "Alergia" row. Null: none. */
+  allergy: LineAllergy | null;
   seat: number | null;
   /**
    * #750 (proposed): a manager's PIN allowed a price under the dish's floor. `keys` is a copy
@@ -129,6 +132,7 @@ function ItemForm({
     editing === undefined ? {} : selectionOf(editing.line, rules),
   );
   const [note, setNote] = useState(editing?.line.note ?? '');
+  const [allergy, setAllergy] = useState<LineAllergy | null>(editing?.line.allergy ?? null);
   const byWeight = item.sold_by_weight === true;
   const openPrice = item.open_price === true;
   const [count, setCount] = useState(() =>
@@ -225,6 +229,10 @@ function ItemForm({
       (weightProblem !== null ? weightRef : priceRef).current?.focus();
       return;
     }
+    if (needsOtherNote(allergy, note)) {
+      document.getElementById(`${formId}-note`)?.focus();
+      return;
+    }
     if (needsManager) {
       // Not an error: the manager's PIN is next.
       setAsking(true);
@@ -256,6 +264,7 @@ function ItemForm({
     ...(openPrice ? { unitPrice } : {}),
     options: optionsOf(rules, chosen),
     note: note.trim() === '' ? null : note.trim(),
+    allergy,
     seat,
   });
 
@@ -292,6 +301,8 @@ function ItemForm({
           >
             {pending.length > 0 ? (
               S.pos.menu.choose(pending.map((rule) => rule.group.name))
+            ) : needsOtherNote(allergy, note) ? (
+              <span>{S.pos.allergy.writeOther}</span>
             ) : needsManager ? (
               <span>{S.pos.item.askManager}</span>
             ) : (
@@ -511,6 +522,14 @@ function ItemForm({
             <span>{S.pos.item.note}</span>
             <em>{S.pos.item.optional}</em>
           </label>
+          <AllergyRow
+            item={item}
+            allergy={allergy}
+            noteId={`${formId}-note`}
+            onChange={(next) => {
+              setAllergy(next);
+            }}
+          />
           <div className="pos-quick">
             {quickNotes.map((quick) => (
               <button

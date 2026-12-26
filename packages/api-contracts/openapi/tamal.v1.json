@@ -5270,6 +5270,30 @@
         "title": "LeftPayment",
         "type": "object"
       },
+      "LineAllergy": {
+        "additionalProperties": false,
+        "description": "Since v0.109.0 (#1547, proposed): the guest who eats this dish has an allergy, marked with\nthe note sheet's \"Alergia\" chips. Part of what the line is: set once with the line and fixed\nlike its note (a dish nobody sent yet is changed by a line that replaces it; a sent one is\nvoided and ordered again). The kitchen ticket and the Cocina screen show it apart from the\nnote. Neither field set reads as `other`: an allergy, which one in the note.",
+        "properties": {
+          "allergens": {
+            "default": [],
+            "description": "The allergens of the fixed list it is about (the dish's own, picked by the waiter), once each, in `Allergen` order.",
+            "items": {
+              "$ref": "#/components/schemas/Allergen"
+            },
+            "maxItems": 12,
+            "title": "Allergens",
+            "type": "array"
+          },
+          "other": {
+            "default": false,
+            "description": "\"Otra\": an allergy the list does not have; the line's `note` says which.",
+            "title": "Other",
+            "type": "boolean"
+          }
+        },
+        "title": "LineAllergy",
+        "type": "object"
+      },
       "LineAmounts": {
         "additionalProperties": false,
         "properties": {
@@ -8043,7 +8067,8 @@
           "qr_checkout_started",
           "qr_checkout_ended",
           "kitchen_ready",
-          "served"
+          "served",
+          "allergy_checked"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -8052,6 +8077,17 @@
         "additionalProperties": false,
         "description": "One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes\nafter creation. To change a line nobody sent yet, add another that names it\n(`replaces_line_id`); to change one a station received, void it and add another.",
         "properties": {
+          "allergy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineAllergy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set once with the line and fixed like the note. Absent or null: none marked (an older device cannot mark one; its note may still say it)."
+          },
           "amounts": {
             "$ref": "#/components/schemas/LineAmounts"
           },
@@ -17561,7 +17597,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.108.0"
+    "version": "0.109.0"
   },
   "openapi": "3.1.0",
   "paths": {

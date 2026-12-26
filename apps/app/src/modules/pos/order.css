@@ -1105,6 +1105,20 @@
 .pos-tline-sub.is-note {
   font-style: italic;
 }
+/* #1547: a dish marked Alergia, in wine, with the kitchen's "Revisado por cocina" in green. */
+.pos-tline-sub.is-allergy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--destructive);
+}
+.pos-allergy-checked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--success);
+  font-weight: 700;
+}
 .pos-tline-controls {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 import {
   hasPermission,
+  type LineAllergy,
   type Location,
   type MenuItem,
   type ModifierGroup,
@@ -80,7 +81,7 @@ import {
   setGuests,
   setName,
 } from './transferDocs';
-import { recordKitchenReady, recordServed } from './kitchenDocs';
+import { recordAllergyChecked, recordKitchenReady, recordServed } from './kitchenDocs';
 import {
   type Catalog,
   readCatalog,
@@ -124,6 +125,8 @@ export interface DishInput {
   unitPrice?: number;
   options?: readonly { optionId: string; qty?: number }[];
   note?: string | null;
+  /** #1547: the guest's allergy, marked with the note sheet's "Alergia" chips. */
+  allergy?: LineAllergy | null;
   seat?: number | null;
   /**
    * #750 (proposed): an open price under the dish's floor allowed by a manager's PIN.
@@ -302,6 +305,16 @@ export interface OrderCommands {
    * Nothing is printed and no line changes; every Cocina screen hides the ticket once synced.
    */
   markKitchenReady(orderId: string, stationId: string, lineIds: readonly string[]): Promise<Order>;
+  /**
+   * #1547: "Revisado" on a Cocina ticket with a dish marked "Alergia": adds `allergy_checked`
+   * naming those dishes (`pos.kitchen`, like "Listo"). The waiter's order shows "Revisado por
+   * cocina" once synced. Nothing is printed and no line changes.
+   */
+  markAllergyChecked(
+    orderId: string,
+    stationId: string,
+    lineIds: readonly string[],
+  ): Promise<Order>;
   /**
    * #1543: "Lista para servir" tapped on a table's tile: adds `served` naming those dishes (a
    * waiter's act, `pos.sell`). Nothing is printed and no line changes; every tile clears once synced.
@@ -758,6 +771,7 @@ async function lineInput(
     ...(input.unitPrice === undefined ? {} : { unitPrice: input.unitPrice }),
     ...(input.options === undefined ? {} : { options: input.options }),
     note: input.note ?? null,
+    allergy: input.allergy ?? null,
     seat: input.seat ?? null,
   };
 }
@@ -1703,6 +1717,16 @@ export function createOrderCommands(
           orderId,
           (order, actor) =>
             recordKitchenReady(order, { station_id: stationId, line_ids: [...lineIds] }, actor),
+          false,
+        ),
+      ),
+
+    markAllergyChecked: (orderId, stationId, lineIds) =>
+      kitchening(() =>
+        onOrder(
+          orderId,
+          (order, actor) =>
+            recordAllergyChecked(order, { station_id: stationId, line_ids: [...lineIds] }, actor),
           false,
         ),
       ),

@@ -63,6 +63,7 @@ export function CocinaScreen() {
   // #1425: "Listo" hides the ticket at once but saves only after UNDO_MS, so a tap on the wrong
   // ticket is taken back with "Deshacer". Leaving the screen saves what is waiting.
   const [held, setHeld] = useState<readonly Held[]>([]);
+  const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
   const timers = useRef(new Map<string, { timer: number; ticket: KitchenTicketView }>());
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
@@ -123,6 +124,23 @@ export function CocinaScreen() {
       void commit(ticket);
     }, UNDO_MS);
     timers.current.set(ticket.key, { timer, ticket });
+  }
+
+  // #1547: "Revisado" saves at once (no undo: it only says the kitchen saw the allergy, and a
+  // second tap elsewhere changes nothing). Shown as checked while it saves.
+  async function check(ticket: KitchenTicketView) {
+    setError(null);
+    setChecking((all) => new Set(all).add(ticket.key));
+    try {
+      await commands?.markAllergyChecked(ticket.orderId, ticket.stationId, ticket.allergyLineIds);
+    } catch {
+      setError(K.checkFailed);
+      setChecking((all) => {
+        const next = new Set(all);
+        next.delete(ticket.key);
+        return next;
+      });
+    }
   }
 
   function undo(key: string) {
@@ -208,6 +226,11 @@ export function CocinaScreen() {
                   <strong className="cocina-title">{title}</strong>
                   <span className="cocina-age">{K.ago(minutes)}</span>
                   {ticket.addition && <span className="cocina-tag">{K.addition}</span>}
+                  {ticket.allergyLineIds.length > 0 && (
+                    <span className="cocina-tag is-allergy" data-testid="cocina-allergy-tag">
+                      {K.allergyTag}
+                    </span>
+                  )}
                 </header>
                 <ul className="cocina-lines">
                   {ticket.lines.map((line) => (
@@ -221,6 +244,11 @@ export function CocinaScreen() {
                           + {modifier}
                         </span>
                       ))}
+                      {line.allergy !== null && !line.voided && (
+                        <span className="cocina-allergy" data-testid="cocina-allergy">
+                          {K.allergy(line.allergy)}
+                        </span>
+                      )}
                       {line.note !== null && <span className="cocina-note">{line.note}</span>}
                       {line.seat !== null && (
                         <span className="cocina-seat">{K.seat(line.seat)}</span>
@@ -228,6 +256,23 @@ export function CocinaScreen() {
                     </li>
                   ))}
                 </ul>
+                {ticket.allergyLineIds.length > 0 &&
+                  (ticket.allergyChecked || checking.has(ticket.key) ? (
+                    <p className="cocina-checked" role="status" data-testid="cocina-checked">
+                      {K.checked}
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cocina-check"
+                      aria-label={K.checkFor(title)}
+                      onClick={() => {
+                        void check(ticket);
+                      }}
+                    >
+                      {K.check}
+                    </button>
+                  ))}
                 <button
                   type="button"
                   className="cocina-ready"

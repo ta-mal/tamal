@@ -19,8 +19,9 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, JsonValue, model_validator
+from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
 
+from tamal_contracts.catalog import Allergen
 from tamal_contracts.common import (
     MAX_CENTS,
     MAX_COUNT,
@@ -218,6 +219,31 @@ class LineChangedAt(Model):
     )
 
 
+class LineAllergy(Model):
+    """Since v0.109.0 (#1547, proposed): the guest who eats this dish has an allergy, marked with
+    the note sheet's "Alergia" chips. Part of what the line is: set once with the line and fixed
+    like its note (a dish nobody sent yet is changed by a line that replaces it; a sent one is
+    voided and ordered again). The kitchen ticket and the Cocina screen show it apart from the
+    note. Neither field set reads as `other`: an allergy, which one in the note."""
+
+    allergens: list[Allergen] = Field(
+        default=[],
+        max_length=len(Allergen),
+        description="The allergens of the fixed list it is about (the dish's own, picked by the "
+        "waiter), once each, in `Allergen` order.",
+    )
+    other: bool = Field(
+        default=False,
+        description='"Otra": an allergy the list does not have; the line\'s `note` says which.',
+    )
+
+    @field_validator("allergens")
+    @classmethod
+    def _once_in_order(cls, value: list[Allergen]) -> list[Allergen]:
+        chosen = set(value)
+        return [a for a in Allergen if a in chosen]
+
+
 class OrderLine(Model):
     """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
     after creation. To change a line nobody sent yet, add another that names it
@@ -253,6 +279,12 @@ class OrderLine(Model):
     tax_rate: Rate
     modifiers: list[LineModifier] = []
     note: Note | None = None
+    allergy: LineAllergy | None = Field(
+        default=None,
+        description="Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. "
+        "Set once with the line and fixed like the note. Absent or null: none marked (an older "
+        "device cannot mark one; its note may still say it).",
+    )
     seat: Count | None = None
     check_id: UUID
     station_id: UUID | None = None
@@ -494,6 +526,13 @@ class OrderEventKind(StrEnum):
     # line is served from the earliest such event that names it (`tamal_pos_core.served_at`), and
     # nothing un-serves it. Its `by` needs `pos.sell`: stored and flagged `permission_missing`.
     served = "served"
+    # Since v0.109.0 (#1547, proposed): a Cocina screen tapped "Revisado" on a ticket with a dish
+    # marked "Alergia": the kitchen saw the allergy. `data` is `{station_id, line_ids}` (the
+    # ticket's dishes with an allergy). Added like any event (union by id); a line is checked from
+    # the earliest such event that names it (`tamal_pos_core.allergy_checked_at`) and nothing
+    # un-checks it; the waiter's order shows "Revisado por cocina". Its `by` needs `pos.kitchen`,
+    # like "Listo": stored and flagged `permission_missing` without it, never refused.
+    allergy_checked = "allergy_checked"
 
 
 class OrderEvent(Model):

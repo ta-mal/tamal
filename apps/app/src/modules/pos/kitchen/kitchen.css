@@ -175,6 +175,45 @@
   font-size: 15px;
   font-weight: 800;
 }
+/* #1547: an allergy is the loudest thing on the ticket: wine fill, white letters, apart from the note. */
+.cocina-tag.is-allergy {
+  background: var(--destructive);
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+.cocina-allergy {
+  justify-self: start;
+  margin-inline-start: 18px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--destructive);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.cocina-check {
+  min-block-size: 56px;
+  border: 2px solid var(--destructive);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-check:focus-visible {
+  outline: 3px solid var(--destructive-line);
+  outline-offset: 2px;
+}
+.cocina-checked {
+  margin: 0;
+  color: var(--success);
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+}
 .cocina-ready {
   min-block-size: 64px;
   border: 0;

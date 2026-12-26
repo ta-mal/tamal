@@ -14,6 +14,7 @@ import { Icon } from '../../../ui/Icon';
 import { amountLeft, amountText, isSent } from '../orders';
 import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
+import { allergyText, checkedAllergies } from './allergy';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
 import {
@@ -103,11 +104,14 @@ function LineBody({
   line,
   weight,
   discountNote,
+  allergyChecked = false,
   pick: pickOnTablet,
 }: {
   line: OrderLine;
   weight: boolean;
   discountNote?: string | null;
+  /** #1547: the kitchen tapped "Revisado" on this dish's allergy. */
+  allergyChecked?: boolean;
   /** Tablet (#1191): a tap on the line selects it; only the selected line shows its buttons. */
   pick?: { selected: boolean; onPick: () => void };
 }) {
@@ -150,6 +154,17 @@ function LineBody({
       {/* What was asked for, at the menu's price (with IVA); discounts are said in the total. */}
       <span className="pos-tline-amount">{formatCentavos(line.amounts.gross)}</span>
       {subs.length > 0 && <span className="pos-tline-sub">{subs.join(', ')}</span>}
+      {line.allergy != null && (
+        <span className="pos-tline-sub is-allergy" data-testid="line-allergy">
+          <b>{S.pos.allergy.line(allergyText(line.allergy))}</b>
+          {allergyChecked && (
+            <span className="pos-allergy-checked" data-testid="allergy-checked">
+              <Icon name="check" />
+              {S.pos.allergy.checked}
+            </span>
+          )}
+        </span>
+      )}
       {line.note != null && line.note !== '' && (
         <span className="pos-tline-sub is-note">“{line.note}”</span>
       )}
@@ -501,6 +516,8 @@ export function Ticket({
   const holdable = toggle !== undefined;
   const noteOf = (line: OrderLine): string | null =>
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
+  // #1547: the sent dishes whose allergy the kitchen checked ("Revisado por cocina").
+  const allergyChecked = order === null ? new Map<string, string>() : checkedAllergies(order);
   const orderDiscount = order?.discount ?? null;
   // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
   // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a
@@ -705,6 +722,7 @@ export function Ticket({
                       line={row.line}
                       weight={row.weight}
                       discountNote={noteOf(row.line)}
+                      allergyChecked={allergyChecked.has(row.line.id)}
                       pick={{
                         selected: selectedKey === row.key,
                         onPick: () => {

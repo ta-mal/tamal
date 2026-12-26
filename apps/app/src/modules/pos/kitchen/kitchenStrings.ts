@@ -26,4 +26,13 @@ export const K = {
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
+  // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25, #1547):
+  // a ticket with a dish marked "Alergia" says "ALERGIA" in red at the top and under the dish;
+  // one tap on "Revisado" tells the waiter's tablet the kitchen saw it.
+  allergyTag: 'ALERGIA',
+  allergy: (what: string) => `ALERGIA: ${what}`,
+  check: 'Revisado',
+  checkFor: (title: string) => `Alergia revisada: ${title}`,
+  checked: 'Alergia revisada',
+  checkFailed: 'No se pudo marcar Revisado. Intenta otra vez.',
 } as const;

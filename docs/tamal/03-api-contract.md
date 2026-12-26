@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.108.0** (`API_VERSION` 0.108.0; v0.108.0, 2026-12-25, #1560, proposed, recommended default: no
+Date: 2026-12-02. Status: **proposed, v0.109.0** (`API_VERSION` 0.109.0; v0.109.0, 2026-12-25, #1547, proposed, recommended default
+(design addition, ERMO to confirm): `OrderLine.allergy` (`LineAllergy`: `allergens` from the fixed `Allergen` list, `other`), set once with
+the line and fixed like its note, and the order event kind `allergy_checked` (a Cocina screen's "Revisado", `{station_id, line_ids}`, needs
+`pos.kitchen`; section "Dishes ready"); additive, migration `20261226020000_pos_line_allergy.sql`; HEADS-UP: 0.108.0 is #1566 (TM-1560), so
+this takes 0.109.0; minimum app version 0.8.0, the app that ships it (an older Cocina screen or ticket would show the dish without its
+allergy); v0.108.0, 2026-12-25, #1560, proposed, recommended default: no
 field change (the description of `PaymentReversal.device_id`), no migration; two server rules for a refund of a waiter's cash at the table on
 another register (#1489): (1) a refund a closed shift paid back whose reversal the server stored (`pos_payment.reversal_received_at`, the
 receipt of the reversal the payment holds) after it stored the shift's close (`close_received_at`; in the same push counts as by) still counts
@@ -2183,6 +2188,7 @@ something up or works something out.
 | Legal name, RFC, tax regime, address, phone, footer | `Location.receipt` (`tax_regime` is the SAT code, see below) |
 | The amount before discounts | `Totals.gross`, of the order or of the check |
 | The dish on a kitchen ticket | `OrderLine.short_name`, copied from `MenuItem.short_name` (up to 24 characters) when the line was sold; `name` when there is none |
+| A dish's allergy on a kitchen ticket (since v0.109.0, #1547) | `OrderLine.allergy`: the allergens by their Spanish names, "otra" when `other` (the note says which), printed inverted under the dish, and a banner "ALERGIA" at the top of a ticket with one |
 | Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
 | The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement; since v0.50.0 also who gave and who allowed each listed courtesy) |
 
@@ -2228,6 +2234,18 @@ Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
+
+**A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
+default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own
+list in the fixed `Allergen` set, once each in that order; `other`: one the list does not have, which the
+line's `note` names). It is part of what the line is, set once with it and fixed like the note: a later push
+of the same line never changes it, and a dish nobody sent yet is changed by a line that replaces it. A
+Cocina screen that taps "Revisado" on a ticket with such a dish adds an `OrderEvent` of kind
+`allergy_checked` with `by`, `at` and `data`: `station_id` and `line_ids` (the ticket's dishes with an
+allergy). It is added like any event (union by id), so every device ends with the same events in any order
+of arrival; a line is checked from the earliest such event that names it (set once:
+`tamal_pos_core.allergy_checked_at`) and nothing un-checks it. Its `by` needs `pos.kitchen`, like "Listo":
+without it the order is stored and flagged `permission_missing`, never refused.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

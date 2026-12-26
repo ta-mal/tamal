@@ -61,7 +61,7 @@ interface Props {
   onClose: () => void;
 }
 
-// TODO: #1547 a one-tap "Alergia" note for the kitchen ticket, and a "revisado por cocina" mark.
+// TODO: #1569 a menu-level "revisado por cocina" mark, so no allergen marked can read "ninguno de la lista".
 /** The sheet of the card's "i": read it to the guest, then add the dish or close. */
 export function DishInfoSheet({ item, onAdd, onClose }: Props) {
   const available = isAvailable(item);

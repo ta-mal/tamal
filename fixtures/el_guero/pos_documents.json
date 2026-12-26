@@ -133,6 +133,7 @@
       }
      ],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
      "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
@@ -176,6 +177,7 @@
       }
      ],
      "note": "Sin cebolla",
+     "allergy": null,
      "seat": null,
      "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
      "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
@@ -219,6 +221,7 @@
       }
      ],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
      "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f",
@@ -254,6 +257,7 @@
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
      "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f",
@@ -297,6 +301,7 @@
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
      "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
@@ -441,6 +446,7 @@
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
      "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
@@ -484,6 +490,7 @@
       }
      ],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
      "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
@@ -519,6 +526,7 @@
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
+     "allergy": null,
      "seat": null,
      "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
      "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f",
@@ -562,6 +570,7 @@
       }
      ],
      "note": "Orden por peso",
+     "allergy": null,
      "seat": null,
      "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
      "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",

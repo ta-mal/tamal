@@ -1,5 +1,6 @@
 import type {
   AfterCloseKind,
+  Allergen,
   CashMovementKind,
   DiscountKind,
   FiscalStatus,
@@ -40,6 +41,27 @@ export const paper = {
     wasPrepared: 'Ya estaba preparado',
     voidedBy: (name: string) => `Canceló: ${name}`,
     sentAt: (time: string) => `Enviado ${time}`,
+    // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25,
+    // #1547): a ticket with a dish marked "Alergia" opens with an inverted banner, and the dish
+    // carries its allergy inverted under it (the printers have no red).
+    allergyBanner: '!! ALERGIA !!',
+    allergy: (what: string) => `ALERGIA: ${what}`,
+    allergyOther: 'otra (ver nota)',
+    allergyAndOther: (names: string) => `${names} y otra (ver nota)`,
+    allergen: {
+      peanut: 'Cacahuate',
+      tree_nuts: 'Nueces',
+      milk: 'Leche',
+      egg: 'Huevo',
+      gluten: 'Trigo/gluten',
+      soy: 'Soya',
+      fish: 'Pescado',
+      shellfish: 'Mariscos',
+      sesame: 'Ajonjolí',
+      mustard: 'Mostaza',
+      celery: 'Apio',
+      sulfites: 'Sulfitos',
+    } satisfies Record<Allergen, string>,
   },
 
   bill: {
