@@ -42,19 +42,50 @@ export function MineScreen() {
   }
   const others = (floor?.waiters ?? []).filter((person) => person.id !== pos.staffId);
 
+  // #1576 (proposed, "propina-tuya"): where waiters collect, what of her money is hers: her cash
+  // tips she keeps, her card tips the cashier pays at "Recibir" (or already paid)
+  const tipLines = shift.collects
+    ? [
+        shift.cashTipsKept > 0 && (
+          <p key="cash" className="mine-tip-line" data-testid="mine-cash-tips">
+            {T.cashTipsKept(formatCentavos(shift.cashTipsKept))}
+          </p>
+        ),
+        shift.cardTipsOwed > 0 && (
+          <p key="owed" className="mine-tip-line" data-testid="mine-card-tips-owed">
+            {T.cardTipsOwed(formatCentavos(shift.cardTipsOwed))}
+          </p>
+        ),
+        shift.cardTipsPaid > 0 && (
+          <p key="paid" className="mine-tip-line is-done" data-testid="mine-card-tips-paid">
+            {T.cardTipsPaid(formatCentavos(shift.cardTipsPaid))}
+          </p>
+        ),
+      ].filter(Boolean)
+    : [];
   // #1449, #1474: what she still holds, the open shift's and what a closed corte left with her
   const handIn =
-    shift.toHandIn > 0 ? (
-      <div className="mine-card mine-hand-in" data-testid="mine-hand-in">
+    shift.toHandIn > 0 || tipLines.length > 0 ? (
+      <div
+        className={`mine-card mine-hand-in${shift.toHandIn > 0 ? '' : ' is-settled'}`}
+        data-testid="mine-hand-in"
+      >
         {/* #1510: the same words, with the amount as big as "Mis ventas" */}
-        <h3>
-          {T.toHandInParts.before}{' '}
-          <b className="mine-big" data-testid="mine-hand-in-amount">
-            {formatCentavos(shift.toHandIn)}
-          </b>{' '}
-          {T.toHandInParts.after}
-        </h3>
-        {shift.toHandIn > shift.toHandInClosed && <p className="mine-hint">{T.toHandInHint}</p>}
+        {shift.toHandIn > 0 && (
+          <h3>
+            {T.toHandInParts.before}{' '}
+            <b className="mine-big" data-testid="mine-hand-in-amount">
+              {formatCentavos(shift.toHandIn)}
+            </b>{' '}
+            {T.toHandInParts.after}{' '}
+            {shift.toHandIn > shift.toHandInClosed && (
+              <span className="mine-hint" data-testid="mine-hand-in-hint">
+                {T.toHandInHint}
+              </span>
+            )}
+          </h3>
+        )}
+        {tipLines}
         {/* #1511: the open shift her cash counts in, so the cashier knows where to look */}
         {shift.toHandInShifts.map((s) => (
           <p key={s.shiftId} className="mine-hint" data-testid="mine-hand-in-shift">

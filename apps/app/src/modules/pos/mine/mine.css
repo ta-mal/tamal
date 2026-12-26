@@ -51,6 +51,32 @@
   color: var(--muted-foreground);
   font-size: 14px;
 }
+/* #1576: what of her money is hers, one line each, read at a glance under the hand-in */
+.mine-hand-in h3 .mine-hint {
+  display: block;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* nothing left to hand in: her tips alone, no warning edge */
+.mine-hand-in.is-settled {
+  border-inline-start-color: var(--success);
+}
+.mine-hand-in > .mine-tip-line:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.mine-tip-line {
+  margin: 0;
+  padding-block: 6px;
+  border-block-start: 1px solid var(--border);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mine-tip-line.is-done {
+  color: var(--success);
+}
 .mine-methods {
   display: grid;
   gap: 2px;

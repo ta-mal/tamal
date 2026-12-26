@@ -19,7 +19,7 @@ import {
   useShiftCommands,
 } from '../../../local/shiftStore';
 import { isHeld, mayRecount } from '../../../local/shiftRules';
-import { HAND_IN_REASON } from '@tamal/tickets';
+import { HAND_IN_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
@@ -217,7 +217,9 @@ export function CashScreen() {
     reasons.find((r) => r.code === code)?.label ??
     (code === HAND_IN_REASON
       ? T.handInReason
-      : ((T.writeOffReason as Record<string, string | undefined>)[code] ?? code));
+      : code === TIP_PAYOUT_REASON
+        ? T.tipPayoutReason
+        : ((T.writeOffReason as Record<string, string | undefined>)[code] ?? code));
   return (
     <section className="cash" aria-labelledby="cash-title">
       <header className="cash-head">
@@ -264,6 +266,7 @@ export function CashScreen() {
       <HandIns
         handIns={desk.handIns}
         others={desk.otherHandIns}
+        tips={desk.tipsOwed}
         staffNames={desk.staffNames}
         onReceive={(staffId) => commands.receiveHandIn(staffId)}
       />
@@ -333,6 +336,7 @@ export function CashScreen() {
           handIns={
             <HandIns
               handIns={desk.handIns}
+              tips={desk.tipsOwed}
               onReceive={(staffId) => commands.receiveHandIn(staffId)}
             />
           }

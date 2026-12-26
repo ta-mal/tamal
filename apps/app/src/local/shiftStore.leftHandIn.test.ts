@@ -87,7 +87,8 @@ describe('cash a closed shift left with a waiter (#1487)', () => {
     const desk = await readCashDesk(db, DEVICE);
     expect(desk?.handIns).toEqual([]);
     expect(desk?.leftHandIns).toEqual([
-      { staffId: ANA.id, name: ANA.display_name, pending: 3500, shiftIds: [closed.id] },
+      // #1576: the 30.00 sale; her 5.00 cash tip is hers
+      { staffId: ANA.id, name: ANA.display_name, pending: 3000, shiftIds: [closed.id] },
     ]);
     expect(desk?.expected).toBe(20000);
   });
@@ -115,7 +116,7 @@ describe('cash a closed shift left with a waiter (#1487)', () => {
     expect(more).toEqual([]);
     expect(got).toMatchObject({
       kind: 'cash_in',
-      amount: 3500,
+      amount: 3000,
       reason_code: 'waiter_hand_in',
       from_staff_id: ANA.id,
       from_shift_id: closed.id,
@@ -131,7 +132,7 @@ describe('cash a closed shift left with a waiter (#1487)', () => {
       Date.parse(got.created_at),
       {
         kind: 'cash_in',
-        amount: 3500,
+        amount: 3000,
         shiftId: got.shift_id,
         createdBy: BETO.id,
         reasonCode: 'waiter_hand_in',
@@ -146,11 +147,11 @@ describe('cash a closed shift left with a waiter (#1487)', () => {
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
     const desk = await readCashDesk(db, DEVICE);
     expect(desk?.leftHandIns).toEqual([]);
-    expect(desk?.expected).toBe(23500);
+    expect(desk?.expected).toBe(23000);
     // the closed corte: received after the close, nothing still to hand over
     const corte = await readShiftReport(db, closed.id);
     expect(corte?.report.hand_ins).toMatchObject([
-      { staff_id: ANA.id, pending: 0, received_after_close: 3500 },
+      { staff_id: ANA.id, pending: 0, received_after_close: 3000 },
     ]);
     expect(corte?.report.expected_cash).toBe(closed.close?.expected_cash);
     expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(0);
@@ -182,7 +183,7 @@ describe('cash a closed shift left with a waiter (#1487)', () => {
     // the server confirmed every push: nothing waits
     await db.batch([{ sql: `DELETE FROM shift_pending` }, { sql: `DELETE FROM cash_pending` }]);
     await applySnapshot(db, fresh());
-    expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(3500);
+    expect((await readMyShift(db, ANA.id)).toHandInClosed).toBe(3000);
     const [got] = await as(GERENTE).receiveLeftHandIn(ANA.id);
     await db.batch([{ sql: `DELETE FROM cash_pending` }]);
     await applySnapshot(db, { ...fresh(), cash_movements: got === undefined ? [] : [got] });

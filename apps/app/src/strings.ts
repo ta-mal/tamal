@@ -1504,10 +1504,16 @@ export const S = {
       noShiftBody: 'Tus ventas y propinas aparecen aquí cuando abran la caja.',
       // DECISION (proposed, recommended default, 2026-12-24, #1449): the cash a waiter took at
       // the table is hers to hand over; the cashier taps "Recibir" in Caja.
-      // #1510: "Traes $X por entregar" in pieces, so the amount can be as big as "Mis ventas"
-      toHandInParts: { before: 'Traes', after: 'por entregar' },
-      toHandInHint:
-        'Es el efectivo que cobraste en las mesas. Entrégaselo al cajero para que lo reciba.',
+      // #1510: "Traes $X por entregar" in pieces, so the amount can be as big as "Mis ventas".
+      // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): she keeps
+      // her cash tips, so what she hands in is the cash for her sales alone, said in so many
+      // words; the cashier pays her card tips when she receives it.
+      toHandInParts: { before: 'Entrega', after: 'al cajero' },
+      toHandInHint: '(tus ventas en efectivo)',
+      cashTipsKept: (amount: string) => `Propinas en efectivo: ${amount}, son tuyas`,
+      cardTipsOwed: (amount: string) =>
+        `Propinas con tarjeta: ${amount}, te las paga el cajero al recibir`,
+      cardTipsPaid: (amount: string) => `Propinas con tarjeta: ${amount}, ya te las pagó`,
       // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): the open
       // shift her cash counts in, named by who opened it; any cashier can receive it.
       toHandInShift: (amount: string, cashier: string | null) =>
@@ -1570,8 +1576,9 @@ export const S = {
           : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de salir.`,
       // DECISION (proposed, recommended default, 2026-12-25, #1509): the sheet also says when she
       // still holds cash to hand over (design 5.9, #1474); it never blocks.
+      // #1576: the same words as Mi turno: her sale cash alone, her cash tips are hers
       leaveCash: (amount: string) =>
-        `Traes ${amount} por entregar. Dáselo al cajero antes de salir.`,
+        `Entrega ${amount} al cajero (tus ventas en efectivo) antes de salir.`,
       leaveSeeShift: 'Ver mi turno',
       leaveSeeTables: 'Ver mis mesas',
       leaveAnyway: 'Salir así',
@@ -1602,6 +1609,15 @@ export const S = {
       receiveAria: (name: string) => `Recibir el efectivo de ${name}`,
       handInReason: 'Entrega de mesero',
       handInsHint: 'No cuenta en el cajón hasta que lo recibas.',
+      // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): the same
+      // "Recibir" pays her card tips from the drawer; said on her row before the tap.
+      handInPayTips: (amount: string) =>
+        `Al recibir, págale ${amount} de propinas con tarjeta del cajón.`,
+      tipsOnlyOwed: (name: string) => `Propinas con tarjeta: ${name}`,
+      payTips: 'Pagar',
+      payTipsAria: (name: string) => `Pagar las propinas con tarjeta de ${name}`,
+      tipPayout: 'Propinas con tarjeta pagadas',
+      tipPayoutReason: 'Pago a mesero',
       // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): her tablet
       // charged it into another open shift; "Recibir" here takes it into this drawer's count.
       handInElsewhere: (amount: string, cashier: string | null) =>

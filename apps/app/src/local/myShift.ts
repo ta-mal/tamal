@@ -16,6 +16,7 @@ import { businessToday } from './orderDocs';
 import { readState } from './orderStore';
 import { onServerClock } from './serverClock';
 import { qrInReviewIds } from './shiftReport';
+import { waiterAt, waiterTipsOf } from './tipPayout';
 
 /**
  * "Mi turno" (#1245, design 08 section 5.9: "my sales today, my tips by method"): one waiter's
@@ -73,7 +74,8 @@ export interface MyShift {
   refusedOrders: number;
   /**
    * #1449: the cash she took at the table (`at_table`) in the open shift that she has not handed
-   * over to the cashier yet ("Traes $X por entregar"): what she took less what was received.
+   * over to the cashier yet ("Entrega $X al cajero"): what she took less what was received.
+   * #1576: the cash for her sales only (`handInWorth`); her cash tips are hers.
    * #1474: plus what a closed shift's close left with her (`toHandInClosed`).
    */
   toHandIn: Centavos;
@@ -93,6 +95,18 @@ export interface MyShift {
    * her (the closes this device still holds): shown as written off, never in `toHandIn`.
    */
   writtenOffClosed: Centavos;
+  /**
+   * #1576 (proposed, recommended default "propina-tuya"): the location's waiters collect at the
+   * table (`Location.waiters_collect`), so Mi turno says what of her money is hers. False: none
+   * of the three lines below shows.
+   */
+  collects: boolean;
+  /** #1576: the cash tips she took at the table today: hers to keep, never in `toHandIn`. */
+  cashTipsKept: Centavos;
+  /** #1576: her card tips today the cashier has not paid her yet (paid at "Recibir"). */
+  cardTipsOwed: Centavos;
+  /** #1576: her card tips today a cashier already paid her from the drawer. */
+  cardTipsPaid: Centavos;
 }
 
 export interface MyShiftInput {
@@ -122,36 +136,11 @@ export interface MyShiftInput {
   refusedMovementIds?: ReadonlySet<string>;
   /** #1511: the people the device knows, by id, to name the cashier of each open shift. */
   staffNames?: ReadonlyMap<string, string>;
+  /** #1576: `Location.waiters_collect` (false when the device holds no location). */
+  waitersCollect?: boolean;
 }
 
 const ZERO = 0 as Centavos;
-
-/**
- * Who held the order when it was paid at `atMs`: the waiter before the first hand-over that came
- * after it, else the one the last hand-over before it named, else the current one. A tip stays
- * with the person who served the table when it was paid, even if the table is handed over later.
- */
-function waiterAt(order: Order, atMs: number): string {
-  const moves = (order.events ?? [])
-    .flatMap((e) => {
-      const { from, to } = e.data ?? {};
-      return e.kind === 'waiter_changed' && typeof from === 'string' && typeof to === 'string'
-        ? [{ id: e.id, at: Date.parse(e.at), from, to }]
-        : [];
-    })
-    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-  const first = moves[0];
-  if (first === undefined) return order.assigned_to;
-  let who = first.from;
-  for (const move of moves) {
-    if (move.at > atMs) return who;
-    who = move.to;
-  }
-  // #1275: after the last hand-over the order's own `assigned_to` answers: its clock is pushed
-  // past the previous change, while an event carries the tablet's clock, so two quick hand-overs
-  // from a fast tablet can leave the events in another order than the real one.
-  return order.assigned_to;
-}
 
 export function myShiftOf(input: MyShiftInput): MyShift {
   const { staffId, locationId } = input;
@@ -242,6 +231,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   );
   // #1502: what a manager wrote off of it is hers to hand over no more; she sees it said
   const writtenOffClosed = leftWrittenOff(shifts, standing, staffId);
+  // #1576: what of her tips is in her hand, and what the cashier pays her
+  const tips = waiterTipsOf({ orders: here, movements: standing, staffId, locationId, today });
 
   return {
     hasShift,
@@ -258,6 +249,10 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     toHandInClosed,
     toHandInShifts,
     writtenOffClosed,
+    collects: input.waitersCollect ?? false,
+    cashTipsKept: tips.cashKept,
+    cardTipsOwed: tips.cardOwedTotal,
+    cardTipsPaid: tips.cardPaid,
   };
 }
 
@@ -307,5 +302,6 @@ export async function readMyShift(
         .map((row) => (JSON.parse(String(row.doc)) as CashMovement).id),
     ),
     staffNames: new Map(people.map((row) => [String(row.id), String(row.name)])),
+    waitersCollect: location?.waiters_collect ?? false,
   });
 }

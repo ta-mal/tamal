@@ -30,6 +30,7 @@ from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.refund_drawer import refund_shift
 from tamal_pos_core.table_cash import (
     TableCash,
+    hand_in_worth,
     received_after_close,
     table_cash,
     written_off_after_close,
@@ -288,7 +289,8 @@ def expected_cash_of(
     """What should be in the drawer: the opening float, plus the counted cash payments
     (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
     the register after its close while this one was open), plus what came in, minus what went
-    out and what was withdrawn, plus the signed effect of the corrections, less what of a
+    out (#1576: a waiter's card tips paid out, `tip_payout`, too) and what was withdrawn, plus
+    the signed effect of the corrections, less what of a
     waiter's cash left the drawer again (`table_cash`: a refund the drawer paid, #1475, #1485;
     #1489: with another drawer's waiters' cash this one paid back, `refunds_paid_by`). Orders
     and movements of other shifts are ignored."""
@@ -309,15 +311,17 @@ def expected_cash_of(
     known = {s.id: s for s in held} | {shift.id: shift}
     # #1511: with other shifts' receipts that name this one (what they fell short of)
     back = table_cash(shift, counted, out, every, _paid_elsewhere(shift, out, known)).taken_back
+    # #1576: what the drawer paid back is the sale cash it held (`hand_in_worth`), never her tip
     back += sum(
-        pay.amount + pay.tip
+        hand_in_worth(pay)
         for pay in refunds_paid_by(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     )
     return expected_cash(
         standing_float(shift),
         cash,
         by_kind[CashMovementKind.cash_in] - back,
-        by_kind[CashMovementKind.cash_out],
+        # #1576: a payout of a waiter's card tips leaves the drawer as any cash out
+        by_kind[CashMovementKind.cash_out] + by_kind[CashMovementKind.tip_payout],
         by_kind[CashMovementKind.withdrawal],
         corrections=by_kind[CashMovementKind.correction],
     )

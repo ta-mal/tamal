@@ -16,6 +16,7 @@ export {
   destinationOf,
   HAND_IN_REASON,
   type TicketContext,
+  TIP_PAYOUT_REASON,
   WRITE_OFF_REASONS,
   type WriteOffReason,
 } from './context';
