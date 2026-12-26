@@ -29,6 +29,8 @@ def holder_at_close(order: Order) -> UUID | None:
     return canonical_staff(chain[-1].to if chain else str(order.opened_by))
 
 
+# TODO: #1646 flag a payment dated back into an earlier holder's time before a server report uses
+# this rule (no server caller today).
 def sales_by_waiter(order: Order) -> dict[UUID, int]:
     """The bill's total (`totals.total`, no tip) by who sold it, in centavos (see the module).
     Only people with a share above 0."""

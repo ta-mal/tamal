@@ -189,6 +189,21 @@ describe('Mi turno after a table hand-over (#1640)', () => {
     }
   });
 
+  it('with no shift open, a sale she took on a bill Beto closed still shows her day (#1507)', () => {
+    // Ana took $75 cash with no tip, handed the table over, Beto closed it; the cashier closed
+    const cash = mesa5([pay(1, 10, 7500, ANA), betoCash], [move(1, 20, ANA, BETO)], BETO);
+    const ana = myShiftOf({
+      orders: [cash],
+      shifts: [],
+      staffId: ANA,
+      locationId: LOCATION_ID,
+      today: '2026-12-13',
+      pendingOrderIds: new Set(),
+    });
+    expect([ana.hasShift, ana.billsPaid, ana.tips, ana.sales]).toEqual([false, 0, 0, 7500]);
+    expect(ana.hasDay).toBe(true);
+  });
+
   it('a table still open counts no sale yet; its tip is hers already', () => {
     const open = mesa5([anaCard], [move(1, 20, ANA, BETO)], BETO, false);
     const ana = mine([open], ANA);

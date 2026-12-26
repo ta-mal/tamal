@@ -1,5 +1,5 @@
 import type { Order } from '@tamal/api-client';
-import { countedHandOvers, waiterAt } from './handOvers';
+import { CANONICAL_ID, countedHandOvers, waiterAt } from './handOvers';
 
 /**
  * #1640 (proposed, recommended default "venta-por-cobro"): whose sale a closed bill is, by the
@@ -12,8 +12,6 @@ import { countedHandOvers, waiterAt } from './handOvers';
  * `tamal_pos_core.waiter_sales`.
  */
 
-const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 /** Who holds the order by the hand-overs that count (never `assigned_to`); null: nobody. */
 export function holderAtClose(order: Order): string | null {
   const chain = countedHandOvers(order);
@@ -21,6 +19,8 @@ export function holderAtClose(order: Order): string | null {
   return CANONICAL_ID.test(who) ? who : null;
 }
 
+// TODO: #1646 flag a payment dated back into an earlier holder's time before a server report
+// uses this rule (Mi turno only, on the tablet, today).
 /** The bill's total (`totals.total`, no tip) by who sold it, in centavos; only shares above 0. */
 export function salesByWaiter(order: Order): Map<string, number> {
   let left = Math.max(0, order.totals.total);

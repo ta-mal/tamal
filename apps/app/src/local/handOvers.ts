@@ -32,7 +32,7 @@ export interface HandOver {
 }
 
 /** The canonical lowercase spelling of an id, as the server's `canonical_staff` takes it. */
-const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function countedHandOvers(order: Order): HandOver[] {
   const vouched = vouchedIds(order);

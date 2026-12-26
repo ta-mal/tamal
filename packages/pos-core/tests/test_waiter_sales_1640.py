@@ -147,6 +147,18 @@ def test_a_hand_over_and_then_its_undo() -> None:
     assert sales_by_waiter(split) == {BETO: HALF, ANA: TOTAL - HALF}
 
 
+def test_a_payment_on_the_hand_over_s_millisecond_is_the_receiver_s() -> None:
+    # and one a millisecond before is the giver's; the clocks are read to the millisecond
+    same = edit(
+        TABLE,
+        40,
+        payments=[_pay(1, 19.999, HALF, ANA), _pay(2, 20.0004, TOTAL - HALF, BETO)],
+        events=[_move(1, 20, ANA, BETO)],
+        assigned_to=BETO,
+    )
+    assert sales_by_waiter(same) == {ANA: HALF, BETO: TOTAL - HALF}
+
+
 def test_the_shares_never_pass_the_total_and_what_no_payment_covers_is_the_holder_s() -> None:
     # a reversed payment counts nothing; payments past the total are capped, earliest first
     reversed_pay = _pay(3, 5, TOTAL, BETO).model_copy(

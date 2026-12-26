@@ -80,6 +80,11 @@ export interface HandedBill {
 export interface MyShift {
   /** False when no cash shift is open (her day's sales and tips still count, #1507). */
   hasShift: boolean;
+  /**
+   * #1507: her day shows (else the "no shift" notice): a shift is open, or she has a paid bill,
+   * a sale or a tip today (#1640: a sale on a bill someone else closed counts too).
+   */
+  hasDay: boolean;
   /** #1507: her paid checks of the business day, whichever shift took them (#1640: her part). */
   sales: Centavos;
   /** #1640: the paid bills she held when they closed. */
@@ -298,13 +303,16 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // into its own shift on an earlier day (`tipsOwedOf`)
   const tips = waiterTipsOf({ orders: here, movements: standing, staffId, locationId, today });
 
+  const sales = cappedSum(parts.map((x) => x.amount));
+  const tipsTotal = cappedSum(payments.map((p) => p.tip ?? ZERO));
   return {
     hasShift,
-    sales: cappedSum(parts.map((x) => x.amount)),
+    hasDay: hasShift || sold.length > 0 || sales > 0 || tipsTotal > 0,
+    sales,
     billsPaid: sold.length,
     handedBills,
     tablesServed: tables.size,
-    tips: cappedSum(payments.map((p) => p.tip ?? ZERO)),
+    tips: tipsTotal,
     tipsByMethod,
     open,
     openOwed: cappedSum(open.map((t) => t.owed)),

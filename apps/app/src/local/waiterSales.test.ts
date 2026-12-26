@@ -91,6 +91,14 @@ describe('#1640 whose sale a closed bill is', () => {
     expect(plain(salesByWaiter(between))).toEqual({ [BETO]: HALF, [ANA]: TOTAL - HALF });
   });
 
+  it('a payment on the hand-over’s millisecond is the receiver’s', () => {
+    const same = table(
+      [pay(1, 19.999, HALF, ANA), pay(2, 20, TOTAL - HALF, BETO)],
+      [move(1, 20, ANA, BETO)],
+    );
+    expect(plain(salesByWaiter(same))).toEqual({ [ANA]: HALF, [BETO]: TOTAL - HALF });
+  });
+
   it('the shares never pass the total; what no payment covers is the holder’s', () => {
     const reversed = pay(3, 5, TOTAL, BETO, { reversal: { at: at(6) } });
     const over = table(
