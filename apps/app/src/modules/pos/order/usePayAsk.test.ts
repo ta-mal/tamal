@@ -198,6 +198,31 @@ describe('usePayAsk: an order with no table (#1594)', () => {
     vi.useRealTimers();
   });
 
+  it('a send that ends with no note and the dish still unsent does not leave Cobrar armed; the next Cobrar goes on', () => {
+    vi.useFakeTimers();
+    screen({ noTable: true }).ask();
+    screen({ noTable: true, sending: true });
+    screen({ noTable: true, unsentCount: 1 });
+    flushEffects();
+    vi.advanceTimersByTime(3_100);
+    expect(payAfterSend.current).toBe(false);
+    expect(paid).toEqual([]);
+    // Refused once: the next Cobrar opens the pay sheet instead of sending again.
+    const before = sent;
+    screen({ noTable: true }).ask();
+    expect(sent).toBe(before);
+    expect(paid).toEqual([true]);
+    vi.useRealTimers();
+  });
+
+  it('a refused send says its note on the pay sheet only for the send that Cobrar started', () => {
+    expect(screen({ noTable: true }).paySend).toBe(false);
+    screen({ noTable: true }).ask();
+    expect(screen({ noTable: true }).paySend).toBe(true);
+    screen({ noTable: true, unsentCount: 0 }).ask();
+    expect(screen({ noTable: true, unsentCount: 0 }).paySend).toBe(false);
+  });
+
   it('with nothing unsent Cobrar opens the pay sheet and sends nothing', () => {
     screen({ noTable: true, unsentCount: 0 }).ask();
     expect(paid).toEqual([true]);

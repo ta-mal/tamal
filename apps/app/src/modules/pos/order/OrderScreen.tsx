@@ -789,7 +789,7 @@ export function OrderScreen({
           <PaySheet
             key="pay"
             order={order}
-            sendNote={hasTable ? null : actions.sendNote}
+            sendNote={payAsk.paySend ? actions.sendNote : null}
             onClose={() => {
               // The sheet showed the notice already: the screen must not print it again.
               sawOpen.current = false;
@@ -990,7 +990,7 @@ export function OrderScreen({
         <PaySheet
           key="pay"
           order={order}
-          sendNote={hasTable ? null : actions.sendNote}
+          sendNote={payAsk.paySend ? actions.sendNote : null}
           onClose={() => {
             setPaying(false);
           }}

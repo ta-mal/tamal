@@ -54,6 +54,10 @@ export function usePayAsk({
   const [armed, setArmed] = useState<UnsentAsk | null>(null);
   const sawSending = useRef(false);
   const checked = useRef(false);
+  // #1594: the last counter Cobrar's send did not save its dishes; and whether the note on the
+  // order comes from the send this Cobrar started (the pay sheet shows only that one).
+  const refused = useRef(false);
+  const [paySend, setPaySend] = useState(false);
   const mustAsk = order?.status === 'open' && canSell && unsentCount > 0;
 
   /** Ends an "Enviar y cobrar" that is still waiting for its send. */
@@ -79,8 +83,14 @@ export function usePayAsk({
     // Our own send is still out: a second tap changes nothing, the pay sheet follows it.
     if (armed?.kind === 'pay' && sending) return;
     disarm();
-    // #1594: an order with no table is paid now: nothing to ask, the dishes go out first.
-    if (mustAsk && noTable) startSend({ kind: 'pay' });
+    // #1594: an order with no table is paid now: nothing to ask, the dishes go out first. When
+    // that send was refused, the next Cobrar goes on to the pay sheet as "Cobrar sin enviar" did
+    // (the dishes are then sent when the check closes), so a refusing store never stops a sale.
+    const goOn = noTable && mustAsk && refused.current;
+    refused.current = false;
+    setPaySend(noTable && mustAsk && !goOn);
+    if (goOn) setPaying(true);
+    else if (mustAsk && noTable) startSend({ kind: 'pay' });
     else if (mustAsk) setAsking({ kind: 'pay' });
     else setPaying(true);
   }, [armed, sending, mustAsk, noTable, startSend, setPaying, disarm]);
@@ -149,20 +159,25 @@ export function usePayAsk({
       else if (!bad || noTable) setPaying(true);
       return;
     }
-    if (!bad) return;
+    const counterPay = armed.kind === 'pay' && noTable;
+    if (!bad && !counterPay) return;
     // Dishes still unsent after a failed send: the cashier stays. A bill waits a moment first,
     // in case the order on screen has not caught up with a send that did save.
     // #1594: a counter's Cobrar waits the same moment (the order on screen may not show the
-    // dishes sent yet), then the pay sheet opens when they show sent.
+    // dishes sent yet, or the send ended having sent nothing), then the pay sheet opens when
+    // they show sent; if they never do, the cashier stays and the next Cobrar goes on.
     if (armed.kind === 'pay' && !noTable) {
       disarm();
       return;
     }
-    const timer = setTimeout(disarm, BILL_GRACE_MS);
+    const timer = setTimeout(() => {
+      if (counterPay) refused.current = true;
+      disarm();
+    }, BILL_GRACE_MS);
     return () => {
       clearTimeout(timer);
     };
   }, [armed, sending, sendNote, unsentCount, order, noTable, disarm, setPaying, showBill]);
 
-  return { asking, ask, askBill, sendAndGo, goAnyway, dismiss, disarm };
+  return { asking, ask, askBill, sendAndGo, goAnyway, dismiss, disarm, paySend };
 }
