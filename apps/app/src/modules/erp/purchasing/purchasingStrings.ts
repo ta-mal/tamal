@@ -131,6 +131,11 @@ export const PURCHASING_ES = {
     boton: 'Cancelar compra',
     titulo: '¿Cancelar esta compra?',
     inventario: 'Lo que entró se resta de tu inventario.',
+    inventarioContado: 'Tu inventario no cambia porque lo contaste después de esta compra.',
+    contado: (names: readonly string[]) =>
+      names.length > 3
+        ? `${num.format(names.length)} insumos no cambian porque se contaron después.`
+        : `${new Intl.ListFormat('es-MX').format(names.map(short))} no ${names.length === 1 ? 'cambia porque se contó' : 'cambian porque se contaron'} después.`,
     costo: (name: string, money: string, unit: string) =>
       `El costo de ${short(name)} regresa a ${money} por ${unit}.`,
     sinCosto: (name: string) => `${short(name)} se queda sin costo.`,

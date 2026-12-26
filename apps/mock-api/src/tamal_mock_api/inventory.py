@@ -574,7 +574,11 @@ class InventoryState:
             pu.CancelledExpense(category_name=names[e.category_id], amount=e.amount)
             for e in self.expenses_of(purchase.id)
         ]
-        return pu.CancelPreview(costs=costs, below_zero=below, expenses=gone if spends else None)
+        goods = _goods(purchase)
+        stays = sorted(self.ingredients[i].name for i in goods if self._counted_since(purchase, i))
+        return pu.CancelPreview(
+            costs=costs, below_zero=below, stock_stays=stays, expenses=gone if spends else None
+        )
 
     def reverse(self, id: UUID) -> pu.Purchase:
         """Takes a purchase back out: its stock, its costs and its expenses."""

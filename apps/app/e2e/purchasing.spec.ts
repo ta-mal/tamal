@@ -306,6 +306,50 @@ test('the cancel question reads the expenses as they are now', async ({ page }) 
   await expect(detail.getByText(/Se guardó como gasto/)).toHaveCount(0);
 });
 
+test('the cancel question says which stock does not change, as it was counted since', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  let stock_stays = ['Jitomate'];
+  await page.route('**/v1/purchases/*', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as { cancel: object };
+    await route.fulfill({
+      response: answer,
+      json: { ...json, cancel: { ...json.cancel, stock_stays } },
+    });
+  });
+  await row(page, 'A-1042').click();
+  await click(page, 'Cancelar compra');
+  const ask = sheet(page, '¿Cancelar esta compra?');
+  await expect(ask.getByText(/se resta de tu inventario\. Jitomate no cambia/)).toBeVisible();
+  await look(page, 'cancelar-contado');
+  await click(page, 'Conservar compra');
+  stock_stays = ['Aguacate Hass', 'Cebolla blanca', 'Jitomate'];
+  await click(page, 'Cancelar compra');
+  await expect(ask.getByText(/^Tu inventario no cambia porque lo contaste/)).toBeVisible();
+  await expect(ask.getByText(/se resta de tu inventario/)).toHaveCount(0);
+});
+
+test('a review left open is not saved at the branch its invoice moved to', async ({ page }) => {
+  await openPurchases(page);
+  await upload(page, xml('1042'));
+  await expect(page.getByRole('heading', { name: 'Factura A-1042' })).toBeFocused();
+  await answerAll(page);
+  const headers = { Authorization: 'Bearer mock-owner' };
+  const file = { name: 'f.xml', mimeType: 'text/xml', buffer: xml('1042') };
+  const again = await page.request.post('/v1/purchases/import/cfdi', {
+    headers,
+    multipart: { location_id: '01a00000-0000-7000-8000-000000000002', file },
+  });
+  expect(again.ok()).toBe(true);
+  await click(page, 'Guardar compra');
+  await expect(
+    page.getByRole('alert').getByText(/se subió después en otra sucursal/),
+  ).toBeVisible();
+});
+
 test('Deshacer of the notice takes the purchase back', async ({ page }) => {
   await openPurchases(page);
   await saveFirst(page);

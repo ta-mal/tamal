@@ -220,6 +220,11 @@ def _decided(
 
 def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
     draft = find(list(held.purchases.values()), id, "purchase")
+    if body is not None and body.location_id not in (None, draft.location_id):
+        raise ApiError(
+            409, ErrorCode.conflict, "moved to another location",
+            "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla.",
+        )  # fmt: skip
     if draft.status is pu.PurchaseStatus.confirmed:
         return draft
     if draft.status is pu.PurchaseStatus.reversed:

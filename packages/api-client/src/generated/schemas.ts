@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.134.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.139.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -232,6 +232,8 @@ export interface CancelPreview {
   costs: CostAfterCancel[];
   /** The expenses it made that are still there. Null = without `finance.read`. */
   expenses?: CancelledExpense[] | null;
+  /** Ingredients counted since: their stock does not change. */
+  stock_stays?: string[];
 }
 
 export type CaptureMethod = 'manual' | 'cfdi' | 'photo';
@@ -3537,6 +3539,8 @@ export interface PurchaseConfirm {
    * @maxItems 500
    */
   lines: PurchaseLineDecision[];
+  /** Where the person reviewed it. A draft uploaded again at another location moves there; then this answers 409 and saves nothing. */
+  location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
 }

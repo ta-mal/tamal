@@ -150,6 +150,9 @@ class CancelPreview(Model):
 
     costs: list[CostAfterCancel] = Field(description="Only the ingredients whose cost changes.")
     below_zero: list[str] = Field(description="Ingredients whose stock would go below zero.")
+    stock_stays: list[str] = Field(
+        default=[], description="Ingredients counted since: their stock does not change."
+    )
     expenses: list[CancelledExpense] | None = Field(
         default=None,
         description="The expenses it made that are still there. Null = without `finance.read`.",
@@ -254,6 +257,11 @@ class PurchaseConfirm(Model):
     )
     payment_method: PaymentMethod | None = Field(
         default=None, description="How it was paid. Needed when a line is an expense."
+    )
+    location_id: UUID | None = Field(
+        default=None,
+        description="Where the person reviewed it. A draft uploaded again at another location "
+        "moves there; then this answers 409 and saves nothing.",
     )
 
 

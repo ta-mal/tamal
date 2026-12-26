@@ -142,9 +142,19 @@ def test_what_was_counted_after_the_purchase_stays(shop: Shop) -> None:
     made = shop.confirm(shop.upload("1042")["purchase"], SAYS)
     line = {"ingredient_id": ID["Jitomate"], "entries": [{"qty": "4", "unit": "kg"}]}
     shop.call("POST", "/inventory/quick-counts", 201, json={"location_id": LOC, "lines": [line]})
-    assert shop.call("GET", f"/purchases/{made['id']}")["cancel"]["below_zero"] == []
+    cancel = shop.call("GET", f"/purchases/{made['id']}")["cancel"]
+    assert (cancel["below_zero"], cancel["stock_stays"]) == ([], ["Jitomate"])
     shop.call("POST", f"/purchases/{made['id']}/reverse")
     assert shop.stock("Jitomate") == 4000
+
+
+def test_a_draft_is_saved_only_at_the_branch_it_was_reviewed_for(shop: Shop) -> None:
+    draft = shop.upload("1042")["purchase"]
+    lines = [{"line_id": x["id"], **d} for x, d in zip(draft["lines"], SAYS, strict=True)]
+    body = {"lines": lines, "payment_method": "cash", "location_id": str(uuid4())}
+    path = f"/purchases/{draft['id']}/confirm"
+    assert "otra sucursal" in shop.call("POST", path, 409, json=body)["error"]["message_es"]
+    shop.call("POST", path, json={**body, "location_id": draft["location_id"]})
 
 
 def test_cancel_says_the_expense_as_it_is_now(shop: Shop) -> None:

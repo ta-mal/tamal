@@ -42,6 +42,7 @@ NOUN = "purchase"
 MAX_NAME = 120  # a supplier's
 NOT_AN_INVOICE_ES = "Ese archivo no es una factura XML. Pídele el XML a tu proveedor."
 TOO_BIG_ES = "Ese archivo es demasiado grande para una factura. Pídele el XML a tu proveedor."
+MOVED_ES = "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla."
 OTHER_BUYER_ES = "Esta factura no está a nombre de tu restaurante: trae el RFC de otro."
 
 # Newest first; the cursor is the last purchase of the page before.
@@ -88,6 +89,24 @@ where d.tenant_id = %s and d.id = %s and exists (
     and (c.closed_at at time zone loc.timezone - loc.business_day_cutoff::interval)::date
       > d.document_date)
 group by i.id, i.name order by min(l.id::text)
+"""
+# As app.keep_counted_stock decides it, and the `below_zero` of app.purchase_cancel_preview.
+_STOCK_STAYS = """
+select i.name from public.ingredient i
+where i.tenant_id = %(tenant)s and exists (
+    select 1 from public.stock_movement m where m.tenant_id = i.tenant_id
+      and m.ingredient_id = i.id and m.source_type = 'purchase' and m.source_id = %(id)s
+      and m.kind = 'purchase')
+  and not exists (
+    select 1 from public.stock_movement m where m.tenant_id = i.tenant_id
+      and m.ingredient_id = i.id and m.source_type = 'purchase' and m.source_id = %(id)s
+      and m.kind = 'purchase' and not exists (
+        select 1 from public.stock_count c
+        join public.stock_count_line cl on cl.tenant_id = c.tenant_id and cl.count_id = c.id
+        where c.tenant_id = m.tenant_id and c.location_id = m.location_id and c.status = 'closed'
+          and c.closed_at > m.occurred_at and cl.ingredient_id = i.id
+          and cl.counted_qty is not null))
+order by i.name, i.id
 """
 _LAST_METHOD = """
 select payment_method::text from public.expense
@@ -159,7 +178,10 @@ def get_purchase(id: UUID, s: UserSession) -> pu.Purchase:
     if seen[0] == pu.PurchaseStatus.confirmed:
         row = s.conn.execute("select app.purchase_cancel_preview(%s)", (id,)).fetchone()
         assert row is not None
-        found.cancel = pu.CancelPreview.model_validate(row[0])
+        stays = s.conn.execute(_STOCK_STAYS, {"tenant": s.caller.tenant_id, "id": id}).fetchall()
+        found.cancel = pu.CancelPreview.model_validate(
+            {**row[0], "stock_stays": [r[0] for r in stays]}
+        )
     return found
 
 
@@ -290,7 +312,7 @@ def _read(s: Session, data: bytes) -> tuple[dict[str, object], list[str]]:
 def confirm_purchase(
     id: UUID, s: UserSession, body: pu.PurchaseConfirm | None = None
 ) -> pu.Purchase:
-    doc = None if body is None else Jsonb(body.model_dump(mode="json"))
+    doc = None if body is None else Jsonb(body.model_dump(mode="json", exclude={"location_id"}))
     _ask(
         s,
         P.purchasing_write,
@@ -299,4 +321,9 @@ def confirm_purchase(
         (id, doc, s.request_id),
         id,
     )
-    return _purchase(s, id)
+    saved = _purchase(s, id)
+    # After the write, which holds the draft's lock: nobody can move it in between, and the error
+    # takes the whole write back.
+    if body is not None and body.location_id not in (None, saved.location_id):
+        raise ApiError(409, ErrorCode.conflict, "The draft moved to another location.", MOVED_ES)
+    return saved

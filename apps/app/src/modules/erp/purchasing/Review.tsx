@@ -135,6 +135,7 @@ export function Review({
         body: {
           lines: rows.map(({ line, a, i }) => decision(line, a, i)),
           payment_method: spends ? method : null,
+          location_id: draft.place,
         },
       });
       sayWithUndo(
