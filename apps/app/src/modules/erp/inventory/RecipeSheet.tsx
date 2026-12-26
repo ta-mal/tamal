@@ -112,7 +112,9 @@ export function RecipeSheet({
   const cleanName = name.trim();
   const twin =
     row === null
-      ? all.find((i) => i.id !== made?.id && plain(i.name) === plain(cleanName))
+      ? all.find(
+          (i) => i.id !== made?.id && i.is_active !== false && plain(i.name) === plain(cleanName),
+        )
       : undefined;
   const yieldQty =
     dish === null ? (micro(makes) ?? 0n) * per(unit) : (micro(saved?.yield_qty) ?? 1_000_000n);
@@ -205,9 +207,14 @@ export function RecipeSheet({
         failure={failure}
         onSubmit={submit}
         onClose={() => {
-          // its ingredient was made though its recipe failed: the list behind should show it
-          if (made !== null) onSaved();
           onClose();
+          if (made !== null) {
+            // its recipe was never saved: without it, it would stay as something that is bought
+            void api
+              .call('archiveIngredient', { path: { id: made.id } })
+              .catch(() => undefined)
+              .then(onSaved);
+          } else if (added.length > 0) onSaved(); // the list behind does not have them yet
         }}
       >
         {row === null && (

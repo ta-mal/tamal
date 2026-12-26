@@ -191,8 +191,18 @@ export function stockItems(
 const levelAt = (levels: readonly StockLevel[] | undefined, place: string) =>
   levels?.find((l) => l.location_id === place);
 
+/** This branch's maximum, when `min` (millionths of a base unit) goes over it. */
+export function maximumUnder(
+  levels: readonly StockLevel[] | undefined,
+  place: string,
+  min: bigint,
+): bigint | null {
+  const max = micro(levelAt(levels, place)?.max_qty);
+  return max !== null && min > max ? max : null;
+}
+
 /** The levels to save: only this branch's minimum changes; other branches, areas, maximums and
- * tolerances stay. */
+ * tolerances stay. A maximum the new minimum goes over is taken out: the server refuses the pair. */
 export function withMinimum(
   levels: readonly StockLevel[],
   place: string,
@@ -200,7 +210,10 @@ export function withMinimum(
 ): StockLevel[] {
   const mine = levelAt(levels, place);
   if (mine === undefined) return [...levels, { location_id: place, min_qty: min }];
-  return levels.map((l) => (l === mine ? { ...l, min_qty: min } : l));
+  const over = maximumUnder(levels, place, micro(min) ?? 0n) !== null;
+  return levels.map((l) =>
+    l === mine ? { ...l, min_qty: min, ...(over ? { max_qty: null } : {}) } : l,
+  );
 }
 
 /** The newest first; the id breaks a tie so the order never jumps between loads. */

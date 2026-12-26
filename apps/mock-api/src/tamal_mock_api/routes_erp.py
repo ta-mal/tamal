@@ -152,6 +152,7 @@ crud(
     what_es="ingredient",
     build=lambda b: STATE.inventory.create(b),
     patch=lambda old, b: STATE.inventory.update(old, b),
+    archive=lambda row: STATE.inventory.archive(row),
     shown=costs.ingredient,
 )
 

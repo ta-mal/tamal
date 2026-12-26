@@ -28,6 +28,7 @@ import {
   big,
   inBig,
   type Item,
+  maximumUnder,
   micro,
   per,
   plain,
@@ -158,7 +159,10 @@ export function IngredientSheet({
 
   const name = form.name.trim();
   const unit = big(form.unit);
-  const twin = all.find((i) => i.id !== was?.id && plain(i.name) === plain(name));
+  const twin = all.find(
+    (i) => i.id !== was?.id && i.is_active !== false && plain(i.name) === plain(name),
+  );
+  const over = maximumUnder(was?.levels, place, (micro(form.min) ?? 0n) * per(form.unit));
   const pct = micro(form.pct) ?? 0n;
   const bad = {
     name:
@@ -281,7 +285,14 @@ export function IngredientSheet({
           </Field>
           {start === undefined && (
             <div className="inv-pair">
-              <Field label={T.insumo.minimo}>
+              <Field
+                label={T.insumo.minimo}
+                hint={
+                  over !== null && changed.includes('min')
+                    ? T.insumo.minimoMayor(qtyText(over, form.unit))
+                    : undefined
+                }
+              >
                 <span className="inv-unit">
                   <Num
                     label={`${T.insumo.minimo} (${unit})`}
