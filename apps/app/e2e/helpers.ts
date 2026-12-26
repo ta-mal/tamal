@@ -24,6 +24,18 @@ export function syncSettled(page: Page): Locator {
 }
 
 /**
+ * Waits until the sync chip of a tablet that keeps its sales (`keepSalesOnTablet`) has settled on
+ * "No se pudo sincronizar", after a sale (#1581). On a phone "Al día" fits beside "Con internet",
+ * but "Sincronizando…" and "No se pudo sincronizar" take a second row: as the first push after a
+ * sale runs and fails, the floor moves down by a row of chips. A tap on a table that spans that
+ * move gets focus but no click (main CI run 51918529394: the "…" of a table never opened its
+ * sheet). `syncSettled` is not enough here: "Al día" stays up for a second into the cycle.
+ */
+export async function keptSalesSettled(page: Page): Promise<void> {
+  await expect(page.getByText('No se pudo sincronizar', { exact: true })).toBeVisible();
+}
+
+/**
  * Keeps what this test's tablet sells on the tablet: its push gets a server failure, so the
  * orders wait in its outbox and the sync engine goes on pulling (#143). Every browser's tests
  * share one mock with no reset, and an order that reached it would take its table for every

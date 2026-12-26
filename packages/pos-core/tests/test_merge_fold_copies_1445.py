@@ -6,10 +6,10 @@ stays.
    superseded version is backed by the line it copies, so no `price_changed`.
 2. A version sent and taken off by a manager on one tablet's bill while another tablet's fold
    held its copy sent on the bill that stays: the fold carries the manager's void (`#1444`).
-   When the server already holds that bill merged into the same one, a second fold's marks have
-   the first fold's ids, so no mark of the push carries the void: the bill that stays is held
-   `permission_missing` and both voids count (#1444 review round 3; #1447 review round 1;
-   #1539).
+   When the server already holds that bill merged into the same one, a second fold carries it
+   only with marks of its own (#1539 item 6b) from the tablet that rang the dish (#1447);
+   otherwise the bill that stays is held `permission_missing` (#1444 review round 3; #1447
+   review round 1).
 3. Two tablets each changed C's unsent dish and each folded it: the change born last counts,
    whatever instant each fold copied it at (`data.copy_of[].at`)."""
 
@@ -62,14 +62,10 @@ def test_the_copy_of_a_superseded_version_is_no_price_change() -> None:
     assert [x.id for x in live(after[A])] == [A1.id, v2_a.id]
 
 
-def test_a_second_fold_of_the_same_bill_carrying_a_take_off_is_held_and_counted() -> None:
+def _second_fold(marks: int) -> tuple[dict[UUID, p.Order], list[p.Order]]:
     """X's tablet folded C into A (A's copy of V1 sent, live) before it saw a manager take V1
-    off on Y's tablet; Y, offline, then folds C into A too, its copy taken off and unsent. A
-    tablet gives a fold's marks ids made from the two bills and the copies (`tableJoin.ts`), so
-    Y's marks have X's ids and the server, adding events by id, keeps X's: no mark of this push
-    is at Y's void, nothing carries it, and A is held for a manager while the corte counts both
-    voids (#1447 review round 1). The tablet that rang V1 carries a raced take-off on with marks
-    of its own (`test_merge_fold_void_race_1447.py`); this void, stored first, stays held."""
+    off on Y's tablet; Y, offline, then folds C into A too, its copy taken off and unsent. Y's
+    marks have ids from `marks` (X's are 1 and 3)."""
     v1 = sent(3, 61, item=2)
     v1_off = v1.model_copy(update={"void": void(80, authorized_by=MANAGER)})
     v1_a = copy(v1, A, 200)
@@ -77,12 +73,44 @@ def test_a_second_fold_of_the_same_bill_carrying_a_take_off_is_held_and_counted(
         A: bill(1, [A1, v1_a], [merged_in(1, 200, C, [entry(v1_a.id, v1.id, v1.id)])], id=A),
         C: bill(3, [v1_off], out_events(3, 200, A), id=C, **gone(3, 200, A)),
     }
-    # TODO: #1539 a second fold of a bill the server holds merged into the same target, carrying
-    # a take-off the first fold had not seen, is held for a manager.
     y_copy = carried(copy(v1, A, FOLD, sent_at=None), FOLD)
-    y_a = bill(1, [A1, y_copy], [merged_in(1, FOLD, C, [entry(v1_a.id, v1.id, v1.id)])], id=A)
-    y_c = bill(3, [v1_off], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A))
-    flags, after = push([y_a, y_c], held)
+    entries = [entry(v1_a.id, v1.id, v1.id)]
+    y_a = bill(1, [A1, y_copy], [merged_in(marks, FOLD, C, entries)], id=A)
+    # the tablet keeps the `cancelled` event's id (X's, 4); only the two marks may change
+    marked, _ = out_events(marks + 2, FOLD, A)
+    cancelled = out_events(3, FOLD, A)[1]
+    y_c = bill(3, [v1_off], [marked, cancelled], id=C, **gone(3, FOLD, A))
+    return held, [y_a, y_c]
+
+
+def test_a_second_fold_by_the_tablet_that_rang_the_dish_carries_its_take_off() -> None:
+    """#1539 item 6b (proposed, recommended default): a fold that carries a take-off gives its
+    marks ids of their own (`tableJoin.ts` `foldBill`: the copies it writes taken off are part of
+    them), so the server stores Y's marks beside X's. From the tablet that rang V1 the carry is a
+    raced take-off's (`carried_voids._raced_now`): V1 was taken off before X's fold, so A's copy
+    goes off with no PIN and the corte counts one void. The server already took such marks; the
+    test that fails without the tablet's change is `foldWorldRace.test.ts` ("a second fold of C
+    into A that carries the take-off keeps marks of its own")."""
+    held, pushed = _second_fold(marks=7)
+    flags, after = push(pushed, held)
+    assert flags[A] == []
+    assert [x.id for x in live(after[A])] == [A1.id]
+    assert len([e for e in after[A].events if e.kind is p.OrderEventKind.merged_in]) == 2
+    assert kitchen_voids([after[A], after[C]])[0] == 1
+
+
+def test_a_second_fold_by_another_tablet_or_with_the_first_folds_marks_is_held() -> None:
+    """From a tablet that did not ring V1 the carry stays held for a manager (only the tablet that
+    rang a dish carries a raced take-off on, #1447), and so does one whose marks have X's ids
+    (an older tablet): the server keeps X's, so no mark is at Y's void (#1447 review round 1).
+    The corte reads facts, not flags: with Y's marks stored it ties the carry to V1's take-off
+    and counts one void; with no mark at it, both."""
+    held, pushed = _second_fold(marks=7)
+    flags, after = push(pushed, held, replace(KNOWS, device_id=uid(2, 99)))
+    assert SyncFlag.permission_missing in flags[A]
+    assert kitchen_voids([after[A], after[C]])[0] == 1
+    held, pushed = _second_fold(marks=1)
+    flags, after = push(pushed, held)
     assert SyncFlag.permission_missing in flags[A]
     assert [x.id for x in live(after[A])] == [A1.id]
     assert kitchen_voids([after[A], after[C]])[0] == 2
