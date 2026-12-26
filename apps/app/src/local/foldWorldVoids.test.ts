@@ -53,10 +53,10 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
     await world.settle();
     expectSettled(world);
     expect(world.quantities()).toEqual(['1', '1', '0']);
-    // #1539: the take-off on B, the move of C's dish, and A's carried void: the corte counts a
-    // carried take-off on its copy too, as it cannot tell it from a forged one.
+    // #1539 item 8: the take-off on B and the move of C's dish; A's carried void is tied to B's
+    // take-off and counted once. With B out of what the corte reads, A's counts on its own.
     const bills = [...world.server.values()];
-    expect(kitchenVoids(bills).count).toBe(3);
+    expect(kitchenVoids(bills).count).toBe(2);
     const a = world.server.get(world.bills.get('A') ?? '');
     if (a === undefined) throw new Error('no bill A');
     expect(kitchenVoids([a]).count).toBe(1);
@@ -64,8 +64,8 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
 
   it('a manager on a fast clock takes it off B after the join by its own clock', async () => {
     // Z's clock 2 min fast: its take-off is stamped after Y's join, within the clock tolerance,
-    // so the join still carries it (`copy_of.before_join`). #1539: the corte counts the take-off,
-    // the move of C's dish and A's carried void.
+    // so the join still carries it (`copy_of.before_join`). #1539 item 8: the corte counts the
+    // take-off and the move of C's dish; A's carried void is tied to the take-off, once.
     const world = await foldedTwice(1, { Z: 120_000 });
     world.push('Y');
     world.pull('Z');
@@ -76,7 +76,7 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
     world.push('Y');
     await world.settle();
     expectSettled(world);
-    expect(kitchenVoids([...world.server.values()]).count).toBe(3);
+    expect(kitchenVoids([...world.server.values()]).count).toBe(2);
   });
 
   it.each(SKEWS)('a manager takes 1 of 3 off the copy on B, then B joins A (%o)', async (skews) => {

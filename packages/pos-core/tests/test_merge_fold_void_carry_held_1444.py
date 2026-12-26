@@ -134,8 +134,9 @@ def _fast_clock(off_at: float) -> tuple[dict[UUID, list[SyncFlag]], dict[UUID, p
 def test_a_take_off_stamped_just_after_the_join_by_a_fast_clock_is_carried() -> None:
     flags, after = _fast_clock(JOIN_B + 10)
     assert flags[A] == []
-    # B's take-off, the move of B's own dish and of C's, and A's carried void (#1539)
-    assert kitchen_voids([after[A], after[B], after[C]])[0] == 4
+    # B's take-off and the moves of B's own dish and of C's; A's carried void is tied to B's
+    # take-off (up to the clock tolerance after the join) and counted once (#1539 item 8)
+    assert kitchen_voids([after[A], after[B], after[C]])[0] == 3
 
 
 def test_a_take_off_stamped_past_the_clock_tolerance_after_the_join_is_held() -> None:

@@ -327,7 +327,8 @@ def shift_report(
         (m for m in listed_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
     )
-    voids_count, voids_amount = kitchen_voids(sold)
+    # #1539: a carried take-off whose take-off is on a bill sold in another shift counts there
+    voids_count, voids_amount = kitchen_voids(sold, ours)
     by_method = [
         MethodTotal(
             method=method,

@@ -94,7 +94,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const movements = input.movements
     .filter((m) => m.shift_id === shift.id)
     .sort((a, b) => readMs(a.created_at) - readMs(b.created_at) || (a.id < b.id ? -1 : 1));
-  const voids = kitchenVoids(sold);
+  // #1539: a carried take-off whose take-off is on a bill sold in another shift counts there
+  const voids = kitchenVoids(sold, ours);
   const byMethod = METHOD_ORDER.flatMap((method) => {
     const own = payments.filter((p) => p.method === method);
     if (own.length === 0) return [];
