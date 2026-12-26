@@ -92,9 +92,9 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function stationsNote(
   sent: boolean,
   list: readonly { stationId: string; stationName: string; reason: string }[],
-  offline = false,
+  offline: 'network' | 'server' | null = null,
 ): SendNote {
-  if (offline && sent) return offlineNote(list);
+  if (offline !== null && sent) return offlineNote(list, offline === 'network');
   const reasons = new Set(list.map((f) => f.reason));
   const shared = reasons.size === 1 ? printFailureText(list[0]?.reason ?? 'offline') : null;
   const who = joinNamesLower(list.map((f) => f.stationName));
@@ -124,18 +124,24 @@ export function stationsNote(
 
 /**
  * TM-1563: the same note when the device has no internet. It says first that the order is kept
- * here and goes up by itself; a printer that does not answer is taken as the same lost
- * connection and gets no reason of its own (it is not the printer's fault). Any other printer
- * fault (no paper, no printer here) is still said, apart, in the tail. Each station keeps its
- * "Reimprimir": no ticket came out.
+ * here and goes up by itself. With no network at all (`network`) a printer that does not answer
+ * is out of reach for the same reason and gets no reason of its own (it is not the printer's
+ * fault); with a network that only lacks the server, the printers are on the Wi-Fi, so it is the
+ * printer's. Any other printer fault (no paper, no printer here) is still said, on its station or
+ * once in the tail when every station shares it. Each station keeps its "Reimprimir".
  */
 function offlineNote(
   list: readonly { stationId: string; stationName: string; reason: string }[],
+  network: boolean,
 ): SendNote {
-  const own = list.filter((f) => f.reason !== 'offline');
+  const cut = (f: { reason: string }) => network && f.reason === 'offline';
+  const own = list.filter((f) => !cut(f));
   const reasons = new Set(own.map((f) => f.reason));
-  // One printer fault shared by every station that had one is said once, in the tail.
-  const shared = reasons.size === 1 ? printFailureText(own[0]?.reason ?? 'offline') : null;
+  // A printer fault every station shares is said once, in the tail; otherwise on its station.
+  const shared =
+    own.length === list.length && reasons.size === 1
+      ? printFailureText(own[0]?.reason ?? 'offline')
+      : null;
   const tail = S.pos.ticket.offlineTail(joinNamesLower(list.map((f) => f.stationName)));
   return {
     tone: 'bad',
@@ -150,9 +156,7 @@ function offlineNote(
       stationId: f.stationId,
       stationName: f.stationName,
       title: S.pos.ticket.unprintedTitle(f.stationName),
-      ...(shared === null && f.reason !== 'offline'
-        ? { why: capital(printFailureText(f.reason)) }
-        : {}),
+      ...(shared === null && !cut(f) ? { why: capital(printFailureText(f.reason)) } : {}),
       reprint: true,
     })),
     tail: shared === null ? tail : `${capital(shared)} ${tail}`,

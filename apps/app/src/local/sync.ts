@@ -469,7 +469,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (!stillMine()) return;
       failures = 0;
       notBefore = 0;
-      set({ phase: 'idle', problem: null, lastSyncedAt: now() });
+      // TM-1563: the network went while the last answer was on its way. No cycle runs offline,
+      // so this one keeps the word the connectivity listener set, or the chip says "Al día" for
+      // the whole outage.
+      set({
+        phase: 'idle',
+        problem: offline(connectivity.getState()) ? 'unreachable' : null,
+        lastSyncedAt: now(),
+      });
     } catch (error) {
       if (!stillMine()) return;
       const reason = unpairedBy(error);
@@ -557,10 +564,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         }
         wasOffline = isOffline;
         // TM-1563: the device lost its network, or a call could not reach the server. No cycle
-        // runs with no network, so the screen is told now: it never reads "Al día" meanwhile.
-        // A problem already known (an app too old, a failure) keeps its own word; the next cycle
-        // that gets through clears this one.
-        if (cutOff(link) && current === run && state.active && state.problem === null) {
+        // runs with no network, so the screen is told now: it never reads "Al día" meanwhile,
+        // nor a server failure no cycle will clear while offline. An app too old keeps its own
+        // word (it does not end with the outage); the next cycle that gets through clears this.
+        const keeps = state.problem === 'upgradeRequired' || state.problem === 'unauthenticated';
+        if (cutOff(link) && current === run && state.active && !keeps) {
           set({ problem: 'unreachable' });
         }
       });

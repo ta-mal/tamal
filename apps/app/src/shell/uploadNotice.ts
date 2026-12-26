@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { localSync } from '../local/store';
 import { syncStatus } from '../local/sync';
-import { watchUploads } from './uploadWatch';
+import { NO_WATCH, type UploadWatch, watchUploads } from './uploadWatch';
 
 /** How long "Listo: se subieron N pedidos" stays: long enough to read at a glance. */
 const NOTICE_MS = 8000;
@@ -10,7 +10,7 @@ const NOTICE_MS = 8000;
  * TM-1563: one watch for the whole app, so Mesas and the order screen show the same notice once
  * and a screen opened later does not start counting again. It follows the sync engine.
  */
-let watch = 0;
+let watch: UploadWatch = NO_WATCH;
 let shown: number | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
@@ -21,8 +21,16 @@ function tell(): void {
 
 function check(): void {
   const state = localSync.getState();
-  const next = watchUploads(watch, syncStatus(state), state.outbox.waiting);
-  watch = next.watch;
+  const status = syncStatus(state);
+  watch = watchUploads(watch, status, state.outbox);
+  // Un-paired: a notice still on screen belongs to the location the tablet left.
+  if (status === 'off' && shown !== null) {
+    clearTimeout(timer);
+    shown = null;
+    tell();
+    return;
+  }
+  const next = watch;
   if (next.done === null) return;
   shown = next.done;
   clearTimeout(timer);

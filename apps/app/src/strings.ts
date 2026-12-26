@@ -966,7 +966,7 @@ export const S = {
       // still said, apart. The phone's bar says it in short.
       offlineSaved:
         'Sin internet: el pedido quedó guardado en este equipo y se sube solo cuando vuelva.',
-      offlineBrief: 'Sin internet · guardado aquí',
+      offlineBrief: 'Guardado, sin internet',
       offlineTail: (stations: string) =>
         `Avísale a ${stations} a mano mientras vuelve el internet.`,
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,

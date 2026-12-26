@@ -123,6 +123,42 @@ describe('the chip while orders wait (TM-1563)', () => {
     expect(syncStatus(engine.getState())).toBe('offline');
   });
 
+  it('the network goes while the last pull is on its way: the cycle that ends still says offline', async () => {
+    const { server, connectivity, engine } = await setup();
+    let release: () => void = () => undefined;
+    const pull = server.api.pull.bind(server.api);
+    server.api.pull = (locationId, cursor, size) =>
+      new Promise((resolve, reject) => {
+        release = () => {
+          pull(locationId, cursor, size).then(resolve, reject);
+        };
+      });
+    const running = engine.syncNow();
+    await expect.poll(() => engine.getState().phase).toBe('pulling');
+    connectivity.set({ network: 'offline' });
+    release();
+    await running;
+    expect(syncStatus(engine.getState())).toBe('offline');
+  });
+
+  it('a cycle that failed for a server reason: the network going says "offline", not the failure', async () => {
+    const { server, connectivity, engine } = await setup();
+    server.api.pull = () => Promise.reject(apiError('internal', 500));
+    await engine.syncNow();
+    expect(syncStatus(engine.getState())).toBe('attention');
+    connectivity.set({ network: 'offline' });
+    expect(syncStatus(engine.getState())).toBe('offline');
+  });
+
+  it('an app too old keeps saying so when the network goes', async () => {
+    const { server, connectivity, engine } = await setup();
+    server.api.pull = () => Promise.reject(apiError('upgrade_required', 426));
+    await engine.syncNow();
+    connectivity.set({ network: 'offline' });
+    expect(syncStatus(engine.getState())).toBe('update');
+  });
+
+  // A guard: this already held before TM-1563 (a failed cycle said so); it must keep holding.
   it('a push that could not reach the server, the device saying online: offline', async () => {
     const { db, server, engine, waiting } = await setup();
     await sell(db, order(1));

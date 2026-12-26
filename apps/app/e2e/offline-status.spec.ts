@@ -52,11 +52,21 @@ async function backOnline(page: Page): Promise<void> {
   await expect(page.getByText('Al día', { exact: true })).toBeVisible();
 }
 
-test('a phone with no Wi-Fi: the order is kept, Enviar does not blame the printer, and it goes up', async ({
-  page,
-}) => {
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+]) {
+  const tag = `${String(size.width)}x${String(size.height)}`;
+  test(`a phone with no Wi-Fi at ${tag}: the order is kept, Enviar does not blame the printer, and it goes up`, async ({
+    page,
+  }) => {
+    await noWifi(page, size, tag);
+  });
+}
+
+async function noWifi(page: Page, size: { width: number; height: number }, tag: string) {
   test.setTimeout(150_000);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(size);
   const name = await onOrder(page);
   await page.context().setOffline(true);
   // The order screen, where the waiter works, says it at once (no sale needed).
@@ -77,19 +87,22 @@ test('a phone with no Wi-Fi: the order is kept, Enviar does not blame the printe
   });
   await expect(alert).not.toContainText(/impresora no responde/i);
   // The phone's bar says it in short, not "Enviado, no se imprimió".
-  await expect(ticket(page)).toContainText('Sin internet · guardado aquí');
+  await expect(ticket(page)).toContainText('Guardado, sin internet');
+  // On one line, as "Enviado, no se imprimió" was, down to 360 px.
+  const bar = ticket(page).getByText('Guardado, sin internet', { exact: true });
+  expect((await bar.boundingBox())?.height ?? 99).toBeLessThan(30);
   await expect(ticket(page)).not.toContainText('Enviado, no se imprimió');
   await expectNoSideScroll(page);
-  await shot(page, 'tm1563-phone-order-offline');
+  await shot(page, `tm1563-phone-order-offline-${tag}`);
 
   await leaveOrder(page);
   await floorSaysKept(page);
-  await shot(page, 'tm1563-phone-floor-offline');
+  await shot(page, `tm1563-phone-floor-offline-${tag}`);
 
   await page.context().setOffline(false);
   await backOnline(page);
-  await shot(page, 'tm1563-phone-floor-back');
-});
+  await shot(page, `tm1563-phone-floor-back-${tag}`);
+}
 
 test('a Wi-Fi with no internet (the device says online): the same words, and the notice when back', async ({
   page,
