@@ -24,6 +24,8 @@ DEVICE = UUID(int=20)
 A_ID, S_ID, C_ID, D_ID, ELSEWHERE = uid(9, 1), uid(9, 7), uid(9, 3), uid(9, 4), uid(9, 8)
 JOIN = 400
 X = line(1).model_copy(update={"sent_at": at(5)})  # A's copy of C's dish, sent
+RECEIPT_READS: list[list[UUID]] = []
+"""#1539 items 4 and 7: the orders each read of the server's receipts named, in one `_push`."""
 
 
 class _Merged(Exception):
@@ -42,6 +44,7 @@ def _push(
     """`_merge_and_write` of `pushed` over `held_a`: every read the store is asked, and what
     reaches the merge (it ran: nothing refused the push before it)."""
     asked: list[list[UUID]] = []
+    RECEIPT_READS.clear()
     here = {doc.id: doc for doc in [held_a, *bills]}
 
     def load(*args: Any, orders: list[UUID], **kwargs: Any) -> push_store.Stored:
@@ -55,6 +58,18 @@ def _push(
         seen.append(stored)
         raise _Merged
 
+    def receipts(
+        conn: object, device: UUID, orders: list[UUID]
+    ) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
+        """#1539 items 4 and 7: answers like `app.pos_push_fold_receipts`: a receipt for every
+        voided line and `merged_in` event of the bills named."""
+        RECEIPT_READS.append(list(orders))
+        named = [here[id] for id in orders if id in here]
+        voids = {x.id: T0 for doc in named for x in doc.lines if x.void is not None}
+        events = {e.id: T0 for doc in named for e in doc.events if e.kind == "merged_in"}
+        return voids, events
+
+    monkeypatch.setattr(push_store, "load_fold_receipts", receipts)
     monkeypatch.setattr(push_store, "load_documents", load)
     monkeypatch.setattr(
         push_store, "load_known", lambda *args, **kwargs: push_store.Known(frozenset(), {}, {}, [])
@@ -134,3 +149,25 @@ def test_a_bill_of_another_location_named_in_a_fold_is_not_read_and_refuses_noth
     assert asked[1:] == [[ELSEWHERE]]  # asked of this location; the store has none of it
     assert dict(stored.fold_sources) == {}
     assert ELSEWHERE not in stored.orders
+
+
+def test_a_push_near_a_fold_reads_the_receipts_of_its_bills_and_the_folded_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1539 items 4 and 7: the server's receipts of the held voids and `merged_in` events, of
+    the order pushed and the bill behind its fold, reach the merge."""
+    held_a = order([X], id=A_ID, events=[_fold(1, C_ID, [X.id])])
+    off = line(3).model_copy(update={"sent_at": at(5), "void": void(8)})
+    held_c = order([off], id=C_ID)
+    _, stored = _push(monkeypatch, held_a, _joined(held_a), [held_c])
+    reads = list(RECEIPT_READS)
+    assert reads == [sorted([A_ID, C_ID], key=str)]
+    assert dict(stored.voids_received) == {off.id: T0}
+    assert dict(stored.events_received) == {held_a.events[0].id: T0}
+
+
+def test_a_push_with_no_fold_reads_no_receipt(monkeypatch: pytest.MonkeyPatch) -> None:
+    held_a = order([X], id=A_ID)
+    _, stored = _push(monkeypatch, held_a, held_a.model_copy(update={"lines": [X, line(2)]}), [])
+    assert not RECEIPT_READS
+    assert dict(stored.voids_received) == {}
