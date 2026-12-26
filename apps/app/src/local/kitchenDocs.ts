@@ -263,6 +263,7 @@ function remakeTickets(
         ...allergyOfTicket([line], checked),
         // A REHACER's "Listo" the server marked brings the ticket back; vouching for it from
         // here is not offered yet (its `line_ids` is empty, `doubtfulOf` reads lines).
+        // TODO: #1608 "sin comprobar" and Confirmar for a marked REHACER "Listo".
         doubtful: [],
         remakeIds: [event.id],
         remake: {
