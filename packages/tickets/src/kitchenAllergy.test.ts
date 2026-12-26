@@ -60,4 +60,24 @@ describe('a dish with an allergy on the kitchen ticket (#1547)', () => {
   it('a ticket with no allergy has no banner', () => {
     expect(text(ticketWith([first, second]))).not.toContain(paper.kitchen.allergyBanner);
   });
+
+  it('a voided dish under "NO PREPARAR" carries no allergy: nothing of it is cooked', () => {
+    const voided = {
+      ...first,
+      allergy: { allergens: ['peanut'], other: false },
+      void: { at: '2026-12-01T13:45:00-06:00', by: first.created_by, reason_code: 'error' },
+    } as OrderLine;
+    const ticket = kitchenTicket({
+      order: { ...SAMPLE_OPEN_ORDER, lines: [voided] },
+      station: SAMPLE_KITCHEN,
+      lines: [],
+      voided: [voided],
+      addition: true,
+      sentAt: '2026-12-01T13:46:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    const out = text(ticket);
+    expect(out).toContain(first.name);
+    expect(out).not.toContain('ALERGIA');
+  });
 });

@@ -67,6 +67,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.7.0')).toBe(true);
   });
 
+  // #1547 (proposed, recommended default): an app from before 0.8.0 ignores a dish's `allergy`:
+  // its Cocina screen and the kitchen ticket it prints show the dish with only its note, and a
+  // line it copies (one more, "Repetir") loses the mark; 0.8.0 is the first that knows.
+  it('is 0.8.0 or newer, so a tablet that drops a dish’s allergy is stopped', () => {
+    expect(atLeast(least ?? '0', '0.8.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

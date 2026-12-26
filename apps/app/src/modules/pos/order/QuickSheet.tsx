@@ -1,5 +1,6 @@
 import type { LineAllergy } from '@tamal/api-client';
 import { useId, useRef, useState } from 'react';
+import { allergyChoices } from './allergy';
 import { AllergyRow, needsOtherNote } from './AllergyRow';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -224,9 +225,12 @@ export function QuickForm({
               onChange={(next, added) => {
                 setAllergy(next);
                 // #1547: like a quick note, the allergen tapped on adds the dish, once the required
-                // group is chosen; taking one off, "Otra" or a line being changed only mark it.
+                // group is chosen, when it is the dish's only one. With two or more the waiter
+                // marks each the guest has, then "Agregar": a first tap never sends half the
+                // allergy. Taking one off, "Otra" or a line being changed only mark it.
                 if (
                   added !== null &&
+                  allergyChoices(item).length === 1 &&
                   editing === undefined &&
                   complete(selection) &&
                   chosen(selection, note, next)

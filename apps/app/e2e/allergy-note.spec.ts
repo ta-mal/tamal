@@ -62,6 +62,7 @@ const dishTile = (page: Page, dish: string) =>
   menu(page).locator('.pos-tile', { has: page.locator('b', { hasText: dish }) });
 
 const opened: BrowserContext[] = [];
+const dishIds: string[] = [];
 
 async function tablet(
   browser: Browser,
@@ -85,8 +86,14 @@ async function tablet(
 
 test.describe('a dish marked Alergia and the kitchen\'s "Revisado" (#1547)', () => {
   test.setTimeout(150_000);
-  test.afterEach(async () => {
+  // A tap on what is not there fails in its own time, so the clean-up below still has its own.
+  test.use({ actionTimeout: 20_000 });
+  test.afterEach(async ({ request }) => {
     await Promise.all(opened.splice(0).map((context) => context.close()));
+    // The dishes this test made leave the shared menu, whatever happened in it.
+    for (const id of dishIds.splice(0)) {
+      await request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
+    }
   });
 
   test('one chip marks it, Cocina shows it, and "Revisado" reaches the waiter', async ({
@@ -96,51 +103,73 @@ test.describe('a dish marked Alergia and the kitchen\'s "Revisado" (#1547)', () 
   }) => {
     const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
     const dish = unique('Mole');
+    const single = unique('Pipián');
     const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
     const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
     if (first === undefined) throw new Error('The demo menu has no categories.');
-    const made = await page.request.post('/v1/menu/items', {
-      headers: OWNER,
-      data: { name: dish, category_id: first.id, price: 9500, allergens: ['peanut', 'sesame'] },
-    });
-    expect(made.ok()).toBe(true);
-    const dishId = ((await made.json()) as { id: string }).id;
-    try {
-      const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
-      const cook = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
-
-      // The waiter: Nota, then the red "Cacahuate" chip adds the dish marked (one tap).
-      await tableTile(waiter, own.label).click();
-      await expect(waiter.getByRole('heading', { name: `Mesa ${own.label}` })).toBeVisible();
-      await menu(waiter).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-      await dishTile(waiter, dish).getByRole('button', { name: 'Nota' }).click();
-      const sheet = waiter.getByRole('dialog', { name: dish });
-      await expect(sheet.getByRole('group', { name: 'Alergia' })).toBeVisible();
-      await sheet.getByRole('button', { name: 'Alergia: Cacahuate' }).click();
-      await expect(sheet).toBeHidden();
-      const line = waiter.getByTestId('line-allergy');
-      await expect(line).toHaveText('Alergia: Cacahuate');
-      await waiter.getByRole('button', { name: /^Enviar \(/ }).click();
-      await expect(waiter.getByText(/^Enviado \d/).last()).toBeVisible();
-
-      // The other tablet's Cocina: the ticket says ALERGIA, under the dish, apart from the note.
-      await navigation(cook).getByRole('button', { name: 'Cocina', exact: true }).click();
-      await expect(cook.getByTestId('cocina')).toBeVisible();
-      const ticket = cook.getByTestId('cocina-ticket').filter({ hasText: dish });
-      await expect(ticket).toBeVisible({ timeout: 40_000 });
-      await expect(ticket.getByTestId('cocina-allergy-tag')).toHaveText('ALERGIA');
-      await expect(ticket.getByTestId('cocina-allergy')).toHaveText('ALERGIA: Cacahuate');
-      await ticket.getByRole('button', { name: `Alergia revisada: Mesa ${own.label}` }).click();
-      await expect(ticket.getByTestId('cocina-checked')).toHaveText('Alergia revisada');
-
-      // Back on the waiter's tablet, once both synced: "Revisado por cocina" on the dish.
-      await expect(line.getByTestId('allergy-checked')).toHaveText('Revisado por cocina', {
-        timeout: 40_000,
+    for (const [name, allergens] of [
+      [dish, ['peanut', 'sesame']],
+      [single, ['sesame']],
+    ] as const) {
+      const made = await page.request.post('/v1/menu/items', {
+        headers: OWNER,
+        data: { name, category_id: first.id, price: 9500, allergens },
       });
-      // The kitchen's ticket stays until "Listo": the mark is not a "Listo".
-      await expect(ticket).toBeVisible();
-    } finally {
-      await page.request.delete(`/v1/menu/items/${dishId}`, { headers: OWNER });
+      expect(made.ok()).toBe(true);
+      dishIds.push(((await made.json()) as { id: string }).id);
     }
+    const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
+    const cook = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    await tableTile(waiter, own.label).click();
+    await expect(waiter.getByRole('heading', { name: `Mesa ${own.label}` })).toBeVisible();
+    const search = menu(waiter).getByRole('searchbox', { name: 'Buscar en el menú' });
+
+    // A dish with one allergen: Nota, then its chip adds the dish marked (2 taps).
+    await search.fill(single);
+    await dishTile(waiter, single).getByRole('button', { name: 'Nota' }).click();
+    const quick = waiter.getByRole('dialog', { name: single });
+    await quick.getByRole('button', { name: 'Alergia: Ajonjolí' }).click();
+    await expect(quick).toBeHidden();
+    const ticketOf = (name: string) => waiter.locator('.pos-tline', { hasText: name });
+    await expect(ticketOf(single).getByTestId('line-allergy')).toHaveText('Alergia: Ajonjolí');
+
+    // A dish with two: the chips only mark, so a guest allergic to both never gets half the
+    // allergy on a first tap; "Agregar" adds it.
+    await search.fill(dish);
+    await dishTile(waiter, dish).getByRole('button', { name: 'Nota' }).click();
+    const sheet = waiter.getByRole('dialog', { name: dish });
+    await expect(sheet.getByRole('group', { name: 'Alergia' })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Alergia: Cacahuate' }).click();
+    await sheet.getByRole('button', { name: 'Alergia: Ajonjolí' }).click();
+    await expect(sheet.getByRole('button', { name: 'Alergia: Ajonjolí' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(sheet).toBeHidden();
+    const line = ticketOf(dish).getByTestId('line-allergy');
+    await expect(line).toHaveText('Alergia: Cacahuate, Ajonjolí');
+    await waiter.getByRole('button', { name: /^Enviar \(/ }).click();
+    await expect(waiter.getByText(/^Enviado \d/).last()).toBeVisible();
+
+    // The other tablet's Cocina: the ticket says ALERGIA, under the dish, apart from the note.
+    await navigation(cook).getByRole('button', { name: 'Cocina', exact: true }).click();
+    await expect(cook.getByTestId('cocina')).toBeVisible();
+    const ticket = cook.getByTestId('cocina-ticket').filter({ hasText: dish });
+    await expect(ticket).toBeVisible({ timeout: 40_000 });
+    await expect(ticket.getByTestId('cocina-allergy-tag')).toHaveText('ALERGIA');
+    await expect(ticket.getByTestId('cocina-allergy').filter({ hasText: 'Cacahuate' })).toHaveText(
+      'ALERGIA: Cacahuate, Ajonjolí',
+    );
+    await expect(ticket.getByTestId('cocina-allergy')).toHaveCount(2);
+    await ticket.getByRole('button', { name: `Alergia revisada: Mesa ${own.label}` }).click();
+    await expect(ticket.getByTestId('cocina-checked')).toHaveText('Alergia revisada');
+
+    // Back on the waiter's tablet, once both synced: "Revisado por cocina" on the dish.
+    await expect(line.getByTestId('allergy-checked')).toHaveText('Revisado por cocina', {
+      timeout: 40_000,
+    });
+    // The kitchen's ticket stays until "Listo": the mark is not a "Listo".
+    await expect(ticket).toBeVisible();
   });
 });

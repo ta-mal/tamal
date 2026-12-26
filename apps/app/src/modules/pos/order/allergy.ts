@@ -52,6 +52,7 @@ export function allergyText(allergy: LineAllergy): string {
  * Each line with an allergy that some `allergy_checked` event names, with the instant of the
  * earliest one. Events are added by id and never rewritten, so every device ends the same.
  */
+// TODO: #1571 count only events whose person holds `pos.kitchen` (the server already flags others).
 export function checkedAllergies(order: Pick<Order, 'lines' | 'events'>): Map<string, string> {
   const marked = new Set((order.lines ?? []).filter((l) => l.allergy != null).map((l) => l.id));
   const found = new Map<string, string>();

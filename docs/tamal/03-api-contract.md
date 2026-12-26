@@ -4,7 +4,7 @@ Date: 2026-12-02. Status: **proposed, v0.109.0** (`API_VERSION` 0.109.0; v0.109.
 (design addition, ERMO to confirm): `OrderLine.allergy` (`LineAllergy`: `allergens` from the fixed `Allergen` list, `other`), set once with
 the line and fixed like its note, and the order event kind `allergy_checked` (a Cocina screen's "Revisado", `{station_id, line_ids}`, needs
 `pos.kitchen`; section "Dishes ready"); additive, migration `20261226020000_pos_line_allergy.sql`; HEADS-UP: 0.108.0 is #1566 (TM-1560), so
-this takes 0.109.0; raise the minimum app version to the app that ships it (an older Cocina screen or ticket would show the dish without its
+this takes 0.109.0; minimum app version 0.8.0, the app that ships it (an older Cocina screen or ticket would show the dish without its
 allergy); v0.108.0, 2026-12-25, #1560, proposed, recommended default: no
 field change (the description of `PaymentReversal.device_id`), no migration; two server rules for a refund of a waiter's cash at the table on
 another register (#1489): (1) a refund a closed shift paid back whose reversal the server stored (`pos_payment.reversal_received_at`, the

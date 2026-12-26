@@ -77,7 +77,8 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
     blocks.push(row(`   + ${times}${modifier.name}`, '', { indent: 2 }));
   }
   // #1547: the guest's allergy, inverted under the dish, before its note (which "otra" points to).
-  if (line.allergy != null) {
+  // A dish under "NO PREPARAR" is not cooked: no allergy there to alarm anyone.
+  if (line.allergy != null && !voided) {
     blocks.push(
       text(`   ${paper.kitchen.allergy(allergyWords(line)).toLocaleUpperCase('es-MX')}`, {
         bold: true,

@@ -22,11 +22,19 @@ export const ALLERGENS: readonly Allergen[] = [
   'sulfites',
 ];
 
-/** The allergy in the contract's spelling, or null when it says nothing (no allergen, no "otra"). */
+/**
+ * The allergy in the contract's spelling, or null when it says nothing (no allergen, no "otra").
+ * An allergen a newer device wrote that this app does not know is kept, after the known ones in
+ * the order given: copying a line (one more, "Repetir") never drops it.
+ */
 export function allergyOf(given: LineAllergy | null | undefined): LineAllergy | null {
   if (given == null) return null;
   const chosen = new Set(given.allergens ?? []);
-  const allergens = ALLERGENS.filter((a) => chosen.has(a));
+  const known = new Set<string>(ALLERGENS);
+  const allergens = [
+    ...ALLERGENS.filter((a) => chosen.has(a)),
+    ...[...chosen].filter((a) => !known.has(a)),
+  ];
   const other = given.other === true;
   return allergens.length === 0 && !other ? null : { allergens, other };
 }

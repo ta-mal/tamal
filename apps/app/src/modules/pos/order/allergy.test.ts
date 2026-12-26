@@ -1,5 +1,6 @@
-import type { OrderEvent, OrderLine } from '@tamal/api-client';
+import type { Allergen, OrderEvent, OrderLine } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
+import { allergyOf } from '../../../local/allergyDocs';
 import {
   allergyChoices,
   allergyText,
@@ -59,6 +60,17 @@ describe('the Alergia chips', () => {
     expect(sameAllergy({ allergens: ['peanut'] }, { allergens: ['peanut'], other: true })).toBe(
       false,
     );
+  });
+
+  it('keep an allergen a newer device wrote, so copying the line never drops it', () => {
+    const newer = ['lupin', 'peanut', 'lupin'] as unknown as Allergen[];
+    expect(allergyOf({ allergens: newer, other: false })).toEqual({
+      allergens: ['peanut', 'lupin'],
+      other: false,
+    });
+    expect(allergyOf({ allergens: ['lupin'] as unknown as Allergen[] })).not.toBeNull();
+    expect(sameAllergy({ allergens: ['lupin'] as unknown as Allergen[] }, null)).toBe(false);
+    expect(allergyText({ allergens: ['lupin'] as unknown as Allergen[] })).toBe('lupin');
   });
 });
 
