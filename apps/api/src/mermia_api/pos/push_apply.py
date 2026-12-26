@@ -53,7 +53,7 @@ from pydantic import BaseModel
 
 from mermia_api.pos import menu_prices, push_prepare, push_store, sales_facts, sales_reproject
 from mermia_api.pos.push_store import Conn, PushDevice
-from tamal_contracts.pos import Order, SyncFlag
+from tamal_contracts.pos import CashMovementKind, Order, SyncFlag
 from tamal_contracts.sync import (
     MAX_DOCUMENT_BYTES,
     PushEntity,
@@ -280,6 +280,14 @@ def _merge_and_write(
     # #1496: the closed shifts receipts name, for what each close left (`duplicate_hand_in`)
     left_from = {m.from_shift_id for m in cash if m.from_shift_id is not None}
     covered_ids = {pid for m in cash for pid in m.covers_payment_ids or ()}
+    # #1591: the payments the push's payouts name: the payouts and orders that tell whose tips
+    tip_ids = {
+        pid
+        for m in cash
+        if m.kind is CashMovementKind.tip_payout
+        for pid in m.covers_payment_ids or ()
+    }
+    tips = push_store.load_tip_checks(conn, device.device_id, tip_ids)
     # #1524: the stored movements the push's corrections point at, and the shifts they name: a
     # correction of another open shift's receipt once that shift is closed is a manager's
     aims = sorted({m.corrects_id for m in cash if m.corrects_id is not None}, key=str)
@@ -374,6 +382,11 @@ def _merge_and_write(
         left_received=push_store.load_left_received(conn, device.device_id, left_from | aimed_at),
         # TM-1511: a second receipt of a payment another receipt covers is `duplicate_hand_in`
         covered_payments=push_store.load_covered(conn, device.device_id, covered_ids),
+        # #1591: a payout is checked against the tips it names, and against other payouts
+        tip_payouts=tips.payouts,
+        tip_orders=tips.orders,
+        tips_elsewhere=tips.elsewhere,
+        tips_unread=tips.unread,
         corrected=corrected,
         # #1521: what a close left is read with other drawers' receipts of its cash
         cross_receipts=push_store.load_cross_receipts(conn, device.device_id, left_from | aimed_at),

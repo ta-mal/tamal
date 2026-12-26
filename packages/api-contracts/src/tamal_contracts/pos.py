@@ -614,6 +614,21 @@ class SyncFlag(StrEnum):
     # (`CashMovementKind.write_off`) counts as accounted for alongside the receipts: a write-off
     # after a receipt of the same cash, or a receipt after a write-off, is flagged the same way.
     duplicate_hand_in = "duplicate_hand_in"
+    # Since v0.123.0 (#1591, proposed): three marks on a `tip_payout` (the drawer paying a waiter
+    # her card tips), each set when it arrives and kept; none holds or refuses it (its cash
+    # left). `tip_not_theirs`: it names a payment the server holds that is not a card tip of the
+    # waiter it pays (another waiter's, another location's, not a card payment, no tip); that
+    # tip stays owed to its own waiter whatever the flag (`CashMovement.covers_payment_ids`).
+    # `tip_amount_mismatch`: its amount is below the tips of the payments it names that the
+    # server holds, or, holding them all, is not their sum. `tip_paid_self`: the person who wrote
+    # it is the waiter it pays, and no manager (`pos.reopen`) authorized it. A payout that
+    # arrives before the server holds its payments gets neither of the first two; the tip it
+    # names is still paid only to its own waiter. A second payout of a tip another standing
+    # payout names (one not flagged `tip_not_theirs`) is `duplicate_hand_in`, whoever holds the
+    # table now.
+    tip_not_theirs = "tip_not_theirs"
+    tip_amount_mismatch = "tip_amount_mismatch"
+    tip_paid_self = "tip_paid_self"
 
 
 class OrderChangedAt(Model):
@@ -1026,8 +1041,22 @@ class CashMovement(Model):
         "a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout "
         "flagged `permission_missing`, `unknown_staff` or "
         "`identity_unverified` pays no tip (its amount still left its drawer); a payout naming a "
-        "payment another stored payout or receipt names is stored and flagged "
-        "`duplicate_hand_in`, and its amount still left its drawer.",
+        "payment another stored payout paid is stored and flagged "
+        "`duplicate_hand_in`, and its amount still left its drawer. Since v0.123.0 (#1591, "
+        "proposed): a payout pays only the card tips of the waiter it names, `from_staff_id`: "
+        "the waiter who held the order when the card payment was made (the order's "
+        "`waiter_changed` events; before the first, `opened_by`; after the last, never "
+        "`assigned_to` alone: with "
+        "`opened_by` counting 1 and each hand-over adding 1 to its `to` and taking 1 from its "
+        "`from`, the only person above 0, else the last `to` above 0, else the last `to`), "
+        "read by every device and the server "
+        "alike once they hold the order. A payment it names that is not such a tip (another "
+        "waiter's, another location's, not a card payment or with no tip) stays owed to its "
+        "waiter, and the payout is flagged `tip_not_theirs` when the server already holds that "
+        "payment as it arrives. Only payouts are matched against payouts (`duplicate_hand_in`), "
+        "and receipts against receipts: a payout of a tip is a duplicate when another stored "
+        "payout pays it, or names it and goes to a waiter who ever held the order (assigned, "
+        "handed, opened it or rang a line on it).",
     )
     from_shift_id: UUID | None = Field(
         default=None,

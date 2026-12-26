@@ -331,6 +331,65 @@ def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> di
     return {payment_id: movement_id for payment_id, movement_id in rows}
 
 
+MAX_TIP_PAYMENTS = 2000
+MAX_TIP_ORDERS = 1000
+MAX_TIP_PAYOUTS = 500
+"""#1591: at most this many payments a push's payouts name, orders of them and stored payouts
+naming them are read (a tablet's payouts name its waiters' card payments of a day), so a forged
+push cannot make the push read more. A payment left unread is in `TipChecks.unread`: a payout
+naming one is flagged `tip_amount_mismatch` (security review: made-up ids never hide a real
+one). Past the stored-payout limit every payment the push names counts as unread, so every
+payout of that push is flagged (false flags, never a hidden tip)."""
+
+
+@dataclass(frozen=True, slots=True)
+class TipChecks:
+    """#1591: what the push reads for the payments its payouts name (`PushContext.tip_payouts`,
+    `tip_orders`, `tips_elsewhere`, `tips_unread`)."""
+
+    payouts: dict[UUID, CashMovement] = field(default_factory=dict)
+    orders: dict[UUID, Order] = field(default_factory=dict)
+    elsewhere: frozenset[UUID] = frozenset()
+    unread: frozenset[UUID] = frozenset()
+
+
+def load_tip_checks(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> TipChecks:
+    """#1591: for the payments a push's payouts name, the stored payouts naming any of them,
+    the order of each held at the device's location (by payment id), those held in another
+    location of the tenant, and those left unread past the limits."""
+    named = sorted(set(payment_ids))
+    if not named:
+        return TipChecks()
+    wanted = named[:MAX_TIP_PAYMENTS]
+    unread = set(named[MAX_TIP_PAYMENTS:])
+    payouts = [
+        movement_id
+        for (movement_id,) in conn.execute(
+            "select movement_id from app.pos_push_tip_payouts(%s, %s) limit %s",
+            (device_id, wanted, MAX_TIP_PAYOUTS + 1),
+        ).fetchall()
+    ]
+    if len(payouts) > MAX_TIP_PAYOUTS:  # some unread: no payment of these can be told apart
+        payouts, unread = payouts[:MAX_TIP_PAYOUTS], set(named)
+    rows = conn.execute(
+        "select payment_id, order_id, here from app.pos_push_tip_orders(%s, %s)",
+        (device_id, wanted),
+    ).fetchall()
+    elsewhere = frozenset(payment_id for payment_id, _, here in rows if not here)
+    order_ids = sorted({order_id for _, order_id, here in rows if here}, key=str)
+    kept = set(order_ids[:MAX_TIP_ORDERS])
+    unread |= {payment_id for payment_id, order_id, here in rows if here and order_id not in kept}
+    if unread:
+        log.warning("pos push: device %s payouts name %d payments; %d left unread",
+                    device_id, len(named), len(unread))  # fmt: skip
+    docs = load_documents(
+        conn, device_id, orders=sorted(kept, key=str), shifts=(), cash_movements=payouts,
+        pin_sessions=(),
+    )  # fmt: skip
+    by_payment = {pay.id: o for o in docs.orders.values() for pay in o.payments}
+    return TipChecks(docs.cash_movements, by_payment, elsewhere, frozenset(unread))
+
+
 def permissions_of_role(role: str, *, waiters_collect: bool = False) -> frozenset[Permission]:
     """What the role holds for the push's checks. #1250 (proposed): a waiter of a location that
     lets its waiters collect (`Location.waiters_collect`) also holds `pos.pay`, and only that."""

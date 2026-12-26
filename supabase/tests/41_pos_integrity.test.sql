@@ -552,7 +552,8 @@ select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR
 select is(app.sync_flags(), array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
                                  'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict', 'identity_unverified',
                                  'price_changed', 'reference_redacted', 'device_qr_fact', 'table_cash_cleared',
-                                 'duplicate_hand_in'], 'the list of flags can be read (a pytest compares it with the contract)');
+                                 'duplicate_hand_in', 'tip_not_theirs', 'tip_amount_mismatch', 'tip_paid_self'],
+          'the list of flags can be read (a pytest compares it with the contract)');
 select lives_ok($$update public.pos_order set flags = array['identity_unverified'] where id = '0de70000-0000-7000-8000-000000000001'$$, 'TM-265: an order nothing proves is flagged identity_unverified');
 select is(app.is_sync_flags(app.sync_flags()), true, 'and it is the list the check uses');
 select ok(has_function_privilege('service_role', 'app.sync_flags()', 'execute')

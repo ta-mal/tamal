@@ -68,13 +68,13 @@ select lives_ok($$select app.pos_push_write_cash_movement('f1576000-0000-7000-80
 select lives_ok($$select app.pos_push_write_cash_movement('f1576000-0000-7000-8000-0000000000d1',
   pg_temp.payout('f1576000-0000-7000-8000-00000000e007', 30, array['f1576000-0000-7000-8000-0000000000f2']))$$,
   'and a later standing payout of the second');
-select results_eq(
+-- #1591: app.pos_push_covered reads receipts only now; the push reads payouts through
+-- app.pos_push_tip_payouts (supabase/tests/99_pos_tip_payout_checks.test.sql)
+select is_empty(
   $$select payment_id::text, movement_id::text from app.pos_push_covered('f1576000-0000-7000-8000-0000000000d1',
       array['f1576000-0000-7000-8000-0000000000f1', 'f1576000-0000-7000-8000-0000000000f2',
-            'f1576000-0000-7000-8000-0000000000f3']::uuid[]) order by 1$$,
-  $$values ('f1576000-0000-7000-8000-0000000000f1', 'f1576000-0000-7000-8000-00000000e002'),
-           ('f1576000-0000-7000-8000-0000000000f2', 'f1576000-0000-7000-8000-00000000e007')$$,
-  'the earliest standing payout per payment; the held one pays nothing; a payment nobody paid has no row');
+            'f1576000-0000-7000-8000-0000000000f3']::uuid[])$$,
+  'no payout is a receipt (#1591)');
 
 -- grants unchanged
 select ok(not has_function_privilege('anon', 'app.pos_push_covered(uuid, uuid[])', 'execute'),

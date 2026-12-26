@@ -46,7 +46,12 @@ from tamal_pos_core import StoredDocuments, merge_push
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.shifts import expected_cash_of, table_cash_of
 from tamal_pos_core.table_cash import covered_payments_of
-from tamal_pos_core.tip_payout import is_tip_payout, payouts_of_orders, tips_paid_of
+from tamal_pos_core.tip_payout import (
+    is_tip_payout,
+    paid_twice,
+    payouts_of_orders,
+    tips_paid_of,
+)
 
 OPEN = shift(1)
 OTHER = shift(2, device_id=UUID(int=21))
@@ -178,8 +183,10 @@ def test_tips_paid_keep_the_earliest_payout_in_any_order() -> None:
     # a receipt is no payout
     assert tips_paid_of([_receipt(1, 13000, [_pay_id(SALE)])]) == {}
     assert is_tip_payout(first) and not is_tip_payout(_receipt(1, 13000, []))
-    # the push reads payouts beside receipts, so a second payout of the same tip is flagged
-    assert covered_payments_of([later, first])[_pay_id(CARD)] == first.id
+    # #1591: the push matches payouts against payouts only (`tip_payout.paid_twice`)
+    assert covered_payments_of([later, first]) == {}
+    ctx = replace(KNOWS, tip_payouts={first.id: first}, tip_orders={_pay_id(CARD): CARD})
+    assert paid_twice(later, ctx) and not paid_twice(first, ctx)
 
 
 @pytest.mark.parametrize(
@@ -192,8 +199,8 @@ def test_a_payout_held_as_not_a_cashiers_pays_no_tip(held: SyncFlag) -> None:
     real = _payout(2, 3683, [_pay_id(CARD)], t=35)
     assert tips_paid_of([forged]) == {}
     assert tips_paid_of([real, forged]) == {_pay_id(CARD): real.id}
-    assert covered_payments_of([forged]) == {}
-    assert covered_payments_of([real, forged]) == {_pay_id(CARD): real.id}
+    ctx = replace(KNOWS, tip_payouts={forged.id: forged})
+    assert not paid_twice(real, ctx)
     # its cash still left its drawer
     assert _report([SALE, CARD], [forged]).expected_cash == 146317
 
@@ -218,6 +225,7 @@ def test_two_cashiers_paying_the_same_tips_end_the_same_in_any_order() -> None:
                 KNOWS,
                 device_id=move.device_id,
                 covered_payments=covered_payments_of(held.values()),
+                tip_payouts={m.id: m for m in held.values() if is_tip_payout(m)},
             )
             merged = merge_push(push(move, device_id=move.device_id), stored, ctx)
             held |= {m.id: m for m in merged.cash_movements}
