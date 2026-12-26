@@ -40,7 +40,19 @@ for (const size of SIZES) {
     );
     await expectNoSideScroll(page);
     await shot(page, `sync-offline-${size.width}x${size.height}`);
-    expect((await chip.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // TM-1590: the chip is 28 px tall like every chip, and the 44 px a finger needs lie around it
+    // (its ::after): a press 20 px above its middle still lands on it.
+    const box = await chip.boundingBox();
+    expect(box?.height ?? 0).toBeLessThan(44);
+    // Above only: the open explanation lies just under the chip.
+    for (const dy of [-20, -16]) {
+      const hit = await chip.evaluate((el, y) => {
+        const r = el.getBoundingClientRect();
+        const found = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + y);
+        return found === el;
+      }, dy);
+      expect(hit, `a press ${String(dy)} px from the middle lands on the chip`).toBe(true);
+    }
     // A second tap puts it away again.
     await chip.click();
     await expect(page.getByTestId('sync-explain')).toHaveCount(0);

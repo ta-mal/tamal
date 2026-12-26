@@ -131,8 +131,35 @@
   }
   /* TM-1563: but with no internet the order says it in its own chip, and once that the orders
      went up. Empty, it stays in the page for screen readers, out of the flow: it takes no row. */
+  /* TM-1590: it lies over the right of the search box, just under the bar (48 px of buttons, 6 of
+     padding, 1 of line), so it comes and goes with no move of the menu. */
+  .panel > .pos-order {
+    position: relative;
+  }
   .panel > .pos-order > .pos-order-sync {
     display: flex;
+    position: absolute;
+    inset-block-start: 56px;
+    inset-inline: 0;
+    z-index: 5;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+  .panel > .pos-order > .pos-order-sync > * {
+    pointer-events: auto;
+  }
+  .panel > .pos-order > .pos-order-sync .sync-explain {
+    flex: none;
+    width: 100%;
+    margin-top: 4px;
+    padding: 10px 12px;
+    border-radius: var(--radius-xs);
+    background: var(--card, #fff);
+    box-shadow: var(--shadow-card);
+  }
+  .panel > .pos-order > .pos-order-sync:has(.sync-explain) {
+    flex-wrap: wrap;
   }
   .panel > .pos-order > .pos-order-sync:empty {
     position: absolute;
