@@ -76,7 +76,10 @@ def _second_fold(marks: int) -> tuple[dict[UUID, p.Order], list[p.Order]]:
     y_copy = carried(copy(v1, A, FOLD, sent_at=None), FOLD)
     entries = [entry(v1_a.id, v1.id, v1.id)]
     y_a = bill(1, [A1, y_copy], [merged_in(marks, FOLD, C, entries)], id=A)
-    y_c = bill(3, [v1_off], out_events(marks + 2, FOLD, A), id=C, **gone(3, FOLD, A))
+    # the tablet keeps the `cancelled` event's id (X's, 4); only the two marks may change
+    marked, _ = out_events(marks + 2, FOLD, A)
+    cancelled = out_events(3, FOLD, A)[1]
+    y_c = bill(3, [v1_off], [marked, cancelled], id=C, **gone(3, FOLD, A))
     return held, [y_a, y_c]
 
 
@@ -85,7 +88,9 @@ def test_a_second_fold_by_the_tablet_that_rang_the_dish_carries_its_take_off() -
     marks ids of their own (`tableJoin.ts` `foldBill`: the copies it writes taken off are part of
     them), so the server stores Y's marks beside X's. From the tablet that rang V1 the carry is a
     raced take-off's (`carried_voids._raced_now`): V1 was taken off before X's fold, so A's copy
-    goes off with no PIN and the corte counts one void."""
+    goes off with no PIN and the corte counts one void. The server already took such marks; the
+    test that fails without the tablet's change is `foldWorldRace.test.ts` ("a second fold of C
+    into A that carries the take-off keeps marks of its own")."""
     held, pushed = _second_fold(marks=7)
     flags, after = push(pushed, held)
     assert flags[A] == []

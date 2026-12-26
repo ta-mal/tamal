@@ -41,6 +41,7 @@ export function joinsByOthers(floor: Floor, known: KnownMarks, deviceId: string 
     for (const each of area.tables) {
       let told = false;
       for (const order of each.orders) {
+        // TODO: #1586 a second fold of a bill already joined here (its own marks, #1539 6b) tells again.
         const marks = marksOf(order);
         const before = known.get(order.id);
         known.set(order.id, new Set([...(before ?? []), ...marks.map((mark) => mark.id)]));

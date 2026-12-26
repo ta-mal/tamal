@@ -24,9 +24,12 @@ and the fold new):
   this push (pushed with it, as a fold's bills are, or named by the held order's events),
   merged into this order or into S, holding a line of that version with the same dish.
 
-The residual is `carried_voids`'s, no wider: a modified tablet can write the fold, but S's
-take-off still needs a person allowed to take the dish off, and the corte ties the carry to it
-(`corte_voids.carried_once`), so at most one dish per take-off goes unseen.
+The fold is read from this push, so a tablet can write it (security round 1): it proves little
+beyond C being folded. What the rule clears never charged: the copy was already off the bill
+when the server stored it, so only the hold for a manager goes, never an amount. The residual is
+`carried_voids`'s, no wider: S's take-off still needs a person allowed to take the dish off, and
+the corte ties the carry to it (`corte_voids.carried_once`), so at most one dish per take-off
+goes unseen.
 """
 
 import datetime as dt
@@ -84,6 +87,7 @@ def sent_late(
         return set()
     bills: Mapping[UUID, Order] = {**sight.sources, **sight.held}
     folds = Folds(order, bills)
+    joined = _joined(late.values(), sight, held)
     was = {x.id: x for x in held.lines}
     copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
     found: set[UUID] = set()
@@ -92,9 +96,9 @@ def sent_late(
         if copy.id not in late or before is None or copy.void != before.void:
             continue
         assert copy.void is not None and copy.sent_at is not None
-        for source in _joined(late[copy.id], sight, held, copy.void.at):
-            # L's void as the server held it, on a bill whose acts it could prove
-            if SyncFlag.identity_unverified in source.flags:
+        for source_id in sorted(late[copy.id] & joined.keys()):
+            source, instants = joined[source_id]
+            if copy.void.at not in instants:
                 continue
             if source.id not in copies:
                 off = [x for x in source.lines if x.void is not None]
@@ -113,13 +117,18 @@ def sent_late(
 
 
 def _joined(
-    sources: Iterable[UUID], sight: MergeSight, held: Order, at: dt.datetime
-) -> list[Order]:
-    """Of `sources`, the bills the server held merged into `held` at `at` (a `merged_out` into
-    it at that instant, same table), as it held them before this push."""
-    found = []
-    for source_id in sorted(sources):
+    sources: Iterable[set[UUID]], sight: MergeSight, held: Order
+) -> dict[UUID, tuple[Order, frozenset[dt.datetime]]]:
+    """Of `sources`, the bills in sight as the server held them before this push, not held
+    `identity_unverified` (L's void must be one it could prove), each with the instants it was
+    merged into `held` at (`copy_of.joins_into`: a `merged_out` into it, same table). Each bill's
+    events are read once per push (security round 1: never once per line)."""
+    found: dict[UUID, tuple[Order, frozenset[dt.datetime]]] = {}
+    for source_id in set().union(*sources):
         source = sight.held.get(source_id) or sight.sources.get(source_id)
-        if source is not None and at in joins_into(source, held):
-            found.append(source)
+        if source is None or SyncFlag.identity_unverified in source.flags:
+            continue
+        instants = joins_into(source, held)
+        if instants:
+            found[source_id] = (source, instants)
     return found

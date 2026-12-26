@@ -138,6 +138,8 @@ describe('a take-off that raced a fold is carried on (#1447)', () => {
   // #1539 item 6b (proposed, recommended default): a second fold of C into A by a tablet that had
   // not seen the first, carrying the take-off, writes marks with ids of their own, so the server
   // stores them beside the first fold's and takes the carry from the tablet that rang the dish.
+  // This world's server checks no permissions: that the carry is taken with no PIN is
+  // `test_merge_fold_copies_1445.py` (`test_a_second_fold_by_the_tablet_that_rang_the_dish_...`).
   it('a second fold of C into A that carries the take-off keeps marks of its own', async () => {
     const world = twoBills(1);
     world.takeOff('Z', 'C', C_DISH); // the manager's PIN on the tablet that rang the dish

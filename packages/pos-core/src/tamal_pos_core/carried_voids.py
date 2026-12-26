@@ -145,7 +145,9 @@ def fold_sources_needed(pushed: Iterable[Order], stored: Mapping[UUID, Order]) -
     nothing else). None past `MAX_FOLD_SOURCES`: a push cannot make the server read a location's
     bills, and a void it cannot tie to a fold is held. It reads the pushed order, not the merged
     one `_carried_now` checks, so its list may under-read (that void is held), never read past
-    the held folds that name a candidate, at most `MAX_FOLD_SOURCES` bills."""
+    the held folds that name a candidate and the joined bills of `late_copies` (#1539 item 1),
+    at most `MAX_FOLD_SOURCES` bills."""
+    # TODO: #1586 apply the cap per order, so one order past it holds no other order's carries.
     needed: set[UUID] = set()
     for order in pushed:
         held = stored.get(order.id)
