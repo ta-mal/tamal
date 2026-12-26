@@ -193,11 +193,15 @@ def list_stock_movements(
     kind: Annotated[inv.MovementKind | None, Query()] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
+    newest_first: Annotated[
+        bool, Query(description="The last to happen first. By default, as they were written.")
+    ] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[inv.StockMovement]:
     s.require(P.costing_read)
     _see_location(s, location_id)
+    at = after(cursor)
     rows = s.conn.execute(
         _MOVEMENT
         + """ and m.location_id = %(loc)s
@@ -205,10 +209,16 @@ def list_stock_movements(
   and (%(kind)s::text is null or m.kind::text = %(kind)s)
   and (%(start)s::date is null or m.business_date >= %(start)s)
   and (%(end)s::date is null or m.business_date <= %(end)s)
-order by m.id limit %(limit)s""",
+  and (%(before)s::uuid is null or (m.occurred_at, m.id) < (
+    select b.occurred_at, b.id from public.stock_movement b
+    where b.tenant_id = m.tenant_id and b.id = %(before)s))
+order by """
+        + ("m.occurred_at desc, m.id desc" if newest_first else "m.id")
+        + " limit %(limit)s",
         {
             "tenant": s.caller.tenant_id,
-            "after": after(cursor),
+            "after": UUID(int=0) if newest_first else at,
+            "before": at if newest_first and cursor is not None else None,
             "loc": location_id,
             "ingredient": ingredient_id,
             "kind": kind.value if kind else None,

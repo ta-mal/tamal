@@ -426,13 +426,21 @@
 }
 
 /* D29: the offline chip is a button that explains itself; the explanation takes the full row. */
+/* TM-1590: as tall as every other chip, so the status row keeps one height whatever it says; the
+   44 px a finger needs is a hit area the chip's ::after lays around it. */
 .chip.chip-button {
   appearance: none;
+  position: relative;
   border: 0;
-  min-height: 44px;
+  line-height: inherit;
   cursor: pointer;
   font-family: inherit;
   text-align: left;
+}
+.chip.chip-button::after {
+  content: '';
+  position: absolute;
+  inset: -10px 0 -6px;
 }
 .sync-note {
   display: flex;
@@ -455,9 +463,89 @@
   align-items: center;
   gap: 8px;
 }
-/* TODO: #1590 on a phone the status chips take one row or two as their words change ("Al día"
-   fits beside "Con internet", "No se pudo sincronizar" does not): TM-1584 holds the chip through
-   a routine pull, but one that lasts over 1 s ("Sincronizando…") still moves the floor. */
+/* TM-1590 (#1590): the status row keeps one height whatever it says, so the floor and the order
+   never move under a waiter's finger. The chips are one height (a chip button's 44 px hit area
+   is its ::after), and on a phone the row is one line that never wraps: "Con internet" gives
+   its place to the sync chip as soon as that has something to say, which makes the worst
+   case ("Sin internet · se guarda aquí" beside "1 sin subir") fit 360 px. The explanation a tap
+   opens lies over what is under the row, it takes no room. */
+.greeting-notes {
+  min-height: 28px;
+}
+/* Exactly 28 px each: a button and a span of the same words differ by a fraction of a pixel in
+   Firefox, which is a move of the floor. */
+.greeting-notes .conn {
+  display: flex;
+  align-items: center;
+}
+.greeting-notes .chip,
+.pos-order-sync .chip {
+  box-sizing: border-box;
+  height: 28px;
+  line-height: 20px;
+}
+@container shell (max-width: 599px) {
+  .greeting-notes {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .greeting-notes .conn {
+    min-width: 0;
+  }
+  .greeting-notes .sync-note {
+    flex-wrap: nowrap;
+    gap: 6px;
+    position: static;
+  }
+  .greeting-notes .chip {
+    flex: none;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  /* Kept in the page, out of sight, so a screen reader still has its region. */
+  .greeting-notes:has(.sync-note .chip:not(.chip-ok), .sync-note [data-testid='uploaded-notice'])
+    > .conn-link {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* "Sin internet: la tablet sigue funcionando." is the fresher word while the sync chip still
+     says "Al día" (it names the same thing once the sync chip catches up). */
+  .greeting-notes:has(> .conn-link .chip-warn) .sync-note .chip-ok:not([data-testid]) {
+    display: none;
+  }
+  /* A change more than a day old says what to do, and nothing else would fit beside it. */
+  .greeting-notes
+    .sync-note:has([data-testid='outbox-late'])
+    > :not([data-testid='outbox-late'], .chip-button, .sync-explain) {
+    display: none;
+  }
+  /* But with no internet that is the first thing to say: both stay, each cut to its head
+     ("Sin internet", "Más de un día sin subir"), which fits 360 px. */
+  .greeting-notes .sync-note:has([data-testid='outbox-late']):has(.chip-button) .chip-tail {
+    display: none;
+  }
+  .greeting-notes [data-testid='outbox-late'] {
+    font-size: 12px;
+  }
+}
+.greeting-notes {
+  position: relative;
+}
+.greeting-notes .sync-explain {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 5;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-xs);
+  background: var(--card, #fff);
+  box-shadow: var(--shadow-card);
+}
 
 .module {
   display: grid;

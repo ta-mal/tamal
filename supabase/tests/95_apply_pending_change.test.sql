@@ -123,6 +123,20 @@ select is(pg_temp.res('price again') ->> 'status', 'applied', 'with status appli
 select is((select count(*) from public.ingredient_price where pending_change_id = pg_temp.pc('price')), 1::bigint, 'no second price row');
 select is((select count(*) from public.audit_log where pending_change_id = pg_temp.pc('price')), 1::bigint, 'no second audit row');
 
+-- TM-1464: approved is as good as typed: among the prices of a day, the last one a person wrote wins
+savepoint typed;
+delete from public.ingredient_price where ingredient_id = :CARNE and effective_from = '2026-10-12' and pending_change_id is null;
+insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net, effective_from, source, entered_by, created_at)
+values (:TENANT, :CARNE, 0.25, '2026-10-12', 'manual', :OWNER, now() - interval '1 hour');
+select is((select unit_price_net from app.price_of_record(:CARNE, '2026-10-12')), 0.30, 'approved after a receipt: the approved one');
+insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net, effective_from, source, entered_by, created_at)
+values (:TENANT, :CARNE, 0.27, '2026-10-12', 'manual', :OWNER, now() + interval '1 hour');
+select is((select unit_price_net from app.price_of_record(:CARNE, '2026-10-12')), 0.27, 'a receipt after it: the receipt');
+insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net, effective_from, source, created_at)
+values (:TENANT, :CARNE, 0.99, '2026-10-12', 'cfdi', now() + interval '2 hours');
+select is((select unit_price_net from app.price_of_record(:CARNE, '2026-10-12')), 0.27, 'an imported invoice does not beat a typed price');
+rollback to savepoint typed;
+
 -- a future price is stored but not costed yet
 select pg_temp.propose('future', 'ingredient_price.set', 'ingredient', :CARNE,
                        '{"unit_price": "0.40", "effective_from": "2026-12-01", "source": "manual"}');

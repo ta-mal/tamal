@@ -5,9 +5,11 @@ Date: 2026-12-02. Status: **proposed, v0.135.0** (`API_VERSION` 0.135.0; v0.135.
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`); a take-out for later is held from every Cocina screen
 until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration `20261226150000_pos_order_pickup.sql`; minimum app
-version 0.12.0 (an older tablet's Cocina would show it at once); 0.132.0 (#1645) and 0.133.0 (#1637, #1638) are claimed by open PRs and
-0.134.0 is left for the second of those, so this takes 0.135.0;
-v0.131.0, 2026-12-26, #1618, proposed, recommended default
+version 0.12.0 (an older tablet's Cocina would show it at once); 0.133.0 is claimed by open PRs #1637 and #1638 and 0.134.0 is left
+for the second of those, so this takes 0.135.0;
+v0.132.0, 2026-12-26, #1464, proposed:
+additive, `newest_first` in `GET /v1/inventory/movements` (the last to happen first; by default as they were written), no migration,
+minimum app version unchanged; v0.131.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
@@ -821,7 +823,7 @@ document holds the rate, the tips and the four reason lists (`app.tenant_setting
 | POST | `/v1/inventory/counts/{id}/close` | Close a count | `inventory.write` |
 | PUT | `/v1/inventory/counts/{id}/lines` | Save counted quantities | `inventory.count` |
 | GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `costing.read` |
-| GET | `/v1/inventory/movements` | The stock ledger | `costing.read` |
+| GET | `/v1/inventory/movements` | The stock ledger; `newest_first` puts the last to happen first (v0.132.0) | `costing.read` |
 | GET | `/v1/inventory/production` | List production batches | `inventory.read` |
 | POST | `/v1/inventory/production` | Record a production batch | `inventory.write` |
 | GET | `/v1/inventory/stock` | What should be on the shelf | `inventory.read` |

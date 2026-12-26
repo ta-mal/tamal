@@ -43,7 +43,7 @@ export function ConnectionNote({ tablet }: { tablet: boolean }) {
     );
   }
   return (
-    <div role="status" className="conn">
+    <div role="status" className={tablet ? 'conn conn-link' : 'conn'}>
       {chip}
     </div>
   );

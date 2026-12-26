@@ -29034,6 +29034,18 @@
             }
           },
           {
+            "description": "The last to happen first. By default, as they were written.",
+            "in": "query",
+            "name": "newest_first",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "The last to happen first. By default, as they were written.",
+              "title": "Newest First",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,

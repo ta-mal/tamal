@@ -56,6 +56,8 @@ export const INVENTORY_ES = {
     unidades: { g: 'Kilos', ml: 'Litros', pza: 'Piezas' },
     costo: (unit: string) => `Costo por ${unit}, sin IVA`,
     minimo: 'Queda poco si hay menos de',
+    minimoMayor: (max: string) =>
+      `Es más que los ${max} que quieres tener. Al guardar se quita esa cantidad; ponla otra vez en Pedido sugerido.`,
     aprovecha: 'Se aprovecha ya limpio',
     aprovechaAyuda: 'Si de 1 kg usas 700 g, escribe 70.',
     queda: 'Queda',

@@ -3038,7 +3038,16 @@ export const operations = {
     tag: 'inventory',
     tags: ['Inventory'],
     pathParams: [],
-    queryParams: ['location_id', 'ingredient_id', 'kind', 'start', 'end', 'limit', 'cursor'],
+    queryParams: [
+      'location_id',
+      'ingredient_id',
+      'kind',
+      'start',
+      'end',
+      'newest_first',
+      'limit',
+      'cursor',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],

@@ -119,6 +119,29 @@ def test_opening_balance_then_adjustment_and_the_status(i: Inv) -> None:
     assert future.json()["items"] == []
 
 
+def test_the_ledger_newest_first_page_by_page(i: Inv) -> None:
+    """By when it happened: a sale of yesterday that arrives today is not the last one."""
+    ing = i.flour()["id"]
+    assert adjust(i, "opening_balance", "10", "kg", ing).status_code == 201
+    for qty in ("-1", "-2", "-3"):
+        assert adjust(i, "manual_adjustment", qty, "kg", ing).status_code == 201
+    a = i.m.qr.admin
+    a.execute("set session_replication_role = replica")  # the ledger is never rewritten
+    a.execute(
+        "update public.stock_movement set occurred_at = occurred_at - interval '1 day' "
+        "where ingredient_id = %s and qty_delta = -3000",
+        (ing,),
+    )
+    a.execute("set session_replication_role = origin")
+    url = f"{MOVEMENTS}?location_id={CENTRO}&ingredient_id={ing}&newest_first=true&limit=1"
+    seen, cursor = [], ""
+    while cursor is not None:
+        got = i.call("GET", url + (f"&cursor={cursor}" if cursor else "")).json()
+        seen += [x["qty_delta"] for x in got["items"]]
+        cursor = got["next_cursor"]
+    assert seen == ["-2000", "-1000", "10000", "-3000"]
+
+
 def test_a_kitchen_login_reads_the_stock_without_costs_and_not_the_ledger(i: Inv) -> None:
     flour = i.flour()
     i.price(flour["id"], "0.02", "manual", date(2026, 1, 1))

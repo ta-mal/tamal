@@ -152,6 +152,7 @@ crud(
     what_es="ingredient",
     build=lambda b: STATE.inventory.create(b),
     patch=lambda old, b: STATE.inventory.update(old, b),
+    archive=lambda row: STATE.inventory.archive(row),
     shown=costs.ingredient,
 )
 
@@ -268,6 +269,9 @@ def list_stock_movements(
     kind: Annotated[inv.MovementKind | None, Query()] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
+    newest_first: Annotated[
+        bool, Query(description="The last to happen first. By default, as they were written.")
+    ] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[inv.StockMovement]:
@@ -279,6 +283,8 @@ def list_stock_movements(
         and (start is None or m.business_date >= start)
         and (end is None or m.business_date <= end)
     ]
+    if newest_first:
+        rows.sort(key=lambda m: (m.occurred_at, m.id), reverse=True)
     return page(rows, limit, cursor)
 
 

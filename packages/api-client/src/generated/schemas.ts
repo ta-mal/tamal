@@ -4572,6 +4572,8 @@ export type ListStockMovementsParams = {
   kind?: MovementKind | null;
   start?: string | null;
   end?: string | null;
+  /** The last to happen first. By default, as they were written. */
+  newest_first?: boolean;
   /**
    * @minimum 1
    * @maximum 200

@@ -156,6 +156,37 @@ test.describe('Insumos (#184)', () => {
     await expect.poll(() => row(page, 'Tortilla de maíz').innerText()).toBe(before);
   });
 
+  test('only the waste reasons the restaurant kept, and always Otro', async ({ page }) => {
+    await page.route('**/v1/settings', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { waste_reasons: { code: string }[] };
+      body.waste_reasons = body.waste_reasons.filter((r) => r.code !== 'dropped');
+      await route.fulfill({ response: answer, json: body });
+    });
+    await openInventory(page);
+    await click(page, 'Merma');
+    const box = sheet(page, 'Merma');
+    await box.getByRole('searchbox').fill('aguacate');
+    await box.getByRole('button', { name: /^Aguacate Hass/ }).click();
+    await expect(box.getByRole('radio', { name: 'Caducó', exact: true })).toBeVisible();
+    await expect(box.getByRole('radio', { name: 'Otro', exact: true })).toBeVisible();
+    await expect(box.getByRole('radio', { name: 'Se cayó', exact: true })).toHaveCount(0);
+  });
+
+  test('a minimum over the maximum says so and takes the maximum out', async ({ page }) => {
+    await openInventory(page);
+    await row(page, 'Aguacate Hass').click();
+    const box = sheet(page, 'Aguacate Hass');
+    const min = box.getByLabel('Queda poco si hay menos de (kg)');
+    await min.fill('500');
+    await expect(box.getByText(/^Es más que los .+ que quieres tener\./)).toBeVisible();
+    const sent = page.waitForRequest((r) => r.method() === 'PATCH');
+    await box.getByRole('button', { name: 'Guardar insumo' }).click();
+    const body = (await sent).postDataJSON() as { levels: { max_qty?: string | null }[] };
+    expect(body.levels.some((l) => l.max_qty === null)).toBe(true);
+    await expect(box).toHaveCount(0);
+  });
+
   test('a count: only what was typed, reviewed against the stock of now, then undone', async ({
     page,
   }) => {
@@ -317,6 +348,62 @@ test.describe('Recetas (#184)', () => {
     await expect(page.getByText('Receta guardada: Salsa macha')).toBeVisible();
     await expect(recipe(page, 'Salsa macha')).toHaveText(/por kg.*Preparación/);
     expect(made).toBe(1);
+  });
+
+  test('closing without saving leaves no preparation behind, and its name is free', async ({
+    page,
+  }) => {
+    await openRecipes(page);
+    await page.route('**/v1/recipes', (route) =>
+      route.request().method() === 'POST' ? route.abort() : route.continue(),
+    );
+    const box = sheet(page, 'Nueva preparación');
+    const fill = async () => {
+      await click(page, 'Nueva preparación');
+      await box.getByLabel('Nombre').fill('Salsa tatemada');
+      await box.getByLabel('Agregar ingrediente').fill('1 kg aguacate');
+      await box.getByLabel('Agregar ingrediente').press('Enter');
+      await box.getByLabel('¿Cuánto rinde? kg').fill('2');
+      await box.getByRole('button', { name: 'Guardar receta' }).click();
+      await expect(box.getByText(/^No se pudo guardar/)).toBeVisible();
+    };
+    const leave = async () => {
+      const archived = page.waitForResponse((r) => r.request().method() === 'DELETE');
+      const again = page.waitForResponse((r) => r.url().includes('/v1/ingredients?'));
+      await page.keyboard.press('Escape');
+      await box.getByRole('button', { name: 'Salir sin guardar' }).click();
+      expect((await archived).status()).toBe(204);
+      await again;
+    };
+    await fill();
+    await leave();
+    await fill(); // the same name again: not "Ya tienes…"
+    await leave();
+    await click(page, 'Insumos');
+    await expect(row(page, 'Aguacate Hass')).toBeVisible();
+    await expect(row(page, 'Salsa tatemada')).toHaveCount(0);
+  });
+
+  test('an ingredient made in a recipe that is not saved is there for the next one', async ({
+    page,
+  }) => {
+    await openRecipes(page);
+    await recipe(page, DISH).click();
+    const box = sheet(page, DISH);
+    const write = box.getByLabel('Agregar ingrediente');
+    await write.fill('20 g hoja santa');
+    await box.getByRole('button', { name: 'Crear insumo “hoja santa”' }).click();
+    const create = sheet(page, 'Nuevo insumo');
+    await create.getByLabel('Costo por kg, sin IVA').fill('100');
+    await create.getByRole('button', { name: 'Guardar insumo' }).click();
+    await expect(create).toHaveCount(0);
+    const again = page.waitForResponse((r) => r.url().includes('/v1/ingredients?'));
+    await page.keyboard.press('Escape');
+    await box.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await again;
+    await recipe(page, DISH).click();
+    await write.fill('20 g hoja santa');
+    await expect(box.getByRole('button', { name: /^Hoja santa/ })).toBeVisible();
   });
 });
 
