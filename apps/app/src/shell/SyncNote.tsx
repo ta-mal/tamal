@@ -3,6 +3,7 @@ import { useSyncState } from '../local/store';
 import { type SyncStatus, syncStatus } from '../local/sync';
 import { S } from '../strings';
 import { outboxNotice } from './outboxNotice';
+import { useUploadedNotice } from './uploadNotice';
 
 const CHIP: Record<Exclude<SyncStatus, 'off'>, string> = {
   upToDate: 'chip chip-ok',
@@ -48,6 +49,10 @@ export function SyncNote() {
     };
   }, []);
   const notice = outboxNotice(useSyncState().outbox, now);
+  // TM-1563: orders kept with no internet went up: said once, in the status chip's place (an
+  // extra chip could take a row and move the tables when it goes). A problem meanwhile wins.
+  const uploaded = useUploadedNotice();
+  const uploadedHere = shown === 'upToDate' || shown === 'syncing';
   const [explaining, setExplaining] = useState(false);
   // A retry reads "Sincronizando…" for a moment between two "Sin internet" chips: the
   // explanation stays open through it and goes away once the data is in step or the problem
@@ -70,6 +75,10 @@ export function SyncNote() {
         >
           {S.sync.offline}
         </button>
+      ) : uploadedHere && uploaded !== null ? (
+        <span className="chip chip-ok" data-testid="uploaded-notice">
+          {S.sync.uploaded(uploaded)}
+        </span>
       ) : (
         shown !== 'off' && <span className={CHIP[shown]}>{S.sync[shown]}</span>
       )}

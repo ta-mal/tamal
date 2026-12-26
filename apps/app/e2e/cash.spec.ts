@@ -267,8 +267,11 @@ test.describe('cash shifts (#175)', () => {
   test('an open shift is still there after the tablet reloads', async ({ page }) => {
     await openCash(page);
     await openShift(page, '500');
-    // A reload keeps the open shift: it lives on the tablet, with no network needed.
-    await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
+    // A reload keeps the open shift: it lives on the tablet, with no network needed. TM-1563: it
+    // waits on the tablet (its push fails), so the chip says so, not "Al día".
+    await expect(page.getByText('No se pudo sincronizar', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();

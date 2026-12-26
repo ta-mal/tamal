@@ -374,7 +374,10 @@ test.describe('the order screen (#165)', () => {
     const { water, label } = await startOrder(page);
     await tapDish(await dish(page, water));
     await expect(total(page)).toHaveText('$35.00');
-    await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
+    // TM-1563: the sale waits on the tablet (its push fails), so the chip says so, not "Al día".
+    await expect(page.getByText('No se pudo sincronizar', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await enter(page, 'Ana', '3333');

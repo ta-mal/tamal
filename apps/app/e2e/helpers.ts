@@ -11,6 +11,19 @@ export const DEMO = {
 export const DEMO_QR = `https://tamal.app/p#${DEMO.pairs}`;
 
 /**
+ * The sync chip once a cycle is over: "Al día", "Sin internet…", or, with sales waiting that the
+ * push could not hand over (`keepSalesOnTablet`), "No se pudo sincronizar" (TM-1563: "Al día"
+ * only with nothing waiting).
+ */
+export function syncSettled(page: Page): Locator {
+  return page
+    .getByText('Al día', { exact: true })
+    .or(page.getByText(/^Sin internet/))
+    .or(page.getByText('No se pudo sincronizar', { exact: true }))
+    .first();
+}
+
+/**
  * Keeps what this test's tablet sells on the tablet: its push gets a server failure, so the
  * orders wait in its outbox and the sync engine goes on pulling (#143). Every browser's tests
  * share one mock with no reset, and an order that reached it would take its table for every
@@ -202,13 +215,9 @@ export async function enter(
     // shows in "Sin mesa", above the areas, until the pull says it is gone), so every table moves
     // up while "Sincronizando…" shows. A tap in that moment presses a tile and releases on the
     // one that moved under the pointer: lost, and the step still passes. The floor is settled
-    // when the first pull is over.
-    await expect(
-      page
-        .getByText('Al día', { exact: true })
-        .or(page.getByText(/^Sin internet/))
-        .first(),
-    ).toBeVisible({ timeout: 30_000 });
+    // when the first pull is over. TM-1563: with sales the server has not confirmed (a test that
+    // keeps them on the tablet), the chip says the push failed instead of "Al día".
+    await expect(syncSettled(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('Sincronizando…')).toHaveCount(0);
   }
 }

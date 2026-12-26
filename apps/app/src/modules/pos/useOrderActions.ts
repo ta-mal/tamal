@@ -9,6 +9,7 @@ import {
   type VoidDishInput,
 } from '../../local/orderStore';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
+import { offlineNow } from '../../local/offlineNow';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
@@ -91,7 +92,9 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function stationsNote(
   sent: boolean,
   list: readonly { stationId: string; stationName: string; reason: string }[],
+  offline: 'network' | 'server' | null = null,
 ): SendNote {
+  if (offline !== null && sent) return offlineNote(list, offline === 'network');
   const reasons = new Set(list.map((f) => f.reason));
   const shared = reasons.size === 1 ? printFailureText(list[0]?.reason ?? 'offline') : null;
   const who = joinNamesLower(list.map((f) => f.stationName));
@@ -114,6 +117,47 @@ export function stationsNote(
         : S.pos.ticket.sendFailedTitle(f.stationName),
       ...(shared === null ? { why: capital(printFailureText(f.reason)) } : {}),
       reprint: sent,
+    })),
+    tail: shared === null ? tail : `${capital(shared)} ${tail}`,
+  };
+}
+
+/**
+ * TM-1563: the same note when the device has no internet. It says first that the order is kept
+ * here and goes up by itself. With no network at all (`network`) a printer that does not answer
+ * is out of reach for the same reason and gets no reason of its own (it is not the printer's
+ * fault); with a network that only lacks the server, the printers are on the Wi-Fi, so it is the
+ * printer's. Any other printer fault (no paper, no printer here) is still said, on its station or
+ * once in the tail when every station shares it. Each station keeps its "Reimprimir".
+ */
+function offlineNote(
+  list: readonly { stationId: string; stationName: string; reason: string }[],
+  network: boolean,
+): SendNote {
+  const cut = (f: { reason: string }) => network && f.reason === 'offline';
+  const own = list.filter((f) => !cut(f));
+  const reasons = new Set(own.map((f) => f.reason));
+  // A printer fault every station shares is said once, in the tail; otherwise on its station.
+  const shared =
+    own.length === list.length && reasons.size === 1
+      ? printFailureText(own[0]?.reason ?? 'offline')
+      : null;
+  const tail = S.pos.ticket.offlineTail(joinNamesLower(list.map((f) => f.stationName)));
+  return {
+    tone: 'bad',
+    brief: S.pos.ticket.offlineBrief,
+    lead: S.pos.ticket.offlineSaved,
+    text: [
+      S.pos.ticket.offlineSaved,
+      ...list.map((f) => S.pos.ticket.unprintedTitle(f.stationName)),
+      tail,
+    ].join(' '),
+    items: list.map((f) => ({
+      stationId: f.stationId,
+      stationName: f.stationName,
+      title: S.pos.ticket.unprintedTitle(f.stationName),
+      ...(shared === null && !cut(f) ? { why: capital(printFailureText(f.reason)) } : {}),
+      reprint: true,
     })),
     tail: shared === null ? tail : `${capital(shared)} ${tail}`,
   };
@@ -156,6 +200,7 @@ export function failedSendNote(failure: unknown): SendNote {
   // as a red entry), so only the stations sent without a ticket are told here.
   const { unprinted } = partialSend(failure);
   if (unprinted.length === 0) return { tone: 'bad', text: message };
+  // TODO: #1568 reprint and bill notes read offlineNow() too, as Enviar's does.
   const note = stationsNote(true, unprinted);
   return { ...note, text: `${message} ${note.text}`, lead: message };
 }
@@ -547,7 +592,8 @@ export function useOrderActions(
           failedRef.current = failed.length > 0 || result.unprinted.length > 0;
           setFailures(result.unprinted.filter((f) => f.reason !== 'no_printer'));
           if (result.unprinted.length > 0) {
-            setSendNote(stationsNote(true, result.unprinted));
+            // TM-1563: with no internet, the note says the order is kept here, not "no printer".
+            setSendNote(stationsNote(true, result.unprinted, offlineNow()));
           } else if (failed.length > 0) {
             // One entry per station: each printer has its own reason (#1129).
             setSendNote(stationsNote(false, failed));
