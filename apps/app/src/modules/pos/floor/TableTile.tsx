@@ -41,10 +41,13 @@ export function OrderFacts({
   order,
   who,
   minutes,
+  waiting,
 }: {
   order: Order;
   who: string | null;
   minutes?: number;
+  /** #1600: the food's wait (whole minutes): shown as "En cocina N min" in place of the time open. */
+  waiting?: { minutes: number; slow: boolean };
 }) {
   const unsent = unsentLines(order).length;
   const facts: ReactNode[] = [];
@@ -54,7 +57,20 @@ export function OrderFacts({
       <Said seen={S.pos.guests(order.guests)} spoken={S.pos.guestsSpoken(order.guests)} />,
     );
   }
-  if (minutes !== undefined) {
+  if (waiting !== undefined) {
+    facts.push(
+      <span
+        className={`pos-table-time${waiting.slow ? ' is-slow' : ''}`}
+        data-testid="card-kitchen-wait"
+      >
+        <Icon name="clock" />
+        <Said
+          seen={S.pos.kitchen.waiting(waiting.minutes)}
+          spoken={S.pos.kitchen.waitingSpoken(waiting.minutes)}
+        />
+      </span>,
+    );
+  } else if (minutes !== undefined) {
     facts.push(<Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />);
   }
   if (unsent > 0) facts.push(<b className="pos-unsent">{S.pos.unsent(unsent)}</b>);
