@@ -20,6 +20,15 @@ export function inStep(status: SyncStatus): boolean {
 }
 
 /**
+ * Where the chip may give its place to "Listo: se subieron N pedidos" for a moment: in step, or a
+ * routine pull. TM-1568: over "No se pudo subir" too, which comes back after it; never over
+ * "Sin internet" or "Actualiza la app".
+ */
+export function noticeShowsIn(shown: SyncStatus): boolean {
+  return shown === 'syncing' || inStep(shown);
+}
+
+/**
  * TM-1563: whether orders kept with no internet just went up. Orders are counted while the
  * status is "offline" (and while they still wait after it); the notice comes once, when nothing
  * waits and the status is "Al día", for the orders the server took (those it refused since the

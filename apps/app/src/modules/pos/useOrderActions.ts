@@ -852,7 +852,9 @@ export function useOrderActions(
               return { tone: cutOff ? 'warn' : 'bad', text: said };
             }
             // Other stations are still unprinted: keep their entries, and what this copy did.
-            return { ...prev, items: outcome.ok ? rest : prev.items, lead: said };
+            // TM-1568: a printer fault of its own under the yellow offline note turns it red.
+            const tone = outcome.ok || cutOff ? prev.tone : 'bad';
+            return { ...prev, tone, items: outcome.ok ? rest : prev.items, lead: said };
           });
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });

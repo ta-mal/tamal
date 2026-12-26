@@ -263,8 +263,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     set({ outbox: next });
   }
 
-  async function countOutbox(db: LocalDb, locationId: string | null): Promise<number> {
+  async function countOutbox(
+    db: LocalDb,
+    locationId: string | null,
+    stillMine: () => boolean = () => true,
+  ): Promise<number> {
     const counts = await readOutbox(db, locationId);
+    // TM-1568: a cycle of a run that stopped meanwhile writes nothing more.
+    if (!stillMine()) return 0;
     setOutbox(counts);
     return (
       counts.waiting +
@@ -401,7 +407,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         // The device says there is no network: do not ask. What is on the device is enough.
         // TM-1568: an app too old, or a session the server ended, keeps its own word, as the
         // connectivity listener does: neither ends with the outage.
-        await countOutbox(db, run.locationId);
+        await countOutbox(db, run.locationId, stillMine);
         if (!stillMine()) return;
         const keeps = state.problem === 'upgradeRequired' || state.problem === 'unauthenticated';
         set({ phase: 'idle', problem: keeps ? state.problem : 'unreachable' });

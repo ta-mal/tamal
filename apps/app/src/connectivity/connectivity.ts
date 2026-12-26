@@ -226,7 +226,7 @@ export function observeApi(
         askedAt = monotonicNow();
       }
     } catch (error) {
-      note(error, startedAt);
+      note(error, askedAt);
       throw error;
     }
   }

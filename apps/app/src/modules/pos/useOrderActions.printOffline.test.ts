@@ -1,6 +1,7 @@
 import type { Order } from '@tamal/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { S } from '../../strings';
+import { useFloorBill } from './floor/useFloorBill';
 import { mount, render } from './order/hookHarness.testing';
 import { failedSendNote, type OrderTarget, useOrderActions } from './useOrderActions';
 
@@ -22,6 +23,12 @@ const store = vi.hoisted(() => {
   };
   const fail = () => Promise.resolve({ ok: false as const, reason: state.reason });
   const commands = {
+    sendOrder: () =>
+      Promise.resolve({
+        sent: [],
+        failed: [],
+        unprinted: [{ stationId: 's0', stationName: 'Cocina', reason: 'offline', lineIds: ['l0'] }],
+      }),
     reprintKitchen: fail,
     reprintVoid: fail,
     printBill: fail,
@@ -86,6 +93,19 @@ describe('a reprint with no network (TM-1568)', () => {
     expect(note?.text).toBe(S.pos.ticket.reprintFailed('Cocina', 'se acabó el papel.'));
   });
 
+  it('under the yellow note of an offline Enviar, a reprint out of paper turns it red', async () => {
+    const sent = await after(() => {
+      screen().send();
+    });
+    expect(sent?.tone).toBe('warn');
+    store.state.reason = 'paper_out';
+    const note = await after(() => {
+      screen().reprintKitchen('s0', 'Cocina');
+    });
+    expect(note?.lead).toBe(S.pos.ticket.reprintFailed('Cocina', 'se acabó el papel.'));
+    expect(note?.tone).toBe('bad');
+  });
+
   it('a Wi-Fi with no internet: a printer that does not answer is the printer', async () => {
     store.state.offline = 'server';
     const note = await after(() => {
@@ -93,6 +113,14 @@ describe('a reprint with no network (TM-1568)', () => {
     });
     expect(note?.tone).toBe('bad');
     expect(note?.text).toBe(S.pos.ticket.reprintFailed('Cocina', 'la impresora no responde.'));
+  });
+});
+
+describe('the bill printed from Mesas with no network (TM-1568)', () => {
+  it('says the internet is out, yellow, as on the order screen', async () => {
+    const bill = () => render(() => useFloorBill());
+    await bill().again('A');
+    expect(bill().note).toEqual({ tone: 'warn', text: S.pos.ticket.billOffline });
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { S } from '../strings';
-import { NO_WATCH, type UploadWatch, watchUploads } from './uploadWatch';
+import { NO_WATCH, noticeShowsIn, type UploadWatch, watchUploads } from './uploadWatch';
 
 /**
  * TM-1563: after orders waited with no internet, one notice says they went up. An order sent
@@ -34,6 +34,14 @@ describe('the notice when waiting orders went up', () => {
     watch = step(watch, 'notUploaded', 0, 1);
     expect(watch.done).toBe(1);
     expect(step(watch, 'notUploaded', 0, 1).done).toBeNull();
+  });
+
+  it('the notice shows over "No se pudo subir" for its moment, never over "Sin internet" (TM-1568)', () => {
+    expect(noticeShowsIn('notUploaded')).toBe(true);
+    expect(noticeShowsIn('upToDate')).toBe(true);
+    expect(noticeShowsIn('syncing')).toBe(true);
+    expect(noticeShowsIn('offline')).toBe(false);
+    expect(noticeShowsIn('update')).toBe(false);
   });
 
   it('a send while online says nothing', () => {
