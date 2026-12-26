@@ -1328,11 +1328,13 @@ The details:
    every check of the split shares (any dish of an equal split, a dish with no seat in a split
    by seat, by the split as the server held it or as the push leaves it) is on every check, so a
    payment on any check of the order counts; the device carries no raced take-off onto such a
-   copy, while a join's carry is still written there and held by the server. Known limit: a
-   split changed in an earlier push than the carry is read as it now stands (a split by dish
-   made from an equal one, the copy on an unpaid check, holds nothing), and a carry the server
-   accepted is read again on every later push, so a split change stamped before the carry that
-   arrives after it holds the order for good while one that arrives first does not (#1539);
+   copy, while a join's carry is still written there and held by the server. Known limits
+   (#1539): the split is read as the server held it before the carrying push or as that push
+   leaves it, never as it stood at the void, so a split that stops sharing the copy (an equal
+   split made a split by dish, the copy on an unpaid check), stamped before the carry, holds
+   nothing when it reaches the server first and holds the order when it arrives with or after
+   the carry; and a carry the server accepted is read again on every later push, so a split
+   that later makes the copy shared holds the order, even one stamped after the take-off;
    since v0.107.0 (#1539 item 8) the corte counts a carried void once with
    the take-off it ties it to, and both otherwise (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
