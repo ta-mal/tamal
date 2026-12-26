@@ -45,6 +45,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.context import PushContext
 from tamal_pos_core.hand_overs import canonical_staff as _staff
+from tamal_pos_core.hand_overs import gave_away_unverified
 from tamal_pos_core.hand_overs import waiter_at as waiter_at  # #1602: the rule is `hand_overs`
 from tamal_pos_core.table_cash import cross_stands
 
@@ -126,7 +127,7 @@ def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1576, #1591: a payout that pays a tip (`pays`) another standing payout the server holds
     (`ctx.tip_payouts`) already paid: two drawers paid the same tip. The other counts for a tip
     it pays now, or one of an order its waiter ever held (`_held_by`: security review, a
-    hand-over pushed later or a silent reassign (#1602 flags it, `hand_overs`) must not make a second
+    hand-over pushed later or a silent reassign (#1602 flags it) must not make a second
     payout of a paid tip look clean), never for a tip of a table its waiter never held (so a
     cashier's payout to herself never makes the honest one a second one once the order is on
     the server, unless she opened the table or rang a line on it; two payouts that both arrive
@@ -176,7 +177,9 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     named = set(movement.covers_payment_ids or ())
     orders, elsewhere = ctx.tip_orders, ctx.tips_elsewhere
     known = {i for i in named if i in orders or i in elsewhere}
-    if any(not pays(movement, i, orders, elsewhere) for i in known):
+    if any(not pays(movement, i, orders, elsewhere) for i in known) or any(
+        gave_away_unverified(orders[i], movement.from_staff_id) for i in named if i in orders
+    ):  # #1602: or he gave the table away by a hand-over the server marked
         flags.add(SyncFlag.tip_not_theirs)
     # every tip it names when the server holds them all; else it is short of those it holds
     # (security review: an id the server never holds must not hide a payout of 1 centavo)

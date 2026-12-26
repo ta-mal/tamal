@@ -571,9 +571,10 @@ class OrderEvent(Model):
         "marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked "
         "`pos.void` when it arrived is marked too. Since v0.125.0 (#1602, proposed): so is a "
         "`waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither "
-        "`by` nor `authorized_by` held `pos.reopen` as it arrived; a marked hand-over counts "
-        "toward who held the order (whose card tips are whose) only once an `event_vouched` of "
-        "the order that is not marked names it.",
+        "`by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than "
+        "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
+        "counts toward who held the order (whose card tips are whose) only once an "
+        "`event_vouched` of the order that is not marked names it.",
     )
 
 
@@ -1061,9 +1062,13 @@ class CashMovement(Model):
         "`assigned_to`. Since v0.125.0 (#1602, proposed): from the hand-overs that count: a "
         "`waiter_changed` not marked `unproven` (or vouched for) whose `from` held the order by "
         "the ones counted before it, chained from `opened_by`, each time the earliest (by `at`, "
-        "then id) from whoever holds it (a vouched one counts whoever holds it); each takes "
-        "effect at its `at`, never before the one before it in the chain. The rest move no tip "
-        "and flag the order `hand_over_unverified`. Read by every device and the server "
+        "then id) from whoever holds it (a vouched one counts whoever holds it; one made by its "
+        "`to` never beats a later one from the same holder made by the giver or a manager with "
+        "no hand-over back to her between them); each takes effect at its `at`, never before the "
+        "one before it in the chain. The rest move no tip and flag the order "
+        "`hand_over_unverified`; after a marked one whose `from` held the order, its tips are "
+        "nobody's until the next counted one. A payout to a waiter who made a marked hand-over "
+        "of the order is flagged `tip_not_theirs`. Read by every device and the server "
         "alike once they hold the order. A payment it names that is not such a tip (another "
         "waiter's, another location's, not a card payment or with no tip) stays owed to its "
         "waiter, and the payout is flagged `tip_not_theirs` when the server already holds that "

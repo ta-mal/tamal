@@ -22,7 +22,7 @@ from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
-from tamal_pos_core.tip_payout import tips_paid_of, waiter_at
+from tamal_pos_core.tip_payout import payout_flags, tips_paid_of, waiter_at
 
 ANA, BETO = UUID(int=15), UUID(int=16)
 PEOPLE = {**STAFF, ANA: ROLE_PERMISSIONS[Role.waiter], BETO: ROLE_PERMISSIONS[Role.waiter]}
@@ -90,15 +90,14 @@ def test_a_hand_over_by_a_third_waiter_is_kept_flagged_and_moves_no_tip() -> Non
     held = merged.document
     assert held.events[-1].unproven
     assert FLAG in held.flags and held.assigned_to == ANA
-    assert waiter_at(held, at(30)) == WAITER
-    # a card tip of the table after it stays Pedro's
-    tip = _handed(CARD, _move(1, 5, WAITER, ANA, by=BETO))
-    tip = _stored(tip)
-    assert tips_paid_of([_payout(1, 3683, [_pay_id(CARD)])], orders=[tip]) == {
-        _pay_id(CARD): _payout(1, 3683, [_pay_id(CARD)]).id
-    }
+    # security review round 1: from it until a manager vouches, the table's tips are nobody's
+    # (it came from Pedro, who held it): neither Pedro nor Ana is paid them
+    assert waiter_at(held, at(10)) == WAITER
+    assert waiter_at(held, at(30)) is None
+    tip = _stored(_handed(CARD, _move(1, 5, WAITER, ANA, by=BETO)))
+    to_pedro = _payout(1, 3683, [_pay_id(CARD)])
     to_ana = _payout(2, 3683, [_pay_id(CARD)]).model_copy(update={"from_staff_id": ANA})
-    assert tips_paid_of([to_ana], orders=[tip]) == {}
+    assert tips_paid_of([to_pedro, to_ana], orders=[tip]) == {}
     # with a manager's authorization it counts; with no staff list nobody is checked
     authorized = _stored(_handed(TABLE, _move(1, 20, WAITER, ANA, by=BETO, authorized_by=MANAGER)))
     assert FLAG not in authorized.flags and waiter_at(authorized, at(30)) == ANA
@@ -175,7 +174,51 @@ def test_a_hand_over_the_server_could_not_prove_counts_only_once_vouched() -> No
     # #1575: no PIN session of its maker on the tablet that pushed it
     move = _move(1, 20, WAITER, ANA).model_copy(update={"unproven": True})
     marked = _handed(TABLE, move)
-    assert waiter_at(marked, at(30)) == WAITER
+    # security review round 1: Pedro, who held it, keeps none of what Ana earns after it
+    assert (waiter_at(marked, at(10)), waiter_at(marked, at(30))) == (WAITER, None)
     vouch = event(9, "event_vouched", t=25, by=MANAGER, authorized_by=MANAGER)
     vouch = vouch.model_copy(update={"data": {"event_id": str(move.id), "cycle": 0}})
     assert waiter_at(edit(marked, 25, events=[*marked.events, vouch]), at(30)) == ANA
+    # Ana's next hand-over in the app does not end it (she never held the table by the counted
+    # ones): Beto's tips stay nobody's too, until a manager vouches
+    on = _handed(marked, _move(2, 40, ANA, BETO, by=BETO))
+    assert (waiter_at(on, at(30)), waiter_at(on, at(50))) == (None, None)
+
+
+def test_a_receivers_backdated_hand_over_never_pushes_out_the_one_the_giver_made() -> None:
+    # skeptic review round 1: Pedro hands the table to Carla at 30; Carla takes a card tip at
+    # 40; Ana's modified tablet then pushes Pedro to Ana, made by Ana, dated 10
+    honest = _stored(_handed(TABLE, _move(1, 30, WAITER, CASHIER)))
+    late = _handed(honest, _move(2, 10, WAITER, ANA, by=ANA))
+    held = _stored(honest, late)
+    assert waiter_at(held, at(40)) == CASHIER
+    assert FLAG in held.flags
+    # but a receiver's that came first in another time with the table still counts: Ana takes
+    # it at 20 and gives it back at 30; Pedro hands it to Beto at 40
+    cycle = (
+        _move(3, 20, WAITER, ANA, by=ANA),
+        _move(4, 30, ANA, WAITER),
+        _move(5, 40, WAITER, BETO),
+    )
+    again = _stored(_handed(TABLE, *cycle))
+    assert FLAG not in again.flags
+    assert [waiter_at(again, at(t)) for t in (25, 35, 45)] == [ANA, WAITER, BETO]
+
+
+def test_a_hand_over_dated_ahead_of_the_server_is_marked_and_its_payout_flagged() -> None:
+    # security review round 1: Pedro's tablet dates his hand-over to Ana 12 hours ahead, so the
+    # tips Ana earns would read as his until then
+    ahead = _handed(CARD, _move(1, 43200, WAITER, ANA))
+    received = replace(KNOWS, received_at=at(20))
+    held = merge_order(None, ahead, received).document
+    assert held is not None and held.events[-1].unproven
+    # within the clock skew tolerance it is not
+    near = merge_order(None, _handed(CARD, _move(1, 21, WAITER, ANA)), received).document
+    assert near is not None and not near.events[-1].unproven
+    # a payout to Pedro of a tip of the table is flagged
+    pay = _payout(1, 3683, [_pay_id(CARD)])
+    ctx = replace(KNOWS, tip_orders={_pay_id(CARD): held})
+    assert SyncFlag.tip_not_theirs in payout_flags(pay, ctx)
+    assert SyncFlag.tip_not_theirs not in payout_flags(
+        pay, replace(KNOWS, tip_orders={_pay_id(CARD): near})
+    )

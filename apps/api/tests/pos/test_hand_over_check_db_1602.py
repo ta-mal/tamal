@@ -47,10 +47,15 @@ def test_a_third_waiters_hand_over_is_stored_flagged_and_moves_no_tip(day: Day) 
     ana, beto = rig.person("waiter"), rig.person("waiter")
     shift = _open(day)
     card = _handed(_card_half(rig, day.centro, waiter, shift.id), waiter, ana, beto)
-    answer = rig.push(day.centro, orders=[card], shifts=[shift], sent=SENT)
-    (result,) = [r for r in answer.results if r.id == card.id]
-    assert isinstance(result, PushResult) and result.outcome.value == "applied", result
-    assert "hand_over_unverified" in result.flags
+    # and another table the receiver took herself
+    honest = _handed(_card_half(rig, day.centro, waiter, shift.id), waiter, ana, ana)
+    # everyone typed a PIN on the tablet, so only who made each hand-over decides
+    sessions = [rig.session(day.centro, who, at(-5)) for who in (waiter, ana, beto)]
+    answer = rig.push(
+        day.centro, orders=[card, honest], shifts=[shift], sessions=sessions, sent=SENT
+    )
+    flags = {r.id: list(r.flags) for r in answer.results if isinstance(r, PushResult)}
+    assert flags[card.id] == ["hand_over_unverified"] and flags[honest.id] == [], answer
     held = rig.stored(card.id)
     assert held is not None and "hand_over_unverified" in held.flags
     assert [e.unproven for e in held.events if e.kind is p.OrderEventKind.waiter_changed] == [True]
@@ -58,10 +63,6 @@ def test_a_third_waiters_hand_over_is_stored_flagged_and_moves_no_tip(day: Day) 
     to_ana = _movement(shift, TIP, CARD_TIP, ana, day.cashier, pay, 100)
     assert _payout_flags(rig, day, to_ana, 95) == ["tip_not_theirs"]
 
-    # the receiver's own hand-over of another table moves its tip: a payout to her is clean
-    honest = _handed(_card_half(rig, day.centro, waiter, shift.id), waiter, ana, ana)
-    answer = rig.push(day.centro, orders=[honest], sent=SENT)
-    (result,) = [r for r in answer.results if r.id == honest.id]
-    assert isinstance(result, PushResult) and "hand_over_unverified" not in result.flags, result
+    # the receiver's own hand-over moves the tip: a payout to her is clean
     to_her = _movement(shift, TIP, CARD_TIP, ana, day.cashier, honest.payments[0].id, 110)
     assert _payout_flags(rig, day, to_her, 105) == []

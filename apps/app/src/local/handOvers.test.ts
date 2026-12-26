@@ -19,12 +19,19 @@ const BASE = Date.parse('2026-12-01T20:00:00Z');
 const at = (s: number) => new Date(BASE + s * 1000).toISOString();
 const ms = (s: number) => BASE + s * 1000;
 
-function move(n: number, s: number, from: string, to: string, unproven = false): OrderEvent {
+function move(
+  n: number,
+  s: number,
+  from: string,
+  to: string,
+  unproven = false,
+  by: string = from,
+): OrderEvent {
   return {
     id: id(5000 + n),
     kind: 'waiter_changed',
     at: at(s),
-    by: from,
+    by,
     device_id: id(900),
     data: { from, to },
     ...(unproven ? { unproven: true } : {}),
@@ -73,8 +80,13 @@ describe('#1602 the hand-overs that count', () => {
 
   it('a hand-over the server marked moves no tip until a manager vouches for it', () => {
     const marked = move(1, 20, PEDRO, ANA, true);
-    expect(waiterAt(table([marked], ANA), ms(30))).toBe(PEDRO);
+    // security review: after Pedro's own marked hand-over his table's tips are nobody's
+    const held = table([marked], ANA);
+    expect([waiterAt(held, ms(10)), waiterAt(held, ms(30))]).toEqual([PEDRO, null]);
     expect(waiterAt(table([marked, vouch(1, marked.id)], ANA), ms(30))).toBe(ANA);
+    // Ana's next hand-over does not end it: she never held the table by the counted ones
+    const on = table([marked, move(2, 40, ANA, BETO, false, BETO)], BETO);
+    expect(waiterAt(on, ms(50))).toBeNull();
     // a reassign with no hand-over moves nothing either
     expect(waiterAt(table([], ANA), ms(30))).toBe(PEDRO);
   });
@@ -99,6 +111,18 @@ describe('#1602 the hand-overs that count', () => {
       const fixed = table([...events, vouch(1, toBeto.id)], CARLA);
       expect([waiterAt(fixed, ms(50)), waiterAt(fixed, ms(70))]).toEqual([BETO, CARLA]);
     }
+  });
+
+  it("a receiver's backdated hand-over never pushes out the one the giver made", () => {
+    // Pedro to Carla at 30; Ana's tablet pushes Pedro to Ana, made by Ana, dated 10
+    const late = table([move(1, 30, PEDRO, CARLA), move(2, 10, PEDRO, ANA, false, ANA)], CARLA);
+    expect(waiterAt(late, ms(40))).toBe(CARLA);
+    // a receiver's in another time with the table still counts
+    const cycle = table(
+      [move(3, 20, PEDRO, ANA, false, ANA), move(4, 30, ANA, PEDRO), move(5, 40, PEDRO, BETO)],
+      BETO,
+    );
+    expect([25, 35, 45].map((s) => waiterAt(cycle, ms(s)))).toEqual([ANA, PEDRO, BETO]);
   });
 
   it('a backdated hand-over never reaches into an earlier holder time', () => {
