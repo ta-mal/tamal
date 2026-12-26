@@ -13,6 +13,7 @@ import { StaffTokens } from './pin/pinSession';
 import { dropHeld, holdFor, onKitchenScreen } from './pin/resume';
 import { useIdleLock } from './pin/useIdleLock';
 import { HomeScreen } from './screens/HomeScreen';
+import { ScheduledPrint } from './modules/pos/ScheduledPrint';
 import { LockScreen } from './screens/LockScreen';
 import { PairScreen } from './screens/PairScreen';
 import { ScanScreen } from './screens/ScanScreen';
@@ -298,30 +299,36 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       );
     case 'device':
       if (device === null) return null;
-      return person === null ? (
-        <LockScreen
-          paired={device.paired}
-          verifierKeyB64={device.secrets.verifierKeyB64}
-          staff={staff}
-          tablet={tablet}
-          online={online && !unreachable}
-          notice={notice}
-          returning={returning}
-          onSomebodyElse={somebodyElse}
-          onEnter={enter}
-        />
-      ) : (
-        <HomeScreen
-          paired={device.paired}
-          person={person.who}
-          staff={staff}
-          tablet={tablet}
-          verifierKeyB64={device.secrets.verifierKeyB64}
-          tokens={person.tokens}
-          api={api}
-          onLock={lock}
-          onDeviceError={onDeviceError}
-        />
+      return (
+        <>
+          {/* #1649: the scheduled kitchen tickets come out while locked or in any module. */}
+          <ScheduledPrint deviceId={device.paired.deviceId} />
+          {person === null ? (
+            <LockScreen
+              paired={device.paired}
+              verifierKeyB64={device.secrets.verifierKeyB64}
+              staff={staff}
+              tablet={tablet}
+              online={online && !unreachable}
+              notice={notice}
+              returning={returning}
+              onSomebodyElse={somebodyElse}
+              onEnter={enter}
+            />
+          ) : (
+            <HomeScreen
+              paired={device.paired}
+              person={person.who}
+              staff={staff}
+              tablet={tablet}
+              verifierKeyB64={device.secrets.verifierKeyB64}
+              tokens={person.tokens}
+              api={api}
+              onLock={lock}
+              onDeviceError={onDeviceError}
+            />
+          )}
+        </>
       );
   }
 }

@@ -468,6 +468,11 @@ export const S = {
       // DECISION (proposed, recommended default, waiter loop r11, #1600): a take-out card in
       // "Sin mesa" says its bag is ready the way a tile does, in the words of a bag.
       readyTakeout: 'Lista para entregar',
+      // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
+      // later says when the guest comes, and while its dishes are held from the kitchen its pill
+      // reads "Programado" in place of "En cocina N min".
+      held: 'Programado',
+      pickup: (clock: string) => `Recoge ${clock}`,
       // DECISION (proposed, 2026-12-25, #1543): one tap on the chip marks the dishes served.
       serveSpoken: (table: string) => `Mesa ${table}, Lista para servir. Toca cuando la sirvas.`,
       served: (table: string) => `Mesa ${table}: servida.`,
@@ -1567,6 +1572,31 @@ export const S = {
         left: (n: number) =>
           n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
       },
+      // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out can
+      // be for later. Chips under the bar: "Ahora" (default) "15 min" "30 min" "45 min" "Otra
+      // hora"; the dishes reach the kitchen 15 minutes before; "Mandar ya" sends them at once.
+      pickup: {
+        group: '¿Para cuándo?',
+        now: 'Ahora',
+        preset: (minutes: number) => `${minutes} min`,
+        presets: [15, 30, 45] as readonly number[],
+        other: 'Otra hora',
+        at: (clock: string) => `Recoge ${clock}`,
+        title: '¿A qué hora recoge?',
+        subtitle: 'La hora de hoy en que viene el cliente.',
+        label: 'Hora',
+        save: 'Guardar',
+        past: 'Esa hora ya pasó. Elige una hora que falte.',
+        fireNow: 'Mandar ya',
+        fireNowFor: (clock: string) => `Mandar ya a cocina (recoge ${clock})`,
+        held: (fireClock: string) => `Programado: sale a cocina a las ${fireClock}`,
+        heldNoFire: (pickupClock: string) =>
+          `Programado para las ${pickupClock}: sale a cocina 15 min antes`,
+        heldToast: (label: string, text: string) => `${label}: ${text}`,
+        understood: 'Entendido',
+        printFailed: (who: string) =>
+          `No se imprimió la comanda programada de ${who}: avísale a cocina`,
+      },
       back: 'Volver a las mesas',
       loading: 'Abriendo el pedido…',
       missingTitle: 'No encontramos este pedido',
@@ -1882,6 +1912,7 @@ export const S = {
       bad_guests: 'Las personas son un número del 1 al 99.',
       bad_name: 'El nombre puede tener hasta 40 caracteres.',
       not_table_less: 'Las cuentas con mesa se llaman por su mesa.',
+      bad_pickup: 'No se entendió la hora. Elige otra.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
       merge_paid:

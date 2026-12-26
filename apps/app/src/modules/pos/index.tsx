@@ -5,6 +5,7 @@ import { SentToast, sentText, type SentNotice } from './SentToast';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useSyncState } from '../../local/store';
+import { S } from '../../strings';
 import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
@@ -55,10 +56,13 @@ export default function PosModule(props: ModuleScreenProps) {
             setFresh((n) => n + 1);
             setOrdering(target);
           }}
-          onSent={({ orderId, title, stations, rerouted }) => {
+          onSent={({ orderId, title, stations, rerouted, scheduled }) => {
             setSentNotice({
               target: { ...ordering, orderId, pay: false, split: false },
-              text: sentText(title, stations, rerouted),
+              text:
+                scheduled === undefined
+                  ? sentText(title, stations, rerouted)
+                  : S.pos.orderScreen.pickup.heldToast(title, scheduled),
             });
             setOrdering(null);
           }}

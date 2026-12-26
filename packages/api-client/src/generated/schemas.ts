@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.133.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.135.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2292,6 +2292,8 @@ export interface OrderChangedAt {
   name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
+  /** Since v0.135.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
+  pickup?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
   split?: string | null;
   /** Clock of `table_id` and `table_label`. */
@@ -2322,7 +2324,8 @@ export type OrderEventKind =
   | 'served'
   | 'allergy_checked'
   | 'event_vouched'
-  | 'line_remade';
+  | 'line_remade'
+  | 'kitchen_fired';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2504,6 +2507,10 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
+  /** Since v0.135.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  pickup_at?: string | null;
+  /** Since v0.135.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
+  pickup_due_at?: string | null;
   /**
    * @minimum 0
    * @maximum 9999

@@ -31,8 +31,10 @@ create function pg_temp.doc(id text, folio text, loc text default 'f3000000-0000
     'opened_at', '2026-12-03T14:00:00-06:00', 'opened_by', 'f3000000-0000-7000-8000-0000000000b1',
     'assigned_to', 'f3000000-0000-7000-8000-0000000000b1', 'device_id', 'f3000000-0000-7000-8000-0000000000d1',
     'closed_at', null, 'cancelled_at', null, 'merged_into_order_id', null, 'note', null, 'name', null, 'discount', null,
+    'pickup_at', null, 'pickup_due_at', null,
     'changed_at', jsonb_build_object('table', null, 'guests', null, 'assigned_to', null, 'note', null,
-                                     'name', null, 'channel', null, 'discount', null, 'split', null),
+                                     'name', null, 'channel', null, 'discount', null, 'split', null,
+                                     'pickup', null),
     'lines', jsonb_build_array(jsonb_build_object(
       'id', line, 'menu_item_id', 'f3000000-0000-7000-8000-000000000101', 'name', 'Taco', 'short_name', null,
       'qty', '1.000000', 'price', 2800, 'tax_rate', '0.1600', 'modifiers', '[]'::jsonb, 'note', null, 'seat', null,

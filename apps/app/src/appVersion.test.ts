@@ -98,6 +98,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.11.0')).toBe(true);
   });
 
+  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.12.0 does not read
+  // `pickup_at`: its Cocina shows a take-out for later the moment it is sent, so the kitchen cooks
+  // it at once, and it never prints its ticket at the fire time. 0.12.0 is the first that holds it.
+  it('is 0.12.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
+    expect(atLeast(least ?? '0', '0.12.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

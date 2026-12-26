@@ -26,6 +26,17 @@ export const K = {
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
+  // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
+  // later waits under "Programados" until 15 minutes before the guest comes; "Mandar ya" brings
+  // it to the screen at once. A ticket of one says "Recoge 13:40" in place of its age.
+  held: 'Programados',
+  pickup: (clock: string) => `Recoge ${clock}`,
+  fires: (clock: string) => `Sale ${clock}`,
+  firesOnSync: 'Sale al sincronizar',
+  dishes: (n: number) => (n === 1 ? '1 platillo' : `${String(n)} platillos`),
+  fireNow: 'Mandar ya',
+  fireNowFor: (title: string) => `Mandar ya a cocina: ${title}`,
+  fireFailed: 'No se pudo mandar a cocina. Intenta otra vez.',
   // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25, #1547):
   // a ticket with a dish marked "Alergia" says "ALERGIA" in red at the top and under the dish;
   // one tap on "Revisado" tells the waiter's tablet the kitchen saw it.

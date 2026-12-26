@@ -39,6 +39,11 @@ export interface KitchenTicketInput {
   context: TicketContext;
   /** Menu item id to its short kitchen name (`MenuItem.short_name`). */
   shortNames?: Readonly<Record<string, string>>;
+  /**
+   * #1649: when the guest comes for a take-out ("13:40", on the location's clock). Left out: no
+   * line. It prints as "RECOGE 13:40" under the header.
+   */
+  pickupClock?: string | null;
 }
 
 function isAddition(input: KitchenTicketInput): boolean {
@@ -154,6 +159,9 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
     center(destination, { bold: true, size: 'big' }),
     row(paper.folio(order.folio), formatClock(input.sentAt, context.location.timezone)),
   );
+  if (input.pickupClock != null && input.pickupClock !== '') {
+    blocks.push(center(paper.kitchen.pickup(input.pickupClock), { bold: true, size: 'tall' }));
+  }
   const guests =
     order.guests !== undefined && order.guests !== null ? paper.guests(order.guests) : '';
   if (waiter !== null) blocks.push(row(paper.kitchen.waiter(waiter), guests));

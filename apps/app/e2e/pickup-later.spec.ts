@@ -1,0 +1,262 @@
+import type { Locator } from '@playwright/test';
+import { expect, type Page, test } from './base';
+import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish, unfold } from './helpers';
+import { navigation } from './shell-helpers';
+
+/**
+ * A take-out for later (TM-1649), against the mock API: the "¿Para cuándo?" chips cost one tap
+ * for 15, 30 or 45 min and none for "Ahora"; "Recoge HH:MM" shows on the lit chip, on the floor
+ * card and in Cocina, where the order waits under "Programados" until "Mandar ya"; a named,
+ * timed take-out is never behind "Ver todos". Every test pairs its own tablet (what it sells stays
+ * on the tablet), makes its own dish and gives its orders names no other run uses.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+const CLOCK = /\d{1,2}:\d{2}/;
+
+async function makeDish(page: Page, name: string): Promise<string> {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price: 3500 },
+  });
+  expect(made.ok()).toBe(true);
+  return ((await made.json()) as { id: string }).id;
+}
+
+/** Takes the dish off the shared menu again. Best effort: the page may be gone. */
+async function removeDish(page: Page, id: string): Promise<void> {
+  await page.request
+    .patch(`/v1/menu/items/${id}`, {
+      headers: OWNER,
+      data: { is_active: false },
+      timeout: 5_000,
+    })
+    .catch(() => undefined);
+}
+
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
+const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
+const sinMesa = (page: Page) => page.getByRole('region', { name: 'Sin mesa' });
+const bar = (page: Page) => page.getByRole('group', { name: '¿Para cuándo?' });
+
+/** A tablet of its own: what it sells stays on it, so no other test sees these orders. */
+async function tablet(page: Page): Promise<void> {
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+}
+
+/** Counts the taps a test makes, so a number in an assertion is measured, not assumed. */
+class Taps {
+  count = 0;
+  async tap(target: Locator): Promise<void> {
+    this.count += 1;
+    await target.click();
+  }
+}
+
+async function startTakeout(page: Page, taps?: Taps): Promise<void> {
+  const button = page
+    .getByRole('group', { name: 'Pedido sin mesa' })
+    .getByRole('button', { name: 'Para llevar' });
+  if (taps === undefined) await button.click();
+  else await taps.tap(button);
+  await expect(page.getByRole('heading', { name: /Para llevar/ })).toBeVisible();
+  await expect(bar(page)).toBeVisible();
+}
+
+async function name(page: Page, who: string): Promise<void> {
+  await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
+  await page.keyboard.type(who);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
+}
+
+async function addDish(page: Page, dish: string, taps?: Taps): Promise<void> {
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
+  const face = menu(page).getByRole('button', { name: new RegExp(dish) });
+  if (taps !== undefined) taps.count += 1;
+  await tapDish(face);
+  // The order exists once its folio is in the header (hidden by CSS at this width).
+  await expect(page.locator('.pos-order-head .pos-folio')).toBeAttached();
+  await expect(ticket(page).getByRole('button', { name: /^Enviar \(1\)/ })).toBeVisible();
+}
+
+async function send(page: Page, taps?: Taps): Promise<void> {
+  const enviar = ticket(page).getByRole('button', { name: /^Enviar \(/ });
+  if (taps === undefined) await enviar.click();
+  else await taps.tap(enviar);
+}
+
+async function openCocina(page: Page): Promise<void> {
+  await navigation(page).getByRole('button', { name: 'Cocina', exact: true }).click();
+  await expect(page.getByTestId('cocina')).toBeVisible();
+}
+
+async function openFloor(page: Page): Promise<void> {
+  await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
+  await expect(sinMesa(page)).toBeVisible();
+}
+
+test.describe('a take-out for later (TM-1649)', () => {
+  test.setTimeout(150_000);
+
+  test('"30 min" is one tap after the dish and "Ahora" needs none', async ({ page }, info) => {
+    const dish = unique('Pozole');
+    const id = await makeDish(page, dish);
+    try {
+      await tablet(page);
+
+      // "30 min": Para llevar, the dish, then exactly one tap on the chip.
+      const later = new Taps();
+      await startTakeout(page, later);
+      await addDish(page, dish, later);
+      const afterDish = later.count;
+      await expect(bar(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await later.tap(bar(page).getByRole('button', { name: '30 min', exact: true }));
+      const pickupTaps = later.count - afterDish;
+      expect(pickupTaps).toBe(1);
+      const lit = bar(page).getByRole('button', { name: /^Recoge \d/ });
+      await expect(lit).toHaveAttribute('aria-pressed', 'true');
+      await expect(bar(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await send(page, later);
+      await expect(page.getByText(/Programado/).first()).toBeVisible();
+      info.annotations.push({
+        type: 'taps',
+        description: `30 min: ${String(pickupTaps)} after the dish, ${String(later.count)} in all`,
+      });
+
+      // "Ahora": no tap on the bar at all, and the order is a normal ticket in Cocina.
+      const dishNow = unique('Caldo');
+      const idNow = await makeDish(page, dishNow);
+      try {
+        await openFloor(page);
+        const now = new Taps();
+        await startTakeout(page, now);
+        await addDish(page, dishNow, now);
+        const beforeBar = now.count;
+        await expect(bar(page).getByRole('button', { name: 'Ahora' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        expect(now.count - beforeBar).toBe(0);
+        await send(page, now);
+        await expect(ticket(page).getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
+        await expect(page.getByText(/Programado/)).toHaveCount(0);
+        info.annotations.push({
+          type: 'taps',
+          description: `Ahora: 0 after the dish, ${String(now.count)} in all`,
+        });
+        await leaveOrder(page);
+        await openCocina(page);
+        await expect(page.getByTestId('cocina-ticket').filter({ hasText: dishNow })).toHaveCount(1);
+        // Only the 30 min order waits; the Ahora one is a live ticket, not a second held row.
+        await expect(page.locator('.cocina-held-row')).toHaveCount(1);
+        await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(0);
+      } finally {
+        await removeDish(page, idNow);
+      }
+    } finally {
+      await removeDish(page, id);
+    }
+  });
+
+  test('"Recoge" on the chip, the floor card and Cocina; "Mandar ya" makes it a live ticket', async ({
+    page,
+  }) => {
+    const dish = unique('Tinga');
+    const who = unique('Rosa');
+    const id = await makeDish(page, dish);
+    try {
+      await tablet(page);
+      await startTakeout(page);
+      await name(page, who);
+      await addDish(page, dish);
+      await bar(page).getByRole('button', { name: '30 min', exact: true }).click();
+      const lit = bar(page).getByRole('button', { name: /^Recoge \d/ });
+      await expect(lit).toHaveAttribute('aria-pressed', 'true');
+      const clock = (CLOCK.exec(await lit.innerText()) ?? [''])[0];
+      expect(clock).not.toBe('');
+      await send(page);
+      await expect(page.getByText(/Programado/).first()).toBeVisible();
+
+      // The floor card: its time and "Programado".
+      await expect(sinMesa(page)).toBeVisible();
+      const card = sinMesa(page).locator('[data-order-id]', { hasText: who });
+      await unfold(page, card);
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText(`Recoge ${clock}`);
+      await expect(card).toContainText('Programado');
+
+      // Cocina: under "Programados", and not a live ticket.
+      await openCocina(page);
+      const held = page.getByTestId('cocina-held');
+      await expect(held).toBeVisible();
+      const row = held.locator('.cocina-held-row', { hasText: who });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText(`Recoge ${clock}`);
+      await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(0);
+
+      // "Mandar ya": the row goes, a live ticket comes, its header says "Recoge HH:MM".
+      await row.getByRole('button', { name: /^Mandar ya/ }).click();
+      await expect(held.locator('.cocina-held-row', { hasText: who })).toHaveCount(0);
+      const live = page.getByTestId('cocina-ticket').filter({ hasText: dish });
+      await expect(live).toHaveCount(1);
+      await expect(live.getByTestId('cocina-pickup')).toHaveText(`Recoge ${clock}`);
+    } finally {
+      await removeDish(page, id);
+    }
+  });
+
+  test('a named take-out with a pickup time is visible without "Ver todos", past 3 other open ones', async ({
+    page,
+  }) => {
+    const dish = unique('Gordita');
+    const who = unique('Lupe');
+    const id = await makeDish(page, dish);
+    try {
+      await tablet(page);
+      // Three other open take-outs, unnamed, each with a dish left unsent.
+      for (let n = 0; n < 3; n += 1) {
+        await startTakeout(page);
+        await addDish(page, dish);
+        await leaveOrder(page);
+        await expect(sinMesa(page)).toBeVisible();
+      }
+      // The named one, for later.
+      await startTakeout(page);
+      await name(page, who);
+      await addDish(page, dish);
+      await bar(page).getByRole('button', { name: '45 min', exact: true }).click();
+      await expect(bar(page).getByRole('button', { name: /^Recoge \d/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await send(page);
+      await expect(page.getByText(/Programado/).first()).toBeVisible();
+
+      await expect(sinMesa(page)).toBeVisible();
+      const card = sinMesa(page).locator('[data-order-id]', { hasText: who });
+      await expect(card).toHaveCount(1);
+      // Visible with the strip folded: "Ver todos" is still there, and nobody tapped it.
+      await expect(card).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Ver todos/ })).toBeVisible();
+      await expect(card).toContainText(/Recoge \d/);
+    } finally {
+      await removeDish(page, id);
+    }
+  });
+});

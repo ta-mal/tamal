@@ -76,6 +76,8 @@ import { joinMarksOf } from '../floor/otherJoins';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
+import { PickupBar } from './PickupBar';
+import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
 import { Ticket, useTablet } from './Ticket';
@@ -106,6 +108,8 @@ interface OrderScreenProps {
     stations: string[];
     /** Tickets that came out at another printer: the toast names it (#1070). */
     rerouted: SentReroute[];
+    /** #1649: a take-out for later: what the toast says in place of "enviado a ..." (scheduled). */
+    scheduled?: string;
   }) => void;
   /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
   onOpenAnother?: (target: OrderTarget) => void;
@@ -234,6 +238,8 @@ export function OrderScreen({
   // #1246: the optional name of an order with no table.
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
+  // #1649: "¿Para cuándo?" of a take-out.
+  const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
   const payAfterSend = useRef(false);
   const actions = useOrderActions(
@@ -241,10 +247,16 @@ export function OrderScreen({
     order,
     setOrderId,
     weightItems,
-    (names, rerouted) => {
+    (names, rerouted, scheduled) => {
       if (payAfterSend.current) return;
       if (onSent === undefined || orderIdRef.current === null) return;
-      onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names, rerouted });
+      onSent({
+        orderId: orderIdRef.current,
+        title: titleRef.current,
+        stations: names,
+        rerouted,
+        ...(scheduled === undefined ? {} : { scheduled }),
+      });
     },
   );
   const stations = useStations();
@@ -897,6 +909,21 @@ export function OrderScreen({
   return (
     <div className="pos-order">
       {header}
+      {canSell && pickupState.offered && provisional === null && (
+        <PickupBar
+          pickupAt={pickupState.pickupAt}
+          order={order}
+          timeZone={voidInfo.timeZone}
+          onChoose={pickupState.choose}
+          onFire={
+            order === null
+              ? undefined
+              : () => {
+                  commands?.fireKitchen(order.id).catch(() => undefined);
+                }
+          }
+        />
+      )}
       <OrderSyncNote />
       <JoinNotice text={joinNotice.text} />
       {order !== null && (
@@ -912,9 +939,9 @@ export function OrderScreen({
           onJoined={setOrderId}
         />
       )}
-      {(guestState.error ?? nameState.error) !== null && (
+      {(guestState.error ?? nameState.error ?? pickupState.error) !== null && (
         <p role="alert" className="pos-detail-empty">
-          {guestState.error ?? nameState.error}
+          {guestState.error ?? nameState.error ?? pickupState.error}
         </p>
       )}
       {naming && (
