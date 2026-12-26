@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.121.0** (`API_VERSION` 0.121.0; v0.121.0, 2026-12-26, #1565 and #1539, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.122.0** (`API_VERSION` 0.122.0; v0.122.0, 2026-12-26, #1565 and #1539, proposed, recommended
 default (ERMO did not answer): no field change, no migration; the corte's carry tie (5.5): a join's carry of a carried void the corte
 tied to its take-off is tied to that carry, so a chained carry counts once (a carry tied to a carry backs none); a copy is a version's
 copy only under the id made from the version and its order, on the carry's order and the take-off's; a carry reads only the take-offs of
@@ -8,8 +8,16 @@ its own dish and version; a birth in `data.copy_of` (rule 10) counts only in one
 seconds, at most six digits of fraction, `Z` or `+hh:mm`, a real date and time, 1970 to the calendar's last instant), compared to the
 microsecond on the device too, and only in an entry whose `copy`, `dish` and `line` are canonical UUIDs; a tied carry is left out by its
 order and line; minimum app version unchanged by this version (an older device's own corte counts a chained carry twice, and reads a
-birth in another form, until it updates; no device writes one); HEADS-UP: 0.120.0 is TM-1576 (#1589), merged first, and open PR #1596
-claims 0.119.0, so this takes 0.121.0; v0.120.0, 2026-12-26, #1576, proposed, recommended default
+birth in another form, until it updates; no device writes one); HEADS-UP: 0.120.0 (TM-1576, #1589) and 0.121.0 (TM-1580, #1596)
+merged first, so this takes 0.122.0; v0.121.0, 2026-12-26, #1580, proposed, recommended default:
+additive, the order event kind `event_vouched`: a manager vouches, with their PIN every time, for an event the server marked `unproven`
+(`data`: `{event_id, cycle}`; `authorized_by` needs `pos.void`); the marked event keeps its mark and a `kitchen_ready`, `allergy_checked` or
+`served` so vouched counts again; a vouch the server could not prove, or whose authorizer lacks `pos.void`, is stored, flagged and marked
+itself; a marked `served` no longer counts either (section "Dishes ready"); migration `20261226050000_pos_order_event_vouched.sql`;
+HEADS-UP, minimum app version 0.10.0 (`render.yaml`; Render needs the new value on deploy; 0.9.0 is TM-1576's): an
+older tablet ignores the `unproven` mark and trusts a forged cook's "Listo" or "Revisado", and knows no vouch; reserved as 0.118.0 and
+0.119.0, but TM-1539's #1588 and TM-1576's #1589 merged 0.118.0 and 0.120.0 first, so this takes 0.121.0;
+v0.120.0, 2026-12-26, #1576, proposed, recommended default
 "propina-tuya": a waiter's cash at the table is worth its `amount` to her hand-in, never its `tip` (`HandIn.pending` and `received`,
 `CashMovement.covers_payment_ids`), and the cash movement kind `tip_payout` (the cashier's "Recibir" pays her card tips from the drawer:
 `from_staff_id` and `covers_payment_ids` required, no `from_shift_id`; leaves the drawer like a `cash_out`; a tip is paid by the earliest
@@ -1548,7 +1556,7 @@ The details:
       when its version was born, the `at` its `merged_in` event's `data.copy_of` names for
       it (none: its `created_at`), so of two unsent changes two devices folded apart, the
       one made last counts, not the one folded last; an `at` counts only with its offset, no
-      later than its own event plus the clock tolerance (to the microsecond), since v0.121.0
+      later than its own event plus the clock tolerance (to the microsecond), since v0.122.0
       (#1565, proposed) only in one strict RFC 3339 form (`2026-12-25T09:00:00.123456-06:00`:
       upper-case `T` and `Z`, whole seconds, at most six digits of fraction, `Z` or `+hh:mm`,
       a real date and time, from 1970 to the calendar's last instant), for a copy whose id is its
@@ -1836,7 +1844,7 @@ itself: no `merged_in` event of S at its void's instant and by its person) befor
 up to the clock tolerance after it), for the same units, that is V: a fold copy of V on S (S's
 `copy_of` names it), or V itself rung on S when a `merged_in` event of A from S at an instant S
 was folded into A names X and L's void is before that instant (or up to the tolerance after).
-Since v0.121.0 (#1565, proposed, recommended default): X counts as a copy of V, and L as a fold
+Since v0.122.0 (#1565, proposed, recommended default): X counts as a copy of V, and L as a fold
 copy of V on S, only when its id is the one made from V and its own order (section 5.1, client
 rule 17); and L may also be a carried void on S the corte tied to a take-off, of the same dish,
 `sent_at`, units and version (a join of S into A carried S's carried void onto A's copy, rule 2f,
@@ -1855,7 +1863,7 @@ the take-off itself counted, by whoever made it: no role is read, so a person's 
 no PIN backs a carry too (and is held `permission_missing`) (rule 2f); with a chained carry, two
 cooked dishes per take-off, the residual of rule 2f's join of a carried void. From v0.82.0 to v0.104.0 the corte left out a carried void it could tie
 to its bill, a carry of a carry included; from v0.105.0 to v0.106.0 it counted every one; from
-v0.107.0 to v0.120.0 it counted a chained carry once more than the dish.
+v0.107.0 to v0.121.0 it counted a chained carry once more than the dish.
 `OrderSummary.voided_lines`, an order's own trail, still counts every voided sent line. The
 device's own corte counts the same. `tamal_pos_core.kitchen_voids` is the sum.
 
@@ -2383,6 +2391,22 @@ modified tablet passing a real cook's id clears no ticket and checks no dish (Co
 the floor tile's "Lista para servir" alike; `tamal_pos_core.allergy_checked_at` skips it too). An event the
 device made and the server has not answered yet carries no mark and counts. The floor tile reads a "Listo"
 with the same rule as Cocina (the staff list and the mark). An event stored before v0.117.0 carries false.
+Since v0.121.0 (#1580, proposed, recommended default): the mark never changes, but a manager can vouch for
+the event. A Cocina ticket says which of its "Listo" or "Revisado" the server could not prove ("Listo de
+Chuy sin comprobar"); "Confirmar" asks a manager's PIN, every time, and adds an `OrderEvent` of kind
+`event_vouched`: `by` the person at the screen, `authorized_by` the manager with the proof of the PIN
+(section 5.7: the event message, which signs the kind, the order and `data.cycle`, the order's
+`reopen_count`), and `data.event_id` the marked event of the same order. It is added like any event (union
+by id). It counts when the server did not mark it: the server marks it, as any event, when it cannot prove
+its people, and also when its `authorized_by` is missing or did not hold `pos.void` when it arrived (the
+order is flagged `permission_missing` too). A `kitchen_ready`, `allergy_checked` or `served` that is marked
+counts again once such a vouch names it, everywhere the mark is read (and in
+`tamal_pos_core.allergy_checked_at` and `served_at`); the marked event itself keeps `unproven: true`. The
+answer is the same in any order of arrival, the vouch before the event included. A `served` the server
+marked counts nowhere until vouched, like a marked "Listo" (the app offers a vouch only on Cocina's "Listo"
+and "Revisado"; the waiter taps "Lista para servir" again). The cook can also tap "Listo" or "Revisado"
+again with her own PIN. `data.event_id` counts only in the id's canonical form (lowercase, with hyphens,
+as a device writes it), so the server and every tablet read the same vouch.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

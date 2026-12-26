@@ -22,6 +22,7 @@ from pydantic import AwareDatetime
 
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderEventKind
+from tamal_pos_core.event_proofs import counts, vouched_events
 from tamal_pos_core.served import line_ids_of
 
 
@@ -34,9 +35,11 @@ def allergy_checked_at(
     `PushContext.former_staff`): a check by a cook who left no longer counts, here as on the
     tablets."""
     checked: dict[UUID, AwareDatetime] = {}
+    vouched = vouched_events(order)
     for event in order.events:
-        # #1575: nor one the server could not prove its person for (a forged cook's id).
-        if event.kind is not OrderEventKind.allergy_checked or event.unproven:
+        # #1575: nor one the server could not prove its person for (a forged cook's id), unless
+        # a manager vouched for it (#1580).
+        if event.kind is not OrderEventKind.allergy_checked or not counts(event, vouched):
             continue
         if Permission.pos_kitchen not in staff.get(event.by, ()):
             continue

@@ -128,8 +128,11 @@ export type AuthorizedThing =
   | 'item_sold_out'
   | 'item_available';
 
-/** The order events a manager's PIN can allow: a reopen and a cancel. */
-export type AuthorizedEventKind = 'reopened' | 'cancelled';
+/**
+ * The order events a manager's PIN can allow: a reopen, a cancel and (#1580) a vouch for an event
+ * the server could not prove.
+ */
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;

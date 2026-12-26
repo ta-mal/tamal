@@ -6,7 +6,7 @@ import {
   stationOf,
 } from '../../../local/kitchenDocs';
 import { liveLineIds } from '../../../local/orderDocs';
-import { type KitchenStaff, marksReady } from '../order/allergy';
+import { isProven, type KitchenStaff, marksReady, vouchedIds } from '../order/allergy';
 
 /**
  * #1541: what a table's tile says about its food. The clock of a table with food in the kitchen
@@ -45,7 +45,8 @@ const NOBODY: KitchenStaff = new Map();
 
 /**
  * The ids the events of `kind` name on this order (`kitchen_ready` or `served`). A "Listo" only
- * from whom Cocina takes one (#1573, #1575: `marksReady`), so a tile and a ticket agree.
+ * from whom Cocina takes one (#1573, #1575: `marksReady`), so a tile and a ticket agree; a
+ * `served` only when the server proved it or a manager vouched for it (#1580).
  */
 function namedIds(
   order: Order,
@@ -53,10 +54,12 @@ function namedIds(
   kitchen: KitchenStaff = NOBODY,
 ): Set<string> {
   const found = new Set<string>();
+  const vouched = vouchedIds(order);
   for (const event of order.events ?? []) {
     if (event.kind !== kind) continue;
-    // TODO: #1580 a `served` the server marked unproven still counts here.
-    if (kind === 'kitchen_ready' && !marksReady(event, kitchen)) continue;
+    // #1580: a `served` the server marked counts no more than a marked "Listo", until vouched.
+    if (kind === 'kitchen_ready' ? !marksReady(event, kitchen, vouched) : !isProven(event, vouched))
+      continue;
     const ids = event.data?.line_ids;
     if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') found.add(id);
   }

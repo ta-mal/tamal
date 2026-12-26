@@ -1,6 +1,6 @@
 {
   "name": "@tamal/app",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "The Tamal app (web build): pairing a tablet and opening it with a staff PIN.",
   "type": "module",
