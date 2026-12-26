@@ -569,7 +569,12 @@ class OrderEvent(Model):
         "answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count "
         "either; any of the three counts again once an `event_vouched` of the order that is not "
         "marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked "
-        "`pos.void` when it arrived is marked too.",
+        "`pos.void` when it arrived is marked too. Since v0.127.0 (#1602, proposed): so is a "
+        "`waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither "
+        "`by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than "
+        "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
+        "counts toward who held the order (whose card tips are whose) only once an "
+        "`event_vouched` of the order that is not marked names it.",
     )
 
 
@@ -629,6 +634,15 @@ class SyncFlag(StrEnum):
     tip_not_theirs = "tip_not_theirs"
     tip_amount_mismatch = "tip_amount_mismatch"
     tip_paid_self = "tip_paid_self"
+    # Since v0.127.0 (#1602, proposed): the order has a table hand-over (`waiter_changed`) the
+    # server does not count toward who held it: marked `unproven` (no PIN session of its maker, or
+    # a maker who was neither its `from`, its `to` nor a manager) and not vouched for, or whose
+    # `from` did not hold the order by the hand-overs counted before it (two tablets handing it
+    # on at once, a forged one); or its `assigned_to` is not who the counted hand-overs leave
+    # holding it (a reassign with no hand-over). Worked out from the document on every push, so it
+    # goes when a manager's `event_vouched` makes the history whole. Holds nothing and refuses
+    # nothing: card tips follow the counted hand-overs only (`CashMovement.covers_payment_ids`).
+    hand_over_unverified = "hand_over_unverified"
 
 
 class OrderChangedAt(Model):
@@ -1044,12 +1058,18 @@ class CashMovement(Model):
         "payment another stored payout paid is stored and flagged "
         "`duplicate_hand_in`, and its amount still left its drawer. Since v0.123.0 (#1591, "
         "proposed): a payout pays only the card tips of the waiter it names, `from_staff_id`: "
-        "the waiter who held the order when the card payment was made (the order's "
-        "`waiter_changed` events; before the first, `opened_by`; after the last, never "
-        "`assigned_to` alone: with "
-        "`opened_by` counting 1 and each hand-over adding 1 to its `to` and taking 1 from its "
-        "`from`, the only person above 0, else the last `to` above 0, else the last `to`), "
-        "read by every device and the server "
+        "the waiter who held the order when the card payment was made, never read from "
+        "`assigned_to`. Since v0.127.0 (#1602, proposed): from the hand-overs that count: a "
+        "`waiter_changed` not marked `unproven` (or vouched for) whose `from` held the order by "
+        "the ones counted before it, chained from `opened_by`, each time the earliest (by `at`, "
+        "then id) from whoever holds it (a vouched one counts whoever holds it); each takes "
+        "effect at its `at`, never before the one before it in the chain. The rest move no tip "
+        "and flag the order `hand_over_unverified`. A payout of a tip the hand-overs leave in "
+        "doubt is flagged `tip_not_theirs`: to a waiter who made a marked hand-over of the order "
+        "from himself, or with a marked one from him dated in his time with the order before "
+        "the payment, or when a hand-over from his giver to someone else dated at or after his "
+        "does not count or is dated by the payment, or, in the last time with the order, when "
+        "`assigned_to` names someone else. Read by every device and the server "
         "alike once they hold the order. A payment it names that is not such a tip (another "
         "waiter's, another location's, not a card payment or with no tip) stays owed to its "
         "waiter, and the payout is flagged `tip_not_theirs` when the server already holds that "

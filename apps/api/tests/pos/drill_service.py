@@ -235,6 +235,14 @@ def added(order: p.Order, line: p.OrderLine, minute: float, **update: Any) -> p.
     return edited(order, lines=[*order.lines, line], updated_at=at(minute), **update)
 
 
+def handed(order: p.Order, device: UUID, minute: float, by: UUID, to: UUID) -> p.OrderEvent:
+    """#1602: the `waiter_changed` the app writes when the table goes from its holder to `to`."""
+    return p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.waiter_changed, at=at(minute), by=by, device_id=device,
+        data={"from": str(order.assigned_to), "to": str(to)},
+    )  # fmt: skip
+
+
 def clocks(order: p.Order, minute: float, *facts: str) -> p.OrderChangedAt:
     return order.changed_at.model_copy(update=dict.fromkeys(facts, at(minute)))
 
@@ -266,12 +274,18 @@ def shared_work(svc: Service, seen_a: dict[UUID, p.Order], seen_b: dict[UUID, p.
     # S2: both give the table to someone else (b later: Caro keeps it) and each adds a taco;
     # later b writes a note, then changes it. Total: a plate and two tacos. S2 is in all of b's
     # pushes.
+    # #1602: each with its hand-over, as the app writes it (a's by the holder, b's by Caro
+    # taking it): the earlier counts for the tips, so S2 is flagged `hand_over_unverified`
     o = seen_a[s2]
     taco = rig.line(a.id, o.checks[0].id, beto, price=TACO, t=41)
-    a.did(41, added(o, taco, 41, assigned_to=svc.ana, changed_at=clocks(o, 40, "assigned_to")))
+    give = handed(o, a.id, 40, o.assigned_to, svc.ana)
+    a.did(41, added(o, taco, 41, assigned_to=svc.ana, changed_at=clocks(o, 40, "assigned_to"),
+                    events=[*o.events, give]))  # fmt: skip
     o = seen_b[s2]
     taco = rig.line(b.id, o.checks[0].id, caro, price=TACO, t=46)
-    s2_b = added(o, taco, 46, assigned_to=caro, changed_at=clocks(o, 45, "assigned_to"))
+    take = handed(o, b.id, 45, caro, caro)
+    s2_b = added(o, taco, 46, assigned_to=caro, changed_at=clocks(o, 45, "assigned_to"),
+                 events=[*o.events, take])  # fmt: skip
     b.did(46, s2_b)
     for minute, note in ((160, "cumpleaños"), (220, "cumpleaños, sin picante")):
         s2_b = edited(
