@@ -16,7 +16,7 @@ from pos_documents import MANAGER, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import OrderEvent, OrderEventKind, SyncFlag
-from tamal_pos_core import copy_of, corte_voids
+from tamal_pos_core import copy_of
 from tamal_pos_core.shifts import kitchen_voids
 
 N = 30
@@ -46,8 +46,9 @@ def parsed(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         count[0] += sum(_named(e) for e in listed)
         return real(listed, *args, **kwargs)  # type: ignore[arg-type]
 
+    # #1565 review round 1: the corte reads `copy_of` through `copy_of.canonical_copies`, which
+    # calls `copy_of.copies_in`, so one patch counts every parse.
     monkeypatch.setattr(copy_of, "copies_in", counting)
-    monkeypatch.setattr(corte_voids, "copies_in", counting)
     return count
 
 
