@@ -77,7 +77,7 @@ describe('the corte lists the drops to the safe apart (#1656)', () => {
     expect(drops).toMatch(/Total a caja fuerte +\$1,500\.00/);
     expect(drops).toMatch(/No es un gasto\./);
     expect(drops).not.toMatch(/Depósito al banco/);
-    expect(drops).not.toMatch(/abajo de cero/);
+    expect(drops).not.toMatch(/bajo cero/);
   });
 
   it('keeps bank deposits and other cash outs in the movements, without the drops', () => {
@@ -90,7 +90,7 @@ describe('the corte lists the drops to the safe apart (#1656)', () => {
   it('flags a drawer below zero with the report’s amount, blaming no one movement', () => {
     const over = printed({ ...report, safe_drops_over: centavos(50000) });
     expect(section(over, 'RETIROS A CAJA FUERTE')).toMatch(
-      /Debía haber quedó \$500\.00 abajo de cero: salió más efectivo del que había\. Revisa los retiros y las salidas\./,
+      /El efectivo esperado quedó \$500\.00 bajo cero: salió más efectivo del que había\. Revisa los retiros y las salidas\./,
     );
   });
 

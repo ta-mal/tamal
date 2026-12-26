@@ -6,7 +6,7 @@ the database.
   corte sums it apart from a bank deposit (`ShiftReport.safe_drops`).
 - The server checks who may take cash out: a waiter's drop alone is stored and flagged
   `permission_missing`; with a manager's real PIN proof it is not; a proof the manager made for
-  another movement does not stand behind it.
+  another movement, another kind or another reason does not stand behind it.
 - A drop of more than the drawer holds is stored, never refused, and the corte flags it
   (`safe_drops_over`); the corte is the same whether a sale another register device rang into
   the drawer arrives before or after the drop.
@@ -49,12 +49,17 @@ def _move(
     )  # fmt: skip
 
 
-def _allowed(rig: Rig, drop: p.CashMovement, manager: UUID, *, signed_kind: str) -> p.CashMovement:
-    """`drop` allowed by `manager`'s PIN typed on its device; the proof signs `signed_kind`."""
+def _allowed(
+    rig: Rig, drop: p.CashMovement, manager: UUID, *, signed_kind: str,
+    signed_reason: str | None = None,
+) -> p.CashMovement:  # fmt: skip
+    """`drop` allowed by `manager`'s PIN typed on its device; the proof signs `signed_kind` and
+    `signed_reason` (the drop's own reason when None)."""
     key = pin.proof_key(verifier_key(rig.salts[drop.device_id]), rig.pin_keys[manager])
+    reason = drop.reason_code if signed_reason is None else signed_reason
     message = pin.cash_movement_authorization_message(
         manager, drop.device_id, drop.id, drop.created_at, signed_kind, drop.amount,
-        shift_id=drop.shift_id, created_by=drop.created_by, reason_code=drop.reason_code,
+        shift_id=drop.shift_id, created_by=drop.created_by, reason_code=reason,
     )  # fmt: skip
     return drop.model_copy(
         update={"authorized_by": manager, "authorization_proof": pin.prove(key, message)}
@@ -124,17 +129,21 @@ def test_a_drop_needs_the_cash_permission_and_a_managers_real_pin(day: Day) -> N
     copied = _move(shift, 10000, waiter, 94).model_copy(
         update={"authorized_by": manager, "authorization_proof": deposit.authorization_proof}
     )
-    cash = [alone, allowed, moved, deposit, copied]
+    # the same movement the manager allowed as a withdrawal to the bank, pushed as a drop: the
+    # proof signs the reason, so it does not stand behind the drop
+    relabelled = _allowed(rig, _move(shift, 5000, waiter, 95), manager, signed_kind="withdrawal",
+                          signed_reason="bank_deposit")  # fmt: skip
+    cash = [alone, allowed, moved, deposit, copied, relabelled]
     answer = rig.push(device, cash=cash, sessions=sessions, sent=SENT)
     assert "permission_missing" in _flags(answer, alone)
     assert _flags(answer, allowed) == []
     assert _flags(answer, deposit) == []
-    for borrowed in (moved, copied):
+    for borrowed in (moved, copied, relabelled):
         assert "identity_unverified" in _flags(answer, borrowed)
     # every one is stored and its cash left the drawer; the bank withdrawal is no drop
     report = _report(day, shift)
-    assert report.safe_drops == 40000
-    assert report.expected_cash == FLOAT - 50000
+    assert report.safe_drops == 45000
+    assert report.expected_cash == FLOAT - 55000
 
 
 @pytest.mark.db

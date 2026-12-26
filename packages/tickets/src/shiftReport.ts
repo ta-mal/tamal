@@ -63,8 +63,9 @@ function safeDropIds(movements: readonly CashMovement[]): Set<string> {
 /**
  * #1656 (proposed, "retiro-fuerte"): "RETIROS A CAJA FUERTE": each drop, and each correction of one
  * as its effect on the drops (review R1: a correction that gives $25 back to the drawer reads
- * "-$25.00" here, so the lines add up to the total), the report's total (`safe_drops`), and, when
- * "Debía haber" is below zero, by how much (`safe_drops_over`). Nothing on a corte with no drop.
+ * "-$25.00" here, so the lines add up to the total, unless a correction gives back more than its
+ * drop: that drop counts 0, never less), the report's total (`safe_drops`), and, when the expected
+ * cash is below zero, by how much (`safe_drops_over`). Nothing on a corte with no drop.
  */
 function safeDropBlocks(
   report: ShiftReport,

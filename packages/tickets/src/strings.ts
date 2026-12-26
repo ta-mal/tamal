@@ -236,7 +236,7 @@ export const paper = {
     safeDropsTotal: 'Total a caja fuerte',
     safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
     safeDropsOver: (amount: string) =>
-      `Debía haber quedó ${amount} abajo de cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
+      `El efectivo esperado quedó ${amount} bajo cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
     movements: 'MOVIMIENTOS DE EFECTIVO',
     noMovements: 'Sin movimientos.',
     movement: {
