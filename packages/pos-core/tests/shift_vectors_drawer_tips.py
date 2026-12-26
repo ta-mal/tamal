@@ -8,6 +8,7 @@ from uuid import UUID
 from pos_documents import (
     CASHIER,
     MANAGER,
+    TABLE,
     WAITER,
     at,
     edit,
@@ -26,8 +27,10 @@ ANA = UUID(int=15)
 COLLECTS = frozenset({"drawer_tips_owed", "drawer_tips_paid_elsewhere"})
 
 
-def _closed(n: int, pay: p.Payment, *events: p.OrderEvent) -> p.Order:
-    doc = order([line(n, pay.amount)], payments=[pay], id=uid(9, n), folio=f"A-{n:04d}")
+def _closed(n: int, pay: p.Payment, *events: p.OrderEvent, table: UUID | None = TABLE) -> p.Order:
+    doc = order(
+        [line(n, pay.amount)], payments=[pay], id=uid(9, n), folio=f"A-{n:04d}", table_id=table
+    )
     t = (pay.created_at - at(0)).total_seconds() + 1
     instant: dict[str, Any] = {"closed_at": at(t)}
     every = [*events, event(n, "closed", t=t)]
@@ -74,7 +77,8 @@ def _documents() -> tuple[list[p.Order], list[p.CashMovement]]:
     rung = _closed(4, _pay(4, 8000, 800, by=WAITER, t=26))  # Pedro rang it in himself
     handed = _pay(5, 20000, 2000, t=40)
     to_ana = _closed(5, handed, _handed_to_ana(30))  # Ana's table when it was paid
-    orders = [drawer, card, kept, rung, to_ana]
+    counter = _closed(6, _pay(6, 9000, 900, t=28), table=None)  # a counter sale: the drawer's
+    orders = [drawer, card, kept, rung, to_ana, counter]
     moves = [
         _payout(1, WAITER, 5790, [drawer.payments[0].id]),  # pays the drawer tip
         _payout(2, WAITER, 2000, [handed.id], t=61),  # not Pedro's: pays nothing, still left
@@ -85,8 +89,9 @@ def _documents() -> tuple[list[p.Order], list[p.CashMovement]]:
 def drawer_tips() -> list[tuple[Any, ...]]:
     """Tips a drawer owes waiters: a cash tip taken at the register on Pedro's table (paid), his
     card tip (owed), a cash tip he took at the table and one he rang in himself (owed by
-    nobody), and a cash tip on a table handed to Ana before it was paid, which a payout to Pedro
-    does not pay (owed to Ana). Then the same tips with Pedro's paid from another drawer."""
+    nobody), a cash tip on a table handed to Ana before it was paid, which a payout to Pedro
+    does not pay (owed to Ana), and a counter sale's cash tip with no table (owed by nobody).
+    Then the same tips with Pedro's paid from another drawer."""
     orders, moves = _documents()
     open_shift = shift(1)
     other = shift(2, device_id=UUID(int=21))

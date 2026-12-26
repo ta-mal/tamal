@@ -1464,7 +1464,8 @@ class ShiftReport(Model):
         "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
         "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
         "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
-        "(not `Payment.at_table`) by someone other than the waiter who held the table when it "
+        "(not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the "
+        "waiter who held the table when it "
         'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
         "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
     )

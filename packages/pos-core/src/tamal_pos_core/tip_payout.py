@@ -28,7 +28,8 @@ payments whose tips it pays (`covers_payment_ids`). It is a fact added by id and
 The corte lists every payout with the waiter it paid, as it lists any cash out. Pure.
 """
 
-# TODO: #1592: flag a card refund after a payout paid its tip.
+# TODO: #1592: flag a refund or reversal (card or cash, #1632) that arrives after a payout paid
+# its tip (one the server holds as reversed when the payout arrives is flagged already).
 # TODO: #1609: check a payout again once its payments arrive, or in the corte (one naming only
 # payments the server does not hold yet is not flagged whatever its amount).
 
@@ -73,15 +74,17 @@ def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
 def owed_by_drawer(pay: Payment, order: Order) -> bool:
     """A tip the drawer owes the waiter who held the table when it was paid (`waiter_at`): a card
     tip (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
-    drawer (not `at_table`) by someone other than that waiter. A cash tip she took at the table
-    is in her hand (#1576), and so is one she rang into a drawer herself: owed by nobody. Whether
-    the payment stands is the caller's (a reversed one is owed by nobody either)."""
+    drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A cash tip
+    she took at the table is in her hand (#1576), and so is one she rang into a drawer herself;
+    a counter or takeout sale's stays in the drawer (skeptic review round 1, proposed): owed by
+    nobody. Whether the payment stands is the caller's (a reversed one is owed by nobody)."""
     if pay.tip <= 0:
         return False
     if pay.method is PaymentMethod.card:
         return True
     return (
         pay.method is PaymentMethod.cash
+        and order.table_id is not None
         and not at_table(pay)
         and waiter_at(order, pay.created_at) != pay.created_by
     )
@@ -205,7 +208,9 @@ def _held_by(order: Order) -> set[UUID | None]:
 def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     """#1591 (proposed): the marks a payout gets when it arrives (stored, never refused):
     `tip_not_theirs` when the server holds a payment it names that it does not pay (`pays`: not
-    a card tip of its waiter, or another location's); `tip_amount_mismatch` when its amount is
+    a tip the drawer owes its waiter, or another location's) or holds as reversed (#1632
+    security review: a register not yet synced paid a tip another had undone);
+    `tip_amount_mismatch` when its amount is
     below the tips of the payments it names the server holds, or, holding them all, is not their
     sum; `tip_paid_self` when its writer is the waiter it pays and no manager authorized it."""
     flags: set[SyncFlag] = set()
@@ -214,11 +219,15 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     named = set(movement.covers_payment_ids or ())
     orders, elsewhere = ctx.tip_orders, ctx.tips_elsewhere
     known = {i for i in named if i in orders or i in elsewhere}
-    if any(not pays(movement, i, orders, elsewhere) for i in known) or any(
-        tip_in_doubt(orders[i], movement.from_staff_id, _paid_at(orders[i], i))
-        for i in named
-        if i in orders
-    ):  # #1602: or the hand-overs leave the tip in doubt
+    if (
+        any(not pays(movement, i, orders, elsewhere) for i in known)
+        or any(
+            tip_in_doubt(orders[i], movement.from_staff_id, _paid_at(orders[i], i))
+            for i in named
+            if i in orders
+        )  # #1602: or the hand-overs leave the tip in doubt
+        or any(_reversed(orders[i], i) for i in named if i in orders)
+    ):  # security review (#1632): or the server holds the payment as reversed
         flags.add(SyncFlag.tip_not_theirs)
     # every tip it names when the server holds them all; else it is short of those it holds
     # (security review: an id the server never holds must not hide a payout of 1 centavo)
@@ -238,6 +247,10 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
 
 def _paid_at(order: Order, payment_id: UUID) -> dt.datetime:
     return next(x.created_at for x in order.payments if x.id == payment_id)
+
+
+def _reversed(order: Order, payment_id: UUID) -> bool:
+    return next(x.reversal is not None for x in order.payments if x.id == payment_id)
 
 
 def _by_a_manager(movement: CashMovement, ctx: PushContext) -> bool:

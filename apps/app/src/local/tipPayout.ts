@@ -23,15 +23,17 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 /**
  * A tip the drawer owes the waiter who held the table when it was paid (`waiterAt`): a card tip
  * (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
- * drawer (not `at_table`) by someone other than that waiter. A cash tip she took at the table is
- * in her hand, and so is one she rang into a drawer herself. Whether the payment stands is the
- * caller's. The server's `owed_by_drawer`.
+ * drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A cash tip
+ * she took at the table is in her hand, and so is one she rang into a drawer herself; a counter
+ * or takeout sale's stays in the drawer (skeptic review round 1, proposed). Whether the payment
+ * stands is the caller's. The server's `owed_by_drawer`.
  */
 export function owedByDrawer(pay: Payment, order: Order): boolean {
   if ((pay.tip ?? 0) <= 0) return false;
   if (pay.method === 'card') return true;
   return (
     pay.method === 'cash' &&
+    order.table_id != null &&
     !atTable(pay) &&
     waiterAt(order, Date.parse(pay.created_at)) !== pay.created_by
   );

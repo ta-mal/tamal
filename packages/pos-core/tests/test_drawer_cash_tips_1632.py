@@ -19,7 +19,19 @@ from dataclasses import replace
 from itertools import permutations
 from uuid import UUID
 
-from pos_documents import CASHIER, MANAGER, WAITER, at, edit, event, line, order, payment, reversal
+from pos_documents import (
+    CASHIER,
+    MANAGER,
+    TABLE,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+)
 from test_tip_payout_checks_1591 import ANA, _arrive, _handed
 from test_waiter_tips_1576 import CARD, KNOWS, OPEN, OTHER, _paid, _pay_id, _payout
 
@@ -33,11 +45,13 @@ SALE, TIP = 57900, 5790
 FLOAT = 150000
 
 
-def _drawer(n: int = 3, *, by: UUID = MANAGER, tip: int = TIP, t: float = 20) -> p.Order:
+def _drawer(n: int = 3, *, by: UUID = MANAGER, tip: int = TIP, t: float = 20,
+            table: UUID | None = TABLE) -> p.Order:  # fmt: skip
     """Pedro's table charged in cash at the register by `by`: the cash and its tip in the drawer."""
     pay = payment(n, SALE, method="cash", tip=tip, t=t, shift_id=OPEN.id)
     pay = pay.model_copy(update={"created_by": by, "at_table": False})
-    doc = order([line(n, SALE)], payments=[pay], id=UUID(int=900 + n), folio=f"A-{n:04d}")
+    doc = order([line(n, SALE)], payments=[pay], id=UUID(int=900 + n), folio=f"A-{n:04d}",
+                table_id=table)  # fmt: skip
     closing = event(n, "closed", t=t + 1)
     return edit(doc, t + 1, status=p.OrderStatus.closed, closed_at=at(t + 1), events=[closing])
 
@@ -75,6 +89,35 @@ def test_a_cash_tip_she_collected_herself_is_in_her_hand_and_owed_by_nobody() ->
     assert tips_paid_of([_to(WAITER, [_pay_id(rung_herself)])], orders=[rung_herself]) == {}
     no_tip = _drawer(6, tip=0)
     assert not owed_by_drawer(no_tip.payments[0], no_tip)
+
+
+def test_a_counter_sale_with_no_table_owes_nobody_its_cash_tip() -> None:
+    """Skeptic review round 1 (proposed): only a cash tip on a table is a waiter's. A counter or
+    takeout sale one cashier opened and another charged in cash keeps its tip in the drawer, as
+    before, so it never holds the second cashier's close. A card tip is owed as in #1576."""
+    counter = _drawer(8, table=None)
+    pay = counter.payments[0]
+    assert not owed_by_drawer(pay, counter)
+    assert tips_paid_of([_to(WAITER, [pay.id])], orders=[counter]) == {}
+    assert _corte([counter], []).tips_owed_to_waiters == 0
+    card = pay.model_copy(update={"method": p.PaymentMethod.card})
+    assert owed_by_drawer(card, edit(counter, 30, payments=[card]))
+
+
+def test_a_payout_naming_a_payment_the_server_holds_as_reversed_is_flagged() -> None:
+    """Security review round 1: a register that has not synced pays a waiter a tip another
+    register already reversed: the payout is stored (the cash went) and flagged, card or cash."""
+    doc = _drawer()
+    gone = doc.payments[0].model_copy(update={"reversal": reversal(30)})
+    reversed_doc = edit(doc, 30, payments=[gone])
+    late = _to(WAITER, [gone.id], t=40)
+    held = _arrive([reversed_doc], late)
+    assert SyncFlag.tip_not_theirs in held[late.id].flags
+    card = gone.model_copy(update={"method": p.PaymentMethod.card})
+    held = _arrive([edit(reversed_doc, 31, payments=[card])], late)
+    assert SyncFlag.tip_not_theirs in held[late.id].flags
+    # one that arrived before the reversal stays unflagged: it was right when it came
+    assert _arrive([doc], late)[late.id].flags == []
 
 
 def test_another_waiter_cannot_collect_it_and_the_server_flags_the_payout() -> None:

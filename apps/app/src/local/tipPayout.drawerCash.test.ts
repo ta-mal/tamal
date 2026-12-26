@@ -39,6 +39,7 @@ function order(n: number, pays: Payment[], more: Partial<Order> = {}): Order {
     status: 'closed',
     opened_by: PEDRO,
     assigned_to: PEDRO,
+    table_id: id(400),
     payments: pays,
     events: [],
     ...more,
@@ -82,6 +83,16 @@ describe('a cash tip taken at the drawer (#1632)', () => {
       expect(tipsPaidOf([payout(2, PEDRO, [pay.id])], undefined, [doc]).size).toBe(0);
     }
     expect(owedByDrawer(cashAtDrawer(4, 0), order(4, []))).toBe(false);
+  });
+
+  it('is owed by nobody on a counter sale with no table; a card tip there still is', () => {
+    const pay = cashAtDrawer(13, 900);
+    const counter = order(13, [pay], { table_id: null });
+    expect(owedByDrawer(pay, counter)).toBe(false);
+    expect(tipsOf([counter]).drawerCashOwedTotal).toBe(0);
+    expect(tipsOwedOfPayments([pay], [counter], [])).toBe(0);
+    const card = { ...pay, method: 'card' } as Payment;
+    expect(owedByDrawer(card, order(13, [card], { table_id: null }))).toBe(true);
   });
 
   it('cannot be collected by another waiter', () => {
