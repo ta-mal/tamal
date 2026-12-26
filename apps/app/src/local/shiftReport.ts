@@ -16,6 +16,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { withKeptOrders } from './corteKept';
+import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
@@ -25,7 +26,6 @@ import {
   countsAsTicket,
   expectedCashOf,
   readMs,
-  kitchenVoids,
   ordersTaken,
   saleShiftId,
   shiftsById,
@@ -79,7 +79,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   ]);
   const ours = input.orders.filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
-  const sold = ours.filter((o) => saleShiftId(o, [...known.values()]) === shift.id);
+  const sales = ours.map((o) => saleShiftId(o, [...known.values()]));
+  const sold = ours.filter((_, i) => sales[i] === shift.id);
   const tickets = sold.filter(countsAsTicket);
   const closed = tickets.filter((o) => o.status === 'closed');
   const inSales = new Set(closed.map((o) => o.id));
@@ -94,7 +95,12 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const movements = input.movements
     .filter((m) => m.shift_id === shift.id)
     .sort((a, b) => readMs(a.created_at) - readMs(b.created_at) || (a.id < b.id ? -1 : 1));
-  const voids = kitchenVoids(sold);
+  // #1539: a carried take-off whose take-off is on a bill sold in another shift counts there;
+  // a bill no shift sells backs none (security round 1: its take-off would show nowhere)
+  const voids = kitchenVoids(
+    sold,
+    ours.filter((_, i) => sales[i] != null),
+  );
   const byMethod = METHOD_ORDER.flatMap((method) => {
     const own = payments.filter((p) => p.method === method);
     if (own.length === 0) return [];

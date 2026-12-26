@@ -107,10 +107,11 @@ def test_a_whole_void_on_b_is_carried_to_as_copy() -> None:
     assert flags[A] == []
     assert flags[B] == []
     assert sorted(x.id for x in live(after[A])) == sorted([A1.id, stable("line", B1.id, A)])
-    # The manager's take-off on B, the moves of B's own dish and of C's, and since #1539 the
-    # carried void on A's copy too: the corte cannot tell a carry from a forged one.
-    assert kitchen_voids([after[A], after[B], after[C]])[0] == 4
-    assert kitchen_voids([after[A], after[B]])[0] == 3  # C out of sight: all but C's move
+    # The manager's take-off on B and the moves of B's own dish and of C's; since #1539 item 8
+    # the carried void on A's copy is tied to B's take-off and counted once.
+    assert kitchen_voids([after[A], after[B], after[C]])[0] == 3
+    assert kitchen_voids([after[A], after[B]])[0] == 2  # C out of sight: all but C's move
+    assert kitchen_voids([after[A]])[0] == 1  # B out of sight: A's carry counts on its own
     # Pushed again later, A alone (B out of sight), it stays accepted.
     flags, _ = push([after[A]], after)
     assert flags[A] == []

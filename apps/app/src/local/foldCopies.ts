@@ -41,7 +41,7 @@ export function carriedVoid(line: OrderLine, by: string, at: string): LineVoid {
 }
 
 /** What a copy has the same as its line: item, quantity, price, tax rate and options. */
-function copyKey(line: OrderLine): string {
+export function copyKey(line: OrderLine): string {
   const options = (line.modifiers ?? [])
     .map((m) => [m.group_id, m.option_id, m.price_delta ?? 0, m.qty ?? 1].join(':'))
     .sort();

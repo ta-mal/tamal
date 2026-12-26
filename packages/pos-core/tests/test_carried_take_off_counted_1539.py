@@ -1,5 +1,5 @@
-"""#1539 (proposed, recommended default): a carried take-off of a sent dish always counts in the
-corte, and nothing is carried onto a copy on a check that took a payment.
+"""#1539 (proposed, recommended default): how the corte counts a carried take-off of a sent
+dish, and nothing is carried onto a copy on a check that took a payment.
 
 A join (#1444), or the tablet that rang a dish after a fold raced its take-off (#1447), writes
 the take-off again on the fold's copy of the dish, by the person on that tablet and nobody's PIN.
@@ -8,8 +8,11 @@ The server takes it as the take-off it carries only over facts a tablet writes (
 takes a dish off a bill, it folds that bill into another one with a "copy" it sends to the
 kitchen again, and carries the take-off on to it. Before #1539 the corte left that void out, so a
 second cooked dish went off with no void anywhere; with a manager signed in on it, as many as it
-liked. Now the corte counts every void of a sent line, the carried one included: a take-off
-counted twice is better than a cooked dish hidden."""
+liked. #1552 counted every void of a sent line, the carried one included, so an honest carry
+counted twice. Since #1539 item 8 the corte counts a carry once with the take-off it ties it to
+from the bills (`test_carried_once_1539.py`); a carry of a carry counts, so a chain hides no
+more, and a modified tablet that writes an honest carry's facts exactly hides one dish per
+take-off (`docs/decisions/pos-sync.md`)."""
 
 from typing import Any
 from uuid import UUID
@@ -73,28 +76,32 @@ def _carry(held: dict[UUID, p.Order], *, by: UUID | None = None) -> list[p.Order
     ]
 
 
-def test_a_forged_carry_from_a_modified_tablet_shows_as_a_void_in_the_corte() -> None:
+def test_a_carry_that_writes_an_honest_carrys_facts_counts_once() -> None:
     """The server cannot tell this carry from an honest one, so it takes it with no PIN (#1447)
-    and A no longer charges the copy; the corte lists both voids: the manager's take-off on C and
-    the copy's on A."""
+    and A no longer charges the copy. Since #1539 item 8 (proposed, recommended default) the
+    corte counts a carry tied to the take-off it carries once (`corte_voids.carried_once`): the
+    manager's take-off on C shows, by whoever made it; a modified tablet that sent the "copy" to the
+    kitchen again gets one dish per take-off out (the residual, `docs/decisions/pos-sync.md`).
+    A carry it cannot tie counts (`test_carried_once_1539.py`)."""
     held = _folded()
     flags, after = push(_carry(held), held)
     assert MISSING not in flags[A]
     assert [x.id for x in live(after[A])] == [A1.id]
-    assert kitchen_voids([after[A], after[C]]) == (2, 2 * V1.price)
-    # What A took off counts on A's own, wherever C's sale fell.
+    assert kitchen_voids([after[A], after[C]]) == (1, V1.price)
+    # With C out of what the corte reads, what A took off counts on A's own.
     assert kitchen_voids([after[A]]) == (1, V1.price)
 
 
 def test_a_carry_by_a_person_who_may_void_counts_whatever_the_server_held() -> None:
     """A manager signed in on the modified tablet: the fold and the carry in one push prove
-    nothing, but she holds `pos.void`, so nothing is held. The corte counts the copy's void (before
-    #1539 the corte's own look at the bills left it out)."""
+    nothing, but she holds `pos.void`, so nothing is held. Since #1539 item 8 the corte ties the
+    copy's void to the take-off on C and counts it once: a chain of such carries no longer
+    hides more, since a carry backs no other (`test_carried_once_1539.py`)."""
     held = _folded()
     open_c = bill(3, [TAKEN], [], id=C)
     flags, after = push(_carry(held, by=MANAGER), {A: bill(1, [A1], [], id=A), C: open_c})
     assert MISSING not in flags[A]
-    assert kitchen_voids([after[A], after[C]])[0] == 2
+    assert kitchen_voids([after[A], after[C]])[0] == 1
 
 
 def test_a_carry_onto_a_copy_on_a_check_that_took_a_payment_is_held() -> None:
