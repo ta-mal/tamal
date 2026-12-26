@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.109.0** (`API_VERSION` 0.109.0; v0.109.0, 2026-12-25, #1547, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.112.0** (`API_VERSION` 0.112.0; v0.112.0, 2026-12-26, #1539 item 9, proposed, recommended
+default: no field change, no migration; a carried void (section 5.1 rule 2f) on a dish every check of the split shares (any dish of an equal
+split, a dish with no seat in a split by seat, by the split as the server held it or as the push leaves it) is held `permission_missing`
+when any check of the order took a payment stamped at or before the void and not reversed by then, not only the copy's own check; the
+device carries no raced take-off onto such a copy when any check of the order has a payment; minimum app version unchanged (no new fact:
+an older tablet carries such a void and the server holds it for a manager); HEADS-UP: 0.110.0 is TM-1575 and 0.111.0 is TM-1576, so this
+takes 0.112.0; v0.109.0, 2026-12-25, #1547, proposed, recommended default
 (design addition, ERMO to confirm): `OrderLine.allergy` (`LineAllergy`: `allergens` from the fixed `Allergen` list, `other`), set once with
 the line and fixed like its note, and the order event kind `allergy_checked` (a Cocina screen's "Revisado", `{station_id, line_ids}`, needs
 `pos.kitchen`; section "Dishes ready"); additive, migration `20261226020000_pos_line_allergy.sql`; HEADS-UP: 0.108.0 is #1566 (TM-1560), so
@@ -1270,8 +1276,10 @@ The details:
    `copy_of` are the device's, so they prove nothing until the server holds the fold.
    Otherwise the order is held `permission_missing`.
    Held unchanged by an order not flagged `permission_missing`, it stays accepted on later
-   pushes, unless one brings a payment on the copy's check stamped at or before the void and not
-   reversed by then (v0.105.0, #1539); an order held for it stays held whatever arrives later. Since v0.107.0 (#1539 item 8) the
+   pushes, unless one leaves the copy on a check with a payment stamped at or before the void and
+   not reversed by then: it brings such a payment, moves the copy onto a check that has one
+   (v0.105.0, #1539), or splits the order so the copy is shared by a check that has one
+   (v0.112.0, #1539 item 9); an order held for it stays held whatever arrives later. Since v0.107.0 (#1539 item 8) the
    corte counts the carried void once with the take-off when it ties the two from the orders it
    reads, and counts both otherwise (5.2).
    Known limits: a take-off of a dish not sent on S at
@@ -1316,7 +1324,18 @@ The details:
    the carried voids of this rule (a join's included) is left out of the check on a copy whose
    check, as the server held it or as the push leaves it, took a payment stamped at or before
    the void and not reversed by then (the order is held `permission_missing`: the dish would
-   leave a paid check); since v0.107.0 (#1539 item 8) the corte counts a carried void once with
+   leave a paid check). Since v0.112.0 (#1539 item 9, proposed, recommended default) a dish
+   every check of the split shares (any dish of an equal split, a dish with no seat in a split
+   by seat, by the split as the server held it or as the push leaves it) is on every check, so a
+   payment on any check of the order counts; the device carries no raced take-off onto such a
+   copy, while a join's carry is still written there and held by the server. Known limits
+   (#1539): the split is read as the server held it before the carrying push or as that push
+   leaves it, never as it stood at the void, so a split that stops sharing the copy (an equal
+   split made a split by dish, the copy on an unpaid check), stamped before the carry, holds
+   nothing when it reaches the server first and holds the order when it arrives with or after
+   the carry; and a carry the server accepted is read again on every later push, so a split
+   that later makes the copy shared holds the order, even one stamped after the take-off;
+   since v0.107.0 (#1539 item 8) the corte counts a carried void once with
    the take-off it ties it to, and both otherwise (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
    check that took a payment, an order that stays already closed, a device that never comes
