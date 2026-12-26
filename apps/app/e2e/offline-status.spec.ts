@@ -49,7 +49,22 @@ async function backOnline(page: Page): Promise<void> {
     timeout: 30_000,
   });
   await expect(visible(page, 'outbox-count')).toHaveCount(0);
+  // The notice takes the status chip's place: the tables stay put when it goes (as #1306's
+  // join notice, which can be up at the same time).
+  const during = await firstTableTop(page);
+  await expect(visible(page, 'uploaded-notice')).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText('Al día', { exact: true })).toBeVisible();
+  expect(await firstTableTop(page), 'the tables did not move when the notice went').toBe(during);
+}
+
+async function firstTableTop(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let first = Infinity;
+    for (const el of document.querySelectorAll('.pos-table')) {
+      first = Math.min(first, Math.round(el.getBoundingClientRect().top));
+    }
+    return first;
+  });
 }
 
 for (const size of [
