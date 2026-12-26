@@ -24,6 +24,8 @@ import {
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
+import { lineOrigins } from '../../../local/lineOrigins';
+import { useJoinedBills } from '../../../local/useJoinedBills';
 import { lastTickets, lastVoidTickets } from './lastTickets';
 import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
@@ -139,6 +141,12 @@ export function OrderScreen({
 }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
+  // #1621: after a join of another table, which table each dish came from.
+  const joinedBills = useJoinedBills(order);
+  const origins = useMemo(
+    () => (order === null ? null : lineOrigins(order, joinedBills)),
+    [order, joinedBills],
+  );
   // D27: an idle lock returns the same person to this order, also one made from a free table.
   useEffect(() => {
     noteWhere({ order: { ...target, orderId, pay: false, split: false } });
@@ -789,6 +797,7 @@ export function OrderScreen({
           <PaySheet
             key="pay"
             order={order}
+            origins={origins}
             sendNote={payAsk.paySend ? actions.sendNote : null}
             onClose={() => {
               // The sheet showed the notice already: the screen must not print it again.
@@ -893,6 +902,7 @@ export function OrderScreen({
         {order !== null && order.status === 'open' && rows.length > 0 && (
           <ChecksStrip
             order={order}
+            origins={origins}
             busy={actions.sending}
             onPrint={(id, seq) => {
               payAsk.askBill({ id, seq });
@@ -916,6 +926,7 @@ export function OrderScreen({
         <Ticket
           order={order}
           rows={rows}
+          origins={origins}
           guestChips={
             // Steps aside while a send problem is on the ticket: that is what needs the room.
             guestState.offered &&
@@ -990,6 +1001,7 @@ export function OrderScreen({
         <PaySheet
           key="pay"
           order={order}
+          origins={origins}
           sendNote={payAsk.paySend ? actions.sendNote : null}
           onClose={() => {
             setPaying(false);
@@ -1065,6 +1077,10 @@ export function OrderScreen({
           }}
           onBySeat={async () => {
             await commands.splitBySeat(order.id);
+          }}
+          origins={origins}
+          onByOrigin={async (split) => {
+            await commands.splitByItem(order.id, split.count, split.placement);
           }}
           onSingle={async () => {
             await commands.unsplit(order.id);

@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.126.0** (`API_VERSION` 0.126.0; v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
+Date: 2026-12-02. Status: **proposed, v0.128.0** (`API_VERSION` 0.128.0; v0.128.0, 2026-12-26, #1621, proposed, recommended default
+(waiter loop r14): no field change, no migration; which table each dish of a joined bill came from is read from the join's own facts
+(`merged_in` `from_order_id` and `copy_of`, the bills' tables and `table_changed` events; a dish rung after the first join of another
+table is shared), the same on the server (`tamal_pos_core.line_origins`) and the tablet (shared vectors `line_origins.json`); "Por mesa
+de origen" is a split by dish like any other (5.3 rule 17, "Where a joined dish came from"); minimum app version unchanged (an older
+tablet shows no origins and saves the split it reads); HEADS-UP: main is 0.126.0 and 0.127.0 is claimed by #1601, #1616 and TM-1618, so
+this takes 0.128.0; v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
 recommended default: no field change; migration `20261226090000_pos_line_void_received.sql` keeps the server's receipt of each line's
 void; a take-off the server held before the carry's push, or stored before the fold's `merged_in` event, counts as before them whatever
 the stamps say; a fold's own `merged` move put back over a held take-off raises no `identity_unverified`; the device that rang a dish
@@ -2048,7 +2054,19 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     then the source's, ` / ` between; its `changed_at.note` moves); a tablet refuses the join
     when the joined note would pass 500 characters (`merge_note_long`, the length of a note).
     A copy's id is its own: never one already on either order, never one used for another copy
-    (`merge_copy_ids`).
+    (`merge_copy_ids`). **Where a joined dish came from** (v0.128.0, #1621, proposed, recommended
+    default): read, never stored. A copy named in a `merged_in` event's `copy_of` comes from the
+    table of the bill its `dish` was first rung on: the event's `from_order_id`, followed on
+    through that bill's own `copy_of` while it names the same `dish` (a chained join), at most 20
+    bills; that bill's `table_id` and `table_label` (it is cancelled with the join). A join with no
+    `copy_of` (before v0.81.0) copied the lines born at its instant. The first join that brings a
+    known table other than the bill's own (by `table_changed` events, the table it was on at that
+    instant) is the bill's join; a fold of the bill's own table, or a bill the reader does not
+    hold, is none. A line rung on the bill before it comes from that table; after it, it is
+    shared; a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
+    compare in whole microseconds, ids in canonical form. "Por mesa de origen" puts each dish on
+    its table's check (the bill's own table first, then by join), the shared ones on check 1 and
+    shared by every check, and saves it as an ordinary `by_item` split (rule 5).
 
 ### 5.4 After a push
 
