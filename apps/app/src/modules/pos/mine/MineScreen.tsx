@@ -133,6 +133,20 @@ export function MineScreen() {
             <p className="mine-hint" data-testid="mine-sales-hint">
               {T.salesHint(shift.billsPaid, shift.tablesServed)}
             </p>
+            {/* #1640: a bill she sold part of with someone else, and with whom */}
+            {shift.handedBills.map((bill) => (
+              <p key={bill.orderId} className="mine-hint" data-testid="mine-handed-bill">
+                {(bill.gave ? T.handedGave : T.handedGot)(
+                  orderTitle({
+                    channel: bill.channel,
+                    table_label: bill.tableLabel,
+                    name: bill.name,
+                  }),
+                  formatCentavos(bill.amount),
+                  bill.other,
+                )}
+              </p>
+            ))}
             <p className="mine-hint" data-testid="mine-sales-explain">
               {T.salesExplain}
             </p>
