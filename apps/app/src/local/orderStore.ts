@@ -2013,12 +2013,32 @@ export function createOrderCommands(
         onOrder(orderId, (order, actor) => {
           // A take-out that already fired by time stays in the kitchen: a new pickup time clears
           // `pickup_due_at`, which would hold the cooking dishes again until the server answers.
-          // Sent "Ahora" and then given a time counts too: those dishes are already cooking.
-          const inKitchen =
-            (order.events ?? []).some((e) => e.kind === 'sent') &&
-            !heldFromKitchen(order, onServerClock(actor.now));
+          // Sent "Ahora" and then given a time counts too: those dishes are already cooking. Only
+          // a send with a dish still standing (not cancelled, not replaced) is cooking.
+          const live = new Set(
+            (order.lines ?? [])
+              .filter((line) => line.void == null && line.superseded_by == null)
+              .map((line) => line.id),
+          );
+          const sends = (order.events ?? []).filter(
+            (e) =>
+              e.kind === 'sent' &&
+              Array.isArray(e.data?.line_ids) &&
+              e.data.line_ids.some((lineId) => live.has(String(lineId))),
+          );
+          const inKitchen = sends.length > 0 && !heldFromKitchen(order, onServerClock(actor.now));
           const changed = setPickup(order, pickupAt, actor);
-          return inKitchen && changed !== order ? recordKitchenFired(changed, actor) : changed;
+          if (!inKitchen || changed === order) return changed;
+          // Never held (no time until now): it left the hold at its first Enviar, so Cocina's wait
+          // still counts from there.
+          const since =
+            order.pickup_at == null
+              ? Math.min(...sends.map((e) => Date.parse(e.at)).filter((ms) => !Number.isNaN(ms)))
+              : actor.now;
+          return recordKitchenFired(changed, {
+            ...actor,
+            now: Number.isFinite(since) ? Math.min(since, actor.now) : actor.now,
+          });
         }),
       ),
 
