@@ -1296,7 +1296,7 @@ export function liveLineIds(order: Order, ids: Iterable<string>): Set<string> {
  * A weight has no units: its quantity as it is.
  */
 export function voidedQty(order: Order, voided: OrderLine): string {
-  const rest = remainderOf(order, voided);
+  const rest = remainderOf(order, voided); // TODO: #1599 index a bill's leftovers once
   // The quantity alone, as the server's rule reads it (`voided_qty.py`): a partial void made
   // before a line was known as kilos still counts the units it took (#1314).
   const whole = qtyUnits(voided);
