@@ -8,7 +8,6 @@ import type {
   ShiftClose,
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
-import { isKitchenVoid } from './foldCopies';
 import { atTable, type TableCash, tableCash } from './handIn';
 import { voidedGross } from './orderDocs';
 
@@ -539,10 +538,13 @@ export function countsAsTicket(order: Order): boolean {
 
 /** The lines voided after a station received them, and the gross they took off. */
 export function kitchenVoids(orders: readonly Order[]): { count: number; amount: Centavos } {
-  // #1309: a void of some units took those units; #1444: a carried take-off counts on its bill.
-  const seen = new Map(orders.map((o) => [o.id, o]));
+  // #1309: a void of some units took those units. #1539 (proposed, recommended default): a
+  // take-off a join or a tablet carried on to a copy (#1444, #1447) counts on the copy too, as
+  // on the server (`shifts.kitchen_voids`): a forged carry looks the same, so it never hides.
   const voided = orders.flatMap((o) =>
-    (o.lines ?? []).filter((l) => isKitchenVoid(o, l, seen)).map((l) => voidedGross(o, l)),
+    (o.lines ?? [])
+      .filter((l) => l.void != null && l.sent_at != null)
+      .map((l) => voidedGross(o, l)),
   );
   return { count: voided.length, amount: cappedSum(voided) };
 }

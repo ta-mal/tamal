@@ -84,6 +84,25 @@
   gap: 4px;
   visibility: hidden;
 }
+/* #1553: on a narrow tile (two to a row on a phone, about 170 px) the chip and the total do not
+   share a line, and the chip's button, laid over the foot's bottom, covered the total. Then the
+   foot is two rows with the chip's row last: the total on top, right-aligned, and under it a
+   40 px row the chip's button (44 px from the tile's bottom) fills without reaching the total. */
+.pos-table-wrap {
+  container-type: inline-size;
+}
+@container (max-width: 290px) {
+  .pos-table-foot:has(.pos-pill.is-placeholder) {
+    flex-direction: column-reverse;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .pos-table-foot .pos-pill.is-placeholder {
+    align-self: flex-start;
+    margin-block: 9px;
+  }
+}
 .pos-table-more:hover,
 .pos-table-more:focus-visible {
   background: var(--accent);
