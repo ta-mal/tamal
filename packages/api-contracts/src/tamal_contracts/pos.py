@@ -1041,7 +1041,7 @@ class CashMovement(Model):
         "a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout "
         "flagged `permission_missing`, `unknown_staff` or "
         "`identity_unverified` pays no tip (its amount still left its drawer); a payout naming a "
-        "payment another stored payout or receipt names is stored and flagged "
+        "payment another stored payout paid is stored and flagged "
         "`duplicate_hand_in`, and its amount still left its drawer. Since v0.123.0 (#1591, "
         "proposed): a payout pays only the card tips of the waiter it names, `from_staff_id`: "
         "the waiter who held the order when the card payment was made (the order's "
