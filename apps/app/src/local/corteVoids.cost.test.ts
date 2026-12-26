@@ -60,7 +60,7 @@ describe('the corte carry tie with forged decoys (#1565 item 1)', () => {
       events: [...(a.events ?? []), named],
     } as Order;
     const backs = vi.spyOn(Corte.prototype, 'backs');
-    expect(carriedOnce([forgedA, forgedC])).toEqual(new Set([carry.id]));
+    expect(carriedOnce([forgedA, forgedC])).toEqual(new Set([`${a.id}|${carry.id}`]));
     expect(backs.mock.calls.length).toBeLessThanOrEqual(2 * (N + 1));
   });
 });

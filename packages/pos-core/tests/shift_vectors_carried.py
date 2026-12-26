@@ -8,7 +8,7 @@ from typing import Any
 
 from fold_world_docs import A, B, C, bill, carried, copy, entry, gone, merged_in, out_events, push
 from pos_documents import MANAGER, at, edit, event, line, payment, shift, uid, void
-from test_carried_chain_1539 import _carried_world
+from test_carried_chain_1539 import JOIN, V1_B, _carried_world
 from test_carried_chain_1539 import _join as chain_join
 from test_carried_take_off_counted_1539 import CARRY, FOLD, V1, V1_A, _carry, _folded
 from test_merge_fold_void_carry_1444 import OFF as JOIN_OFF
@@ -131,6 +131,22 @@ def _chained(third: bool = False) -> list[p.Order]:
     return [after[A], b, after[C], _closed(d)]
 
 
+def _chained_early() -> list[p.Order]:
+    """`_chained`, with the join of A into B (its marks and B's carry) stamped before A's carry
+    (a slow clock), as `test_corte_carry_tie_1565.py` has it."""
+    a, b, c = _chained()
+    early = CARRY - 10
+    join_marks = {p.OrderEventKind.merged_in, p.OrderEventKind.merged_out}
+
+    def earlier(e: p.OrderEvent) -> p.OrderEvent:
+        moves = e.kind in join_marks and e.at == at(JOIN)
+        return e.model_copy(update={"at": at(early)}) if moves else e
+
+    b_lines = [carried(x, early) if x.id == V1_B.id else x for x in b.lines]
+    b = b.model_copy(update={"lines": b_lines, "events": [earlier(e) for e in b.events]})
+    return [a.model_copy(update={"events": [earlier(e) for e in a.events]}), b, c]
+
+
 def _renamed(doc: p.Order, old: Any, new: Any) -> p.Order:
     """#1565 item 2: `doc` with line `old`, and the `copy_of` entries naming it, renamed `new`:
     an id no longer made from the version it names."""
@@ -209,6 +225,12 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
             "joined into D, carried B's carry onto D's copy. A carry tied to a carry backs none: "
             "C's take-off and D's carry count (#1565).",
             S1, shifts, _chained(third=True), [], [],
+        ),
+        (
+            "carried_take_off_carried_on_by_a_join_stamped_before_its_carry",
+            "As carried_take_off_carried_on_by_a_join, with the join stamped before A's carry (a "
+            "slow clock): A's carry backs nothing yet, so B's carry counts too (#1565 review).",
+            S1, shifts, _chained_early(), [], [],
         ),
         (
             "carried_take_off_onto_a_copy_id_not_made_from_its_version",

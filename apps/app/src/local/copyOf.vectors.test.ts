@@ -17,6 +17,7 @@ const VECTORS = new URL(
 const read = JSON.parse(readFileSync(VECTORS, 'utf-8')) as {
   births: { event_at: string; at: unknown; us: number | null }[];
   stable_ids: { parts: string[]; id: string }[];
+  id_forms: { field: string; form: string; born: boolean }[];
 };
 
 const BILL = '00000000-0000-0000-0000-000000000009';
@@ -37,6 +38,26 @@ describe('a birth in copy_of reads as on the server (#1565 item 4)', () => {
     const event = fold(event_at, at);
     expect(copiesIn([event]).get(COPY)?.at !== undefined).toBe(us !== null);
     expect(birthsOf([event], BILL).get(COPY) ?? null).toBe(us);
+  });
+});
+
+const FORMS: Record<string, (id: string) => string> = {
+  upper: (id) => id.toUpperCase(),
+  braces: (id) => `{${id}}`,
+  urn: (id) => `urn:uuid:${id}`,
+  hex: (id) => id.replaceAll('-', ''),
+};
+
+describe('a birth counts only for ids in their canonical form (#1565 review round 1)', () => {
+  it.each(read.id_forms)('$field in $form form', ({ field, form, born }) => {
+    const entry: Record<string, unknown> = { copy: COPY, dish: VERSION, line: VERSION };
+    entry.at = '2026-12-25T08:00:00Z';
+    entry[field] = FORMS[form]?.(String(entry[field]));
+    const event = {
+      ...fold('2026-12-25T09:00:00Z', null),
+      data: { from_order_id: 'c', copy_of: [entry] },
+    } as unknown as OrderEvent;
+    expect(birthsOf([event], BILL).has(COPY)).toBe(born);
   });
 });
 

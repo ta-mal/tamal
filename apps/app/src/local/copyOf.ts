@@ -112,22 +112,49 @@ export function copiesIn(events: readonly OrderEvent[]): Map<string, CopyOf> {
 /** Every copy's dish and version the bill's `merged_in` events carry, by copy id. */
 export const copiesOf = (bill: Order): Map<string, CopyOf> => copiesIn(bill.events ?? []);
 
+const CANONICAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether `value` is an id in its canonical form, any case (server `copy_of.canonical_id`). */
+export const isCanonicalId = (value: unknown): value is string =>
+  typeof value === 'string' && CANONICAL.test(value);
+
+/**
+ * `copiesIn` over the `copy_of` entries whose copy, dish and line are canonical ids, read in
+ * lower case: any other entry is dropped before the entries of one copy are weighed (server
+ * `copy_of.canonical_copies`, #1565 review round 1).
+ */
+export function canonicalCopiesIn(events: readonly OrderEvent[]): Map<string, CopyOf> {
+  const valid = events.map((e) => {
+    const list: unknown = e.data?.copy_of;
+    if (!Array.isArray(list)) return e;
+    const kept = (list as unknown[]).flatMap((entry) => {
+      if (!isRecord(entry)) return [];
+      const { copy, dish, line } = entry;
+      if (!isCanonicalId(copy) || !isCanonicalId(dish) || !isCanonicalId(line)) return [];
+      return [
+        { ...entry, copy: copy.toLowerCase(), dish: dish.toLowerCase(), line: line.toLowerCase() },
+      ];
+    });
+    return { ...e, data: { ...e.data, copy_of: kept } };
+  });
+  return copiesIn(valid);
+}
+
 /** When each copy's version was born (microseconds), by copy id. */
 export type Births = ReadonlyMap<string, number>;
 
 /**
- * When each copy's version was born (microseconds), by copy id, for the copies of bill `order`
- * whose id is their version's on it (server `copy_of.births`); copies of an older event are
- * missing.
+ * When each copy's version was born (microseconds), by copy id in lower case, for the copies of
+ * bill `order` whose id is their version's on it (server `copy_of.births`); copies of an older
+ * event are missing, and so are entries whose ids are not canonical (`canonicalCopiesIn`).
  */
 export function birthsOf(events: readonly OrderEvent[], order: string): Map<string, number> {
   const births = new Map<string, number>();
   const bill = order.toLowerCase();
-  for (const [copy, { line, at }] of copiesIn(events)) {
+  for (const [copy, { line, at }] of canonicalCopiesIn(events)) {
     const born = at === undefined ? undefined : birthUs(at);
     if (born === undefined) continue;
-    const own = stableIdSync('line', line.toLowerCase(), bill);
-    if (copy.toLowerCase() === own) births.set(copy, born);
+    if (copy === stableIdSync('line', line, bill)) births.set(copy, born);
   }
   return births;
 }

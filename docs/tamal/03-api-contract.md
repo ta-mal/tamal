@@ -1543,8 +1543,9 @@ The details:
       later than its own event plus the clock tolerance (to the microsecond), since v0.121.0
       (#1565, proposed) only in one strict RFC 3339 form (`2026-12-25T09:00:00.123456-06:00`:
       upper-case `T` and `Z`, whole seconds, at most six digits of fraction, `Z` or `+hh:mm`,
-      a real date and time, from 1970 to the calendar's last instant), and for a copy whose id is its
-      version's on the order;
+      a real date and time, from 1970 to the calendar's last instant), for a copy whose id is its
+      version's on the order, and in an entry whose `copy`, `dish` and `line` are UUIDs in
+      their canonical form (8-4-4-4-12 hex digits, any case);
     - every other line is **superseded**: `superseded_by` names the line that counts in its
       place (the last one, when several do), and the line counts for nothing in the money
       rules.
@@ -1834,7 +1835,8 @@ rule 17); and L may also be a carried void on S the corte tied to a take-off, of
 #1539 item 3), so a chained carry counts once; a carry tied to a carry backs none. Each take-off,
 or tied carry, backs one carry at most: carries are taken by their void's instant, then id, each
 with the earliest line left (then the smallest id), and a carry reads only the lines of its own
-dish and version. Any other void of a sent line counts,
+dish and version; a tied carry is left out by its order and line, so another order's line under
+its id still counts. Any other void of a sent line counts,
 carried or not (a void counted twice beats a cooked dish hidden), and no flag is read, so the
 same orders give the same count whatever reached the server first; an id an event names
 (`from_order_id`, a `copy_of` entry's `copy`, `dish`, `line`) ties only in its canonical UUID

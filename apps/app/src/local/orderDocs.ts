@@ -178,7 +178,7 @@ function withSupersession(lines: readonly OrderLine[], births: Births): OrderLin
     families.set(key, [...(families.get(key) ?? []), line]);
   }
   // By the instant to the microsecond, as the server (#1565); a copy by its version's birth (#1445).
-  const born = (l: OrderLine) => births.get(l.id) ?? instantUs(l.created_at);
+  const born = (l: OrderLine) => births.get(l.id.toLowerCase()) ?? instantUs(l.created_at);
   const newest = (a: OrderLine, b: OrderLine) => born(a) - born(b) || (a.id < b.id ? -1 : 1);
   const supersededBy = new Map<string, string | null>();
   for (const family of families.values()) {

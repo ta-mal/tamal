@@ -11,6 +11,7 @@ the server keeps, and compare to the microsecond. The cases are shared with the 
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,24 @@ def test_a_birth_reads_as_the_shared_vectors_say(case: dict[str, Any]) -> None:
     read = None if found is None else (found - EPOCH) // dt.timedelta(microseconds=1)
     assert read == case["us"]
     assert (COPY in births([fold], ORDER)) is (case["us"] is not None)
+
+
+FORMS: dict[str, Callable[[str], str]] = {
+    "upper": str.upper,
+    "braces": lambda s: "{" + s + "}",
+    "urn": lambda s: "urn:uuid:" + s,
+    "hex": lambda s: s.replace("-", ""),
+}
+
+
+@pytest.mark.parametrize("case", VECTORS["id_forms"], ids=lambda c: f"{c['field']}-{c['form']}")
+def test_a_birth_counts_only_for_ids_in_their_canonical_form(case: dict[str, Any]) -> None:
+    """#1565 review round 1: the tablet reads only canonical ids, so the server does too."""
+    fold = _fold("2026-12-25T09:00:00Z", "2026-12-25T08:00:00Z")
+    entry = dict(fold.data["copy_of"][0])
+    entry[case["field"]] = FORMS[case["form"]](entry[case["field"]])
+    fold = fold.model_copy(update={"data": {**fold.data, "copy_of": [entry]}})
+    assert (COPY in births([fold], ORDER)) is case["born"]
 
 
 def test_of_one_copy_named_twice_the_entry_with_a_birth_in_the_strict_form_wins() -> None:

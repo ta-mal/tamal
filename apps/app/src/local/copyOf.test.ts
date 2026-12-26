@@ -47,6 +47,6 @@ describe('a birth in copy_of (#1445)', () => {
     expect(births(fold('2026-12-23T12:00:00Z', '2026-12-23T11:00:00Z', other)).size).toBe(0);
     expect(births(fold('2026-12-23T12:00:00Z', '2026-12-23T11:00:00Z', 'k1')).size).toBe(0);
     const upper = fold('2026-12-23T12:00:00Z', '2026-12-23T11:00:00Z', COPY.toUpperCase());
-    expect(births(upper).size).toBe(1);
+    expect([...births(upper).keys()]).toEqual([COPY]);
   });
 });

@@ -111,12 +111,44 @@ def copies_in(
     return found
 
 
+_CANONICAL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_CLAIM_IDS = ("copy", "dish", "line")
+
+
+def canonical_id(value: object) -> UUID | None:
+    """An id an event names, read as the tablet reads it: a UUID written in its canonical form
+    (any case), and nothing else. Python's `UUID()` also reads braces, `urn:uuid:` and other forms
+    the tablet's reader does not; an event's data is stored as the device sent it, so reading only
+    this form keeps the server and the tablet alike (#1539 review round 2, #1565 review round 1)."""
+    return UUID(value) if isinstance(value, str) and _CANONICAL.fullmatch(value) else None
+
+
+def canonical_copies(events: Iterable[OrderEvent]) -> dict[UUID, CopyOf]:
+    """`copies_in` over the `copy_of` entries whose copy, dish and line are canonical ids
+    (`canonical_id`): any other entry is dropped before the entries of one copy are weighed
+    (`copyOf.ts` `canonicalCopiesIn`)."""
+    kept: list[OrderEvent] = []
+    for e in events:
+        entries = e.data.get("copy_of")
+        if isinstance(entries, list):
+            valid = [
+                x
+                for x in entries
+                if isinstance(x, dict)
+                and all(canonical_id(x.get(k)) is not None for k in _CLAIM_IDS)
+            ]
+            e = e.model_copy(update={"data": {**e.data, "copy_of": valid}})
+        kept.append(e)
+    return copies_in(kept)
+
+
 def births(events: Iterable[OrderEvent], order: UUID) -> Mapping[UUID, dt.datetime]:
     """When each copy's version was born, by copy id, for the copies of `order` whose id is their
-    version's on it (copies of an older event are missing)."""
+    version's on it (copies of an older event are missing). #1565 review round 1: only entries
+    whose ids are canonical (`canonical_copies`), as the tablet's `birthsOf` reads them."""
     return {
         copy: of.at
-        for copy, of in copies_in(events).items()
+        for copy, of in canonical_copies(events).items()
         if of.at is not None and copy == stable_id("line", of.line, order)
     }
 

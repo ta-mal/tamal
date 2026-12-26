@@ -58,14 +58,19 @@ meet.
 
 import bisect
 import datetime as dt
-import re
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderLine
+from tamal_contracts.pos import Order, OrderEventKind, OrderLine
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
-from tamal_pos_core.copy_of import MERGED, CopyOf, copies_in, joins_into, stable_id
+from tamal_pos_core.copy_of import (
+    MERGED,
+    canonical_copies,
+    canonical_id,
+    joins_into,
+    stable_id,
+)
 from tamal_pos_core.merge_copies import LineKey, copy_key
 from tamal_pos_core.voided_qty import voided_gross, voided_qty
 
@@ -79,33 +84,10 @@ for a carry at it to be tied. An honest mark names one; past it the carry counts
 bill with many marks cannot make the corte read every take-off of many bills per carry."""
 
 
-_CANONICAL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
-_CLAIM_IDS = ("copy", "dish", "line")
-
-
-def _id(value: object) -> UUID | None:
-    """An id an event names, for the corte: a UUID written in its canonical form (any case), and
-    nothing else. Python's `UUID()` also reads braces, `urn:uuid:` and other forms the tablet's
-    reader does not; an event's data is stored as the device sent it, so reading only this form
-    keeps the server and the tablet tying the same carries (review round 2)."""
-    return UUID(value) if isinstance(value, str) and _CANONICAL.fullmatch(value) else None
-
-
-def _claims(events: Iterable[OrderEvent]) -> dict[UUID, CopyOf]:
-    """`copies_in` over the `copy_of` entries whose copy, dish and line are canonical ids
-    (`_id`): any other entry is dropped before the entries of one copy are weighed."""
-    kept: list[OrderEvent] = []
-    for e in events:
-        entries = e.data.get("copy_of")
-        if isinstance(entries, list):
-            valid = [
-                x
-                for x in entries
-                if isinstance(x, dict) and all(_id(x.get(k)) is not None for k in _CLAIM_IDS)
-            ]
-            e = e.model_copy(update={"data": {**e.data, "copy_of": valid}})
-        kept.append(e)
-    return copies_in(kept)
+_id = canonical_id
+"""An id an event names, for the corte: canonical only, as the tablet reads it (review round 2)."""
+_claims = canonical_copies
+"""`copy_of` entries with canonical ids only, dropped before one copy's entries are weighed."""
 
 
 def _marks(order: Order) -> _Marks:
@@ -247,11 +229,13 @@ class _Corte:
 
 def carried_once(
     orders: Iterable[Order], tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
-) -> frozenset[UUID]:
-    """The ids of the carried voids among `orders` that the corte leaves out: each one tied to
-    the take-off it carries, on a bill among `orders` (see the module). One document per id: of
-    two with one id, the later in `orders` is read. A carry reads only the lines that share its
-    key and version, a few at most (#1565 item 1: no decoy of one dish costs a carry anything)."""
+) -> frozenset[tuple[UUID, UUID]]:
+    """The carried voids among `orders` that the corte leaves out, each as its bill's id and its
+    own: each one tied to the take-off it carries, on a bill among `orders` (see the module). By
+    bill and line (#1565 security round 1: a line of another bill under a tied carry's id still
+    counts). One document per id: of two with one id, the later in `orders` is read. A carry
+    reads only the lines that share its key and version, a few at most (#1565 item 1: no decoy
+    of one dish costs a carry anything)."""
     corte = _Corte(orders, tolerance)
     carries = sorted(
         (
@@ -263,7 +247,7 @@ def carried_once(
         key=lambda each: (each[0], each[1]),
     )
     used: set[UUID] = set()
-    found: set[UUID] = set()
+    found: set[tuple[UUID, UUID]] = set()
     for at, carry_id, order, carry, sources in carries:
         version = corte.versions(order).get(carry_id)
         if version is None or carry.sent_at is None or len(sources) > MAX_MARK_SOURCES:
@@ -286,7 +270,7 @@ def carried_once(
             )
             if taken is not None:
                 used.add(taken.id)
-                found.add(carry_id)
+                found.add((order.id, carry_id))
                 if (source.id, taken.id) not in corte.chained:
                     corte.chain(order, carry, key)
                 break
@@ -306,7 +290,8 @@ def kitchen_voids(orders: Iterable[Order], known: Iterable[Order] = ()) -> tuple
     amount = 0
     for order in listed:
         for line in order.lines:
-            if line.void is not None and line.sent_at is not None and line.id not in once:
+            out = (order.id, line.id) in once
+            if line.void is not None and line.sent_at is not None and not out:
                 count += 1
                 amount += voided_gross(order.lines, line)
     return count, amount

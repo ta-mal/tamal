@@ -50,7 +50,17 @@ def test_a_carry_of_a_carry_counts_once_with_its_take_off_in_any_order() -> None
     docs = [after[A], after[B], after[C]]
     for each in itertools.permutations(docs):
         assert kitchen_voids(list(each)) == (1, V1.price)
-    assert carried_once(docs) == {V1_A.id, V1_B.id}
+    assert carried_once(docs) == {(A, V1_A.id), (B, V1_B.id)}
+
+
+def test_a_take_off_of_another_bill_under_a_tied_carrys_id_still_counts() -> None:
+    """#1565 security round 1: the corte leaves a carry out by its bill and line, so a take-off
+    on another bill that reuses the id of a carry the corte tied still counts there."""
+    after = _chained()
+    docs = [after[A], after[B], after[C]]
+    reused = V1.model_copy(update={"id": V1_A.id, "void": void(900, authorized_by=MANAGER)})
+    d = bill(4, [reused], [], id=D)
+    assert kitchen_voids([*docs, d]) == (2, 2 * V1.price)
 
 
 def test_a_carry_of_a_carry_whose_carry_is_not_read_counts() -> None:
@@ -136,7 +146,7 @@ def test_a_take_off_whose_id_is_not_made_from_its_version_backs_nothing() -> Non
     joined_a, joined_b = join_into_a(held, c_b.model_copy(update={"void": JOIN_OFF}), [], [])
     _, after = push([with_carried(joined_a, c_a.id), joined_b], held)
     honest = kitchen_voids([after[A], after[B], after[C]])[0]
-    assert carried_once([after[A], after[B], after[C]]) == {c_a.id}
+    assert carried_once([after[A], after[B], after[C]]) == {(A, c_a.id)}
     forged = _renamed(after[B], c_b.id, uid(2, 56))
     assert carried_once([after[A], forged, after[C]]) == set()
     assert kitchen_voids([after[A], forged, after[C]])[0] == honest + 1
@@ -177,5 +187,5 @@ def test_forged_decoys_with_one_key_cost_a_carry_nothing(backs: list[int]) -> No
     a = after[A].model_copy(
         update={"lines": [*after[A].lines, *carries], "events": [*after[A].events, named]}
     )
-    assert carried_once([a, c]) == {V1_A.id}
+    assert carried_once([a, c]) == {(A, V1_A.id)}
     assert backs[0] <= 2 * (N + 1)

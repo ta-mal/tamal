@@ -1,6 +1,6 @@
 import type { Centavos, Order, OrderEvent, OrderLine } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
-import { CLOCK_SKEW_US, copiesIn, instantUs } from './copyOf';
+import { CLOCK_SKEW_US, canonicalCopiesIn, instantUs } from './copyOf';
 import { copyKey } from './foldCopies';
 import { voidedGross, voidedQty } from './orderDocs';
 import { stableIdSync } from './stableIdSync';
@@ -42,6 +42,7 @@ function idOf(value: string): string {
   return CANONICAL.test(value) ? value.toLowerCase() : `not-an-id:${value}`;
 }
 const markKey = (at: string, by: string): string => `${us(at)}|${idOf(by)}`;
+const onceKey = (bill: Order, line: OrderLine): string => `${idOf(bill.id)}|${idOf(line.id)}`;
 const isId = (value: unknown): value is string =>
   typeof value === 'string' && !idOf(value).startsWith('not-an-id:');
 
@@ -51,19 +52,7 @@ const isId = (value: unknown): value is string =>
  * dropped, and the others read in lower case, before the entries of one copy are weighed.
  */
 function claimsIn(events: readonly OrderEvent[]): Map<string, string> {
-  const valid = events.map((e) => {
-    const list: unknown = e.data?.copy_of;
-    if (!Array.isArray(list)) return e;
-    const kept = (list as unknown[]).flatMap((x) => {
-      if (typeof x !== 'object' || x === null) return [];
-      const entry = x as Record<string, unknown>;
-      const { copy, dish, line } = entry;
-      if (!isId(copy) || !isId(dish) || !isId(line)) return [];
-      return [{ ...entry, copy: idOf(copy), dish: idOf(dish), line: idOf(line) }];
-    });
-    return { ...e, data: { ...e.data, copy_of: kept } };
-  });
-  return new Map([...copiesIn(valid)].map(([copy, of]) => [copy, of.line]));
+  return new Map([...canonicalCopiesIn(events)].map(([copy, of]) => [copy, of.line]));
 }
 
 /** The instants `source`, a bill of `target`'s table merged into it, was folded into it at (its
@@ -233,8 +222,9 @@ export class Corte {
   }
 }
 
-/** The ids (as the lines have them) of the carried voids among `orders` the corte leaves out. A
- * carry reads only the lines of its key and version, a few at most (#1565 item 1). */
+/** The carried voids among `orders` the corte leaves out, each as `${bill id}|${line id}` in lower
+ * case (`onceKey`; #1565 security round 1: a line of another bill under a tied carry's id still
+ * counts). A carry reads only the lines of its key and version, a few at most (#1565 item 1). */
 export function carriedOnce(orders: readonly Order[]): Set<string> {
   const corte = new Corte(orders);
   const carries = [...corte.docs.values()]
@@ -268,7 +258,7 @@ export function carriedOnce(orders: readonly Order[]): Set<string> {
       );
       if (taken !== undefined) {
         used.add(idOf(taken.id));
-        found.add(carry.id);
+        found.add(onceKey(order, carry));
         if (!corte.chained.has(`${sourceId}|${idOf(taken.id)}`)) corte.chain(order, carry, key);
         break;
       }
@@ -291,7 +281,7 @@ export function kitchenVoids(
   const once = carriedOnce([...known, ...orders]);
   const voided = orders.flatMap((o) =>
     (o.lines ?? [])
-      .filter((l) => l.void != null && l.sent_at != null && !once.has(l.id))
+      .filter((l) => l.void != null && l.sent_at != null && !once.has(onceKey(o, l)))
       .map((l) => voidedGross(o, l)),
   );
   return { count: voided.length, amount: cappedSum(voided) };
