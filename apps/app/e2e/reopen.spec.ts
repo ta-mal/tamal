@@ -474,7 +474,7 @@ test.describe('reverse a payment (#803)', () => {
 });
 
 test.describe('the kitchen alert (#727)', () => {
-  test('a kitchen that fails shows its alert while the receipt is still printing', async ({
+  test('a kitchen that fails is told on the pay sheet while the receipt still prints', async ({
     page,
   }) => {
     const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
@@ -507,10 +507,12 @@ test.describe('the kitchen alert (#727)', () => {
     await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
     await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    // #1594: an order with no table sends its dish when Cobrar is tapped, so the kitchen that
+    // failed is told on the pay sheet, and does not keep the cashier from charging.
+    await expect(pay.getByTestId('pay-send-note')).toBeVisible();
     await pay.getByLabel('Recibido').fill('100');
     await pay.getByRole('button', { name: 'Cobrar $90.00' }).click();
     const notice = page.getByTestId('closed-notice');
     await expect(notice.getByText('Imprimiendo el recibo')).toBeVisible();
-    await expect(notice.getByRole('alert')).toBeVisible({ timeout: 2500 });
   });
 });

@@ -3368,3 +3368,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: a waiter's phone has a sale waiting to go up; Mesas shows "No se pudo sincronizar" and stays still at every 5 s pull, so a tap on Mesa 4 lands on Mesa 4.
 - No new Spanish text, no contract change, no migration, minimum app unchanged (0.8.0).
 - Links: issue #1584; `apps/app/src/shell/SyncNote.tsx`, `apps/app/src/styles/frame.css` (`.greeting-notes`); test `apps/app/e2e/floor-sync-steady.spec.ts`.
+
+### 2026-12-26 · Cobrar on an order with no table sends and opens the pay sheet (#1594, proposed, recommended default (waiter loop r9))
+
+- Status: proposed, recommended default (waiter loop r9); ERMO did not decide it.
+- Recorded by: the TM-1594 PR, author Guillermo's build lane. Narrows #1194 (the "Hay N platillos sin enviar" question) to orders with a table.
+- DECISION (proposed, recommended default): on Venta rápida and Para llevar, Cobrar sends the unsent dishes through the normal send (kitchen ticket, sync facts and allergy notes unchanged) and opens the pay sheet at once, with no question. A table order keeps the #1194 question. A printer that does not answer (or no internet) never blocks the pay sheet: the dishes are sent, and the pay sheet shows the existing one-line note ("Enviado, no se imprimió" or "Guardado, sin internet", the wording of #1577), red or yellow as on the order. A send that saved nothing (a refusal) still keeps the cashier on the order, where it is said. Options weighed: (a) send and open, no question (recommended: a counter customer pays now, "Cobrar sin enviar" there only means a drink never made; Toast and PoloTab go item, pay, method); (b) keep the question (rejected: 1 extra sheet per sale in a rush, and with no printer "Enviar y cobrar" left her on the order, 8 taps).
+- What it means: Venta rápida, one beer, card: Cerveza, Cobrar, Tarjeta, Cobrar $45.00, Listo = 5 taps from the first dish, 6 counting Venta rápida (7 before, and 8 with no printer answering).
+- No new Spanish text, no contract change, no migration, minimum app unchanged (0.8.0).
+- Links: issue #1594; `apps/app/src/modules/pos/order/usePayAsk.ts`, `apps/app/src/modules/pos/pay/PaySheet.tsx` (`sendNote`); tests `usePayAsk.test.ts`, `apps/app/e2e/counter-cobrar.spec.ts`, `reopen.spec.ts`.
