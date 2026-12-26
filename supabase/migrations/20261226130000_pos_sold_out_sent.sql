@@ -1,4 +1,4 @@
--- #1626 (proposed, recommended default; contract v0.130.0): a dish sent to the kitchen while
+-- #1626 (proposed, recommended default; contract v0.131.0): a dish sent to the kitchen while
 -- the location held it agotado (sold out).
 --
 -- 1. One flag (tamal_contracts.pos.SyncFlag): sold_out_sent, on an order with a line the server

@@ -332,6 +332,16 @@ first:
 All three write the split as one action (contract 5.3.5). Once any payment exists the split is
 fixed, as today.
 
+Design addition (#1621, waiter loop r14, proposed, recommended default; not in the approved
+design): after two tables are joined, every round and dish says where it came from ("Ronda de
+09:58 · de Mesa 2", "De Mesa 2" under the dish; what was asked for after the join reads
+"Compartido"), and the sheet starts with **Por mesa de origen**: 1 tap, one check per table
+("Mesa 1 · Mesa 2" under it; with dishes added after the join "· lo pedido después va en Mesa 1",
+and once the shared dish of TM-1618 is on main they are shared by every check instead),
+the checks named "Mesa 1" and "Mesa 2" on the strip and in Cobrar. A table leaving early pays its
+own dishes in 2 taps from the order (Dividir cuenta, Por mesa de origen). Read from the join's
+own facts (`lineOrigins.ts`), so nothing new is stored.
+
 ### 5.6 Discount, courtesy, void (rows 14 to 16)
 
 Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,

@@ -27,6 +27,8 @@ import {
   unsentRows,
   wholeQty,
 } from './lines';
+import type { Origins } from '../../../local/lineOrigins';
+import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
@@ -37,8 +39,8 @@ import { allowedName } from './voidTrail';
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
  * pay sheet opens on, with that part's name beside it (hidden on the phone's narrow button).
  */
-function PayAmount({ order }: { order: Order }) {
-  const target = payTarget(order);
+function PayAmount({ order, origins }: { order: Order; origins: Origins | null }) {
+  const target = payTarget(order, origins);
   return (
     <>
       {target.part !== null && <small className="pos-pay-part">{target.part}</small>}
@@ -107,10 +109,13 @@ function LineBody({
   discountNote,
   allergyChecked = false,
   pick: pickOnTablet,
+  origin = null,
 }: {
   line: OrderLine;
   weight: boolean;
   discountNote?: string | null;
+  /** #1621: after a join, "De Mesa 2" or "Compartido". */
+  origin?: string | null;
   /** #1547: the kitchen tapped "Revisado" on this dish's allergy. */
   allergyChecked?: boolean;
   /** Tablet (#1191): a tap on the line selects it; only the selected line shows its buttons. */
@@ -155,6 +160,11 @@ function LineBody({
       {/* What was asked for, at the menu's price (with IVA); discounts are said in the total. */}
       <span className="pos-tline-amount">{formatCentavos(line.amounts.gross)}</span>
       {subs.length > 0 && <span className="pos-tline-sub">{subs.join(', ')}</span>}
+      {origin !== null && (
+        <span className="pos-tline-sub is-origin" data-testid="line-origin">
+          {origin}
+        </span>
+      )}
       {line.allergy != null && (
         <span className="pos-tline-sub is-allergy" data-testid="line-allergy">
           <b>{S.pos.allergy.line(allergyText(line.allergy))}</b>
@@ -213,6 +223,8 @@ function DiscountButton({
 type RowProps = {
   row: TicketRow;
   discountNote: string | null;
+  /** #1621: after a join, "Compartido" (a dish asked for after it). */
+  origin: string | null;
   /** The circle of "send only some" (design 5.3): null when there is only one line to send. */
   hold: { held: boolean; onToggle: (rowKey: string) => void } | null;
   /** #1623: the dish ran out; the line waits by itself and "Cambiar" swaps it. Null: on the menu. */
@@ -226,6 +238,7 @@ type RowProps = {
 const UnsentRow = memo(function UnsentRow({
   row,
   discountNote,
+  origin,
   hold,
   out,
   selected,
@@ -265,6 +278,7 @@ const UnsentRow = memo(function UnsentRow({
         line={line}
         weight={row.weight}
         discountNote={discountNote}
+        origin={origin}
         pick={{
           selected,
           onPick: () => {
@@ -364,6 +378,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
    * strips over the menu, never both.
    */
   paymentsInSheet?: ReactNode;
+  /** #1621: where each dish came from, after a join of another table (null: no labels). */
+  origins?: Origins | null;
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
@@ -428,6 +444,7 @@ export function Ticket({
   guestChips,
   seatStrip,
   paymentsInSheet,
+  origins = null,
   error,
   onDismissError,
   onPay,
@@ -761,6 +778,7 @@ export function Ticket({
                     onRepeat !== undefined && (
                       <RoundHead
                         time={clockOf(round.at, timeZone)}
+                        origin={roundOriginText(origins, round.lineIds)}
                         count={roundPieces(round)}
                         onRepeat={() => {
                           onRepeat(round.lineIds);
@@ -775,6 +793,7 @@ export function Ticket({
                       line={row.line}
                       weight={row.weight}
                       discountNote={noteOf(row.line)}
+                      origin={dishOriginText(origins, row.line.id)}
                       allergyChecked={allergyChecked.has(row.line.id)}
                       pick={{
                         selected: selectedKey === row.key,
@@ -823,6 +842,7 @@ export function Ticket({
                   key={row.key}
                   row={row}
                   discountNote={noteOf(row.line)}
+                  origin={dishOriginText(origins, row.line.id)}
                   hold={
                     toggle === undefined
                       ? null
@@ -1092,7 +1112,7 @@ export function Ticket({
             >
               <Icon name="cash" />
               {S.pos.pay.button}
-              <PayAmount order={order} />
+              <PayAmount order={order} origins={origins} />
             </button>
           )}
         </div>

@@ -817,6 +817,16 @@ export const S = {
       repeatButton: 'Repetir',
       repeatSpoken: (time: string) => `Repetir la ronda de ${time}`,
       roundOf: (time: string) => `Ronda de ${time}`,
+      // DECISION (proposed, recommended default, waiter loop r14, #1621): after two tables are
+      // joined, each round and each dish says where it came from: "Ronda de 09:58 · de Mesa 2",
+      // "De Mesa 2" under the dish; what was asked for after the join is "Compartido" (a round of
+      // it "compartida"). A bill this tablet does not hold reads "otra mesa".
+      origin: {
+        dish: (table: string | null) => (table === null ? 'De otra mesa' : `De Mesa ${table}`),
+        round: (table: string | null) => (table === null ? 'de otra mesa' : `de Mesa ${table}`),
+        shared: 'Compartido',
+        sharedRound: 'compartida',
+      },
       // DECISION (proposed, recommended default, 2026-12-21, #1261): with two sends or more every
       // round has its header, with how many dishes it holds (two sends in one minute read the
       // same time); the button in the head says it is the last one.
@@ -1068,6 +1078,18 @@ export const S = {
       bySeat: 'Por asiento',
       bySeatCount: (count: number) => `${count} asientos`,
       bySeatShared: (count: number) => `${count} asientos · lo sin asiento se reparte`,
+      // DECISION (proposed, recommended default, waiter loop r14, #1621): after a join, "Por mesa
+      // de origen", 1 tap: one check per table the dishes came from, named "Mesa 2" on the strip
+      // and in Cobrar; what was asked for after the join goes on the first table's check until the
+      // shared dish lands. Text: "Por mesa de origen", "Mesa 1 · Mesa 2", "Mesa 1 · Mesa 2 · lo
+      // pedido después va en Mesa 1".
+      byOrigin: 'Por mesa de origen',
+      byOriginTables: (names: string) => names,
+      // TODO: #1625 once the shared dish (TM-1618, `share_check_ids`) is on main, what came after
+      // the join is shared by every check and this reads "… · lo pedido después se reparte".
+      byOriginShared: (names: string, first: string) =>
+        `${names} · lo pedido después va en ${first}`,
+      originName: (table: string | null) => (table === null ? 'Otra mesa' : `Mesa ${table}`),
       mode: 'Cómo dividir',
       parts: 'Partes',
       // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.

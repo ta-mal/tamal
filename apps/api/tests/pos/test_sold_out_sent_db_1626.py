@@ -1,4 +1,4 @@
-"""#1626 (contract v0.130.0, proposed, recommended default), in the database.
+"""#1626 (contract v0.131.0, proposed, recommended default), in the database.
 
 A tablet that did not know yet sends a dish the location marked agotado: the push stores the order
 with the dish as sent, never refused, and flags it `sold_out_sent`. A dish sent before the mark,

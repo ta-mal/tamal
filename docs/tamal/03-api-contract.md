@@ -1,13 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.130.0** (`API_VERSION` 0.130.0; v0.130.0, 2026-12-26, #1626, proposed, recommended default:
+Date: 2026-12-02. Status: **proposed, v0.131.0** (`API_VERSION` 0.131.0; v0.131.0, 2026-12-26, #1626, proposed, recommended default:
 additive, `SyncFlag.sold_out_sent`: a line the server first learns was sent (`sent_at`) at or after the instant its dish was marked
 agotado at the order's location (`menu_item_location.availability_changed_at`; any send when the mark has no instant) is stored as
 sent, never refused, and flags the order (a flag that happened: it stays when the dish comes back; it holds nothing); shown to the
 kitchen (Cocina marks the dish while it is still agotado) and to managers, never to the waiter; migration
 `20261226130000_pos_sold_out_sent.sql` (the flag in `app.sync_flags()`, and `app.pos_push_context` answers the push's dishes held
-agotado); minimum app version unchanged (0.10.0); 0.128.0 is claimed by open PRs (#1628, #1624);
-v0.129.0, 2026-12-26, #1597, proposed, recommended
+agotado); minimum app version unchanged (0.10.0); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) merged first, so
+this takes 0.131.0; v0.130.0, 2026-12-26, #1621, proposed, recommended default
+(waiter loop r14): no field change, no migration; which table each dish of a joined bill came from is read from the join's own facts
+(`merged_in` `from_order_id` and `copy_of`, the bills' tables and `table_changed` events; a dish rung after the first join of another
+table is shared), the same on the server (`tamal_pos_core.line_origins`) and the tablet (shared vectors `line_origins.json`); "Por mesa
+de origen" is a split by dish like any other (5.3 rule 17, "Where a joined dish came from"); minimum app version unchanged (an older
+tablet shows no origins and saves the split it reads); HEADS-UP: reserved as 0.128.0, but 0.129.0 (TM-1597, #1601) merged first, so
+this takes 0.130.0; v0.129.0, 2026-12-26, #1597, proposed, recommended
 default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
 changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
 amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
@@ -1706,7 +1712,7 @@ Everything else is stored and flagged:
 | `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. |
 | `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. |
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
-| `sold_out_sent` | happened | Since v0.130.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. Accepted (proposed, #1639): two tablets sending the same line can end differently by arrival order (a later `sent_at` that arrives first flags the order; the earlier one arriving after it does not clear it). |
+| `sold_out_sent` | happened | Since v0.131.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. Accepted (proposed, #1639): two tablets sending the same line can end differently by arrival order (a later `sent_at` that arrives first flags the order; the earlier one arriving after it does not clear it). |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
@@ -1898,7 +1904,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
 - `duplicate_folio`: the merge engine cannot raise it, because it only sees one order. The
   endpoint that stores the merged order looks for another order of the location with that
   `folio` and `business_date`, and adds the flag to both. The engine keeps it from then on.
-- `sold_out_sent` (since v0.130.0, #1626, proposed): decided when the server first learns a line
+- `sold_out_sent` (since v0.131.0, #1626, proposed): decided when the server first learns a line
   was sent, against the dishes the location holds agotado as that push arrives, like
   `price_changed` against the menu of the day received; it stays. A line the server already held
   as sent is never looked at again, so a dish marked agotado after the kitchen got it never flags
@@ -2077,7 +2083,21 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     then the source's, ` / ` between; its `changed_at.note` moves); a tablet refuses the join
     when the joined note would pass 500 characters (`merge_note_long`, the length of a note).
     A copy's id is its own: never one already on either order, never one used for another copy
-    (`merge_copy_ids`).
+    (`merge_copy_ids`). **Where a joined dish came from** (v0.130.0, #1621, proposed, recommended
+    default): read, never stored. A copy named in a `merged_in` event's `copy_of` comes from the
+    table of the bill its `dish` was first rung on: the event's `from_order_id`, followed on
+    through that bill's own `copy_of` while it names the same `dish` (a chained join), at most 20
+    bills; that bill's `table_id` and `table_label` (it is cancelled with the join). A join with no
+    `copy_of` (before v0.81.0) copied the lines born at its instant. The first join that brings a
+    known table other than the bill's own (by `table_changed` events, the table it was on at that
+    instant) is the bill's join; a fold of the bill's own table, or a bill the reader does not
+    hold, is none. A line rung on the bill before it comes from that table; after it, it is
+    shared; a copy from the table the bill was on at that copy's join (a fold) is the bill's own
+    dish and comes from the table the bill was on at its join (like a line rung before it), also
+    when the fold came after it (an offline tablet's bill of the table); a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
+    compare in whole microseconds, ids in canonical form. "Por mesa de origen" puts each dish on
+    its table's check (the bill's own table first, then by join), the shared ones on check 1, and
+    saves it as an ordinary `by_item` split (rule 5).
 
 ### 5.4 After a push
 
