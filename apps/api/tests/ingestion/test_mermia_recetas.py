@@ -15,7 +15,7 @@ import pytest
 from openpyxl import Workbook
 
 from mermia_api.ingestion.errors import MalformedReport, UnknownReport
-from mermia_api.ingestion.registry import parse_file
+from mermia_api.ingestion.registry import _parse_xlsx, parse_file
 from mermia_contracts.batch import NormalizedBatch
 from mermia_contracts.db.models import IssueSeverity, SourceKind
 
@@ -357,7 +357,7 @@ def test_too_many_rows_in_a_template_speaks_of_the_template(
 
     monkeypatch.setattr(mermia_recetas, "MAX_ROWS", 2)
     with pytest.raises(MalformedReport) as e:
-        parse_file(template(*PASTOR_ROWS))
+        _parse_xlsx(template(*PASTOR_ROWS))
     assert "renglones" in e.value.message_es
     assert "plantilla" in e.value.message_es
     assert "periodo" not in e.value.message_es

@@ -18,7 +18,7 @@ from mermia_api.ingestion.errors import (
     UnknownReport,
     UnreadableFile,
 )
-from mermia_api.ingestion.registry import parse_file
+from mermia_api.ingestion.registry import _parse_xlsx, parse_file
 from mermia_api.ingestion.xlsx import number
 
 HEADER = ["Clave", "Descripción", "Grupo", "Cantidad", "Precio", "Importe", "Descuento", "Total"]
@@ -302,7 +302,7 @@ def test_an_odd_price_is_only_a_warning() -> None:
 
 
 def test_an_oversized_file_is_refused_before_reading() -> None:
-    with pytest.raises(UnreadableFile) as e:
+    with pytest.raises(MalformedReport) as e:
         parse_file(b"PK" + b"\0" * (10 * 1024 * 1024))
     assert "grande" in e.value.message_es
 
@@ -324,7 +324,7 @@ def test_an_unexpected_parser_error_is_logged_and_reported_as_unreadable(
         caplog.at_level("ERROR", logger="mermia_api.ingestion.registry"),
         pytest.raises(UnreadableFile),
     ):
-        parse_file(report(PASTOR))
+        _parse_xlsx(report(PASTOR))
     assert [r.exc_info[0] for r in caplog.records if r.exc_info] == [RuntimeError]
 
 
@@ -354,7 +354,7 @@ def test_a_sheet_with_too_many_rows_is_refused(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(sr_productos_vendidos, "MAX_ROWS", 2)
     with pytest.raises(MalformedReport) as e:
-        parse_file(report(PASTOR, COCA, AGUA))
+        _parse_xlsx(report(PASTOR, COCA, AGUA))
     assert "renglones" in e.value.message_es
 
 
