@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.103.0** (`API_VERSION` 0.103.0; v0.103.0, 2026-12-25, #1543, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.104.0** (`API_VERSION` 0.104.0; v0.104.0, 2026-12-25, #1544, proposed, recommended default
+(ERMO did not answer): additive, `MenuItem.description` (what the dish has, 1 to 240 characters, trimmed, null = none) and
+`MenuItem.allergens` (a list of `Allergen`: `peanut`, `tree_nuts`, `milk`, `egg`, `gluten`, `soy`, `fish`, `shellfish`, `sesame`,
+`mustard`, `celery`, `sulfites`; once each, in that order; empty = the restaurant has not said, never "contains none"), also on
+`MenuItemCreate` and `MenuItemUpdate` (a null clears the description; `[]` clears the allergens, a null `allergens` is `422`); set by who
+may change the menu (`catalog.write`); every role reads them (`catalog.read`) and a POS device gets them in the snapshot and the pull, so
+the waiter's "i" works offline; older menus load with none. Migration `20261226010000_menu_item_dish_info.sql`; HEADS-UP: 0.102.0 was
+held for this PR but main is 0.103.0 (#1546), so this takes 0.104.0; minimum app version unchanged (an older app ignores both); v0.103.0,
+2026-12-25, #1543, proposed, recommended default
 (ERMO did not answer): additive, order event kind `served` (`data` `{line_ids}`): a waiter's one tap on a table tile's "Lista para servir"
 marks those dishes served; added like any event (union by id), a line is served from the earliest such event naming it (set once) and
 nothing un-serves it; its `by` needs `pos.sell` (stored and flagged `permission_missing` without); migration
@@ -576,8 +584,9 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
   than an item's own is `422`. A new price or tax rate starts today (the location's business date)
   and never changes past sales: the price row in effect ends yesterday, or one that starts today is
   changed. A null clears `short_name`, `sku`, `station_id` and (since v0.24.0, #477)
-  `min_weight_kg`, (since v0.37.0, #750) `min_price` and (since v0.83.0, #1236) `target_food_cost_pct`, and puts `tax_rate` back to the tenant's default; on any other field it is
-  `422`. A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
+  `min_weight_kg`, (since v0.37.0, #750) `min_price`, (since v0.83.0, #1236) `target_food_cost_pct` and (since v0.104.0, #1544)
+  `description`, and puts `tax_rate` back to the tenant's default; on any other field it is
+  `422` (`allergens` is cleared with `[]`; an allergen not in `Allergen` is `422`). A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
   alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
   #488). A station needs one location. A category, group
   or station the catalog does not have (or has archived), a group listed twice, or a station of

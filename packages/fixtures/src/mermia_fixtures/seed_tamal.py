@@ -78,6 +78,9 @@ def _fill_old_tables(tables: Tables) -> None:
     for row in tables["menu_item"]:
         row["short_name"] = t.SHORT_NAMES.get(row["external_id"])
         row["sort_order"] = position.get(row["external_id"], 0)
+        info = t.DISH_INFO.get(row["external_id"])  # #1544
+        row["description"] = info[0] if info else None
+        row["allergens"] = list(info[1]) if info else []
 
     for row in tables["supplier"]:
         key = next(s.key for s in r.SUPPLIERS if t.supplier_id(s.key) == row["id"])

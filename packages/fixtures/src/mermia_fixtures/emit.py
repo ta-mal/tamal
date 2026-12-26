@@ -34,7 +34,7 @@ SR_DIR = Path("fixtures/sr/synthetic")
 
 # Columns whose SQL type needs an explicit cast in a VALUES list.
 ARRAY_UUID = {"location_ids", "storage_area_ids"}
-ARRAY_TEXT = {"can_approve"}
+ARRAY_TEXT = {"can_approve", "allergens"}
 ARRAY_SMALLINT = {"closed_weekdays", "delivery_days"}
 JSONB = {"config", "stats", "payment_mix", "receipt", "entries", "settings"}
 

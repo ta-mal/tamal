@@ -610,6 +610,8 @@ export const S = {
       noResultsBody: 'Revisa cómo está escrito o busca por categoría.',
       emptyTitle: 'El menú está vacío',
       emptyBody: 'Los platillos aparecen aquí en cuanto la tablet los descargue.',
+      // DECISION (proposed, 2026-12-25, #1544): the "i" on a dish's card, read "Qué lleva".
+      info: 'Qué lleva',
       loading: 'Cargando el menú…',
       soldOut: 'Agotado',
       soldOutToast: (name: string) => `${name} está agotado.`,
@@ -644,6 +646,41 @@ export const S = {
       choose: (groups: readonly string[]) => `Elige ${groups.join(', ').toLowerCase()}`,
       optional: 'Con opciones',
       unsentSpoken: (n: number) => `${n} en el pedido`,
+    },
+    /**
+     * #1544 (DECISION proposed, 2026-12-25, recommended default): what a dish has and its
+     * allergens. A dish with no allergens marked says so and never reads as "free of"; a search
+     * for an allergen that finds nothing never says "revisa cómo está escrito".
+     */
+    dishInfo: {
+      title: (name: string) => `Qué lleva: ${name}`,
+      has: 'Qué lleva',
+      noDescription: 'El restaurante no ha escrito qué lleva.',
+      allergens: 'Alérgenos',
+      contains: 'Contiene',
+      noAllergenData: 'Sin información de alérgenos; pregunta en cocina.',
+      whoSays: 'Lo escribe el restaurante. Si es por una alergia, confírmalo en cocina.',
+      add: 'Agregar al pedido',
+      noneMention: (query: string) => `Ningún platillo menciona “${query}”`,
+      noneMentionBody:
+        'Eso no quiere decir que no lo lleve. Si es por una alergia, pregunta en cocina.',
+      onlyMention:
+        'Solo salen los platillos que lo mencionan. Si es por una alergia, pregunta en cocina por los demás.',
+      otherAllergen: 'Otro alérgeno: pregunta en cocina',
+      allergen: {
+        peanut: 'Cacahuate',
+        tree_nuts: 'Nueces',
+        milk: 'Leche',
+        egg: 'Huevo',
+        gluten: 'Trigo/gluten',
+        soy: 'Soya',
+        fish: 'Pescado',
+        shellfish: 'Mariscos',
+        sesame: 'Ajonjolí',
+        mustard: 'Mostaza',
+        celery: 'Apio',
+        sulfites: 'Sulfitos',
+      },
     },
     item: {
       rule: (min: number, max: number) =>
@@ -1939,6 +1976,14 @@ export const S = {
     minPriceHint:
       'La tablet no deja vender este platillo por menos. Déjalo vacío para no poner mínimo.',
     minPriceError: 'Escribe un precio mínimo en pesos, mayor que cero, o déjalo vacío.',
+    // DECISION (proposed, 2026-12-25, #1544): what the dish has and its allergens, for the waiters.
+    description: 'Qué lleva',
+    descriptionHint:
+      'Lo leen los meseros cuando un cliente pregunta. Ej.: tortilla de maíz, pastor, piña.',
+    descriptionError: 'Escribe hasta 240 caracteres.',
+    allergensLegend: 'Alérgenos que contiene',
+    allergensHint:
+      'Si no marcas ninguno, el punto de venta dice “Sin información de alérgenos; pregunta en cocina”.',
     // DECISION (proposed, 2026-12-14, #158): the dish form's tax and station fields.
     tax: 'IVA',
     taxDefault: 'Como el restaurante',

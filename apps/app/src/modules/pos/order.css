@@ -600,7 +600,62 @@
 }
 .pos-item b {
   line-height: 1.25;
-  padding-right: 22px;
+  /* #1544: room for the "i" in the corner (and the badge beside it when there is one). */
+  padding-right: 30px;
+}
+.pos-item:has(.pos-item-badge) b {
+  padding-right: 68px;
+}
+/* #1544: "Qué lleva", a 48 px target in the card's top right corner, over the face's padding
+   (the face is at least 96 px tall here; a phone's is shorter, see orderShort.css). */
+.pos-tile-info {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--radius) 0 var(--radius);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pos-tile-info .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-tile-info:active {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.pos-tile-info:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+/* #1544: above the results of a search for an allergen, across the whole row. */
+.pos-items-note {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.pos-items-note .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
 }
 .pos-item:active {
   transform: scale(0.98);
@@ -623,8 +678,8 @@
 /* How many of this dish are on the order: the answer to a tap, where the finger is. */
 .pos-item-badge {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 11px;
+  right: 48px;
   display: grid;
   place-items: center;
   min-width: 26px;
