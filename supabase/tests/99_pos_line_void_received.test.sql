@@ -1,5 +1,5 @@
 -- #1539 items 4 and 7. Layer: push apply. `pos_order_line.void_received_at` and
--- app.pos_push_fold_receipts (20261226070000_pos_line_void_received.sql): the server's own
+-- app.pos_push_fold_receipts (20261226090000_pos_line_void_received.sql): the server's own
 -- receipt of a line's void and of a `merged_in` event, for the paired device's location only;
 -- the tablet's `void_at` is never what it answers.
 begin;

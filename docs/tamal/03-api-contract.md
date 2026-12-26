@@ -1,12 +1,17 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.124.0** (`API_VERSION` 0.124.0; v0.124.0, 2026-12-26, #1539 items 4 and 7, proposed,
-recommended default: no field change; migration `20261226070000_pos_line_void_received.sql` keeps the server's receipt of each line's
+Date: 2026-12-02. Status: **proposed, v0.126.0** (`API_VERSION` 0.126.0; v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
+recommended default: no field change; migration `20261226090000_pos_line_void_received.sql` keeps the server's receipt of each line's
 void; a take-off the server held before the carry's push, or stored before the fold's `merged_in` event, counts as before them whatever
 the stamps say; a fold's own `merged` move put back over a held take-off raises no `identity_unverified`; the device that rang a dish
 carries a take-off standing on the folded bill without comparing stamps (5.1 rule 2f, "The server's receive times order a take-off");
-minimum app version unchanged (an older device still compares stamps and leaves such a copy for a manager, as before); HEADS-UP: 0.123.0
-(TM-1591, #1607) merged first, so this takes 0.124.0; v0.123.0, 2026-12-26, #1591, proposed, recommended default:
+minimum app version unchanged (an older device still compares stamps and leaves such a copy for a manager, as before); HEADS-UP: 0.124.0
+(TM-1610, #1611) merged first and 0.125.0 is claimed by #1616 (TM-1602), so this takes 0.126.0; v0.124.0, 2026-12-26, #1610, proposed, recommended default
+(ERMO did not answer): no field changes, no migration; the no-PIN "Deshacer cobro" covers the charger's own `card` payment too, for a
+terminal that failed after Cobrar, with wider windows (button 60 s, dates 90 s, server receipt 120 s; section 5.1 rule 2e; shared vectors
+`vectors/undo_charge.json`); minimum app version unchanged (an older tablet never makes a card undo and reads one like any reversal);
+0.122.0 (TM-1565, #1598) and 0.123.0 (TM-1591, #1607) merged first;
+v0.123.0, 2026-12-26, #1591, proposed, recommended default:
 a `tip_payout` pays only the card tips of the waiter it names, the one who held the order when the payment was made (`waiter_changed`
 events and `opened_by`, never `assigned_to` alone), read alike by every device and the server; three `happened` flags set on a payout when it arrives and the
 server holds the payments it names: `tip_not_theirs`, `tip_amount_mismatch`, `tip_paid_self` (the last needs no payment); payouts are
@@ -1299,7 +1304,15 @@ The details:
    (the undo then equals never having charged). A tablet that was offline between the charge
    and the undo, or whose push waits more than a minute, needs the manager. The undone payment
    leaves every total (`paid`, the corte, "Mi turno") like any reversed payment, and the two
-   facts are the audit trail. No field changes; no migration.
+   facts are the audit trail. No field changes; no migration. From v0.124.0 (#1610, proposed,
+   recommended default; ERMO did not answer) a `card` payment is undone the same way, for a
+   terminal that failed after the cashier recorded the payment: every condition above holds
+   with `card` in place of `cash`, and its windows are wider, the tablet offering the button
+   for 60 seconds on the Cobrado sheet only, the reversal dated at most 90 seconds after the
+   payment, and the server receiving it at most 120 seconds after it first stored the
+   payment. `transfer`, `other` and `qr` keep the manager rule. Each method's windows are in
+   the shared vectors `vectors/undo_charge.json`, which the server and the tablet test
+   themselves against.
 
 2f. **A join carries a take-off to the other copy of the dish** (v0.82.0, proposed, #1444;
    recommended default, ERMO did not answer). Two tablets that fold one bill into two bills of
@@ -1448,7 +1461,7 @@ The details:
    once with the take-off it carries (5.2), so that second cooked dish goes unseen, one per
    take-off, the take-off itself counted, by whoever made it. No field changes; no migration.
 
-   **The server's receive times order a take-off** (v0.124.0, #1539 items 4 and 7, proposed,
+   **The server's receive times order a take-off** (v0.126.0, #1539 items 4 and 7, proposed,
    recommended default). The server keeps, by its own clock and never a device's, when it stored
    the void each line holds (`pos_order_line.void_received_at`; a void that replaces it, rule 2c,
    is a new receipt) and when it first stored each order event (its row's `created_at`). In the two carries above (a join's, and a take-off that raced a fold), a
@@ -1471,7 +1484,7 @@ The details:
    the line replaced (rule 2c). The corte (5.2) reads the orders only, as a device's must equal
    it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
-   `20261226070000_pos_line_void_received.sql`.
+   `20261226090000_pos_line_void_received.sql`.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening

@@ -195,6 +195,20 @@
   margin: 0;
   font-size: 18px;
 }
+/* #1610: the tip inside what was charged, said in words above the change. */
+.pos-paid-tip {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.pos-pay-sum {
+  margin: 6px 0 0;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* #1136: the cash buttons pay on their own tap, so they are big and one row (design 6.1). */
 /* D22: "Dividir el pago" and its chips sit under the amount; the label shares the row. */

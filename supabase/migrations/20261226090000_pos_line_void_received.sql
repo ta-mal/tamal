@@ -1,4 +1,4 @@
--- #1539 items 4 and 7 (proposed, recommended default; contract v0.124.0, rule text only): the
+-- #1539 items 4 and 7 (proposed, recommended default; contract v0.126.0, rule text only): the
 -- server's own receipt of a line's void. The push merge orders a take-off against the fold that
 -- copied the dish, and against the carry of that take-off, by the database's clock where the
 -- tablets' stamps cannot (`tamal_pos_core.fold_receipts`):
