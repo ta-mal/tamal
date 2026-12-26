@@ -1,4 +1,4 @@
--- #1576 (proposed, recommended default "propina-tuya"; contract v0.118.0): the shape of a payout
+-- #1576 (proposed, recommended default "propina-tuya"; contract v0.120.0): the shape of a payout
 -- of a waiter's card tips, and the push's reading of what is already paid.
 --
 -- 1. A `tip_payout` names the waiter (from_staff_id) and at least one card payment whose tip it
