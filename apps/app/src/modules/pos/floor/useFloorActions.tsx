@@ -9,6 +9,7 @@ import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { servedTargets } from './kitchenWait';
+import { createServeQueue } from './serveQueue';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import { useJoinBills } from './useJoinBills';
@@ -20,13 +21,6 @@ export const UNDO_MS = 5_000;
 const D = S.pos.floor.done;
 /** What Deshacer throws when the order is no longer as this tablet left it. */
 const STALE = 'stale-undo';
-
-/** #1543: a served mark waiting out its "Deshacer", with the tapper's own commands. */
-interface Serving {
-  timer: number;
-  targets: ReturnType<typeof servedTargets>;
-  by: NonNullable<ReturnType<typeof useOrderCommands>>;
-}
 
 interface Toast {
   text: string;
@@ -108,36 +102,27 @@ export function useFloorActions({
     setToast(next);
   }, []);
 
-  // #1543: "Lista para servir" hides the chip at once but saves the `served` mark only after
-  // UNDO_MS, so a tap on the wrong table is taken back with "Deshacer" (a set-once fact has no
-  // undo once written; Cocina's "Listo" works the same, #1425). Leaving the floor saves it. The
-  // mark is saved with the commands of the person who tapped, kept at the tap: one who signs in
-  // within the 5 s, or a lock that drops the floor's commands, neither takes it nor loses it.
+  // #1543: "Lista para servir" hides the chip at once; `serveQueue` saves the `served` mark after
+  // UNDO_MS with the tapper's own commands, so "Deshacer" can take back a wrong tap. Leaving the
+  // floor saves what waits. A saved mark's ids stay held, so the chip does not flicker back
+  // before the floor re-reads; a failed one's are let go and the error shows.
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
-  const serving = useRef(new Map<number, Serving>());
-  const serial = useRef(0);
-  const commitServe = useCallback(async ({ targets, by }: Serving) => {
-    try {
-      for (const t of targets) await by.markServed(t.orderId, t.lineIds);
-      // Saved: the ids stay held, so the chip does not flicker back before the floor re-reads.
-    } catch (error: unknown) {
+  const release = useCallback((ids: readonly string[]) => {
+    const gone = new Set(ids);
+    setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
+  }, []);
+  const [queue] = useState(() =>
+    createServeQueue((error, targets) => {
       setFailure(messageOf(error));
-      const ids = new Set(targets.flatMap((t) => t.lineIds));
-      setHeld((all) => new Set([...all].filter((each) => !ids.has(each))));
-    }
-  }, []);
-  useEffect(() => {
-    const waiting = serving.current;
-    return () => {
-      for (const { timer, targets, by } of waiting.values()) {
-        window.clearTimeout(timer);
-        for (const t of targets) {
-          void by.markServed(t.orderId, t.lineIds).catch(() => undefined);
-        }
-      }
-      waiting.clear();
-    };
-  }, []);
+      release(targets.flatMap((t) => t.lineIds));
+    }, UNDO_MS),
+  );
+  useEffect(
+    () => () => {
+      queue.flush();
+    },
+    [queue],
+  );
   const serve = useCallback(
     (each: FloorTable) => {
       if (commands === null) return;
@@ -145,28 +130,17 @@ export function useFloorActions({
       if (targets.length === 0) return;
       const ids = targets.flatMap((t) => t.lineIds);
       setHeld((all) => new Set([...all, ...ids]));
-      serial.current += 1;
-      const key = serial.current;
-      const timer = window.setTimeout(() => {
-        const waiting = serving.current.get(key);
-        serving.current.delete(key);
-        if (waiting !== undefined) void commitServe(waiting);
-      }, UNDO_MS);
-      serving.current.set(key, { timer, targets, by: commands });
+      const key = queue.hold(targets, commands);
       say({
         text: S.pos.kitchen.served(each.table.label),
         undo: () => {
-          const waiting = serving.current.get(key);
-          if (waiting === undefined) return Promise.reject(new Error(STALE));
-          window.clearTimeout(waiting.timer);
-          serving.current.delete(key);
-          const gone = new Set(ids);
-          setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
+          if (!queue.undo(key)) return Promise.reject(new Error(STALE));
+          release(ids);
           return Promise.resolve();
         },
       });
     },
-    [commands, floor.stations, commitServe, say],
+    [commands, floor.stations, queue, release, say],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */

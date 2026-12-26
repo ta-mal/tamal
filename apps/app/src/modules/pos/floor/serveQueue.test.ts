@@ -1,0 +1,79 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServeQueue, type ServeCommands } from './serveQueue';
+
+/**
+ * #1543: a "Lista para servir" tap waits out its 5 s "Deshacer" before the `served` mark is
+ * saved, always with the commands of the person who tapped (never whoever is signed in by then).
+ */
+
+const TARGETS = [{ orderId: 'o1', lineIds: ['l1', 'l2'] }];
+
+function person() {
+  const calls: { orderId: string; lineIds: readonly string[] }[] = [];
+  const commands: ServeCommands = {
+    markServed: (orderId, lineIds) => {
+      calls.push({ orderId, lineIds });
+      return Promise.resolve();
+    },
+  };
+  return { calls, commands };
+}
+
+describe('the served marks waiting out their Deshacer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('saves after the delay with the tapper, even if another person signs in meanwhile', async () => {
+    const ana = person();
+    const beto = person();
+    const queue = createServeQueue(() => undefined, 5_000);
+    queue.hold(TARGETS, ana.commands);
+    // Beto signs in within the 5 s and taps another table.
+    queue.hold([{ orderId: 'o2', lineIds: ['l9'] }], beto.commands);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(ana.calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ana.calls).toEqual([{ orderId: 'o1', lineIds: ['l1', 'l2'] }]);
+    expect(beto.calls).toEqual([{ orderId: 'o2', lineIds: ['l9'] }]);
+  });
+
+  it('Deshacer drops it unsaved; after the save it is too late', async () => {
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000);
+    const first = queue.hold(TARGETS, ana.commands);
+    expect(queue.undo(first)).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ana.calls).toEqual([]);
+    const second = queue.hold(TARGETS, ana.commands);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(queue.undo(second)).toBe(false);
+    expect(ana.calls).toHaveLength(1);
+  });
+
+  it('leaving the floor (or a lock) saves what waits, with the tapper, once', async () => {
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000);
+    queue.hold(TARGETS, ana.commands);
+    queue.flush();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ana.calls).toEqual([{ orderId: 'o1', lineIds: ['l1', 'l2'] }]);
+  });
+
+  it('a save that fails is reported with its dishes, so the chip comes back', async () => {
+    const failed: { message: string; lineIds: string[] }[] = [];
+    const broken: ServeCommands = { markServed: () => Promise.reject(new Error('disk full')) };
+    const queue = createServeQueue((error, targets) => {
+      failed.push({
+        message: error instanceof Error ? error.message : '',
+        lineIds: targets.flatMap((t) => t.lineIds),
+      });
+    }, 5_000);
+    queue.hold(TARGETS, broken);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(failed).toEqual([{ message: 'disk full', lineIds: ['l1', 'l2'] }]);
+  });
+});
