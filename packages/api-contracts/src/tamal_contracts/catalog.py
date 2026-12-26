@@ -4,6 +4,7 @@ The back office writes these; a POS device reads them from the snapshot and the 
 Prices include IVA and are per location. A price change never rewrites past sales.
 """
 
+import unicodedata
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -147,12 +148,24 @@ _ALLERGENS = (
 
 
 def _description(value: str | None) -> str | None:
+    """A write's description: trimmed, 1 to 240 characters, no invisible or control characters
+    (a line break or a tab is fine), so it never shows as an empty line on a tablet."""
     if value is None:
         return None
     kept = value.strip()
     if not kept or len(kept) > DESCRIPTION_MAX:
         raise ValueError(f"a description has 1 to {DESCRIPTION_MAX} characters")
+    if any(unicodedata.category(ch) in ("Cc", "Cf") and ch not in "\n\t" for ch in kept):
+        raise ValueError("a description has no invisible or control characters")
     return kept
+
+
+def _shown_description(value: str | None) -> str | None:
+    """A read never fails on what a row holds (a snapshot carries the whole menu): trimmed, a
+    blank one is none."""
+    if value is None:
+        return None
+    return value.strip() or None
 
 
 def _allergens(value: list[Allergen] | None) -> list[Allergen] | None:
@@ -190,7 +203,7 @@ class MenuItem(Model):
     target_food_cost_pct: Pct | None = _target("the dish")
     version: int
 
-    _check_description = field_validator("description")(_description)
+    _check_description = field_validator("description")(_shown_description)
     _check_allergens = field_validator("allergens")(_allergens)
 
 

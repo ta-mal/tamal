@@ -663,6 +663,7 @@ export const S = {
         'Eso no quiere decir que no lo lleve. Si es por una alergia, pregunta en cocina.',
       onlyMention:
         'Solo salen los platillos que lo mencionan. Si es por una alergia, pregunta en cocina por los demás.',
+      otherAllergen: 'Otro alérgeno: pregunta en cocina',
       allergen: {
         peanut: 'Cacahuate',
         tree_nuts: 'Nueces',

@@ -42,4 +42,18 @@ describe('the dish info block in the dish sheet', () => {
     const html = renderToStaticMarkup(<DishInfo item={item()} />);
     expect(html).toContain('Sin información de alérgenos; pregunta en cocina.');
   });
+
+  it('always carries the "confírmalo en cocina" caution (review of #1548)', () => {
+    const html = renderToStaticMarkup(<DishInfo item={item({ allergens: ['milk'] })} />);
+    expect(html).toContain('Si es por una alergia, confírmalo en cocina.');
+  });
+
+  it('never shows an empty list for an allergen this app does not know (review of #1548)', () => {
+    const html = renderToStaticMarkup(
+      <DishInfo
+        item={item({ allergens: ['lupin'] as unknown as NonNullable<MenuItem['allergens']> })}
+      />,
+    );
+    expect(html).toContain('Otro alérgeno: pregunta en cocina');
+  });
 });

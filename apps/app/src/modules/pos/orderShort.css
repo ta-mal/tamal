@@ -36,6 +36,12 @@
     align-items: center;
     height: var(--act);
   }
+  /* #1544: the "i" ends where the buttons' row begins, so it never covers the top of Nota or
+     "..." (a one-line name's row is about 27 px); a little wider to keep its target. */
+  .pos-order-body .pos-tile > .pos-tile-info {
+    width: 48px;
+    height: min(44px, calc(100% - var(--act)));
+  }
   .pos-order-body .pos-tile > .pos-tile-acts {
     grid-row: 2;
     justify-self: end;

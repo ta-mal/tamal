@@ -53,6 +53,8 @@ def test_allergens_are_kept_once_each_in_the_set_order() -> None:
         {"description": ""},
         {"description": "   "},
         {"description": "x" * 241},
+        {"description": "\u200b"},  # shows as nothing
+        {"description": "Con queso\u202e"},  # turns the text around
     ],
 )
 def test_a_write_refuses_what_is_not_an_allergen_or_a_short_description(
@@ -62,6 +64,15 @@ def test_a_write_refuses_what_is_not_an_allergen_or_a_short_description(
         catalog.MenuItemUpdate.model_validate(bad)
     with pytest.raises(ValidationError):
         catalog.MenuItemCreate.model_validate({**CREATE, **bad})
+
+
+def test_a_read_never_fails_on_what_the_row_holds() -> None:
+    """Security review of #1548: a row written outside the API (an import, a hand repair) with a
+    description Python reads as blank must not break the whole menu's snapshot."""
+    got = catalog.MenuItem.model_validate({**ITEM, "description": "\x1c"})
+    assert got.description is None
+    kept = catalog.MenuItem.model_validate({**ITEM, "description": "Línea uno\nLínea dos"})
+    assert kept.description == "Línea uno\nLínea dos"
 
 
 def test_a_new_item_never_has_null_allergens() -> None:

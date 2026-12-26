@@ -32,11 +32,15 @@ const tile = (page: Page, dish: string) =>
 const opened: BrowserContext[] = [];
 
 /** A phone of its own, paired, signed in as Ana, on an open order of a table only it has. */
-async function phone(browser: Browser, baseURL: string | undefined): Promise<Page> {
+async function phone(
+  browser: Browser,
+  baseURL: string | undefined,
+  viewport = { width: 390, height: 844 },
+): Promise<Page> {
   const context = await browser.newContext({
     ...(baseURL === undefined ? {} : { baseURL }),
     locale: 'es-MX',
-    viewport: { width: 390, height: 844 },
+    viewport,
     hasTouch: true,
   });
   opened.push(context);
@@ -100,7 +104,8 @@ test.describe('what a dish has and its allergens (#1544)', () => {
       await expect(a.getByTestId('allergen-search-note')).toHaveCount(0);
       await tile(a, plain).getByRole('button', { name: 'Qué lleva' }).click();
       await expect(sheet(a)).toContainText('Tortillas con salsa verde y queso');
-      await expect(sheet(a)).toContainText('Sin información de alérgenos; pregunta en cocina.'); // "Agregar al pedido" adds it as the face would; the order shows it.
+      await expect(sheet(a)).toContainText('Sin información de alérgenos; pregunta en cocina.');
+      // "Agregar al pedido" adds it as the face would; the order shows it.
       await sheet(a).getByRole('button', { name: 'Agregar al pedido' }).click();
       await expect(sheet(a)).toHaveCount(0);
       await expect(a.locator('.pos-ticket')).toContainText(plain);
@@ -121,4 +126,36 @@ test.describe('what a dish has and its allergens (#1544)', () => {
     await search(a, 'zzqx');
     await expect(menu(a).locator('.pos-empty')).toContainText('Revisa cómo está escrito');
   });
+
+  // Review of #1548: on a phone the "i" sits over the name's row, never over Nota or "...".
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 360, height: 640 },
+  ]) {
+    test(`the "i" never covers a tile's buttons at ${viewport.width}x${viewport.height}`, async ({
+      page,
+      browser,
+      baseURL,
+    }) => {
+      // A one-line name: the shortest name row, where the "i" could reach into the buttons.
+      const short = `Té ${tag()}`;
+      const id = await makeDish(page, { name: short });
+      try {
+        const a = await phone(browser, baseURL, viewport);
+        await search(a, short);
+        const card = tile(a, short);
+        await expect(card.locator('.pos-tile-acts')).toBeVisible();
+        await expect(card.locator('.pos-tile-info')).toBeVisible();
+        const info = await card.locator('.pos-tile-info').boundingBox();
+        const acts = await card.locator('.pos-tile-acts').boundingBox();
+        expect(info).not.toBeNull();
+        expect(acts).not.toBeNull();
+        if (info === null || acts === null) return;
+        expect(info.y + info.height).toBeLessThanOrEqual(acts.y + 0.5);
+        expect(info.height).toBeGreaterThanOrEqual(20);
+      } finally {
+        await page.request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
+      }
+    });
+  }
 });

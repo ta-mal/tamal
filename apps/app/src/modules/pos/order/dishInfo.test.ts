@@ -32,6 +32,18 @@ describe('search reads what a dish has', () => {
     expect(names('pina')).toEqual(['Tacos al pastor']);
   });
 
+  it('finds a description by another word of the allergen it names (review of #1548)', () => {
+    const told = [
+      item('6', 'Pastel de la casa', { description: 'Bizcocho con nueces' }),
+      item('7', 'Coctel', { description: 'Coctel de camarón' }),
+      item('8', 'Mantecadas', { description: 'Mantequilla y azúcar' }),
+    ];
+    const find = (query: string) => search(indexMenu(told), query).map((found) => found.name);
+    expect(find('nuez')).toEqual(['Pastel de la casa']);
+    expect(find('camarones')).toEqual(['Coctel']);
+    expect(find('mani')).toEqual([]);
+  });
+
   it('keeps the name search as it was', () => {
     expect(names('mole')).toEqual(['Mole poblano', 'Guacamole con totopos']);
     expect(names('taco pastor')).toEqual(['Tacos al pastor']);
