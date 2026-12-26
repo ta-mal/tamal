@@ -5,8 +5,14 @@ Date: 2026-12-02. Status: **proposed, v0.128.0** (`API_VERSION` 0.128.0; v0.128.
 (`merged_in` `from_order_id` and `copy_of`, the bills' tables and `table_changed` events; a dish rung after the first join of another
 table is shared), the same on the server (`tamal_pos_core.line_origins`) and the tablet (shared vectors `line_origins.json`); "Por mesa
 de origen" is a split by dish like any other (5.3 rule 17, "Where a joined dish came from"); minimum app version unchanged (an older
-tablet shows no origins and saves the split it reads); HEADS-UP: main is 0.126.0 and 0.127.0 is claimed by #1601, #1616 and TM-1618, so
-this takes 0.128.0; v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
+tablet shows no origins and saves the split it reads); 0.127.0 (TM-1602, #1616) merged first; v0.127.0, 2026-12-26, #1602, proposed, recommended default:
+who held an order (whose card tips are whose) is read from the hand-overs the server can verify, never `assigned_to`: a `waiter_changed`
+counts when it is not marked `unproven` (the server now also marks one whose `by` is neither its `from`, its `to` nor holds `pos.reopen`)
+or a manager vouched for it, and its `from` held the order by the ones counted before it, chained from `opened_by`; the rest, and an
+`assigned_to` they do not back, flag the order `hand_over_unverified` (a state flag; holds nothing); one dated ahead of the server's
+clock is marked too, and a payout of a tip they leave in doubt is flagged `tip_not_theirs`; migration
+`20261226100000_pos_hand_over_unverified.sql`; minimum app version unchanged (0.10.0); 0.126.0 (TM-1539, #1615) merged first;
+v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
 recommended default: no field change; migration `20261226090000_pos_line_void_received.sql` keeps the server's receipt of each line's
 void; a take-off the server held before the carry's push, or stored before the fold's `merged_in` event, counts as before them whatever
 the stamps say; a fold's own `merged` move put back over a held take-off raises no `identity_unverified`; the device that rang a dish
@@ -1690,6 +1696,7 @@ Everything else is stored and flagged:
 | `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. |
 | `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. |
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
+| `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |

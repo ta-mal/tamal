@@ -1328,7 +1328,12 @@ def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> No
     ]
     # the same work with nothing behind the name on it is stored, and flagged for a manager
     bare = PushResponse.model_validate(
-        push([], _new_order().model_copy(update={"opened_by": demo.MARISOL})).json()
+        push(
+            [],
+            _new_order().model_copy(
+                update={"opened_by": demo.MARISOL, "assigned_to": demo.MARISOL}
+            ),
+        ).json()
     )
     assert [(r.outcome, r.flags) for r in bare.results] == [
         (PushOutcome.applied, [p.SyncFlag.identity_unverified])
