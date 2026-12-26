@@ -1,13 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.130.0** (`API_VERSION` 0.130.0; v0.130.0, 2026-12-26, #1618, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.131.0** (`API_VERSION` 0.131.0; v0.131.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
 `20261226120000_pos_line_share_checks.sql`; minimum app version 0.11.0 (an older tablet bills such a dish whole to its first check and
-would save a split that moves it off the checks that share it); 0.129.0 (TM-1597, #1601) merged first and 0.128.0 is claimed by #1624
-(TM-1621), so this takes 0.130.0;
-v0.129.0, 2026-12-26, #1597, proposed, recommended
+would save a split that moves it off the checks that share it; "Por mesa de origen" splits by table again, unsharing); 0.129.0
+(TM-1597, #1601) and 0.130.0 (TM-1621, #1624) merged first, so this takes 0.131.0;
+v0.130.0, 2026-12-26, #1621, proposed, recommended default
+(waiter loop r14): no field change, no migration; which table each dish of a joined bill came from is read from the join's own facts
+(`merged_in` `from_order_id` and `copy_of`, the bills' tables and `table_changed` events; a dish rung after the first join of another
+table is shared), the same on the server (`tamal_pos_core.line_origins`) and the tablet (shared vectors `line_origins.json`); "Por mesa
+de origen" is a split by dish like any other (5.3 rule 17, "Where a joined dish came from"); minimum app version unchanged (an older
+tablet shows no origins and saves the split it reads); HEADS-UP: reserved as 0.128.0, but 0.129.0 (TM-1597, #1601) merged first, so
+this takes 0.130.0; v0.129.0, 2026-12-26, #1597, proposed, recommended
 default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
 changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
 amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
@@ -1029,7 +1035,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
    the lines that count). It holds for the order and for every check, also in an equal split.
 9. **Split by item**: each check sums its own lines.
-   **A dish some checks share** (`share_check_ids`, since v0.130.0, #1618, proposed): it is no
+   **A dish some checks share** (`share_check_ids`, since v0.131.0, #1618, proposed): it is no
    one check's own. Divide its `net`, `tax` and `discount` (after rule 6's discounts) each
    evenly between the checks in `share_check_ids`, taken by `seq` (then id), the leftover
    centavos to the first of them, and add each part to that check. So $90.01 shared by checks
@@ -1172,7 +1178,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.130.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -1466,7 +1472,7 @@ The details:
    leave a paid check). Since v0.112.0 (#1539 item 9, proposed, recommended default) a dish
    every check of the split shares (any dish of an equal split, a dish with no seat in a split
    by seat, by the split as the server held it or as the push leaves it) is on every check, so a
-   payment on any check of the order counts (since v0.130.0, #1618, a dish some checks share,
+   payment on any check of the order counts (since v0.131.0, #1618, a dish some checks share,
    by its `share_check_ids` as held or as pushed, is on each of those checks, so a payment on
    any of them counts); the device carries no raced take-off onto such a
    copy, while a join's carry is still written there and held by the server. Known limits
@@ -1528,7 +1534,7 @@ The details:
    that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
    Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
    a payment keeps the check it was taken for. So a check that the last split does not
-   include **stays in the order while a line (its `check_id`, or since v0.130.0 one of its
+   include **stays in the order while a line (its `check_id`, or since v0.131.0 one of its
    `share_check_ids`), a payment or an invoice (`fiscal_status` not `none`) points at it**, with `in_split: false` and the next free `seq`. When nothing
    points at it any more it leaves the document. In an equal split every check of the
    document shares the total, and `equal_part` is its position by `seq` over the number of
@@ -1989,7 +1995,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    in the document, give a new check the highest `seq` in the order plus one, set
    `changed_at.split`, and for every line you move set its `check_id` and its
    `changed_at.check`. Never drop a check that a line or a payment points at. When no other
-   action changes the split, send `in_split` back as it came. Since v0.130.0 (#1618) sharing
+   action changes the split, send `in_split` back as it came. Since v0.131.0 (#1618) sharing
    or unsharing a dish moves it too: set `share_check_ids` (in id order, `check_id` the first
    of them by `seq`) and `changed_at.check`; a split that is not by dish leaves no dish shared
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
@@ -2086,7 +2092,21 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     then the source's, ` / ` between; its `changed_at.note` moves); a tablet refuses the join
     when the joined note would pass 500 characters (`merge_note_long`, the length of a note).
     A copy's id is its own: never one already on either order, never one used for another copy
-    (`merge_copy_ids`).
+    (`merge_copy_ids`). **Where a joined dish came from** (v0.130.0, #1621, proposed, recommended
+    default): read, never stored. A copy named in a `merged_in` event's `copy_of` comes from the
+    table of the bill its `dish` was first rung on: the event's `from_order_id`, followed on
+    through that bill's own `copy_of` while it names the same `dish` (a chained join), at most 20
+    bills; that bill's `table_id` and `table_label` (it is cancelled with the join). A join with no
+    `copy_of` (before v0.81.0) copied the lines born at its instant. The first join that brings a
+    known table other than the bill's own (by `table_changed` events, the table it was on at that
+    instant) is the bill's join; a fold of the bill's own table, or a bill the reader does not
+    hold, is none. A line rung on the bill before it comes from that table; after it, it is
+    shared; a copy from the table the bill was on at that copy's join (a fold) is the bill's own
+    dish and comes from the table the bill was on at its join (like a line rung before it), also
+    when the fold came after it (an offline tablet's bill of the table); a changed line (`replaces_line_id`) keeps the origin of the line it changed. Instants
+    compare in whole microseconds, ids in canonical form. "Por mesa de origen" puts each dish on
+    its table's check (the bill's own table first, then by join), the shared ones on check 1, and
+    saves it as an ordinary `by_item` split (rule 5).
 
 ### 5.4 After a push
 

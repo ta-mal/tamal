@@ -1,4 +1,4 @@
--- #1618 (proposed, recommended default, waiter loop r13; contract v0.130.0,
+-- #1618 (proposed, recommended default, waiter loop r13; contract v0.131.0,
 -- OrderLine.share_check_ids): a dish shared by two or more checks in equal parts (a botana two
 -- guests split). The money rules divide it (tamal_contracts.money.line_shares); the database only
 -- keeps which checks share it.

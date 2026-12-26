@@ -1123,6 +1123,23 @@
 .pos-tline-sub.is-note {
   font-style: italic;
 }
+/* #1621: after a join, where the dish came from ("De Mesa 2", "Compartido"), in Dividir cuenta too. */
+.pos-tline-sub.is-origin,
+.pos-split-origin {
+  justify-self: start;
+  width: fit-content;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pos-split-dish {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 /* #1547: a dish marked Alergia, in wine, with the kitchen's "Revisado por cocina" in green. */
 .pos-tline-sub.is-allergy {
   display: flex;

@@ -293,7 +293,7 @@ class OrderLine(Model):
     share_check_ids: list[UUID] = Field(
         default=[],
         max_length=MAX_SHARE_CHECKS,
-        description="Since v0.130.0 (#1618, proposed): the checks that share this dish in equal "
+        description="Since v0.131.0 (#1618, proposed): the checks that share this dish in equal "
         "parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of "
         "the dish's total, IVA and discount, the checks taken by `seq` and the first taking the "
         "leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every "

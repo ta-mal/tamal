@@ -24,6 +24,8 @@ import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import { seatCheckName } from '../order/seatChecks';
+import type { Origins } from '../../../local/lineOrigins';
+import { originCheckName } from '../order/origins';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -46,6 +48,8 @@ interface PaySheetProps {
    * the same screen; `onClose` alone would stay on a table that just reopened.
    */
   onLeaveClosed?: () => void;
+  /** #1621: after a join, a check of one table's dishes reads "Mesa 2". */
+  origins?: Origins | null;
 }
 
 /**
@@ -150,7 +154,13 @@ export function ClosedNotice({
   );
 }
 
-export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: PaySheetProps) {
+export function PaySheet({
+  order,
+  sendNote = null,
+  onClose,
+  onLeaveClosed,
+  origins = null,
+}: PaySheetProps) {
   const commands = useOrderCommands();
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
@@ -283,6 +293,7 @@ export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: Pay
     <PayForm
       key={round}
       order={current}
+      origins={origins}
       commands={commands}
       sendNote={sendNote}
       onClose={onClose}
@@ -315,9 +326,10 @@ interface PayFormProps {
   sendNote: SendNote | null;
   onClose: () => void;
   onDone: (payment: Payment, order: Order, quick: boolean) => void;
+  origins: Origins | null;
 }
 
-function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
+function PayForm({ order, origins, commands, sendNote, onClose, onDone }: PayFormProps) {
   const formId = useId();
   const checks = useMemo(() => payableChecks(order), [order]);
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
@@ -579,7 +591,9 @@ function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
                 >
                   {each.in_split === false
                     ? T.previousCheck
-                    : (seatCheckName(order, each) ?? T.checkName(each.seq))}
+                    : (seatCheckName(order, each) ??
+                      originCheckName(order, origins, each) ??
+                      T.checkName(each.seq))}
                   <small>{formatCentavos(each.totals.due)}</small>
                 </button>
               ))}
