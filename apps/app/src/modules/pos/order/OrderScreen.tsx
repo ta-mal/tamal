@@ -44,6 +44,7 @@ import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
 import { useQrRefunds } from './useQrRefunds';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
+import { useTipPaidOut } from './useTipPaidOut';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { RemakeSheet } from './RemakeSheet';
@@ -184,6 +185,8 @@ export function OrderScreen({
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
   const [refunding, setRefunding] = useState<Payment | null>(null);
   const refunds = useQrRefunds(order);
+  // #1592: a payment being reversed whose tip a cashier already paid a waiter
+  const tipPaidOut = useTipPaidOut(order, reversing?.id ?? null);
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
@@ -1196,6 +1199,7 @@ export function OrderScreen({
           folio={order.folio}
           what={paymentLabel(reversing)}
           authority={pos.authority}
+          tipPaidOut={tipPaidOut}
           onClose={() => {
             setReversing(null);
           }}
