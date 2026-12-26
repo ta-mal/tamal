@@ -3,6 +3,7 @@ import { Fragment, memo, type ReactNode } from 'react';
 import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
+import type { KitchenStaff } from '../order/allergy';
 import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
@@ -81,6 +82,8 @@ interface TableTileProps {
   pick?: 'target' | 'blocked' | null | undefined;
   /** #1543: the location's stations; only kitchen ones hold the tile's "En cocina". */
   stations?: readonly Station[] | undefined;
+  /** #1573: who holds `pos.kitchen`: a "Listo" counts on the tile as it does on Cocina. */
+  kitchen?: KitchenStaff | undefined;
   /** #1543: lines this tablet marked served and has not saved yet ("Deshacer" window). */
   held?: ReadonlySet<string> | undefined;
   /** #1543: a tap on "Lista para servir" marks those dishes served; left out: a plain chip. */
@@ -101,6 +104,7 @@ export const TableTile = memo(function TableTile({
   dimmedFor,
   pick,
   stations,
+  kitchen,
   held,
   onServed,
 }: TableTileProps) {
@@ -110,7 +114,8 @@ export const TableTile = memo(function TableTile({
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
   // Once the bill is asked for or paid the food is out: the clock is the time open again.
-  const wait = stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held }) : null;
+  const wait =
+    stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
   const withActions = onActions !== undefined && first !== undefined;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;

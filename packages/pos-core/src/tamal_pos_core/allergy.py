@@ -10,6 +10,9 @@ un-checks it, so two screens that both tap it end with the same answer.
 a dish. One by anybody else (or by a person the server does not know) is stored and flagged
 (`permission_missing`, `unknown_staff`), never refused, and never counted; the tablets apply the
 same rule with the staff list the server sends them.
+
+#1575 (proposed): nor does one the server marked `unproven` when it arrived (no PIN session of its
+person on the device that pushed it: a modified tablet passing a real cook's id).
 """
 
 from collections.abc import Collection, Mapping
@@ -32,7 +35,8 @@ def allergy_checked_at(
     tablets."""
     checked: dict[UUID, AwareDatetime] = {}
     for event in order.events:
-        if event.kind is not OrderEventKind.allergy_checked:
+        # #1575: nor one the server could not prove its person for (a forged cook's id).
+        if event.kind is not OrderEventKind.allergy_checked or event.unproven:
             continue
         if Permission.pos_kitchen not in staff.get(event.by, ()):
             continue

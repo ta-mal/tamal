@@ -1,12 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.116.0** (`API_VERSION` 0.116.0; v0.116.0, 2026-12-26, #1539 items 2 and 3, proposed,
+Date: 2026-12-02. Status: **proposed, v0.118.0** (`API_VERSION` 0.118.0; v0.118.0, 2026-12-26, #1539 items 2 and 3, proposed,
 recommended default: no field change, no migration; a join's carried void whose take-off on the joined order is itself a carried void
 (nobody's PIN) on a fold copy the server held is left out of the `pos.void` check when the joined order's own rules take that carry
 and the take-off at its origin, on the order whose fold made the copy, would be allowed on the copy (section 5.1
 rule 2f, "A join that carries a carried void"; the residual grows by one copy per take-off); a take-off of a dish unsent on the joined order stays
-held for a manager (item 2); minimum app version unchanged (no device change); HEADS-UP: 0.115.0 is TM-1576 (#1589), so this
-takes 0.116.0; v0.114.0, 2026-12-26, #1539 items 1 and 6b, proposed,
+held for a manager (item 2); minimum app version unchanged (no device change); HEADS-UP: reserved as 0.115.0 and then 0.116.0, but
+0.117.0 (TM-1575, #1578) merged first and 0.115.0 is claimed by TM-1576's open PR (#1589), so this takes 0.118.0; v0.117.0, 2026-12-26, #1575 and #1573, proposed, recommended
+default: additive, `OrderEvent.unproven`, the server's mark on an event whose person it could not prove when it first received it (no PIN
+session of `by` on the device that pushed it), set once, ignored on push; Cocina, the waiter's order and the floor tile count no "Listo" or
+"Revisado" marked so (section "Dishes ready"); migration `20261226030000_pos_order_event_unproven.sql`; minimum app version unchanged
+(0.8.0): an older tablet ignores the mark and trusts every kitchen event, as it did; HEADS-UP: reserved as 0.110.0 and then 0.113.0, but
+a version must sit above main's (0.114.0 merged first), 0.115.0 is claimed by TM-1576's open PR and 0.116.0 by TM-1539's, so this takes 0.117.0;
+v0.114.0, 2026-12-26, #1539 items 1 and 6b, proposed,
 recommended default: no field change, no migration; a join's carried void the server stored on an unsent copy is left out of the `pos.void`
 check when a later push brings that copy sent by the fold that made it, tied to the take-off it carries as when the fold arrives first
 (section 5.1 rule 2f, "A copy sent after its carry reached the server"), and the push reads the joined bill to tie it; a join that writes
@@ -1310,7 +1316,7 @@ The details:
    version with the same dish. To tie it the push also reads S (the bills of the held order's
    `merged_in` events at such a void; at most 50 with the others). Otherwise the order is held
    `permission_missing`. The residual is the one above, no wider.
-   **A join that carries a carried void** (v0.116.0, #1539 item 3, proposed, recommended
+   **A join that carries a carried void** (v0.118.0, #1539 item 3, proposed, recommended
    default): two devices that still saw a dish live fold S into two orders A and B of the
    table; the device that rang it carries the take-off on to the copy on A, the order the
    server holds S merged into ("A take-off that raced a fold" below), and B's copy stays charged
@@ -1339,7 +1345,7 @@ The details:
    Known limits: a take-off of a dish not sent on S at
    the instant its copy was sent on the order that stays (unsent there, or sent apart) is held
    `permission_missing` for a manager (never refused, the dish is off on every bill; #1539; kept
-   as is since v0.116.0, item 2: a dish sent apart was cooked apart, so a manager looks).
+   as is since v0.118.0, item 2: a dish sent apart was cooked apart, so a manager looks).
    Left open: the fold the server holds behind a copy may have
    reached it after the take-off, and a device can write a line with the copy's id and a
    `merged_in` naming it, so once a dish that came by a fold is taken off, a modified device
@@ -1392,7 +1398,7 @@ The details:
    since v0.107.0 (#1539 item 8) the corte counts a carried void once with
    the take-off it ties it to, and both otherwise (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy a
-   second device's fold of S left on another order of the table (since v0.116.0 it goes off
+   second device's fold of S left on another order of the table (since v0.118.0 it goes off
    with no PIN when that order and this one are joined: "A join that carries a carried void"
    above), a copy on a
    check that took a payment, an order that stays already closed, a device that never comes
@@ -2337,6 +2343,17 @@ the waiter sees the dish unchecked again), still syncs and is stored as is, but 
 checked, and `tamal_pos_core.allergy_checked_at`, given the same list, does not count it either. A "Listo"
 counts unless the list shows its `by` without `pos.kitchen`, so a cook who left in the shift does not bring
 done tickets back (a ticket such a "Listo" cleared leaves Cocina even with its allergy unchecked).
+Since v0.117.0 (#1575, #1573, proposed, recommended default): the server answers for each event's person.
+When a push brings an event the server has not seen, it checks that its `by` had a PIN session on the
+device that pushed it (and the proof of its `authorized_by`, section 5.7). One that fails is stored, never
+refused, the order is flagged `identity_unverified` as before, and that event carries `unproven: true`.
+`OrderEvent.unproven` is the server's, like `flags`: a device never sets it and what a push brings is
+ignored; it is set once when the event first arrives and never changes, so every device ends with the same
+marks in any order of arrival. A device counts no "Revisado" and no "Listo" marked so, whoever it names: a
+modified tablet passing a real cook's id clears no ticket and checks no dish (Cocina, the waiter's order and
+the floor tile's "Lista para servir" alike; `tamal_pos_core.allergy_checked_at` skips it too). An event the
+device made and the server has not answered yet carries no mark and counts. The floor tile reads a "Listo"
+with the same rule as Cocina (the staff list and the mark). An event stored before v0.117.0 carries false.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

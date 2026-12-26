@@ -5,6 +5,8 @@ import {
   allergyChoices,
   allergyText,
   checkedAllergies,
+  checksAllergy,
+  marksReady,
   sameAllergy,
   stillMarking,
   toggleAllergen,
@@ -115,6 +117,34 @@ describe('"Revisado por cocina"', () => {
     const other = checkedAllergies({ lines, events: [...mixed].reverse() }, KITCHEN);
     expect([...other.entries()]).toEqual([...one.entries()]);
     expect(checkedAllergies({ lines, events: mixed }, new Map())).toEqual(new Map());
+  });
+
+  it('skips a "Revisado" the server could not prove, in any order of arrival (#1575)', () => {
+    // A modified tablet pushed one in the cook's name with no PIN of hers: the server marked it.
+    const forged = { ...checked('f1', '2026-12-16T18:01:00Z', ['a', 'b']), unproven: true };
+    const mixed = [forged, checked('k1', '2026-12-16T18:06:00Z', ['a'])];
+    const one = checkedAllergies({ lines, events: mixed }, KITCHEN);
+    expect(one).toEqual(new Map([['a', '2026-12-16T18:06:00Z']]));
+    const other = checkedAllergies({ lines, events: [...mixed].reverse() }, KITCHEN);
+    expect([...other.entries()]).toEqual([...one.entries()]);
+  });
+});
+
+describe('whose "Listo" counts (#1571, #1575)', () => {
+  const ready = (by: string, unproven?: boolean): Pick<OrderEvent, 'by' | 'unproven'> =>
+    unproven === undefined ? { by } : { by, unproven };
+
+  it('a cook on the list, or one who left it, but nobody listed without pos.kitchen', () => {
+    expect(marksReady(ready('cook'), KITCHEN)).toBe(true);
+    expect(marksReady(ready('left-in-the-shift'), KITCHEN)).toBe(true);
+    expect(marksReady(ready('waiter'), KITCHEN)).toBe(false);
+  });
+
+  it('never one the server could not prove, whoever it names', () => {
+    expect(marksReady(ready('cook', true), KITCHEN)).toBe(false);
+    expect(marksReady(ready('left-in-the-shift', true), KITCHEN)).toBe(false);
+    expect(marksReady(ready('cook', false), KITCHEN)).toBe(true);
+    expect(checksAllergy(ready('cook', true), KITCHEN)).toBe(false);
   });
 });
 
