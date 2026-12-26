@@ -25,7 +25,8 @@ const SCREENS = [
 async function gatePush(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as { __push: 'hold' | 'fail' | 'pass' };
-    w.__push = 'hold';
+    // The tablet's own first cycles go through; the test holds the push once it has settled.
+    w.__push = 'pass';
     const send = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -90,6 +91,7 @@ for (const size of SCREENS) {
       await floorDrawn(page);
       const note = page.locator('.sync-note');
       await expect(note).toContainText('Al día');
+      await pushIs(page, 'hold');
       await page
         .getByRole('group', { name: 'Pedido sin mesa' })
         .getByRole('button', { name: 'Para llevar' })
@@ -130,6 +132,7 @@ for (const size of SCREENS) {
       await floorDrawn(page);
       const note = page.locator('.sync-note');
       await expect(note).toContainText('Al día');
+      await pushIs(page, 'hold');
       await page
         .getByRole('group', { name: 'Pedido sin mesa' })
         .getByRole('button', { name: 'Para llevar' })
