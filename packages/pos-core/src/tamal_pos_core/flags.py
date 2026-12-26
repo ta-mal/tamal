@@ -492,8 +492,13 @@ def _taken_from_received(
 def _covered_twice(movement: CashMovement, ctx: PushContext) -> bool:
     """#1511 (proposed): a receipt that covers a payment another receipt the server holds
     already covers (`ctx.covered_payments`): most often a waiter's cash received in two drawers,
-    her shift's and another open shift's. Its own id is not another receipt."""
-    if movement.kind is not CashMovementKind.cash_in or movement.covers_payment_ids is None:
+    her shift's and another open shift's. Its own id is not another receipt. #1576: a payout of a
+    waiter's card tips (`tip_payout`) that names a tip another payout the server holds already
+    paid is flagged the same way (`table_cash.covered_payments_of` reads both)."""
+    if (
+        movement.kind not in (CashMovementKind.cash_in, CashMovementKind.tip_payout)
+        or movement.covers_payment_ids is None
+    ):
         return False
     held = ctx.covered_payments
     return any(held.get(i, movement.id) != movement.id for i in movement.covers_payment_ids)

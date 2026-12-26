@@ -178,12 +178,13 @@ describe('myShiftOf, cash at the table (#1449)', () => {
   ];
 
   it('says how much cash she holds to hand over: what she took at the table, not card or drawer cash', () => {
-    expect(base(orders, { staffId: TAKER }).toHandIn).toBe(13500);
+    // #1576 (propina-tuya): her 5.00 cash tip is hers, so 130.00, not 135.00
+    expect(base(orders, { staffId: TAKER }).toHandIn).toBe(13000);
   });
 
   it('takes off what the cashier received, and says nothing once it all was', () => {
-    expect(base(orders, { staffId: TAKER, movements: [handed(10000)] }).toHandIn).toBe(3500);
-    expect(base(orders, { staffId: TAKER, movements: [handed(13500)] }).toHandIn).toBe(0);
+    expect(base(orders, { staffId: TAKER, movements: [handed(10000)] }).toHandIn).toBe(3000);
+    expect(base(orders, { staffId: TAKER, movements: [handed(13000)] }).toHandIn).toBe(0);
   });
 
   it('is nothing for someone who took none, and when no shift is open', () => {
@@ -212,7 +213,7 @@ describe('myShiftOf, cash at the table (#1449)', () => {
     const alone = base([], { staffId: TAKER, shifts: [left] });
     expect(alone).toMatchObject({ hasShift: false, toHandIn: 2500, toHandInClosed: 2500 });
     const both = base(orders, { staffId: TAKER, shifts: [SHIFT, left] });
-    expect(both).toMatchObject({ toHandIn: 16000, toHandInClosed: 2500 });
+    expect(both).toMatchObject({ toHandIn: 15500, toHandInClosed: 2500 });
   });
 
   // #1487 (proposed, "siguiente-turno"): a later shift received it, naming the closed one
@@ -250,13 +251,78 @@ describe('myShiftOf, cash at the table (#1449)', () => {
       shifts: [SHIFT, left],
       movements: [lateReceipt(4, 2500, left.id)],
     });
-    expect(both).toMatchObject({ toHandIn: 13500, toHandInClosed: 0 });
+    expect(both).toMatchObject({ toHandIn: 13000, toHandInClosed: 0 });
   });
 
   it('what a close left with someone else, or at another location, is not hers', () => {
     expect(base([], { staffId: TAKER, shifts: [closedLeaving(702, 2500, ANA)] }).toHandIn).toBe(0);
     const elsewhere = { ...closedLeaving(703, 2500), location_id: id(999) };
     expect(base([], { staffId: TAKER, shifts: [elsewhere] }).toHandIn).toBe(0);
+  });
+});
+
+describe('myShiftOf, whose tips are whose (#1576, propina-tuya)', () => {
+  const TAKER = id(302); // `pay` writes her as the one who took every payment
+  // the issue's evening, scaled down: 130.00 of sales in cash at her table with 60.00 of tips,
+  // and a 100.00 card sale with a 36.83 tip; she held both tables
+  const day = [
+    orderOf({
+      n: 11,
+      by: TAKER,
+      total: 13000,
+      payments: [{ n: 11, amount: 13000, tip: 6000, table: true }],
+    }),
+    orderOf({
+      n: 12,
+      by: TAKER,
+      total: 10000,
+      payments: [{ n: 12, amount: 10000, tip: 3683, method: 'card' }],
+    }),
+  ];
+  const payout = (n: number, covers: string[], at = T1): CashMovement =>
+    ({
+      id: id(9700 + n),
+      shift_id: SHIFT.id,
+      kind: 'tip_payout',
+      amount: 3683,
+      reason_code: 'waiter_card_tips',
+      from_staff_id: TAKER,
+      covers_payment_ids: covers,
+      created_at: at,
+      created_by: BETO,
+      device_id: SHIFT.device_id,
+    }) as unknown as CashMovement;
+
+  it('hands in the cash for her sales, keeps her cash tips, and is owed her card tips', () => {
+    const mine = base(day, { staffId: TAKER, waitersCollect: true });
+    expect(mine).toMatchObject({
+      collects: true,
+      toHandIn: 13000,
+      cashTipsKept: 6000,
+      cardTipsOwed: 3683,
+      cardTipsPaid: 0,
+    });
+  });
+
+  it('says the card tips are paid once a payout names them, whichever cashier paid', () => {
+    const paid = base(day, {
+      staffId: TAKER,
+      waitersCollect: true,
+      movements: [payout(1, [id(8012)])],
+    });
+    expect(paid).toMatchObject({ cardTipsOwed: 0, cardTipsPaid: 3683 });
+    // a payout the server refused paid nothing it stored: still owed
+    const refused = base(day, {
+      staffId: TAKER,
+      waitersCollect: true,
+      movements: [payout(2, [id(8012)])],
+      refusedMovementIds: new Set([id(9702)]),
+    });
+    expect(refused).toMatchObject({ cardTipsOwed: 3683, cardTipsPaid: 0 });
+  });
+
+  it('where waiters do not collect, nothing about whose tips changes', () => {
+    expect(base(day, { staffId: TAKER }).collects).toBe(false);
   });
 });
 

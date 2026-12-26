@@ -15,6 +15,7 @@ const KIND_WORD: Record<CashMovement['kind'], string> = {
   withdrawal: T.withdrawal,
   correction: T.correction,
   write_off: T.writeOff,
+  tip_payout: T.tipPayout,
 };
 
 /** The drawer's cash movements, oldest first, each with its "Corregir" where it has one. */
@@ -98,8 +99,11 @@ export function Ledger(props: {
                   : formatCentavos(m.amount)}
               </span>
               {/* #1502: a write-off is in no drawer, so it has no correction; nor has a
-                  movement the server refused (#1513) */}
-              {m.kind !== 'correction' && m.kind !== 'write_off' && !refused.has(m.id) ? (
+                  movement the server refused (#1513), nor (#1576) a payout of card tips */}
+              {m.kind !== 'correction' &&
+              m.kind !== 'write_off' &&
+              m.kind !== 'tip_payout' &&
+              !refused.has(m.id) ? (
                 <button
                   type="button"
                   className="btn btn-outline cash-fix"

@@ -70,13 +70,14 @@ describe('a waiter’s cash charged into an older open shift (#1511)', () => {
     const desk = await readCashDesk(db, DEVICE);
     expect(desk?.handIns).toEqual([]);
     expect(desk?.otherHandIns).toMatchObject([
-      { shiftId: old.id, openedBy: BETO.id, hand: { staffId: ANA.id, pending: 3500 } },
+      // #1576: her 5.00 cash tip is hers: the 30.00 sale is her hand-in
+      { shiftId: old.id, openedBy: BETO.id, hand: { staffId: ANA.id, pending: 3000 } },
     ]);
     expect(desk?.expected).toBe(20000);
     // her Mi turno names the shift her cash counts in
     const mine = await readMyShift(db, ANA.id, Date.parse('2026-12-13T18:30:00Z'));
-    expect(mine.toHandIn).toBe(3500);
-    expect(mine.toHandInShifts).toEqual([{ shiftId: old.id, cashier: 'Beto', amount: 3500 }]);
+    expect(mine.toHandIn).toBe(3000);
+    expect(mine.toHandInShifts).toEqual([{ shiftId: old.id, cashier: 'Beto', amount: 3000 }]);
   });
 
   it('one "Recibir" takes it into the newest drawer; the older shift keeps the sale, owes nothing', async () => {
@@ -85,14 +86,14 @@ describe('a waiter’s cash charged into an older open shift (#1511)', () => {
     expect(receipt).toMatchObject({
       shift_id: fresh.id,
       kind: 'cash_in',
-      amount: 3500,
+      amount: 3000,
       from_staff_id: ANA.id,
       from_shift_id: old.id,
       covers_payment_ids: [paid.payments?.[0]?.id],
     });
     const desk = await readCashDesk(db, DEVICE);
     expect(desk?.otherHandIns).toEqual([]);
-    expect(desk?.expected).toBe(23500);
+    expect(desk?.expected).toBe(23000);
     const older = await readCashDesk(db, OLD_REGISTER);
     expect(older?.handIns).toEqual([]);
     expect(older?.expected).toBe(50000);
@@ -117,12 +118,12 @@ describe('a waiter’s cash charged into an older open shift (#1511)', () => {
     await at(CARLA, DEVICE).correct(receipt.id, { rightAmount: 2500, reasonCode: 'typo' });
     expect((await readCashDesk(db, DEVICE))?.expected).toBe(22500);
     const older = await readCashDesk(db, OLD_REGISTER);
-    expect(older?.handIns).toMatchObject([{ staffId: ANA.id, pending: 1000 }]);
+    expect(older?.handIns).toMatchObject([{ staffId: ANA.id, pending: 500 }]);
     expect(older?.expected).toBe(50000);
     await at(BETO, OLD_REGISTER).receiveHandIn(ANA.id);
     const after = await readCashDesk(db, OLD_REGISTER);
     expect(after?.handIns).toEqual([]);
-    // the 10.00 she still owed is in the older drawer now (`sumOf` reads Carla's receipt too)
-    expect(after?.expected).toBe(51000);
+    // the 5.00 she still owed is in the older drawer now (`sumOf` reads Carla's receipt too)
+    expect(after?.expected).toBe(50500);
   });
 });

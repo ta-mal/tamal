@@ -533,7 +533,7 @@ class OrderEventKind(StrEnum):
     # un-checks it; the waiter's order shows "Revisado por cocina". Its `by` needs `pos.kitchen`,
     # like "Listo": stored and flagged `permission_missing` without it, never refused.
     allergy_checked = "allergy_checked"
-    # Since v0.119.0 (#1580, proposed): a manager vouched for an event the server marked
+    # Since v0.121.0 (#1580, proposed): a manager vouched for an event the server marked
     # `unproven` (an honest "Listo" that arrived late, say). `data` is `{event_id, cycle}`: the
     # marked event of this order, and the order's `reopen_count`, which the manager's PIN proof
     # signs like a cancel's (section 5.7). Its `authorized_by` needs `pos.void`, with the proof,
@@ -566,7 +566,7 @@ class OrderEvent(Model):
         "changed. A Cocina screen, the waiter's order and the floor's tile count no "
         "`kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged "
         "cook's id for the kitchen's. False on an event the device made and the server has not "
-        "answered yet. Since v0.119.0 (#1580, proposed): a `served` marked so does not count "
+        "answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count "
         "either; any of the three counts again once an `event_vouched` of the order that is not "
         "marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked "
         "`pos.void` when it arrived is marked too.",
@@ -980,6 +980,11 @@ class CashMovementKind(StrEnum):
     # waiter (`from_staff_id`, `from_shift_id`) that nobody will hand over. It moves no drawer;
     # the closed shift's report shows it as written off (`HandIn.written_off`), not as owed.
     write_off = "write_off"
+    # Since v0.120.0 (#1576, proposed, "propina-tuya"): the cashier pays a waiter
+    # (`from_staff_id`) her card tips from the drawer when she hands in her cash
+    # ("Recibir"), naming the card payments whose tips it pays (`covers_payment_ids`). It leaves
+    # the drawer like a `cash_out`, whatever its flags.
+    tip_payout = "tip_payout"
 
 
 class CashMovement(Model):
@@ -1001,7 +1006,9 @@ class CashMovement(Model):
         default=None,
         description="Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at "
         'the table (`Payment.at_table`) this receives: the cashier\'s "Recibir". It moves that '
-        "cash into the drawer's count and takes it off the waiter's \"por entregar\".",
+        "cash into the drawer's count and takes it off the waiter's \"por entregar\". Since "
+        "v0.120.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card "
+        "tips to (required there).",
     )
     covers_payment_ids: list[UUID] | None = Field(
         default=None,
@@ -1011,7 +1018,16 @@ class CashMovement(Model):
         "that makes up what an earlier one fell short of). A covered payment reversed later "
         "was paid back from the drawer; one no receipt covers is still hers to hand over. Ids "
         "that are not her cash at the table of this shift count for nothing. Null: a receipt "
-        "from before v0.93.0, counted by its amount alone.",
+        "from before v0.93.0, counted by its amount alone. Since v0.120.0 (#1576, proposed, "
+        '"propina-tuya") a payment at the table is worth its `amount` to the receipt, never its '
+        "`tip`: the waiter keeps her cash tips; what a receipt received above the amounts it "
+        "covers (an older app's, with her tips in it) is no cash the drawer expects. A "
+        "`tip_payout` names the card payments whose tips it pays (required there, at least one): "
+        "a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout "
+        "flagged `permission_missing`, `unknown_staff` or "
+        "`identity_unverified` pays no tip (its amount still left its drawer); a payout naming a "
+        "payment another stored payout or receipt names is stored and flagged "
+        "`duplicate_hand_in`, and its amount still left its drawer.",
     )
     from_shift_id: UUID | None = Field(
         default=None,
@@ -1058,10 +1074,18 @@ class CashMovement(Model):
         if self.from_staff_id is not None and self.kind not in (
             CashMovementKind.cash_in,
             CashMovementKind.write_off,
+            CashMovementKind.tip_payout,
         ):
-            raise ValueError("`from_staff_id` is only for a cash_in or a write_off")
+            raise ValueError("`from_staff_id` is only for a cash_in, a write_off or a tip_payout")
         if self.kind is CashMovementKind.write_off and self.from_shift_id is None:
             raise ValueError("a write_off names the waiter and the closed shift")
+        # #1576: a payout names the waiter and the card payments whose tips it pays, no shift
+        if self.kind is CashMovementKind.tip_payout and (
+            self.from_staff_id is None
+            or not self.covers_payment_ids
+            or self.from_shift_id is not None
+        ):
+            raise ValueError("a tip_payout names the waiter and the payments, and no other shift")
         if self.covers_payment_ids is not None and self.from_staff_id is None:
             raise ValueError("`covers_payment_ids` is only for a cash_in with `from_staff_id`")
         # #1511: with `covers_payment_ids` it is a receipt of another open shift's cash
@@ -1089,7 +1113,9 @@ class HandIn(Model):
     v0.89.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and
     it is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):
     what is still to hand over is `amount + tips - received` (never below 0; the report lists
-    it as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale."""
+    it as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale. Since
+    v0.120.0 (#1576, proposed, "propina-tuya") she keeps her cash tips: `pending` and `received`
+    count only the cash for sales (`amount`), never `tips`."""
 
     staff_id: UUID
     count: int
@@ -1107,7 +1133,8 @@ class HandIn(Model):
         "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`), with "
         "what a refund paid from the drawer before a receipt took back, plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
-        "received. Null: a report from before v0.93.0 (`amount + tips - received`).",
+        "received. Null: a report from before v0.93.0 (`amount + tips - received`). Since "
+        "v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
     )
     received_after_close: NonNegativeCents = Field(
         default=0,

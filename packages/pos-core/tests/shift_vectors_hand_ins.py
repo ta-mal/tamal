@@ -114,6 +114,29 @@ def hand_ins() -> list[tuple[Any, ...]]:
             ],
             [],
         ),
+        (
+            "hand_ins_tips_kept_card_tips_paid",
+            "#1576 (propina-tuya): Pedro keeps his 20.00 of cash tips, so only the 120.00 for "
+            "the sale is his hand-in; an older tablet received 140.00 (his tip in it), which "
+            "counts the 120.00 once; the cashier pays his 70.00 card sale's 10.00 tip from the "
+            "drawer (a tip_payout naming the card payment): 1,500.00 + 120.00 - 10.00.",
+            S1, [shift(1)],
+            [
+                _sale(2, payment(2, 12000, method="cash", t=11, tip=2000, shift_id=S1,
+                                 device=1), WAITER),
+                _sale(4, payment(4, 7000, method="card", t=13, tip=1000, shift_id=S1,
+                                 device=1), WAITER),
+            ],
+            [
+                cash(1, 14000, shift_id=S1, t=30, kind=p.CashMovementKind.cash_in,
+                     reason_code="waiter_hand_in", from_staff_id=WAITER,
+                     covers_payment_ids=[uid(6, 2, 1)]),
+                cash(2, 1000, shift_id=S1, t=31, kind=p.CashMovementKind.tip_payout,
+                     reason_code="waiter_card_tips", from_staff_id=WAITER,
+                     covers_payment_ids=[uid(6, 4, 1)]),
+            ],
+            [],
+        ),
     ]  # fmt: skip
 
 

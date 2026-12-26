@@ -74,10 +74,19 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.8.0')).toBe(true);
   });
 
+  // #1576 (proposed, recommended default "propina-tuya"): an app from before 0.9.0 counts a
+  // waiter's cash tips in what she hands in: her Mi turno, the cashier's "Recibir" (a receipt of
+  // her tips the drawer does not expect, so the count reads over) and what a close leaves with
+  // her would differ from the server's, and it never pays her card tips; 0.9.0 is the first that
+  // knows.
+  it('is 0.9.0 or newer, so a tablet that counts a waiter’s cash tips in her hand-in is stopped', () => {
+    expect(atLeast(least ?? '0', '0.9.0')).toBe(true);
+  });
+
   // #1580 (proposed, recommended default): an app from before 0.10.0 ignores the server's
   // `unproven` mark (#1575): its Cocina, the waiter's order and the floor's tile count a forged
   // cook's "Listo" or "Revisado"; and it knows no manager's vouch (`event_vouched`). 0.10.0 is
-  // the first that knows (0.9.0 is held by #1576).
+  // the first that knows (0.9.0 is #1576's).
   it('is 0.10.0 or newer, so a tablet that trusts a forged kitchen event is stopped', () => {
     expect(atLeast(least ?? '0', '0.10.0')).toBe(true);
   });
