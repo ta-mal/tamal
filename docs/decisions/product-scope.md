@@ -6,6 +6,7 @@ Owner: both founders.
 
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
+- 2026-12-25: Cuenta and Cobrado tell the waiter what to do when a guest asks for a factura (#1558, on main once PR #1561 merges); the real flow is the CFDI epic #215.
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-19: the POS guests are optional chips inside the order; a free table opens straight on the menu (#1134, this PR).
 - 2026-12-19: the waiter's phone order screen follows design section 7 (menu first, a bottom bar with Enviar and Cuenta always in view, one-row head; #1144, on main once its first PR merges); the floor tiles, the dish sheet and tablet portrait remain on #1144.

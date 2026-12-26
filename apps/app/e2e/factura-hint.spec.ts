@@ -18,6 +18,9 @@ const SIZES = [
   { name: '1280x800', width: 1280, height: 800 },
 ];
 
+/** The dish the running test made; workers run one test at a time, so one slot is enough. */
+let madeItemId: string | null = null;
+
 /** A sent $210.00 check on a table of its own, the order open on screen. */
 async function openOrder(page: Page): Promise<void> {
   const label = await giveOwnTable(page);
@@ -30,6 +33,7 @@ async function openOrder(page: Page): Promise<void> {
     data: { name, category_id: first.id, price: 21000 },
   });
   expect(made.ok()).toBe(true);
+  madeItemId = ((await made.json()) as { id: string }).id;
   await page.addInitScript(() => {
     (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
       print: () => Promise.resolve({ ok: true }),
@@ -65,6 +69,14 @@ async function inView(page: Page, selector: string): Promise<void> {
 }
 
 test.describe('the factura hint (#1558)', () => {
+  test.afterEach(async ({ page }) => {
+    // The mock is shared: the dish this test added goes with it.
+    if (madeItemId !== null) {
+      await page.request.delete(`/v1/menu/items/${madeItemId}`, { headers: OWNER });
+      madeItemId = null;
+    }
+  });
+
   for (const size of SIZES) {
     test(`Cuenta says what to do about a factura, "Listo" in view at ${size.name}`, async ({
       page,
@@ -77,6 +89,8 @@ test.describe('the factura hint (#1558)', () => {
       await expect(bill.getByTestId('factura-hint')).toHaveText(HINT);
       await expect(bill.getByRole('button', { name: 'Listo', exact: true })).toBeInViewport();
       await expect(bill.getByTestId('factura-hint')).toBeInViewport({ ratio: 1 });
+      // The pinned block keeps room for the bill's own lines: the first one is still in view.
+      await expect(bill.locator('.pos-bill-lines li').first()).toBeInViewport({ ratio: 1 });
     });
 
     test(`Cobrado says it after the payment, "Listo" in view at ${size.name}`, async ({ page }) => {
