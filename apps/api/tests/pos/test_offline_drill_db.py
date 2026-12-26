@@ -112,7 +112,9 @@ def assert_server_is(ref: Reference, svc: Service, copies: list[DeviceCopy]) -> 
     assert (shifts, {i: first.docs["cash_movements"][i] for i in ref.cash}) == ref.documents()[1:]
     assert {i: first.docs["orders"][i] for i in orders} == {i: ref.orders[i] for i in orders}
     flagged = [(o.folio, o.flags) for o in ref.orders.values() if o.flags]
-    assert flagged == [], "nothing for a manager to look at"
+    # #1602: two tablets handed S2 on at once: whose tips are whose is for a manager
+    s2 = svc.shared[1].folio
+    assert flagged == [(s2, [p.SyncFlag.hand_over_unverified])], "only the double hand-over"
 
 
 def report(api: TestClient, token: str, shift: UUID) -> p.ShiftReport:

@@ -1,6 +1,10 @@
 import type { CashMovement, Centavos, Order } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
+import { waiterAt } from './handOvers';
 import { atTable, crossStands } from './handIn';
+
+// #1602: who held the table, from the hand-overs the server can verify (`handOvers.ts`)
+export { waiterAt };
 
 /**
  * #1576 (proposed, recommended default "propina-tuya"): a waiter keeps the cash tips she took at
@@ -70,60 +74,6 @@ export function tipsPaidOf(
     }
   }
   return got;
-}
-
-/**
- * Who held the order when it was paid at `atMs`: the waiter before the first hand-over that came
- * after it, else the one the last hand-over before it named, else the one the hand-overs leave
- * holding it (`holderOf`; never `assigned_to` alone, #1591 security review). A tip stays
- * with the person who served the table when it was paid, even if the table is handed over later.
- */
-// TODO: #1602: leave out hand-overs the server flags (a `from` that was not the holder then, or
-// made by neither the holder nor a manager), once it checks them.
-export function waiterAt(order: Order, atMs: number): string {
-  const moves = (order.events ?? [])
-    .flatMap((e) => {
-      const { from, to } = e.data ?? {};
-      return e.kind === 'waiter_changed' && typeof from === 'string' && typeof to === 'string'
-        ? [{ id: e.id, at: Date.parse(e.at), from, to }]
-        : [];
-    })
-    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-  if (moves.length === 0) return holderOf(order, []);
-  // #1591 security review: before the first hand-over the table was who opened it (the app's
-  // first hand-over is from her), never that hand-over's `from`, which a silent reassign, or later
-  // hand-overs back to it, can steer. The cost (#1602): with two quick hand-overs whose clocks
-  // came out reversed (#1275), a payment between them reads as the opener's.
-  let who = order.opened_by;
-  for (const move of moves) {
-    if (move.at > atMs) return who;
-    who = move.to;
-  }
-  // #1275: an event carries the tablet's clock, so two quick hand-overs from a fast tablet can
-  // leave the events in another order than the real one: after the last, the counts answer.
-  return holderOf(order, moves);
-}
-
-/**
- * Who holds the order after its last hand-over, from the facts never rewritten, never from
- * `assigned_to` (#1591 security review: a reassign with no hand-over, and `changeWaiter`'s next
- * hand-over from it, must not move a tip; the server flags it later, #1602): who opened the order
- * counts 1 and each hand-over adds 1 to its `to` and takes 1 from its `from`, so in an honest
- * history the holder alone ends at 1 in any order of the events' clocks (#1275). Else (a broken
- * history) the last hand-over's `to` above 0, else the last `to`. The cost: when two offline
- * tablets hand the same table on at once, the wrong one can end above 0 (#1602).
- */
-function holderOf(order: Order, moves: readonly { from: string; to: string }[]): string {
-  const held = new Map<string, number>([[order.opened_by, 1]]);
-  for (const { from, to } of moves) {
-    held.set(to, (held.get(to) ?? 0) + 1);
-    held.set(from, (held.get(from) ?? 0) - 1);
-  }
-  const above = [...held].filter(([, n]) => n > 0).map(([who]) => who);
-  if (above.length === 1) return above[0] ?? order.opened_by;
-  const tos = moves.map((m) => m.to);
-  const later = tos.filter((to) => (held.get(to) ?? 0) > 0);
-  return (later.length > 0 ? later : tos).at(-1) ?? order.opened_by;
 }
 
 export interface WaiterTips {

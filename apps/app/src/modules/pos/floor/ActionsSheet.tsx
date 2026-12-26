@@ -77,6 +77,7 @@ export function ActionsSheet({
   }
 
   if (view === 'waiter') {
+    // TODO: #1620 a third person (not the holder, not a manager) is offered only herself, or asked a manager's PIN.
     const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
     const now = who(order.assigned_to);
     return (

@@ -178,7 +178,8 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
     } as unknown as Order;
     expect(waiterAt(middle, Date.parse('2026-12-13T20:00:00Z'))).toBe(id(13));
     // the cost (#1602): Pedro to Ana on a fast tablet; Ana is paid, then hands to id(13), both
-    // before it by clock: before the first hand-over the table is who opened it, so Pedro's
+    // before it by clock: no hand-over takes effect before the one that gave its `from` the table
+    // (#1602), so Pedro's
     const between = {
       ...card,
       assigned_to: id(13),

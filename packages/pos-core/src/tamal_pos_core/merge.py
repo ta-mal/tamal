@@ -727,7 +727,10 @@ def merge_order(
     # #1575 (proposed): and which new event it was, so a forged cook's "Listo" or "Revisado"
     # counts on no screen while the real ones still do (set once, the server's).
     unproven = unproven_events(new_acts, lambda act: not _unproven([act], ctx, signed_at))
-    merged = with_event_marks(stored, merged, unproven, ctx.staff)  # #1580: and vouches
+    merged = with_event_marks(  # #1580: and vouches; #1602: and hand-overs
+        stored, merged, unproven, ctx.staff,
+        received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
+    )  # fmt: skip
     # #1597 (proposed): what a new remake's dish cost, the server's like the mark (set once)
     merged = with_waste_costs(stored, merged, ctx.remake_cost_on)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
