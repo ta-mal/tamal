@@ -439,7 +439,7 @@ async function tipsOwedOf(
   for (const o of orders) {
     for (const p of o.payments ?? []) {
       if (p.method === 'card' && (p.tip ?? 0) > 0 && p.reversal == null) {
-        // #1602: nobody's (null) after a hand-over the server marked, until a manager vouches
+        // #1602: nobody's (null) for a hand-over to an id not in its canonical spelling
         const who = waiterAt(o, Date.parse(p.created_at));
         if (who !== null) people.add(who);
       }

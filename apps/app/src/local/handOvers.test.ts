@@ -80,13 +80,17 @@ describe('#1602 the hand-overs that count', () => {
 
   it('a hand-over the server marked moves no tip until a manager vouches for it', () => {
     const marked = move(1, 20, PEDRO, ANA, true);
-    // security review: after Pedro's own marked hand-over his table's tips are nobody's
+    // security review round 2: the tips stay Pedro's (the server flags a payout of them), so a
+    // tablet that pushes a forged hand-over from Ana never makes hers nobody's
     const held = table([marked], ANA);
-    expect([waiterAt(held, ms(10)), waiterAt(held, ms(30))]).toEqual([PEDRO, null]);
+    expect([waiterAt(held, ms(10)), waiterAt(held, ms(30))]).toEqual([PEDRO, PEDRO]);
     expect(waiterAt(table([marked, vouch(1, marked.id)], ANA), ms(30))).toBe(ANA);
-    // Ana's next hand-over does not end it: she never held the table by the counted ones
+    // Ana's next hand-over does not count: she never held the table by the counted ones
     const on = table([marked, move(2, 40, ANA, BETO, false, BETO)], BETO);
-    expect(waiterAt(on, ms(50))).toBeNull();
+    expect(waiterAt(on, ms(50))).toBe(PEDRO);
+    // a `to` not in the canonical spelling is nobody, as on the server
+    const bare = table([move(3, 20, PEDRO, ANA.replaceAll('-', ''))], ANA);
+    expect(waiterAt(bare, ms(30))).toBeNull();
     // a reassign with no hand-over moves nothing either
     expect(waiterAt(table([], ANA), ms(30))).toBe(PEDRO);
   });
@@ -113,10 +117,18 @@ describe('#1602 the hand-overs that count', () => {
     }
   });
 
-  it("a receiver's backdated hand-over never pushes out the one the giver made", () => {
-    // Pedro to Carla at 30; Ana's tablet pushes Pedro to Ana, made by Ana, dated 10
-    const late = table([move(1, 30, PEDRO, CARLA), move(2, 10, PEDRO, ANA, false, ANA)], CARLA);
-    expect(waiterAt(late, ms(40))).toBe(CARLA);
+  it('a receiver who took the table keeps it over a later hand-over of the giver', () => {
+    // review round 2: offline, Ana takes Pedro's table on her tablet at 1 h; Pedro, who never
+    // saw it, hands it to Carla at 3 h. The earlier counts (the server flags a payout of it)
+    const h = 3600;
+    const offline = table(
+      [move(1, h, PEDRO, ANA, false, ANA), move(2, 3 * h, PEDRO, CARLA)],
+      CARLA,
+    );
+    expect([2, 4].map((n) => waiterAt(offline, ms(n * h)))).toEqual([ANA, ANA]);
+    // a hand-over of Pedro to himself afterwards changes nothing
+    const self = table([move(1, 20, PEDRO, ANA, false, ANA), move(2, 30, PEDRO, PEDRO)], ANA);
+    expect(waiterAt(self, ms(40))).toBe(ANA);
     // a receiver's in another time with the table still counts
     const cycle = table(
       [move(3, 20, PEDRO, ANA, false, ANA), move(4, 30, ANA, PEDRO), move(5, 40, PEDRO, BETO)],

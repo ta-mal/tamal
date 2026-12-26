@@ -31,6 +31,7 @@ The corte lists every payout with the waiter it paid, as it lists any cash out. 
 # TODO: #1609: check a payout again once its payments arrive, or in the corte (one naming only
 # payments the server does not hold yet is not flagged whatever its amount).
 
+import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
 from uuid import UUID
 
@@ -45,7 +46,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.context import PushContext
 from tamal_pos_core.hand_overs import canonical_staff as _staff
-from tamal_pos_core.hand_overs import gave_away_unverified
+from tamal_pos_core.hand_overs import tip_in_doubt
 from tamal_pos_core.hand_overs import waiter_at as waiter_at  # #1602: the rule is `hand_overs`
 from tamal_pos_core.table_cash import cross_stands
 
@@ -178,8 +179,10 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     orders, elsewhere = ctx.tip_orders, ctx.tips_elsewhere
     known = {i for i in named if i in orders or i in elsewhere}
     if any(not pays(movement, i, orders, elsewhere) for i in known) or any(
-        gave_away_unverified(orders[i], movement.from_staff_id) for i in named if i in orders
-    ):  # #1602: or he gave the table away by a hand-over the server marked
+        tip_in_doubt(orders[i], movement.from_staff_id, _paid_at(orders[i], i))
+        for i in named
+        if i in orders
+    ):  # #1602: or the hand-overs leave the tip in doubt
         flags.add(SyncFlag.tip_not_theirs)
     # every tip it names when the server holds them all; else it is short of those it holds
     # (security review: an id the server never holds must not hide a payout of 1 centavo)
@@ -195,6 +198,10 @@ def payout_flags(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     if movement.created_by == movement.from_staff_id and not _by_a_manager(movement, ctx):
         flags.add(SyncFlag.tip_paid_self)
     return flags
+
+
+def _paid_at(order: Order, payment_id: UUID) -> dt.datetime:
+    return next(x.created_at for x in order.payments if x.id == payment_id)
 
 
 def _by_a_manager(movement: CashMovement, ctx: PushContext) -> bool:
