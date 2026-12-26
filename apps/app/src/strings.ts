@@ -937,6 +937,20 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): a circle holds a dish back from the
       // send, and the button says how many stay.
       sendSome: (sending: number, staying: number) => `Enviar ${sending} · ${staying} se quedan`,
+      // DECISION (proposed, recommended default (waiter loop r15, design addition), #1623): an
+      // unsent dish that ran out wears a red chip, waits by itself (Enviar leaves it out), and
+      // "Cambiar" opens the menu to swap it.
+      soldOutChip: 'Agotado',
+      soldOutHint: (n: number) =>
+        n === 1
+          ? '1 platillo agotado: quítalo o cámbialo'
+          : `${n} platillos agotados: quítalos o cámbialos`,
+      soldOutNotSent: (n: number) =>
+        n === 1 ? '1 platillo agotado no se envió' : `${n} platillos agotados no se enviaron`,
+      swap: 'Cambiar',
+      swapSpoken: (name: string) => `Cambiar ${name} por otro platillo`,
+      swapPick: (name: string) => `Toca el platillo que sustituye a ${name}`,
+      swapCancel: 'Cancelar',
       // DECISION (proposed, recommended default, 2026-12-24, TM-1451): the box at the left of an
       // unsent dish is named by what ticking it does and says its state in a word under it:
       // "Enviar" (ticked, goes now) / "Espera" (unticked, stays). Its name no longer flips.
