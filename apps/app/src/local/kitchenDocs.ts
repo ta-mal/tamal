@@ -347,6 +347,7 @@ export function kitchenTickets(
           return {
             ...view(line, weightItems),
             voided,
+            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: flagged && !voided && soldOutItems.has(line.menu_item_id),
           };
         }),
