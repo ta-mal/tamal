@@ -3,6 +3,8 @@ import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
 import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
+import type { Origins } from '../../../local/lineOrigins';
+import { originCheckName } from './origins';
 import { seatCheckName } from './seatChecks';
 import { useScrollStop } from './useScrollStop';
 
@@ -15,6 +17,8 @@ interface Props {
   /** Opens the split sheet. */
   onSplit: () => void;
   busy: boolean;
+  /** #1621: after a join, a check of one table's dishes reads "Mesa 2". */
+  origins?: Origins | null;
 }
 
 /**
@@ -72,7 +76,9 @@ export function splitWords(order: Order): string {
   return isSplit(order) ? (splitLocked(order) ? T.view : T.change) : T.button;
 }
 
-export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
+export function ChecksStrip({ order, onPrint, onSplit, busy, origins = null }: Props) {
+  const nameOf = (check: Check): string | null =>
+    seatCheckName(order, check) ?? originCheckName(order, origins, check);
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const leftover = leftoverChecks(order);
   const split = isSplit(order);
@@ -96,7 +102,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                   <span className="pos-check-name">
                     <CheckName
                       text={
-                        seatCheckName(order, check) ??
+                        nameOf(check) ??
                         (check.equal_part
                           ? T.partOf(check.equal_part.part, check.equal_part.parts)
                           : checks.length > 1
@@ -104,7 +110,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                             : T.checkAlone(check.seq))
                       }
                       of={
-                        seatCheckName(order, check) !== null
+                        nameOf(check) !== null
                           ? null
                           : (check.equal_part?.parts ?? (checks.length > 1 ? checks.length : null))
                       }

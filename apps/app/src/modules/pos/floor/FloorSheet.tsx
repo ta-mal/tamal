@@ -219,6 +219,7 @@ export function FloorSheet({
                   }}
                 >
                   {/* The part the pay sheet opens on, not the whole table (#1164). */}
+                  {/* TODO: #1629 name a split by origin's check ("Mesa 1") here too. */}
                   {S.pos.pay.button} {formatCentavos(payTarget(order).due)}
                   {payTarget(order).part !== null && ` · ${payTarget(order).part}`}
                 </button>
