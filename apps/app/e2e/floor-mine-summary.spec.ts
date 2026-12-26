@@ -49,6 +49,31 @@ async function dueOf(page: Page): Promise<number> {
   return Number(match[1].replace(/,/g, '')) * 100 + Number(match[2]);
 }
 
+/**
+ * The floor is every spec's: Chromium, Firefox and the other workers sell on it while this test
+ * runs, so a total read now is not the total read a few seconds later (#1535 failed in CI with a
+ * baseline read before the first download had landed, and locally with another test's table
+ * joining between two reads). The tablet stops pulling what the others do, so from here the line
+ * moves only by what this test sells and hands over. Returns the line once it stops moving.
+ */
+async function freezeFloor(page: Page): Promise<number> {
+  const refused = page.waitForEvent('requestfailed', {
+    predicate: (request) => request.url().includes('/v1/pos/sync/pull'),
+    timeout: 60_000,
+  });
+  await page.route('**/v1/pos/sync/pull**', (route) => route.abort());
+  // A pull already on its way lands before the next one is refused: the sync runs one at a time.
+  await refused;
+  let last = await dueOf(page);
+  for (let still = 0; still < 3;) {
+    await page.waitForTimeout(500);
+    const now = await dueOf(page);
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+  return last;
+}
+
 test.describe('the floor summary follows "Mis mesas" (#1535)', () => {
   test('Mis mesas counts only her tables and what they owe; Todas counts the floor', async ({
     page,
@@ -62,7 +87,8 @@ test.describe('the floor summary follows "Mis mesas" (#1535)', () => {
     await expect(view(page).getByRole('button', { name: 'Todas' })).toBeVisible();
     await view(page).getByRole('button', { name: 'Todas' }).click();
     await expect(summary(page)).toContainText('ocupadas');
-    const floorBefore = await dueOf(page);
+    await expect(table(page, label)).toBeVisible();
+    const floorBefore = await freezeFloor(page);
 
     await table(page, label).click();
     await orderOpened(page);
@@ -107,8 +133,12 @@ test.describe('the floor summary follows "Mis mesas" (#1535)', () => {
       }),
     );
     await expect.poll(() => dueOf(page)).toBe(owed.reduce((sum, each) => sum + each, 0));
-    // Beto's $40.00 is on the floor's line and not on hers.
-    expect(await dueOf(page)).toBe(floorAll - 4000);
+    // Beto's $40.00 is not on hers (her line is her own tiles, and his table is not among them),
+    // and it is still on the floor's line. Not `floorAll - 4000`: the other tables of the floor
+    // are other people's and need not be Beto's.
+    await expect(mine.locator('.pos-table', { hasText: label })).toHaveCount(0);
+    await view(page).getByRole('button', { name: 'Todas' }).click();
+    await expect.poll(() => dueOf(page)).toBe(floorAll);
   });
 });
 
