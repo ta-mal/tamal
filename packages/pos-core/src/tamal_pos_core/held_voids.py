@@ -127,6 +127,7 @@ def held_voids_kept(
         return merged, False
     held = {line.id: line.void for line in stored.lines if line.void is not None}
     sent = {line.id: line.void for line in pushed.lines if line.void is not None}
+    # TODO: #1617 also require the push's `merged_into_order_id` and a matching `into_order_id`.
     folded_at = frozenset(e.at for e in pushed.events if e.kind is OrderEventKind.merged_out)
     put_back = flagged = False
     lines = []

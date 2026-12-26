@@ -19,7 +19,8 @@ write with stamps of its choice (it picks every stamp), so the residuals of #144
 unchanged. A take-off that reaches the server after the fold and is stamped after it is still
 lost (the fold's move is the earlier void and stands, rule 2b): a manager takes the dish off the
 bill that stays, as before. Receipts are kept from this change on: a void stored before it has
-none, and is judged by its stamps alone."""
+none until its line is next written (a late bound), and is judged by its stamps alone until
+then."""
 
 import datetime as dt
 from collections.abc import Iterable, Mapping
@@ -69,6 +70,7 @@ def receipts_needed(orders: Iterable[Order], held: Iterable[Order]) -> list[UUID
     """The orders whose receipts the server reads for a push (`orders`: what it brings; `held`:
     what the server holds of them and of the bills behind their folds): all of them, when any
     holds a `merged_in` event (no fold, no carry to order: none). Sorted, each once."""
+    # TODO: #1617 read only the orders that hold or face a fold, not every order of the push.
     every = [*orders, *held]
     if not any(e.kind is OrderEventKind.merged_in for order in every for e in order.events):
         return []

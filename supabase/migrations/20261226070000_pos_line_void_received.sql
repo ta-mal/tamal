@@ -28,6 +28,8 @@ begin
          is distinct from
          (new.void_at, new.void_by, new.void_authorized_by, new.void_authorization_proof,
           new.void_reason_code, new.void_note, new.void_was_prepared) then
+    -- TODO: #1617 `now()` is the transaction's start, as an event's `created_at`; stamp both
+    -- after the order's lock (or with `clock_timestamp()`) so two waiting pushes keep their order.
     new.void_received_at := now();
   else
     new.void_received_at := old.void_received_at;
@@ -44,8 +46,8 @@ create trigger stamp_void_received before insert or update on public.pos_order_l
 -- as before. A guess such as the line's own `created_at` could read a take-off as stored before a
 -- fold it came after.
 
--- When the server first stored each void of the lines of the orders a push names, and each of
--- their `merged_in` events, by its own clock. Same scope as `pos_push_documents`: the device's
+-- When the server stored the void each line of the orders a push names holds, and first stored
+-- each of their `merged_in` events, by its own clock. Same scope as `pos_push_documents`: the device's
 -- own tenant and location, nothing else.
 create function app.pos_push_fold_receipts(p_device_id uuid, p_orders uuid[])
 returns table (kind text, id uuid, received_at timestamptz)

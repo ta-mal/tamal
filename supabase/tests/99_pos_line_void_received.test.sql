@@ -81,6 +81,18 @@ alter table public.pos_order_line enable trigger guard_fact_update;
 update public.pos_order_line set void_reason_code = 'other' where id = :L1;
 select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), now(),
           'one at the same instant with other words too');
+-- A void stored before the migration has no receipt; its row's next write stamps that write's
+-- time, a late bound.
+alter table public.pos_order_line disable trigger guard_fact_update;
+alter table public.pos_order_line disable trigger stamp_void_received;
+update public.pos_order_line set void_received_at = null where id = :L1;
+alter table public.pos_order_line enable trigger stamp_void_received;
+alter table public.pos_order_line enable trigger guard_fact_update;
+select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), null::timestamptz,
+          'a void kept from before has no receipt');
+update public.pos_order_line set updated_at = now() where id = :L1;
+select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), now(),
+          'until its row is next written');
 insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price,
                                    tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax,
                                    void_at, void_by, void_reason_code, void_was_prepared, void_received_at)
