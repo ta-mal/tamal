@@ -43,9 +43,14 @@ async function openOrder(page: Page): Promise<void> {
 
 test('a supplier list is shared in two taps, as adjusted, and remembered today', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Firefox gives no clipboard permission: what the app copies is kept to be read back
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = (text) => {
+      document.documentElement.dataset.copied = text;
+      return Promise.resolve();
+    };
+  });
   await openOrder(page);
   const card = page.locator('.order-card').first();
   const names = await card
@@ -63,7 +68,7 @@ test('a supplier list is shared in two taps, as adjusted, and remembered today',
   const box = page.getByRole('dialog', { name: 'Compartir', exact: true });
   const href = await box.getByRole('link', { name: 'WhatsApp' }).getAttribute('href');
   await box.getByRole('button', { name: 'Copiar texto' }).click();
-  const text = await page.evaluate(() => navigator.clipboard.readText());
+  const text = await page.evaluate(() => document.documentElement.dataset.copied ?? '');
   expect(href).toBe(`https://wa.me/?text=${encodeURIComponent(text)}`);
   expect(text).toMatch(/^.+:\n\n- /);
   expect(text).toContain(await amount.innerText());
