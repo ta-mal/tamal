@@ -318,8 +318,10 @@ export interface OrderCommands {
   /**
    * #1543: "Lista para servir" tapped on a table's tile: adds `served` naming those dishes (a
    * waiter's act, `pos.sell`). Nothing is printed and no line changes; every tile clears once synced.
+   * #1550: `tappedAt` is when the chip was tapped (saved up to 5 s later, after "Deshacer"): the
+   * event takes it, so the tapper's PIN session window is read at the tap; never later than now.
    */
-  markServed(orderId: string, lineIds: readonly string[]): Promise<Order>;
+  markServed(orderId: string, lineIds: readonly string[], tappedAt?: number): Promise<Order>;
   /**
    * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
    * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
@@ -1731,8 +1733,19 @@ export function createOrderCommands(
         ),
       ),
 
-    markServed: (orderId, lineIds) =>
-      selling(() => onOrder(orderId, (order, actor) => recordServed(order, lineIds, actor), false)),
+    markServed: (orderId, lineIds, tappedAt) =>
+      selling(() =>
+        onOrder(
+          orderId,
+          (order, actor) =>
+            recordServed(
+              order,
+              lineIds,
+              tappedAt === undefined ? actor : { ...actor, now: Math.min(tappedAt, actor.now) },
+            ),
+          false,
+        ),
+      ),
 
     setName: (orderId, name) =>
       selling(() => onOrder(orderId, (order, actor) => setName(order, name, actor))),

@@ -108,6 +108,24 @@ describe('the served mark on the tablet', () => {
     });
   });
 
+  it('#1550: the mark carries the tap’s time, never one after its save', async () => {
+    const { db, commands, now, orderId, tacoId } = await tacoReady();
+    const tap = now() - 4_000;
+    await commands.markServed(orderId, [tacoId], tap);
+    const after = await readOrder(db, orderId);
+    const served = (after?.events ?? []).filter((e) => e.kind === 'served');
+    expect(served.map((e) => e.at)).toEqual([new Date(tap).toISOString()]);
+
+    // A clock stepped back between the tap and the save: the save's own time, not a later one.
+    const again = await tacoReady();
+    const ahead = again.now() + 60_000;
+    await again.commands.markServed(again.orderId, [again.tacoId], ahead);
+    const capped = (await readOrder(again.db, again.orderId))?.events?.find(
+      (e) => e.kind === 'served',
+    );
+    expect(Date.parse(capped?.at ?? '')).toBeLessThan(ahead);
+  });
+
   it('someone who may not sell (a cook) cannot mark it', async () => {
     const { cook, orderId, tacoId } = await tacoReady();
     await expect(cook.markServed(orderId, [tacoId])).rejects.toThrow();
