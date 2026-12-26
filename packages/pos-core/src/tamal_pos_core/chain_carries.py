@@ -24,9 +24,11 @@ A holds an accepted carry, any tablet, modified, can write a fold copy of that d
 #1444 residual: the server cannot tell it from a real fold) and join A into B; and the tablet that
 rang a dish taken off with a manager's PIN can fold C into A and into B after the take-off with
 copies it sends to the kitchen again, carry onto A (#1447's residual) and join A into B. Either
-way two cooked dishes per take-off leave with no PIN; the corte counts the second as a void of
-its own (below), so it shows. The server's receive times (#1539 items 4 and 7) are the way to
-order the folds against the take-off."""
+way two cooked dishes per take-off leave with no PIN. Since #1565 the corte counts an honest
+chain once (`corte_voids.carried_once` ties B's carry to A's carry, itself tied to C's
+take-off), so the second dish no longer shows there as a void of its own (proposed: an honest
+chain counted twice was the common case, the forged one needs a modified tablet). The server's
+receive times (#1539 items 4 and 7) are the way to order the folds against the take-off."""
 
 import datetime as dt
 from collections.abc import Callable, Mapping
@@ -38,9 +40,6 @@ from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.identity import Act, void_act
 
 type Proven = Callable[[Act], bool]
-
-# TODO: #1565 the corte ties a carry only to the take-off on the joined bill, so a carry of a
-# carry counts once more than the dish (`corte_voids.carried_once`); tie it to its origin too.
 
 
 def taken_off(
