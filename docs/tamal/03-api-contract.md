@@ -1,14 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.125.0** (`API_VERSION` 0.125.0; v0.125.0, 2026-12-26, #1597, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.127.0** (`API_VERSION` 0.127.0; v0.127.0, 2026-12-26, #1597, proposed, recommended
 default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
 changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
 amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
 the order's business date x the line's quantity, null without one; a device's value is ignored), `kitchen_ready.data.remake_ids`
 (a REHACER ticket's "Listo") and `ShiftReport.remakes_count` / `remakes_cost` / `remakes_without_cost` (the remakes of the orders
-counted as sales); migration `20261226070000_pos_line_remade.sql`; minimum app unchanged, 0.10.0 (an older Cocina ignores the
-remake, the remaking tablet prints its paper); HEADS-UP: reserved as 0.122.0, but TM-1565 (#1598), TM-1591 (#1607) and TM-1610
-(#1611) merged 0.122.0 to 0.124.0 first, so this takes 0.125.0; v0.124.0, 2026-12-26, #1610, proposed, recommended default
+counted as sales); migration `20261226100000_pos_line_remade.sql`; minimum app unchanged, 0.10.0 (an older Cocina ignores the
+remake, the remaking tablet prints its paper); HEADS-UP: reserved as 0.122.0, but 0.122.0 to 0.124.0 and 0.126.0 merged first and
+0.125.0 is claimed by #1616 (TM-1602), so this takes 0.127.0; v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
+recommended default: no field change; migration `20261226090000_pos_line_void_received.sql` keeps the server's receipt of each line's
+void; a take-off the server held before the carry's push, or stored before the fold's `merged_in` event, counts as before them whatever
+the stamps say; a fold's own `merged` move put back over a held take-off raises no `identity_unverified`; the device that rang a dish
+carries a take-off standing on the folded bill without comparing stamps (5.1 rule 2f, "The server's receive times order a take-off");
+minimum app version unchanged (an older device still compares stamps and leaves such a copy for a manager, as before); HEADS-UP: 0.124.0
+(TM-1610, #1611) merged first and 0.125.0 is claimed by #1616 (TM-1602), so this takes 0.126.0; v0.124.0, 2026-12-26, #1610, proposed, recommended default
 (ERMO did not answer): no field changes, no migration; the no-PIN "Deshacer cobro" covers the charger's own `card` payment too, for a
 terminal that failed after Cobrar, with wider windows (button 60 s, dates 90 s, server receipt 120 s; section 5.1 rule 2e; shared vectors
 `vectors/undo_charge.json`); minimum app version unchanged (an older tablet never makes a card undo and reads one like any reversal);
@@ -1463,6 +1469,31 @@ The details:
    once with the take-off it carries (5.2), so that second cooked dish goes unseen, one per
    take-off, the take-off itself counted, by whoever made it. No field changes; no migration.
 
+   **The server's receive times order a take-off** (v0.126.0, #1539 items 4 and 7, proposed,
+   recommended default). The server keeps, by its own clock and never a device's, when it stored
+   the void each line holds (`pos_order_line.void_received_at`; a void that replaces it, rule 2c,
+   is a new receipt) and when it first stored each order event (its row's `created_at`). In the two carries above (a join's, and a take-off that raced a fold), a
+   person's take-off (no fold's `merged` reason) on S counts as before the carried void also
+   when the server held it unchanged before the push that brings the carry, whatever the
+   stamps say (a slow clock carrying, or a fast one taking off); and, for a take-off that raced
+   a fold, as before that fold also when the server stored it strictly before it stored the
+   fold's `merged_in` event. Such a take-off stands on S even when stamped after the fold: a
+   push whose fold's own `merged` void (no `authorized_by`, not prepared) would replace a
+   person's void the server holds without a proof of its own has it put back (rule 2c) and,
+   since this version, raises no `identity_unverified` for it (the honest race of a device that
+   still saw the dish live). The device that rang the dish carries any person's take-off that
+   stands on S onto the copy, without comparing stamps. A void stored before this version has
+   no receipt until its line is next written (that write's time, a late bound) and is judged by
+   its stamps until then: during the change-over a carry of such a take-off stamped more than the
+   tolerance after the fold is held `permission_missing` (the copy off, a manager looks) where an
+   older device left the copy charged. Still not carried: a take-off that reaches the server
+   after the fold and is stamped after it (the fold's move is the earlier void and stands, so
+   the dish stays on the order for a manager), and one a fold proven by a person who may void
+   the line replaced (rule 2c). The corte (5.2) reads the orders only, as a device's must equal
+   it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
+   is not tied to it, and both count (more voids, never fewer). No field changes; migration
+   `20261226090000_pos_line_void_received.sql`.
+
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -2446,7 +2477,7 @@ events in any order of arrival; a line is served from the earliest `served` even
 it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
 dishes not served, and only tickets of stations of kind `kitchen`.
 
-**A dish made again, "Rehacer"** (since v0.125.0, #1597, proposed, recommended default "rehacer-libre").
+**A dish made again, "Rehacer"** (since v0.127.0, #1597, proposed, recommended default "rehacer-libre").
 A waiter's "Rehacer" on a sent dish adds an `OrderEvent` of kind `line_remade` with `by`, `at`, `note`
 (what changes, "Sin cebolla"; null when nothing does), `reason_code` (optional: `cliente`, `mal_hecho`,
 `accidente`, `REMAKE_REASONS`) and `data`: `line_id` (the dish) and `station_id` (where its REHACER ticket

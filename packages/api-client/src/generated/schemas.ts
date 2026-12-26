@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.125.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.127.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2340,7 +2340,7 @@ export interface OrderEvent {
   reason_code?: string | null;
   /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. */
   unproven?: boolean;
-  /** Since v0.125.0 (#1597, proposed): on a `line_remade`, what the dish thrown away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by weight) on the order's business date, times the line's quantity, rounded once. The server's, like `unproven`: set once when the server first stores the event, never changed, and what a push brings is ignored. Null: the dish has no recipe cost, the event is no remake, or the server has not answered yet. */
+  /** Since v0.127.0 (#1597, proposed): on a `line_remade`, what the dish thrown away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by weight) on the order's business date, times the line's quantity, rounded once. The server's, like `unproven`: set once when the server first stores the event, never changed, and what a push brings is ignored. Null: the dish has no recipe cost, the event is no remake, or the server has not answered yet. */
   waste_cost?: Centavos | null;
 }
 
@@ -4003,15 +4003,15 @@ export interface ShiftReport {
   qr_in_review_omitted?: number;
   /** Since v0.54.0 (#954, proposed): the tips of every payment in review, listed or not. */
   qr_in_review_tips?: Centavos;
-  /** Since v0.125.0 (#1597): the sum of their `waste_cost`: what the dishes thrown away cost at their recipe cost. */
+  /** Since v0.127.0 (#1597): the sum of their `waste_cost`: what the dishes thrown away cost at their recipe cost. */
   remakes_cost?: Centavos;
   /**
-   * Since v0.125.0 (#1597, proposed): the dishes remade with "Rehacer" on the orders of this shift's sales (the `line_remade` events that name a line of their order), each once.
+   * Since v0.127.0 (#1597, proposed): the dishes remade with "Rehacer" on the orders of this shift's sales (the `line_remade` events that name a line of their order), each once.
    * @minimum 0
    */
   remakes_count?: number;
   /**
-   * Since v0.125.0 (#1597): of `remakes_count`, those with no `waste_cost` (no recipe cost, or not answered by the server yet), printed "sin costo registrado".
+   * Since v0.127.0 (#1597): of `remakes_count`, those with no `waste_cost` (no recipe cost, or not answered by the server yet), printed "sin costo registrado".
    * @minimum 0
    */
   remakes_without_cost?: number;

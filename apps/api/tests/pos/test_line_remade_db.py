@@ -1,5 +1,5 @@
 """#1597 (proposed): "Rehacer" on a sent dish is a `line_remade` event stored with its order
-(migration 20261226070000). The server writes what the dish thrown away cost (`waste_cost`, the
+(migration 20261226100000). The server writes what the dish thrown away cost (`waste_cost`, the
 dish's recipe cost on the order's business date x the line's quantity) when it first stores the
 event, ignores what a device writes there, and never changes it. The bill does not change. A
 remake pushed in the name of someone with no PIN session on that tablet is stored, marked

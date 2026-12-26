@@ -1,4 +1,4 @@
--- #1597: "Rehacer" (migrations/20261226070000_pos_line_remade.sql): the event kind `line_remade`, last;
+-- #1597: "Rehacer" (migrations/20261226100000_pos_line_remade.sql): the event kind `line_remade`, last;
 -- the server's cost of the dish thrown away (pos_order_event.waste_cost), set once with the event; and
 -- the push's reader of the dishes' recipe costs. The push and the document carry the cost:
 -- apps/api/tests/pos/test_line_remade_db.py. Rolled back.

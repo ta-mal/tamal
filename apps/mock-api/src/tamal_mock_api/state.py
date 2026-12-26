@@ -131,6 +131,7 @@ class PosState:
         self.payments_received: dict[UUID, dt.datetime] = {}
         self.reversals_received: dict[UUID, dt.datetime] = {}  # #1334, by payment id
         self.events_received: dict[UUID, dt.datetime] = {}
+        self.voids_received: dict[UUID, dt.datetime] = {}  # #1539 items 4 and 7, by line id
         self.shifts_received: dict[UUID, dt.datetime] = {}
         self.closes_received: dict[UUID, dt.datetime] = {}
         # #466: when each order's `closed_at` or `cancelled_at` was first stored, by order id
@@ -210,6 +211,9 @@ class PosState:
             pin_sessions=self.pin_sessions,
             payments_received=self.payments_received,  # #1334: bound a no-PIN undo
             reversals_received=self.reversals_received,
+            # #1539 items 4 and 7: order a take-off against the fold and the carry
+            voids_received=self.voids_received,
+            events_received=self.events_received,
         )
         # #1250: a waiter holds `pos.pay` while the location lets its waiters collect
         collect = self.location[1].waiters_collect
@@ -271,6 +275,16 @@ class PosState:
                         self.reversals_received.setdefault(pay.id, received_at)
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
+                # as the database's `pos_order_line_stamp_void_received` trigger: the receipt of
+                # the void the line holds, a new one when another void replaces it
+                held_voids = {x.id: x.void for x in previous.lines} if previous else {}
+                for x in order.lines:
+                    if x.void is None:
+                        self.voids_received.pop(x.id, None)
+                    elif held_voids.get(x.id) != x.void:
+                        self.voids_received[x.id] = received_at
+                    else:
+                        self.voids_received.setdefault(x.id, received_at)
                 self._stamp_end(order, previous, received_at)
         for movement in merged.cash_movements:
             self.cash[movement.id] = (self._next(), movement)
