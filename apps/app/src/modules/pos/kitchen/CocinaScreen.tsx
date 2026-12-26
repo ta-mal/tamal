@@ -68,7 +68,7 @@ function useNow(): number {
  * an order fact (`kitchen_ready`) that syncs like the others, so two screens agree.
  */
 export function CocinaScreen() {
-  const { orders, weightItems, kitchen, names, failed } = useKitchenOrders();
+  const { orders, weightItems, soldOutItems, kitchen, names, failed } = useKitchenOrders();
   const stations = useStations();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -129,8 +129,17 @@ export function CocinaScreen() {
     () =>
       station === undefined || orders === null
         ? []
-        : kitchenTickets(orders, stations, station.id, now, kitchen, weightItems, serverNow),
-    [orders, stations, station, now, kitchen, weightItems, serverNow],
+        : kitchenTickets(
+            orders,
+            stations,
+            station.id,
+            now,
+            kitchen,
+            weightItems,
+            soldOutItems,
+            serverNow,
+          ),
+    [orders, stations, station, now, kitchen, weightItems, soldOutItems, serverNow],
   );
   const scheduled = useMemo(
     () => (orders === null ? [] : heldOrders(orders, serverNow)),
@@ -324,6 +333,11 @@ export function CocinaScreen() {
                         <b>{line.qty}</b> {line.voided ? <s>{line.name}</s> : line.name}
                       </span>
                       {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
+                      {line.soldOut && (
+                        <span className="cocina-void" data-testid="cocina-sold-out">
+                          {K.soldOut}
+                        </span>
+                      )}
                       {line.modifiers.map((modifier) => (
                         <span key={modifier} className="cocina-mod">
                           + {modifier}

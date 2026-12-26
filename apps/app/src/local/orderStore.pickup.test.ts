@@ -123,6 +123,7 @@ describe('a take-out for later at Enviar (#1649)', () => {
         START + 5000,
         new Map([[ANA.id, true]]),
         new Set(),
+        new Set(),
         START + 5000,
       );
     expect(await listed()).toHaveLength(0);
@@ -278,6 +279,7 @@ describe('a take-out for later at Enviar (#1649)', () => {
         COCINA.id,
         Date.parse(PICKUP),
         new Map([[ANA.id, true]]),
+        new Set(),
         new Set(),
         Date.parse(PICKUP),
       );

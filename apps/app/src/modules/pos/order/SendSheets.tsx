@@ -46,39 +46,65 @@ export function UnsureSheet({
 export function PayUnsentSheet({
   kind = 'pay',
   unsent,
+  soldOut = 0,
   onSendAndPay,
   onPay,
   onClose,
 }: {
   kind?: 'pay' | 'bill';
+  /** The dishes that can be sent (a sold-out one is not counted). */
   unsent: number;
+  /** #1626: the unsent dishes that ran out: they come off the bill whatever is tapped. */
+  soldOut?: number;
   onSendAndPay: () => void;
   onPay: () => void;
   onClose: () => void;
 }) {
   const T = S.pos.ticket;
+  const bill = kind === 'bill';
   return (
-    <Sheet onClose={onClose} title={T.leaveUnsent(unsent)}>
-      <div className="pos-item-form" data-testid={kind === 'bill' ? 'bill-unsent' : 'pay-unsent'}>
-        <button type="button" className="btn btn-primary btn-pos" onClick={onSendAndPay}>
-          {kind === 'bill' ? T.billUnsentSend : T.payUnsentSend}
-        </button>
-        <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
-          {kind === 'bill' ? T.billUnsentKeep : T.payUnsentKeep}
-        </button>
+    <Sheet
+      onClose={onClose}
+      title={unsent > 0 ? T.leaveUnsent(unsent) : T.soldOutUnsentTitle(soldOut)}
+    >
+      <div className="pos-item-form" data-testid={bill ? 'bill-unsent' : 'pay-unsent'}>
+        {soldOut > 0 && (
+          <p className="pos-sold-out-hint" data-testid="sold-out-off-bill">
+            {T.soldOutOffBill(soldOut)}
+          </p>
+        )}
+        {unsent > 0 ? (
+          <>
+            <button type="button" className="btn btn-primary btn-pos" onClick={onSendAndPay}>
+              {bill ? T.billUnsentSend : T.payUnsentSend}
+            </button>
+            <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
+              {bill ? T.billUnsentKeep : T.payUnsentKeep}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-primary btn-pos" onClick={onPay}>
+            {bill ? T.billSoldOutDrop : T.paySoldOutDrop}
+          </button>
+        )}
       </div>
     </Sheet>
   );
 }
 
-/** "Hay 3 platillos sin enviar" (design 5.3): asked once when the waiter leaves the order. */
+/**
+ * "Hay 3 platillos sin enviar" (design 5.3): asked once when the waiter leaves the order. #1626:
+ * a sold-out dish is not counted (it never goes); the sheet says it apart.
+ */
 export function LeaveSheet({
   unsent,
+  soldOut = 0,
   onSend,
   onLeave,
   onClose,
 }: {
   unsent: number;
+  soldOut?: number;
   onSend: () => void;
   onLeave: () => void;
   onClose: () => void;
@@ -87,6 +113,11 @@ export function LeaveSheet({
   return (
     <Sheet onClose={onClose} title={T.leaveUnsent(unsent)}>
       <div className="pos-item-form" data-testid="leave-unsent">
+        {soldOut > 0 && (
+          <p className="pos-sold-out-hint" data-testid="sold-out-leave">
+            {T.soldOutHint(soldOut)}
+          </p>
+        )}
         <button type="button" className="btn btn-primary btn-pos" onClick={onSend}>
           {T.leaveSend}
         </button>

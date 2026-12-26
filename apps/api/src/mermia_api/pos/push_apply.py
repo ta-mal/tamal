@@ -386,6 +386,8 @@ def _merge_and_write(
         menu_prices=menu_prices.load(
             conn, device.device_id, orders, stored.orders, day_of, today=day_of(received_at)
         ),
+        # #1626: a dish sent while the location held it agotado is flagged `sold_out_sent`
+        sold_out=known.sold_out,
         # #1597: the recipe cost of the dishes the push's new remakes throw away
         remake_cost_on=remake_costs.load(conn, device.device_id, orders, stored.orders, day_of),
         staff=known.staff,
