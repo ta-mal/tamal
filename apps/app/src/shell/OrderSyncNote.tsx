@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSyncState } from '../local/store';
 import { syncStatus } from '../local/sync';
 import { S } from '../strings';
+import { useDismiss } from './useDismiss';
 
 /**
  * TM-1563 (design 7: "Pedido: the sync chip in the header"): the order screen, where the waiter
@@ -17,8 +18,16 @@ export function OrderSyncNote() {
   useEffect(() => {
     if (!offline) setExplaining(false);
   }, [offline]);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(
+    offline && explaining,
+    useCallback(() => {
+      setExplaining(false);
+    }, []),
+    root,
+  );
   return (
-    <div role="status" className="conn sync-note pos-order-sync">
+    <div role="status" className="conn sync-note pos-order-sync" ref={root}>
       {offline ? (
         <button
           type="button"

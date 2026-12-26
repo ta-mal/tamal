@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.131.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.132.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -4565,6 +4565,8 @@ export type ListStockMovementsParams = {
   kind?: MovementKind | null;
   start?: string | null;
   end?: string | null;
+  /** The last to happen first. By default, as they were written. */
+  newest_first?: boolean;
   /**
    * @minimum 1
    * @maximum 200

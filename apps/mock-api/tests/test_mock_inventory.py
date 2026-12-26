@@ -161,6 +161,8 @@ def test_the_ledger_is_filtered(room: Room) -> None:
     rows = room.call("GET", path)["items"]
     assert {r["kind"] for r in rows} == {"purchase"}
     assert rows[-1]["business_date"] == today.isoformat()
+    newest = room.call("GET", f"{path}&newest_first=true&limit=1")["items"]
+    assert [r["id"] for r in newest] == [rows[-1]["id"]]
 
 
 def _counts(room: Room, **params: Any) -> list[Any]:
