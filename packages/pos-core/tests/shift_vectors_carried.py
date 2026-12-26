@@ -147,6 +147,13 @@ def _chained_early() -> list[p.Order]:
     return [a.model_copy(update={"events": [earlier(e) for e in a.events]}), b, c]
 
 
+def _chained_and_a_reused_id() -> list[p.Order]:
+    """`_chained`, and bill D sold in S1 with a take-off a manager authorised whose line reuses
+    the id of A's tied carry (#1565 security round 1)."""
+    reused = V1.model_copy(update={"id": V1_A.id, "void": void(500, authorized_by=MANAGER)})
+    return [*_chained(), _closed(bill(4, [D1, reused], [], id=D))]
+
+
 def _renamed(doc: p.Order, old: Any, new: Any) -> p.Order:
     """#1565 item 2: `doc` with line `old`, and the `copy_of` entries naming it, renamed `new`:
     an id no longer made from the version it names."""
@@ -231,6 +238,12 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
             "As carried_take_off_carried_on_by_a_join, with the join stamped before A's carry (a "
             "slow clock): A's carry backs nothing yet, so B's carry counts too (#1565 review).",
             S1, shifts, _chained_early(), [], [],
+        ),
+        (
+            "carried_take_off_chain_and_a_take_off_reusing_the_carrys_id",
+            "As carried_take_off_carried_on_by_a_join, and bill D's take-off reuses the id of A's "
+            "tied carry: the corte leaves a carry out by its bill and line, so D's counts (#1565).",
+            S1, shifts, _chained_and_a_reused_id(), [], [],
         ),
         (
             "carried_take_off_onto_a_copy_id_not_made_from_its_version",
