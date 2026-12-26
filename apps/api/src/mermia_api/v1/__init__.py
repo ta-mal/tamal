@@ -30,6 +30,7 @@ from . import (
     pos_sync,
     purchases,
     recipes,
+    reorder,
     sales_review,
     staff,
     stock,
@@ -64,6 +65,7 @@ router.include_router(stock.router)  # TM-181: stock on hand, the ledger and adj
 router.include_router(stock_entries.router)  # TM-184: goods in, waste and quick counts
 router.include_router(purchases.router)  # TM-202: purchases and a supplier's CFDI
 router.include_router(purchases.upload)
+router.include_router(reorder.router)  # TM-204: what to order from each supplier
 router.include_router(costing.router)  # TM-188: what each dish costs
 router.include_router(alerts.router)  # TM-212: what needs a look
 router.include_router(dashboard.router)  # TM-1111: the owner's dashboard
