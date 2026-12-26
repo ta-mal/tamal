@@ -1,4 +1,4 @@
-import type { Order } from '@tamal/api-client';
+import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
 import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
@@ -79,6 +79,12 @@ interface TableTileProps {
   dimmedFor?: string | null | undefined;
   /** #1242: "Cambiar de mesa" is picking: a free table lifts, a taken one does nothing. */
   pick?: 'target' | 'blocked' | null | undefined;
+  /** #1543: the location's stations; only kitchen ones hold the tile's "En cocina". */
+  stations?: readonly Station[] | undefined;
+  /** #1543: lines this tablet marked served and has not saved yet ("Deshacer" window). */
+  held?: ReadonlySet<string> | undefined;
+  /** #1543: a tap on "Lista para servir" marks those dishes served; left out: a plain chip. */
+  onServed?: ((floorTable: FloorTable) => void) | undefined;
 }
 
 /**
@@ -94,6 +100,9 @@ export const TableTile = memo(function TableTile({
   onActions,
   dimmedFor,
   pick,
+  stations,
+  held,
+  onServed,
 }: TableTileProps) {
   const { table, orders } = floorTable;
   const stage = tableStage(orders, now);
@@ -101,8 +110,10 @@ export const TableTile = memo(function TableTile({
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
   // Once the bill is asked for or paid the food is out: the clock is the time open again.
-  const wait = stage === 'open' ? kitchenWaitOf(orders, now) : null;
+  const wait = stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held }) : null;
   const withActions = onActions !== undefined && first !== undefined;
+  // The chip is its own button beside the tile's (a button holds no button): one tap serves.
+  const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
   const press = useLongPress(() => {
     if (withActions) onActions(floorTable);
   });
@@ -135,11 +146,28 @@ export const TableTile = memo(function TableTile({
           stage={stage}
           minutes={minutes}
           wait={wait}
+          serve={serve}
           who={who}
           dimmedFor={dimmedFor}
           pick={pick}
         />
       </button>
+      {serve && (
+        <button
+          type="button"
+          className="pos-table-serve"
+          data-testid="tile-kitchen-ready"
+          aria-label={S.pos.kitchen.serveSpoken(table.label)}
+          onClick={() => {
+            onServed(floorTable);
+          }}
+        >
+          <span className="pos-pill is-ready">
+            <Icon name="check" />
+            {S.pos.kitchen.ready}
+          </span>
+        </button>
+      )}
       {withActions && (
         <button
           type="button"
@@ -162,6 +190,7 @@ function TileBody({
   stage,
   minutes,
   wait,
+  serve,
   who,
   dimmedFor,
   pick,
@@ -171,6 +200,8 @@ function TileBody({
   minutes: number;
   /** #1541: the food's wait, or null (then the clock is the time open). */
   wait: KitchenWait | null;
+  /** #1543: the chip is the button beside the tile; here it only keeps its place. */
+  serve: boolean;
   who: (staffId: string) => string | null;
   dimmedFor: string | null | undefined;
   pick: 'target' | 'blocked' | null | undefined;
@@ -200,7 +231,12 @@ function TileBody({
             )}
           </span>
           <span className="pos-table-foot">
-            {wait?.state === 'ready' ? (
+            {wait?.state === 'ready' && serve ? (
+              <span className="pos-pill is-ready is-placeholder" aria-hidden="true">
+                <Icon name="check" />
+                {S.pos.kitchen.ready}
+              </span>
+            ) : wait?.state === 'ready' ? (
               <span className="pos-pill is-ready" data-testid="tile-kitchen-ready">
                 {S.pos.kitchen.ready}
               </span>

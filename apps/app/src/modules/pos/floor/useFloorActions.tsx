@@ -8,6 +8,7 @@ import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
+import { servedTargets } from './kitchenWait';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import { useJoinBills } from './useJoinBills';
@@ -19,6 +20,8 @@ export const UNDO_MS = 5_000;
 const D = S.pos.floor.done;
 /** What Deshacer throws when the order is no longer as this tablet left it. */
 const STALE = 'stale-undo';
+
+type ServeTargets = ReturnType<typeof servedTargets>;
 
 interface Toast {
   text: string;
@@ -99,6 +102,68 @@ export function useFloorActions({
     setFailure(null);
     setToast(next);
   }, []);
+
+  // #1543: "Lista para servir" hides the chip at once but saves the `served` mark only after
+  // UNDO_MS, so a tap on the wrong table is taken back with "Deshacer" (a set-once fact has no
+  // undo once written; Cocina's "Listo" works the same, #1425). Leaving the floor saves it.
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const serving = useRef(new Map<number, { timer: number; targets: ServeTargets }>());
+  const serial = useRef(0);
+  const commandsRef = useRef(commands);
+  commandsRef.current = commands;
+  const commitServe = useCallback(async (targets: ServeTargets) => {
+    try {
+      for (const t of targets) await commandsRef.current?.markServed(t.orderId, t.lineIds);
+      // Saved: the ids stay held, so the chip does not flicker back before the floor re-reads.
+    } catch (error: unknown) {
+      setFailure(messageOf(error));
+      const ids = new Set(targets.flatMap((t) => t.lineIds));
+      setHeld((all) => new Set([...all].filter((each) => !ids.has(each))));
+    }
+  }, []);
+  useEffect(() => {
+    const waiting = serving.current;
+    return () => {
+      for (const { timer, targets } of waiting.values()) {
+        window.clearTimeout(timer);
+        for (const t of targets) {
+          void Promise.resolve(commandsRef.current?.markServed(t.orderId, t.lineIds)).catch(
+            () => undefined,
+          );
+        }
+      }
+      waiting.clear();
+    };
+  }, []);
+  const serve = useCallback(
+    (each: FloorTable) => {
+      if (commands === null) return;
+      const targets = servedTargets(each.orders, Date.now(), floor.stations ?? []);
+      if (targets.length === 0) return;
+      const ids = targets.flatMap((t) => t.lineIds);
+      setHeld((all) => new Set([...all, ...ids]));
+      serial.current += 1;
+      const key = serial.current;
+      const timer = window.setTimeout(() => {
+        serving.current.delete(key);
+        void commitServe(targets);
+      }, UNDO_MS);
+      serving.current.set(key, { timer, targets });
+      say({
+        text: S.pos.kitchen.served(each.table.label),
+        undo: () => {
+          const waiting = serving.current.get(key);
+          if (waiting === undefined) return Promise.reject(new Error(STALE));
+          window.clearTimeout(waiting.timer);
+          serving.current.delete(key);
+          const gone = new Set(ids);
+          setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
+          return Promise.resolve();
+        },
+      });
+    },
+    [commands, floor.stations, commitServe, say],
+  );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
   const moveTo = useCallback(
@@ -275,5 +340,8 @@ export function useFloorActions({
     node,
     join: joiner.join,
     bandOf: joiner.bandOf,
+    /** #1543: "Lista para servir" tapped, and the lines waiting out its "Deshacer". */
+    serve: canSell ? serve : undefined,
+    held,
   };
 }

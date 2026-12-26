@@ -42,6 +42,44 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
+/* #1543: "Lista para servir" is a button of its own laid over the tile's foot, where the tile keeps
+   an invisible copy of the chip so the amount stays in place. 44 px tall, centred on the foot. */
+.pos-table-serve {
+  position: absolute;
+  inset: auto auto 0 2px;
+  block-size: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-table-serve .pos-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pos-table-serve .icon,
+.pos-pill.is-placeholder .icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.pos-table-serve:focus-visible {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: -2px;
+}
+.pos-table-serve:active .pos-pill {
+  filter: brightness(0.92);
+}
+.pos-pill.is-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  visibility: hidden;
+}
 .pos-table-more:hover,
 .pos-table-more:focus-visible {
   background: var(--accent);

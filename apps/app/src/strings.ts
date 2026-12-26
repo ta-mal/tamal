@@ -450,6 +450,9 @@ export const S = {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
       waitingSpoken: (minutes: number) => `En cocina ${elapsedSpokenText(minutes)}`,
       ready: 'Lista para servir',
+      // DECISION (proposed, 2026-12-25, #1543): one tap on the chip marks the dishes served.
+      serveSpoken: (table: string) => `Mesa ${table}, Lista para servir. Toca cuando la sirvas.`,
+      served: (table: string) => `Mesa ${table}: servida.`,
     },
     floor: {
       areas: 'Áreas',

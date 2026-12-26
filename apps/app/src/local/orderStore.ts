@@ -80,7 +80,7 @@ import {
   setGuests,
   setName,
 } from './transferDocs';
-import { recordKitchenReady } from './kitchenDocs';
+import { recordKitchenReady, recordServed } from './kitchenDocs';
 import {
   type Catalog,
   readCatalog,
@@ -302,6 +302,11 @@ export interface OrderCommands {
    * Nothing is printed and no line changes; every Cocina screen hides the ticket once synced.
    */
   markKitchenReady(orderId: string, stationId: string, lineIds: readonly string[]): Promise<Order>;
+  /**
+   * #1543: "Lista para servir" tapped on a table's tile: adds `served` naming those dishes (a
+   * waiter's act, `pos.sell`). Nothing is printed and no line changes; every tile clears once synced.
+   */
+  markServed(orderId: string, lineIds: readonly string[]): Promise<Order>;
   /**
    * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
    * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
@@ -1701,6 +1706,9 @@ export function createOrderCommands(
           false,
         ),
       ),
+
+    markServed: (orderId, lineIds) =>
+      selling(() => onOrder(orderId, (order, actor) => recordServed(order, lineIds, actor), false)),
 
     setName: (orderId, name) =>
       selling(() => onOrder(orderId, (order, actor) => setName(order, name, actor))),
