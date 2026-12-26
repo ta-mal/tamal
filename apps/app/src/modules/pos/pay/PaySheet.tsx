@@ -12,7 +12,7 @@ import type { PinKeys } from '../../../pin/pinCrypto';
 import { BigTipSheet } from './BigTipSheet';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
-import { messageOf, printFailureText } from '../useOrderActions';
+import { messageOf, printFailureText, type SendNote } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
 import { orderTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
@@ -34,6 +34,11 @@ const AUTO_LEAVE_MS = 1200;
 
 interface PaySheetProps {
   order: Order;
+  /**
+   * #1594: what the send that came before Cobrar said (an order with no table sends its dishes
+   * first). A ticket that did not print is told here, in the one-line form, and never blocks.
+   */
+  sendNote?: SendNote | null;
   onClose: () => void;
   /**
    * TM-1455: where "Deshacer cobro" goes after it took back the payment that closed the bill: to
@@ -145,7 +150,7 @@ export function ClosedNotice({
   );
 }
 
-export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
+export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: PaySheetProps) {
   const commands = useOrderCommands();
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
@@ -265,6 +270,7 @@ export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
       key={round}
       order={current}
       commands={commands}
+      sendNote={sendNote}
       onClose={onClose}
       onDone={(payment, next, quick) => {
         setClean(false);
@@ -290,11 +296,12 @@ export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
 interface PayFormProps {
   order: Order;
   commands: ReturnType<typeof useOrderCommands>;
+  sendNote: SendNote | null;
   onClose: () => void;
   onDone: (payment: Payment, order: Order, quick: boolean) => void;
 }
 
-function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
+function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
   const formId = useId();
   const checks = useMemo(() => payableChecks(order), [order]);
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
@@ -505,6 +512,15 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           submit();
         }}
       >
+        {sendNote !== null && sendNote.tone !== 'ok' && (
+          <p
+            className={`pos-receipt-note ${sendNote.tone === 'bad' ? 'is-bad' : 'is-warn'}`}
+            role="status"
+            data-testid="pay-send-note"
+          >
+            {sendNote.brief ?? sendNote.text}
+          </p>
+        )}
         {qrHeld && (
           <div className="pos-reopened pos-qr-note" role="alert" data-testid="qr-warning">
             <span>{S.pos.qr.warn}</span>
