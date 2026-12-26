@@ -88,7 +88,7 @@
 /* #1300, every screen: the orders with no table show their first two (one row); "Ver todos (N)",
    in the section's head, opens the rest (a phone's 15 takeouts were 1,300 px between the filters
    and the first table). */
-.pos-elsewhere.has-orders:not(.is-all) .pos-card-list > li:nth-child(n + 3) {
+.pos-elsewhere.has-orders:not(.is-all) .pos-card-list > li.is-folded {
   display: none;
 }
 /* The toggle is in the section's head, no taller than its title on every screen; its touch area is
