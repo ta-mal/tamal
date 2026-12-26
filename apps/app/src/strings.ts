@@ -236,6 +236,21 @@ export function formatCentavos(centavos: number): string {
   return PESOS.format(centavos / 100);
 }
 
+/** "14 min", "1 h 05": a time on a tile or a card. */
+function elapsedText(minutes: number): string {
+  return minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function elapsedSpokenText(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const hours = h === 0 ? '' : h === 1 ? '1 hora' : `${h} horas`;
+  const mins = m === 1 ? '1 minuto' : `${m} minutos`;
+  return h === 0 ? mins : m === 0 ? hours : `${hours} ${mins}`;
+}
+
 export const S = {
   welcome: {
     title: 'Esta tablet todavía no está vinculada',
@@ -425,20 +440,17 @@ export const S = {
       delivery: 'A domicilio',
       noTable: 'Sin mesa',
     },
-    elapsed: (minutes: number) =>
-      minutes < 60
-        ? `${minutes} min`
-        : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`,
-    elapsedSpoken: (minutes: number) => {
-      const h = Math.floor(minutes / 60);
-      const m = minutes % 60;
-      const hours = h === 0 ? '' : h === 1 ? '1 hora' : `${h} horas`;
-      const mins = m === 1 ? '1 minuto' : `${m} minutos`;
-      return h === 0 ? mins : m === 0 ? hours : `${hours} ${mins}`;
-    },
+    elapsed: elapsedText,
+    elapsedSpoken: elapsedSpokenText,
     guests: (n: number) => `${n} pers.`,
     guestsSpoken: (n: number) => (n === 1 ? '1 persona' : `${n} personas`),
     unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
+    // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
+    kitchen: {
+      waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
+      waitingSpoken: (minutes: number) => `En cocina ${elapsedSpokenText(minutes)}`,
+      ready: 'Lista para servir',
+    },
     floor: {
       areas: 'Áreas',
       newOrder: 'Pedido sin mesa',
@@ -478,6 +490,12 @@ export const S = {
       occupied: (taken: number, tables: number) => ({
         figure: `${taken} de ${tables}`,
         rest: tables === 1 ? 'mesa ocupada' : 'mesas ocupadas',
+      }),
+      // DECISION (proposed, recommended default, 2026-12-25, #1535): under "Mis mesas" the
+      // count is hers: "1 mesa tuya" / "2 mesas tuyas" (no "de N").
+      occupiedMine: (n: number) => ({
+        figure: String(n),
+        rest: n === 1 ? 'mesa tuya' : 'mesas tuyas',
       }),
       due: 'por cobrar',
       // DECISION (proposed, recommended default, 2026-12-22, #1396): design 9 and 10 word for
