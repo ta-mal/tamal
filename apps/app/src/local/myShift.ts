@@ -143,6 +143,14 @@ export interface MyShift {
   drawerCashTipsOwed: Centavos;
   /** #1632: those a cashier already paid her from the drawer. */
   drawerCashTipsPaid: Centavos;
+  /**
+   * #1592 (proposed, "pagada-sin-ganar"): her tips a cashier paid her whose payment was refunded
+   * or reversed since: she has them, no longer earned, and a manager decides. Shown whatever
+   * `collects` says (a payout happened).
+   */
+  paidReversedTips: Centavos;
+  /** #1592: the folios of those payments' orders, oldest refund first, each once. */
+  paidReversedFolios: string[];
 }
 
 export interface MyShiftInput {
@@ -314,7 +322,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   const tipsTotal = cappedSum(payments.map((p) => p.tip ?? ZERO));
   return {
     hasShift,
-    hasDay: hasShift || sold.length > 0 || sales > 0 || tipsTotal > 0,
+    hasDay: hasShift || sold.length > 0 || sales > 0 || tipsTotal > 0 || tips.paidReversedTotal > 0,
     sales,
     billsPaid: sold.length,
     handedBills,
@@ -335,6 +343,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     cardTipsPaid: tips.cardPaid,
     drawerCashTipsOwed: tips.drawerCashOwedTotal,
     drawerCashTipsPaid: tips.drawerCashPaid,
+    paidReversedTips: tips.paidReversedTotal,
+    paidReversedFolios: [...new Set(tips.paidReversed.map((r) => r.folio))],
   };
 }
 

@@ -76,6 +76,7 @@ from tamal_contracts.pos import (
     ShiftReport,
     StrayPayment,
     SyncFlag,
+    TipPaidReversed,
 )
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
@@ -99,7 +100,7 @@ from tamal_pos_core.shifts import (
 )
 from tamal_pos_core.strays import stray_payments
 from tamal_pos_core.table_cash import TableCash, received_after_close, written_off_after_close
-from tamal_pos_core.tip_payout import tips_owed_of
+from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_of
 from tamal_pos_core.voided_qty import voided_gross
 
 UNKNOWN_CASHIER = "?"
@@ -437,6 +438,18 @@ def shift_report(
     )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
     people |= {h.staff_id for h in hands_kept}
+    # #1592 (proposed, "pagada-sin-ganar"): this drawer's payments reversed after (or before) a
+    # payout of any drawer paid their tip: paid, no longer earned, listed for a manager
+    reversed_here = [
+        pay
+        for o in taken
+        for pay in o.payments
+        if pay.reversal is not None
+        and drawer_of(pay, known.values(), closed_weekdays=week) == shift.id
+    ]
+    unearned = paid_then_reversed(reversed_here, ours, [*listed_movements, *tip_payouts])
+    unearned_kept = _kept(unearned, [-r.tip for r in unearned])
+    people |= {r.staff_id for r in unearned_kept}
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -472,6 +485,9 @@ def shift_report(
             if waiters_collect
             else 0,
         ),
+        tips_paid_reversed=capped(r.tip for r in unearned),
+        tips_paid_reversed_items=unearned_kept,
+        tips_paid_reversed_omitted=_omitted(unearned),
         by_method=by_method,
         cash_movements=movements,
         opening_float=standing_float(shift),
@@ -661,9 +677,9 @@ def _courtesies(closed: Iterable[Order]) -> list[CourtesyItem]:
     return sorted(rows, key=lambda c: (instant_ms(c.at), str(c.line_id)))
 
 
-def _kept[R: (StrayPayment, AfterClose, MovedSale, CourtesyItem, QrInReview, HandIn)](
-    rows: list[R], ranks: Sequence[Any]
-) -> list[R]:
+def _kept[
+    R: (StrayPayment, AfterClose, MovedSale, CourtesyItem, QrInReview, HandIn, TipPaidReversed)
+](rows: list[R], ranks: Sequence[Any]) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
     `ranks[i]`; the list's own order breaks a tie), listed in the list's own order. A device
     sets every row's time, so the cap never keeps by time alone."""
@@ -679,7 +695,8 @@ def _omitted(
     | list[MovedSale]
     | list[CourtesyItem]
     | list[QrInReview]
-    | list[HandIn],
+    | list[HandIn]
+    | list[TipPaidReversed],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

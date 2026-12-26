@@ -40,7 +40,7 @@ import {
 import { keepOrders } from './corteKept';
 import { businessToday } from './orderDocs';
 import { onServerClock } from './serverClock';
-import { owedByDrawer, waiterAt, waiterTipsOf } from './tipPayout';
+import { owedByDrawer, paidThenReversed, waiterAt, waiterTipsOf } from './tipPayout';
 import { correctionIsManagers } from './correctionNeeds';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
@@ -95,6 +95,12 @@ export interface CashDesk {
    */
   tipsOwedHere: Centavos;
   /**
+   * #1592 (proposed, "pagada-sin-ganar"): the tips of the location's business today (or of this
+   * shift) a payout paid whose payment was refunded since, by refund. Caja lists them for the
+   * manager; never owed again, never a reason to wait at the close.
+   */
+  tipsReversed: DeskTipReversed[];
+  /**
    * #1487: what closed cortes of the location left with each waiter and no later shift received
    * ("De un corte cerrado"). Never in `expected`, never a reason to wait at the close; its
    * "Recibir" needs `pos.reopen` (`receiveLeftHandIn`).
@@ -113,6 +119,18 @@ export interface CashDesk {
   managerFixes: ReadonlySet<string>;
   /** #1510: the people this tablet knows by id, so a receipt can say whose cash it was. */
   staffNames: ReadonlyMap<string, string>;
+}
+
+/**
+ * #1592 (proposed, "pagada-sin-ganar"): a tip a payout paid a waiter whose payment was refunded
+ * or reversed since (`paidThenReversed`): she has it, no longer earned; the manager decides.
+ */
+export interface DeskTipReversed {
+  paymentId: string;
+  staffId: string;
+  name: string | null;
+  folio: string;
+  tip: Centavos;
 }
 
 export interface DeskHandIn extends PendingHandIn {
@@ -380,6 +398,7 @@ export async function readCashDesk(
     otherHandIns,
     tipsOwed,
     tipsOwedHere,
+    tipsReversed: await tipsReversedOf(db, shift, staffNames, nowMs),
     leftHandIns,
     receivedTwice,
     managerFixes,
@@ -414,6 +433,39 @@ async function handInsOf(db: LocalDb, shift: Shift): Promise<DeskHandIn[]> {
   if (owing.length === 0) return [];
   const names = await staffNamesOf(db);
   return owing.map((h) => ({ ...h, name: names.get(h.staffId) ?? null }));
+}
+
+/**
+ * #1592 (proposed, recommended default "pagada-sin-ganar"): the tips a payout paid a waiter whose
+ * payment was refunded or reversed since (`paidThenReversed`), of the orders this tablet holds of
+ * the location's business today or charged into this shift, with every standing payout it holds.
+ * Whatever `waiters_collect` says: a payout happened.
+ */
+async function tipsReversedOf(
+  db: LocalDb,
+  shift: Shift,
+  names: ReadonlyMap<string, string>,
+  nowMs: number,
+): Promise<DeskTipReversed[]> {
+  const location = await readState<Location>(db, 'location');
+  const today =
+    location == null ? null : businessToday(location, new Date(onServerClock(nowMs)).toISOString());
+  const orders = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+  const refunded = orders.flatMap((o) =>
+    (o.payments ?? []).filter(
+      (p) =>
+        p.reversal != null &&
+        ((today !== null && o.business_date === today) || p.shift_id === shift.id),
+    ),
+  );
+  if (refunded.length === 0) return [];
+  return paidThenReversed(refunded, orders, await allStandingMovements(db)).map((r) => ({
+    paymentId: r.payment_id,
+    staffId: r.staff_id,
+    name: names.get(r.staff_id) ?? null,
+    folio: r.folio,
+    tip: r.tip,
+  }));
 }
 
 /**
@@ -479,7 +531,7 @@ async function tipsOwedOf(
 }
 
 /** The names of the people this tablet knows, by staff id. */
-async function staffNamesOf(db: LocalDb): Promise<ReadonlyMap<string, string>> {
+export async function staffNamesOf(db: LocalDb): Promise<ReadonlyMap<string, string>> {
   return new Map(
     (await db.query(`SELECT id, name FROM staff`)).map((r) => [String(r.id), String(r.name)]),
   );

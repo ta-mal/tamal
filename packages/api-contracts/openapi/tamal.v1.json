@@ -14779,6 +14779,31 @@
             "title": "Tips Owed To Waiters",
             "type": "integer"
           },
+          "tips_paid_reversed": {
+            "default": 0,
+            "description": "Since v0.136.0 (#1592, proposed, recommended default \"pagada-sin-ganar\"): the tips of this shift's payments (those whose drawer is this shift's) that a standing payout of any drawer paid to the waiter and that were reversed or refunded since, whichever arrived first: paid, but no longer earned. Never owed again and never taken back by itself; a manager decides. Every one, not only those the list below keeps. Printed \"Pagadas y revertidas\" under the tips, each by waiter and folio.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tips Paid Reversed",
+            "type": "integer"
+          },
+          "tips_paid_reversed_items": {
+            "default": [],
+            "description": "Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` (then the payment's id). At most 50, the biggest `tip` first; `tips_paid_reversed_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/TipPaidReversed"
+            },
+            "maxItems": 50,
+            "title": "Tips Paid Reversed Items",
+            "type": "array"
+          },
+          "tips_paid_reversed_omitted": {
+            "default": 0,
+            "description": "Since v0.136.0 (#1592): how many tips beyond the 50 listed are left out of `tips_paid_reversed_items`. `tips_paid_reversed` still counts them.",
+            "minimum": 0.0,
+            "title": "Tips Paid Reversed Omitted",
+            "type": "integer"
+          },
           "tips_paid_to_waiters": {
             "default": 0,
             "description": "Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed \"Pagadas a meseros\" under the tips. Already in `expected_cash`.",
@@ -17055,6 +17080,66 @@
         "title": "TipApproval",
         "type": "object"
       },
+      "TipPaidReversed": {
+        "additionalProperties": false,
+        "description": "A tip paid to a waiter and no longer earned (since v0.136.0, #1592, proposed, recommended\ndefault \"pagada-sin-ganar\"): a standing `tip_payout` paid it (`tip_payout.pays`, the earliest\nthat pays it), and its payment was reversed or refunded, before or after the payout. The\npayout stands and the cash it paid out stays out of its drawer; the tip is owed to nobody\nagain. A manager decides whether the waiter gives it back. Read from the documents alone, so\nany order of arrival ends the same.",
+        "properties": {
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "payout_id": {
+            "description": "The `tip_payout` movement that paid the tip.",
+            "format": "uuid",
+            "title": "Payout Id",
+            "type": "string"
+          },
+          "reversed_at": {
+            "description": "The payment's `reversal.at`.",
+            "format": "date-time",
+            "title": "Reversed At",
+            "type": "string"
+          },
+          "staff_id": {
+            "description": "The waiter the payout paid (`CashMovement.from_staff_id`). Named in `ShiftReport.staff_names`.",
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          },
+          "tip": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tip",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "payment_id",
+          "method",
+          "tip",
+          "staff_id",
+          "payout_id",
+          "reversed_at"
+        ],
+        "title": "TipPaidReversed",
+        "type": "object"
+      },
       "Totals": {
         "additionalProperties": false,
         "properties": {
@@ -17674,7 +17759,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.133.0"
+    "version": "0.136.0"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -25,11 +25,13 @@ payments whose tips it pays (`covers_payment_ids`). It is a fact added by id and
   herself without a manager's authorization is `tip_paid_self` (`payout_flags`). None refuses
   it: the cash went.
 
-The corte lists every payout with the waiter it paid, as it lists any cash out. Pure.
+The corte lists every payout with the waiter it paid, as it lists any cash out. #1592 (proposed,
+recommended default "pagada-sin-ganar"): a payment reversed or refunded after a payout paid its
+tip, or before it, keeps that tip paid (never owed again, never taken back by itself); the
+corte of the payment's drawer lists it as paid but no longer earned (`paid_then_reversed`), for
+a manager to decide. Pure.
 """
 
-# TODO: #1592: flag a refund or reversal (card or cash, #1632) that arrives after a payout paid
-# its tip (one the server holds as reversed when the payout arrives is flagged already).
 # TODO: #1609: check a payout again once its payments arrive, or in the corte (one naming only
 # payments the server does not hold yet is not flagged whatever its amount).
 
@@ -46,6 +48,7 @@ from tamal_contracts.pos import (
     Payment,
     PaymentMethod,
     SyncFlag,
+    TipPaidReversed,
 )
 from tamal_pos_core.context import PushContext
 from tamal_pos_core.hand_overs import canonical_staff as _staff
@@ -131,6 +134,42 @@ def tips_owed_of(
         if owed_by_drawer(pay, order) and waiter_at(order, pay.created_at) is not None:
             owed += pay.tip
     return owed
+
+
+def paid_then_reversed(
+    payments: Iterable[Payment], orders: Iterable[Order], cash_movements: Iterable[CashMovement]
+) -> list[TipPaidReversed]:
+    """#1592 (proposed, recommended default "pagada-sin-ganar"): of `payments`, each reversed or
+    refunded one whose tip a standing payout paid (`tips_paid_of`, read from `orders` and every
+    payout in `cash_movements`, whatever drawer paid it), with the waiter and the payout, by
+    (`reversal.at`, id). Read from the payment's set-once reversal and the payouts, both added by
+    id, so a refund that arrives before or after the payout ends the same. The tip stays paid:
+    `tips_owed_of` skips a reversed payment, and no payout is undone. The corte's
+    `tips_paid_reversed_items`; the app's `paidThenReversed`."""
+    by = by_payment(orders)
+    moves = {m.id: m for m in cash_movements if is_tip_payout(m)}
+    paid = _tips_paid(moves.values(), None, by, frozenset())
+    rows: list[TipPaidReversed] = []
+    for pay in payments:
+        order, payout_id = by.get(pay.id), paid.get(pay.id)
+        if order is None or payout_id is None or pay.reversal is None:
+            continue
+        staff = moves[payout_id].from_staff_id
+        if staff is None:  # the contract requires it on a payout
+            continue
+        rows.append(
+            TipPaidReversed(
+                order_id=order.id,
+                folio=order.folio,
+                payment_id=pay.id,
+                method=pay.method,
+                tip=pay.tip,
+                staff_id=staff,
+                payout_id=payout_id,
+                reversed_at=pay.reversal.at,
+            )
+        )
+    return sorted(rows, key=lambda r: (r.reversed_at, str(r.payment_id)))
 
 
 def _tips_paid(
