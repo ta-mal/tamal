@@ -4,6 +4,7 @@ import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
+import { printerCutOff } from '../printCutOff';
 import { messageOf, type OrderTarget, printFailureText } from '../useOrderActions';
 
 const timeOf = (iso: string | null | undefined) =>
@@ -34,7 +35,9 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
             ? { bad: false, text: S.pos.floor.reprinted(order.folio) }
             : {
                 bad: true,
-                text: S.pos.floor.reprintFailed(order.folio, printFailureText(outcome.reason)),
+                text: printerCutOff(outcome.reason)
+                  ? S.pos.floor.reprintOffline(order.folio)
+                  : S.pos.floor.reprintFailed(order.folio, printFailureText(outcome.reason)),
               },
         );
       },

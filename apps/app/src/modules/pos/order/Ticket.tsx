@@ -815,7 +815,7 @@ export function Ticket({
           {sendNote?.items === undefined && sendNote !== null && (
             <p
               className={`pos-send-note is-${sendNote.tone}`}
-              role={sendNote.tone === 'bad' ? 'alert' : 'status'}
+              role={sendNote.tone === 'ok' ? 'status' : 'alert'}
             >
               {sendNote.text}
             </p>

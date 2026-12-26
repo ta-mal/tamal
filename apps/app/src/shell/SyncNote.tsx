@@ -11,6 +11,7 @@ const CHIP: Record<Exclude<SyncStatus, 'off'>, string> = {
   offline: 'chip chip-warn',
   update: 'chip chip-warn',
   attention: 'chip chip-warn',
+  notUploaded: 'chip chip-warn',
 };
 
 /** A routine pull takes a moment: "Sincronizando…" shows only when one lasts longer. */
@@ -26,8 +27,12 @@ export function SyncNote() {
   const [shown, setShown] = useState(status);
   useEffect(() => {
     // A retry with no network is a blink of "syncing" between two "Sin internet" chips (D29):
-    // the chip, and its explanation, stay put unless the attempt lasts.
-    if (status === 'syncing' && (shown === 'upToDate' || shown === 'offline')) {
+    // the chip, and its explanation, stay put unless the attempt lasts. TM-1568: so does "No se
+    // pudo subir" through each routine pull.
+    if (
+      status === 'syncing' &&
+      (shown === 'upToDate' || shown === 'offline' || shown === 'notUploaded')
+    ) {
       const t = window.setTimeout(() => {
         setShown('syncing');
       }, SYNCING_AFTER_MS);

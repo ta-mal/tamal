@@ -18,6 +18,7 @@ import {
  */
 
 const CHIP = 'Sin internet · se guarda aquí';
+const OLD_CHIP = 'Sin internet: la tablet sigue funcionando.';
 const visible = (page: Page, testId: string) => page.getByTestId(testId).filter({ visible: true });
 
 /** Ana on her own table's order, the dish found in the menu (the screens are loaded). */
@@ -41,6 +42,8 @@ async function floorSaysKept(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: CHIP })).toBeVisible({ timeout: 15_000 });
   await expect(visible(page, 'outbox-count')).toHaveText('1 sin subir');
   await expect(page.getByText('Al día', { exact: true })).toHaveCount(0);
+  // TM-1568: one "Sin internet" chip on Mesas, not the greeting's second one.
+  await expect(page.getByText(OLD_CHIP)).toHaveCount(0);
 }
 
 /** The connection is back: the order goes up, one notice says so, then "Al día". */
@@ -101,6 +104,9 @@ async function noWifi(page: Page, size: { width: number; height: number }, tag: 
     timeout: 30_000,
   });
   await expect(alert).not.toContainText(/impresora no responde/i);
+  // TM-1568 (round 8): yellow as the chip, and no "Reimprimir" in it: a tap would fail the same way.
+  await expect(alert).toHaveClass(/is-warn/);
+  await expect(alert.getByTestId('reprint-kitchen')).toHaveCount(0);
   // The phone's bar says it in short, not "Enviado, no se imprimió".
   await expect(ticket(page)).toContainText('Guardado, sin internet');
   // On one line, as "Enviado, no se imprimió" was, down to 360 px.

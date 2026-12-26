@@ -74,7 +74,9 @@ test('a sale made with no network at all is counted at once', async ({ page }) =
   await expect(page.getByRole('region', { name: 'Pedido' })).toContainText(dish);
   await leaveOrder(page);
 
-  await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
+  // TM-1568: one "Sin internet" chip, the sync chip's (design 9).
+  await expect(page.getByRole('button', { name: 'Sin internet · se guarda aquí' })).toBeVisible();
+  await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toHaveCount(0);
   // No cycle can run offline: the count comes from the write itself.
   await expect(page.getByTestId('outbox-count')).toHaveText('1 sin subir', { timeout: 3_000 });
 });

@@ -28,6 +28,14 @@ describe('the notice when waiting orders went up', () => {
     expect(step(watch, 'upToDate', 0).done).toBeNull();
   });
 
+  it('an older refused order on the device: the watch still ends when the kept ones went up (TM-1568)', () => {
+    let watch = step(NO_WATCH, 'offline', 1, 1);
+    // In step again, but the chip says the refused one is not up ("No se pudo subir").
+    watch = step(watch, 'notUploaded', 0, 1);
+    expect(watch.done).toBe(1);
+    expect(step(watch, 'notUploaded', 0, 1).done).toBeNull();
+  });
+
   it('a send while online says nothing', () => {
     let watch = step(NO_WATCH, 'syncing', 1);
     expect(watch).toEqual(NO_WATCH);
