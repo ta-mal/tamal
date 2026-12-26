@@ -59,6 +59,7 @@ import { usePayAsk } from './usePayAsk';
 import { ClosedAccount } from './ClosedAccount';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
+import { swapOptions } from './swap';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
 import { SeatStrip } from './SeatStrip';
@@ -84,6 +85,7 @@ import '../orderPhone.css';
 import '../orderName.css';
 import '../orderStrip.css';
 import '../orderShort.css';
+import './orderSoldOut.css';
 import '../orderSheetLines.css';
 
 interface OrderScreenProps {
@@ -260,6 +262,26 @@ export function OrderScreen({
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
+  // #1623: the unsent rows whose dish ran out (live: the menu follows the availability pushes).
+  const soldOutKeys = useMemo(() => {
+    const byId = new Map(
+      (catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item] as const)),
+    );
+    return new Set(
+      unsentRows(rows)
+        .filter((row) => {
+          const item = byId.get(row.line.menu_item_id);
+          return item !== undefined && !isAvailable(item);
+        })
+        .map((row) => row.key),
+    );
+  }, [rows, catalog]);
+  // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const swapName =
+    swapping === null
+      ? null
+      : (unsentRows(rows).find((row) => row.key === swapping)?.line.name ?? null);
   // #1330: "Volver" while a send is still out waits for it; and a question that was up when the
   // last dish went out is never left asking about "0 platillos": the screen leaves instead.
   const [leaveAfter, setLeaveAfter] = useState(false);
@@ -292,13 +314,15 @@ export function OrderScreen({
   const printsAt = useStationPrints();
   const sendTo = useMemo(() => {
     const unsent = unsentRows(rows);
-    const going = unsent.length < 2 ? unsent : unsent.filter((row) => !held.has(row.key));
+    const going = unsent.filter(
+      (row) => !soldOutKeys.has(row.key) && (unsent.length < 2 || !held.has(row.key)),
+    );
     return sendTargets(
       going.map((row) => row.line),
       stations,
       printsAt,
     );
-  }, [rows, held, stations, printsAt]);
+  }, [rows, held, soldOutKeys, stations, printsAt]);
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
@@ -311,8 +335,8 @@ export function OrderScreen({
   const seatNow = seatStrip ? pickedSeat : null;
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {
-    actions.send();
-  }, [actions]);
+    actions.send(undefined, soldOutKeys);
+  }, [actions, soldOutKeys]);
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
   const { printBill } = actions;
   const showBill = useCallback(
@@ -402,8 +426,8 @@ export function OrderScreen({
   // ends any "Enviar y cobrar" still waiting (#1194).
   const sendNow = useCallback(() => {
     disarm();
-    actions.send(held);
-  }, [held, actions, disarm]);
+    actions.send(held, soldOutKeys);
+  }, [held, soldOutKeys, actions, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -456,6 +480,29 @@ export function OrderScreen({
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
       const seats = seatsOf(order, guestState.target, seatNow);
+      // #1623: "Cambiar" was tapped: this dish takes the sold-out line's place.
+      const swapRow =
+        swapping === null ? undefined : unsentRows(rows).find((r) => r.key === swapping);
+      if (swapping !== null) {
+        setSwapping(null);
+        if (swapRow !== undefined) {
+          const options = swapOptions(swapRow.line, item, rules);
+          if (options === null) {
+            setSheet({
+              item,
+              rules,
+              seats,
+              swap: swapping,
+              ...(item.sold_by_weight === true || item.open_price === true
+                ? {}
+                : { mode: 'face' as const }),
+            });
+          } else {
+            actions.swap(swapping, item, { options });
+          }
+          return;
+        }
+      }
       // A weight or an open price has to be typed: no tap can add it.
       if (item.sold_by_weight === true || item.open_price === true) {
         setSheet({ item, rules, seats });
@@ -472,7 +519,7 @@ export function OrderScreen({
         );
       }
     },
-    [catalog, actions, order, guestState.target, later, seatNow],
+    [catalog, actions, order, guestState.target, later, seatNow, swapping, rows],
   );
 
   // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
@@ -888,6 +935,20 @@ export function OrderScreen({
           </ReopenBand>
         )}
         {order !== null && <QrNotes order={order} now={now} />}
+        {swapName !== null && (
+          <div className="pos-swap-pick" role="status" data-testid="swap-pick">
+            <span>{S.pos.ticket.swapPick(swapName)}</span>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                setSwapping(null);
+              }}
+            >
+              {S.pos.ticket.swapCancel}
+            </button>
+          </div>
+        )}
         {!paymentsInSheet && paymentsStrip}
         {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
         {order !== null && order.status === 'open' && rows.length > 0 && (
@@ -955,6 +1016,8 @@ export function OrderScreen({
           onSend={sendNow}
           held={held}
           onToggleHold={toggleHold}
+          soldOut={soldOutKeys}
+          onSwap={canSell ? setSwapping : undefined}
           timeZone={voidInfo.timeZone}
           // TODO: #1038 rush lines; leaving by the rail's Mesas also asks about unsent dishes.
           reprints={reprints}
@@ -1217,7 +1280,9 @@ export function OrderScreen({
             withExtra && extraNames.length > 0
               ? S.pos.item.addedWith(chosen.item.name, extraNames)
               : null;
-          if (chosen.editing === undefined) {
+          if (chosen.swap !== undefined) {
+            actions.swap(chosen.swap, chosen.item, choice);
+          } else if (chosen.editing === undefined) {
             actions.add(
               chosen.item,
               choice,
