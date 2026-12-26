@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.117.0** (`API_VERSION` 0.117.0; v0.117.0, 2026-12-26, #1575 and #1573, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.118.0** (`API_VERSION` 0.118.0; v0.118.0, 2026-12-26, #1539 items 2 and 3, proposed,
+recommended default: no field change, no migration; a join's carried void whose take-off on the joined order is itself a carried void
+(nobody's PIN) on a fold copy the server held is left out of the `pos.void` check when the joined order's own rules take that carry
+and the take-off at its origin, on the order whose fold made the copy, would be allowed on the copy (section 5.1
+rule 2f, "A join that carries a carried void"; the residual grows by one copy per take-off); a take-off of a dish unsent on the joined order stays
+held for a manager (item 2); minimum app version unchanged (no device change); HEADS-UP: reserved as 0.115.0 and then 0.116.0, but
+0.117.0 (TM-1575, #1578) merged first and 0.115.0 is claimed by TM-1576's open PR (#1589), so this takes 0.118.0; v0.117.0, 2026-12-26, #1575 and #1573, proposed, recommended
 default: additive, `OrderEvent.unproven`, the server's mark on an event whose person it could not prove when it first received it (no PIN
 session of `by` on the device that pushed it), set once, ignored on push; Cocina, the waiter's order and the floor tile count no "Listo" or
 "Revisado" marked so (section "Dishes ready"); migration `20261226030000_pos_order_event_unproven.sql`; minimum app version unchanged
@@ -1310,9 +1316,36 @@ The details:
    version with the same dish. To tie it the push also reads S (the bills of the held order's
    `merged_in` events at such a void; at most 50 with the others). Otherwise the order is held
    `permission_missing`. The residual is the one above, no wider.
+   **A join that carries a carried void** (v0.118.0, #1539 item 3, proposed, recommended
+   default): two devices that still saw a dish live fold S into two orders A and B of the
+   table; the device that rang it carries the take-off on to the copy on A, the order the
+   server holds S merged into ("A take-off that raced a fold" below), and B's copy stays charged
+   until A joins B. The join carries A's carried void, by no `authorized_by`, onto B's copy. The
+   server leaves it out of the `pos.void` check when everything above holds except that the void
+   on A's line would itself be allowed, and instead: A's line is a fold copy the server held on A
+   (as for B's copy: the same dish and `sent_at`, named as that version's copy by a `merged_in`
+   event A held from a bill merged into A or B); its void has no `authorized_by`, is no fold's
+   `merged` move, and is one A's own rules take as the push leaves A (a carry the server held
+   and accepted, or one this push brings that "A take-off that raced a fold" or a join's carry
+   takes; a carry of a carry is not read for A itself), so a carry and its join in one push end
+   as when they arrive apart; and a bill C behind B's copy (the bill of a `merged_in` event B
+   held naming the copy as that version's, merged into A or B), as the server held it before
+   the push (not `identity_unverified`), holds a line of that version with the same dish, sent
+   at the copy's instant, taken off by a person (no `merged` reason) before A's carry (or up to
+   the clock tolerance after it), with a void that would be allowed on the copy. Otherwise B is
+   held `permission_missing`; so is B when C's take-off reaches the server in the same push as
+   the carry and the join (pushed apart, B goes off). Residual, one copy wider than above: once
+   A holds an accepted carry, any device, modified, can write a fold copy of that dish on B (the
+   server cannot tell it from a real fold, as above) and join A into B; and the device that rang
+   a dish taken off with a manager's PIN can fold C into A and into B after the take-off with
+   copies it sends to the kitchen again, carry onto A and join A into B. Either way two cooked
+   dishes per take-off leave with no PIN; the corte counts the second as a void of its own, since
+   it ties a carry only to the take-off on the joined order (#1565), so it shows there. The
+   server's own receive times (#1539 items 4 and 7) would order the folds against the take-off.
    Known limits: a take-off of a dish not sent on S at
    the instant its copy was sent on the order that stays (unsent there, or sent apart) is held
-   `permission_missing` for a manager (never refused, the dish is off on every bill; #1539).
+   `permission_missing` for a manager (never refused, the dish is off on every bill; #1539; kept
+   as is since v0.118.0, item 2: a dish sent apart was cooked apart, so a manager looks).
    Left open: the fold the server holds behind a copy may have
    reached it after the take-off, and a device can write a line with the copy's id and a
    `merged_in` naming it, so once a dish that came by a fold is taken off, a modified device
@@ -1364,7 +1397,10 @@ The details:
    that later makes the copy shared holds the order, even one stamped after the take-off;
    since v0.107.0 (#1539 item 8) the corte counts a carried void once with
    the take-off it ties it to, and both otherwise (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
-   the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
+   the dish stays on the order), a fold into an order that was folded on in turn, a copy a
+   second device's fold of S left on another order of the table (since v0.118.0 it goes off
+   with no PIN when that order and this one are joined: "A join that carries a carried void"
+   above), a copy on a
    check that took a payment, an order that stays already closed, a device that never comes
    back; a second fold of S by a device that had not seen the first carries the take-off only
    from the device that rang the dish (since v0.114.0, #1539 item 6b, its events have ids of
