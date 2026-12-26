@@ -29,6 +29,11 @@ export const K = {
   // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25, #1547):
   // a ticket with a dish marked "Alergia" says "ALERGIA" in red at the top and under the dish;
   // one tap on "Revisado" tells the waiter's tablet the kitchen saw it.
+  // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): a dish sent again
+  // with "Rehacer" shows "REHACER" in place of "Adición", then what changes and why.
+  remakeTag: 'REHACER',
+  remakeChange: (what: string) => `Cambio: ${what}`,
+  remakeReason: (why: string) => `Motivo: ${why}`,
   allergyTag: 'ALERGIA',
   allergy: (what: string) => `ALERGIA: ${what}`,
   check: 'Revisado',

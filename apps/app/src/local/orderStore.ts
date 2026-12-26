@@ -12,7 +12,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
-import { billTicket, kitchenTicket, receiptTicket } from '@tamal/tickets';
+import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
 import { type PayLinkCall, requestPayLink } from './payLink';
 import {
@@ -55,6 +55,7 @@ import {
   uuidv7,
   voidedQty,
   voidLine,
+  recordRemake,
 } from './orderDocs';
 import { repeatLines, type RepeatResult } from './orderRepeat';
 import {
@@ -311,7 +312,20 @@ export interface OrderCommands {
    * TM-1407: "Listo" on a Cocina ticket: adds `kitchen_ready` naming the lines of that ticket.
    * Nothing is printed and no line changes; every Cocina screen hides the ticket once synced.
    */
-  markKitchenReady(orderId: string, stationId: string, lineIds: readonly string[]): Promise<Order>;
+  markKitchenReady(
+    orderId: string,
+    stationId: string,
+    lineIds: readonly string[],
+    /** #1597: "Listo" on a REHACER ticket names its remake (`data.remake_ids`). */
+    remakeIds?: readonly string[],
+  ): Promise<Order>;
+  /**
+   * #1597 (proposed, "rehacer-libre"): "Rehacer" on a sent dish. Adds a `line_remade` event (who,
+   * when, what changes, an optional reason; no manager's PIN, `pos.sell`) and prints a REHACER
+   * ticket of that dish at its station by the kitchen print path; the bill does not change and a
+   * paid check stays closed. A ticket that did not come out is `print_failed`; the remake stands.
+   */
+  remakeDish(orderId: string, lineId: string, input: RemakeDishInput): Promise<RemakeResult>;
   /**
    * #1547: "Revisado" on a Cocina ticket with a dish marked "Alergia": adds `allergy_checked`
    * naming those dishes (`pos.kitchen`, like "Listo"). The waiter's order shows "Revisado por
@@ -442,6 +456,18 @@ export interface CancelOrderInput {
    */
   wasPrepared?: boolean;
   authorizer?: { staffId: string; keys: PinKeys };
+}
+
+/** #1597: what a remake changes ("Sin cebolla"; null: nothing) and why (a quick reason code). */
+export interface RemakeDishInput {
+  note: string | null;
+  reasonCode: string | null;
+}
+
+/** #1597: the order with its remake, and what the printer did (null: nothing to print on). */
+export interface RemakeResult {
+  order: Order;
+  outcome: PrintOutcome | null;
 }
 
 export interface VoidDishInput {
@@ -1122,6 +1148,62 @@ export function createOrderCommands(
 
   // TODO: #1041 the back-office void trail (who voided or cancelled what, who allowed it) is an
   // ERP screen with no owner; it reads the lines' `void` and the `cancelled` events written here.
+  /**
+   * #1597: the REHACER ticket of one remake, at the station its event names, through the same
+   * print path as "Enviar" (`kitchenTicket`, so the dish's modifiers, note and allergy print as
+   * on its first ticket). A failure is `print_failed` naming the remake; a tablet with no printer
+   * or no station answers null and records nothing.
+   */
+  // TODO: #1608 "Reimprimir rehacer" for a REHACER ticket that did not come out.
+  async function printRemake(orderId: string, eventId: string): Promise<PrintOutcome | null> {
+    return printOutside(
+      orderId,
+      async () => {
+        const db = await writable(database);
+        const order = await readOrder(db, orderId);
+        const context = await readTicketContext(db);
+        const stations = await readStations(db);
+        const event = order?.events?.find((e) => e.id === eventId);
+        const line = order?.lines?.find((l) => l.id === event?.data?.line_id);
+        const station = stations.find((s) => s.id === event?.data?.station_id);
+        if (!order || !context || !event || !line || !station) return null;
+        const reason = event.reason_code ?? null;
+        return {
+          job: {
+            id: `${orderId}:${station.id}:remake:${eventId}`,
+            stationId: station.id,
+            stationName: station.name,
+            ticket: kitchenTicket({
+              order,
+              station,
+              lines: [line],
+              remake: {
+                change: event.note ?? null,
+                reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
+                by: context.staff[event.by] ?? null,
+              },
+              sentAt: event.at,
+              context,
+            }),
+          },
+          keep: { order, stationId: station.id },
+        };
+      },
+      async ({ order, stationId }, outcome) => {
+        if (!outcome.ok) {
+          const ticket = {
+            ticket: 'kitchen' as const,
+            station_id: stationId,
+            line_ids: [],
+            remake_id: eventId,
+          };
+          await recordFailure(await writable(database), orderId, ticket, outcome.reason, order);
+        }
+        return outcome;
+      },
+    );
+  }
+
   /** Prints after a void was saved; whatever goes wrong here, the void stands. */
   async function printVoidsQuietly(orderId: string, lineIds: readonly string[]): Promise<void> {
     try {
@@ -1714,6 +1796,34 @@ export function createOrderCommands(
       }
     },
 
+    remakeDish: async (orderId, lineId, input) => {
+      let eventId = '';
+      // Saved first, never closing or reopening anything (`settle` off): a paid check stays paid.
+      const done = await selling(() =>
+        onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const stations = await readStations(db);
+            const line = order.lines?.find((l) => l.id === lineId);
+            const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+            const stationId =
+              stations.find((s) => s.id === line?.station_id)?.id ?? fallback?.id ?? null;
+            const after = recordRemake(order, lineId, { ...input, stationId }, actor);
+            eventId = after.events?.at(-1)?.id ?? '';
+            return after;
+          },
+          false,
+        ),
+      );
+      let outcome: PrintOutcome | null = null;
+      try {
+        outcome = await printRemake(orderId, eventId);
+      } catch {
+        // The remake is saved; the order says nothing came out only when the driver said so.
+      }
+      return { order: (await readOrder(await writable(database), orderId)) ?? done, outcome };
+    },
+
     moveTable: (orderId, tableId) =>
       selling(() =>
         onOrder(orderId, async (order, actor, db) => {
@@ -1736,12 +1846,20 @@ export function createOrderCommands(
     setGuests: (orderId, guests) =>
       selling(() => onOrder(orderId, (order, actor) => setGuests(order, guests, actor))),
 
-    markKitchenReady: (orderId, stationId, lineIds) =>
+    markKitchenReady: (orderId, stationId, lineIds, remakeIds = []) =>
       kitchening(() =>
         onOrder(
           orderId,
           (order, actor) =>
-            recordKitchenReady(order, { station_id: stationId, line_ids: [...lineIds] }, actor),
+            recordKitchenReady(
+              order,
+              {
+                station_id: stationId,
+                line_ids: [...lineIds],
+                ...(remakeIds.length === 0 ? {} : { remake_ids: [...remakeIds] }),
+              },
+              actor,
+            ),
           false,
         ),
       ),

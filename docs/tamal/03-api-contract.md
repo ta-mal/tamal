@@ -1,12 +1,21 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.128.0** (`API_VERSION` 0.128.0; v0.128.0, 2026-12-26, #1618, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.130.0** (`API_VERSION` 0.130.0; v0.130.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
 `20261226120000_pos_line_share_checks.sql`; minimum app version 0.11.0 (an older tablet bills such a dish whole to its first check and
-would save a split that moves it off the checks that share it); 0.127.0 (TM-1602, #1616) merged first and open PR #1601 claims 0.127.0;
-v0.127.0, 2026-12-26, #1602, proposed, recommended default:
+would save a split that moves it off the checks that share it); 0.129.0 (TM-1597, #1601) merged first and 0.128.0 is claimed by #1624
+(TM-1621), so this takes 0.130.0;
+v0.129.0, 2026-12-26, #1597, proposed, recommended
+default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
+changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
+amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
+the order's business date x the line's quantity, null without one; a device's value is ignored), `kitchen_ready.data.remake_ids`
+(a REHACER ticket's "Listo") and `ShiftReport.remakes_count` / `remakes_cost` / `remakes_without_cost` (the remakes of the orders
+counted as sales); migration `20261226110000_pos_line_remade.sql`; minimum app unchanged, 0.10.0 (an older Cocina ignores the
+remake, the remaking tablet prints its paper); HEADS-UP: reserved as 0.122.0, but 0.122.0 to 0.124.0, 0.126.0 and 0.127.0 merged
+first and 0.128.0 is claimed by #1624 (TM-1621), so this takes 0.129.0; v0.127.0, 2026-12-26, #1602, proposed, recommended default:
 who held an order (whose card tips are whose) is read from the hand-overs the server can verify, never `assigned_to`: a `waiter_changed`
 counts when it is not marked `unproven` (the server now also marks one whose `by` is neither its `from`, its `to` nor holds `pos.reopen`)
 or a manager vouched for it, and its `from` held the order by the ones counted before it, chained from `opened_by`; the rest, and an
@@ -1020,7 +1029,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
    the lines that count). It holds for the order and for every check, also in an equal split.
 9. **Split by item**: each check sums its own lines.
-   **A dish some checks share** (`share_check_ids`, since v0.128.0, #1618, proposed): it is no
+   **A dish some checks share** (`share_check_ids`, since v0.130.0, #1618, proposed): it is no
    one check's own. Divide its `net`, `tax` and `discount` (after rule 6's discounts) each
    evenly between the checks in `share_check_ids`, taken by `seq` (then id), the leftover
    centavos to the first of them, and add each part to that check. So $90.01 shared by checks
@@ -1163,7 +1172,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.128.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.130.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -1457,7 +1466,7 @@ The details:
    leave a paid check). Since v0.112.0 (#1539 item 9, proposed, recommended default) a dish
    every check of the split shares (any dish of an equal split, a dish with no seat in a split
    by seat, by the split as the server held it or as the push leaves it) is on every check, so a
-   payment on any check of the order counts (since v0.128.0, #1618, a dish some checks share,
+   payment on any check of the order counts (since v0.130.0, #1618, a dish some checks share,
    by its `share_check_ids` as held or as pushed, is on each of those checks, so a payment on
    any of them counts); the device carries no raced take-off onto such a
    copy, while a join's carry is still written there and held by the server. Known limits
@@ -1519,7 +1528,7 @@ The details:
    that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
    Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
    a payment keeps the check it was taken for. So a check that the last split does not
-   include **stays in the order while a line (its `check_id`, or since v0.128.0 one of its
+   include **stays in the order while a line (its `check_id`, or since v0.130.0 one of its
    `share_check_ids`), a payment or an invoice (`fiscal_status` not `none`) points at it**, with `in_split: false` and the next free `seq`. When nothing
    points at it any more it leaves the document. In an equal split every check of the
    document shares the total, and `equal_part` is its position by `seq` over the number of
@@ -1980,7 +1989,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    in the document, give a new check the highest `seq` in the order plus one, set
    `changed_at.split`, and for every line you move set its `check_id` and its
    `changed_at.check`. Never drop a check that a line or a payment points at. When no other
-   action changes the split, send `in_split` back as it came. Since v0.128.0 (#1618) sharing
+   action changes the split, send `in_split` back as it came. Since v0.130.0 (#1618) sharing
    or unsharing a dish moves it too: set `share_check_ids` (in id order, `check_id` the first
    of them by `seq`) and `changed_at.check`; a split that is not by dish leaves no dish shared
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
@@ -2497,6 +2506,25 @@ events in any order of arrival; a line is served from the earliest `served` even
 (set once: `tamal_pos_core.served_at`) and nothing un-serves it. Its `by` needs `pos.sell`: without
 it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
 dishes not served, and only tickets of stations of kind `kitchen`.
+
+**A dish made again, "Rehacer"** (since v0.129.0, #1597, proposed, recommended default "rehacer-libre").
+A waiter's "Rehacer" on a sent dish adds an `OrderEvent` of kind `line_remade` with `by`, `at`, `note`
+(what changes, "Sin cebolla"; null when nothing does), `reason_code` (optional: `cliente`, `mal_hecho`,
+`accidente`, `REMAKE_REASONS`) and `data`: `line_id` (the dish) and `station_id` (where its REHACER ticket
+went). It is added like any event (union by id): two remakes of one dish are two events, and every device
+ends with the same events in any order of arrival. Its `by` needs `pos.sell` (else `permission_missing`)
+and is proven like any event (v0.117.0: `unproven`, `identity_unverified`); no manager's PIN. Nothing else
+changes: no line, amount or status, so the bill stays as it was and a paid check stays closed. The server
+writes `OrderEvent.waste_cost` (centavos) when it first stores the event: the dish's recipe cost per
+portion (per kilo for a dish sold by weight) on the order's business date times the line's quantity,
+rounded half up once; null without a recipe cost, or when the line was never sent. Like `unproven` it is the server's: a device's value is
+ignored and it never changes once set. A Cocina screen shows each remake as its own REHACER ticket; its
+"Listo" is a `kitchen_ready` with `line_ids: []` and `data.remake_ids` naming the remakes, so it clears
+neither the dish's first ticket nor the other way round. A REHACER paper that did not come out is a
+`print_failed` with `remake_id`. The shift report counts the remakes of the orders it counts as sales
+(`remakes_count`, `remakes_cost` the sum of their `waste_cost`, `remakes_without_cost` those with none); a
+`line_remade` whose `line_id` names no line of its order, or a line voided or never sent, is not counted
+(a voided dish counts as its void only).
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),

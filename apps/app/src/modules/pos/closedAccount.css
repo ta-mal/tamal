@@ -29,6 +29,11 @@
   border: 0;
   background: none;
 }
+/* #1597: "Rehacer" on a sent dish of a paid check sits at the end of its row. */
+.pos-closed-account .pos-bill-lines li .pos-remake-btn {
+  align-self: center;
+  flex: none;
+}
 .pos-closed-account .pos-payments {
   margin-top: 4px;
 }

@@ -726,6 +726,51 @@ function findLine(order: Order, lineId: string): OrderLine {
   return line;
 }
 
+const REASON_CODE = /^[a-z0-9_]{1,60}$/;
+const NOTE_MAX = 500;
+
+/**
+ * #1597 (proposed, recommended default "rehacer-libre"): "Rehacer" on a sent dish, a fact added by
+ * id: a `line_remade` event naming the line and the station whose ticket says REHACER, with what
+ * changes (`note`) and an optional quick reason. No manager's PIN, no amount changes, and a paid
+ * check stays closed (the caller saves it without closing or reopening anything). The server
+ * writes its cost (`waste_cost`); a device never does.
+ */
+// TODO: #1604 a quantity on a remake (part of a line), costed on that quantity.
+export function recordRemake(
+  order: Order,
+  lineId: string,
+  input: { note: string | null; reasonCode: string | null; stationId: string | null },
+  actor: Actor,
+): Order {
+  if (order.status === 'cancelled') {
+    throw new PosError('order_cancelled', 'a cancelled order cannot be remade');
+  }
+  const line = findLine(order, lineId);
+  if (line.void != null || line.superseded_by != null) {
+    throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
+  }
+  if (line.sent_at == null) {
+    throw new PosError('line_not_sent', `"${line.name}" was not sent: change it before sending`);
+  }
+  const note = input.note?.trim() ?? '';
+  if (note.length > NOTE_MAX) throw new PosError('invalid', 'the change is too long');
+  if (input.reasonCode !== null && !REASON_CODE.test(input.reasonCode)) {
+    throw new PosError('invalid', 'unknown reason');
+  }
+  const at = instantOf(actor.now);
+  const data = {
+    line_id: line.id,
+    ...(input.stationId === null ? {} : { station_id: input.stationId }),
+  };
+  const event: OrderEvent = {
+    ...eventOf('line_remade', actor, at, data),
+    note: note === '' ? null : note,
+    reason_code: input.reasonCode,
+  };
+  return saved(order, at, {}, [event]);
+}
+
 function requireChangeable(line: OrderLine): void {
   if (line.void != null)
     throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
@@ -1113,6 +1158,8 @@ export function recordPrintFailed(
     line_ids?: string[];
     /** #1130: Enviar marked these lines sent although no ticket came out. */
     sent_anyway?: true;
+    /** #1597: the REHACER ticket of this remake (`line_remade` event) did not come out. */
+    remake_id?: string;
   },
   reason: string,
   actor: Actor,

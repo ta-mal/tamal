@@ -365,7 +365,8 @@
      "reason_code": null,
      "note": null,
      "data": {},
-     "unproven": false
+     "unproven": false,
+     "waste_cost": null
     },
     {
      "id": "c4a3b8d0-aebf-5e1e-a0d5-3e7c4a5d9aff",
@@ -378,7 +379,8 @@
      "reason_code": null,
      "note": null,
      "data": {},
-     "unproven": false
+     "unproven": false,
+     "waste_cost": null
     }
    ],
    "totals": {
@@ -760,7 +762,8 @@
      "reason_code": null,
      "note": null,
      "data": {},
-     "unproven": false
+     "unproven": false,
+     "waste_cost": null
     },
     {
      "id": "bf007c31-3491-5945-8680-0c1fcb8f0e13",
@@ -776,7 +779,8 @@
       "mode": "equal",
       "parts": 3
      },
-     "unproven": false
+     "unproven": false,
+     "waste_cost": null
     },
     {
      "id": "beb844b9-9060-5b66-b128-f5e12396f0dc",
@@ -789,7 +793,8 @@
      "reason_code": null,
      "note": null,
      "data": {},
-     "unproven": false
+     "unproven": false,
+     "waste_cost": null
     }
    ],
    "totals": {

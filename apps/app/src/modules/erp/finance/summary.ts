@@ -90,7 +90,7 @@ export function previousWindow(range: DateRange): { range: DateRange; kind: Prev
 
 export const previousRange = (range: DateRange): DateRange => previousWindow(range).range;
 
-const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+export const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 /** "el sábado pasado", "la semana pasada", "el mes pasado", "el periodo anterior". */
 export function previousName(range: DateRange): string {

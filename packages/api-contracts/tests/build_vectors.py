@@ -319,7 +319,7 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
     ),
     (
         "shared_dish_two_checks",
-        "#1618 (v0.128.0): a $90.01 botana shared by checks 1 and 2 of a split by dish: 45.01 + "
+        "#1618 (v0.130.0): a $90.01 botana shared by checks 1 and 2 of a split by dish: 45.01 + "
         "45.00, the odd centavo to check 1; its IVA 12.42 splits 6.21 + 6.21 on top of each "
         "check's own dish.",
         order(

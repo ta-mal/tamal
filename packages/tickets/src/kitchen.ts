@@ -28,6 +28,12 @@ export interface KitchenTicketInput {
   addition?: boolean;
   /** A copy sent because nobody knows whether the first came out: it says to prepare it (#1038). */
   firstMayBeMissing?: boolean;
+  /**
+   * #1597: the dish of `lines` is sent again with "Rehacer": the ticket opens with REHACER (not
+   * ADICIÓN) and says what changes, why (words, not a code) and who asked. Its allergy and note
+   * print as on the first ticket.
+   */
+  remake?: { change: string | null; reason: string | null; by: string | null };
   /** When the lines were sent (ISO): the time printed on the ticket. */
   sentAt: string;
   context: TicketContext;
@@ -108,6 +114,19 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
   return blocks;
 }
 
+/** #1597: under the remade dish, what changes in big letters, then why and who asked. */
+function remakeBlocks(remake: NonNullable<KitchenTicketInput['remake']>): TicketBlock[] {
+  const blocks: TicketBlock[] = [];
+  const change = remake.change?.trim();
+  if (change !== undefined && change !== '') {
+    const words = paper.kitchen.remakeChange(change).toLocaleUpperCase('es-MX');
+    blocks.push(row(`   ** ${words} **`, '', { bold: true, size: 'tall', indent: 3 }));
+  }
+  if (remake.reason !== null) blocks.push(text(`   ${paper.kitchen.remakeReason(remake.reason)}`));
+  if (remake.by !== null) blocks.push(text(`   ${paper.kitchen.remakeBy(remake.by)}`));
+  return blocks;
+}
+
 export function kitchenTicket(input: KitchenTicketInput): Ticket {
   const { order, station, context } = input;
   const voided = input.voided ?? [];
@@ -120,6 +139,8 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   ];
   if (onlyVoids) {
     blocks.push(center(paper.kitchen.voidTitle, { bold: true, size: 'tall', invert: true }));
+  } else if (input.remake !== undefined) {
+    blocks.push(center(paper.kitchen.remake, { bold: true, size: 'tall', invert: true }));
   } else if (isAddition(input)) {
     blocks.push(center(paper.kitchen.addition, { bold: true, size: 'tall', invert: true }));
   }
@@ -144,6 +165,7 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   blocks.push(rule());
 
   for (const line of input.lines) blocks.push(...lineBlocks(input, line, false));
+  if (input.remake !== undefined) blocks.push(...remakeBlocks(input.remake));
 
   if (voided.length > 0) {
     if (input.lines.length > 0) blocks.push(rule());
