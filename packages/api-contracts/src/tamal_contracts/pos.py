@@ -57,6 +57,9 @@ Proof = Annotated[
     ),
 ]
 
+# #1618: the most checks one dish can be shared by (the tablet splits a bill in 20 at most).
+MAX_SHARE_CHECKS = 20
+
 COVERS_MAX = 500
 """Since v0.93.0 (#1475): the most payments one waiter's receipt names
 (`CashMovement.covers_payment_ids`); a device that holds more writes several receipts."""
@@ -287,6 +290,17 @@ class OrderLine(Model):
     )
     seat: Count | None = None
     check_id: UUID
+    share_check_ids: list[UUID] = Field(
+        default=[],
+        max_length=MAX_SHARE_CHECKS,
+        description="Since v0.127.0 (#1618, proposed): the checks that share this dish in equal "
+        "parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of "
+        "the dish's total, IVA and discount, the checks taken by `seq` and the first taking the "
+        "leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every "
+        "split but an equal one (where every check shares everything). Part of the line's "
+        "`check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id "
+        "once; the server keeps them in id order.",
+    )
     station_id: UUID | None = None
     created_at: AwareDatetime
     created_by: UUID
@@ -323,6 +337,22 @@ class OrderLine(Model):
     def _positive_qty(self) -> Self:
         if self.qty <= 0:
             raise ValueError("qty must be above 0; to remove a line, void it")
+        return self
+
+    @field_validator("share_check_ids")
+    @classmethod
+    def _shares_in_id_order(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("a check shares a dish once")
+        return sorted(value)
+
+    @model_validator(mode="after")
+    def _shared_by_two_or_more(self) -> Self:
+        # #1618: one check is no share, and the dish's own check is one of those that share it.
+        if self.share_check_ids and (
+            len(self.share_check_ids) < 2 or self.check_id not in self.share_check_ids
+        ):
+            raise ValueError("a shared dish has two or more checks, its `check_id` among them")
         return self
 
     @model_validator(mode="after")
@@ -726,7 +756,7 @@ class Order(Model):
         if self.split_mode is SplitMode.by_seat and in_split < 2:
             raise ValueError("a by_seat split needs at least two checks in the split")
         for line in self.lines:
-            if line.check_id not in check_ids:
+            if line.check_id not in check_ids or not check_ids.issuperset(line.share_check_ids):
                 raise ValueError(f"line {line.id} points at a check that is not in the order")
         for payment in self.payments:
             if payment.check_id not in check_ids:

@@ -1,5 +1,6 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
-import { billBalance, creditShares, tipSuggestions } from '@tamal/money';
+import { billBalance, creditShares, lineShares, tipSuggestions } from '@tamal/money';
+import { shareFraction } from '../../../strings';
 import { isSent, orderTitle } from '../orders';
 import { isWeightLine, wholeQty } from './lines';
 
@@ -19,6 +20,11 @@ export interface BillRow {
   note: string | null;
   /** #1214: the kitchen has not received this dish; the bill says so. */
   unsent: boolean;
+  /**
+   * #1618: this check's part of a dish checks share ("½"), `gross` being that part (its share of
+   * the total plus its share of the discount, as `@tamal/money` divides it); null otherwise.
+   */
+  share: string | null;
 }
 
 export interface BillView {
@@ -65,16 +71,19 @@ const costs = (m: { price_delta?: number | undefined }): boolean =>
 function mergeRows(
   lines: readonly OrderLine[],
   weightItems: ReadonlySet<string> | undefined,
+  parts: ReadonlyMap<string, { share: string; gross: Centavos }> = new Map(),
 ): BillRow[] {
   const rows: BillRow[] = [];
   const at = new Map<string, number>();
   for (const line of lines) {
+    const part = parts.get(line.id);
     const row: BillRow = {
       id: line.id,
       name: line.name,
       qty: line.qty,
       menuItemId: line.menu_item_id,
-      gross: line.amounts.gross,
+      gross: part?.gross ?? line.amounts.gross,
+      share: part?.share ?? null,
       unsent: !isSent(line),
       extras: (line.modifiers ?? [])
         .filter(costs)
@@ -86,7 +95,10 @@ function mergeRows(
     };
     const whole = wholeQty(line.qty);
     const key =
-      whole === null || line.discount != null || isWeightLine(line, weightItems)
+      whole === null ||
+      line.discount != null ||
+      part !== undefined ||
+      isWeightLine(line, weightItems)
         ? null
         : JSON.stringify([
             line.menu_item_id,
@@ -128,19 +140,42 @@ export function billView(
   // #1289: in a split by seat a dish with no seat is no check's own: the bill of a check shows
   // its part of them on one line, what is left of its total after its own dishes.
   const bySeat = order.split_mode === 'by_seat';
+  // #1618: a dish some checks share is on the bill of each of them, with that check's part.
+  const parts = new Map<string, { share: string; gross: Centavos; total: number }>();
+  if (check !== undefined && !equal) {
+    for (const line of all) {
+      const part = lineShares(line, order.checks).find((s) => s.checkId === check.id);
+      if (part !== undefined) {
+        parts.set(line.id, {
+          share: shareFraction(part.parts),
+          gross: (part.total + part.discount) as Centavos,
+          total: part.total,
+        });
+      }
+    }
+  }
+  const sharedByAll = (l: OrderLine) => l.seat == null && (l.share_check_ids ?? []).length === 0;
   const lines =
     check === undefined || equal
       ? all
-      : all.filter((line) => line.check_id === check.id && !(bySeat && line.seat == null));
+      : all.filter((line) =>
+          (line.share_check_ids ?? []).length > 0
+            ? parts.has(line.id)
+            : line.check_id === check.id && !(bySeat && line.seat == null),
+        );
   const totals = check === undefined ? order.totals : check.totals;
   const sharedCount = order.checks.filter((c) => c.in_split !== false).length;
   const shared =
-    check !== undefined && bySeat && check.in_split !== false && all.some((l) => l.seat == null)
+    check !== undefined && bySeat && check.in_split !== false && all.some(sharedByAll)
       ? {
           checks: sharedCount,
           // #1429: what the amount is for: the shared dishes' names.
-          names: [...new Set(all.filter((l) => l.seat == null).map((l) => l.name))],
-          amount: (totals.total - lines.reduce((sum, l) => sum + l.amounts.net, 0)) as Centavos,
+          names: [...new Set(all.filter(sharedByAll).map((l) => l.name))],
+          amount: (totals.total -
+            lines.reduce(
+              (sum, l) => sum + (parts.get(l.id)?.total ?? l.amounts.net),
+              0,
+            )) as Centavos,
         }
       : null;
   const share = check === undefined ? undefined : creditShares(order.checks).get(check.id);
@@ -156,7 +191,7 @@ export function billView(
     destination: orderTitle(order),
     balance: billBalance(order, checkId),
     seq: check === undefined ? null : check.seq,
-    rows: mergeRows(lines, weightItems),
+    rows: mergeRows(lines, weightItems, parts),
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,

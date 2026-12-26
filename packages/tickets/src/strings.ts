@@ -89,6 +89,11 @@ export const paper = {
     // the row that holds this check's part of the dishes with no seat, named like any dish:
     // "Tacos de bistec (compartido entre 3)".
     sharedPart: (names: string, checks: number) => `${names} (compartido entre ${checks})`,
+    // DECISION (proposed, recommended default, #1618): a dish two or more checks share prints on
+    // each check's bill as its part, in plain characters every printer has: "1/2 Guacamole",
+    // "1/3 de 2 Guacamole".
+    sharePart: (parts: number, qty: string | null) =>
+      qty === null ? `1/${parts}` : `1/${parts} de ${qty}`,
     // DECISION (proposed, recommended default, #1429): the bill of a check split by seat is
     // titled with its seat ("Asiento 2"), as the strip and Cobrar name it.
     seat: (seat: number) => `Asiento ${seat}`,

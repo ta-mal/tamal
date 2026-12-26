@@ -354,7 +354,11 @@ _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
     "channel": ("channel",),
     "discount": ("discount",),
 }
-_LINE_FACTS: Mapping[str, tuple[str, ...]] = {"check": ("check_id",), "discount": ("discount",)}
+# #1618: the checks that share a dish are part of its `check` fact, so they move with `check_id`.
+_LINE_FACTS: Mapping[str, tuple[str, ...]] = {
+    "check": ("check_id", "share_check_ids"),
+    "discount": ("discount",),
+}
 
 # "Open, then closed or cancelled." When one device closed (it was paid) and another cancelled
 # the same order, the sale wins.
@@ -430,6 +434,7 @@ def _merge_checks(
     members = sorted((check for check in split.checks if check.in_split), key=lambda c: c.seq)
     member_ids = {check.id for check in members}
     in_use = {line.check_id for line in lines} | {payment.check_id for payment in payments}
+    in_use |= {key for line in lines for key in line.share_check_ids}  # #1618
     in_use |= {key for key, status in fiscal.items() if status is not FiscalStatus.none}
     last_seq = members[-1].seq
     numbered = [(check.id, check.seq, True) for check in members]

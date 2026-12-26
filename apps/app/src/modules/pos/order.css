@@ -1038,6 +1038,24 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
 }
+/* #1618: the checks of a dish, then "Compartir", which turns the chips into picks of several. */
+.pos-split-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-split-share {
+  border-style: dashed;
+}
+.pos-split-share[aria-pressed='true'] {
+  border-style: solid;
+}
+.pos-split-shared {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
 .pos-split-preview {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

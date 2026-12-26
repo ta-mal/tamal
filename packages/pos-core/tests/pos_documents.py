@@ -179,6 +179,7 @@ def priced(order: p.Order) -> p.Order:
     """The document as a correct device holds it: no check that the split dropped and nothing
     points at, equal parts numbered by `seq`, lines in order, amounts computed."""
     used = {x.check_id for x in order.lines} | {x.check_id for x in order.payments}
+    used |= {c for x in order.lines for c in x.share_check_ids}
     checks = sorted((c for c in order.checks if c.in_split or c.id in used), key=lambda c: c.seq)
     equal = order.split_mode is p.SplitMode.equal
     checks = [
@@ -234,7 +235,7 @@ _ORDER_CLOCK = {
     "split_mode": "split",
     "checks": "split",
 }
-_LINE_CLOCK = {"check_id": "check", "discount": "discount"}
+_LINE_CLOCK = {"check_id": "check", "share_check_ids": "check", "discount": "discount"}
 
 
 def _moved(clocks: Any, names: set[str], t: float) -> Any:

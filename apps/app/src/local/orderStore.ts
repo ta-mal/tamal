@@ -217,12 +217,14 @@ export interface OrderCommands {
   splitEqual(orderId: string, parts: number): Promise<Order>;
   /**
    * #172: each dish on the check number given in `placement` (line id to check number, 1..count).
-   * Every check needs a dish. Refused (`split_locked`) once any payment exists.
+   * Every check needs a dish. Refused (`split_locked`) once any payment exists. #1618: `shares`
+   * gives a dish the two or more check numbers that share it in equal parts.
    */
   splitByItem(
     orderId: string,
     count: number,
     placement: Readonly<Record<string, number>>,
+    shares?: Readonly<Record<string, readonly number[]>>,
   ): Promise<Order>;
   /**
    * #1289: one check per seat in use, the dishes with no seat shared evenly by the checks.
@@ -1540,10 +1542,16 @@ export function createOrderCommands(
 
     splitEqual: (orderId, parts) =>
       selling(() => onOrder(orderId, (order, actor) => splitEqual(order, parts, actor))),
-    splitByItem: (orderId, count, placement) =>
+    splitByItem: (orderId, count, placement, shares = {}) =>
       selling(() =>
         onOrder(orderId, (order, actor) =>
-          splitByItem(order, count, new Map(Object.entries(placement)), actor),
+          splitByItem(
+            order,
+            count,
+            new Map(Object.entries(placement)),
+            actor,
+            new Map(Object.entries(shares)),
+          ),
         ),
       ),
     splitBySeat: (orderId) =>

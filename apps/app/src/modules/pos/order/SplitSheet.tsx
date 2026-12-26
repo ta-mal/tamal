@@ -7,6 +7,7 @@ import {
   MAX_CHECKS,
   openingChoices,
   placeDishes,
+  placeShares,
   seatSplit,
   splitByItem,
   splitBySeat,
@@ -32,7 +33,12 @@ interface Props {
   seatsEnabled?: boolean | undefined;
   /** Saves the split; rejects with the refusal. */
   onEqual: (parts: number) => Promise<void>;
-  onByItem: (count: number, placement: Record<string, number>) => Promise<void>;
+  /** #1618: `shares` gives a dish the two or more check numbers that share it. */
+  onByItem: (
+    count: number,
+    placement: Record<string, number>,
+    shares: Record<string, number[]>,
+  ) => Promise<void>;
   /** #1289: one check per seat, the dishes with no seat shared evenly. */
   onBySeat: () => Promise<void>;
   onSingle: () => Promise<void>;
@@ -80,7 +86,20 @@ export function SplitSheet({
   // What the person chose. A dish with no choice (it arrived or changed after the sheet opened)
   // stays where the order holds it, else on check 1 (`placeDishes`).
   const [picked, setPlacement] = useState<Record<string, number>>(() => openingChoices());
-  const placement = useMemo(() => placeDishes(order, picked, count), [order, picked, count]);
+  // #1618: the rows in "Compartir" and the checks lit on each; a dish shared by two or more is
+  // saved shared, its own check the first of them.
+  const [sharing, setSharing] = useState<Record<string, number[] | null>>({});
+  const shareRows = useMemo(() => placeShares(order, sharing, count), [order, sharing, count]);
+  const shares = useMemo(
+    () => Object.fromEntries(Object.entries(shareRows).filter(([, seqs]) => seqs.length > 1)),
+    [shareRows],
+  );
+  const placement = useMemo(() => {
+    const placed = placeDishes(order, picked, count);
+    for (const [line, seqs] of Object.entries(shareRows)) placed[line] = seqs[0] ?? 1;
+    return placed;
+  }, [order, picked, count, shareRows]);
+  const waitingShare = Object.values(shareRows).some((seqs) => seqs.length < 2);
   // The quick numbers (design 5.5); "Otro" opens the stepper for 7 and up, and a split already
   // saved with more than 6 parts opens on it.
   const [other, setOther] = useState(order.split_mode === 'equal' && order.checks.length > 6);
@@ -92,6 +111,7 @@ export function SplitSheet({
   // as it is, never as a split by dish that would put every shared dish on one check.
   const keepsSeats = useMemo(() => {
     if (order.split_mode !== 'by_seat' || mode !== 'by_item') return false;
+    if (Object.keys(shareRows).length > 0) return false; // #1618: a shared dish is a split by dish
     const seats = seatSplit(order);
     if (seats?.count !== count) return false;
     const now = currentPlacement(order);
@@ -100,7 +120,7 @@ export function SplitSheet({
       Object.entries(placement).every(([line, seq]) => now[line] === seq) &&
       Object.entries(seats.placement).every(([line, seq]) => placement[line] === seq)
     );
-  }, [order, mode, count, placement]);
+  }, [order, mode, count, placement, shareRows]);
 
   // #1618: "Por asiento" is lit only while the sheet still shows that split; once the person
   // switches mode or moves a dish, the mode chip they chose is the lit one.
@@ -114,19 +134,27 @@ export function SplitSheet({
         ? splitBySeat(order, actor)
         : mode === 'equal'
           ? splitEqual(order, parts, actor)
-          : splitByItem(order, count, new Map(Object.entries(placement)), actor);
+          : splitByItem(
+              order,
+              count,
+              new Map(Object.entries(placement)),
+              actor,
+              new Map(Object.entries(shares)),
+            );
       return { totals: [...result.checks].sort((a, b) => a.seq - b.seq), problem: null };
     } catch (error) {
       return { totals: [], problem: error };
     }
-  }, [order, mode, parts, count, placement, keepsSeats]);
+  }, [order, mode, parts, count, placement, shares, keepsSeats]);
 
   const problem =
-    preview.problem instanceof PosError && preview.problem.code === 'empty_check'
-      ? T.emptyCheck(Number(/check (\d+)/.exec(preview.problem.message)?.[1] ?? 0))
-      : preview.problem === null
-        ? null
-        : refusalText(preview.problem);
+    mode === 'by_item' && waitingShare
+      ? T.shareOne
+      : preview.problem instanceof PosError && preview.problem.code === 'empty_check'
+        ? T.emptyCheck(Number(/check (\d+)/.exec(preview.problem.message)?.[1] ?? 0))
+        : preview.problem === null
+          ? null
+          : refusalText(preview.problem);
 
   // Equal parts with the quick numbers showing: a tap on a number is the whole split.
   const quickParts = mode === 'equal' && !other;
@@ -203,7 +231,7 @@ export function SplitSheet({
                       ? onBySeat()
                       : mode === 'equal'
                         ? onEqual(parts)
-                        : onByItem(count, placement),
+                        : onByItem(count, placement, shares),
                   );
                 }}
               >
@@ -318,35 +346,95 @@ export function SplitSheet({
                   {stepper(count, setCount)}
                 </div>
                 <ul className="pos-split-lines">
-                  {lines.map((line) => (
-                    <li key={line.id}>
-                      <span>
-                        {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
-                      </span>
-                      <div
-                        className="pos-quick"
-                        role="radiogroup"
-                        aria-label={T.pickCheck(line.name)}
-                      >
-                        {Array.from({ length: count }, (_, index) => index + 1).map((seq) => (
+                  {lines.map((line) => {
+                    const shared = shareRows[line.id];
+                    const seqs = Array.from({ length: count }, (_, index) => index + 1);
+                    return (
+                      <li key={line.id}>
+                        <span>
+                          {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
+                          {shared !== undefined && shared.length > 1 && (
+                            <small className="pos-split-shared">{T.sharedIn(shared.length)}</small>
+                          )}
+                        </span>
+                        <div className="pos-split-pick">
+                          {shared === undefined ? (
+                            <div
+                              className="pos-quick"
+                              role="radiogroup"
+                              aria-label={T.pickCheck(line.name)}
+                            >
+                              {seqs.map((seq) => (
+                                <button
+                                  key={seq}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={placement[line.id] === seq}
+                                  aria-label={S.pos.pay.checkName(seq)}
+                                  className="pos-chip"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setPlacement((now) => ({ ...now, [line.id]: seq }));
+                                  }}
+                                >
+                                  {seq}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <div
+                              className="pos-quick"
+                              role="group"
+                              aria-label={T.shareChecks(line.name)}
+                            >
+                              {seqs.map((seq) => (
+                                <button
+                                  key={seq}
+                                  type="button"
+                                  aria-pressed={shared.includes(seq)}
+                                  aria-label={S.pos.pay.checkName(seq)}
+                                  className="pos-chip"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    // A tap adds or takes off a check; the last one stays.
+                                    const next = shared.includes(seq)
+                                      ? shared.filter((x) => x !== seq)
+                                      : [...shared, seq];
+                                    if (next.length === 0) return;
+                                    setSharing((now) => ({ ...now, [line.id]: next }));
+                                  }}
+                                >
+                                  {seq}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           <button
-                            key={seq}
                             type="button"
-                            role="radio"
-                            aria-checked={placement[line.id] === seq}
-                            aria-label={S.pos.pay.checkName(seq)}
-                            className="pos-chip"
+                            className="pos-chip pos-split-share"
+                            aria-pressed={shared !== undefined}
+                            aria-label={T.shareDish(line.name)}
                             disabled={busy}
                             onClick={() => {
-                              setPlacement((now) => ({ ...now, [line.id]: seq }));
+                              if (shared === undefined) {
+                                // Its check stays lit; the next tap picks who shares it.
+                                setSharing((now) => ({
+                                  ...now,
+                                  [line.id]: [placement[line.id] ?? 1],
+                                }));
+                              } else {
+                                // Back to one check: the first of those that shared it.
+                                setPlacement((now) => ({ ...now, [line.id]: shared[0] ?? 1 }));
+                                setSharing((now) => ({ ...now, [line.id]: null }));
+                              }
                             }}
                           >
-                            {seq}
+                            {T.share}
                           </button>
-                        ))}
-                      </div>
-                    </li>
-                  ))}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             )}
