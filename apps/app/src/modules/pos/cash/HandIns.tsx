@@ -15,6 +15,14 @@ interface Row {
   elsewhere: { cashier: string | null; amount: number }[];
   /** #1576: her card tips "Recibir" pays from the drawer. */
   tips: number;
+  /** #1632: her cash tips taken at the register "Recibir" pays from the drawer. */
+  cashTips: number;
+}
+
+/** #1632: which tips a row pays, for its words. */
+function kindsOf(row: Row): 'card' | 'cash' | 'both' {
+  if (row.cashTips <= 0) return 'card';
+  return row.tips > 0 ? 'both' : 'cash';
 }
 
 function rowsOf(
@@ -33,6 +41,7 @@ function rowsOf(
       pending: 0,
       elsewhere: [],
       tips: 0,
+      cashTips: 0,
     };
     rows.set(staffId, fresh);
     return fresh;
@@ -50,7 +59,8 @@ function rowsOf(
   for (const t of tips) {
     const row = rowOf(t.staffId);
     row.name = t.name ?? row.name;
-    row.tips += t.amount;
+    row.tips += t.card;
+    row.cashTips += t.cash;
   }
   return [...rows.values()];
 }
@@ -62,7 +72,8 @@ function rowsOf(
  * "cualquier-turno"): with what her tablet charged into another open shift of the location, said
  * on her row; the same tap receives it too. #1576 (proposed, "propina-tuya"): her row also says
  * the card tips the same tap pays her from the drawer, before it; a waiter owed only card tips
- * has a row whose tap pays them.
+ * has a row whose tap pays them. #1632 (proposed, "como-tarjeta"): and the cash tips taken at the
+ * register on her tables, said on their own line.
  */
 export function HandIns(props: {
   handIns: readonly DeskHandIn[];
@@ -110,7 +121,7 @@ export function HandIns(props: {
               <b>
                 {h.pending > 0
                   ? T.handInOwes(h.name, formatCentavos(h.pending as Centavos))
-                  : T.tipsOnlyOwed(h.name)}
+                  : T.tipsOnlyOwed(h.name, kindsOf(h))}
               </b>
               {h.elsewhere.map((e, i) => (
                 <small key={i} className="cash-note" data-testid="cash-handin-elsewhere">
@@ -122,11 +133,16 @@ export function HandIns(props: {
                   {T.handInPayTips(formatCentavos(h.tips as Centavos))}
                 </small>
               )}
+              {h.cashTips > 0 && (
+                <small className="cash-note cash-pay-tips" data-testid="cash-handin-cash-tips">
+                  {T.handInPayCashTips(formatCentavos(h.cashTips as Centavos))}
+                </small>
+              )}
             </span>
             <button
               type="button"
               className="btn btn-primary btn-pos"
-              aria-label={h.pending > 0 ? T.receiveAria(h.name) : T.payTipsAria(h.name)}
+              aria-label={h.pending > 0 ? T.receiveAria(h.name) : T.payTipsAria(h.name, kindsOf(h))}
               disabled={busy !== null}
               onClick={() => {
                 receive(h.staffId);

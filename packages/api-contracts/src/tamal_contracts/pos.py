@@ -1451,6 +1451,23 @@ class ShiftReport(Model):
         description="Since v0.129.0 (#1597): of `remakes_count`, those with no `waste_cost` "
         '(no recipe cost, or not answered by the server yet), printed "sin costo registrado".',
     )
+    tips_paid_to_waiters: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.130.0 (#1632, proposed): the `tip_payout` movements of this "
+        "shift (`cash_movements`), whatever their flags: the tips this drawer paid out to "
+        'waiters (#1576, #1632), printed "Propinas pagadas a meseros". Already in '
+        "`expected_cash`.",
+    )
+    tips_owed_to_waiters: NonNegativeCents = Field(
+        default=0,
+        description='Since v0.130.0 (#1632, proposed, recommended default "como-tarjeta"): '
+        "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
+        "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
+        "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
+        "(not `Payment.at_table`) by someone other than the waiter who held the table when it "
+        'was paid (`tip_payout.owed_by_drawer`). Printed "Propinas por pagar a meseros". A '
+        "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
+    )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
     opening_float: NonNegativeCents = Field(

@@ -107,6 +107,13 @@ export interface MyShift {
   cardTipsOwed: Centavos;
   /** #1576: her card tips today a cashier already paid her from the drawer. */
   cardTipsPaid: Centavos;
+  /**
+   * #1632 (proposed, "como-tarjeta"): the cash tips taken into a drawer on her tables today that
+   * the cashier has not paid her yet: in the drawer, not in her hand (paid at "Recibir").
+   */
+  drawerCashTipsOwed: Centavos;
+  /** #1632: those a cashier already paid her from the drawer. */
+  drawerCashTipsPaid: Centavos;
 }
 
 export interface MyShiftInput {
@@ -255,6 +262,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     cashTipsKept: tips.cashKept,
     cardTipsOwed: tips.cardOwedTotal,
     cardTipsPaid: tips.cardPaid,
+    drawerCashTipsOwed: tips.drawerCashOwedTotal,
+    drawerCashTipsPaid: tips.drawerCashPaid,
   };
 }
 

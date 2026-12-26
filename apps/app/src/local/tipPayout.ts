@@ -1,4 +1,4 @@
-import type { CashMovement, Centavos, Order } from '@tamal/api-client';
+import type { CashMovement, Centavos, Order, Payment } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import { waiterAt } from './handOvers';
 import { atTable, crossStands } from './handIn';
@@ -21,10 +21,33 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 }
 
 /**
+ * A tip the drawer owes the waiter who held the table when it was paid (`waiterAt`): a card tip
+ * (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
+ * drawer (not `at_table`) by someone other than that waiter. A cash tip she took at the table is
+ * in her hand, and so is one she rang into a drawer herself. Whether the payment stands is the
+ * caller's. The server's `owed_by_drawer`.
+ */
+export function owedByDrawer(pay: Payment, order: Order): boolean {
+  if ((pay.tip ?? 0) <= 0) return false;
+  if (pay.method === 'card') return true;
+  return (
+    pay.method === 'cash' &&
+    !atTable(pay) &&
+    waiterAt(order, Date.parse(pay.created_at)) !== pay.created_by
+  );
+}
+
+/** #1632: a cash tip the drawer owes (`owedByDrawer`), not a card one. */
+function drawerCash(pay: Payment, order: Order): boolean {
+  return pay.method === 'cash' && owedByDrawer(pay, order);
+}
+
+/**
  * #1591 (proposed): whether `payout` pays the tip of payment `paymentId`, given each payment's
- * order (`orders`, by payment id): a card payment with a tip of the waiter it names, the one who
- * held the order when it was paid (`waiterAt`). True when the order is not held: nothing can be
- * told (a device asks only about orders it holds). The server's `pays`.
+ * order (`orders`, by payment id): a tip the drawer owes (`owedByDrawer`: a card tip, or #1632 a
+ * cash tip taken into a drawer) of the waiter it names, the one who held the order when it was
+ * paid (`waiterAt`). True when the order is not held: nothing can be told (a device asks only
+ * about orders it holds). The server's `pays`.
  */
 export function pays(
   payout: Pick<CashMovement, 'from_staff_id'>,
@@ -35,10 +58,35 @@ export function pays(
   if (order === undefined) return true;
   const pay = (order.payments ?? []).find((p) => p.id === paymentId);
   return (
-    pay?.method === 'card' &&
-    (pay.tip ?? 0) > 0 &&
+    pay !== undefined &&
+    owedByDrawer(pay, order) &&
     waiterAt(order, Date.parse(pay.created_at)) === payout.from_staff_id
   );
+}
+
+/**
+ * #1632 (proposed): of `payments`, the tips the drawer owes a waiter (`owedByDrawer`, the payment
+ * standing, a waiter holding the table when it was paid) no standing payout paid (`tipsPaidOf`
+ * over every payout in `movements`, whatever drawer paid it). In centavos, stopped at the money
+ * cap like the server's corte: its `tips_owed_to_waiters`. The server's `tips_owed_of`.
+ */
+export function tipsOwedOfPayments(
+  payments: readonly Payment[],
+  orders: readonly Order[],
+  movements: readonly CashMovement[],
+): Centavos {
+  const byPayment = new Map<string, Order>();
+  for (const o of orders) for (const p of o.payments ?? []) byPayment.set(p.id, o);
+  const paid = tipsPaidOf(movements, undefined, orders);
+  const owed: Centavos[] = [];
+  for (const pay of payments) {
+    const order = byPayment.get(pay.id);
+    if (order === undefined || pay.reversal != null || paid.has(pay.id)) continue;
+    if (owedByDrawer(pay, order) && waiterAt(order, Date.parse(pay.created_at)) !== null) {
+      owed.push(pay.tip ?? (0 as Centavos));
+    }
+  }
+  return cappedSum(owed);
 }
 
 /**
@@ -88,6 +136,16 @@ export interface WaiterTips {
   cardOwedTotal: Centavos;
   /** Her card tips today a payout already paid. */
   cardPaid: Centavos;
+  /**
+   * #1632 (proposed, "como-tarjeta"): the cash tips taken into a drawer on her tables today (or
+   * charged into a shift still open, `openShifts`) no payout paid yet, by payment id, oldest
+   * first: in the drawer, the cashier pays them at "Recibir" with her card tips.
+   */
+  drawerCashOwed: { id: string; tip: Centavos }[];
+  /** #1632: the sum of `drawerCashOwed`. */
+  drawerCashOwedTotal: Centavos;
+  /** #1632: her cash tips taken into a drawer today a payout already paid. */
+  drawerCashPaid: Centavos;
 }
 
 export interface WaiterTipsInput {
@@ -110,8 +168,8 @@ export interface WaiterTipsInput {
  * One waiter's tips of her business day, as "Mi turno" counts them (the live payments of today's
  * orders she held when each was paid, `waiterAt`), split by who holds the money: the cash tips
  * she took at the table herself are in her hand; her card tips are paid by the cashier, those a
- * payout named already are paid. Tips of other methods (transfer, QR, a cash tip the register
- * took) are not here.
+ * payout named already are paid; #1632: so are the cash tips taken into a drawer on her tables
+ * (`owedByDrawer`). Tips of other methods (transfer, QR) are not here.
  */
 export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const { staffId, today } = input;
@@ -128,24 +186,36 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const kept = day.flatMap((o) => tipped(o).filter((p) => atTable(p) && p.created_by === staffId));
   const open = input.openShifts ?? new Set<string>();
   const here = input.orders.filter((o) => o.location_id === input.locationId);
-  const card = here
-    .flatMap((o) =>
-      tipped(o).filter(
-        (p) =>
-          p.method === 'card' &&
-          ((today !== null && o.business_date === today) || open.has(p.shift_id)) &&
-          waiterAt(o, Date.parse(p.created_at)) === staffId,
-      ),
-    )
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
+  // her tips the drawer owes (#1576 card, #1632 cash taken into a drawer), oldest first
+  const owedOf = (kind: (p: Payment, o: Order) => boolean): Payment[] =>
+    here
+      .flatMap((o) =>
+        tipped(o).filter(
+          (p) =>
+            kind(p, o) &&
+            ((today !== null && o.business_date === today) || open.has(p.shift_id)) &&
+            waiterAt(o, Date.parse(p.created_at)) === staffId,
+        ),
+      )
+      .sort(
+        (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1),
+      );
+  const card = owedOf((p) => p.method === 'card');
+  const drawer = owedOf(drawerCash);
   // `tipped` kept only payments with a tip above 0
   const tipOf = (p: { tip?: Centavos | null }): Centavos => p.tip ?? (0 as Centavos);
-  // every payment in `card` is hers, so a payout that pays it is a payout to her
-  const cardOwed = card.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
+  // every payment in `card` and `drawer` is hers, so a payout that pays it is a payout to her
+  const unpaid = (list: Payment[]) =>
+    list.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
+  const cardOwed = unpaid(card);
+  const drawerCashOwed = unpaid(drawer);
   return {
     cashKept: cappedSum(kept.map(tipOf)),
     cardOwed,
     cardOwedTotal: cappedSum(cardOwed.map((p) => p.tip)),
     cardPaid: cappedSum(card.filter((p) => paid.has(p.id)).map(tipOf)),
+    drawerCashOwed,
+    drawerCashOwedTotal: cappedSum(drawerCashOwed.map((p) => p.tip)),
+    drawerCashPaid: cappedSum(drawer.filter((p) => paid.has(p.id)).map(tipOf)),
   };
 }

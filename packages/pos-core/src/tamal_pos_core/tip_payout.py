@@ -1,7 +1,8 @@
 """#1576 (proposed, recommended default "propina-tuya"): the cashier pays a waiter her card tips
-from the drawer when she hands in her cash ("Recibir").
+from the drawer when she hands in her cash ("Recibir"). #1632 (proposed, recommended default
+"como-tarjeta"): and the cash tips taken into a drawer on her table (`owed_by_drawer`).
 
-A payout is a `tip_payout` cash movement that names the waiter (`from_staff_id`) and the card
+A payout is a `tip_payout` cash movement that names the waiter (`from_staff_id`) and the
 payments whose tips it pays (`covers_payment_ids`). It is a fact added by id and never changed:
 
 - it leaves its own drawer like a `cash_out` (`shifts.expected_cash_of`), whatever its flags,
@@ -41,6 +42,7 @@ from tamal_contracts.pos import (
     CashMovementKind,
     Order,
     OrderEventKind,
+    Payment,
     PaymentMethod,
     SyncFlag,
 )
@@ -48,7 +50,7 @@ from tamal_pos_core.context import PushContext
 from tamal_pos_core.hand_overs import canonical_staff as _staff
 from tamal_pos_core.hand_overs import tip_in_doubt
 from tamal_pos_core.hand_overs import waiter_at as waiter_at  # #1602: the rule is `hand_overs`
-from tamal_pos_core.table_cash import cross_stands
+from tamal_pos_core.table_cash import at_table, cross_stands
 
 
 def is_tip_payout(movement: CashMovement) -> bool:
@@ -68,6 +70,23 @@ def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
     return {pay.id: order for order in orders for pay in order.payments}
 
 
+def owed_by_drawer(pay: Payment, order: Order) -> bool:
+    """A tip the drawer owes the waiter who held the table when it was paid (`waiter_at`): a card
+    tip (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
+    drawer (not `at_table`) by someone other than that waiter. A cash tip she took at the table
+    is in her hand (#1576), and so is one she rang into a drawer herself: owed by nobody. Whether
+    the payment stands is the caller's (a reversed one is owed by nobody either)."""
+    if pay.tip <= 0:
+        return False
+    if pay.method is PaymentMethod.card:
+        return True
+    return (
+        pay.method is PaymentMethod.cash
+        and not at_table(pay)
+        and waiter_at(order, pay.created_at) != pay.created_by
+    )
+
+
 def pays(
     movement: CashMovement,
     payment_id: UUID,
@@ -75,20 +94,37 @@ def pays(
     elsewhere: Collection[UUID] = frozenset(),
 ) -> bool:
     """#1591: whether this payout pays the tip of `payment_id`, given each payment's order
-    (`orders`, by payment id): a card payment with a tip of the waiter it names, the one who
-    held the order when it was paid (`waiter_at`). Never one of another location (`elsewhere`).
-    True when the order is in neither: the reader cannot tell whose it is."""
+    (`orders`, by payment id): a tip the drawer owes (`owed_by_drawer`: a card tip, or #1632 a
+    cash tip taken into a drawer) of the waiter it names, the one who held the order when it was
+    paid (`waiter_at`). Never one of another location (`elsewhere`). True when the order is in
+    neither: the reader cannot tell whose it is."""
     if payment_id in elsewhere:
         return False
     order = orders.get(payment_id)
     if order is None:
         return True
     pay = next(x for x in order.payments if x.id == payment_id)
-    return (
-        pay.method is PaymentMethod.card
-        and pay.tip > 0
-        and waiter_at(order, pay.created_at) == movement.from_staff_id
-    )
+    return owed_by_drawer(pay, order) and waiter_at(order, pay.created_at) == movement.from_staff_id
+
+
+def tips_owed_of(
+    payments: Iterable[Payment], orders: Iterable[Order], cash_movements: Iterable[CashMovement]
+) -> int:
+    """#1632 (proposed): of `payments`, the tips the drawer owes a waiter (`owed_by_drawer`, the
+    payment standing, a waiter holding the table when it was paid) that no standing payout paid
+    (`tips_paid_of`, read from `orders` and every payout in `cash_movements`, whatever drawer
+    paid it). In centavos, uncapped. The corte's `tips_owed_to_waiters`; the app's
+    `tipsOwedOfPayments`."""
+    by = by_payment(orders)
+    paid = _tips_paid(cash_movements, None, by, frozenset())
+    owed = 0
+    for pay in payments:
+        order = by.get(pay.id)
+        if order is None or pay.reversal is not None or pay.id in paid:
+            continue
+        if owed_by_drawer(pay, order) and waiter_at(order, pay.created_at) is not None:
+            owed += pay.tip
+    return owed
 
 
 def _tips_paid(

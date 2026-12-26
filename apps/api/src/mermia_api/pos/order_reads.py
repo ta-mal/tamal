@@ -322,7 +322,17 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
         where jsonb_array_length(o.end_history) > 0),
        (select coalesce(jsonb_object_agg(y.id, y.reversal_received_at), '{{}}')::text from ours o
         join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id
-        where y.reversal_received_at is not null)
+        where y.reversal_received_at is not null),
+       -- #1632: whether its waiters collect, and other drawers' payouts of its orders' tips
+       l.waiters_collect,
+       array(select app.pos_cash_movement_document(m.tenant_id, m.id)::text
+             from public.pos_cash_movement m
+             where m.tenant_id = s.tenant_id and m.location_id = s.location_id
+               and m.kind = 'tip_payout' and m.shift_id <> s.id
+               and m.covers_payment_ids && array(
+                 select y.id from ours o
+                 join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id)
+             order by m.id)
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
@@ -415,6 +425,11 @@ def read_shift_report(
         receipts=receipts,
         closed_weekdays=row[10],
         voids_only=row[11],
+        # #1632: tips owed to waiters only where they collect; payouts of other drawers
+        waiters_collect=bool(row[15]),
+        tip_payouts=[
+            m for text in row[16] if (m := _parsed(CashMovement, "payout of " + str(row[0]), text))
+        ],
     )
 
 
