@@ -194,7 +194,13 @@ export function CocinaScreen() {
     setError(null);
     setRecalling((all) => new Set(all).add(row.key));
     try {
-      await commands?.recallKitchenReady(row.orderId, row.stationId, row.eventIds);
+      if (commands === null) throw new Error('no order commands');
+      await commands.recallKitchenReady(row.orderId, row.stationId, row.eventIds);
+      // A "Listo" of this screen on the same ticket, still in its "Deshacer" time (another
+      // screen's cleared it first) or saved and held hidden, must neither be saved later nor keep
+      // the ticket hidden now that it is back.
+      undo(row.key);
+      setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
       setRecalled(K.recalled(orderTitle(row.order)));
       setListasOpen(false);
     } catch {

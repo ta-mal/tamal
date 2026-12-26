@@ -101,6 +101,7 @@ export interface DoubtfulEvent {
  * A vouch for a marked `served` counts too, but no screen offers one yet.
  */
 // TODO: #1580 a floor path to vouch for a marked "served" (the waiter taps "Lista para servir" again).
+// TODO: #1663 "Confirmar" for a marked "Volver a cocina" (`kitchen_recalled`) on its Listas row.
 export function doubtfulOf(
   order: Pick<Order, 'events'>,
   lineIds: readonly string[],

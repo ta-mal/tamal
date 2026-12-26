@@ -591,7 +591,8 @@ class OrderEventKind(StrEnum):
     # counting (`tamal_pos_core.kitchen_ready_lines`), so the ticket is back on Cocina and the
     # floor no longer reads it ready. A later "Listo" is a new event and counts. Its `by` needs
     # `pos.kitchen`, like "Listo": stored and flagged `permission_missing` without it, never
-    # refused; it counts by "Listo"'s rule (`unproven` and the staff list, vouchable).
+    # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
+    # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
     kitchen_recalled = "kitchen_recalled"
 
 

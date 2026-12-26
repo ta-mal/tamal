@@ -9,8 +9,9 @@ import { liveLineIds } from './orderDocs';
  * #1658 (proposed, recommended default, waiter loop r20): Cocina's "Listas". The station's tickets
  * marked "Listo" in the last `LISTAS_MINUTES`, newest first, each with the "Listo" events that
  * cleared it, which "Volver a cocina" names (`recordKitchenRecalled`). It reads the same facts as
- * the pending list (`kitchenTickets`), so a ticket is on exactly one of them. Nothing here reads a
- * clock but the one it is given.
+ * the pending list (`kitchenTickets`), so a ticket is never on both (a cancelled order's tickets
+ * are on neither once marked Listo: nothing to take back). Nothing here reads a clock but the one
+ * it is given.
  */
 
 /** How far back "Listas" reaches: a slip of the thumb is noticed well within it. */
@@ -37,7 +38,11 @@ export interface ReadyTicketView {
 function coverOf(events: readonly OrderEvent[], field: 'line_ids' | 'remake_ids') {
   const cover = new Map<string, OrderEvent[]>();
   for (const event of events) {
-    for (const id of idsOf(event.data?.[field])) cover.set(id, [...(cover.get(id) ?? []), event]);
+    for (const id of idsOf(event.data?.[field])) {
+      const naming = cover.get(id);
+      if (naming === undefined) cover.set(id, [event]);
+      else naming.push(event);
+    }
   }
   return cover;
 }
