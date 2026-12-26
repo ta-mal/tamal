@@ -455,6 +455,9 @@
   align-items: center;
   gap: 8px;
 }
+/* TODO: #1590 on a phone the status chips take one row or two as their words change ("Al día"
+   fits beside "Con internet", "No se pudo sincronizar" does not): TM-1584 holds the chip through
+   a routine pull, but one that lasts over 1 s ("Sincronizando…") still moves the floor. */
 
 .module {
   display: grid;
