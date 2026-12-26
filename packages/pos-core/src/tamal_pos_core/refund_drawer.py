@@ -12,7 +12,8 @@ payment is out of its drawer's money (`shifts.reversed_out_of`): one reversed af
 close stays in the money that drawer counted (contract 03 section 5.5 rule 3).
 """
 
-from collections.abc import Iterable
+import datetime as dt
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from tamal_contracts.pos import Payment, Shift
@@ -32,8 +33,8 @@ def refund_shift(payment: Payment, drawer: Shift, shifts: Iterable[Shift]) -> UU
         return None
     if back.device_id == drawer.device_id or back.by == payment.created_by:
         return None
-    # TODO: #1560 `at` is the device's clock: a closed shift should pay only a reversal the
-    # server stored by the time it stored the close
+    # `at` is the device's clock: the server's corte keeps a reversal it stored after it stored
+    # the paying shift's close out of that close's money (#1560, `late_reversals`)
     then = [
         s
         for s in shifts
@@ -46,3 +47,21 @@ def refund_shift(payment: Payment, drawer: Shift, shifts: Iterable[Shift]) -> UU
         return None
     latest = max(s.opened_at for s in then)
     return min(s.id for s in then if s.opened_at == latest)
+
+
+def late_reversals(
+    shift: Shift,
+    close_stored: dt.datetime | None,
+    reversals_stored: Mapping[UUID, dt.datetime],
+) -> frozenset[UUID]:
+    """#1560 (proposed, recommended default): the payment ids whose reversal the server first
+    stored after it stored `shift`'s close (`close_stored`, by its own clock, as
+    `reversals_stored`). A reversal's `at` is the clock of the device that made it, so a register
+    could date one inside its own earlier, closed shift and lower what that close counted: such a
+    one stays out of the closed shift's expected cash (`shifts.refunds_paid_by`) and is listed
+    after its close. Stored in the same push as the close (one instant) is by the close. Empty
+    for an open shift, or with no receipt of the close (a tablet's own sum: the server's corte
+    decides)."""
+    if shift.close is None or close_stored is None:
+        return frozenset()
+    return frozenset(pay for pay, stored in reversals_stored.items() if stored > close_stored)

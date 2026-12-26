@@ -1,6 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.106.0** (`API_VERSION` 0.106.0; v0.106.0, 2026-12-25, #1489, #1433, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.108.0** (`API_VERSION` 0.108.0; v0.108.0, 2026-12-25, #1560, proposed, recommended default: no
+field change (the description of `PaymentReversal.device_id`), no migration; the server, not a device's clock, decides two things about a
+refund of a waiter's cash at the table on another register (#1489): (1) a closed shift pays it back only when the server stored the reversal
+(`pos_payment.reversal_received_at`) by the time it stored the shift's close (`close_received_at`; in the same push counts as by): one stored
+later stays out of that close's `expected_cash` and is listed in its `after_close` as `refunded` at the reversal's `at`; it still stays hers to
+hand over in the payment's drawer. Only the server's (and the mock's) corte has the receipt times: a tablet's own sum reads `at` as before, as
+for `moved_sales`; (2) a reversal the server holds keeps the device it was stamped with when a later push brings a different reversal of the
+payment with an earlier `at` that replaces it (set once, earliest wins), and such a reversal from another device than the stamped one flags the
+order `totals_mismatch` (section 5.2) in either order of arrival; the stamp, like the receipt time, records the server's first receipt.
+Minimum app version unchanged (no new fact); HEADS-UP: 0.107.0 is #1562 (TM-1539), so this takes 0.108.0; v0.106.0, 2026-12-25, #1489, #1433, proposed, recommended
 default: no field change, no migration; section 5.5: a waiter's cash at the table that someone other than her reverses on another register of
 the location, while a shift of that register is open (`PaymentReversal.device_id`, the server's stamp; `at` from that shift's `opened_at` to its
 `close.at`), comes out of THAT shift's `expected_cash`, never out of the payment's drawer's, covered by a receipt or not, and stays hers to hand
@@ -1516,7 +1525,10 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   for that same document. They are not compared with the merged document: a device that has
   not seen another device's line is not wrong. (b) For a line the server already has, the
   device sends facts that give another gross or another `tax_rate`; or for a payment, another
-  `amount`, `tip` or `method`. The server keeps its own. (c) On a shift: its close has no
+  `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
+  a payment whose reversal the server holds with a device (`PaymentReversal.device_id`) sent
+  with a different reversal by another device: the earliest reversal stands as before, and
+  it keeps the device the server stamped first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
   open here for ever; the flag stays on the shift until a person clears it (listed since v0.35,

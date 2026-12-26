@@ -146,7 +146,9 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # shift open on the register each of the orders' waiter's cash was reversed on, then
 # (`refund_drawer.refund_shift`), so the payment's own corte reads that refund as that drawer's;
 # `refunds` is `materialized` (as `late`, #434) so each shift row checks a short list, never
-# re-reads `ours` and its payments.
+# re-reads `ours` and its payments. #1560 (proposed): also when the database first stored each
+# reversal of the orders' payments (`reversal_received_at`), so a closed shift pays back only a
+# reversal stored by its close (`close_received_at`; `refund_drawer.late_reversals`).
 # And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
@@ -316,7 +318,10 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
        (select coalesce(jsonb_object_agg(o.id, o.end_received_at), '{{}}')::text from ours o
         where o.end_received_at is not null),
        (select coalesce(jsonb_object_agg(o.id, o.end_history), '{{}}')::text from ours o
-        where jsonb_array_length(o.end_history) > 0)
+        where jsonb_array_length(o.end_history) > 0),
+       (select coalesce(jsonb_object_agg(y.id, y.reversal_received_at), '{{}}')::text from ours o
+        join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id
+        where y.reversal_received_at is not null)
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
@@ -397,6 +402,7 @@ def read_shift_report(
         closes={} if row[6] is None else {shift.id: row[6]},
         ends=_stored(row[12]),
         end_columns=_end_history(row[13]),
+        reversals=_stored(row[14]),
     )
     return shift_report(
         shift,

@@ -566,6 +566,7 @@ class PosState:
                 closes=self.closes_received,
                 ends=self.ends_received,
                 end_columns=self.end_history,
+                reversals=self.reversals_received,  # #1560
             ),
             closed_weekdays=self.location[1].closed_weekdays,
         )

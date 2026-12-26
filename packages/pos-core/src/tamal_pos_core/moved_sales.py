@@ -64,6 +64,11 @@ class Receipts:
     columns then. An order with none here (the mock; one ended before #466 with no end event;
     one whose end changed more than 32 times; the mock keeps it the same way, #502) is read with
     its columns as they are now."""
+    reversals: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1560 (proposed): when the server first stored each payment's reversal, by payment id
+    (`pos_payment.reversal_received_at`; a replaced reversal keeps the first time). A closed
+    shift pays back another drawer's waiter's cash only for a reversal stored by its close
+    (`refund_drawer.late_reversals`). A payment not in it is taken as stored from the start."""
 
 
 def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:

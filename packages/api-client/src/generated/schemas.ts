@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.106.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.108.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2367,7 +2367,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal with a device, that device stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**

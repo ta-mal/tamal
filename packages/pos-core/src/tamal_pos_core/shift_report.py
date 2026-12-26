@@ -78,6 +78,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
+from tamal_pos_core.refund_drawer import late_reversals
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
 from tamal_pos_core.sale_shift import first_end as first_end
 from tamal_pos_core.sale_shift import first_end_of
@@ -89,6 +90,7 @@ from tamal_pos_core.shifts import (
     drawer_of,
     expected_cash_of,
     kitchen_voids,
+    refunds_paid_by,
     standing_count,
     standing_float,
     table_cash_of,
@@ -274,6 +276,32 @@ def _after_close(
     return sorted(found, key=lambda c: (c.at, c.order_id, c.kind, str(c.payment_id or c.line_id)))
 
 
+def _with_late_refunds(
+    rows: list[AfterClose],
+    shift: Shift,
+    orders: list[Order],
+    known: Mapping[UUID, Shift],
+    weekdays: Collection[int],
+    late: Collection[UUID],
+) -> list[AfterClose]:
+    """#1560 (proposed): `rows` and a `refunded` row for each waiter's cash of another drawer
+    this closed shift would have paid back (`refunds_paid_by`) whose reversal the server stored
+    after it stored the close (`late`): out of what the close counted, so it is said, at the
+    reversal's `at` (the device's), sorted as `_after_close` sorts."""
+    found = list(rows)
+    for o in orders:
+        paid = refunds_paid_by(shift, [o], shifts=known.values(), closed_weekdays=weekdays)
+        found += [
+            AfterClose(
+                kind=AfterCloseKind.refunded, at=pay.reversal.at, order_id=o.id, folio=o.folio,
+                payment_id=pay.id, amount=pay.amount,
+            )
+            for pay in paid
+            if pay.id in late and pay.reversal is not None
+        ]  # fmt: skip
+    return sorted(found, key=lambda c: (c.at, c.order_id, c.kind, str(c.payment_id or c.line_id)))
+
+
 def shift_report(
     shift: Shift,
     orders: Iterable[Order],
@@ -328,6 +356,12 @@ def shift_report(
         key=lambda m: (m.created_at, m.id),
     )
     voids_count, voids_amount = kitchen_voids(sold)
+    # #1560: the reversals the server stored after it stored this shift's close (with receipts)
+    late = (
+        frozenset()
+        if receipts is None
+        else late_reversals(shift, receipts.closes.get(shift.id), receipts.reversals)
+    )
     by_method = [
         MethodTotal(
             method=method,
@@ -344,9 +378,15 @@ def shift_report(
         min(
             MAX_CENTS,
             # #1511: with other shifts' receipts that name this one; #1489: of every order of
-            # the location, so another drawer's waiter's cash this one paid back is in it
+            # the location, so another drawer's waiter's cash this one paid back is in it;
+            # #1560: but for a reversal the server stored after it stored this shift's close
             expected_cash_of(
-                shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
+                shift,
+                ours,
+                listed_movements,
+                shifts=known.values(),
+                closed_weekdays=week,
+                late_reversals=late,
             ),
         ),
     )
@@ -358,6 +398,8 @@ def shift_report(
         people.add(shift.close.by)
     strays = stray_payments(shift, ours, set(known))
     after = _after_close(shift, sold, taken, known, week, review_ids)
+    if late:
+        after = _with_late_refunds(after, shift, ours, known, week, late)
     into_closed = _paid_into_closed(shift, taken, known, week, review_ids)
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
     moved_kept = _kept(moved, [-m.amount for m in moved])

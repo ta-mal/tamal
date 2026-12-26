@@ -284,14 +284,17 @@ def expected_cash_of(
     *,
     shifts: Iterable[Shift],
     closed_weekdays: Collection[int] = (),
+    late_reversals: Collection[UUID] = (),
 ) -> int:
     """What should be in the drawer: the opening float, plus the counted cash payments
     (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
     the register after its close while this one was open), plus what came in, minus what went
     out and what was withdrawn, plus the signed effect of the corrections, less what of a
     waiter's cash left the drawer again (`table_cash`: a refund the drawer paid, #1475, #1485;
-    #1489: with another drawer's waiters' cash this one paid back, `refunds_paid_by`). Orders
-    and movements of other shifts are ignored."""
+    #1489: with another drawer's waiters' cash this one paid back, `refunds_paid_by`, but for
+    #1560 `late_reversals`: the payments whose reversal the server stored after it stored this
+    shift's close, `refund_drawer.late_reversals`). Orders and movements of other shifts are
+    ignored."""
     listed = list(orders)
     held = list(shifts)
     counted = counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
@@ -312,6 +315,7 @@ def expected_cash_of(
     back += sum(
         pay.amount + pay.tip
         for pay in refunds_paid_by(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
+        if pay.id not in late_reversals
     )
     return expected_cash(
         standing_float(shift),
