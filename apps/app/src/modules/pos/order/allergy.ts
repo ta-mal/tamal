@@ -30,7 +30,7 @@ export type KitchenStaff = ReadonlyMap<string, boolean>;
 /**
  * #1571 (proposed, recommended default): a "Revisado" counts only when its person holds
  * `pos.kitchen` in the staff list. One by anybody else, or by a person the list does not have (a
- * forged id, or a cook who left: the kitchen checks the dish again), syncs and the server stores
+ * forged id, or a cook who left: the waiter sees the dish unchecked again), syncs and the server stores
  * and flags it, never refusing it; no screen reads the dish as checked. The safe side.
  */
 // TODO: #1575 also skip an event whose person the server could not prove (a forged cook's `by`).

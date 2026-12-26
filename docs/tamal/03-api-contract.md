@@ -2250,9 +2250,10 @@ Since #1571 (proposed, recommended default; no field changes, no migration, the 
 the device reads the staff list the server sends it (`PosStaff.permissions`; a person the server
 deactivates or moves leaves the list). A "Revisado" counts only when its `by` is on the list with
 `pos.kitchen`: one by anybody else, or by a person the list does not have (a forged id, or a cook who left:
-the kitchen checks the dish again), still syncs and is stored as is, but no screen reads the dish as
-checked, and `tamal_pos_core.allergy_checked_at` does not count it either. A "Listo" counts unless the list
-shows its `by` without `pos.kitchen`, so a cook who left in the shift does not bring done tickets back.
+the waiter sees the dish unchecked again), still syncs and is stored as is, but no screen reads the dish as
+checked, and `tamal_pos_core.allergy_checked_at`, given the same list, does not count it either. A "Listo"
+counts unless the list shows its `by` without `pos.kitchen`, so a cook who left in the shift does not bring
+done tickets back (a ticket such a "Listo" cleared leaves Cocina even with its allergy unchecked).
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

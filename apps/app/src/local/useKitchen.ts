@@ -67,7 +67,11 @@ export function useKitchenStaff(): KitchenStaff {
   const [kitchen, setKitchen] = useState<KitchenStaff>(() => lastKitchen);
   useEffect(() => {
     let stopped = false;
-    if (hasSnapshot !== false) {
+    if (hasSnapshot === false) {
+      // No snapshot (a tablet unpaired or moved): no list, so nothing reads "Revisado".
+      lastKitchen = new Map();
+      setKitchen(lastKitchen);
+    } else {
       void localDb()
         .then(readKitchenStaff)
         .then(

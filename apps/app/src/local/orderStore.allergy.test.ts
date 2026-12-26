@@ -154,7 +154,7 @@ describe('a dish marked Alergia (#1547)', () => {
 
     // Once the list no longer has her (a cook who left, or moved): her "Listo" still clears
     // the ticket, so no done ticket comes back on Cocina; her "Revisado" no longer counts
-    // (the safe side: the kitchen checks the dish again).
+    // (the safe side: the waiter sees the dish unchecked again).
     const gone = new Map([[COOK.id, true]]);
     expect(ticketsOf(await readKitchenOrders(db, now()), now(), gone)).toEqual([]);
     const saved = await readOrder(db, order.id);

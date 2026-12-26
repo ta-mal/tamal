@@ -6,8 +6,8 @@ adds an `allergy_checked` event naming the lines (`data.line_ids`). Events are a
 arrive in. A line is checked from the earliest such event that names it (set once), and nothing
 un-checks it, so two screens that both tap it end with the same answer.
 
-#1571 (proposed): only a "Revisado" by a person who holds `pos.kitchen` checks a dish. One by
-anybody else (or by a person the server does not know) is stored and flagged
+#1571 (proposed): only a "Revisado" by a person the current staff list gives `pos.kitchen` checks
+a dish. One by anybody else (or by a person the server does not know) is stored and flagged
 (`permission_missing`, `unknown_staff`), never refused, and never counted; the tablets apply the
 same rule with the staff list the server sends them.
 """
@@ -26,10 +26,10 @@ def allergy_checked_at(
     order: Order, *, staff: Mapping[UUID, Collection[Permission]]
 ) -> dict[UUID, AwareDatetime]:
     """Each checked line of the order, with the instant of the earliest `allergy_checked` on it
-    by a person `staff` gives `pos.kitchen`. Pass every person of the location, the ones who
-    left included (on the server: the staff and `PushContext.former_staff`, each with their
-    role's permissions), as the tablets count a cook who left: a check made before the cook
-    left still stands."""
+    by a person `staff` gives `pos.kitchen`. Pass the current staff list, the one the tablets
+    get (the location's sync members with their role's permissions, not
+    `PushContext.former_staff`): a check by a cook who left no longer counts, here as on the
+    tablets."""
     checked: dict[UUID, AwareDatetime] = {}
     for event in order.events:
         if event.kind is not OrderEventKind.allergy_checked:
