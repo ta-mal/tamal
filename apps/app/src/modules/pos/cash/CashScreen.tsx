@@ -341,7 +341,7 @@ export function CashScreen() {
             />
           }
           handInsLeft={desk.handIns.reduce((sum, h) => sum + h.pending, 0)}
-          tipsLeft={desk.tipsOwed.reduce((sum, t) => sum + t.amount, 0)}
+          tipsLeft={desk.tipsOwedHere}
           mayLeaveHandIns={pos?.permissions.includes('pos.reopen') === true}
           onSave={async (counted) => {
             const closed = await commands.close({ counted, note: null });

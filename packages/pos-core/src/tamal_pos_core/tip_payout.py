@@ -19,7 +19,8 @@ any cash out. Pure.
 """
 
 # TODO: #1591: flag a payout whose amount is not the sum of the tips it names, or whose payments
-# are not the named waiter's, once both are on the server; and a cashier paying herself.
+# are not the named waiter's, once both are on the server; and a cashier paying herself; and
+# match payouts only against payouts, receipts only against receipts (`covered_payments_of`).
 # TODO: #1592: flag a card refund after a payout paid its tip.
 
 from collections.abc import Iterable

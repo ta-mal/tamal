@@ -50,6 +50,8 @@ export function tipsPaidOf(
  * after it, else the one the last hand-over before it named, else the current one. A tip stays
  * with the person who served the table when it was paid, even if the table is handed over later.
  */
+// TODO: #1591: leave out hand-overs the server flags (a `from` that was not the holder then, or
+// made by neither the holder nor a manager), once it checks them.
 export function waiterAt(order: Order, atMs: number): string {
   const moves = (order.events ?? [])
     .flatMap((e) => {
@@ -111,7 +113,12 @@ export interface WaiterTipsInput {
  */
 export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const { staffId, today } = input;
-  const paid = tipsPaidOf(input.movements, staffId);
+  // a tip any standing payout paid is owed to nobody, whoever it went to (as the server reads
+  // it): who held the table can change when a late hand-over arrives, and a tablet must never
+  // offer to pay the same tip twice (skeptic review, round 2); "ya te las pagó" counts only
+  // payouts to her
+  const paidAny = tipsPaidOf(input.movements);
+  const paidHer = tipsPaidOf(input.movements, staffId);
   const day = input.orders.filter(
     (o) => o.location_id === input.locationId && today !== null && o.business_date === today,
   );
@@ -133,11 +140,11 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
   // `tipped` kept only payments with a tip above 0
   const tipOf = (p: { tip?: Centavos | null }): Centavos => p.tip ?? (0 as Centavos);
-  const cardOwed = card.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
+  const cardOwed = card.filter((p) => !paidAny.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
   return {
     cashKept: cappedSum(kept.map(tipOf)),
     cardOwed,
     cardOwedTotal: cappedSum(cardOwed.map((p) => p.tip)),
-    cardPaid: cappedSum(card.filter((p) => paid.has(p.id)).map(tipOf)),
+    cardPaid: cappedSum(card.filter((p) => paidHer.has(p.id)).map(tipOf)),
   };
 }

@@ -142,6 +142,7 @@ describe('Recibir pays a waiter her card tips from the drawer (#1576)', () => {
     });
     const desk = await readCashDesk(db, DEVICE, NOW);
     expect(desk?.tipsOwed).toMatchObject([{ staffId: ANA.id, amount: 700 }]);
+    expect(desk?.tipsOwedHere).toBe(700);
     await expect(cashier.close({ counted: count, note: null })).rejects.toMatchObject({
       code: 'hand_ins_pending',
     });
@@ -151,6 +152,33 @@ describe('Recibir pays a waiter her card tips from the drawer (#1576)', () => {
     await expect(cashier.close({ counted: count, note: null })).resolves.toMatchObject({
       status: 'closed',
     });
+  });
+
+  it('another register’s card tips show in Caja but never hold this close (skeptic review, round 2)', async () => {
+    const { db, cashier, cardId } = await anasEvening();
+    await cashier.record({
+      kind: 'cash_in',
+      amount: 3000,
+      reasonCode: 'waiter_hand_in',
+      fromStaffId: ANA.id,
+    });
+    // her card payment was charged into another register's shift
+    for (const r of await db.query(`SELECT id, doc FROM pos_order`)) {
+      const doc = JSON.parse(String(r.doc)) as { payments: { id: string; shift_id: string }[] };
+      const pays = doc.payments.map((p) => (p.id === cardId ? { ...p, shift_id: id(799) } : p));
+      await db.batch([
+        {
+          sql: `UPDATE pos_order SET doc = ? WHERE id = ?`,
+          params: [JSON.stringify({ ...doc, payments: pays }), String(r.id)],
+        },
+      ]);
+    }
+    const desk = await readCashDesk(db, DEVICE, NOW);
+    expect(desk?.tipsOwed).toMatchObject([{ staffId: ANA.id, amount: 700 }]);
+    expect(desk?.tipsOwedHere).toBe(0);
+    await expect(
+      cashier.close({ counted: [{ denomination: centavos(50000), count: 1 }], note: null }),
+    ).resolves.toMatchObject({ status: 'closed' });
   });
 
   it('the next business day, her card tips charged into the shift still open are owed (skeptic review)', async () => {

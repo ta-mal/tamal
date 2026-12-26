@@ -130,6 +130,28 @@ describe('waiterTipsOf (#1576)', () => {
     expect(tipsOf(others, [], ANA)).toMatchObject({ cardOwedTotal: 100 });
   });
 
+  it('a tip paid to the waiter who held the table then is owed to nobody after a late hand-over', () => {
+    // skeptic review, round 2: the cashier paid Pedro P's tip; a hand-over to Ana from before P
+    // arrives later, so Ana held the table when P was paid. Nobody is offered P's tip again.
+    const handOver = {
+      id: id(4001),
+      kind: 'waiter_changed',
+      at: '2026-12-13T18:00:00Z',
+      by: PEDRO,
+      device_id: id(902),
+      data: { from: PEDRO, to: ANA },
+    };
+    const late = [
+      order(10, [payment(10, 'card', 1000, 300)], {
+        assigned_to: ANA,
+        events: [handOver],
+      } as unknown as Partial<Order>),
+    ];
+    const paidPedro = [payout(7, [id(8010)], '2026-12-13T19:10:00Z')];
+    expect(tipsOf(late, [], ANA)).toMatchObject({ cardOwedTotal: 300 });
+    expect(tipsOf(late, paidPedro, ANA)).toMatchObject({ cardOwedTotal: 0, cardPaid: 0 });
+  });
+
   it('owes a card tip of an earlier day charged into a shift still open (skeptic review)', () => {
     const late = [
       order(8, [payment(8, 'card', 1000, 250)], { business_date: '2026-12-12' }),

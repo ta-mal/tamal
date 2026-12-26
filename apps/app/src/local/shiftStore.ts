@@ -7,7 +7,7 @@ import type {
   PosStaff,
   Shift,
 } from '@tamal/api-client';
-import { MoneyError } from '@tamal/money';
+import { cappedSum, MoneyError } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
@@ -89,6 +89,11 @@ export interface CashDesk {
    * collect). Caja shows them on her row before the tap; "Recibir" pays them from the drawer.
    */
   tipsOwed: DeskTipsOwed[];
+  /**
+   * #1576: of those, what was charged into this shift, in centavos: the close waits for it as it
+   * waits for a waiter's cash (another register's tips never hold this drawer's close).
+   */
+  tipsOwedHere: Centavos;
   /**
    * #1487: what closed cortes of the location left with each waiter and no later shift received
    * ("De un corte cerrado"). Never in `expected`, never a reason to wait at the close; its
@@ -352,6 +357,9 @@ export async function readCashDesk(
   const staffNames = await staffNamesOf(db);
   const otherHandIns = await otherHandInsOf(db, shift);
   const tipsOwed = await tipsOwedOf(db, shift, staffNames, nowMs);
+  const tipsOwedHere = cappedSum(
+    (await tipsOwedOf(db, shift, staffNames, nowMs, true)).map((t) => t.amount),
+  );
   const open = await openShiftIds(db, shift);
   const managerFixes = new Set(
     standing.filter((m) => correctionIsManagers(m, open)).map((m) => m.id),
@@ -363,6 +371,7 @@ export async function readCashDesk(
     handIns,
     otherHandIns,
     tipsOwed,
+    tipsOwedHere,
     leftHandIns,
     receivedTwice,
     managerFixes,
@@ -404,19 +413,24 @@ async function handInsOf(db: LocalDb, shift: Shift): Promise<DeskHandIn[]> {
  * at her "Recibir", from the orders this tablet holds of the location's business today
  * (`waiterTipsOf`, as her Mi turno counts them), less what a payout already paid. Only where the
  * location's waiters collect at the table: elsewhere nothing changes. `nowMs` is the tablet's
- * clock, put on the server's (#1513) for the business day.
+ * clock, put on the server's (#1513) for the business day. `ownOnly` (the close's check, skeptic
+ * review round 2): only tips charged into this shift, so another register's tips never hold this
+ * drawer's close, as `handInsOf` reads only this shift's cash.
  */
 async function tipsOwedOf(
   db: LocalDb,
   shift: Shift,
   names: ReadonlyMap<string, string>,
   nowMs: number,
+  ownOnly = false,
 ): Promise<DeskTipsOwed[]> {
   const location = await readState<Location>(db, 'location');
   if (location?.waiters_collect !== true) return [];
   const orders = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const movements = await allStandingMovements(db);
-  const today = businessToday(location, new Date(onServerClock(nowMs)).toISOString());
+  const today = ownOnly
+    ? null
+    : businessToday(location, new Date(onServerClock(nowMs)).toISOString());
   // skeptic review: and those charged into this drawer's own shift whatever the day, so a shift
   // left open past the day's end still pays its evening's tips; never another register's open
   // shift of days ago (its own cashier pays those)
@@ -858,7 +872,7 @@ export function createShiftCommands(
         const left = await handInsOf(db, shift);
         // #1576 (proposed, skeptic review): and a waiter's card tips "Recibir" has not paid yet:
         // her card tips count her business day, so a close that leaves them may lose them
-        const unpaid = await tipsOwedOf(db, shift, new Map(), actor.now);
+        const unpaid = await tipsOwedOf(db, shift, new Map(), actor.now, true);
         if (left.length > 0 || unpaid.length > 0) {
           try {
             await can(db, actor.by, 'pos.reopen');
