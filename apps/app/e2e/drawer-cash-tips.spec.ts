@@ -175,9 +175,7 @@ for (const [name, viewport] of [
             const taps = row.getByRole('button');
             await expect(taps).toHaveCount(1);
             await taps.click(); // the one tap
-            await expect(page.getByTestId('cash-handin').filter({ hasText: 'Ana' })).toHaveCount(
-              0,
-            );
+            await expect(page.getByTestId('cash-handin').filter({ hasText: 'Ana' })).toHaveCount(0);
             const payout = page
               .getByTestId('cash-row')
               .filter({ hasText: 'Propinas pagadas a mesero' });
@@ -191,9 +189,7 @@ for (const [name, viewport] of [
             const done = await mine(page);
             expect(done.owed).toBe(0);
             expect(done.paid).toBe(before.paid + owed.owed);
-            await expect(page.getByTestId('mine-drawer-tips-paid')).toContainText(
-              'ya te las pagó',
-            );
+            await expect(page.getByTestId('mine-drawer-tips-paid')).toContainText('ya te las pagó');
           } finally {
             await page.request.delete(`/v1/menu/items/${dishId}`, { headers: OWNER });
           }
