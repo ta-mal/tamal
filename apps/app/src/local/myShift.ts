@@ -232,6 +232,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // #1502: what a manager wrote off of it is hers to hand over no more; she sees it said
   const writtenOffClosed = leftWrittenOff(shifts, standing, staffId);
   // #1576: what of her tips is in her hand, and what the cashier pays her
+  // her business day, as the rest of Mi turno; the cashier's Caja also owes her card tips charged
+  // into its own shift on an earlier day (`tipsOwedOf`)
   const tips = waiterTipsOf({ orders: here, movements: standing, staffId, locationId, today });
 
   return {

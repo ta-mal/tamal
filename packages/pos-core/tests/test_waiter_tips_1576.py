@@ -182,6 +182,29 @@ def test_tips_paid_keep_the_earliest_payout_in_any_order() -> None:
     assert covered_payments_of([later, first])[_pay_id(CARD)] == first.id
 
 
+@pytest.mark.parametrize(
+    "held", [SyncFlag.permission_missing, SyncFlag.identity_unverified, SyncFlag.unknown_staff]
+)
+def test_a_payout_held_as_not_a_cashiers_pays_no_tip(held: SyncFlag) -> None:
+    # security review: a waiter's own tablet writes a payout of her tips; the server holds it
+    # `permission_missing`. It pays nothing, so the cashier's real payout after it is no second one
+    forged = _payout(1, 3683, [_pay_id(CARD)], t=31).model_copy(update={"flags": [held]})
+    real = _payout(2, 3683, [_pay_id(CARD)], t=35)
+    assert tips_paid_of([forged]) == {}
+    assert tips_paid_of([real, forged]) == {_pay_id(CARD): real.id}
+    assert covered_payments_of([forged]) == {}
+    assert covered_payments_of([real, forged]) == {_pay_id(CARD): real.id}
+    # its cash still left its drawer
+    assert _report([SALE, CARD], [forged]).expected_cash == 146317
+
+
+def test_a_payout_to_another_waiter_pays_her_nothing() -> None:
+    # security review: a payout to Ana that names Pedro's card payment does not pay Pedro
+    to_ana = _payout(1, 3683, [_pay_id(CARD)]).model_copy(update={"from_staff_id": CASHIER})
+    assert tips_paid_of([to_ana], WAITER) == {}
+    assert tips_paid_of([to_ana], CASHIER) == {_pay_id(CARD): to_ana.id}
+
+
 def test_two_cashiers_paying_the_same_tips_end_the_same_in_any_order() -> None:
     a = _payout(1, 3683, [_pay_id(CARD)], t=31)
     b = _payout(2, 3683, [_pay_id(CARD)], into=OTHER, t=35)

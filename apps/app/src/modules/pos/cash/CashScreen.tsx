@@ -341,6 +341,7 @@ export function CashScreen() {
             />
           }
           handInsLeft={desk.handIns.reduce((sum, h) => sum + h.pending, 0)}
+          tipsLeft={desk.tipsOwed.reduce((sum, t) => sum + t.amount, 0)}
           mayLeaveHandIns={pos?.permissions.includes('pos.reopen') === true}
           onSave={async (counted) => {
             const closed = await commands.close({ counted, note: null });
@@ -747,6 +748,8 @@ function CloseSheet(props: {
   handInsLeft?: number;
   /** #1474: the person may close leaving it (`pos.reopen`, a manager); else the close waits. */
   mayLeaveHandIns?: boolean;
+  /** #1576: the waiters' card tips "Recibir" has not paid yet, in centavos; the close waits too. */
+  tipsLeft?: number;
   /** A recount (#175): the same count, and why it is done again. */
   recount?: boolean;
   onSave: (counted: DenominationCount[], reason: string) => Promise<unknown>;
@@ -758,8 +761,11 @@ function CloseSheet(props: {
   const save = useSave(() => undefined);
   const total = countTotal(counts);
   const recount = props.recount === true;
-  const waiting = !recount && props.waitingHandIns === true;
-  // #1474: a close that leaves a waiter's cash is a manager's (the command refuses it too)
+  const tipsLeft = recount ? 0 : (props.tipsLeft ?? 0);
+  const cashWaiting = !recount && props.waitingHandIns === true;
+  const waiting = cashWaiting || tipsLeft > 0;
+  // #1474: a close that leaves a waiter's cash is a manager's (the command refuses it too);
+  // #1576: so is one that leaves her card tips unpaid
   const blocked = waiting && props.mayLeaveHandIns !== true;
   return (
     <SaveSheet
@@ -770,11 +776,16 @@ function CloseSheet(props: {
       saveLabel={recount ? T.recountConfirm : T.closeConfirm}
       footerNote={
         <>
-          {waiting && (
+          {cashWaiting && (
             <p className="cash-note" data-testid="close-handins-note">
               {blocked
                 ? T.handInsCloseBlocked
                 : T.handInsCloseLeaves(formatCentavos(props.handInsLeft ?? 0))}
+            </p>
+          )}
+          {tipsLeft > 0 && !(blocked && cashWaiting) && (
+            <p className="cash-note" data-testid="close-tips-note">
+              {blocked ? T.tipsCloseBlocked : T.tipsCloseLeaves(formatCentavos(tipsLeft))}
             </p>
           )}
           <p className="cash-total" data-testid="counted-total">

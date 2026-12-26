@@ -59,19 +59,22 @@ select throws_ok($$select app.pos_push_write_cash_movement('f1576000-0000-7000-8
   pg_temp.payout('f1576000-0000-7000-8000-00000000e006', 0, null) || '{"kind": "cash_out"}'::jsonb)$$,
   '23514', null, 'a cash_out still names no waiter');
 
--- the earliest receipt or payout per payment, a flagged payout too
+-- the earliest standing payout per payment; one held as not a cashier's pays nothing
 select lives_ok($$select app.pos_push_write_cash_movement('f1576000-0000-7000-8000-0000000000d1',
   pg_temp.payout('f1576000-0000-7000-8000-00000000e001', 10,
                  array['f1576000-0000-7000-8000-0000000000f1', 'f1576000-0000-7000-8000-0000000000f2'],
                  flags => '["permission_missing"]'::jsonb))$$,
-  'an earlier flagged payout of two payments is written');
+  'an earlier payout of two payments, held as not a cashier''s, is written');
+select lives_ok($$select app.pos_push_write_cash_movement('f1576000-0000-7000-8000-0000000000d1',
+  pg_temp.payout('f1576000-0000-7000-8000-00000000e007', 30, array['f1576000-0000-7000-8000-0000000000f2']))$$,
+  'and a later standing payout of the second');
 select results_eq(
   $$select payment_id::text, movement_id::text from app.pos_push_covered('f1576000-0000-7000-8000-0000000000d1',
       array['f1576000-0000-7000-8000-0000000000f1', 'f1576000-0000-7000-8000-0000000000f2',
             'f1576000-0000-7000-8000-0000000000f3']::uuid[]) order by 1$$,
-  $$values ('f1576000-0000-7000-8000-0000000000f1', 'f1576000-0000-7000-8000-00000000e001'),
-           ('f1576000-0000-7000-8000-0000000000f2', 'f1576000-0000-7000-8000-00000000e001')$$,
-  'the earliest payout per payment, flagged or not; a payment nobody paid has no row');
+  $$values ('f1576000-0000-7000-8000-0000000000f1', 'f1576000-0000-7000-8000-00000000e002'),
+           ('f1576000-0000-7000-8000-0000000000f2', 'f1576000-0000-7000-8000-00000000e007')$$,
+  'the earliest standing payout per payment; the held one pays nothing; a payment nobody paid has no row');
 
 -- grants unchanged
 select ok(not has_function_privilege('anon', 'app.pos_push_covered(uuid, uuid[])', 'execute'),

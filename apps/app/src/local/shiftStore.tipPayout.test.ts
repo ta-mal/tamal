@@ -1,4 +1,4 @@
-import type { PosStaff } from '@tamal/api-client';
+import { centavos, type PosStaff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -127,6 +127,38 @@ describe('Recibir pays a waiter her card tips from the drawer (#1576)', () => {
     await expect(
       cashier.correct(payout?.id ?? '', { rightAmount: 0, reasonCode: 'typo' }),
     ).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('a cashier cannot close while a waiter is owed card tips; once paid she can (skeptic review)', async () => {
+    const { db, cashier } = await anasEvening();
+    const count = [{ denomination: centavos(50000), count: 1 }];
+    // "Recibir" would pay her card tips with her cash: write the receipt alone (as a tablet
+    // before 0.9.0 would) to leave only the tips owed
+    await cashier.record({
+      kind: 'cash_in',
+      amount: 3000,
+      reasonCode: 'waiter_hand_in',
+      fromStaffId: ANA.id,
+    });
+    const desk = await readCashDesk(db, DEVICE, NOW);
+    expect(desk?.tipsOwed).toMatchObject([{ staffId: ANA.id, amount: 700 }]);
+    await expect(cashier.close({ counted: count, note: null })).rejects.toMatchObject({
+      code: 'hand_ins_pending',
+    });
+    expect((await readCashDesk(db, DEVICE, NOW))?.shift.status).toBe('open');
+    await cashier.receiveHandIn(ANA.id);
+    expect((await readCashDesk(db, DEVICE, NOW))?.tipsOwed).toEqual([]);
+    await expect(cashier.close({ counted: count, note: null })).resolves.toMatchObject({
+      status: 'closed',
+    });
+  });
+
+  it('the next business day, her card tips charged into the shift still open are owed (skeptic review)', async () => {
+    const { db } = await anasEvening();
+    const tomorrow = Date.parse('2026-12-14T18:30:00Z');
+    expect((await readCashDesk(db, DEVICE, tomorrow))?.tipsOwed).toMatchObject([
+      { staffId: ANA.id, amount: 700 },
+    ]);
   });
 
   it('where waiters do not collect, Recibir pays no tips', async () => {

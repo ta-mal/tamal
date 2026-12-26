@@ -1000,8 +1000,10 @@ class CashMovement(Model):
         "`tip`: the waiter keeps her cash tips; what a receipt received above the amounts it "
         "covers (an older app's, with her tips in it) is no cash the drawer expects. A "
         "`tip_payout` names the card payments whose tips it pays (required there, at least one): "
-        "a tip is paid by the earliest payout that names it, by (`created_at`, id); a payout "
-        "naming a payment another stored payout or receipt names is stored and flagged "
+        "a tip is paid by the earliest payout to the waiter it names (`from_staff_id`) that names "
+        "it, by (`created_at`, id); a payout flagged `permission_missing`, `unknown_staff` or "
+        "`identity_unverified` pays no tip (its amount still left its drawer); a payout naming a "
+        "payment another stored payout or receipt names is stored and flagged "
         "`duplicate_hand_in`, and its amount still left its drawer.",
     )
     from_shift_id: UUID | None = Field(

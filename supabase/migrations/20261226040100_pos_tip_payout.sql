@@ -10,8 +10,9 @@
 -- 2. app.pos_push_covered: by payment, the earliest stored receipt or payout naming it, which the
 --    push reads before the merge (`PushContext.covered_payments`), so a second payout of the same
 --    tip is flagged duplicate_hand_in as a second receipt is
---    (tamal_pos_core.table_cash.covered_payments_of). A payout names payments flagged or not: its
---    cash left the drawer.
+--    (tamal_pos_core.table_cash.covered_payments_of). A payout held as not a cashier's
+--    (permission_missing, identity_unverified, unknown_staff) pays nothing, as a held receipt of
+--    another shift's cash receives nothing (its cash still left its drawer).
 
 alter table public.pos_cash_movement drop constraint pos_cash_movement_from_staff_only_in;
 alter table public.pos_cash_movement
@@ -23,7 +24,8 @@ alter table public.pos_cash_movement
          or (from_staff_id is not null and from_shift_id is null
              and coalesce(cardinality(covers_payment_ids), 0) > 0));
 
--- As 20261225200000_pos_cross_receipt_held_covers.sql, plus: a tip_payout names payments too.
+-- As 20261225200000_pos_cross_receipt_held_covers.sql, plus: a standing tip_payout names payments
+-- too.
 create or replace function app.pos_push_covered(p_device_id uuid, p_payments uuid[])
 returns table (payment_id uuid, movement_id uuid)
 language plpgsql stable security definer set search_path = ''
@@ -39,7 +41,7 @@ begin
       from public.pos_cash_movement m
       where m.tenant_id = t and m.location_id = loc and m.kind in ('cash_in', 'tip_payout')
         and m.covers_payment_ids && p_payments
-        and not (m.kind = 'cash_in' and m.from_shift_id is not null
+        and not ((m.kind = 'tip_payout' or m.from_shift_id is not null)
                  and m.flags && array['permission_missing', 'identity_unverified',
                                       'unknown_staff']::text[]))
     select p.id, (

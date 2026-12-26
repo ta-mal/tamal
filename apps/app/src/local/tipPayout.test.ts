@@ -76,6 +76,22 @@ describe('tipsPaidOf (#1576)', () => {
     const receipt = { ...payout(3, [id(8001)], T1), kind: 'cash_in' } as CashMovement;
     expect(tipsPaidOf([receipt]).size).toBe(0);
   });
+
+  it.each(['permission_missing', 'identity_unverified', 'unknown_staff'] as const)(
+    'a payout the server holds %s pays no tip (security review)',
+    (flag) => {
+      const forged = { ...payout(4, [id(8001)], T1), flags: [flag] } as CashMovement;
+      const real = payout(5, [id(8001)], '2026-12-13T19:05:00Z');
+      expect(tipsPaidOf([forged]).size).toBe(0);
+      expect(tipsPaidOf([real, forged])).toEqual(new Map([[id(8001), real.id]]));
+    },
+  );
+
+  it('given a waiter, only payouts to her pay her tips (security review)', () => {
+    const toAna = { ...payout(6, [id(8001)], T1), from_staff_id: ANA } as CashMovement;
+    expect(tipsPaidOf([toAna], PEDRO).size).toBe(0);
+    expect(tipsPaidOf([toAna], ANA).size).toBe(1);
+  });
 });
 
 describe('waiterTipsOf (#1576)', () => {
@@ -112,6 +128,25 @@ describe('waiterTipsOf (#1576)', () => {
     ];
     expect(tipsOf(others)).toMatchObject({ cardOwedTotal: 0, cardOwed: [] });
     expect(tipsOf(others, [], ANA)).toMatchObject({ cardOwedTotal: 100 });
+  });
+
+  it('owes a card tip of an earlier day charged into a shift still open (skeptic review)', () => {
+    const late = [
+      order(8, [payment(8, 'card', 1000, 250)], { business_date: '2026-12-12' }),
+      order(9, [{ ...payment(9, 'card', 1000, 75), shift_id: id(701) }], {
+        business_date: '2026-12-12',
+      }),
+    ];
+    const got = waiterTipsOf({
+      orders: late,
+      movements: [],
+      staffId: PEDRO,
+      locationId: LOCATION_ID,
+      today: '2026-12-13',
+      openShifts: new Set([id(700)]),
+    });
+    // the one of the open shift; the one of a closed shift stays out
+    expect(got).toMatchObject({ cardOwed: [{ id: id(8008), tip: 250 }], cardOwedTotal: 250 });
   });
 
   it('nothing counts when the device knows no business day', () => {

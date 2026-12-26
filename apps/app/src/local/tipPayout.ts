@@ -1,6 +1,6 @@
 import type { CashMovement, Centavos, Order } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
-import { atTable } from './handIn';
+import { atTable, crossStands } from './handIn';
 
 /**
  * #1576 (proposed, recommended default "propina-tuya"): a waiter keeps the cash tips she took at
@@ -18,11 +18,21 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 
 /**
  * By card payment id, the payout that paid its tip: the earliest that names it, by
- * (`created_at`, id). The server's `tips_paid_of`.
+ * (`created_at`, id). The server's `tips_paid_of`. Security review: never a payout the server
+ * holds as not a cashier's (`crossStands`: `permission_missing`, `identity_unverified`,
+ * `unknown_staff`; its cash still left its drawer), so a waiter's own tablet cannot mark tips
+ * paid; and, given `staffId`, only payouts to her, so a payout to one waiter that names
+ * another's payments pays the other nothing.
  */
-export function tipsPaidOf(movements: readonly CashMovement[]): Map<string, string> {
+export function tipsPaidOf(
+  movements: readonly CashMovement[],
+  staffId?: string,
+): Map<string, string> {
   const payouts = movements
-    .filter(isTipPayout)
+    .filter(
+      (m) =>
+        isTipPayout(m) && crossStands(m) && (staffId === undefined || m.from_staff_id === staffId),
+    )
     .sort(
       (a, b) =>
         Date.parse(a.created_at) - Date.parse(b.created_at) ||
@@ -65,7 +75,10 @@ export function waiterAt(order: Order, atMs: number): string {
 export interface WaiterTips {
   /** The tips of her cash at the table today: in her hand, hers to keep. */
   cashKept: Centavos;
-  /** Her card tips today no payout paid yet, by payment id, oldest first. */
+  /**
+   * Her card tips today (or charged into a shift still open, `openShifts`) no payout paid yet, by
+   * payment id, oldest first.
+   */
   cardOwed: { id: string; tip: Centavos }[];
   /** The sum of `cardOwed`: what the cashier pays her at "Recibir". */
   cardOwedTotal: Centavos;
@@ -81,6 +94,12 @@ export interface WaiterTipsInput {
   locationId: string;
   /** The location's business today; null: nothing counts. */
   today: string | null;
+  /**
+   * Skeptic review: shifts, by id, whose card tips count whatever the business day (Caja passes
+   * its own open shift), so a shift left open past the day's end still pays the tips of its
+   * evening (else they would drop out of Caja with no record).
+   */
+  openShifts?: ReadonlySet<string>;
 }
 
 /**
@@ -92,7 +111,7 @@ export interface WaiterTipsInput {
  */
 export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const { staffId, today } = input;
-  const paid = tipsPaidOf(input.movements);
+  const paid = tipsPaidOf(input.movements, staffId);
   const day = input.orders.filter(
     (o) => o.location_id === input.locationId && today !== null && o.business_date === today,
   );
@@ -100,10 +119,15 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     (o.payments ?? []).filter((p) => p.reversal == null && (p.tip ?? 0) > 0);
   // the cash in her hand is what she took herself (her hand-in's rule: `created_by`)
   const kept = day.flatMap((o) => tipped(o).filter((p) => atTable(p) && p.created_by === staffId));
-  const card = day
+  const open = input.openShifts ?? new Set<string>();
+  const here = input.orders.filter((o) => o.location_id === input.locationId);
+  const card = here
     .flatMap((o) =>
       tipped(o).filter(
-        (p) => p.method === 'card' && waiterAt(o, Date.parse(p.created_at)) === staffId,
+        (p) =>
+          p.method === 'card' &&
+          ((today !== null && o.business_date === today) || open.has(p.shift_id)) &&
+          waiterAt(o, Date.parse(p.created_at)) === staffId,
       ),
     )
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));

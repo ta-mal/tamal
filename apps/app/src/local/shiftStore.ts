@@ -417,6 +417,10 @@ async function tipsOwedOf(
   const orders = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const movements = await allStandingMovements(db);
   const today = businessToday(location, new Date(onServerClock(nowMs)).toISOString());
+  // skeptic review: and those charged into this drawer's own shift whatever the day, so a shift
+  // left open past the day's end still pays its evening's tips; never another register's open
+  // shift of days ago (its own cashier pays those)
+  const openShifts = new Set([shift.id]);
   const people = new Set<string>();
   for (const o of orders) {
     for (const p of o.payments ?? []) {
@@ -434,6 +438,7 @@ async function tipsOwedOf(
         staffId,
         locationId: shift.location_id,
         today,
+        openShifts,
       });
       return {
         staffId,
@@ -851,11 +856,19 @@ export function createShiftCommands(
         // holds a close that leaves some by anyone else `permission_missing`. #1487: the next open
         // shift receives what it leaves (`receiveLeftHandIn`, with a manager).
         const left = await handInsOf(db, shift);
-        if (left.length > 0) {
+        // #1576 (proposed, skeptic review): and a waiter's card tips "Recibir" has not paid yet:
+        // her card tips count her business day, so a close that leaves them may lose them
+        const unpaid = await tipsOwedOf(db, shift, new Map(), actor.now);
+        if (left.length > 0 || unpaid.length > 0) {
           try {
             await can(db, actor.by, 'pos.reopen');
           } catch {
-            throw new PosError('hand_ins_pending', 'a waiter still holds cash: receive it first');
+            throw new PosError(
+              'hand_ins_pending',
+              left.length > 0
+                ? 'a waiter still holds cash: receive it first'
+                : 'a waiter is still owed her card tips: pay them first',
+            );
           }
         }
         // #1521: with her payments and their worth, so a receipt elsewhere this tablet has not

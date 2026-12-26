@@ -8,19 +8,25 @@ payments whose tips it pays (`covers_payment_ids`). It is a fact added by id and
   since the cash went;
 - a card payment's tip is paid by the earliest payout that names it, by (`created_at`, id), so
   every device and the server agree on what is still owed in any order of arrival
-  (`tips_paid_of`);
+  (`tips_paid_of`); never by one held as not a cashier's (`payout_stands`);
 - a later payout that names a tip already paid is stored and flagged `duplicate_hand_in` when it
   arrives (`flags._covered_twice`, through `table_cash.covered_payments_of`), for a manager.
 
-The server does not check a payout's amount against the tips it names: a tablet pushes its cash
-before its orders, so the card payments may not be on the server yet when it arrives. The corte
-lists every payout with the waiter it paid, as it lists any cash out. Pure.
+The server does not check a payout's amount against the tips it names, nor that they are the
+named waiter's: a tablet pushes its cash before its orders, so the card payments may not be on
+the server yet when it arrives. The corte lists every payout with the waiter it paid, as it lists
+any cash out. Pure.
 """
+
+# TODO: #1591: flag a payout whose amount is not the sum of the tips it names, or whose payments
+# are not the named waiter's, once both are on the server; and a cashier paying herself.
+# TODO: #1592: flag a card refund after a payout paid its tip.
 
 from collections.abc import Iterable
 from uuid import UUID
 
 from tamal_contracts.pos import CashMovement, CashMovementKind, Order
+from tamal_pos_core.table_cash import cross_stands
 
 
 def is_tip_payout(movement: CashMovement) -> bool:
@@ -28,11 +34,26 @@ def is_tip_payout(movement: CashMovement) -> bool:
     return movement.kind is CashMovementKind.tip_payout
 
 
-def tips_paid_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UUID]:
-    """By card payment id, the payout that paid its tip: the earliest that names it, by
-    (`created_at`, id). Any order of the movements ends the same."""
+def payout_stands(movement: CashMovement) -> bool:
+    """Security review: a payout that pays the tips it names: not one held as not a cashier's
+    (`permission_missing`, `identity_unverified`, `unknown_staff`), so a waiter's own tablet
+    cannot mark tips paid. One held still took its cash from its drawer."""
+    return is_tip_payout(movement) and cross_stands(movement)
+
+
+def tips_paid_of(
+    cash_movements: Iterable[CashMovement], staff_id: UUID | None = None
+) -> dict[UUID, UUID]:
+    """By card payment id, the payout that paid its tip: the earliest standing one that names it,
+    by (`created_at`, id); given `staff_id`, only payouts to that waiter (a payout to one waiter
+    naming another's payments pays the other nothing). Any order of the movements ends the
+    same. The app's `tipsPaidOf`."""
     got: dict[UUID, UUID] = {}
-    payouts = [m for m in cash_movements if is_tip_payout(m)]
+    payouts = [
+        m
+        for m in cash_movements
+        if payout_stands(m) and (staff_id is None or m.from_staff_id == staff_id)
+    ]
     for m in sorted(payouts, key=lambda m: (m.created_at, str(m.id))):
         for i in m.covers_payment_ids or ():
             got.setdefault(i, m.id)

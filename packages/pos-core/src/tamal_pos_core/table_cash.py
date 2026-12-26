@@ -185,14 +185,16 @@ def covered_payments_of(cash_movements: Iterable[CashMovement]) -> dict[UUID, UU
     as the real API's `app.pos_push_covered` reads it. #1524: never a receipt of another shift's
     cash held as not a cashier's (`cross_stands`): it receives nothing there, so a manager's redo
     of it is no second receipt. The shift's own receipt covers what it names, flagged or not.
-    #1576: a payout of a waiter's card tips (`tip_payout`) names payments too, flagged or not (its
-    cash left the drawer), so a second payout of the same tip is flagged as a receipt would be."""
+    #1576: a payout of a waiter's card tips (`tip_payout`) names payments too, so a second payout
+    of the same tip is flagged as a receipt would be; never one held as not a cashier's
+    (`cross_stands`, security review: it pays nothing, so the cashier's own payout after it is no
+    second one)."""
     got: dict[UUID, UUID] = {}
     receipts = [
         m
         for m in cash_movements
         if (m.kind is CashMovementKind.cash_in and (cross_stands(m) or not is_cross_receipt(m)))
-        or m.kind is CashMovementKind.tip_payout
+        or (m.kind is CashMovementKind.tip_payout and cross_stands(m))
     ]
     for m in sorted(receipts, key=lambda m: (m.created_at, str(m.id))):
         for i in m.covers_payment_ids or ():

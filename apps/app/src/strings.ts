@@ -1689,6 +1689,12 @@ export const S = {
         'Recibe el efectivo de meseros antes de cerrar. Si un mesero ya no está, pide a un gerente que cierre la caja con su PIN.',
       handInsCloseLeaves: (amount: string) =>
         `Si cierras así, ${amount} quedan por entregar en el corte. No cuenta en el cajón: no lo incluyas al contar.`,
+      // #1576 (proposed, skeptic review): a waiter owed only card tips waits on the close too;
+      // a manager may close leaving them, and is told they stay unpaid
+      tipsCloseBlocked:
+        'Paga las propinas con tarjeta de los meseros antes de cerrar. Si un mesero ya no está, pide a un gerente que cierre la caja con su PIN.',
+      tipsCloseLeaves: (amount: string) =>
+        `Si cierras así, ${amount} de propinas con tarjeta quedan sin pagar a los meseros.`,
       amount: 'Monto',
       reason: 'Motivo',
       reasonPick: 'Elige un motivo',
