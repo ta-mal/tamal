@@ -334,6 +334,7 @@ export function OrderScreen({
     voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
   const seatNow = seatStrip ? pickedSeat : null;
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
+  // TODO: #1626 a sold-out line stays unsent here but is still on the bill that gets charged.
   const sendAll = useCallback(() => {
     actions.send(undefined, soldOutKeys);
   }, [actions, soldOutKeys]);
