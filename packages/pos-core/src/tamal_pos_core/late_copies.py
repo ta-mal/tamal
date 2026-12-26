@@ -42,33 +42,39 @@ from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
 
+type _Join = tuple[dt.datetime, UUID]
 
-def unsent_carries(order: Order, held: Order) -> dict[UUID, set[UUID]]:
+
+def unsent_carries(order: Order, held: Order) -> tuple[dict[UUID, _Join], dict[_Join, set[UUID]]]:
     """The lines the server held unsent and taken off by nobody's authorization at the instant
-    and by the person of one of its held `merged_in` events, which `order` brings sent: each
-    with the bills those events came from. What `sent_late` checks and the API reads."""
+    and by the person of one of its held `merged_in` events, which `order` brings sent, each
+    with that instant and person; and, for each of those, the bills the events came from. Each
+    event is read once, and each set of bills is listed once however many lines share it
+    (security round 2). What `sent_late` checks and the API reads."""
     if SyncFlag.permission_missing in held.flags:
-        return {}
-    joins: dict[tuple[dt.datetime, UUID], set[UUID]] = {}
+        return {}, {}
+    joins: dict[_Join, set[UUID]] = {}
     for event in held.events:
         source_id = as_id(event.data.get("from_order_id"))
         if event.kind is OrderEventKind.merged_in and source_id is not None:
             joins.setdefault((event.at, event.by), set()).add(source_id)
     sent = {x.id for x in order.lines if x.sent_at is not None}
-    return {
-        x.id: sources
+    lines = {
+        x.id: key
         for x in held.lines
         if x.void is not None
         and x.sent_at is None
         and x.void.authorized_by is None
         and x.id in sent
-        and (sources := joins.get((x.void.at, x.void.by))) is not None
+        and (key := (x.void.at, x.void.by)) in joins
     }
+    return lines, {key: joins[key] for key in set(lines.values())}
 
 
 def late_sources_needed(order: Order, held: Order) -> set[UUID]:
     """The bills `sent_late` reads for `order`: the joined bills S of `unsent_carries`."""
-    return {source for sources in unsent_carries(order, held).values() for source in sources}
+    _, joins = unsent_carries(order, held)
+    return set().union(*joins.values())
 
 
 def sent_late(
@@ -82,12 +88,14 @@ def sent_late(
     copy this push brings sent, tied to the take-off it carries (see the module)."""
     if held is None:
         return set()
-    late = unsent_carries(order, held)
+    late, joins = unsent_carries(order, held)
     if not late:
         return set()
     bills: Mapping[UUID, Order] = {**sight.sources, **sight.held}
     folds = Folds(order, bills)
-    joined = _joined(late.values(), sight, held)
+    joined = _joined(joins.values(), sight, held)
+    # each join's bills in sight, worked out once per instant and person, not once per line
+    in_sight = {key: sorted(sources & joined.keys()) for key, sources in joins.items()}
     was = {x.id: x for x in held.lines}
     copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
     found: set[UUID] = set()
@@ -96,7 +104,7 @@ def sent_late(
         if copy.id not in late or before is None or copy.void != before.void:
             continue
         assert copy.void is not None and copy.sent_at is not None
-        for source_id in sorted(late[copy.id] & joined.keys()):
+        for source_id in in_sight[late[copy.id]]:
             source, instants = joined[source_id]
             if copy.void.at not in instants:
                 continue

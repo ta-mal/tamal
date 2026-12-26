@@ -118,6 +118,16 @@ def test_a_carry_of_a_waiters_own_take_off_stays_held() -> None:
     assert SyncFlag.permission_missing in flags[A]
 
 
+def test_a_take_off_on_a_bill_whose_acts_were_not_proven_stays_held() -> None:
+    """B is held `identity_unverified`: its take-off may not be the manager's, so it backs no
+    carry and A is held for a manager."""
+    joined_a, joined_b = _b_join(void(VOID, authorized_by=MANAGER))
+    _, held = push([joined_a, joined_b], _held())
+    held[B] = held[B].model_copy(update={"flags": [SyncFlag.identity_unverified]})
+    flags, _ = push(list(_a_fold()), held)
+    assert SyncFlag.permission_missing in flags[A]
+
+
 def test_a_copy_sent_apart_from_its_dish_stays_held() -> None:
     """A's copy sent at another instant than C's dish was cooked apart: held for a manager."""
     joined_a, joined_b = _b_join(void(VOID, authorized_by=MANAGER))
