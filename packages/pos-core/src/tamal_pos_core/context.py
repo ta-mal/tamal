@@ -105,7 +105,7 @@ class PushContext:
     """#1334: the same for each payment's reversal, by payment id (`reversal_received_at`)."""
 
     voids_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
-    """#1539 items 4 and 7: when the server first stored each held line's void, by line id
+    """#1539 items 4 and 7: when the server stored the void each held line holds, by line id
     (`pos_order_line.void_received_at`, the database's clock, never a device's). Filled in only
     for a push that may carry a take-off (`fold_receipts.receipts_needed`); a line with no entry
     has no receipt (being stored by this push, or voided before the receipts were kept)."""

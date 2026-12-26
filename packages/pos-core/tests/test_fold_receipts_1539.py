@@ -47,6 +47,7 @@ from pos_documents import (
     at,
     authorization,
     edit,
+    event,
     line,
     order,
     pin_session,
@@ -225,13 +226,15 @@ def _sent_and_taken_off() -> p.Order:
     return merged.document
 
 
-def _fold_move(held: p.Order, **move: Any) -> p.Order:
+def _fold_move(held: p.Order, *, marked: bool = True, **move: Any) -> p.Order:
     """Another tablet's fold of the bill, which still saw L1 live: its `merged` move, stamped
-    before the take-off (the take-off's clock ran fast)."""
+    before the take-off (the take-off's clock ran fast), with the fold's `merged_out` mark at
+    that instant (`marked`)."""
     fields = {"reason_code": "merged", "by": WAITER, "authorized_by": None,
               "authorization_proof": None, "was_prepared": False} | move  # fmt: skip
     gone_void = void(12, by=WAITER).model_copy(update=fields)
-    return edit(held, 21, lines=with_line(held, L1, void=gone_void))
+    marks = [event(40, "merged_out", t=12)] if marked else []
+    return edit(held, 21, lines=with_line(held, L1, void=gone_void), events=[*held.events, *marks])
 
 
 def test_a_fold_move_that_loses_to_a_held_take_off_raises_no_identity_flag() -> None:
@@ -241,6 +244,14 @@ def test_a_fold_move_that_loses_to_a_held_take_off_raises_no_identity_flag() -> 
     kept = next(x for x in merged.document.lines if x.id == L1)
     assert kept.void == next(x for x in held.lines if x.id == L1).void
     assert SyncFlag.identity_unverified not in merged.result.flags
+
+
+def test_a_merged_void_with_no_fold_mark_is_still_flagged() -> None:
+    """Security review round 1: a `merged` void the pushed bill marks no fold for is no fold's
+    move: #620's flag stays."""
+    held = _sent_and_taken_off()
+    merged = merge_order(held, _fold_move(held, marked=False), CHECKED)
+    assert SyncFlag.identity_unverified in merged.result.flags
 
 
 def test_a_person_void_that_loses_to_a_held_take_off_is_still_flagged() -> None:

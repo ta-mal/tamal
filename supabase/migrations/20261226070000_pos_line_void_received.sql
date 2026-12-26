@@ -2,8 +2,9 @@
 -- server's own receipt of a line's void. The push merge orders a take-off against the fold that
 -- copied the dish, and against the carry of that take-off, by the database's clock where the
 -- tablets' stamps cannot (`tamal_pos_core.fold_receipts`):
---   pos_order_line.void_received_at  when the void the row holds was first stored: set by the
---                                    trigger below with the transaction's clock, once, and never
+--   pos_order_line.void_received_at  when the void the row holds was stored: set by the trigger
+--                                    below with the transaction's clock, again whenever another
+--                                    void replaces it (a proven earlier void, rule 2c), and never
 --                                    by a device (the push's upsert does not name it)
 --   pos_order_event.created_at       when an event was first stored (already there)
 -- A receipt is a time, not a unit: nothing to tag with app.tag (docs/tamal/02-data-model.md 3.4).
@@ -14,12 +15,19 @@ create function app.pos_order_line_stamp_void_received() returns trigger
 language plpgsql set search_path = ''
 as $$
 begin
-  -- A void is set once (guard_fact_update lets the void columns change only while `void_at` is
-  -- null), so its receipt is set once with it. `guard_fact_update` runs before this trigger (by
-  -- name) and sees the column unchanged; a writer's own value is overwritten here.
+  -- Set with the void, and again whenever another void replaces it (the merge keeps the earliest
+  -- and a proven earlier void replaces a held one, #620): the receipt is of the void the row
+  -- holds, so a replacing void never inherits an older receipt. The same void written again keeps
+  -- it. `guard_fact_update` runs before this trigger (by name) and sees the column unchanged; a
+  -- writer's own value is overwritten here.
   if new.void_at is null then
     new.void_received_at := null;
-  elsif tg_op = 'INSERT' or old.void_at is null then
+  elsif tg_op = 'INSERT' or old.void_received_at is null
+      or (old.void_at, old.void_by, old.void_authorized_by, old.void_authorization_proof,
+          old.void_reason_code, old.void_note, old.void_was_prepared)
+         is distinct from
+         (new.void_at, new.void_by, new.void_authorized_by, new.void_authorization_proof,
+          new.void_reason_code, new.void_note, new.void_was_prepared) then
     new.void_received_at := now();
   else
     new.void_received_at := old.void_received_at;
@@ -30,9 +38,11 @@ $$;
 create trigger stamp_void_received before insert or update on public.pos_order_line
   for each row execute function app.pos_order_line_stamp_void_received();
 
--- Voids stored before this migration keep no receipt (null): the merge judges them by their
--- stamps alone, as before. A guess such as the line's own `created_at` could read a take-off as
--- stored before a fold it came after.
+-- Voids stored before this migration have no receipt (null) until their row is next written,
+-- which stamps that write's time: a late bound, never an early one, so it can only read a
+-- take-off as stored later than it was. Until then the merge judges them by their stamps alone,
+-- as before. A guess such as the line's own `created_at` could read a take-off as stored before a
+-- fold it came after.
 
 -- When the server first stored each void of the lines of the orders a push names, and each of
 -- their `merged_in` events, by its own clock. Same scope as `pos_push_documents`: the device's

@@ -265,8 +265,7 @@ class PosState:
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
                 # as the database's `pos_order_line_stamp_void_received` trigger: the receipt of
-                # the void the line holds (the mock's demo device may replace one; the database
-                # never does)
+                # the void the line holds, a new one when another void replaces it
                 held_voids = {x.id: x.void for x in previous.lines} if previous else {}
                 for x in order.lines:
                     if x.void is None:

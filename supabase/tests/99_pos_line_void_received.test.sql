@@ -64,6 +64,23 @@ alter table public.pos_order_line enable trigger guard_fact_update;
 update public.pos_order_line set updated_at = now() where id = :L1;
 select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), now() - interval '2 hours',
           'does not move it');
+update public.pos_order_line set void_at = void_at, void_note = void_note where id = :L1;
+select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), now() - interval '2 hours',
+          'the same void written again keeps its receipt');
+-- A proven earlier void replaces the held one (the guard lets an earlier `void_at` in, rule 2c):
+-- it is received now, never with the older void's receipt.
+update public.pos_order_line set void_at = void_at - interval '1 minute', void_authorized_by = :U1
+where id = :L1;
+select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), now(),
+          'a void that replaces the held one is received now');
+alter table public.pos_order_line disable trigger guard_fact_update;
+alter table public.pos_order_line disable trigger stamp_void_received;
+update public.pos_order_line set void_received_at = now() - interval '2 hours' where id = :L1;
+alter table public.pos_order_line enable trigger stamp_void_received;
+alter table public.pos_order_line enable trigger guard_fact_update;
+update public.pos_order_line set void_reason_code = 'other' where id = :L1;
+select is((select l.void_received_at from public.pos_order_line l where l.id = :L1), now(),
+          'one at the same instant with other words too');
 insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price,
                                    tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax,
                                    void_at, void_by, void_reason_code, void_was_prepared, void_received_at)
@@ -84,7 +101,7 @@ values (:E1, :TA, :A1, :O1, 'merged_in', now() - interval '1 hour', :U1, :U1, '{
 select is((select count(*) from app.pos_push_fold_receipts(:D1, array[:O1::uuid, :O2::uuid]) r where r.kind = 'void'),
           2::bigint, 'the device of here reads the void receipts of its own location''s lines only, voided ones');
 select is((select r.received_at from app.pos_push_fold_receipts(:D1, array[:O1::uuid]) r where r.id = :L1),
-          now() - interval '2 hours', 'the line''s receipt');
+          (select l.void_received_at from public.pos_order_line l where l.id = :L1), 'the line''s receipt');
 select is((select array_agg(r.id) from app.pos_push_fold_receipts(:D1, array[:O1::uuid, :O2::uuid]) r
            where r.kind = 'event'), array[:E1::uuid], 'and its own merged_in events only');
 select is((select r.received_at from app.pos_push_fold_receipts(:D1, array[:O1::uuid]) r where r.id = :E1),

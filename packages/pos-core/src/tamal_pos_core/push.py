@@ -56,7 +56,7 @@ class StoredDocuments:
     """#1334: when it stored the reversal each of them holds, by payment id (a replacing
     reversal is a new receipt, #1560)."""
     voids_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
-    """#1539 items 4 and 7: when the server first stored each held line's void, by line id, of
+    """#1539 items 4 and 7: when the server stored the void each held line holds, by line id, of
     `orders` and `fold_sources` (`PushContext.voids_received`)."""
     events_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
     """#1539 items 4 and 7: the same for each held order event, by event id."""

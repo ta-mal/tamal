@@ -86,7 +86,7 @@ class Stored:
     reversals_received: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1334: and each payment's reversal, by payment id."""
     voids_received: dict[UUID, dt.datetime] = field(default_factory=dict)
-    """#1539 items 4 and 7: when the server first stored each held line's void, by line id."""
+    """#1539 items 4 and 7: when the server stored the void each held line holds, by line id."""
     events_received: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1539 items 4 and 7: and each held `merged_in` event, by event id."""
 
@@ -289,7 +289,7 @@ def load_payment_receipts(
 def load_fold_receipts(
     conn: Conn, device_id: UUID, orders: Iterable[UUID]
 ) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
-    """#1539 items 4 and 7: when the server first stored each void of these orders' lines (by
+    """#1539 items 4 and 7: when the server stored the void each line of these orders holds (by
     line id) and each of their `merged_in` events (by event id), by its own clock. The merge
     orders a take-off against the fold and the carry by them (`tamal_pos_core.fold_receipts`)."""
     wanted = sorted(set(orders), key=str)

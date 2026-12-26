@@ -1443,9 +1443,9 @@ The details:
    take-off, the take-off itself counted, by whoever made it. No field changes; no migration.
 
    **The server's receive times order a take-off** (v0.124.0, #1539 items 4 and 7, proposed,
-   recommended default). The server keeps, by its own clock and never a device's, when it first
-   stored each line's void (`pos_order_line.void_received_at`) and each order event (its row's
-   `created_at`). In the two carries above (a join's, and a take-off that raced a fold), a
+   recommended default). The server keeps, by its own clock and never a device's, when it stored
+   the void each line holds (`pos_order_line.void_received_at`; a void that replaces it, rule 2c,
+   is a new receipt) and when it first stored each order event (its row's `created_at`). In the two carries above (a join's, and a take-off that raced a fold), a
    person's take-off (no fold's `merged` reason) on S counts as before the carried void also
    when the server held it unchanged before the push that brings the carry, whatever the
    stamps say (a slow clock carrying, or a fast one taking off); and, for a take-off that raced
@@ -1456,7 +1456,10 @@ The details:
    since this version, raises no `identity_unverified` for it (the honest race of a device that
    still saw the dish live). The device that rang the dish carries any person's take-off that
    stands on S onto the copy, without comparing stamps. A void stored before this version has
-   no receipt and is judged by its stamps. Still not carried: a take-off that reaches the server
+   no receipt until its line is next written (that write's time, a late bound) and is judged by
+   its stamps until then: during the change-over a carry of such a take-off stamped more than the
+   tolerance after the fold is held `permission_missing` (the copy off, a manager looks) where an
+   older device left the copy charged. Still not carried: a take-off that reaches the server
    after the fold and is stamped after it (the fold's move is the earlier void and stands, so
    the dish stays on the order for a manager), and one a fold proven by a person who may void
    the line replaced (rule 2c). The corte (5.2) reads the orders only, as a device's must equal
