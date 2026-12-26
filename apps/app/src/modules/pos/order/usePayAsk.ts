@@ -21,12 +21,20 @@ export type UnsentAsk = { kind: 'pay' } | { kind: 'bill'; check?: { id: string; 
  * #1594: an order with no table (Venta rápida, Para llevar) never asks: Cobrar sends the unsent
  * dishes and opens the pay sheet, even when a printer did not answer. A send that saved nothing
  * (a refusal) still keeps the cashier on the order.
+ *
+ * #1626: a dish nobody sent that ran out is never charged. With one on the order, Cobrar and
+ * Cuenta always ask (a counter order too), saying it comes off the bill; whichever answer is
+ * tapped takes it off first ("Quitar y cobrar" when nothing else is unsent), then sends or goes
+ * on once the order on screen no longer has it. A removal that did not save keeps the cashier
+ * on the order, with its error.
  */
 export function usePayAsk({
   order,
   canSell,
   noTable,
   unsentCount,
+  soldOut,
+  dropSoldOut,
   sending,
   sendNote,
   sendAll,
@@ -39,7 +47,12 @@ export function usePayAsk({
   canSell: boolean;
   /** #1594: Venta rápida or Para llevar: Cobrar sends the dishes and opens the pay sheet. */
   noTable: boolean;
+  /** The dishes that can be sent (a sold-out one is not counted here). */
   unsentCount: number;
+  /** #1626: the unsent dishes whose dish ran out, in pieces. */
+  soldOut: number;
+  /** #1626: takes the sold-out unsent dishes off the order; true once they are off. */
+  dropSoldOut: () => Promise<boolean>;
   sending: boolean;
   sendNote: SendNote | null;
   sendAll: () => void;
@@ -58,12 +71,22 @@ export function usePayAsk({
   // order comes from the send this Cobrar started (the pay sheet shows only that one).
   const refused = useRef(false);
   const [paySend, setPaySend] = useState(false);
-  const mustAsk = order?.status === 'open' && canSell && unsentCount > 0;
+  const open = order?.status === 'open' && canSell;
+  const mustAsk = open && (unsentCount > 0 || soldOut > 0);
+  // #1626: a counter order asks too while a sold-out dish is on it (it comes off the bill).
+  const counterSends = noTable && !(open && soldOut > 0);
+  // #1626: an answer waiting for the sold-out dishes to come off the order (`done` once saved).
+  const [dropping, setDropping] = useState<{
+    wanted: UnsentAsk;
+    send: boolean;
+    done: boolean;
+  } | null>(null);
 
   /** Ends an "Enviar y cobrar" that is still waiting for its send. */
   const disarm = useCallback(() => {
     payAfterSend.current = false;
     setArmed(null);
+    setDropping(null);
   }, [payAfterSend]);
 
   /** Sends everything, then goes where `wanted` says. */
@@ -86,14 +109,14 @@ export function usePayAsk({
     // #1594: an order with no table is paid now: nothing to ask, the dishes go out first. When
     // that send was refused, the next Cobrar goes on to the pay sheet as "Cobrar sin enviar" did
     // (the dishes are then sent when the check closes), so a refusing store never stops a sale.
-    const goOn = noTable && mustAsk && refused.current;
+    const goOn = counterSends && mustAsk && refused.current;
     refused.current = false;
-    setPaySend(noTable && mustAsk && !goOn);
+    setPaySend(counterSends && mustAsk && !goOn);
     if (goOn) setPaying(true);
-    else if (mustAsk && noTable) startSend({ kind: 'pay' });
+    else if (mustAsk && counterSends) startSend({ kind: 'pay' });
     else if (mustAsk) setAsking({ kind: 'pay' });
     else setPaying(true);
-  }, [armed, sending, mustAsk, noTable, startSend, setPaying, disarm]);
+  }, [armed, sending, mustAsk, counterSends, startSend, setPaying, disarm]);
 
   /** Cuenta from the order screen (the whole order, or one check of a split). */
   const askBill = useCallback(
@@ -112,23 +135,57 @@ export function usePayAsk({
   useLayoutEffect(() => {
     if (checked.current || order === null) return;
     checked.current = true;
-    if (paying && mustAsk && !noTable) {
+    if (paying && mustAsk && !counterSends) {
       setPaying(false);
       setAsking({ kind: 'pay' });
     }
-  }, [order, paying, mustAsk, noTable, setPaying]);
+  }, [order, paying, mustAsk, counterSends, setPaying]);
+
+  /** Opens what was asked for: the pay sheet, or the bill. */
+  const go = useCallback(
+    (wanted: UnsentAsk) => {
+      if (wanted.kind === 'bill') showBill(wanted.check);
+      else setPaying(true);
+    },
+    [setPaying, showBill],
+  );
+
+  /** #1626: takes the sold-out dishes off first, then sends (`send`) or goes on. */
+  const answer = useCallback(
+    (wanted: UnsentAsk, send: boolean) => {
+      setAsking(null);
+      if (soldOut === 0) {
+        if (send) startSend(wanted);
+        else go(wanted);
+        return;
+      }
+      const mine = { wanted, send, done: false };
+      setDropping(mine);
+      void dropSoldOut().then((ok) => {
+        setDropping((now) => (now !== mine ? now : ok ? { ...mine, done: true } : null));
+      });
+    },
+    [soldOut, startSend, go, dropSoldOut],
+  );
+
+  // #1626: the sold-out dishes are off the order on screen: send the rest, or go on.
+  // TODO: #1639 a dish that runs out during the drop leaves it waiting (a new Cobrar asks again).
+  useEffect(() => {
+    if (dropping === null || !dropping.done || soldOut > 0) return;
+    setDropping(null);
+    if (dropping.send && unsentCount > 0) startSend(dropping.wanted);
+    else go(dropping.wanted);
+  }, [dropping, soldOut, unsentCount, startSend, go]);
 
   const sendAndGo = useCallback(() => {
     if (asking === null) return;
-    startSend(asking);
-  }, [asking, startSend]);
+    answer(asking, true);
+  }, [asking, answer]);
 
   const goAnyway = useCallback(() => {
-    const wanted = asking;
-    setAsking(null);
-    if (wanted?.kind === 'bill') showBill(wanted.check);
-    else setPaying(true);
-  }, [asking, setPaying, showBill]);
+    if (asking === null) return;
+    answer(asking, false);
+  }, [asking, answer]);
 
   const dismiss = useCallback(() => {
     setAsking(null);
@@ -148,6 +205,12 @@ export function usePayAsk({
       return;
     }
     const bad = sendNote !== null && sendNote.tone !== 'ok';
+    if (unsentCount === 0 && soldOut > 0) {
+      // #1626: a dish ran out while the rest went: it stays (with its chip) and is not charged
+      // unasked; the next Cobrar asks about it.
+      disarm();
+      return;
+    }
     if (unsentCount === 0) {
       disarm();
       // #1322: the dishes went out (a kitchen ticket that did not come out still marks them
@@ -177,7 +240,18 @@ export function usePayAsk({
     return () => {
       clearTimeout(timer);
     };
-  }, [armed, sending, sendNote, unsentCount, order, noTable, disarm, setPaying, showBill]);
+  }, [armed, sending, sendNote, unsentCount, soldOut, order, noTable, disarm, setPaying, showBill]);
 
-  return { asking, ask, askBill, sendAndGo, goAnyway, dismiss, disarm, paySend };
+  return {
+    asking,
+    ask,
+    askBill,
+    sendAndGo,
+    goAnyway,
+    dismiss,
+    disarm,
+    paySend,
+    /** #1626: a sold-out dish is being taken off before the answer goes on. */
+    dropping: dropping !== null,
+  };
 }
