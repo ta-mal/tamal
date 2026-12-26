@@ -3,8 +3,10 @@ import { formatLineQty } from '@tamal/tickets';
 import {
   allergyText,
   checkedAllergies,
+  isProven,
   type KitchenStaff,
   marksReady,
+  vouchedIds,
 } from '../modules/pos/order/allergy';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 
@@ -51,6 +53,66 @@ function allergyOfTicket(
   };
 }
 
+/** What a manager's vouch records (#1580): which event, who allowed it and the proof of that PIN. */
+export interface VouchInput {
+  /** The marked event of this order the manager vouches for. */
+  eventId: string;
+  authorizedBy: string;
+  authorizationProof: string;
+  /** The id of the `event_vouched` event: the proof is made for exactly this event (5.7). */
+  vouchId: string;
+}
+
+/**
+ * #1580 (proposed, recommended default): a manager vouches for an event of the order the server
+ * marked `unproven`, with their PIN: one `event_vouched` event naming it and the order's cycle
+ * (its `reopen_count`), which the proof signs. A new fact; the marked event keeps its mark.
+ */
+export function recordEventVouched(order: Order, input: VouchInput, actor: Actor): Order {
+  const at = instantOf(actor.now);
+  const event: OrderEvent = {
+    ...eventOf('event_vouched', actor, at, {
+      event_id: input.eventId,
+      cycle: order.reopen_count ?? 0,
+    }),
+    id: input.vouchId,
+    authorized_by: input.authorizedBy,
+    authorization_proof: input.authorizationProof,
+  };
+  return saved(order, at, {}, [event]);
+}
+
+/** A kitchen event of a ticket the server could not prove and nobody vouched for (#1580). */
+export interface DoubtfulEvent {
+  eventId: string;
+  kind: 'kitchen_ready' | 'allergy_checked';
+  by: string;
+}
+
+/**
+ * #1580: the marked, unvouched "Listo" events naming a line of the ticket (`lineIds`), and the
+ * marked "Revisado" events naming one of its dishes with an allergy (`allergyLineIds`), in the
+ * order's order. What a manager may vouch for on Cocina.
+ */
+export function doubtfulOf(
+  order: Pick<Order, 'events'>,
+  lineIds: readonly string[],
+  allergyLineIds: readonly string[],
+): DoubtfulEvent[] {
+  const vouched = vouchedIds(order);
+  const found: DoubtfulEvent[] = [];
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'kitchen_ready' && event.kind !== 'allergy_checked') continue;
+    if (isProven(event, vouched)) continue;
+    const ids: unknown = event.data?.line_ids;
+    const mine = event.kind === 'kitchen_ready' ? lineIds : allergyLineIds;
+    if (!Array.isArray(ids) || !ids.some((x) => typeof x === 'string' && mine.includes(x)))
+      continue;
+    found.push({ eventId: event.id, kind: event.kind, by: event.by });
+  }
+  return found;
+}
+
 /** "Listo" on the lines of one ticket of a station. */
 export function recordKitchenReady(
   order: Order,
@@ -92,6 +154,11 @@ export interface KitchenTicketView {
   allergyLineIds: string[];
   /** #1547: the kitchen checked every dish with an allergy on this ticket ("Revisado"). */
   allergyChecked: boolean;
+  /**
+   * #1580: its "Listo" or "Revisado" events the server could not prove, nobody vouched for and
+   * that still matter (a "Revisado" only while the allergy reads unchecked).
+   */
+  doubtful: DoubtfulEvent[];
 }
 
 /**
@@ -145,9 +212,10 @@ export function kitchenTickets(
   const found: KitchenTicketView[] = [];
   for (const order of orders) {
     const checked = checkedAllergies(order, kitchen);
+    const vouched = vouchedIds(order);
     const ready = new Set<string>();
     for (const event of order.events ?? []) {
-      if (event.kind !== 'kitchen_ready' || !marksReady(event, kitchen)) continue;
+      if (event.kind !== 'kitchen_ready' || !marksReady(event, kitchen, vouched)) continue;
       const ids = event.data?.line_ids;
       if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
     }
@@ -170,6 +238,8 @@ export function kitchenTickets(
       // A cancelled order keeps its dishes as they were (they are not voided one by one): the
       // cook still sees the ticket, with every dish under "NO PREPARAR", until "Listo".
       const cancelled = order.status === 'cancelled';
+      const allergy = allergyOfTicket(shown, checked);
+      const doubtful = doubtfulOf(order, ids, allergy.allergyChecked ? [] : allergy.allergyLineIds);
       found.push({
         key: `${order.id}:${event.id}`,
         orderId: order.id,
@@ -182,7 +252,8 @@ export function kitchenTickets(
           voided: cancelled || line.void != null,
         })),
         addition: index > 0,
-        ...allergyOfTicket(shown, checked),
+        ...allergy,
+        doubtful,
       });
     });
   }

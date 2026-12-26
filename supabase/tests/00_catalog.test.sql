@@ -159,7 +159,7 @@ select is((
     ('member_role', 'owner,manager,admin,support,cashier,waiter,kitchen'),
     ('menu_item_kind', 'dish,drink,modifier,combo,other'),
     ('meta_pricing_category', 'marketing,utility,authentication,service'),
-    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled,discount_removed,kitchen_ready,served,allergy_checked'),
+    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled,discount_removed,kitchen_ready,served,allergy_checked,event_vouched'),
     ('order_status', 'open,closed,cancelled'),
     ('payment_method', 'cash,card,transfer,voucher,other'),
     ('pending_change_status', 'pending,approved,rejected,expired,conflict,applied,failed'),

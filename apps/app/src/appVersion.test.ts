@@ -74,6 +74,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.8.0')).toBe(true);
   });
 
+  // #1580 (proposed, recommended default): an app from before 0.10.0 ignores the server's
+  // `unproven` mark (#1575): its Cocina, the waiter's order and the floor's tile count a forged
+  // cook's "Listo" or "Revisado"; and it knows no manager's vouch (`event_vouched`). 0.10.0 is
+  // the first that knows (0.9.0 is held by #1576).
+  it('is 0.10.0 or newer, so a tablet that trusts a forged kitchen event is stopped', () => {
+    expect(atLeast(least ?? '0', '0.10.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

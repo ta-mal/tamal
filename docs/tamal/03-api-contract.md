@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.117.0** (`API_VERSION` 0.117.0; v0.117.0, 2026-12-26, #1575 and #1573, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.118.0** (`API_VERSION` 0.118.0; v0.118.0, 2026-12-26, #1580, proposed, recommended default:
+additive, the order event kind `event_vouched`: a manager vouches, with their PIN every time, for an event the server marked `unproven`
+(`data`: `{event_id, cycle}`; `authorized_by` needs `pos.void`); the marked event keeps its mark and a `kitchen_ready`, `allergy_checked` or
+`served` so vouched counts again; a vouch the server could not prove, or whose authorizer lacks `pos.void`, is stored, flagged and marked
+itself; a marked `served` no longer counts either (section "Dishes ready"); migration `20261226050000_pos_order_event_vouched.sql`;
+HEADS-UP, minimum app version 0.10.0 (`render.yaml`; Render needs the new value on deploy; 0.9.0 is claimed by TM-1576's open PR): an
+older tablet ignores the `unproven` mark and trusts a forged cook's "Listo" or "Revisado", and knows no vouch;
+v0.117.0, 2026-12-26, #1575 and #1573, proposed, recommended
 default: additive, `OrderEvent.unproven`, the server's mark on an event whose person it could not prove when it first received it (no PIN
 session of `by` on the device that pushed it), set once, ignored on push; Cocina, the waiter's order and the floor tile count no "Listo" or
 "Revisado" marked so (section "Dishes ready"); migration `20261226030000_pos_order_event_unproven.sql`; minimum app version unchanged
@@ -2318,6 +2325,20 @@ modified tablet passing a real cook's id clears no ticket and checks no dish (Co
 the floor tile's "Lista para servir" alike; `tamal_pos_core.allergy_checked_at` skips it too). An event the
 device made and the server has not answered yet carries no mark and counts. The floor tile reads a "Listo"
 with the same rule as Cocina (the staff list and the mark). An event stored before v0.117.0 carries false.
+Since v0.118.0 (#1580, proposed, recommended default): the mark never changes, but a manager can vouch for
+the event. A Cocina ticket says which of its "Listo" or "Revisado" the server could not prove ("Listo de
+Chuy sin comprobar"); "Confirmar" asks a manager's PIN, every time, and adds an `OrderEvent` of kind
+`event_vouched`: `by` the person at the screen, `authorized_by` the manager with the proof of the PIN
+(section 5.7: the event message, which signs the kind, the order and `data.cycle`, the order's
+`reopen_count`), and `data.event_id` the marked event of the same order. It is added like any event (union
+by id). It counts when the server did not mark it: the server marks it, as any event, when it cannot prove
+its people, and also when its `authorized_by` is missing or did not hold `pos.void` when it arrived (the
+order is flagged `permission_missing` too). A `kitchen_ready`, `allergy_checked` or `served` that is marked
+counts again once such a vouch names it, everywhere the mark is read (and in
+`tamal_pos_core.allergy_checked_at` and `served_at`); the marked event itself keeps `unproven: true`. The
+answer is the same in any order of arrival, the vouch before the event included. A `served` the server
+marked counts nowhere until vouched, like a marked "Listo". The cook can also tap "Listo" or "Revisado"
+again with her own PIN.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that
