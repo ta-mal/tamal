@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from './base';
-import { enter, floorDrawn, leaveOrder, lockTablet, pairByLink, tapDish } from './helpers';
+import { enter, floorDrawn, leaveOrder, lockTablet, pairByLink, tapDish, typePin } from './helpers';
 import { navigation } from './shell-helpers';
 import { nextPull, serverOrders } from './two-tablets';
 
@@ -284,5 +284,57 @@ test.describe("kitchen events in a cook's name with no PIN of hers (#1575, #1573
     await navigation(cook).getByRole('button', { name: 'Cocina', exact: true }).click();
     await markReady(cook, pozole);
     await expect(chip(waiter, own.label)).toBeVisible({ timeout: 40_000 });
+  });
+
+  // #1580: the ticket says which "Listo" the server could not prove; a manager's PIN confirms it.
+  test('a manager confirms a "Listo" the server could not prove; the ticket leaves Cocina', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
+    const birria = unique('Birria');
+    await makeDish(page, birria);
+    const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
+    const cook = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' }, true);
+    await tile(waiter, own.label).click();
+    await menu(waiter).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(birria);
+    await tapDish(menu(waiter).getByRole('button', { name: new RegExp(birria) }));
+    await send(waiter);
+    await leaveOrder(waiter);
+    await floorDrawn(waiter);
+
+    await navigation(cook).getByRole('button', { name: 'Cocina', exact: true }).click();
+    await markReady(cook, birria);
+    const doubt = ticketOf(cook, birria).getByTestId('cocina-doubt');
+    await expect(doubt).toContainText('Listo de Chuy sin comprobar', { timeout: 40_000 });
+
+    await doubt.getByRole('button', { name: 'Confirmar el Listo de Chuy' }).click();
+    const sheet = cook.getByRole('dialog', { name: 'Confirmar el Listo de Chuy' });
+    await expect(sheet).toBeVisible();
+    const marisol = sheet.getByRole('radio', { name: 'Marisol' });
+    if ((await marisol.count()) > 0) await marisol.click();
+    await expect(sheet.locator('.pos-void-pad')).toHaveAttribute('data-ready', 'true');
+    await typePin(cook, '1111');
+    await expect(sheet).toBeHidden();
+    await expect(ticketOf(cook, birria)).toHaveCount(0);
+
+    // The server keeps the "Listo" marked and the manager's vouch proven; the tile is ready.
+    await expect
+      .poll(
+        async () => {
+          const orders = (await serverOrders(page, own.id)) as unknown as Evented[];
+          const events = orders.flatMap((o) => o.events);
+          return events
+            .filter((e) => e.kind === 'kitchen_ready' || e.kind === 'event_vouched')
+            .map((e) => `${e.kind}:${String(e.unproven === true)}`);
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual(['kitchen_ready:true', 'event_vouched:false']);
+    await expect(chip(waiter, own.label)).toBeVisible({ timeout: 40_000 });
+    // And the ticket stays off Cocina once the server's copy comes back.
+    await nextPull(cook);
+    await expect(ticketOf(cook, birria)).toHaveCount(0);
   });
 });

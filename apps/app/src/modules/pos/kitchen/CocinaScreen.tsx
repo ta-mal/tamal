@@ -9,8 +9,18 @@ import { useOrderCommands } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
 import { orderTitle } from '../orders';
+import { usePosContext } from '../PosContext';
 import { K } from './kitchenStrings';
+import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
+
+/** #1580: the kitchen event a manager is confirming with their PIN. */
+interface Vouching {
+  orderId: string;
+  eventId: string;
+  what: string;
+  who: string;
+}
 
 const STATION_KEY = 'tamal.kitchen.station';
 /** A ticket waits this long before it turns amber, then red. */
@@ -54,9 +64,11 @@ function useNow(): number {
  * an order fact (`kitchen_ready`) that syncs like the others, so two screens agree.
  */
 export function CocinaScreen() {
-  const { orders, weightItems, kitchen, failed } = useKitchenOrders();
+  const { orders, weightItems, kitchen, names, failed } = useKitchenOrders();
   const stations = useStations();
   const commands = useOrderCommands();
+  const pos = usePosContext();
+  const [vouching, setVouching] = useState<Vouching | null>(null);
   const now = useNow();
   const [picked, setPicked] = useState<string | null>(remembered);
   const [error, setError] = useState<string | null>(null);
@@ -282,6 +294,32 @@ export function CocinaScreen() {
                     {K.remakeReason(ticket.remake.reason)}
                   </p>
                 )}
+                {ticket.doubtful.map((doubt) => {
+                  const what = doubt.kind === 'kitchen_ready' ? K.ready : K.check;
+                  const who = names.get(doubt.by) ?? K.someone;
+                  return (
+                    <p key={doubt.eventId} className="cocina-doubt" data-testid="cocina-doubt">
+                      <span>{K.doubt(what, who)}</span>
+                      {pos !== null && (
+                        <button
+                          type="button"
+                          className="cocina-doubt-button"
+                          aria-label={K.vouchFor(what, who)}
+                          onClick={() => {
+                            setVouching({
+                              orderId: ticket.orderId,
+                              eventId: doubt.eventId,
+                              what,
+                              who,
+                            });
+                          }}
+                        >
+                          {K.vouch}
+                        </button>
+                      )}
+                    </p>
+                  );
+                })}
                 {ticket.allergyLineIds.length > 0 &&
                   (ticket.allergyChecked || checking.has(ticket.key) ? (
                     <p className="cocina-checked" role="status" data-testid="cocina-checked">
@@ -313,6 +351,24 @@ export function CocinaScreen() {
             );
           })}
         </ol>
+      )}
+      {vouching !== null && pos !== null && (
+        <VouchSheet
+          what={vouching.what}
+          name={vouching.who}
+          authority={pos.authority}
+          onConfirm={async (manager, keys) => {
+            if (commands === null) throw new Error('no order commands');
+            await commands.vouchEvent(vouching.orderId, vouching.eventId, {
+              staffId: manager.id,
+              keys,
+            });
+            setVouching(null);
+          }}
+          onClose={() => {
+            setVouching(null);
+          }}
+        />
       )}
     </section>
   );

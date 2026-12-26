@@ -40,4 +40,13 @@ export const K = {
   checkFor: (title: string) => `Alergia revisada: ${title}`,
   checked: 'Alergia revisada',
   checkFailed: 'No se pudo marcar Revisado. Intenta otra vez.',
+  // DECISION (proposed, recommended default, 2026-12-26, #1580): a "Listo" or "Revisado" the
+  // server could not prove says so on its ticket ("Listo de Chuy sin comprobar"); "Confirmar"
+  // asks a manager's PIN (every time, as for "Marcar agotado") and the last digit confirms it.
+  // The cook can also just tap "Listo" or "Revisado" again.
+  doubt: (what: string, name: string) => `${what} de ${name} sin comprobar`,
+  someone: 'alguien',
+  vouch: 'Confirmar',
+  vouchFor: (what: string, name: string) => `Confirmar el ${what} de ${name}`,
+  vouchSub: 'Confírmalo solo si sabes que sí lo marcó. Se guarda con tu nombre.',
 } as const;

@@ -2317,6 +2317,7 @@ export type OrderEventKind =
   | 'kitchen_ready'
   | 'served'
   | 'allergy_checked'
+  | 'event_vouched'
   | 'line_remade';
 export type OrderEventData = { [key: string]: JsonValue };
 
@@ -2334,7 +2335,7 @@ export interface OrderEvent {
   kind: OrderEventKind;
   note?: string | null;
   reason_code?: string | null;
-  /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. */
+  /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. */
   unproven?: boolean;
   /** Since v0.122.0 (#1597, proposed): on a `line_remade`, what the dish thrown away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by weight) on the order's business date, times the line's quantity, rounded once. The server's, like `unproven`: set once when the server first stores the event, never changed, and what a push brings is ignored. Null: the dish has no recipe cost, the event is no remake, or the server has not answered yet. */
   waste_cost?: Centavos | null;

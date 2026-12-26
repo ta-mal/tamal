@@ -82,7 +82,12 @@ import {
   setGuests,
   setName,
 } from './transferDocs';
-import { recordAllergyChecked, recordKitchenReady, recordServed } from './kitchenDocs';
+import {
+  recordAllergyChecked,
+  recordEventVouched,
+  recordKitchenReady,
+  recordServed,
+} from './kitchenDocs';
 import {
   type Catalog,
   readCatalog,
@@ -328,6 +333,16 @@ export interface OrderCommands {
     orderId: string,
     stationId: string,
     lineIds: readonly string[],
+  ): Promise<Order>;
+  /**
+   * #1580: a manager vouches for a kitchen event of the order the server marked `unproven`, with
+   * their PIN (`authorizer.keys` makes the one proof of this vouch and is zeroed whatever
+   * happens): adds `event_vouched` naming it. The marked event keeps its mark.
+   */
+  vouchEvent(
+    orderId: string,
+    eventId: string,
+    authorizer: { staffId: string; keys: PinKeys },
   ): Promise<Order>;
   /**
    * #1543: "Lista para servir" tapped on a table's tile: adds `served` naming those dishes (a
@@ -1850,6 +1865,40 @@ export function createOrderCommands(
           false,
         ),
       ),
+
+    vouchEvent: async (orderId, eventId, { staffId, keys }) => {
+      try {
+        return await kitchening(() =>
+          onOrder(
+            orderId,
+            async (order, actor) => {
+              if (!(order.events ?? []).some((e) => e.id === eventId && e.unproven === true)) {
+                throw new PosError('not_found', 'no event of this order to vouch for');
+              }
+              const vouchId = uuidv7(actor.now);
+              const proof = await proveEventAuthorization(
+                keys,
+                staffId,
+                actor.deviceId,
+                vouchId,
+                actor.now,
+                'event_vouched',
+                order.id,
+                order.reopen_count ?? 0, // the cycle the vouch's `data.cycle` names
+              );
+              return recordEventVouched(
+                order,
+                { eventId, authorizedBy: staffId, authorizationProof: proof, vouchId },
+                actor,
+              );
+            },
+            false,
+          ),
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
 
     markServed: (orderId, lineIds, tappedAt) =>
       selling(() =>
