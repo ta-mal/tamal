@@ -36,6 +36,7 @@ export default function ErpModule(props: ModuleScreenProps) {
         canWrite: roleHasPermission(admin.role, 'inventory.write'),
         canWaste: roleHasPermission(admin.role, 'inventory.waste'),
         canReceive: roleHasPermission(admin.role, 'purchasing.write'),
+        canOrder: roleHasPermission(admin.role, 'purchasing.read'),
       };
     }
     if (tablet !== null && canOpenStock(tablet.permissions)) {
@@ -49,6 +50,7 @@ export default function ErpModule(props: ModuleScreenProps) {
         canWrite: false,
         canWaste: false,
         canReceive: false,
+        canOrder: false,
       };
     }
     return null;
