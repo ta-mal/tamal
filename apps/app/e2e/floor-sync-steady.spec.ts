@@ -26,14 +26,21 @@ const SIZES = [
 /** Long enough for two routine pulls (every 5 s) and the 1 s after which "Sincronizando…" shows. */
 const WATCH_MS = 13_000;
 
-/** Every distinct arrangement of the tables seen, frame by frame, for `ms`. */
-async function arrangementsSeen(page: Page, ms: number): Promise<string[]> {
+interface Seen {
+  arrangements: string[];
+  chipTexts: string[];
+}
+
+/** Every distinct arrangement of the tables and text of the sync note seen, frame by frame. */
+async function arrangementsSeen(page: Page, ms: number): Promise<Seen> {
   return page.evaluate(
     (watch) =>
-      new Promise<string[]>((resolve) => {
+      new Promise<Seen>((resolve) => {
         const seen = new Set<string>();
+        const texts = new Set<string>();
         const started = performance.now();
         const look = () => {
+          texts.add(document.querySelector('.sync-note')?.textContent ?? '');
           const tops: string[] = [];
           for (const el of document.querySelectorAll('.pos-table')) {
             const r = el.getBoundingClientRect();
@@ -43,7 +50,7 @@ async function arrangementsSeen(page: Page, ms: number): Promise<string[]> {
           }
           seen.add(tops.join(' '));
           if (performance.now() - started < watch) requestAnimationFrame(look);
-          else resolve([...seen]);
+          else resolve({ arrangements: [...seen], chipTexts: [...texts] });
         };
         look();
       }),
@@ -75,7 +82,15 @@ for (const size of SIZES) {
     await expect(page.getByText('No se pudo sincronizar', { exact: true })).toBeVisible();
     await expect(page.getByTestId('outbox-count')).toHaveText('1 sin subir');
 
+    // The pulls really run during the watch (a stopped engine would pass the checks below).
+    let pulls = 0;
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/v1/pos/sync/pull') pulls += 1;
+    });
     const seen = await arrangementsSeen(page, WATCH_MS);
-    expect(seen, 'the tables were in one place through every pull').toHaveLength(1);
+    expect(pulls, 'routine pulls ran while the tables were watched').toBeGreaterThanOrEqual(2);
+    expect(seen.arrangements, 'the tables were in one place through every pull').toHaveLength(1);
+    // Held through each pull: the chip never blinks to "Sincronizando…".
+    expect(seen.chipTexts.join(' | ')).not.toContain('Sincronizando');
   });
 }
