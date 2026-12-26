@@ -149,6 +149,7 @@ def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
 
 
 # TODO: #1620 a manager's screen to vouch for a flagged hand-over (no screen offers one yet).
+# TODO: #1622 work the chain out once per order per push, not once per named payment.
 def tip_in_doubt(order: Order, staff_id: UUID | None, paid_at: dt.datetime) -> bool:
     """Review round 2 (proposed): a tip paid at `paid_at` that `waiter_at` gives to `staff_id`
     but the hand-overs leave in doubt; a payout of it to him is flagged `tip_not_theirs` (stored,
@@ -159,12 +160,13 @@ def tip_in_doubt(order: Order, staff_id: UUID | None, paid_at: dt.datetime) -> b
       PIN session, to keep the next waiter's tips);
     - a marked hand-over from him, whoever made it, is dated in his time with the table before
       the payment (a third person's "Cambiar mesero": the tips may be the receiver's);
-    - a hand-over from the one who gave him the table to someone else, dated at or after the one
-      that gave it to him, does not count (skeptic review rounds 1 and 2: a receiver who
-      backdates her take, two tablets handing the table on at once or offline, where no clock
-      can tell which is right);
-    - his time with the table is the last and the order's `assigned_to` names someone no
-      hand-over names (a reassign with no hand-over).
+    - a hand-over from the one who gave him the table to someone else is dated at or after the
+      one that gave it to him, and does not count or is dated by the payment (skeptic review
+      rounds 1 to 3: a receiver who backdates her take, two tablets handing the table on at
+      once or offline, where no clock can tell which is right, or a giver's backdated cycle
+      through someone else);
+    - his time with the table is the last and the order's `assigned_to` names someone else (the
+      floor shows another waiter: a reassign with no hand-over, or one that does not count).
     """
     if staff_id is None:
         return False
@@ -191,16 +193,17 @@ def tip_in_doubt(order: Order, staff_id: UUID | None, paid_at: dt.datetime) -> b
         ):
             return True
     if k >= 0:
+        # skeptic review round 3: a counted one too, dated by then (a giver's backdated cycle
+        # through an accomplice pushes the receiver's take past her payment)
         took, counted = moves[chain[k]], set(chain)
         if any(
-            i not in counted and m.frm == took.frm and m.to not in (m.frm, staff)
-            and m.at >= took.at
+            m.frm == took.frm and m.to not in (m.frm, staff) and m.at >= took.at
+            and (i not in counted or m.at <= when)
             for i, m in enumerate(moves)
         ):  # fmt: skip
             return True
-    assigned = str(order.assigned_to)
-    named = {_end(e, "to") for e in order.events if e.kind is OrderEventKind.waiter_changed}
-    return k == len(chain) - 1 and assigned != staff and assigned not in named
+    # security review round 3: whatever the hand-overs say, which any tablet can add to
+    return k == len(chain) - 1 and str(order.assigned_to) != staff
 
 
 def hand_over_unverified(order: Order) -> bool:

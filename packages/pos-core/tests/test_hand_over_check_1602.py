@@ -108,13 +108,18 @@ def test_a_hand_over_by_a_third_waiter_is_kept_flagged_and_moves_no_tip() -> Non
     assert FLAG in held.flags and held.assigned_to == ANA
     assert waiter_at(held, at(30)) == WAITER
     # a card tip of the table after it stays Pedro's, but the server flags a payout of it to him
-    # (review round 2: never nobody's, which any tablet could cause); one before it is his clean
+    # (review round 2: never nobody's, which any tablet could cause); so is one before it while
+    # the floor shows Ana (round 3)
     tip = _tip(30, _move(1, 20, WAITER, ANA, by=BETO))
     to_pedro = _payout(1, 3683, [_pay_id(tip)])
     to_ana = _payout(2, 3683, [_pay_id(tip)]).model_copy(update={"from_staff_id": ANA})
     assert tips_paid_of([to_ana, to_pedro], orders=[tip]) == {_pay_id(tip): to_pedro.id}
     assert _doubted(tip, WAITER) and _doubted(tip, ANA)
-    assert not _doubted(_tip(10, _move(1, 20, WAITER, ANA, by=BETO)), WAITER)
+    before = _tip(10, _move(1, 20, WAITER, ANA, by=BETO))
+    assert _doubted(before, WAITER)
+    # skeptic review round 2: Beto's hand-over flags no payout of Pedro's tips from before it
+    # once the floor shows Pedro again
+    assert not _doubted(_stored(edit(before, 25, assigned_to=WAITER)), WAITER)
     # with a manager's authorization it counts; with no staff list nobody is checked
     authorized = _stored(_handed(TABLE, _move(1, 20, WAITER, ANA, by=BETO, authorized_by=MANAGER)))
     assert FLAG not in authorized.flags and waiter_at(authorized, at(30)) == ANA
@@ -130,6 +135,9 @@ def test_a_reassign_with_no_hand_over_is_flagged_and_moves_no_tip() -> None:
     # skeptic review round 2: a payout to Pedro of a tip while it shows Ana's is flagged
     reassigned = _stored(edit(_tip(30), 40, assigned_to=ANA))
     assert _doubted(reassigned, WAITER)
+    # security review round 3: a marked hand-over to Ana from someone else does not hide it
+    junk = _stored(reassigned, _handed(reassigned, _move(2, 45, BETO, ANA, by=CASHIER)))
+    assert junk.events[-1].unproven and _doubted(junk, WAITER)
 
 
 def test_two_quick_hand_overs_with_reversed_clocks_chain_in_their_real_order() -> None:
@@ -229,9 +237,11 @@ def test_a_take_that_clashes_with_a_later_hand_over_of_the_giver_is_flagged_on_i
     held = _stored(honest, _handed(honest, _move(4, 10, WAITER, ANA, by=ANA)))
     assert waiter_at(held, at(40)) == ANA
     assert FLAG in held.flags and _doubted(held, ANA)
-    # security review round 2: a hand-over of Pedro to himself after her take changes nothing
+    # security review round 2: a hand-over of Pedro to himself after her take leaves her the
+    # tip (it only flags her payout while the floor shows him, round 3)
     own = _tip(40, _move(1, 20, WAITER, ANA, by=ANA), _move(2, 30, WAITER, WAITER))
-    assert waiter_at(own, at(40)) == ANA and not _doubted(own, ANA)
+    assert waiter_at(own, at(40)) == ANA
+    assert not _doubted(_stored(edit(own, 45, assigned_to=ANA)), ANA)
     # a take with Pedro's hand-over in another time with the table raises nothing: Ana takes it
     # at 20 and gives it back at 30; Pedro hands it to Beto at 40
     cycle = (
@@ -243,6 +253,14 @@ def test_a_take_that_clashes_with_a_later_hand_over_of_the_giver_is_flagged_on_i
     assert FLAG not in again.flags
     assert [waiter_at(again, at(t)) for t in (25, 35, 45)] == [ANA, WAITER, BETO]
     assert not _doubted(_tip(25, *cycle), ANA)
+    assert not _doubted(_tip(45, *cycle), BETO)
+    # skeptic review round 3: after Ana takes it at 20 and a tip is paid at 25, Pedro's tablet
+    # pushes Pedro to Beto dated 15 and Beto back to Pedro dated 30, both his: they count and
+    # push Ana's take to 30, so the tip reads as Beto's; his payout of it is flagged
+    cycled = _tip(25, _move(1, 20, WAITER, ANA, by=ANA), _move(6, 15, WAITER, BETO),
+                  _move(7, 30, BETO, WAITER, by=WAITER))  # fmt: skip
+    assert waiter_at(cycled, at(25)) == BETO
+    assert _doubted(cycled, BETO)
 
 
 def test_a_hand_over_dated_ahead_of_the_server_is_marked_and_its_payout_flagged() -> None:

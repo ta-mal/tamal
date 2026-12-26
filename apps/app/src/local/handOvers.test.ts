@@ -129,6 +129,17 @@ describe('#1602 the hand-overs that count', () => {
     // a hand-over of Pedro to himself afterwards changes nothing
     const self = table([move(1, 20, PEDRO, ANA, false, ANA), move(2, 30, PEDRO, PEDRO)], ANA);
     expect(waiterAt(self, ms(40))).toBe(ANA);
+    // round 3: Pedro's backdated cycle through Beto pushes Ana's take to 30, as on the server
+    // (which flags Beto's payout of the tip paid at 25)
+    const cycled = table(
+      [
+        move(1, 20, PEDRO, ANA, false, ANA),
+        move(6, 15, PEDRO, BETO),
+        move(7, 30, BETO, PEDRO, false, PEDRO),
+      ],
+      ANA,
+    );
+    expect(waiterAt(cycled, ms(25))).toBe(BETO);
     // a receiver's in another time with the table still counts
     const cycle = table(
       [move(3, 20, PEDRO, ANA, false, ANA), move(4, 30, ANA, PEDRO), move(5, 40, PEDRO, BETO)],
