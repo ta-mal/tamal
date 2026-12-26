@@ -200,6 +200,7 @@ export function failedSendNote(failure: unknown): SendNote {
   // as a red entry), so only the stations sent without a ticket are told here.
   const { unprinted } = partialSend(failure);
   if (unprinted.length === 0) return { tone: 'bad', text: message };
+  // TODO: #1568 reprint and bill notes read offlineNow() too, as Enviar's does.
   const note = stationsNote(true, unprinted);
   return { ...note, text: `${message} ${note.text}`, lead: message };
 }

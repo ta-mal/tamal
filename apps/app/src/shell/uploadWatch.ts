@@ -33,5 +33,6 @@ export function watchUploads(
     const went = prev.watch - Math.max(0, outbox.refused - prev.refusedAtStart);
     return { ...NO_WATCH, done: went > 0 ? went : null };
   }
+  // TODO: #1568 count each order, not the most waiting at once.
   return { ...prev, watch: Math.max(prev.watch, outbox.waiting), done: null };
 }

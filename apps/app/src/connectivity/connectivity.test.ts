@@ -97,6 +97,19 @@ describe('the connectivity store', () => {
     connectivity.reportApi(true);
     expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
   });
+
+  it('a late answer while the device says offline does not undo it (TM-1563)', () => {
+    // The Wi-Fi went while a call was on its way: its answer lands after the `offline` event.
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      const connectivity = createConnectivity({ probe: () => Promise.resolve() });
+      expect(connectivity.getState().network).toBe('offline');
+      connectivity.reportApi(true);
+      expect(connectivity.getState()).toEqual({ network: 'offline', api: 'reachable' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('observeApi', () => {

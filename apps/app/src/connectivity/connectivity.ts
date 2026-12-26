@@ -50,15 +50,16 @@ export interface ConnectivityOptions {
 
 const RETRY_DELAYS_MS = [2000, 5000, 10_000, 20_000, 30_000] as const;
 
+/** The device says it has no network. Outside a browser the property does not exist: not offline. */
+function deviceSaysOffline(): boolean {
+  return typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine;
+}
+
 export function createConnectivity(options: ConnectivityOptions): Connectivity {
   const delays = options.retryDelaysMs ?? RETRY_DELAYS_MS;
   const listeners = new Set<() => void>();
   let state: ConnectivityState = {
-    // Outside a browser the property does not exist, and that is not "offline".
-    network:
-      typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine
-        ? 'offline'
-        : 'online',
+    network: deviceSaysOffline() ? 'offline' : 'online',
     api: 'unknown',
   };
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -104,8 +105,12 @@ export function createConnectivity(options: ConnectivityOptions): Connectivity {
     if (reachable) {
       retries = 0;
       stopRetrying();
-      // An answer from the server proves there is a network, whatever the device claims.
-      set({ network: 'online', api: 'reachable' });
+      // An answer from the server proves there is a network, whatever the device claimed before.
+      // TM-1563: but one that lands after the device said "offline" (the Wi-Fi went while it was
+      // on its way) does not undo that: "offline" is reliable, and the `online` event says when
+      // it is back. Otherwise the outage reads as "the server does not answer" and the printers
+      // are blamed for it.
+      set({ network: deviceSaysOffline() ? 'offline' : 'online', api: 'reachable' });
     } else {
       set({ ...state, api: 'unreachable' });
       if (state.network === 'online') scheduleRetry();

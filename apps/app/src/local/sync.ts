@@ -399,6 +399,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       set({ hasSnapshot });
       if (offline(connectivity.getState())) {
         // The device says there is no network: do not ask. What is on the device is enough.
+        // TODO: #1568 keep `upgradeRequired` here, as the connectivity listener does.
         await countOutbox(db, run.locationId);
         set({ phase: 'idle', problem: 'unreachable' });
         return;
@@ -678,6 +679,7 @@ export function syncStatus(state: SyncState): SyncStatus {
   // "Al día" only with nothing of this location on its way (TM-1563): a sale the server has not
   // confirmed is "Sincronizando…" until it is, or says the push failed.
   const { outbox } = state;
+  // TODO: #1568 decide what refused, misplaced and paused orders read instead of "Al día".
   if (outbox.waiting + outbox.cashWaiting === 0) return 'upToDate';
   return outbox.problem !== null && outbox.problem !== 'unreachable' ? 'attention' : 'syncing';
 }

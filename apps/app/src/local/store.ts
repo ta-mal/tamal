@@ -49,11 +49,25 @@ export async function rememberSession(session: PinSession): Promise<void> {
   }
 }
 
+const leaving = new Set<() => void>();
+
+/**
+ * TM-1563: told first, each time the tablet leaves its location (`forgetLocal`), so what a screen
+ * kept about that location ("Listo: se subieron N pedidos") ends before a new pairing starts.
+ */
+export function onForget(listener: () => void): () => void {
+  leaving.add(listener);
+  return () => {
+    leaving.delete(listener);
+  };
+}
+
 /**
  * Empties the local database because the tablet left its location (or never had one). A
  * database that will not open is left as it is: the next start without a pairing tries again.
  */
 export function forgetLocal(): void {
+  for (const listener of leaving) listener();
   lastFloor = null;
   // The printers and the tickets waiting for them belong to the location too.
   forgetPrinting();

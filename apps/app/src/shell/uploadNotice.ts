@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { localSync } from '../local/store';
+import { localSync, onForget } from '../local/store';
 import { syncStatus } from '../local/sync';
 import { NO_WATCH, type UploadWatch, watchUploads } from './uploadWatch';
 
@@ -43,6 +43,16 @@ function check(): void {
 
 localSync.subscribe(check);
 
+// The tablet left its location: what it counted, and a notice on screen, were that location's.
+// Told by `forgetLocal` itself, since a new pairing may start before the engine reads "off".
+onForget(() => {
+  watch = NO_WATCH;
+  clearTimeout(timer);
+  if (shown === null) return;
+  shown = null;
+  tell();
+});
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -51,6 +61,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** How many orders just went up after waiting with no internet; null: nothing to say. */
+export function uploadedNow(): number | null {
+  return shown;
+}
+
 export function useUploadedNotice(): number | null {
-  return useSyncExternalStore(subscribe, () => shown);
+  return useSyncExternalStore(subscribe, uploadedNow);
 }
