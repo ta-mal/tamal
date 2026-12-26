@@ -167,6 +167,8 @@ def line_shares(line: OrderLine, checks: Sequence[Check]) -> list[LineShare]:
     if not line.share_check_ids:
         return []
     seq = {c.id: c.seq for c in checks}
+    if any(c not in seq for c in line.share_check_ids):
+        raise ValueError(f"line {line.id}: a check that shares it is not in the order")
     ids = sorted(line.share_check_ids, key=lambda c: (seq[c], c))
     n = len(ids)
     a = line.amounts

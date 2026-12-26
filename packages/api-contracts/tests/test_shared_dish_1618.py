@@ -202,3 +202,10 @@ def test_a_check_shares_a_dish_once_and_the_ids_come_back_in_order() -> None:
     with pytest.raises(ValidationError):
         line(1, 1000, shares=(1, 1, 2))
     assert line(1, 1000, check_n=2, shares=(3, 2)).share_check_ids == [_id(1, 2), _id(1, 3)]
+
+
+def test_line_shares_says_so_when_a_sharing_check_is_missing() -> None:
+    # A document that skipped the models: the money rules answer ValueError, as documented.
+    shared = line(1, 1000, check_n=1, shares=(1, 2))
+    with pytest.raises(ValueError, match="not in the order"):
+        line_shares(shared, [check(1)])

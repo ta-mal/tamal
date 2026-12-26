@@ -1,5 +1,5 @@
 """#1618 (proposed, recommended default): a dish shared by checks keeps `share_check_ids` on the
-server (migration 20261226100000) as part of the line's `check` fact: the document answers it, a
+server (migration 20261226120000) as part of the line's `check` fact: the document answers it, a
 later push with a later clock changes it (sharing and unsharing), and two tablets end the same in
 either order of arrival, each check paying its part."""
 
