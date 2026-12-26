@@ -58,8 +58,8 @@ export function useUndoCharge(): {
 }
 
 /**
- * "Deshacer cobro" (#1287) on the Cobrado sheet: for 10 seconds after a whole cash payment closed
- * the bill, its taker takes it back with one tap. The toast, which shows the same button once
+ * "Deshacer cobro" (#1287) on the Cobrado sheet: for 10 seconds after a cash payment (a minute
+ * after a card payment, #1610), its taker takes it back with one tap. The toast, which shows the same button once
  * the sheet is gone, stays out of the way while this one is up.
  */
 export function UndoOnSheet({ paymentId, onUndone }: { paymentId: string; onUndone: () => void }) {
@@ -103,8 +103,9 @@ export function UndoChargeToast({ onOpen }: { onOpen: (target: OrderTarget) => v
   const { offer: standing, busy, error, undo } = useUndoCharge();
   const onSheet = useUndoOnSheet();
   // A part payment is undone on the Cobrado sheet only: a toast would sit over the bar of the
-  // order that is still open for 10 seconds.
-  const offer = onSheet || standing?.closed === false ? null : standing;
+  // order that is still open for 10 seconds. So is a card payment (#1610): until "Listo".
+  const offer =
+    onSheet || standing?.closed === false || standing?.method === 'card' ? null : standing;
   const [done, setDone] = useState<{ target: OrderTarget; text: string } | null>(null);
   useEffect(() => {
     if (done === null) return;

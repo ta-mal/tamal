@@ -102,6 +102,10 @@ export function SplitSheet({
     );
   }, [order, mode, count, placement]);
 
+  // #1618: "Por asiento" is lit only while the sheet still shows that split; once the person
+  // switches mode or moves a dish, the mode chip they chose is the lit one.
+  const bySeatShown = bySeatSaved && keepsSeats;
+
   // What the order would look like: the check totals, or the refusal that stops it.
   const preview = useMemo(() => {
     const actor = { by: order.opened_by, deviceId: order.device_id, now: Date.now() };
@@ -222,10 +226,10 @@ export function SplitSheet({
                 <button
                   type="button"
                   className="pos-chip pos-split-seat"
-                  aria-pressed={bySeatSaved}
+                  aria-pressed={bySeatShown}
                   disabled={busy}
                   onClick={() => {
-                    if (bySeatSaved) {
+                    if (bySeatShown) {
                       onClose();
                     } else {
                       void run(onBySeat);

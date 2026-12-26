@@ -119,8 +119,9 @@ def test_somebody_elses_payment_is_not_undone_with_no_manager() -> None:
     assert SyncFlag.permission_missing in flags_of(undone(by=WAITER))
 
 
-def test_a_card_payment_is_not_undone_this_way() -> None:
-    assert SyncFlag.permission_missing in flags_of(undone(charged("card")))
+def test_a_transfer_payment_is_not_undone_this_way() -> None:
+    # #1610: a card payment is (`test_undo_card_1610.py`); a transfer keeps the manager rule.
+    assert SyncFlag.permission_missing in flags_of(undone(charged("transfer")))
 
 
 def test_a_reopening_by_somebody_else_is_not_covered() -> None:
@@ -181,10 +182,10 @@ def test_a_part_payment_undo_has_the_same_limits_as_a_whole_one() -> None:
     assert SyncFlag.permission_missing in flags_of(reversed_with(by=WAITER))
     assert SyncFlag.permission_missing in flags_of(reversed_with(at=at(100 + 61)))
     assert SyncFlag.permission_missing in flags_of(reversed_with(reason_code="wrong_method"))
-    card = edit(base, 100, payments=[payment(1, 500, t=100, method="card")])
+    transfer = edit(base, 100, payments=[payment(1, 500, t=100, method="transfer")])
     back = reversal(105, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
     assert SyncFlag.permission_missing in flags_of(
-        edit(card, 105, payments=with_payment(card, PAID, reversal=back))
+        edit(transfer, 105, payments=with_payment(transfer, PAID, reversal=back))
     )
 
 
