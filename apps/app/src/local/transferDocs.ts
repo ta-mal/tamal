@@ -315,6 +315,8 @@ export function mergeOrders(
       ...line,
       id,
       check_id: home.id,
+      // #1618: the checks that shared it are the other bill's; the copy sits on `home` alone.
+      share_check_ids: [],
       created_at: at,
       created_by: actor.by,
       device_id: actor.deviceId,

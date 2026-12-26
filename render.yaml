@@ -36,8 +36,8 @@ services:
       # app calls Supabase Auth itself with it (TM-618). Public by design; never the service-role key.
       - key: TAMAL_AUTH_ANON_KEY
         sync: false
-      - key: TAMAL_MIN_APP_VERSION  # 0.10.0 is the first app that skips a forged kitchen event (#1580); 0.9.0 the first where a waiter keeps her cash tips (#1576)
-        value: 0.10.0
+      - key: TAMAL_MIN_APP_VERSION  # 0.11.0 is the first app that reads a dish shared by checks (#1618); 0.10.0 the first that skips a forged kitchen event (#1580)
+        value: 0.11.0
       - key: TAMAL_POS_DB_CONNECTIONS  # the POS connection cap until the pool (#452)
         value: "10"
       - key: TAMAL_HOURLY_JOBS

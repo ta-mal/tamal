@@ -106,8 +106,10 @@ export function racedTakeOffs(
   // #1539 item 9 (proposed, recommended default): a dish every check shares (an equal split, or
   // no seat in a split by seat) is on a paid check when any check took a payment, as on the
   // server (`paid_carries.py` `on_paid_checks`).
+  // #1618 (proposed): a dish some checks share is on each of them (`on_paid_checks` too).
   const onPaid = (copy: OrderLine): boolean =>
     paid.has(copy.check_id) ||
+    (copy.share_check_ids ?? []).some((check) => paid.has(check)) ||
     (paid.size > 0 &&
       (target.split_mode === 'equal' || (target.split_mode === 'by_seat' && copy.seat == null)));
   const folds = (target.events ?? [])

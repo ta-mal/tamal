@@ -91,6 +91,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.10.0')).toBe(true);
   });
 
+  // #1618 (proposed, recommended default): an app from before 0.11.0 does not read
+  // `share_check_ids`: it bills a dish checks share whole to its first check, and a split it
+  // saves would move the dish off the checks that share it. 0.11.0 is the first that reads it.
+  it('is 0.11.0 or newer, so a tablet that bills a shared dish to one check is stopped', () => {
+    expect(atLeast(least ?? '0', '0.11.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

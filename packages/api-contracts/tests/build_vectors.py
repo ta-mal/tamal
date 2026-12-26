@@ -46,9 +46,11 @@ def line(
     discount: p.Discount | None = None,
     void: bool = False,
     seat: int | None = None,
+    shares: tuple[int, ...] = (),
 ) -> p.OrderLine:
     return p.OrderLine(
         seat=seat,
+        share_check_ids=[_id(1, n) for n in shares],
         id=_id(2, n),
         menu_item_id=_id(3, n),
         name=f"Item {n}",
@@ -313,6 +315,51 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
             "total": 162001,
             "discount": 18000,
             "check_totals": [103501, 58500],
+        },
+    ),
+    (
+        "shared_dish_two_checks",
+        "#1618 (v0.131.0): a $90.01 botana shared by checks 1 and 2 of a split by dish: 45.01 + "
+        "45.00, the odd centavo to check 1; its IVA 12.42 splits 6.21 + 6.21 on top of each "
+        "check's own dish.",
+        order(
+            [
+                line(1, 10000, check_n=1),
+                line(2, 20000, check_n=2),
+                line(3, 9001, check_n=1, shares=(1, 2)),
+            ],
+            checks=[check(1), check(2)],
+            split="by_item",
+        ),
+        {
+            "total": 39001,
+            "tax": 5380,
+            "check_totals": [14501, 24500],
+            "check_taxes": [2000, 3380],
+        },
+    ),
+    (
+        "shared_dish_three_checks_discounted",
+        "#1618: a $100.00 dish shared by checks 1 to 3, then by checks 2 and 3 only a $45.01 one, "
+        "with a 10 % order discount. 10 % of 1,645.01 is 164.50: each $500.00 dish nets 450.00, "
+        "the first shared one 90.00 (30.00 each), the second 40.51 (20.26 + 20.25: check 2 is "
+        "the first of those sharing it).",
+        order(
+            [
+                line(1, 50000, rate="0", check_n=1),
+                line(2, 50000, rate="0", check_n=2),
+                line(3, 50000, rate="0", check_n=3),
+                line(4, 10000, rate="0", check_n=1, shares=(1, 2, 3)),
+                line(5, 4501, rate="0", check_n=2, shares=(2, 3)),
+            ],
+            checks=[check(1), check(2), check(3)],
+            split="by_item",
+            discount=disc("percent", percent="10"),
+        ),
+        {
+            "total": 148051,
+            "discount": 16450,
+            "check_totals": [48000, 50026, 50025],
         },
     ),
     (

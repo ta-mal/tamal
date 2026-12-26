@@ -1141,8 +1141,8 @@ export function OrderScreen({
           onEqual={async (parts) => {
             await commands.splitEqual(order.id, parts);
           }}
-          onByItem={async (count, placement) => {
-            await commands.splitByItem(order.id, count, placement);
+          onByItem={async (count, placement, shares) => {
+            await commands.splitByItem(order.id, count, placement, shares);
           }}
           onBySeat={async () => {
             await commands.splitBySeat(order.id);

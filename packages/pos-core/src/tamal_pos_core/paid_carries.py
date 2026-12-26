@@ -18,9 +18,12 @@ def on_paid_checks(order: Order, held: Order | None) -> set[UUID]:
     #1539 item 9: a dish every check of a split shares (any dish of an equal split, a dish with no
     seat in a split by seat, by the split as the server held it or as this push leaves it) is on
     every check, so a payment on any check of the order holds it, as on the tablet
-    (`foldCopies.ts` `racedTakeOffs`)."""
+    (`foldCopies.ts` `racedTakeOffs`).
+
+    #1618 (proposed): a dish some checks share (`share_check_ids`, as held or as pushed) is on
+    each of them, so a payment on any of those checks holds it."""
     payments = {x.id: x for x in (*(held.payments if held is not None else ()), *order.payments)}
-    was = {x.id: x.check_id for x in held.lines} if held is not None else {}
+    was = {x.id: {x.check_id, *x.share_check_ids} for x in held.lines} if held is not None else {}
     modes = {order.split_mode, *((held.split_mode,) if held is not None else ())}
     found: set[UUID] = set()
     for line in order.lines:
@@ -28,7 +31,7 @@ def on_paid_checks(order: Order, held: Order | None) -> set[UUID]:
         if void is None:
             continue
         shared = SplitMode.equal in modes or (SplitMode.by_seat in modes and line.seat is None)
-        checks = {line.check_id, was.get(line.id, line.check_id)}
+        checks = {line.check_id, *line.share_check_ids, *was.get(line.id, ())}
         if any(
             (shared or x.check_id in checks)
             and x.created_at <= void.at
