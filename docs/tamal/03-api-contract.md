@@ -1,14 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.124.0** (`API_VERSION` 0.124.0; v0.124.0, 2026-12-26, #1597, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.125.0** (`API_VERSION` 0.125.0; v0.125.0, 2026-12-26, #1597, proposed, recommended
 default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
 changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
 amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
 the order's business date x the line's quantity, null without one; a device's value is ignored), `kitchen_ready.data.remake_ids`
 (a REHACER ticket's "Listo") and `ShiftReport.remakes_count` / `remakes_cost` / `remakes_without_cost` (the remakes of the orders
 counted as sales); migration `20261226070000_pos_line_remade.sql`; minimum app unchanged, 0.10.0 (an older Cocina ignores the
-remake, the remaking tablet prints its paper); HEADS-UP: reserved as 0.122.0, but TM-1565 (#1598) merged 0.122.0 and TM-1591
-(#1607) 0.123.0 first, so this takes 0.124.0; v0.123.0, 2026-12-26, #1591, proposed, recommended default:
+remake, the remaking tablet prints its paper); HEADS-UP: reserved as 0.122.0, but TM-1565 (#1598), TM-1591 (#1607) and TM-1610
+(#1611) merged 0.122.0 to 0.124.0 first, so this takes 0.125.0; v0.124.0, 2026-12-26, #1610, proposed, recommended default
+(ERMO did not answer): no field changes, no migration; the no-PIN "Deshacer cobro" covers the charger's own `card` payment too, for a
+terminal that failed after Cobrar, with wider windows (button 60 s, dates 90 s, server receipt 120 s; section 5.1 rule 2e; shared vectors
+`vectors/undo_charge.json`); minimum app version unchanged (an older tablet never makes a card undo and reads one like any reversal);
+0.122.0 (TM-1565, #1598) and 0.123.0 (TM-1591, #1607) merged first;
+v0.123.0, 2026-12-26, #1591, proposed, recommended default:
 a `tip_payout` pays only the card tips of the waiter it names, the one who held the order when the payment was made (`waiter_changed`
 events and `opened_by`, never `assigned_to` alone), read alike by every device and the server; three `happened` flags set on a payout when it arrives and the
 server holds the payments it names: `tip_not_theirs`, `tip_amount_mismatch`, `tip_paid_self` (the last needs no payment); payouts are
@@ -1301,7 +1306,15 @@ The details:
    (the undo then equals never having charged). A tablet that was offline between the charge
    and the undo, or whose push waits more than a minute, needs the manager. The undone payment
    leaves every total (`paid`, the corte, "Mi turno") like any reversed payment, and the two
-   facts are the audit trail. No field changes; no migration.
+   facts are the audit trail. No field changes; no migration. From v0.124.0 (#1610, proposed,
+   recommended default; ERMO did not answer) a `card` payment is undone the same way, for a
+   terminal that failed after the cashier recorded the payment: every condition above holds
+   with `card` in place of `cash`, and its windows are wider, the tablet offering the button
+   for 60 seconds on the Cobrado sheet only, the reversal dated at most 90 seconds after the
+   payment, and the server receiving it at most 120 seconds after it first stored the
+   payment. `transfer`, `other` and `qr` keep the manager rule. Each method's windows are in
+   the shared vectors `vectors/undo_charge.json`, which the server and the tablet test
+   themselves against.
 
 2f. **A join carries a take-off to the other copy of the dish** (v0.82.0, proposed, #1444;
    recommended default, ERMO did not answer). Two tablets that fold one bill into two bills of
@@ -2433,7 +2446,7 @@ events in any order of arrival; a line is served from the earliest `served` even
 it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
 dishes not served, and only tickets of stations of kind `kitchen`.
 
-**A dish made again, "Rehacer"** (since v0.124.0, #1597, proposed, recommended default "rehacer-libre").
+**A dish made again, "Rehacer"** (since v0.125.0, #1597, proposed, recommended default "rehacer-libre").
 A waiter's "Rehacer" on a sent dish adds an `OrderEvent` of kind `line_remade` with `by`, `at`, `note`
 (what changes, "Sin cebolla"; null when nothing does), `reason_code` (optional: `cliente`, `mal_hecho`,
 `accidente`, `REMAKE_REASONS`) and `data`: `line_id` (the dish) and `station_id` (where its REHACER ticket

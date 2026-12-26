@@ -215,7 +215,8 @@ def _order_has_permissions(
         # (#1271, `auto_join`).
         if line.void is not None and line.sent_at is not None and line.id not in auto.lines:
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
-    # A charger's undo of their own whole cash payment, seconds old, needs no manager (#1287).
+    # A charger's undo of their own cash or card payment, seconds old, needs no manager (#1287,
+    # #1610).
     # Not one the server received too long after the payment (#1334, `unvouched`): the dates
     # that bound it are the tablet's word.
     undo = undo_charge_of(order, unvouched)
