@@ -188,6 +188,27 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
       ],
     } as unknown as Order;
     expect(waiterAt(between, Date.parse('2026-12-13T19:10:00Z'))).toBe(ANA);
+    // set to Ana with no hand-over, then Ana to id(13) and back: no hand-over leads to Ana from
+    // Pedro, so Pedro's earlier tip stays his
+    const roundTrip = {
+      ...card,
+      assigned_to: ANA,
+      events: [
+        move(13, '2026-12-13T19:30:00Z', ANA, id(13)),
+        move(14, '2026-12-13T19:31:00Z', id(13), ANA),
+      ],
+    } as unknown as Order;
+    expect(waiterAt(roundTrip, Date.parse(T1))).toBe(PEDRO);
+    // silent reassign to Ana, the app's hand-over from her to id(13), then silent reassigns:
+    // assigned_to alone moves nothing
+    const broken = (to: string) =>
+      ({
+        ...card,
+        assigned_to: to,
+        events: [move(12, '2026-12-13T19:20:00Z', ANA, id(13))],
+      }) as unknown as Order;
+    const after = Date.parse('2026-12-13T20:00:00Z');
+    expect(waiterAt(broken(PEDRO), after)).toBe(waiterAt(broken(id(13)), after));
     // #1275: two quick hand-overs whose clocks came out reversed still read assigned_to
     const quick = {
       ...card,

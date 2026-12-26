@@ -298,6 +298,27 @@ def test_a_tip_between_two_hand_overs_with_reversed_clocks_is_the_middle_holders
     assert waiter_at(both, at(45)) == ANA
 
 
+def test_a_silent_reassign_then_a_hand_over_there_and_back_never_takes_her_tip() -> None:
+    # review: Pedro was paid; a modified tablet sets the table to Ana with no hand-over; in the
+    # app Ana hands it to the cashier and the cashier back to her. No hand-over leads to Ana
+    # from Pedro, who opened it, so before them the table is still his
+    paid_at = CARD.payments[0].created_at
+    moved = edit(CARD, 30, assigned_to=ANA)
+    there = _handed(moved, 40, to=OTHER_CASHIER, frm=ANA)
+    back = _handed(there, 41, to=ANA, frm=OTHER_CASHIER)
+    assert waiter_at(back, paid_at) == WAITER
+
+
+def test_assigned_to_alone_never_picks_the_holder_after_a_broken_history() -> None:
+    # security review: a silent reassign to Ana, then the app's own hand-over from her to the
+    # cashier, then silent reassigns to Pedro or to the cashier: assigned_to alone moves nothing
+    moved = edit(CARD, 10, assigned_to=ANA)
+    handed = _handed(moved, 20, to=OTHER_CASHIER, frm=ANA)
+    to_pedro = edit(handed, 30, assigned_to=WAITER)
+    to_cashier = edit(handed, 30, assigned_to=OTHER_CASHIER)
+    assert waiter_at(to_pedro, at(60)) == waiter_at(to_cashier, at(60))
+
+
 def test_quick_hand_overs_with_clocks_out_of_order_still_read_assigned_to() -> None:
     # #1275: Pedro to Ana to the cashier on a fast tablet; the events' clocks came out reversed
     paid_at = CARD.payments[0].created_at

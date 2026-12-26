@@ -81,8 +81,8 @@ def _staff(value: object) -> UUID | None:
 
 def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
     """Who held the order at `at`: the waiter before the first hand-over (`waiter_changed`) that
-    came after it, else the one the last hand-over before it named, else `assigned_to` (#1275:
-    after the last hand-over the order's own clock answers) when backed (`_holder`). The app's
+    came after it, else the one the last hand-over before it named, else after the last one
+    the holder the hand-overs leave (`_holder`), never `assigned_to` alone. The app's
     `waiterAt`; a `from` or `to` that is no id is nobody (None)."""
     moves = sorted(
         (
@@ -98,12 +98,11 @@ def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
     if not moves:
         return _holder(order, pairs)
     when = _ms(at)
-    # security review: before the first hand-over the table was its `from` only when a fact
-    # backs her (she opened it, or a hand-over named her as `to`: #1275, clocks reversed); else
-    # who opened it, as a silent reassign can steer that `from`
+    # security review: before the first hand-over the table was its `from` only when hand-overs
+    # lead to her from who opened it (#1275, clocks reversed); else who opened it, as a silent
+    # reassign can steer that `from`
     first = pairs[0][0]
-    backed = first == str(order.opened_by) or any(to == first for _, to in pairs)
-    who: UUID | None = _staff(first) if backed else order.opened_by
+    who: UUID | None = _staff(first) if first in _reached(order, pairs) else order.opened_by
     for (moved_at, _, _, _), (_, to) in zip(moves, pairs, strict=True):
         if moved_at > when:
             return who
@@ -111,26 +110,38 @@ def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
     return _holder(order, pairs)
 
 
+def _reached(order: Order, moves: list[tuple[str, str]]) -> set[str]:
+    """Who opened the order and everyone hand-overs lead to from her, in any clock order."""
+    seen = {str(order.opened_by)}
+    grew = True
+    while grew:
+        grew = False
+        for frm, to in moves:
+            if frm in seen and to not in seen:
+                seen.add(to)
+                grew = True
+    return seen
+
+
 def _holder(order: Order, moves: list[tuple[str, str]]) -> UUID | None:
-    """`assigned_to` when the facts never rewritten back it: who opened the order counts 1, each
-    hand-over adds 1 to its `to` and takes 1 from its `from` (the app writes one with every
-    change), and only someone above 0 holds it; in any order of the events' clocks (#1275) only
-    the holder ends above 0, and a clock is the tablet's, so the order of the events is not
-    trusted. Else, a reassign with no hand-over (security review, #1591; flagged by #1602
-    later): the only person above 0, else the last hand-over's `to`. Counted by the ids as
-    written, as the app does; an id that is not one reads as nobody (None). The cost: when two
-    offline tablets hand the same table on at once, nobody or the wrong one ends above 0
-    (#1602)."""
+    """Who holds the order after its last hand-over, from the facts never rewritten, never from
+    `assigned_to` (security review, #1591: a reassign with no hand-over, and the app's next
+    hand-over `from` it, must not move a tip; #1602 flags it later): who opened the order counts
+    1 and each hand-over adds 1 to its `to` and takes 1 from its `from`, so in an honest history
+    the holder alone ends at 1 in any order of the events' clocks (#1275), and a clock is the
+    tablet's. Else (a broken history) the last hand-over's `to` above 0, else the last `to`.
+    Counted by the ids as written, as the app does; an id that is not one reads as nobody
+    (None). The cost: when two offline tablets hand the same table on at once, the wrong one
+    can end above 0 (#1602)."""
     held: dict[str, int] = {str(order.opened_by): 1}
     for frm, to in moves:
         held[to] = held.get(to, 0) + 1
         held[frm] = held.get(frm, 0) - 1
-    if held.get(str(order.assigned_to), 0) > 0:
-        return order.assigned_to
     above = [who for who, n in held.items() if n > 0]
     if len(above) == 1:
         return _staff(above[0])
-    return _staff(moves[-1][1]) if moves else order.opened_by
+    later = [to for _, to in moves if held[to] > 0] or [to for _, to in moves]
+    return _staff(later[-1]) if later else order.opened_by
 
 
 def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:

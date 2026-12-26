@@ -74,7 +74,8 @@ export function tipsPaidOf(
 
 /**
  * Who held the order when it was paid at `atMs`: the waiter before the first hand-over that came
- * after it, else the one the last hand-over before it named, else the current one. A tip stays
+ * after it, else the one the last hand-over before it named, else the one the hand-overs leave
+ * holding it (`holderOf`; never `assigned_to` alone, #1591 security review). A tip stays
  * with the person who served the table when it was paid, even if the table is handed over later.
  */
 // TODO: #1602: leave out hand-overs the server flags (a `from` that was not the holder then, or
@@ -90,29 +91,46 @@ export function waiterAt(order: Order, atMs: number): string {
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   const first = moves[0];
   if (first === undefined) return holderOf(order, []);
-  // #1591 security review: before the first hand-over the table was its `from` only when a fact
-  // backs her (she opened it, or a hand-over named her as `to`: #1275, clocks reversed); else who
-  // opened it, as a silent reassign can steer that `from`
-  const backed = first.from === order.opened_by || moves.some((m) => m.to === first.from);
-  let who = backed ? first.from : order.opened_by;
+  // #1591 security review: before the first hand-over the table was its `from` only when
+  // hand-overs lead to her from who opened it (#1275, clocks reversed); else who opened it, as a
+  // silent reassign can steer that `from`
+  let who = reachedFrom(order.opened_by, moves).has(first.from) ? first.from : order.opened_by;
   for (const move of moves) {
     if (move.at > atMs) return who;
     who = move.to;
   }
-  // #1275: after the last hand-over the order's own `assigned_to` answers: its clock is pushed
-  // past the previous change, while an event carries the tablet's clock, so two quick hand-overs
-  // from a fast tablet can leave the events in another order than the real one.
+  // #1275: an event carries the tablet's clock, so two quick hand-overs from a fast tablet can
+  // leave the events in another order than the real one: after the last, the counts answer.
   return holderOf(order, moves);
 }
 
+/** Who opened the order and everyone hand-overs lead to from her, in any clock order. */
+function reachedFrom(
+  openedBy: string,
+  moves: readonly { from: string; to: string }[],
+): Set<string> {
+  const seen = new Set([openedBy]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const { from, to } of moves) {
+      if (seen.has(from) && !seen.has(to)) {
+        seen.add(to);
+        grew = true;
+      }
+    }
+  }
+  return seen;
+}
+
 /**
- * `assigned_to` when the facts never rewritten back it: who opened the order counts 1, each
- * hand-over adds 1 to its `to` and takes 1 from its `from` (`changeWaiter` writes one with every
- * change), and only someone above 0 holds it; in any order of the events' clocks (#1275) only the
- * holder ends above 0, and a clock is the tablet's, so the order of the events is not trusted.
- * Else, a reassign with no hand-over (#1591 security review; the server flags it later, #1602):
- * the only person above 0, else the last hand-over's `to`. The cost: when two offline tablets
- * hand the same table on at once, nobody or the wrong one ends above 0 (#1602).
+ * Who holds the order after its last hand-over, from the facts never rewritten, never from
+ * `assigned_to` (#1591 security review: a reassign with no hand-over, and `changeWaiter`'s next
+ * hand-over from it, must not move a tip; the server flags it later, #1602): who opened the order
+ * counts 1 and each hand-over adds 1 to its `to` and takes 1 from its `from`, so in an honest
+ * history the holder alone ends at 1 in any order of the events' clocks (#1275). Else (a broken
+ * history) the last hand-over's `to` above 0, else the last `to`. The cost: when two offline
+ * tablets hand the same table on at once, the wrong one can end above 0 (#1602).
  */
 function holderOf(order: Order, moves: readonly { from: string; to: string }[]): string {
   const held = new Map<string, number>([[order.opened_by, 1]]);
@@ -120,10 +138,11 @@ function holderOf(order: Order, moves: readonly { from: string; to: string }[]):
     held.set(to, (held.get(to) ?? 0) + 1);
     held.set(from, (held.get(from) ?? 0) - 1);
   }
-  if ((held.get(order.assigned_to) ?? 0) > 0) return order.assigned_to;
   const above = [...held].filter(([, n]) => n > 0).map(([who]) => who);
   if (above.length === 1) return above[0] ?? order.opened_by;
-  return moves.at(-1)?.to ?? order.opened_by;
+  const tos = moves.map((m) => m.to);
+  const later = tos.filter((to) => (held.get(to) ?? 0) > 0);
+  return (later.length > 0 ? later : tos).at(-1) ?? order.opened_by;
 }
 
 export interface WaiterTips {
