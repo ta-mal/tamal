@@ -1,4 +1,4 @@
-import type { DecimalString, Order, OrderLine } from '@tamal/api-client';
+import type { DecimalString, LineAllergy, Order, OrderLine } from '@tamal/api-client';
 import { lineGross } from '@tamal/money';
 import { voidedQty } from '../../../local/orderDocs';
 import { isSent } from '../orders';
@@ -186,6 +186,7 @@ export function inputOf(
   unitPrice: number;
   options: { optionId: string; qty: number }[];
   note: string | null;
+  allergy: LineAllergy | null;
   seat: number | null;
 } {
   return {
@@ -197,6 +198,8 @@ export function inputOf(
       qty: modifier.qty ?? 1,
     })),
     note: line.note ?? null,
+    // #1547: one more or one less of a dish marked "Alergia" keeps the mark.
+    allergy: line.allergy ?? null,
     seat: line.seat ?? null,
   };
 }

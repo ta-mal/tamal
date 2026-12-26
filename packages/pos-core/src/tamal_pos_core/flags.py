@@ -177,11 +177,13 @@ def _order_has_permissions(
     # The person an order is assigned to (a hand-over, TM-850) sells too.
     sellers.append(order.assigned_to)
     needs += [(Permission.pos_sell, who, None) for who in sellers if who in staff]
-    # "Listo" on a Cocina ticket (TM-1441): its person needs `pos.kitchen`, no authorizer.
+    # "Listo" on a Cocina ticket (TM-1441), and its "Revisado" on an allergy (#1547): its person
+    # needs `pos.kitchen`, no authorizer.
     needs += [
         (Permission.pos_kitchen, event.by, None)
         for event in order.events
-        if event.kind is OrderEventKind.kitchen_ready and event.by in staff
+        if event.kind in {OrderEventKind.kitchen_ready, OrderEventKind.allergy_checked}
+        and event.by in staff
     ]
     # "Lista para servir" tapped on the floor (#1543): a waiter's act, `pos.sell`, no authorizer.
     needs += [

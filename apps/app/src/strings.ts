@@ -682,6 +682,20 @@ export const S = {
         sulfites: 'Sulfitos',
       },
     },
+    // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25,
+    // #1547): the note sheet's red "Alergia" row offers the dish's own allergens and "Otra"; a
+    // chip tap adds the dish marked, as a quick note does; "Otra" asks for the note.
+    allergy: {
+      label: 'Alergia',
+      other: 'Otra',
+      otherHint: 'Escribe en la nota a qué es alérgico.',
+      writeOther: 'Escribe la alergia en la nota',
+      chip: (name: string) => `Alergia: ${name}`,
+      otherRead: 'Otra (ver nota)',
+      andOther: (names: string) => `${names} y otra (ver nota)`,
+      line: (text: string) => `Alergia: ${text}`,
+      checked: 'Revisado por cocina',
+    },
     item: {
       rule: (min: number, max: number) =>
         min === 0

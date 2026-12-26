@@ -197,5 +197,6 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "pos_left_received_held.sql",
         "order_event_served.sql",
         "menu_item_dish_info.sql",
+        "pos_line_allergy.sql",
     ]
     assert all(n.split("_", 1)[0].isdigit() and len(n.split("_", 1)[0]) == 14 for n in names)

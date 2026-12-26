@@ -275,8 +275,12 @@ describe('the ticket rows', () => {
       unitPrice: 5000,
       options: [{ optionId: 'o', qty: 2 }],
       note: 'sin cebolla',
+      allergy: null,
       seat: 2,
     });
     expect(inputOf(line('b', 0), 1)).toMatchObject({ options: [], note: null, seat: null });
+    // #1547: one more of a dish marked "Alergia" keeps the mark.
+    const marked = line('c', 0, { allergy: { allergens: ['peanut'], other: false } });
+    expect(inputOf(marked, 2).allergy).toEqual({ allergens: ['peanut'], other: false });
   });
 });
