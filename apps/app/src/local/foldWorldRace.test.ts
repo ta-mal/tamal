@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { racedTakeOffs } from './foldCopies';
 import { World } from './foldWorld.testing';
 import { rescueOne } from './foldRescue';
-import { kitchenVoids } from './shiftRules';
+import { kitchenVoids } from './corteVoids';
 
 /**
  * #1447 (proposed, recommended default): a take-off that raced a fold. A manager takes C's dish
  * off on one tablet while another tablet, which still saw it live, folds C into A. When the
  * take-off is the earlier void it stands on C, and the tablet that rang the dish carries it on to
- * A's copy once it sees C folded away: the dish is off on every bill, and since #1539 the corte
- * counts the take-off on C and its carry on A. A take-off the fold came before is lost: the dish
+ * A's copy once it sees C folded away: the dish is off on every bill, and since #1539 item 8 the
+ * corte counts the take-off on C once (the carry is tied to it). A take-off the fold came before is lost: the dish
  * stays on A.
  */
 
@@ -49,8 +49,8 @@ describe('a take-off that raced a fold is carried on (#1447)', () => {
     await world.settle();
     expectSettled(world);
     expect(world.quantities()).toEqual(['1', '0']);
-    // #1539: the take-off on C and its carry on A both count, as a forged carry would.
-    expect(kitchenVoids([...world.server.values()]).count).toBe(2);
+    // #1539 item 8: the take-off on C counts; its carry on A is tied to it and counted once.
+    expect(kitchenVoids([...world.server.values()]).count).toBe(1);
   });
 
   it('only the tablet that rang the dish carries the take-off on', async () => {

@@ -37,10 +37,11 @@ holds (any other void keeps the rule, and the bill that stays is held `permissio
   a manager's PIN, a modified tablet can, after the take-off, push a new line on another bill of
   the table with that dish's copy id there and its `sent_at`, plus a `merged_in` naming it as the
   copy from a fold of the real bill C (or of a made-up one), and then join S into it: that line
-  is taken off with no PIN and no flag. Since #1539 (proposed, recommended default) the corte
-  counts that void (`shifts.kitchen_voids` counts every void of a sent line), so the cooked dish
-  shows, by the person on that tablet. The server's own receive times would not close it: a
-  manager signed in on a modified tablet orders the copy, the take-off and the carry as it likes.
+  is taken off with no PIN and no flag. Since #1539 item 8 (proposed, recommended default) the
+  corte counts that void once with the take-off it carries when it ties the two from the bills
+  (`corte_voids.carried_once`), so one such dish per take-off goes unseen, the take-off by its
+  manager. The server's own receive times would not close it: a manager signed in on a modified
+  tablet orders the copy, the take-off and the carry as it likes.
 
 #1447 (proposed, recommended default): a take-off that raced a fold. A person takes a dish off S
 while another tablet, which still saw it live, folds S into this order: the earlier void stands on
@@ -62,7 +63,7 @@ into this order by a tablet that had not seen the first writes its marks with th
 ids, so they are not stored and its void stays held (#1539). As above: once a dish rung on S is
 taken off with a manager's PIN, the tablet that rang it, modified, can fold S into this order
 after the take-off with a "copy" it sends to the kitchen again and carry the void on to it with
-no PIN; since #1539 the corte counts that void, so the second cooked dish shows there.
+no PIN; since #1539 item 8 the corte counts that void once with the take-off it carries.
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
 paid before the void (`_on_paid_checks`), a join's carry included: a void there would leave

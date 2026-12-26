@@ -8,7 +8,7 @@ the take-off on to A's copy as the stranded-dish rescue moves dishes (`foldRescu
 tablet, at that instant, nobody's PIN. The server takes it as the take-off it carries only when it
 held the fold that made the copy (C merged into A, the copy named in that fold's `copy_of`) and
 the take-off is stamped before that fold; otherwise A is held `permission_missing`. Since #1539
-the corte counts the carried void on A too, as it cannot tell it from a forged one."""
+item 8 the corte counts the carried void on A once with C's take-off when it ties the two."""
 
 from dataclasses import replace
 from typing import Any
@@ -79,8 +79,9 @@ def test_a_take_off_that_raced_a_fold_is_carried_to_the_copy_with_no_pin() -> No
     assert MISSING not in flags[A]
     assert MISSING not in flags[C]
     assert [x.id for x in live(after[A])] == [A1.id]
-    # #1539: the corte counts the take-off on C and its carry on A, as it would a forged carry.
-    assert kitchen_voids([after[A], after[C]])[0] == 2
+    # #1539 item 8: the corte counts the take-off on C once; A's carry is tied to it. With C out
+    # of what the corte reads, A's carry counts on A's own.
+    assert kitchen_voids([after[A], after[C]])[0] == 1
     assert kitchen_voids([after[A]])[0] == 1
 
 
@@ -89,7 +90,9 @@ def test_a_carry_pushed_by_a_tablet_that_did_not_ring_the_dish_is_held() -> None
     held = _held()
     flags, after = push(_carry(held), held, replace(KNOWS, device_id=uid(2, 99)))
     assert MISSING in flags[A]
-    assert kitchen_voids([after[A], after[C]])[0] == 2
+    # #1539 item 8: the corte reads facts, not flags (they depend on what arrived first): the
+    # carry is tied to C's take-off and counts once; a manager sees A held.
+    assert kitchen_voids([after[A], after[C]])[0] == 1
 
 
 def test_a_carry_at_the_rescues_own_marks_with_the_rest_of_a_partial_void() -> None:
@@ -123,8 +126,8 @@ def test_a_carry_at_the_rescues_own_marks_with_the_rest_of_a_partial_void() -> N
     assert MISSING not in flags[A]
     assert SyncFlag.sync_conflict not in flags[A]
     assert [(x.id, str(x.qty)) for x in live(after[A])] == [(A1.id, "1"), (rest_a.id, "2")]
-    # #1539: A adds the carried void, worth the 1 of 3 the take-off took on C.
-    assert kitchen_voids([after[A], after[C]])[0] == kitchen_voids([after[C]])[0] + 1
+    # #1539 item 8: A's carried void took the same 1 of 3 as C's take-off: counted once, on C.
+    assert kitchen_voids([after[A], after[C]]) == kitchen_voids([after[C]])
 
 
 def test_the_push_reads_the_folded_bill_it_needs() -> None:
@@ -236,4 +239,4 @@ def test_a_take_off_on_a_fold_copy_of_c_carries_on_too() -> None:
     ]
     flags, after = push(pushed, held)
     assert MISSING not in flags[A]
-    assert kitchen_voids([after[A], after[C]])[0] == 2  # C's take-off and A's carry (#1539)
+    assert kitchen_voids([after[A], after[C]])[0] == 1  # C's take-off; A's carry tied to it

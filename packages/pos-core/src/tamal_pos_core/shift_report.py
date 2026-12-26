@@ -290,9 +290,9 @@ def _with_late_refunds(
     stored the close (`late`). The refund stays in the expected cash: its own register made it
     while the shift was open, and an offline register pushes its close before its orders, as a
     late payment of the shift's own device still counts (`flags.late_for_its_shift`). Listed so
-    the counted corte never changes silently: its difference changes by exactly this row. Dated
-    at the reversal's `at` (the device's, so maybe before the close), sorted as `_after_close`
-    sorts."""
+    the counted corte never changes silently: its difference changes by the row's amount and
+    the payment's tip. Dated at the reversal's `at` (the device's, so maybe before the close),
+    sorted as `_after_close` sorts."""
     found = list(rows)
     for o in orders:
         paid = refunds_paid_by(shift, [o], shifts=known.values(), closed_weekdays=weekdays)
@@ -345,7 +345,8 @@ def shift_report(
             for pay in o.payments
         )
     ]
-    sold = [o for o in ours if sale_shift_id(o, known.values()) == shift.id]
+    sales = {o.id: sale_shift_id(o, known.values()) for o in ours}
+    sold = [o for o in ours if sales[o.id] == shift.id]
     tickets = [order for order in sold if counts_as_ticket(order, voids_only=voids_only)]
     closed = [order for order in tickets if order.status is OrderStatus.closed]
     in_sales = {order.id for order in closed}
@@ -360,7 +361,10 @@ def shift_report(
         (m for m in listed_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
     )
-    voids_count, voids_amount = kitchen_voids(sold)
+    # #1539: a carried take-off whose take-off is on a bill sold in another shift counts there;
+    # a bill no shift sells backs none (security round 1: its take-off would show nowhere)
+    sold_somewhere = [o for o in ours if sales[o.id] is not None]
+    voids_count, voids_amount = kitchen_voids(sold, sold_somewhere)
     # #1560: the reversals the server stored after it stored this shift's close (with receipts)
     late = (
         frozenset()

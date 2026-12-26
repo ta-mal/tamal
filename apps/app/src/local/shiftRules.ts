@@ -9,7 +9,6 @@ import type {
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { atTable, type TableCash, tableCash } from './handIn';
-import { voidedGross } from './orderDocs';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -318,8 +317,8 @@ export function refundShift(payment: Payment, drawer: Shift, known: Shifts): str
   const back = payment.reversal;
   if (!atTable(payment) || back?.device_id == null) return null;
   if (back.device_id === drawer.device_id || back.by === payment.created_by) return null;
-  // `at` is the device's clock: the server's corte keeps a reversal it stored after it stored a
-  // closed paying shift's close out of that close's money (#1560); a tablet has no receipt times
+  // `at` is the device's clock: the server's corte lists after the close a refund a closed shift
+  // paid whose reversal it stored after the close (#1560); a tablet has no receipt times
   const at = ms(back.at);
   const then = [...known.values()].filter(
     (s) =>
@@ -534,17 +533,4 @@ export function countsAsTicket(order: Order): boolean {
   const lines = (order.lines ?? []).some((l) => l.void == null && l.superseded_by == null);
   const paid = (order.payments ?? []).some((p) => p.reversal == null);
   return lines || paid;
-}
-
-/** The lines voided after a station received them, and the gross they took off. */
-export function kitchenVoids(orders: readonly Order[]): { count: number; amount: Centavos } {
-  // #1309: a void of some units took those units. #1539 (proposed, recommended default): a
-  // take-off a join or a tablet carried on to a copy (#1444, #1447) counts on the copy too, as
-  // on the server (`shifts.kitchen_voids`): a forged carry looks the same, so it never hides.
-  const voided = orders.flatMap((o) =>
-    (o.lines ?? [])
-      .filter((l) => l.void != null && l.sent_at != null)
-      .map((l) => voidedGross(o, l)),
-  );
-  return { count: voided.length, amount: cappedSum(voided) };
 }

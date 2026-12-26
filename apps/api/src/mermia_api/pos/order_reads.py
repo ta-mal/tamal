@@ -146,9 +146,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # shift open on the register each of the orders' waiter's cash was reversed on, then
 # (`refund_drawer.refund_shift`), so the payment's own corte reads that refund as that drawer's;
 # `refunds` is `materialized` (as `late`, #434) so each shift row checks a short list, never
-# re-reads `ours` and its payments. #1560 (proposed): also when the database first stored each
-# reversal of the orders' payments (`reversal_received_at`), so a closed shift pays back only a
-# reversal stored by its close (`close_received_at`; `refund_drawer.late_reversals`).
+# re-reads `ours` and its payments. #1560 (proposed): also when the database stored the reversal
+# each of the orders' payments holds (`reversal_received_at`; a replacing one is a new receipt),
+# so a closed shift lists after its close a refund it paid back that was stored after its close
+# (`close_received_at`; `refund_drawer.late_reversals`).
 # And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
