@@ -7,8 +7,10 @@ from typing import Any
 import pytest
 from openpyxl import Workbook, load_workbook
 
+from mermia_api.ingestion import bounded
 from mermia_api.ingestion import inventory_sheet as sheet
 from mermia_api.ingestion.errors import ReportError
+from mermia_api.ingestion.registry import parse_file
 
 INGREDIENTS, RECIPES = list(sheet.INGREDIENT_COLUMNS), list(sheet.RECIPE_COLUMNS)
 
@@ -77,14 +79,15 @@ def test_a_file_that_never_ends_is_stopped(monkeypatch: pytest.MonkeyPatch) -> N
     """openpyxl takes minutes to see that this number format is not a date."""
     slow = b'<numFmts><numFmt numFmtId="0" formatCode="' + b"[" * 2_000_000 + b'"/></numFmts>'
     data = _with("xl/styles.xml", b"<fonts", slow)
-    monkeypatch.setattr(sheet, "READ_SECONDS", 2)
-    with pytest.raises(ReportError, match="over 2 seconds"):
-        sheet.read(data)
+    monkeypatch.setattr(bounded, "READ_SECONDS", 2)
+    for read in (sheet.read, parse_file):
+        with pytest.raises(ReportError, match="over 2 seconds"):
+            read(data)
 
 
 def test_a_second_file_does_not_queue_behind_a_slow_one(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sheet, "WAIT_SECONDS", 0.01)
-    with sheet._one_at_a_time, pytest.raises(ReportError, match="another file"):
+    monkeypatch.setattr(bounded, "WAIT_SECONDS", 0.01)
+    with bounded._one_at_a_time, pytest.raises(ReportError, match="another file"):
         sheet.read(b"")
 
 
@@ -167,3 +170,18 @@ def test_a_file_that_is_not_one_says_why(data: bytes, says: str) -> None:
         sheet.read(data)
     assert says in refused.value.message_es
     assert "Soft Restaurant" not in refused.value.message_es
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _bomb(),
+        _with("xl/worksheets/sheet1.xml", b"</sheetData>", b"<c/>" * 500_000),
+        _with("xl/styles.xml", b"</cellXfs>", b"<xf/>" * 150_000),
+    ],
+)
+def test_the_report_importer_refuses_a_file_that_would_fill_the_memory(data: bytes) -> None:
+    """TM-1467: before openpyxl loads it, and with its own words."""
+    with pytest.raises(ReportError) as refused:
+        parse_file(data)
+    assert "reporte diario" in refused.value.message_es
