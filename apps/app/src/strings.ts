@@ -823,6 +823,10 @@ export const S = {
       // DECISION (ERMO decided 2026-12-19, #1131): Cuenta always opens the bill on screen so the
       // waiter can turn the tablet to the guest; it prints too when a printer is there.
       billSheetTitle: 'Cuenta',
+      // DECISION (proposed, recommended default, 2026-12-25, #1558): what a waiter does when a
+      // guest asks for a factura, on the Cuenta and Cobrado sheets, until Tamal makes them (#215).
+      facturaHint:
+        '¿Pide factura? Aún no se hace desde Tamal. Anota su RFC y correo, y avisa a un gerente antes de que se vaya.',
       billSheetCheck: (seq: number) => `Cuenta ${seq}`,
       // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
       // table's total on one part of an equal split, and what another check's payment covers.

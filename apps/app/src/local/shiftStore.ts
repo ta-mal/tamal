@@ -302,7 +302,8 @@ async function sumOf(
     (m) => ids.has(m.id) || (m.corrects_id != null && ids.has(m.corrects_id)),
   );
   return {
-    expected: expectedCashOf(shift, taken, [...movements, ...named], known, weekdays),
+    // #1489: every order of the location, so a refund this drawer paid of another's cash counts
+    expected: expectedCashOf(shift, ours, [...movements, ...named], known, weekdays),
     latest: latestCounted(shift, taken, known, weekdays),
   };
 }

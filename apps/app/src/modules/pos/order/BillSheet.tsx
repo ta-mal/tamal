@@ -221,6 +221,10 @@ export function BillSheet({
               {note.text}
             </p>
           )}
+          {/* #1558. TODO: #215 replace this line with the real "Factura" action when CFDI ships. */}
+          <p className="pos-factura-hint" data-testid="factura-hint">
+            {T.facturaHint}
+          </p>
         </div>
       </div>
     </Sheet>

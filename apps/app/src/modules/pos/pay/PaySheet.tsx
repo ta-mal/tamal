@@ -24,6 +24,7 @@ import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import { seatCheckName } from '../order/seatChecks';
+import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
 
@@ -239,6 +240,12 @@ export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
                 ? T.allPaidQrOpen
                 : T.allPaid}
           </p>
+          {/* #1558. TODO: #215 replace this line with the real "Factura" action when CFDI ships. */}
+          {left <= 0 && (
+            <p className="pos-factura-hint" data-testid="factura-hint">
+              {S.pos.ticket.facturaHint}
+            </p>
+          )}
           {done.order.status === 'closed' && (
             <ClosedNotice
               orderId={done.order.id}
