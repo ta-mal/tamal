@@ -1599,6 +1599,7 @@ export const S = {
         other: 'Otra hora',
         at: (clock: string) => `Recoge ${clock}`,
         atWord: 'Recoge',
+        heldChip: 'Programado',
         subtitle: 'La hora de hoy en que viene el cliente.',
         save: 'Guardar',
         past: 'Esa hora ya pasó. Elige una hora que falte.',

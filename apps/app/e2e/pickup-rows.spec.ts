@@ -60,7 +60,8 @@ async function open(page: Page, kind: 'Venta rápida' | 'Para llevar', who: stri
 for (const size of SIZES) {
   test(`the pickup control costs no row of dishes at ${size.name} (TM-1649)`, async ({ page }) => {
     test.setTimeout(150_000);
-    const dishes = await makeReal(page, 2);
+    // One dish of its own; the run's janitor (`menu-reporter.ts`) archives it when the test ends.
+    const [dish] = await makeReal(page, 1);
     await page.setViewportSize({ width: size.width, height: size.height });
     await keepSalesOnTablet(page);
     await pairByLink(page);
@@ -99,7 +100,7 @@ for (const size of SIZES) {
     // Unnamed, with a dish: the bar has every button (Mover o unir, Cancelar) and is still one row.
     await leaveOrder(page);
     await noTable(page).getByRole('button', { name: 'Para llevar' }).click();
-    await addDish(page, dishes[0] ?? '', false);
+    await addDish(page, dish ?? '', false);
     await expect(page.getByTestId('order-total')).toHaveText('$45.00');
     await expect(page.locator('.pos-order-head .pos-cancel-button')).toBeVisible();
     const full = await measure(page);

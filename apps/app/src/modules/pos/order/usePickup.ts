@@ -40,7 +40,7 @@ export function usePickup(target: OrderTarget, order: Order | null) {
             if (saves.current !== mine) return;
             // The order read back may come a render later: until then the chip keeps the choice,
             // or it would show the old time for a moment.
-            if (shownRef.current === next) setPending(undefined);
+            if (sameMoment(shownRef.current, next)) setPending(undefined);
             else landed.current = true;
           },
           (failure: unknown) => {
@@ -99,4 +99,10 @@ export function usePickup(target: OrderTarget, order: Order | null) {
       ? target.tableId === null && target.channel !== 'counter'
       : order.table_id == null && order.channel === 'takeout' && order.status === 'open';
   return { pickupAt, choose, offered, error };
+}
+
+/** One instant however it is written ("…:00Z" and "…:00.000Z"); null is "Ahora". */
+function sameMoment(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a === b || Date.parse(a) === Date.parse(b);
 }

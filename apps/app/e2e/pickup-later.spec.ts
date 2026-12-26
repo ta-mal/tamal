@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish, unfold } from './helpers';
-import { shot } from './r7-helpers';
+import { layoutProblems, shot } from './r7-helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -269,6 +269,52 @@ test.describe('a take-out for later (TM-1649)', () => {
       await expect(card).toBeVisible();
       await expect(page.getByRole('button', { name: /^Ver todos/ })).toBeVisible();
       await expect(card).toContainText(/Recoge \d/);
+    } finally {
+      await removeDish(page, id);
+    }
+  });
+
+  test('a held take-out says "Programado" on its chip; "Mandar ya" in its sheet sends it', async ({
+    page,
+  }) => {
+    const dish = unique('Sope');
+    const who = unique('Inés');
+    const id = await makeDish(page, dish);
+    try {
+      // A 1024 px tablet: the bar is a column there, and the held chip is its widest.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await tablet(page);
+      await startTakeout(page);
+      await name(page, who);
+      await addDish(page, dish);
+      await preset(page, '30 min');
+      await send(page);
+      await expect(sinMesa(page)).toBeVisible();
+
+      // Back on the order: the chip reads "Recoge HH:MM · Programado" and the bar stays whole.
+      const card = sinMesa(page).locator('[data-order-id]', { hasText: who });
+      await unfold(page, card);
+      await card.click();
+      await page.getByRole('button', { name: 'Seguir pedido' }).click();
+      await expect(chip(page)).toHaveAccessibleName(
+        /^¿Para cuándo\? Recoge \d{1,2}:\d{2} · Programado$/,
+      );
+      await expect(chip(page)).toContainText('Programado');
+      expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+
+      // Its sheet: what is held and "Mandar ya"; one tap sends it and the chip is not held.
+      await chip(page).click();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet.getByText(/^Programado para las \d{1,2}:\d{2}/)).toBeVisible();
+      await sheet.getByRole('button', { name: 'Mandar ya', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(chip(page)).toHaveAccessibleName(/^¿Para cuándo\? Recoge \d{1,2}:\d{2}$/);
+
+      // Cocina: a live ticket, not a "Programados" row.
+      await leaveOrder(page);
+      await openCocina(page);
+      await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(1);
+      await expect(page.locator('.cocina-held-row', { hasText: who })).toHaveCount(0);
     } finally {
       await removeDish(page, id);
     }

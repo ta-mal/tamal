@@ -26,6 +26,13 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+/* Held from Cocina: the warning colours, and the word "Programado" beside the hour (a phone
+   keeps the colours and the hour; its name says "Programado" aloud). */
+.pos-pickup-chip.is-set.is-held {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
 .pos-pickup-chip:active {
   transform: scale(0.97);
 }

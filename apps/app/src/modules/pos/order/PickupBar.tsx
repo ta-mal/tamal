@@ -49,7 +49,8 @@ export function PickupBar({ pickupAt, order, timeZone, onChoose, onFire, pending
   const clock =
     pickupAt === null ? null : pickupClock({ pickup_at: pickupAt, pickup_due_at: due }, timeZone);
   const held = order !== null && heldOrders([order], onServerClock(now)).length > 0;
-  const said = clock === null ? T.now : T.at(clock);
+  // While its dishes are held from Cocina the chip says so: "Mandar ya" is in its sheet.
+  const said = clock === null ? T.now : held ? `${T.at(clock)} · ${T.heldChip}` : T.at(clock);
   return (
     <>
       <button
@@ -72,6 +73,7 @@ export function PickupBar({ pickupAt, order, timeZone, onChoose, onFire, pending
           <span>
             <span className="pos-pickup-word">{T.atWord} </span>
             {clock}
+            {held && <span className="pos-pickup-word"> · {T.heldChip}</span>}
           </span>
         )}
       </button>
