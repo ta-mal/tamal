@@ -455,6 +455,15 @@
   align-items: center;
   gap: 8px;
 }
+/* TM-1584: on a phone the status chips take one row or two as their words change ("Al día" fits
+   beside "Con internet", "No se pudo sincronizar" does not). The room of two rows is always kept,
+   so the tables below never move when the chip does. */
+@media (max-width: 520px) {
+  .panel:has(.module) .greeting-notes {
+    min-height: 64px;
+    align-content: flex-start;
+  }
+}
 
 .module {
   display: grid;

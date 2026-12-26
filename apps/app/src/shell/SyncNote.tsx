@@ -30,10 +30,16 @@ export function SyncNote() {
     // A retry with no network is a blink of "syncing" between two "Sin internet" chips (D29):
     // the chip, and its explanation, stay put unless the attempt lasts. TM-1568: so does "No se
     // pudo subir" through each routine pull.
-    // TODO: #1584 hold "No se pudo sincronizar" (`attention`) too: its blink moves a phone's floor.
+    // TM-1584: so do "No se pudo sincronizar" and "Actualiza la app": on a phone their text takes
+    // another number of rows than "Sincronizando…", and the floor moved at each pull. (The row
+    // also keeps room for two lines of chips, `.greeting-notes` in frame.css.)
     if (
       status === 'syncing' &&
-      (shown === 'upToDate' || shown === 'offline' || shown === 'notUploaded')
+      (shown === 'upToDate' ||
+        shown === 'offline' ||
+        shown === 'notUploaded' ||
+        shown === 'attention' ||
+        shown === 'update')
     ) {
       const t = window.setTimeout(() => {
         setShown('syncing');
