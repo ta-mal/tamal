@@ -1131,6 +1131,11 @@
   align-items: center;
   gap: 4px;
 }
+/* #1597: a sent dish has three buttons (Rehacer, Descuento, Anular); on a narrow row they wrap
+   rather than push the ticket sideways. */
+.pos-tline-actions.is-sent-actions {
+  flex-wrap: wrap;
+}
 
 .pos-stepper {
   display: inline-flex;
@@ -1407,6 +1412,22 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+/* #1597 "Rehacer": the same pill as Descuento, in the plain text colour (it is not money). */
+.pos-remake-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--foreground);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-remake-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .pos-disc-btn.is-remove {
   border-color: var(--border);

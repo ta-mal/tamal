@@ -728,6 +728,7 @@ const NOTE_MAX = 500;
  * check stays closed (the caller saves it without closing or reopening anything). The server
  * writes its cost (`waste_cost`); a device never does.
  */
+// TODO: #1604 a quantity on a remake (part of a line), costed on that quantity.
 export function recordRemake(
   order: Order,
   lineId: string,

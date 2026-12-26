@@ -44,6 +44,7 @@ import { useQrRefunds } from './useQrRefunds';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
+import { RemakeSheet } from './RemakeSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { AddedToast, type AddedNotice } from './AddedToast';
 import { repeatNotice } from './rounds';
@@ -149,6 +150,8 @@ export function OrderScreen({
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // #1597: the sent dish being remade.
+  const [remaking, setRemaking] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
@@ -751,6 +754,7 @@ export function OrderScreen({
                 order={order}
                 names={voidInfo.names}
                 weightItems={weightItems}
+                {...(canSell ? { onRemake: setRemaking } : {})}
                 onReopen={() => {
                   setReopening(true);
                 }}
@@ -969,6 +973,7 @@ export function OrderScreen({
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
+          {...(canSell ? { onRemake: setRemaking } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
@@ -1188,6 +1193,19 @@ export function OrderScreen({
           onConfirm={async (input) => {
             await actions.voidSent(voiding, input);
             setVoiding(null);
+          }}
+        />
+      )}
+      {remaking !== null && (
+        <RemakeSheet
+          line={remaking}
+          quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
+          onClose={() => {
+            setRemaking(null);
+          }}
+          onConfirm={async (input) => {
+            await actions.remakeSent(remaking, input);
+            setRemaking(null);
           }}
         />
       )}

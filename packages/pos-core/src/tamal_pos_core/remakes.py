@@ -70,6 +70,8 @@ def with_waste_costs(
     return merged.model_copy(update={"events": events})
 
 
+# TODO: #1603 the day summary shows the day's remakes (count, cost, without cost, by reason).
+# TODO: #1605 a remake depletes its recipe's stock like waste, once per event id.
 def remake_totals(orders: Iterable[Order]) -> tuple[int, int, int]:
     """The remakes of `orders` (each `line_remade` that names a line of its order), what their
     dishes cost (capped), and how many have no cost."""

@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.118.0** (`API_VERSION` 0.118.0; v0.118.0, 2026-12-26, #1539 items 2 and 3, proposed,
+Date: 2026-12-02. Status: **proposed, v0.122.0** (`API_VERSION` 0.122.0; v0.122.0, 2026-12-26, #1597, proposed, recommended
+default "rehacer-libre": the order event kind `line_remade` ("Rehacer" on a sent dish, `{line_id, station_id}`, `note` = what
+changes, optional `reason_code` from `REMAKE_REASONS`; added by id, its person needs `pos.sell` and is proven like any event; no
+amount changes), `OrderEvent.waste_cost` (the server's, set once when it first stores a `line_remade`: the dish's recipe cost on
+the order's business date x the line's quantity, null without one; a device's value is ignored), `kitchen_ready.data.remake_ids`
+(a REHACER ticket's "Listo") and `ShiftReport.remakes_count` / `remakes_cost` / `remakes_without_cost` (the remakes of the orders
+counted as sales); migration `20261226060000_pos_line_remade.sql`; minimum app unchanged (an older Cocina ignores the remake, the
+remaking tablet prints its paper); HEADS-UP: 0.119.0 to 0.121.0 are claimed by open PRs #1596, #1589 and #1598, so this takes
+0.122.0; v0.118.0, 2026-12-26, #1539 items 2 and 3, proposed,
 recommended default: no field change, no migration; a join's carried void whose take-off on the joined order is itself a carried void
 (nobody's PIN) on a fold copy the server held is left out of the `pos.void` check when the joined order's own rules take that carry
 and the take-off at its origin, on the order whose fold made the copy, would be allowed on the copy (section 5.1
@@ -2362,6 +2370,24 @@ events in any order of arrival; a line is served from the earliest `served` even
 (set once: `tamal_pos_core.served_at`) and nothing un-serves it. Its `by` needs `pos.sell`: without
 it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
 dishes not served, and only tickets of stations of kind `kitchen`.
+
+**A dish made again, "Rehacer"** (since v0.122.0, #1597, proposed, recommended default "rehacer-libre").
+A waiter's "Rehacer" on a sent dish adds an `OrderEvent` of kind `line_remade` with `by`, `at`, `note`
+(what changes, "Sin cebolla"; null when nothing does), `reason_code` (optional: `cliente`, `mal_hecho`,
+`accidente`, `REMAKE_REASONS`) and `data`: `line_id` (the dish) and `station_id` (where its REHACER ticket
+went). It is added like any event (union by id): two remakes of one dish are two events, and every device
+ends with the same events in any order of arrival. Its `by` needs `pos.sell` (else `permission_missing`)
+and is proven like any event (v0.117.0: `unproven`, `identity_unverified`); no manager's PIN. Nothing else
+changes: no line, amount or status, so the bill stays as it was and a paid check stays closed. The server
+writes `OrderEvent.waste_cost` (centavos) when it first stores the event: the dish's recipe cost per
+portion (per kilo for a dish sold by weight) on the order's business date times the line's quantity,
+rounded half up once; null without a recipe cost. Like `unproven` it is the server's: a device's value is
+ignored and it never changes once set. A Cocina screen shows each remake as its own REHACER ticket; its
+"Listo" is a `kitchen_ready` with `line_ids: []` and `data.remake_ids` naming the remakes, so it clears
+neither the dish's first ticket nor the other way round. A REHACER paper that did not come out is a
+`print_failed` with `remake_id`. The shift report counts the remakes of the orders it counts as sales
+(`remakes_count`, `remakes_cost` the sum of their `waste_cost`, `remakes_without_cost` those with none); a
+`line_remade` whose `line_id` names no line of its order is not counted.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),

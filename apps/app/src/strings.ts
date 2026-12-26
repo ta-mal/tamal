@@ -1200,6 +1200,22 @@ export const S = {
         cash_short: (missing: string) => `Faltan ${missing} para cubrir el cobro.`,
       },
     },
+    remake: {
+      // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): "Rehacer" on a
+      // sent dish sends it again to the kitchen with what changes, marked as a remake. The price
+      // does not change, no manager's PIN, and a paid check stays closed.
+      button: 'Rehacer',
+      buttonLine: (name: string) => `Rehacer ${name}`,
+      title: (name: string) => `Rehacer ${name}`,
+      helper: 'Se manda otra vez a cocina. El precio no cambia.',
+      change: 'Qué cambia',
+      reason: '¿Por qué? (opcional)',
+      send: 'Enviar a cocina',
+      sending: 'Enviando…',
+      sentToast: 'Rehacer enviado a cocina.',
+      printFailed: (why: string) =>
+        `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
+    },
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
       title: (name: string) => `Anular ${name}`,

@@ -150,6 +150,7 @@ function readyRemakes(order: Order, kitchen: KitchenStaff): Set<string> {
  * marked REHACER with what changes, until a "Listo" names it (`remake_ids`). A dish's earlier
  * "Listo" never hides its remake, and the remake's never hides the dish's first ticket.
  */
+// TODO: #1605 a REHACER ticket waiting here brings "En cocina" back on the table's tile.
 function remakeTickets(
   order: Order,
   stations: readonly Station[],

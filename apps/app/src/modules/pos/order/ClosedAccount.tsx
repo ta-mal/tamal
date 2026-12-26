@@ -1,9 +1,10 @@
-import { hasPermission, type Order } from '@tamal/api-client';
+import { hasPermission, type Order, type OrderLine } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
+import { isSent } from '../orders';
 import { printerCutOff } from '../printCutOff';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, useUndoOffer } from '../undoOffer';
@@ -11,7 +12,14 @@ import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
 import { billView } from './billView';
+import { counts } from './lines';
 import { PaymentsStrip } from './PaymentsStrip';
+
+/** The live, sent line a bill row stands for, or null (an unsent line has nothing to remake). */
+function remakeable(order: Order, lineId: string): OrderLine | null {
+  const line = order.lines?.find((l) => l.id === lineId);
+  return line !== undefined && counts(line) && isSent(line) ? line : null;
+}
 
 /**
  * #1326: a closed account, read on screen: the dishes, the total, every payment with who took it,
@@ -23,11 +31,14 @@ export function ClosedAccount({
   order,
   names,
   weightItems,
+  onRemake,
   onReopen,
 }: {
   order: Order;
   names: Readonly<Record<string, string>>;
   weightItems?: ReadonlySet<string> | undefined;
+  /** #1597: "Rehacer" on a sent dish of this paid check (it stays closed). Left out: no button. */
+  onRemake?: (line: OrderLine) => void;
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
@@ -99,6 +110,19 @@ export function ClosedAccount({
                     ))}
                   </span>
                   <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
+                  {onRemake !== undefined && remakeable(order, row.id) !== null && (
+                    <button
+                      type="button"
+                      className="pos-remake-btn"
+                      aria-label={S.pos.remake.buttonLine(row.name)}
+                      onClick={() => {
+                        const line = remakeable(order, row.id);
+                        if (line !== null) onRemake(line);
+                      }}
+                    >
+                      {S.pos.remake.button}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
