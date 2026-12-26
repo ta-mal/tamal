@@ -38,6 +38,7 @@ from pos_documents import (
 )
 from shift_vectors_cap import ranking_at_the_cap, sums_past_the_cap
 from shift_vectors_carried import carried_take_offs
+from shift_vectors_drawer_tips import COLLECTS, drawer_tips
 from shift_vectors_hand_ins import (
     hand_ins,
     hand_ins_after_close,
@@ -592,7 +593,7 @@ CASES: list[Callable[[], list[Case]]] = [
     lists_edges, sums_past_the_cap, ranking_at_the_cap, partial_voids, hand_ins, hand_ins_flood,
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
-    hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes,
+    hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
@@ -604,6 +605,7 @@ def _report(
     orders: list[p.Order],
     movements: list[p.CashMovement],
     weekdays: list[int],
+    collects: bool = False,
 ) -> p.ShiftReport:
     return shift_report(
         next(s for s in shifts if s.id == under_test),
@@ -613,6 +615,7 @@ def _report(
         names=NAMES_OF_ALL,
         shifts=shifts,
         closed_weekdays=weekdays,
+        waiters_collect=collects,
     )
 
 
@@ -695,7 +698,10 @@ def build() -> str:
     cases = []
     for name, why, under_test, shifts, each in _all_cases():
         _, _, _, _, orders, movements, weekdays = each
-        report = _report(shifts, under_test, orders, movements, weekdays)
+        collects = name in COLLECTS
+        report = _report(shifts, under_test, orders, movements, weekdays, collects)
+        # #1632: `waiters_collect` only where it is on, so the older cases read as they did
+        where = {"waiters_collect": True} if collects else {}
         cases.append(
             {
                 "name": name,
@@ -707,6 +713,7 @@ def build() -> str:
                 "names": {str(who): person for who, person in NAMES_OF_ALL.items()},
                 "location_name": "Centro",
                 "closed_weekdays": weekdays,
+                **where,
                 "expected": report.model_dump(mode="json"),
             }
         )

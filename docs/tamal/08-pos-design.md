@@ -642,6 +642,12 @@ All 12 decided: ERMO, 2026-12-15, each as recommended below. (The sections above
     ventas en efectivo)", "Propinas en efectivo: $Y, son tuyas", "Propinas con tarjeta: $Z, te las
     paga el cajero al recibir" ("ya te las pagó" once paid). The cashier's one "Recibir" pays her
     own card tips from the drawer; nothing is shared between staff, so it is no tip-out.
+    Addition, proposed (#1632 "como-tarjeta", 2026-12-26, waiter loop r16, ERMO to confirm): a cash
+    tip taken at the register on her table is hers the same way: Caja lists it on her row ("Al
+    recibir, págale $X de propinas en efectivo que entraron al cajón."), the same one tap pays it
+    from the drawer, her card says "Propinas en efectivo en caja: $X, te las paga el cajero" ("ya te
+    las pagó" once paid), the close waits for it, and the corte prints "Pagadas a meseros" and "Por
+    pagar a meseros" under Propinas.
 
 ## 12. What a build agent must not do
 
