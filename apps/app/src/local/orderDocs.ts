@@ -13,7 +13,7 @@ import type {
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
-import { type Births, birthsOf } from './copyOf'; // #1445
+import { type Births, birthsOf, instantUs } from './copyOf'; // #1445
 import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
 
@@ -177,8 +177,8 @@ function withSupersession(lines: readonly OrderLine[], births: Births): OrderLin
     const key = find(line.id);
     families.set(key, [...(families.get(key) ?? []), line]);
   }
-  // By the instant, not the text (offsets differ); a copy by its version's birth (#1445).
-  const born = (l: OrderLine) => births.get(l.id) ?? Date.parse(l.created_at);
+  // By the instant to the microsecond, as the server (#1565); a copy by its version's birth (#1445).
+  const born = (l: OrderLine) => births.get(l.id) ?? instantUs(l.created_at);
   const newest = (a: OrderLine, b: OrderLine) => born(a) - born(b) || (a.id < b.id ? -1 : 1);
   const supersededBy = new Map<string, string | null>();
   for (const family of families.values()) {
@@ -211,7 +211,7 @@ export function saved(
   events: OrderEvent[] = [],
 ): Order {
   const all = [...(order.events ?? []), ...events];
-  const lines = withSupersession(patch.lines ?? order.lines ?? [], birthsOf(all));
+  const lines = withSupersession(patch.lines ?? order.lines ?? [], birthsOf(all, order.id));
   return computeOrder({
     ...order,
     ...patch,

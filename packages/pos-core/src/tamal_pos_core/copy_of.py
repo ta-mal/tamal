@@ -13,11 +13,13 @@ proves that a fold made the copy: only a fold the server already held does (`Fol
 
 import datetime as dt
 import hashlib
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts.pos import LineVoid, Order, OrderEvent, OrderEventKind, OrderLine
+from tamal_contracts.sync import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
 from tamal_pos_core.merge_copies import copy_key
 
@@ -52,15 +54,29 @@ def as_id(value: object) -> UUID | None:
         return None
 
 
+_RFC3339 = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:(?P<offset_minutes>[0-9]{2}))"
+)
+
+
 def _instant(value: object) -> dt.datetime | None:
-    """An instant with its offset; anything else (no offset, not a date) is no birth."""
+    """#1565 item 4 (proposed, recommended default): a birth in one strict RFC 3339 form, as
+    the tablet reads it (`copyOf.ts` `birthUs`): upper-case `T` and `Z`, whole seconds and at
+    most six digits of fraction, an offset as `Z` or `+hh:mm`, a real date and time, from 1970
+    to the calendar's last instant (`tamal_contracts.sync`). Anything else is no birth: Python
+    alone read a space for the `T`, the basic form or an offset of hours alone, the tablet alone
+    lower-case letters or February 30, so one copy named twice picked different versions."""
     if not isinstance(value, str):
+        return None
+    form = _RFC3339.fullmatch(value)
+    if form is None or int(form["offset_minutes"] or 0) > 59:  # Python reads +05:60 as +06:00
         return None
     try:
         found = dt.datetime.fromisoformat(value)
     except ValueError:
         return None
-    return found if found.tzinfo is not None else None
+    return found if EARLIEST_INSTANT <= found <= LAST_INSTANT else None
 
 
 def copies_in(

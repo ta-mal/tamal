@@ -1,13 +1,15 @@
-"""#1539 item 8: the shared corte cases of a carried take-off (see `build_shift_vectors.py`). A
-carry tied to the take-off it carries counts once; one the corte cannot tie counts, on the server
-and on the tablet alike."""
+"""#1539 item 8, #1565: the shared corte cases of a carried take-off (see `build_shift_vectors.py`).
+A carry tied to the take-off it carries counts once, and so does a carry of it a join made; one
+the corte cannot tie counts, on the server and on the tablet alike."""
 
 import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
-from fold_world_docs import A, B, C, carried, entry, merged_in, push
-from pos_documents import MANAGER, at, edit, event, payment, shift, uid, void
+from fold_world_docs import A, B, C, bill, carried, copy, entry, gone, merged_in, out_events, push
+from pos_documents import MANAGER, at, edit, event, line, payment, shift, uid, void
+from test_carried_chain_1539 import _carried_world
+from test_carried_chain_1539 import _join as chain_join
 from test_carried_take_off_counted_1539 import CARRY, FOLD, V1, V1_A, _carry, _folded
 from test_merge_fold_void_carry_1444 import OFF as JOIN_OFF
 from test_merge_fold_void_carry_1444 import _join as join
@@ -17,6 +19,9 @@ from test_merge_fold_void_carry_1444 import _world as join_world
 from tamal_contracts import pos as p
 
 S1 = uid(8, 1)
+D = uid(9, 4)
+CHAIN_FOLD_D = 220
+D1 = line(5, price=5000, t=91, item=3)
 
 
 def _closed(a: p.Order) -> p.Order:
@@ -37,12 +42,14 @@ def _honest() -> tuple[p.Order, p.Order]:
     return _closed(after[A]), after[C]
 
 
-def _joined() -> list[p.Order]:
-    """#1444: the bills once B's tablet joined B into A carrying the take-off on B's copy."""
+def _joined(renamed: bool = False) -> list[p.Order]:
+    """#1444: the bills once B's tablet joined B into A carrying the take-off on B's copy.
+    `renamed` (#1565 item 2): B's copy, the take-off, under an id not made from its version."""
     held, _, c_a, c_b = join_world("1")
     joined_a, joined_b = join(held, c_b.model_copy(update={"void": JOIN_OFF}), [], [])
     _, after = push([with_carried(joined_a, c_a.id), joined_b], held)
-    return [_closed(after[A]), after[B], after[C]]
+    b = _renamed(after[B], c_b.id, uid(2, 56)) if renamed else after[B]
+    return [_closed(after[A]), b, after[C]]
 
 
 def _ids_as(a: p.Order, form: Callable[[str], str]) -> p.Order:
@@ -85,6 +92,59 @@ def _claimed_twice(a: p.Order, copy_as: Callable[[str], str] = str.upper) -> p.O
     return a.model_copy(update={"events": [event_as(e) for e in a.events]})
 
 
+def _born_twice(a: p.Order, born: str) -> p.Order:
+    """#1565 item 4: A's event naming the carry's copy names it first, with no birth, as a copy of
+    another line, then as it is with the birth `born`: the second wins only when both sides read
+    `born` as a birth (one strict RFC 3339 form, within the tolerance, to the microsecond)."""
+    copy_id = str(V1_A.id)
+
+    def event_as(e: p.OrderEvent) -> p.OrderEvent:
+        entries = _entries(e)
+        named = [x for x in entries if x.get("copy") == copy_id]
+        if not named:
+            return e
+        wrong = {k: v for k, v in named[0].items() if k != "at"} | {"line": str(uid(7, 9))}
+        kept = [{**x, "at": born} if x.get("copy") == copy_id else x for x in entries]
+        return e.model_copy(update={"data": {**e.data, "copy_of": [wrong, *kept]}})
+
+    return a.model_copy(update={"events": [event_as(e) for e in a.events]})
+
+
+def _chained(third: bool = False) -> list[p.Order]:
+    """#1565: C taken off with a manager's PIN while two tablets fold C into A and into B; the
+    carry onto A, then A joined into B carrying A's carried void onto B's copy (#1539 item 3).
+    `third`: a third tablet folded C into D, and B, joined into D, carries B's carry onto D's."""
+    held = _carried_world()
+    _, after = push(chain_join(held[A], held[B]), held)
+    if not third:
+        return [after[A], _closed(after[B]), after[C]]
+    v1_d = copy(V1, D, CHAIN_FOLD_D)
+    b = bill(
+        2, after[B].lines, [*after[B].events, *out_events(30, 700, D)], id=B, **gone(2, 700, D)
+    )
+    d = bill(
+        4,
+        [D1, carried(v1_d, 700)],
+        [merged_in(40, CHAIN_FOLD_D, C, [entry(v1_d.id, V1.id, V1.id)]), merged_in(42, 700, B, [])],
+        id=D,
+    )
+    return [after[A], b, after[C], _closed(d)]
+
+
+def _renamed(doc: p.Order, old: Any, new: Any) -> p.Order:
+    """#1565 item 2: `doc` with line `old`, and the `copy_of` entries naming it, renamed `new`:
+    an id no longer made from the version it names."""
+
+    def event_as(e: p.OrderEvent) -> p.OrderEvent:
+        if e.kind is not p.OrderEventKind.merged_in:
+            return e
+        named = [{**x, "copy": str(new)} if x.get("copy") == str(old) else x for x in _entries(e)]
+        return e.model_copy(update={"data": {**e.data, "copy_of": named}})
+
+    lines = [x.model_copy(update={"id": new}) if x.id == old else x for x in doc.lines]
+    return doc.model_copy(update={"lines": lines, "events": [event_as(e) for e in doc.events]})
+
+
 def _line(a: p.Order, **update: Any) -> p.Order:
     lines = [x.model_copy(update=update) if x.id == V1_A.id else x for x in a.lines]
     return a.model_copy(update={"lines": lines})
@@ -115,7 +175,8 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
             "events": [e for e in c.events if e.kind is not p.OrderEventKind.cancelled],
         }
     )
-    twin = carried(V1_A.model_copy(update={"id": uid(2, 77)}), CARRY)
+    on_a = next(x for x in a.lines if x.id == V1_A.id)  # with the amounts the server worked out
+    twin = carried(on_a.model_copy(update={"id": uid(2, 77)}), CARRY)
     twice = a.model_copy(
         update={
             "lines": [*a.lines, twin],
@@ -127,8 +188,60 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
     off_by_micros = _void(a, at=at(CARRY) + dt.timedelta(microseconds=400))
     upper = _ids_as(a, str.upper)
     prefixed = _ids_as(a, lambda x: f"uuid:{x}")
+    fold_at = next(e.at for e in a.events if e.kind is p.OrderEventKind.merged_in)
+    born_strict = _born_twice(a, (fold_at - dt.timedelta(seconds=60)).isoformat())
+    born_spaced = _born_twice(a, (fold_at - dt.timedelta(seconds=60)).isoformat(sep=" "))
+    late = fold_at + dt.timedelta(minutes=5, microseconds=400)
+    born_late = _born_twice(a, late.isoformat(timespec="microseconds"))
+    renamed_copy = _renamed(a, V1_A.id, uid(2, 55))
     shifts = [shift(1)]
     return [
+        (
+            "carried_take_off_carried_on_by_a_join",
+            "A manager took C's dish off while two tablets folded C into A and into B; the tablet "
+            "that rang it carried the take-off onto A's copy, and the join of A into B carried "
+            "that carried void onto B's copy (#1539 item 3). One dish taken off: one void (#1565).",
+            S1, shifts, _chained(), [], [],
+        ),
+        (
+            "carried_take_off_carried_on_by_two_joins",
+            "As carried_take_off_carried_on_by_a_join, and a third tablet folded C into D; B, "
+            "joined into D, carried B's carry onto D's copy. A carry tied to a carry backs none: "
+            "C's take-off and D's carry count (#1565).",
+            S1, shifts, _chained(third=True), [], [],
+        ),
+        (
+            "carried_take_off_onto_a_copy_id_not_made_from_its_version",
+            "A's carried copy and its `copy_of` entry carry another id than the one made from the "
+            "version and A: no copy of the version, so both count (#1565 item 2).",
+            S1, shifts, [renamed_copy, c], [], [],
+        ),
+        (
+            "carried_take_off_by_a_join_from_a_copy_id_not_made_from_its_version",
+            "As carried_take_off_by_a_join, with B's copy (the take-off) and its `copy_of` entry "
+            "under an id not made from the version and B: it backs nothing, the carry counts "
+            "(#1565 item 2).",
+            S1, shifts, _joined(renamed=True), [], [],
+        ),
+        (
+            "carried_take_off_copy_born_twice_strict",
+            "A's event names the carry's copy first with no birth as a copy of another line, then "
+            "with a birth in the strict form a minute before the fold: the birth wins, the carry "
+            "is tied (one void, #1565 item 4).",
+            S1, shifts, [born_strict, c], [], [],
+        ),
+        (
+            "carried_take_off_copy_born_twice_with_a_space",
+            "As carried_take_off_copy_born_twice_strict, with a space for the T in the birth: no "
+            "birth on either side, the first entry stands, both count (#1565 item 4).",
+            S1, shifts, [born_spaced, c], [], [],
+        ),
+        (
+            "carried_take_off_copy_born_past_the_tolerance",
+            "As carried_take_off_copy_born_twice_strict, with the birth 5 minutes and 0.4 ms after "
+            "the fold: past the tolerance to the microsecond, no birth, both count (#1565 item 4).",
+            S1, shifts, [born_late, c], [], [],
+        ),
         (
             "carried_take_off_with_ids_in_capitals",
             "A's events name C, the copy and its version in capital letters: the same ids, so "
@@ -162,7 +275,8 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
         ),
         (
             "carried_take_off_twice",
-            "Two copies on A carry one take-off of C: one is tied, the other counts.",
+            "Two copies on A carry one take-off of C: one is tied, the other counts (since #1565 "
+            "the twin, whose id is not made from the version, is never a copy of it).",
             S1, shifts, [twice, c], [], [],
         ),
         (
