@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.132.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.133.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -341,7 +341,8 @@ export type SyncFlag =
   | 'tip_not_theirs'
   | 'tip_amount_mismatch'
   | 'tip_paid_self'
-  | 'hand_over_unverified';
+  | 'hand_over_unverified'
+  | 'sold_out_sent';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**

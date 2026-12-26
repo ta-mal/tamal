@@ -130,6 +130,11 @@ class PushContext:
     menu_prices: MenuPrices | None = None
     """The menu's prices. None: `price_changed` is never raised."""
 
+    sold_out: Mapping[UUID, dt.datetime | None] | None = None
+    """#1626 (proposed): the dishes the location holds agotado as the push arrives (of those the
+    push names), each with the instant it was marked (`availability_changed_at`; None: marked
+    before that instant was kept). None: `sold_out_sent` is never raised."""
+
     remake_cost_on: Callable[[UUID, dt.date], int | None] | None = None
     """#1597 (proposed): a dish's recipe cost per portion (per kilo when sold by weight) at the
     location on a business date, in centavos; None: it has none. What a new `line_remade` event

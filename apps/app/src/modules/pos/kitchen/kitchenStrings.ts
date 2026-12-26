@@ -23,6 +23,9 @@ export const K = {
   ago: (minutes: number) => (minutes < 1 ? 'ahora' : `hace ${String(minutes)} min`),
   addition: 'Adición',
   doNotMake: 'NO PREPARAR',
+  // DECISION (proposed, recommended default, #1626): a dish that went to the kitchen after it ran
+  // out (the server's `sold_out_sent`) and is still agotado: the cook tells the waiter.
+  soldOut: 'AGOTADO: avisa al mesero',
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
