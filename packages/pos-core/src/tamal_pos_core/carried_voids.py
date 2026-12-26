@@ -66,12 +66,9 @@ after the take-off with a "copy" it sends to the kitchen again and carry the voi
 no PIN; since #1539 item 8 the corte counts that void once with the take-off it carries.
 
 #1539 item 1: a join's carry the server stored on an unsent copy that a later push brings sent is
-tied the same way, the join held and the fold new (`late_copies.sent_late`). Item 2 (proposed,
-recommended default): a take-off of a dish unsent on S is kept held; it was cooked apart.
-
-#1539 item 3 (proposed, recommended default): when L's void is itself a carry (nobody's PIN), the
-take-off at its origin, on the bill whose fold made the copy, stands in for it
-(`chain_carries.Joined.carries_origin`).
+tied the same way, the join held and the fold new (`late_copies.sent_late`). Item 2 (proposed):
+a take-off of a dish unsent on S stays held (cooked apart). Item 3 (proposed): a carry on L
+stands on its origin's take-off (`chain_carries.Joined.carries_origin`).
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
 paid before the void (`paid_carries.on_paid_checks`), a join's carry included: a void there
@@ -88,11 +85,11 @@ held order was not flagged `permission_missing` (a later push of the bill alone,
 unless a later push leaves the copy on a check with a payment stamped at or before the void: it
 brings such a payment, moves the copy onto a check that has one, or splits the bill so the copy
 is shared by a check that has one (`paid_carries.on_paid_checks`, #1539 items 7d and 9).
-A bill held for a carried void stays held whatever reaches the server later; a person clears it.
-"""
+A bill held for a carried void stays held whatever reaches the server later; a person clears it."""
 
 import datetime as dt
 from collections.abc import Iterable, Mapping
+from functools import partial
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus, SyncFlag
@@ -306,6 +303,7 @@ def _carried_now(
     proven: Proven,
     tolerance: dt.timedelta,
     device: UUID | None,
+    chains: bool,
 ) -> set[UUID]:
     if held is None:  # no fold copy the server held: nothing is carried
         return set()
@@ -317,7 +315,7 @@ def _carried_now(
     # each bill's lines taken off, by their copy's id on this order, and as the server held it
     copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
     kept: dict[UUID, dict[UUID, OrderLine]] = {}
-    chained: dict[UUID, Joined | None] = {}  # #1539 item 3: each joined bill read once
+    chained: dict[UUID, Joined | None] = {}
     found = _raced_now(order, sight, held, candidates, staff, proven, tolerance, device)
     for copy in order.lines:
         if copy.id not in candidates:
@@ -331,10 +329,14 @@ def _carried_now(
                 off = [x for x in source.lines if x.void is not None]
                 copies[source.id] = copies_on(source, order.id, off)
                 kept[source.id] = {x.id: x for x in held_source.lines} if held_source else {}
+                # #1539 item 3: its own carries (never a chain: no loop), read once, when needed
+                own = partial(carried_voids, source, sight, held_source, staff, proven, tolerance)
                 chained[source.id] = (
-                    Joined(source, held_source, sight.sources) if held_source else None
+                    Joined(held_source, sight.sources, partial(own, device, chains=False))
+                    if chains and held_source
+                    else None
                 )
-            chain = chained[source.id]
+            joined = chained[source.id]
             for line, version in copies[source.id].get(copy.id, ()):
                 assert line.void is not None
                 if (
@@ -345,10 +347,8 @@ def _carried_now(
                     and (
                         may_void(staff, copy, line.void)
                         or (
-                            chain is not None
-                            and chain.carries_origin(
-                                copy, version, line, folds, staff, tolerance, device
-                            )
+                            joined is not None
+                            and joined.carries_origin(copy, version, line, folds, staff, tolerance)
                         )
                     )
                     and _taken_off(line, held_source, kept[source.id], proven)
@@ -382,15 +382,17 @@ def carried_voids(
     proven: Proven,
     tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE,
     device: UUID | None = None,
+    *,
+    chains: bool = True,
 ) -> frozenset[UUID]:
     """The lines of `order` (as merged now) whose void is a person's void a join carried, which
     `pos.void` leaves out (see the module). `held`: what the server held before this push;
     `proven`: whether this push proves an act (a manager's PIN behind a take-off); `tolerance`:
     the clock tolerance (a take-off stamped up to it after the join counts as before it);
     `device`: the pushing device (#1447: only the tablet that rang a dish carries on a take-off
-    that raced a fold; None carries none)."""
+    that raced a fold; None carries none); `chains`: read a carry of a carry (#1539 item 3)."""
     now = (
-        _carried_now(order, sight, held, staff, proven, tolerance, device)
+        _carried_now(order, sight, held, staff, proven, tolerance, device, chains)
         | sent_late(order, sight, held, staff, tolerance)
         if sight is not None
         else set()

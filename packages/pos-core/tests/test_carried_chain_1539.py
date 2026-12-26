@@ -145,6 +145,36 @@ def test_a_carry_and_its_join_in_one_push_from_another_tablet_stay_held() -> Non
     assert MISSING in flags[B]
 
 
+def test_a_carry_as_own_rules_refuse_carries_nothing_in_one_push_or_two() -> None:
+    """Skeptic round 2: the server holds C merged into B, not A, so #1447 does not take the
+    ringing tablet's carry onto A; joining A into B, in the same push or the next, leaves B
+    held."""
+    held = _folded()
+    held[C] = held[C].model_copy(update={"merged_into_order_id": B})
+    carry_a, carry_c = _carry(held)
+    flags, _ = push([*_join(carry_a, held[B]), carry_c], held)
+    assert MISSING in flags[A]
+    assert MISSING in flags[B]
+    _, apart = push([carry_a, carry_c], held)
+    flags, _ = push(_join(apart[A], apart[B]), apart)
+    assert MISSING in flags[B]
+
+
+def test_a_carry_at_a_mark_from_a_made_up_bill_carries_nothing_in_one_push() -> None:
+    """Security round 2: the ringing tablet's carry on A at a `merged_in` from a bill D that
+    never existed, in one push with the join."""
+    held = _folded()
+    a = held[A]
+    carry_a = a.model_copy(
+        update={
+            "lines": [carried(x, CARRY) if x.id == V1_A.id else x for x in a.lines],
+            "events": [*a.events, merged_in(7, CARRY, D, [])],
+        }
+    )
+    flags, _ = push(_join(carry_a, held[B]), held)
+    assert MISSING in flags[B]
+
+
 def test_a_carry_the_server_held_for_a_manager_carries_nothing() -> None:
     """Security round 1: a carry pushed by a tablet that did not ring the dish is held on A;
     joining A into B from the ringing tablet does not clear B's copy with it."""
