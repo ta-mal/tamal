@@ -8,9 +8,10 @@ payment needs `pos.void` and reopening needs `pos.reopen`; the server leaves exa
 acts out of the check, and only those, when everything below holds (any other case keeps the
 old rule and is stored and flagged `permission_missing`, never refused):
 
-- the payment is cash and was taken by the person who reverses it (`reversal.by`);
-- the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most `WINDOW`
-  after the payment (never before it);
+- the payment is cash or, since #1610, card (`UNDO_WINDOWS`) and was taken by the person who
+  reverses it (`reversal.by`);
+- the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most its
+  method's `dates` window after the payment (never before it);
 - a payment that stayed open (a part payment, a split part with others still owing; TM-1319,
   every payment) is undone by the reversal alone: the bill needs no reopening;
 - a payment that closed the bill (a `closed` event or `closed_at` from `CLOSE_SLACK` before the
@@ -20,9 +21,9 @@ old rule and is stored and flagged `permission_missing`, never refused):
   the same reason, no `authorized_by`, the same person, the same instant, and names the
   payment in `data.payment_id`; each of the two acts is exempt only with the other.
 
-`WINDOW` is wider than the tablet's `UI_WINDOW` so a slow tap or a slow disk never turns an
-honest undo into a flag. The marks are the tablet's word, like every fact; what the server
-checks is what they exempt: one's own whole cash payment, seconds old.
+Each `dates` window is wider than the tablet's `ui` window so a slow tap or a slow disk never
+turns an honest undo into a flag. The marks are the tablet's word, like every fact; what the
+server checks is what they exempt: one's own cash or card payment, seconds old.
 """
 
 import datetime as dt
@@ -33,15 +34,43 @@ from tamal_contracts.pos import Order, OrderEventKind, PaymentMethod
 from tamal_pos_core.context import PushContext
 
 UNDO_CHARGE_REASON = "undo_charge"
-UI_WINDOW = dt.timedelta(seconds=10)
-WINDOW = dt.timedelta(seconds=30)
 CLOSE_SLACK = dt.timedelta(seconds=5)
 """The bill's close may be stamped a little before its last payment (two tablets' clocks)."""
 
 
-RECEIPT_BOUND = dt.timedelta(seconds=60)
-"""#1334: a no-PIN reversal is exempt only when the server received it at most this long after it
-received the payment (the server's clock, not the tablet's)."""
+@dataclass(frozen=True, slots=True)
+class UndoWindow:
+    """How long after a payment its charger may take it back with no PIN."""
+
+    ui: dt.timedelta
+    """How long the tablet offers the button."""
+    dates: dt.timedelta
+    """The most the reversal may be dated after the payment (the tablet's word)."""
+    receipt: dt.timedelta
+    """#1334: the most the server may receive the reversal after it received the payment (the
+    server's clock, not the tablet's)."""
+
+
+UNDO_WINDOWS: dict[PaymentMethod, UndoWindow] = {
+    PaymentMethod.cash: UndoWindow(
+        ui=dt.timedelta(seconds=10),
+        dates=dt.timedelta(seconds=30),
+        receipt=dt.timedelta(seconds=60),
+    ),
+    # #1610 (proposed, recommended default): a card terminal answers in seconds to a minute, so
+    # the button stays while the Cobrado sheet is up, at most a minute; the server's bounds keep
+    # the same slack over it as cash.
+    PaymentMethod.card: UndoWindow(
+        ui=dt.timedelta(seconds=60),
+        dates=dt.timedelta(seconds=90),
+        receipt=dt.timedelta(seconds=120),
+    ),
+}
+"""The methods a charger may undo with no PIN, and their windows (`vectors/undo_charge.json`, the
+tablet reads the same numbers). Any other method keeps the manager rule."""
+
+RECEIPT_BOUND = UNDO_WINDOWS[PaymentMethod.cash].receipt
+"""The cash receipt bound (#1334), by its earlier name."""
 
 
 def unvouched_undos(stored: Order | None, merged: Order, ctx: PushContext) -> frozenset[UUID]:
@@ -62,11 +91,14 @@ def unvouched_undos(stored: Order | None, merged: Order, ctx: PushContext) -> fr
         back = payment.reversal
         if back is None or back.reason_code != UNDO_CHARGE_REASON or back.authorized_by is not None:
             continue
+        window = UNDO_WINDOWS.get(payment.method)
+        if window is None:
+            continue  # not a method undone this way: `undo_charge_of` keeps the manager rule
         paid_at = ctx.payments_received.get(payment.id, ctx.received_at)
         known = held.get(payment.id)
         stored_back = known is not None and known.reversal == back
         undone_at = ctx.reversals_received.get(payment.id) if stored_back else None
-        if (ctx.received_at if undone_at is None else undone_at) - paid_at > RECEIPT_BOUND:
+        if (ctx.received_at if undone_at is None else undone_at) - paid_at > window.receipt:
             late.add(payment.id)
     return frozenset(late)
 
@@ -92,13 +124,14 @@ def undo_charge_of(order: Order, unvouched: frozenset[UUID] = frozenset()) -> Un
         back = payment.reversal
         if payment.id in unvouched:
             continue
+        window = UNDO_WINDOWS.get(payment.method)
         if not (
             back is not None
+            and window is not None
             and back.reason_code == UNDO_CHARGE_REASON
             and back.authorized_by is None
-            and payment.method is PaymentMethod.cash
             and back.by == payment.created_by
-            and dt.timedelta(0) <= back.at - payment.created_at <= WINDOW
+            and dt.timedelta(0) <= back.at - payment.created_at <= window.dates
         ):
             continue
         # Both acts or neither: the reversal needs its own `reopened` event, and vice versa.

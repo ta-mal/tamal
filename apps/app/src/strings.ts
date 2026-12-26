@@ -1158,6 +1158,14 @@ export const S = {
       },
       giveChange: (amount: string) => `Da de cambio ${amount}`,
       exactDone: 'Pago exacto, sin cambio.',
+      // DECISION (proposed, recommended default, 2026-12-26, #1610): a tip inside the total is
+      // said in words, on the pay sheet before charging and on Cobrado after.
+      tipIncluded: (tip: string) => `Incluye propina ${tip}`,
+      sumWithTip: (bill: string, tip: string, total: string) =>
+        `Cuenta ${bill} + Propina ${tip} = ${total}`,
+      // DECISION (proposed, recommended default, 2026-12-26, #1610): Cobrar on Tarjeta only writes
+      // down what the terminal took.
+      cardFirst: 'Cobra primero en la terminal. Aquí solo se anota el pago.',
       remaining: (amount: string) => `Falta cobrar ${amount}`,
       payRest: 'Cobrar el resto',
       allPaid: 'La cuenta está pagada.',
@@ -1382,6 +1390,9 @@ export const S = {
       reasons: [
         { code: 'add_items', label: 'El cliente pidió algo más' },
         { code: 'fix_order', label: 'Corregir un platillo o una cantidad' },
+        // DECISION (proposed, recommended default, 2026-12-26, #1610): after the minute in which a
+        // card can be undone with no PIN, a manager reopens for this reason.
+        { code: 'card_failed', label: 'El pago con tarjeta no pasó' },
         { code: 'other', label: 'Otro motivo' },
       ] as readonly { code: string; label: string }[],
       // DECISION (proposed, 2026-12-14, #803): the optional note on a reopen.
@@ -1866,10 +1877,12 @@ export const S = {
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
-      undo_expired: 'Ya pasaron los 10 segundos. Un gerente puede revertir el cobro.',
+      // #1610: a card can be undone for a minute, cash for 10 seconds: no number in the words.
+      undo_expired: 'Ya pasó el tiempo para deshacerlo. Un gerente puede revertir el cobro.',
       undo_not_closed: 'Esta cuenta ya no está cerrada.',
       undo_reversed: 'Ese cobro ya se revirtió.',
-      undo_not_cash: 'Solo se deshace un cobro en efectivo. Un gerente puede revertir este.',
+      undo_not_method:
+        'Solo se deshace un cobro en efectivo o con tarjeta. Un gerente puede revertir este.',
       undo_not_yours: 'Solo quien hizo el cobro puede deshacerlo. Un gerente puede revertirlo.',
       undo_not_last:
         'Solo se deshace el cobro que cerró la cuenta. Un gerente puede revertir este.',

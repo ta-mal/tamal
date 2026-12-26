@@ -3,15 +3,26 @@ import { type Actor, eventOf, instantOf, PosError, reopenCycle, saved, uuidv7 } 
 
 /**
  * "Deshacer cobro" (#1287, contract 5.1 rule 2e, proposed; every payment since TM-1319): the
- * person who took a cash payment takes it back for a few seconds, with no manager's PIN. The undo
+ * person who took a cash payment (or, since #1610, a card payment) takes it back for a few
+ * seconds, with no manager's PIN. The undo
  * is new facts and nothing is deleted: the payment's `reversal` (reason `undo_charge`, nobody
  * authorizing) and, when the payment closed the bill, a `reopened` event of the same instant (a
  * part or split-part payment on an open bill needs only the reversal), so every total and the
  * corte read it like any reversed payment and the server merges it like any reversal and reopening.
  */
 export const UNDO_CHARGE_REASON = 'undo_charge';
-/** How long the button shows. The server accepts an undo up to 30 seconds after the payment. */
-export const UNDO_CHARGE_WINDOW_MS = 10_000;
+/**
+ * How long the button shows, per method that may be undone this way (contract vectors
+ * `undo_charge.json`): cash 10 seconds (the server accepts up to 30); since #1610 (proposed,
+ * recommended default) a card 60 seconds, while the Cobrado sheet is up (the server accepts up to
+ * 90), for a terminal that failed after Cobrar was tapped. Any other method needs a manager.
+ */
+export const UNDO_CHARGE_WINDOWS_MS = { cash: 10_000, card: 60_000 } as const;
+
+/** How long a payment of `method` can be undone with no PIN, or null when it cannot. */
+export function undoWindowMs(method: string): number | null {
+  return method === 'cash' || method === 'card' ? UNDO_CHARGE_WINDOWS_MS[method] : null;
+}
 
 /** Why this payment cannot be undone this way, or null when it can. */
 export function whyNotUndo(
@@ -23,7 +34,7 @@ export function whyNotUndo(
   | 'not_closed'
   | 'not_found'
   | 'not_yours'
-  | 'not_cash'
+  | 'not_method'
   | 'not_last'
   | 'reversed'
   | 'expired'
@@ -35,7 +46,8 @@ export function whyNotUndo(
   // reversal; a cancelled or merged one has nothing to take back.
   if (order.status !== 'closed' && order.status !== 'open') return 'not_closed';
   if (payment.created_by !== by) return 'not_yours';
-  if (payment.method !== 'cash') return 'not_cash';
+  const window = undoWindowMs(payment.method);
+  if (window === null) return 'not_method';
   // On a closed bill only the payment that closed it (the newest one): the server exempts no
   // other, and taking an earlier one back would leave the bill closed and owing.
   const taken = Date.parse(payment.created_at);
@@ -45,7 +57,7 @@ export function whyNotUndo(
   ) {
     return 'not_last';
   }
-  if (nowMs - Date.parse(payment.created_at) > UNDO_CHARGE_WINDOW_MS) return 'expired';
+  if (nowMs - Date.parse(payment.created_at) > window) return 'expired';
   return null;
 }
 

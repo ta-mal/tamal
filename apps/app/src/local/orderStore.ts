@@ -366,8 +366,8 @@ export interface OrderCommands {
    */
   reversePayment(orderId: string, paymentId: string, input: ReversePaymentInput): Promise<Order>;
   /**
-   * #1287: "Deshacer cobro". The person who took a whole cash payment that closed the check takes
-   * it back within `UNDO_CHARGE_WINDOW_MS`, with no PIN: the payment is reversed and the check
+   * #1287: "Deshacer cobro". The person who took a cash or card payment (#1610) takes it back
+   * within its method's `UNDO_CHARGE_WINDOWS_MS`, with no PIN: the payment is reversed and the check
    * reopened as one step (a new fact, nothing is deleted). Rejects with `undo_*` otherwise.
    */
   undoCharge(orderId: string, paymentId: string): Promise<Order>;

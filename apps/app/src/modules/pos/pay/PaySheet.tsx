@@ -16,9 +16,9 @@ import { messageOf, printFailureText, type SendNote } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
 import { orderTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
-import { offerUndo } from '../undoOffer';
+import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
-import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
+import { type Draft, type Form, readDraft, switchMethod, tipOf, totalDue } from './draft';
 import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
@@ -178,7 +178,12 @@ export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: Pay
   // reads answer later): the screen then still has the plain `onClose`, which only drops the sheet
   // and leaves the closed bill with a second "Listo" and a second receipt. Leaving a closed bill
   // is the screen's `onLeaveClosed` whenever it gave one.
-  const finish = done?.order.status === 'closed' ? (onLeaveClosed ?? onClose) : onClose;
+  const leaveTo = done?.order.status === 'closed' ? (onLeaveClosed ?? onClose) : onClose;
+  // #1610: a card payment is undone on this sheet only, until "Listo".
+  const finish = () => {
+    if (done?.payment.method === 'card') clearUndo();
+    leaveTo();
+  };
   const leave = useRef(finish);
   leave.current = finish;
   useEffect(() => {
@@ -218,9 +223,12 @@ export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: Pay
               paymentId={payment.id}
               onUndone={() => {
                 // A bill that closed is open again and the sheet goes; one that never closed
-                // asks for the payment again, so a wrong chip is fixed in place.
-                if (done.order.status === 'closed') (onLeaveClosed ?? onClose)();
-                else setUndone(payment.id);
+                // asks for the payment again, so a wrong chip is fixed in place. #1610: a card
+                // whose terminal failed asks for the payment again in place too, cash first,
+                // so the customer's bill is one more tap.
+                if (done.order.status === 'closed' && payment.method !== 'card') {
+                  (onLeaveClosed ?? onClose)();
+                } else setUndone(payment.id);
               }}
             />
             <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={finish}>
@@ -230,6 +238,12 @@ export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: Pay
         }
       >
         <div className="pos-paid" role="status">
+          {/* #1610: a tip inside what was charged is always said in words. */}
+          {(payment.tip ?? 0) > 0 && (
+            <p className="pos-paid-tip" data-testid="paid-tip">
+              {T.tipIncluded(formatCentavos(payment.tip ?? 0))}
+            </p>
+          )}
           {payment.method === 'cash' && (payment.change ?? 0) > 0 ? (
             <p className="pos-paid-change" data-testid="change-due">
               {T.giveChange(formatCentavos(payment.change ?? 0))}
@@ -274,9 +288,11 @@ export function PaySheet({ order, sendNote = null, onClose, onLeaveClosed }: Pay
       onClose={onClose}
       onDone={(payment, next, quick) => {
         setClean(false);
-        // #1287: a cash payment can be taken back for 10 seconds, a part payment too (TM-1319).
-        if (payment.method === 'cash') {
+        // #1287: a cash payment can be taken back for 10 seconds, a part payment too (TM-1319);
+        // #1610: a card payment for a minute, on this sheet only (a terminal that failed).
+        if (payment.method === 'cash' || payment.method === 'card') {
           offerUndo({
+            method: payment.method,
             closed: next.status === 'closed',
             orderId: next.id,
             paymentId: payment.id,
@@ -552,7 +568,13 @@ function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
                   aria-pressed={each.id === check.id}
                   onClick={() => {
                     setCheckId(each.id);
-                    set({ amountText: pesosText(each.totals.due), tip: 'none', tenderedText: '' });
+                    set({
+                      amountText: pesosText(each.totals.due),
+                      tip: 'none',
+                      tipText: '',
+                      tipsByMethod: {},
+                      tenderedText: '',
+                    });
                   }}
                 >
                   {each.in_split === false
@@ -578,7 +600,9 @@ function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
                   checked={form.method === method}
                   onChange={() => {
                     // A reference belongs to its method: a card's last digits must not pass as a key.
-                    set({ method, reference: '' });
+                    // #1610: so does a tip: a card's 15 % never rides into a cash chip.
+                    setForm((before) => switchMethod(before, method));
+                    setError(null);
                   }}
                 />
                 <span>{T.methodNames[method]}</span>
@@ -708,6 +732,16 @@ function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
               {T.otherTip}
             </button>
           </div>
+          {/* #1610: a tip in the total is said in words before the cashier charges it. */}
+          {draft.ok && draft.input.tip > 0 && (
+            <p className="pos-pay-sum" data-testid="pay-sum">
+              {T.sumWithTip(
+                formatCentavos(draft.input.amount),
+                formatCentavos(draft.input.tip),
+                formatCentavos(draft.charged),
+              )}
+            </p>
+          )}
           {form.tip === 'other' && (
             <span className="pos-money">
               <span aria-hidden="true">$</span>
@@ -787,6 +821,8 @@ function PayForm({ order, commands, sendNote, onClose, onDone }: PayFormProps) {
           <div className="pos-group pos-pay-row">
             <label className="pos-label" htmlFor={`${formId}-ref`}>
               <span>{T.referenceLabel[form.method]}</span>
+              {/* #1610: Cobrar here only writes down a payment the terminal already took. */}
+              {form.method === 'card' && <em data-testid="card-first">{T.cardFirst}</em>}
             </label>
             <input
               id={`${formId}-ref`}
