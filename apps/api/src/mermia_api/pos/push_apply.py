@@ -379,6 +379,8 @@ def _merge_and_write(
         menu_prices=menu_prices.load(
             conn, device.device_id, orders, stored.orders, day_of, today=day_of(received_at)
         ),
+        # #1626: a dish sent while the location held it agotado is flagged `sold_out_sent`
+        sold_out=known.sold_out,
         staff=known.staff,
         table_cash_staff=known.table_cash_staff,
         former_staff=known.former_staff,

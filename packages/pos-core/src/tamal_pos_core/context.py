@@ -130,6 +130,11 @@ class PushContext:
     menu_prices: MenuPrices | None = None
     """The menu's prices. None: `price_changed` is never raised."""
 
+    sold_out: Mapping[UUID, dt.datetime | None] | None = None
+    """#1626 (proposed): the dishes the location holds agotado as the push arrives (of those the
+    push names), each with the instant it was marked (`availability_changed_at`; None: marked
+    before that instant was kept). None: `sold_out_sent` is never raised."""
+
     staff: Mapping[UUID, Collection[Permission]] | None = None
     """Every known staff member and what they may do. None: `unknown_staff` and
     `permission_missing` are never raised."""

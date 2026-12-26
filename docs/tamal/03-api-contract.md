@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.127.0** (`API_VERSION` 0.127.0; v0.127.0, 2026-12-26, #1602, proposed, recommended default:
+Date: 2026-12-02. Status: **proposed, v0.130.0** (`API_VERSION` 0.130.0; v0.130.0, 2026-12-26, #1626, proposed, recommended default:
+additive, `SyncFlag.sold_out_sent`: a line the server first learns was sent (`sent_at`) at or after the instant its dish was marked
+agotado at the order's location (`menu_item_location.availability_changed_at`; any send when the mark has no instant) is stored as
+sent, never refused, and flags the order (a flag that happened: it stays when the dish comes back; it holds nothing); shown to the
+kitchen (Cocina marks the dish while it is still agotado) and to managers, never to the waiter; migration
+`20261226130000_pos_sold_out_sent.sql` (the flag in `app.sync_flags()`, and `app.pos_push_context` answers the push's dishes held
+agotado); minimum app version unchanged (0.10.0); 0.128.0 and 0.129.0 are claimed by open PRs (#1628, #1624; #1601);
+v0.127.0, 2026-12-26, #1602, proposed, recommended default:
 who held an order (whose card tips are whose) is read from the hand-overs the server can verify, never `assigned_to`: a `waiter_changed`
 counts when it is not marked `unproven` (the server now also marks one whose `by` is neither its `from`, its `to` nor holds `pos.reopen`)
 or a manager vouched for it, and its `from` held the order by the ones counted before it, chained from `opened_by`; the rest, and an
@@ -1691,6 +1698,7 @@ Everything else is stored and flagged:
 | `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. |
 | `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. |
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
+| `sold_out_sent` | happened | Since v0.130.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
@@ -1882,6 +1890,11 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
 - `duplicate_folio`: the merge engine cannot raise it, because it only sees one order. The
   endpoint that stores the merged order looks for another order of the location with that
   `folio` and `business_date`, and adds the flag to both. The engine keeps it from then on.
+- `sold_out_sent` (since v0.130.0, #1626, proposed): decided when the server first learns a line
+  was sent, against the dishes the location holds agotado as that push arrives, like
+  `price_changed` against the menu of the day received; it stays. A line the server already held
+  as sent is never looked at again, so a dish marked agotado after the kitchen got it never flags
+  the order. The tablet never raises it; it reads it from the pull.
 
 Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter.
 

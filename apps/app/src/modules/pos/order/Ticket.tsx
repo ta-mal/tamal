@@ -548,10 +548,13 @@ export function Ticket({
   const manualStaying = staying - outPieces;
   // The phone's bar: what waits to go; with nothing waiting and a ticket that did not come out
   // (the chips above are only station names), what happened, in words (TM-1451).
+  // #1626: a sold-out dish never goes, so it is not counted as waiting; alone, it says so.
   const barWhat =
-    unsent > 0
-      ? S.pos.ticket.barUnsent(unsent)
-      : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
+    unsent - outPieces > 0
+      ? S.pos.ticket.barUnsent(unsent - outPieces)
+      : outPieces > 0
+        ? S.pos.ticket.barSoldOut(outPieces)
+        : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
   // A phone's open sheet closes, so the menu behind it is what the waiter taps next.
   const swapAndClose =
     onSwap === undefined

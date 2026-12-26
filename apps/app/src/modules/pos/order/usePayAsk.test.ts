@@ -35,6 +35,9 @@ const screen = (now: Partial<Screen> = {}) =>
       canSell: true,
       ...base,
       ...now,
+      // #1626: no sold-out dish here (usePayAsk.soldOut.test.ts)
+      soldOut: 0,
+      dropSoldOut: () => Promise.resolve(true),
       sendAll: () => {
         sent += 1;
       },

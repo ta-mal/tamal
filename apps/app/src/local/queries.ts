@@ -85,6 +85,16 @@ export async function readWeightItems(db: LocalDb): Promise<ReadonlySet<string>>
   return ids;
 }
 
+/** #1626: the dishes this tablet's menu holds agotado (sold out) now. */
+export async function readSoldOutItems(db: LocalDb): Promise<ReadonlySet<string>> {
+  const ids = new Set<string>();
+  for (const row of await db.query(`SELECT doc FROM menu_item`)) {
+    const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.is_available === false) ids.add(item.id);
+  }
+  return ids;
+}
+
 /** The menu with everything the order screen needs: whole dishes and their modifier groups. */
 export async function readCatalog(db: LocalDb): Promise<Catalog> {
   const categories = await db.query(

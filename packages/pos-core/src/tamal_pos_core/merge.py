@@ -109,6 +109,7 @@ from tamal_pos_core.shift_values import (
     stands_as_recount,
     with_received,
 )
+from tamal_pos_core.sold_out import sold_out_sent
 from tamal_pos_core.undo_charge import unvouched_undos
 
 
@@ -757,6 +758,10 @@ def merge_order(
         flags.add(SyncFlag.price_changed)
     elif copies and rung_off_menu(stored, merged, ctx):
         backed_by = frozenset(source.id for source in merged_in)
+    # #1626 (proposed): a dish sent while the location held it agotado; a join's copies were
+    # sent with the line they copy, which is checked on its own order.
+    if ctx.sold_out is not None and sold_out_sent(stored, rung, ctx.sold_out):
+        flags.add(SyncFlag.sold_out_sent)
     # A reopening nobody is named for stays held through the sticky `identity_unverified` (where
     # proofs are checked); `permission_missing` alone clears once later events cover the count
     # (#837).

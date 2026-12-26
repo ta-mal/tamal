@@ -838,6 +838,9 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1144): on the phone the ticket is a bar (what waits to
       // go, the total) that opens the order as a sheet, and a close button on the sheet.
       barUnsent: (n: number) => `${n} sin enviar`,
+      // DECISION (proposed, recommended default, #1626): the phone's bar counts a sold-out dish
+      // apart ("1 agotado"), never as waiting to go.
+      barSoldOut: (n: number) => (n === 1 ? '1 agotado' : `${n} agotados`),
       // DECISION (proposed, 2026-12-22, #1306): an empty order's bar on a phone says "Pedido vacío"
       // and shows $0.00; recommended default.
       barEmpty: 'Pedido vacío',
@@ -951,6 +954,18 @@ export const S = {
       swapSpoken: (name: string) => `Cambiar ${name} por otro platillo`,
       swapPick: (name: string) => `Toca el platillo que sustituye a ${name}`,
       swapCancel: 'Cancelar',
+      // DECISION (proposed, recommended default, #1626): a dish nobody sent that ran out is never
+      // charged. Cobrar and Cuenta ask (a counter order too) and say it comes off the bill;
+      // whichever answer is tapped takes it off first. With nothing else unsent the one answer is
+      // "Quitar y cobrar" / "Quitar y ver cuenta".
+      soldOutUnsentTitle: (n: number) =>
+        n === 1 ? 'Hay 1 platillo agotado sin enviar' : `Hay ${n} platillos agotados sin enviar`,
+      soldOutOffBill: (n: number) =>
+        n === 1
+          ? '1 platillo agotado no se envió: se quita de la cuenta'
+          : `${n} platillos agotados no se enviaron: se quitan de la cuenta`,
+      paySoldOutDrop: 'Quitar y cobrar',
+      billSoldOutDrop: 'Quitar y ver cuenta',
       // DECISION (proposed, recommended default, 2026-12-24, TM-1451): the box at the left of an
       // unsent dish is named by what ticking it does and says its state in a word under it:
       // "Enviar" (ticked, goes now) / "Espera" (unticked, stays). Its name no longer flips.
