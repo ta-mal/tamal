@@ -236,7 +236,23 @@ def test_a_silent_reassign_after_a_payout_never_makes_a_second_one_clean() -> No
     ctx = _ctx([CARD], list(held.values()), OTHER.device_id)
     moved = edit(CARD, 40, assigned_to=ANA)
     (second,) = _merge(ctx, moved, _to(ANA, 2, t=41, into=OTHER))
-    assert SyncFlag.duplicate_hand_in in second.flags
+    # the tip stays Pedro's (`waiter_at` reads no reassign without a hand-over), so it pays
+    # nothing; were it read as Ana's, Pedro opened the table, so it would be a second payout
+    assert second.flags == [SyncFlag.tip_not_theirs]
+    assert tips_paid_of([*held.values(), second], orders=[moved]) == {_pay_id(CARD): _to(WAITER).id}
+
+
+def test_a_reassign_without_a_hand_over_never_takes_her_tip() -> None:
+    # security review: a modified tablet moves Pedro's paid order to Ana with no hand-over,
+    # then pays his tip to her; the tip stays his
+    moved = edit(CARD, 40, assigned_to=ANA)
+    assert waiter_at(moved, CARD.payments[0].created_at) == WAITER
+    assert tips_paid_of([_to(ANA)], orders=[moved]) == {}
+    (to_ana,) = _merge(_ctx([CARD], [], OPEN.device_id), moved, _to(ANA, t=41))
+    assert SyncFlag.tip_not_theirs in to_ana.flags
+    # after a hand-over, a reassign to someone no hand-over named is the last one's `to`
+    handed = edit(_handed(CARD, 5), 40, assigned_to=OTHER_CASHIER)
+    assert waiter_at(handed, CARD.payments[0].created_at) == ANA
 
 
 def test_a_payment_left_unread_cannot_hide_a_payout() -> None:

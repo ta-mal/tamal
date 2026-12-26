@@ -82,8 +82,8 @@ def _staff(value: object) -> UUID | None:
 def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
     """Who held the order at `at`: the waiter before the first hand-over (`waiter_changed`) that
     came after it, else the one the last hand-over before it named, else `assigned_to` (#1275:
-    after the last hand-over the order's own clock answers). The app's `waiterAt`; a `from` or
-    `to` that is no id is nobody (None)."""
+    after the last hand-over the order's own clock answers) when backed (`_holder`). The app's
+    `waiterAt`; a `from` or `to` that is no id is nobody (None)."""
     moves = sorted(
         (
             (_ms(e.at), str(e.id), e.data.get("from"), e.data.get("to"))
@@ -95,14 +95,23 @@ def waiter_at(order: Order, at: dt.datetime) -> UUID | None:
         key=lambda m: (m[0], m[1]),
     )
     if not moves:
-        return order.assigned_to
+        return _holder(order, [])
     when = _ms(at)
     who = _staff(moves[0][2])
     for moved_at, _, _, to in moves:
         if moved_at > when:
             return who
         who = _staff(to)
-    return order.assigned_to
+    return _holder(order, [_staff(m[3]) for m in moves])
+
+
+def _holder(order: Order, to: list[UUID | None]) -> UUID | None:
+    """`assigned_to` when a fact never rewritten backs it: who opened the order or a hand-over's
+    `to` (the app writes one with every change). Else, a reassign with no hand-over (security
+    review, #1591; flagged by #1602 later), the last hand-over's `to`, or who opened it."""
+    if order.assigned_to == order.opened_by or order.assigned_to in to:
+        return order.assigned_to
+    return to[-1] if to else order.opened_by
 
 
 def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
@@ -173,8 +182,8 @@ def paid_twice(movement: CashMovement, ctx: PushContext) -> bool:
     hand-over pushed later or a silent reassign, unchecked until #1602, must not make a second
     payout of a paid tip look clean), never for a tip of a table its waiter never held (so a
     cashier's payout to herself never makes the honest one a second one once the order is on
-    the server; two payouts that both arrive before it are both read as paying, and the second
-    is flagged).
+    the server, unless she opened the table or rang a line on it; two payouts that both arrive
+    before it are both read as paying, and the second is flagged).
     Its own id is not another payout. Receipts are not read here
     (`table_cash.covered_payments_of` is receipts only)."""
     if not is_tip_payout(movement):

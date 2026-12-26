@@ -35,6 +35,7 @@ function order(n: number, pays: Payment[], more: Partial<Order> = {}): Order {
     location_id: LOCATION_ID,
     business_date: '2026-12-13',
     status: 'closed',
+    opened_by: PEDRO,
     assigned_to: PEDRO,
     payments: pays,
     events: [],
@@ -118,6 +119,19 @@ describe('a payout pays only the waiter who earned the tip (#1591)', () => {
     expect(tipsOf([card], [toAna, honest])).toMatchObject({ cardOwedTotal: 0, cardPaid: 3683 });
   });
 
+  it('a reassign with no hand-over never takes her tip (security review)', () => {
+    const moved: Order = { ...card, assigned_to: ANA };
+    expect(waiterAt(moved, Date.parse(T1))).toBe(PEDRO);
+    expect(tipsPaidOf([toAna], undefined, [moved]).size).toBe(0);
+    expect(tipsOf([moved], [toAna])).toMatchObject({ cardOwedTotal: 3683, cardPaid: 0 });
+    const handed = {
+      ...card,
+      assigned_to: id(13),
+      events: [handOver('2026-12-13T18:30:00Z')],
+    } as unknown as Order;
+    expect(waiterAt(handed, Date.parse(T1))).toBe(ANA);
+  });
+
   it('the tip is the waiter who held the table when it was paid', () => {
     const later = {
       ...card,
@@ -176,7 +190,7 @@ describe('waiterTipsOf (#1576)', () => {
       order(4, [{ ...payment(4, 'card', 1000, 100), reversal: back }]),
       order(5, [payment(5, 'card', 1000, 100)], { business_date: '2026-12-12' }),
       order(6, [payment(6, 'card', 1000, 100)], { location_id: id(999) }),
-      order(7, [payment(7, 'card', 1000, 100)], { assigned_to: ANA }),
+      order(7, [payment(7, 'card', 1000, 100)], { opened_by: ANA, assigned_to: ANA }),
     ];
     expect(tipsOf(others)).toMatchObject({ cardOwedTotal: 0, cardOwed: [] });
     expect(tipsOf(others, [], ANA)).toMatchObject({ cardOwedTotal: 100 });

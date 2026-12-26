@@ -89,7 +89,7 @@ export function waiterAt(order: Order, atMs: number): string {
     })
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   const first = moves[0];
-  if (first === undefined) return order.assigned_to;
+  if (first === undefined) return holderOf(order, []);
   let who = first.from;
   for (const move of moves) {
     if (move.at > atMs) return who;
@@ -98,7 +98,22 @@ export function waiterAt(order: Order, atMs: number): string {
   // #1275: after the last hand-over the order's own `assigned_to` answers: its clock is pushed
   // past the previous change, while an event carries the tablet's clock, so two quick hand-overs
   // from a fast tablet can leave the events in another order than the real one.
-  return order.assigned_to;
+  return holderOf(
+    order,
+    moves.map((m) => m.to),
+  );
+}
+
+/**
+ * `assigned_to` when a fact never rewritten backs it: who opened the order or a hand-over's `to`
+ * (`changeWaiter` writes one with every change). Else, a reassign with no hand-over (#1591
+ * security review; the server flags it later, #1602), the last hand-over's `to`, or who opened it.
+ */
+function holderOf(order: Order, to: readonly string[]): string {
+  if (order.assigned_to === order.opened_by || to.includes(order.assigned_to)) {
+    return order.assigned_to;
+  }
+  return to.at(-1) ?? order.opened_by;
 }
 
 export interface WaiterTips {
