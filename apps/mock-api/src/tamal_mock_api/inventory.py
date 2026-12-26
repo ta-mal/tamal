@@ -217,6 +217,9 @@ class InventoryState:
         self.ingredients[row.id] = row
         return row
 
+    def archive(self, row: inv.Ingredient) -> None:
+        self.ingredients[row.id] = self.ingredients[row.id].model_copy(update={"is_active": False})
+
     def base(self, ingredient: inv.Ingredient, qty: Decimal, unit: str) -> Decimal:
         """A typed quantity in the ingredient's base unit."""
         if unit == ingredient.base_unit:

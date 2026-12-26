@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.131.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.132.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -3038,7 +3038,16 @@ export const operations = {
     tag: 'inventory',
     tags: ['Inventory'],
     pathParams: [],
-    queryParams: ['location_id', 'ingredient_id', 'kind', 'start', 'end', 'limit', 'cursor'],
+    queryParams: [
+      'location_id',
+      'ingredient_id',
+      'kind',
+      'start',
+      'end',
+      'newest_first',
+      'limit',
+      'cursor',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],

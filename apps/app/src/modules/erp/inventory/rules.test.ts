@@ -20,6 +20,7 @@ import {
   isLow,
   type Line,
   liveMargin,
+  maximumUnder,
   micro,
   netCost,
   newLine,
@@ -168,6 +169,13 @@ describe('the minimum of a branch', () => {
   ];
   it('changes only that number', () => {
     expect(withMinimum(kept, 'a', decimal('4'))).toEqual([{ ...kept[0], min_qty: '4' }, kept[1]]);
+  });
+  it('takes out a maximum it goes over, only there', () => {
+    const saved = withMinimum(kept, 'a', decimal('10'));
+    expect(saved).toEqual([{ ...kept[0], min_qty: '10', max_qty: null }, kept[1]]);
+    expect(withMinimum(kept, 'a', decimal('9'))[0]?.max_qty).toBe('9');
+    expect(maximumUnder(kept, 'a', 10_000_000n)).toBe(9_000_000n);
+    expect(maximumUnder(kept, 'b', 10_000_000n)).toBeNull();
   });
   it('is added when the branch had none', () => {
     expect(withMinimum(kept, 'c', decimal('4'))).toEqual([

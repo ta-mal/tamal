@@ -12,7 +12,6 @@ import { useServerData } from '../../admin/kit';
 import { useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
-  before,
   dayText,
   Field,
   FormSheet,
@@ -28,12 +27,12 @@ import {
   big,
   inBig,
   type Item,
+  maximumUnder,
   micro,
   per,
   plain,
   qtyText,
   shownCost,
-  sortMovements,
   wire,
   withMinimum,
 } from './rules';
@@ -72,15 +71,8 @@ function Movements({
   const today = useBusinessDate();
   const { data, failed, reload } = useServerData<StockMovement[]>(
     async () => {
-      // The ledger has no "newest first": ask for a month, and for all of it only when that
-      // is too short.
-      const query = { location_id: place, ingredient_id: item.id };
-      const month = await api.listAll('listStockMovements', {
-        query: { ...query, start: before(today, 30) },
-      });
-      const rows =
-        month.length >= LAST ? month : await api.listAll('listStockMovements', { query });
-      return sortMovements(rows).slice(0, LAST);
+      const query = { location_id: place, ingredient_id: item.id, newest_first: true, limit: LAST };
+      return (await api.call('listStockMovements', { query })).items;
     },
     item.id,
     onExpired,
@@ -158,7 +150,10 @@ export function IngredientSheet({
 
   const name = form.name.trim();
   const unit = big(form.unit);
-  const twin = all.find((i) => i.id !== was?.id && plain(i.name) === plain(name));
+  const twin = all.find(
+    (i) => i.id !== was?.id && i.is_active !== false && plain(i.name) === plain(name),
+  );
+  const over = maximumUnder(was?.levels, place, (micro(form.min) ?? 0n) * per(form.unit));
   const pct = micro(form.pct) ?? 0n;
   const bad = {
     name:
@@ -281,7 +276,14 @@ export function IngredientSheet({
           </Field>
           {start === undefined && (
             <div className="inv-pair">
-              <Field label={T.insumo.minimo}>
+              <Field
+                label={T.insumo.minimo}
+                hint={
+                  over !== null && changed.includes('min')
+                    ? T.insumo.minimoMayor(qtyText(over, form.unit))
+                    : undefined
+                }
+              >
                 <span className="inv-unit">
                   <Num
                     label={`${T.insumo.minimo} (${unit})`}
