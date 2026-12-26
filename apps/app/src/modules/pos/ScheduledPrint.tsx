@@ -29,7 +29,8 @@ export function ScheduledPrint({ deviceId }: { deviceId: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState<{ id: string; who: string }[]>([]);
   const inFlight = useRef(new Set<string>());
-  const staleBefore = useRef(new Set<string>());
+  /** Owed ids that looked stale, with the tick (`now`) they first did. */
+  const staleBefore = useRef(new Map<string, number>());
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -45,11 +46,16 @@ export function ScheduledPrint({ deviceId }: { deviceId: string }) {
     const owed = readOwed();
     // Never printable (cancelled, or not on this tablet any more): off the list, so it cannot grow
     // for ever. Only once the location's own data is loaded: an empty read before it is no proof.
-    // An id is dropped at the second look that finds it stale: a send adds its id just before its
-    // order is saved, and the first look may fall in between.
+    // An id is dropped only once it has looked stale for a whole tick: a send adds its id just
+    // before its order is saved, and a look on older data may fall in between.
     const stale = hasSnapshot === true ? staleOwed(orders, owed) : [];
-    for (const eventId of stale) if (staleBefore.current.has(eventId)) removeOwed(eventId);
-    staleBefore.current = new Set(stale);
+    const seen = new Map<string, number>();
+    for (const eventId of stale) {
+      const first = staleBefore.current.get(eventId) ?? now;
+      if (now - first >= TICK_MS) removeOwed(eventId);
+      else seen.set(eventId, first);
+    }
+    staleBefore.current = seen;
     const due = dueToPrint(orders, owed, deviceId, onServerClock(now));
     for (const { orderId, eventId } of due) {
       if (inFlight.current.has(eventId)) continue;

@@ -1,6 +1,6 @@
 import type { Station } from '@tamal/api-client';
 import { composeTicket, ticketToText } from '@tamal/escpos';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob } from '../print/queue';
@@ -24,6 +24,22 @@ const COCINA: Station = {
 const TACO = { ...PASTOR, station_id: COCINA.id };
 const START = Date.parse('2026-12-16T18:00:00Z');
 const PICKUP = '2026-12-16T19:40:00.000Z';
+
+// The owed list lives in the tablet's storage: each test gets its own.
+const kept = new Map<string, string>();
+beforeEach(() => {
+  kept.clear();
+  vi.stubGlobal('window', {
+    localStorage: {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => kept.set(k, v),
+      removeItem: (k: string) => kept.delete(k),
+    },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 async function tablet() {
   const memory = openTestDb();
@@ -113,7 +129,7 @@ describe('a take-out for later at Enviar (#1649)', () => {
 
     await commands.fireKitchen(open.id);
     expect(await listed()).toHaveLength(1);
-    const outcome = await commands.printHeldKitchen(open.id, eventId ?? '');
+    const outcome = await commands.printHeldKitchenForDevice(open.id, eventId ?? '');
     expect(outcome).toEqual({ ok: true });
     expect(jobs).toHaveLength(1);
     expect(paper(jobs[0])).toContain('RECOGE 13:40');
@@ -129,9 +145,47 @@ describe('a take-out for later at Enviar (#1649)', () => {
     await commands.setPickup(open.id, PICKUP);
     await commands.sendOrder(open.id);
     const eventId = (await readOrder(db, open.id))?.events?.find((e) => e.kind === 'sent')?.id;
-    expect(() => device.printHeldKitchen(open.id, eventId ?? '')).toThrow();
+    await expect(device.fireKitchen(open.id)).rejects.toThrow();
+    // Still held: the device prints nothing yet, and the ticket stays owed.
+    expect(await device.printHeldKitchenForDevice(open.id, eventId ?? '')).toBeNull();
+    expect(readOwed().has(eventId ?? '')).toBe(true);
+    await commands.fireKitchen(open.id);
     expect(await device.printHeldKitchenForDevice(open.id, eventId ?? '')).toEqual({ ok: true });
     expect(jobs).toHaveLength(1);
+    // Once printed it is no longer owed: a second call prints nothing.
+    expect(await device.printHeldKitchenForDevice(open.id, eventId ?? '')).toBeNull();
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('the device never prints a cancelled take-out or one another tablet sent', async () => {
+    const { db, commands, device, jobs } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    await commands.fireKitchen(open.id);
+    const sent = (await readOrder(db, open.id))?.events?.find((e) => e.kind === 'sent');
+    expect(sent).toBeDefined();
+    const eventId = sent?.id ?? '';
+    // Another tablet's device entry: the ticket is the sending tablet's to print.
+    const other = createOrderCommands(
+      () => Promise.resolve(db),
+      { staffId: 'device', deviceId: id(901), folioPrefix: '', permissions: [] },
+      () => START,
+      () => ({ print: () => Promise.resolve({ ok: true }) }),
+    );
+    expect(await other.printHeldKitchenForDevice(open.id, eventId)).toBeNull();
+    // Cancelled (as a sync from another tablet would leave it): never printed.
+    await db.batch([
+      {
+        sql: `UPDATE pos_order SET doc = json_set(doc, '$.status', 'cancelled') WHERE id = ?`,
+        params: [open.id],
+      },
+    ]);
+    expect(await device.printHeldKitchenForDevice(open.id, eventId)).toBeNull();
+    expect(jobs).toHaveLength(0);
   });
 
   it('a new pickup time on an order that already fired by time keeps it in the kitchen', async () => {
@@ -153,6 +207,19 @@ describe('a take-out for later at Enviar (#1649)', () => {
     await commands.setPickup(open.id, null);
     const now = await readOrder(db, open.id);
     expect((now?.events ?? []).filter((e) => e.kind === 'kitchen_fired')).toHaveLength(1);
+  });
+
+  it('a take-out sent "Ahora" and then given a pickup time stays in the kitchen', async () => {
+    const { db, commands } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(open.id);
+    await commands.setPickup(open.id, PICKUP);
+    const after = await readOrder(db, open.id);
+    expect(after?.pickup_at).toBe(PICKUP);
+    expect((after?.events ?? []).filter((e) => e.kind === 'kitchen_fired')).toHaveLength(1);
   });
 
   it('a new pickup time on a still held order adds no "Mandar ya"', async () => {

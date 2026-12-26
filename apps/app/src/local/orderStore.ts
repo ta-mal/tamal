@@ -106,7 +106,7 @@ import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
-import { addOwed, removeOwed } from './pickupOwed';
+import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
 import { onServerClock } from './serverClock';
 import { localDb, localSync, useSyncState } from './store';
@@ -413,13 +413,12 @@ export interface OrderCommands {
   fireKitchen(orderId: string): Promise<Order>;
   /**
    * #1649: prints the kitchen ticket of a `sent` event this tablet made while the order was held,
-   * the same way "Enviar" prints. Leaves the event off the owed list first, so it never prints
-   * twice; a failed print is told to the caller and not retried. Null: nothing to print.
-   */
-  printHeldKitchen(orderId: string, eventId: string): Promise<PrintOutcome | null>;
-  /**
-   * The same ticket for the device's own timer (`ScheduledPrint`, mounted while paired, locked or
-   * not): dishes already sent are no sale act, so it needs no person and no `pos.sell`.
+   * the same way "Enviar" prints, for the device's own timer (`ScheduledPrint`, mounted while
+   * paired, locked or not): dishes already sent are no sale act, so it needs no person and no
+   * `pos.sell`. It checks again what the timer checked: the event is this tablet's and still owed,
+   * the order is not cancelled and no longer held. Leaves the event off the owed list first, so it
+   * never prints twice; a failed print is told to the caller and not retried. Null: nothing to
+   * print.
    */
   printHeldKitchenForDevice(orderId: string, eventId: string): Promise<PrintOutcome | null>;
   /** #170: hands an open order to an active person who may sell. Writes `waiter_changed`. */
@@ -1050,11 +1049,16 @@ export function createOrderCommands(
         const order = await readOrder(db, orderId);
         const context = await readTicketContext(db);
         const stations = await readStations(db);
-        if (order === null || context === null) return null;
-        const event = (order.events ?? []).find((e) => e.id === eventId && e.kind === 'sent');
+        if (order === null || context === null || !readOwed().has(eventId)) return null;
+        // Still held (a sync moved its time later): it stays owed for its fire time.
+        if (heldFromKitchen(order, onServerClock(clock()))) return null;
+        const event = (order.events ?? []).find(
+          (e) => e.id === eventId && e.kind === 'sent' && e.device_id === who.deviceId,
+        );
+        if (event === undefined) return null;
         // Off the list before the ticket: a reload or a crash never prints it twice.
         removeOwed(eventId);
-        if (event === undefined) return null;
+        if (order.status === 'cancelled') return null;
         const named = event.data?.station_id;
         const station = stations.find((s) => s.id === named);
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
@@ -2009,8 +2013,8 @@ export function createOrderCommands(
         onOrder(orderId, (order, actor) => {
           // A take-out that already fired by time stays in the kitchen: a new pickup time clears
           // `pickup_due_at`, which would hold the cooking dishes again until the server answers.
+          // Sent "Ahora" and then given a time counts too: those dishes are already cooking.
           const inKitchen =
-            order.pickup_at != null &&
             (order.events ?? []).some((e) => e.kind === 'sent') &&
             !heldFromKitchen(order, onServerClock(actor.now));
           const changed = setPickup(order, pickupAt, actor);
@@ -2020,11 +2024,6 @@ export function createOrderCommands(
 
     fireKitchen: (orderId) =>
       selling(() => onOrder(orderId, (order, actor) => recordKitchenFired(order, actor))),
-
-    printHeldKitchen: (orderId, eventId) => {
-      requireSell(who);
-      return printHeld(orderId, eventId);
-    },
 
     // The device's own entry (a ticket for dishes already sent is no sale act): no person needed.
     printHeldKitchenForDevice: (orderId, eventId) => printHeld(orderId, eventId),
@@ -2927,10 +2926,12 @@ export function useOrderCommands(): OrderCommands | null {
 
 /**
  * The device's own commands, for what the tablet does by itself with nobody logged in (the
- * scheduled kitchen tickets, #1649). It holds no permission: only `printHeldKitchenForDevice`
- * is meant to be called on it.
+ * scheduled kitchen tickets, #1649). It holds no permission and hands out only
+ * `printHeldKitchenForDevice`.
  */
-export function useDeviceOrderCommands(deviceId: string | null): OrderCommands | null {
+export function useDeviceOrderCommands(
+  deviceId: string | null,
+): Pick<OrderCommands, 'printHeldKitchenForDevice'> | null {
   return useMemo(
     () =>
       deviceId === null
