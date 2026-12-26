@@ -91,12 +91,16 @@
   color: var(--muted-foreground);
   font-weight: 500;
 }
-.pos-chip[aria-pressed='true'] {
+/* A chosen chip is lit, whether it is a toggle (`aria-pressed`) or a radio (`role="radio"` with
+   `aria-checked`, #1618): one rule, so no radio chip is missed. A sheet may dye it its own way. */
+.pos-chip[aria-pressed='true'],
+.pos-chip[role='radio'][aria-checked='true'] {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--primary-foreground);
 }
-.pos-chip[aria-pressed='true'] small {
+.pos-chip[aria-pressed='true'] small,
+.pos-chip[role='radio'][aria-checked='true'] small {
   color: inherit;
   opacity: 0.9;
 }
