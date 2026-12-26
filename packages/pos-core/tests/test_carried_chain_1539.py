@@ -9,9 +9,11 @@ its origin, C's, when it held A's carry, B's copy is a fold copy it held of C's 
 take-off would itself be allowed on B's copy; anything short of that is held
 `permission_missing`, as before."""
 
+from dataclasses import replace
 from uuid import UUID
 
 from fold_world_docs import (
+    KNOWS,
     A,
     B,
     C,
@@ -28,7 +30,7 @@ from fold_world_docs import (
     push,
     sent,
 )
-from pos_documents import MANAGER, line, void
+from pos_documents import MANAGER, line, uid, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -36,6 +38,8 @@ from tamal_pos_core.carried_voids import fold_sources_needed
 
 FOLD, FOLD_B, CARRY, JOIN = 200, 210, 500, 600
 MISSING = SyncFlag.permission_missing
+OTHER = replace(KNOWS, device_id=uid(2, 99))  # a tablet that did not ring the dish
+D = uid(9, 4)
 A1 = line(1, price=12000, t=1, item=0)
 B1 = line(2, price=9000, t=31, item=1)
 V1 = sent(3, 61, item=2)
@@ -131,6 +135,56 @@ def test_a_carry_and_its_join_in_one_push_end_the_same() -> None:
     flags, after = push([*_join(carry_a, held[B]), carry_c], held)
     assert MISSING not in flags[B]
     assert sorted(x.id for x in live(after[B])) == sorted([B1.id, A1_B.id])
+
+
+def test_a_carry_and_its_join_in_one_push_from_another_tablet_stay_held() -> None:
+    """Review round 1: a carry new with the push needs the tablet that rang the dish (#1447)."""
+    held = _folded()
+    carry_a, carry_c = _carry(held)
+    flags, _ = push([*_join(carry_a, held[B]), carry_c], held, OTHER)
+    assert MISSING in flags[B]
+
+
+def test_a_carry_the_server_held_for_a_manager_carries_nothing() -> None:
+    """Security round 1: a carry pushed by a tablet that did not ring the dish is held on A;
+    joining A into B from the ringing tablet does not clear B's copy with it."""
+    held = _folded()
+    _, held = push(_carry(held), held, OTHER)
+    assert MISSING in held[A].flags
+    flags, _ = push(_join(held[A], held[B]), held)
+    assert MISSING in flags[B]
+
+
+def test_a_bill_a_tablet_made_up_backs_nothing() -> None:
+    """Skeptic round 1: a new bill D with a line of the copy's id, its own `copy_of` and a void
+    at its own mark, joined into A (the bill C is merged into) from a tablet that did not ring
+    the dish."""
+    held = _folded()
+    d1 = carried(copy(V1, D, JOIN - 50), JOIN - 50)
+    forged = bill(
+        4,
+        [d1],
+        [merged_in(30, JOIN - 50, C, [entry(d1.id, V1.id, V1.id)]), *out_events(32, JOIN, A)],
+        id=D,
+        **gone(4, JOIN, A),
+    )
+    a = held[A]
+    joined_a = a.model_copy(
+        update={
+            "lines": [carried(x, JOIN) if x.id == V1_A.id else x for x in a.lines],
+            "events": [*a.events, merged_in(40, JOIN, D, [])],
+        }
+    )
+    flags, _ = push([joined_a, forged], held, OTHER)
+    assert MISSING in flags[A]
+
+
+def test_an_origin_take_off_stamped_after_the_carry_carries_nothing() -> None:
+    """C's take-off stamped more than the clock tolerance after A's carry backs no carry."""
+    held = _folded(off=void(CARRY + 400, authorized_by=MANAGER))
+    carry_a, carry_c = _carry(held)
+    flags, _ = push([*_join(carry_a, held[B]), carry_c], held)
+    assert MISSING in flags[B]
 
 
 def test_a_copy_on_b_sent_apart_stays_held() -> None:

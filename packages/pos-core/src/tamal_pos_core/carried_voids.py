@@ -71,7 +71,7 @@ recommended default): a take-off of a dish unsent on S is kept held; it was cook
 
 #1539 item 3 (proposed, recommended default): when L's void is itself a carry (nobody's PIN), the
 take-off at its origin, on the bill whose fold made the copy, stands in for it
-(`chain_carries.carries_origin`).
+(`chain_carries.Joined.carries_origin`).
 
 #1539 item 7d (proposed, recommended default): nothing is taken with no PIN on a copy on a check
 paid before the void (`paid_carries.on_paid_checks`), a join's carry included: a void there
@@ -96,7 +96,7 @@ from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus, SyncFlag
-from tamal_pos_core.chain_carries import Proven, carries_origin
+from tamal_pos_core.chain_carries import Joined, Proven
 from tamal_pos_core.chain_carries import taken_off as _taken_off
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
 from tamal_pos_core.copy_of import (
@@ -317,6 +317,7 @@ def _carried_now(
     # each bill's lines taken off, by their copy's id on this order, and as the server held it
     copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
     kept: dict[UUID, dict[UUID, OrderLine]] = {}
+    chained: dict[UUID, Joined | None] = {}  # #1539 item 3: each joined bill read once
     found = _raced_now(order, sight, held, candidates, staff, proven, tolerance, device)
     for copy in order.lines:
         if copy.id not in candidates:
@@ -330,6 +331,10 @@ def _carried_now(
                 off = [x for x in source.lines if x.void is not None]
                 copies[source.id] = copies_on(source, order.id, off)
                 kept[source.id] = {x.id: x for x in held_source.lines} if held_source else {}
+                chained[source.id] = (
+                    Joined(source, held_source, sight.sources) if held_source else None
+                )
+            chain = chained[source.id]
             for line, version in copies[source.id].get(copy.id, ()):
                 assert line.void is not None
                 if (
@@ -339,8 +344,11 @@ def _carried_now(
                     and folds.made(copy, version, source.id)
                     and (
                         may_void(staff, copy, line.void)
-                        or carries_origin(
-                            copy, version, line, folds, source.id, staff, proven, tolerance
+                        or (
+                            chain is not None
+                            and chain.carries_origin(
+                                copy, version, line, folds, staff, tolerance, device
+                            )
                         )
                     )
                     and _taken_off(line, held_source, kept[source.id], proven)

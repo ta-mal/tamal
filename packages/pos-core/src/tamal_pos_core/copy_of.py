@@ -167,6 +167,10 @@ class Folds:
                 self._named.setdefault((copy, claim.line), set()).add(source_id)
         self._by_version: dict[UUID, dict[UUID, list[OrderLine]]] = {}
 
+    @property
+    def target_id(self) -> UUID:
+        return self._target.id
+
     def _lines_of(self, source: Order) -> dict[UUID, list[OrderLine]]:
         """`source`'s lines by the version each carries."""
         found = self._by_version.get(source.id)
