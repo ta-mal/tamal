@@ -205,7 +205,10 @@ order by 1"""
 # later-opened shift that has since closed is in no other part of the snapshot, and without it a
 # tablet would pick an earlier-opened open shift. Read after `app.pos_snapshot_documents`, in the
 # same repeatable read transaction, so no migration replaces that function; `pos_payment
-# (tenant_id, order_id)` is indexed.
+# (tenant_id, order_id)` is indexed. #1489 (proposed): also every closed shift of another register
+# of the location open when a waiter's cash at the table of these orders was reversed there by
+# someone else (`reversal_device_id`, `reversal_at`): the drawer that paid it back
+# (`tamal_pos_core.refund_drawer.refund_shift` picks one; extra ones are harmless).
 _PAYMENT_SHIFTS = f"""
 select z.id from public.pos_shift z
 where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 'open'
@@ -228,7 +231,16 @@ where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 
     join public.location l on l.tenant_id = n.tenant_id and l.id = n.location_id
     where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
       and n.location_id = %(location)s and n.closed_at is not null
-      and y.created_at_device > n.closed_at)
+      and y.created_at_device > n.closed_at
+    union
+    select d.id from public.pos_payment y
+    join public.pos_shift n on n.tenant_id = y.tenant_id and n.id = y.shift_id
+    join public.pos_shift d on d.tenant_id = n.tenant_id and d.location_id = n.location_id
+      and d.device_id = y.reversal_device_id and d.device_id <> n.device_id
+      and d.opened_at <= y.reversal_at
+      and (d.closed_at is null or y.reversal_at <= d.closed_at)
+    where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
+      and n.location_id = %(location)s and y.at_table and y.reversal_by <> y.created_by)
 order by z.id"""
 # Also in `shift_orders` (contract v0.10, review R2-M1 of #377): the location's orders that are
 # no longer open with a payment into a closed shift of an open shift's register (`device_id`),

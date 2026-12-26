@@ -1,0 +1,91 @@
+"""#1489 (proposed, recommended default), in the database: a waiter's cash at the table refunded
+on ANOTHER register.
+
+Centro runs two registers. A waiter's cash at the table is charged into shift A (register 1).
+Before "Recibir", register 2's cashier (shift B, open) refunds it from her drawer: the push from
+register 2 stamps the reversal with its device, so A's corte keeps the cash hers to hand over and
+expects its float, and B's corte expects its float less the refund. The snapshot carries B after
+it closed, so a tablet reads the refund the same way.
+"""
+
+from uuid import UUID, uuid4
+
+import pytest
+from pairing_rig import CENTRO
+from push_rig import T0, at
+from sales_rig import edited
+from shift_rig import SENT, Day
+from test_closed_shift_cash_db import LEFT, _hand_in, _snapshot, _table_sale, day
+
+from tamal_contracts import pos as p
+
+__all__ = ["day"]  # the fixture, shared with the #1487 tests
+
+
+def _open_shift(device: UUID, by: UUID, minute: int, float_: int) -> p.Shift:
+    return p.Shift(
+        id=uuid4(), location_id=CENTRO, device_id=device, business_date=T0.date(),
+        opened_at=at(minute), opened_by=by, opening_float=float_,
+        status=p.ShiftStatus.open, updated_at=at(minute),
+    )  # fmt: skip
+
+
+def _report(day: Day, shift: p.Shift) -> p.ShiftReport:
+    seen = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
+    assert seen.status_code == 200, seen.text
+    return p.ShiftReport.model_validate(seen.json())
+
+
+def _refunded_on_register_2(day: Day) -> tuple[p.Shift, p.Shift, UUID, UUID]:
+    """A on register 1 with the waiter's cash at the table, B on register 2, and register 2's
+    cashier's refund of that cash, pushed from register 2. (A, B, register 2, the waiter.)"""
+    waiter, manager = day.rig.person("waiter"), day.rig.person("manager")
+    a = _open_shift(day.centro, manager, -50, 100000)
+    sale = _table_sale(day.rig, day.centro, waiter, a.id)
+    answer = day.rig.push(day.centro, orders=[sale], shifts=[a], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    register_2 = day.rig.device(CENTRO)
+    b = _open_shift(register_2, day.cashier, 100, 50000)
+    answer = day.rig.push(register_2, shifts=[b], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    back = p.PaymentReversal(
+        at=at(130), by=day.cashier, authorized_by=manager, reason_code="charged_wrong"
+    )
+    pay = sale.payments[0].model_copy(update={"reversal": back})
+    refunded = edited(sale, payments=[pay], updated_at=at(130))
+    answer = day.rig.push(register_2, orders=[refunded], sent=SENT)
+    (result,) = [r for r in answer.results if r.id == sale.id]
+    assert result.outcome.value in {"applied", "merged"}, result
+    stored = day.rig.stored(sale.id)
+    assert stored is not None and stored.payments[0].reversal is not None
+    assert stored.payments[0].reversal.device_id == register_2
+    return a, b, register_2, waiter
+
+
+@pytest.mark.db
+def test_a_refund_on_another_register_comes_out_of_that_drawer(day: Day) -> None:
+    a, b, _, waiter = _refunded_on_register_2(day)
+    # A: the waiter still has the cash to hand over; A's drawer never held it
+    assert _hand_in(day, a, waiter).pending == LEFT
+    assert _report(day, a).expected_cash == a.opening_float
+    # B: its drawer paid the refund, and B has no hand-in of hers
+    in_b = _report(day, b)
+    assert in_b.expected_cash == b.opening_float - LEFT
+    assert [h for h in in_b.hand_ins if h.staff_id == waiter] == []
+
+
+@pytest.mark.db
+def test_the_snapshot_carries_the_closed_shift_that_paid_the_refund(day: Day) -> None:
+    a, b, register_2, _ = _refunded_on_register_2(day)
+    close = p.ShiftClose(
+        at=at(160), by=day.cashier, counted_cash=50000 - LEFT, expected_cash=50000 - LEFT,
+        difference=0, opening_float=b.opening_float,
+    )  # fmt: skip
+    done = b.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": close, "updated_at": at(160)}
+    )
+    answer = day.rig.push(register_2, shifts=[done], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    assert _report(day, b).expected_cash == b.opening_float - LEFT
+    assert b.id in {s.id for s in _snapshot(day).payment_shifts}
+    assert a.id in {s.id for s in _snapshot(day).open_shifts}

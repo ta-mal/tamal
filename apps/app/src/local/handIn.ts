@@ -262,14 +262,17 @@ const value = (p: Payment): number => p.amount + (p.tip ?? 0);
  * `inMoney` are the shift's counted payments; `reversedOut` the ones whose drawer is the shift
  * that were reversed out of its money (`reversedOutOf`). A covered payment reversed later, and
  * her cash reversed on the shift's register before any receipt (the drawer paid both back),
- * come out of the drawer; the second is still hers to hand over. A receipt from before v0.93.0
- * is counted by its amount, as #1449 did. Sums are exact up to the money cap (`cappedSum`).
+ * come out of the drawer; the second is still hers to hand over. #1489: `paidElsewhere` are the
+ * ids of `reversedOut` another register's open shift paid back (`refundShift`): still hers, never
+ * out of this drawer. A receipt from before v0.93.0 is counted by its amount, as #1449 did. Sums
+ * are exact up to the money cap (`cappedSum`).
  */
 export function tableCash(
   shift: Pick<Shift, 'id' | 'device_id'>,
   inMoney: readonly Payment[],
   reversedOut: readonly Payment[],
   movements: readonly CashMovement[],
+  paidElsewhere: ReadonlySet<string> = new Set(),
 ): TableCash {
   const live = new Map<string, Map<string, number>>();
   for (const p of inMoney) {
@@ -321,15 +324,19 @@ export function tableCash(
     for (const [id, p] of gone) {
       // reversed on the register by someone else (the cashier): the drawer paid it back; one
       // she reverses herself (a "Deshacer cobro") she gave back from her hand. The device is
-      // the server's stamp; the payment's own device is never asked.
-      // TODO: #1489 a refund on another register (its own shift) reads as paid from her pocket
+      // the server's stamp; the payment's own device is never asked. #1489: one another
+      // register's open shift paid back is still hers, and out of that drawer, covered or not.
       // TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
       const back = p.reversal;
       const byCashier = back != null && back.by !== p.created_by;
-      if (covered.has(id) || (byCashier && back.device_id === shift.device_id))
+      if (
+        paidElsewhere.has(id) ||
+        covered.has(id) ||
+        (byCashier && back.device_id === shift.device_id)
+      )
         refunded.set(id, value(p));
     }
-    for (const v of refunded.values()) takenBack += v;
+    for (const [id, v] of refunded) if (!paidElsewhere.has(id)) takenBack += v;
     // #1511: handed over in another open shift's drawer: hers no more. A payment this shift's
     // own receipt covers too is read as that receipt says (`duplicate_hand_in`).
     const elsewhere = aways.get(staffId) ?? [];
