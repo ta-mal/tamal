@@ -2,16 +2,22 @@ import { useCallback, useState } from 'react';
 import type { ReversePaymentInput } from '../../../local/orderStore';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
-import { clock, S } from '../../../strings';
+import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { useManagerPin } from './useManagerPin';
+import type { TipPaidOut } from './useTipPaidOut';
 
 interface Props {
   folio: string;
   /** What is being reversed, in words: "Efectivo $40.00". */
   what: string;
   authority: Authority;
+  /**
+   * #1592: the payment's tip a payout already paid a waiter (`useTipPaidOut`), said before the
+   * PIN; null when none did.
+   */
+  tipPaidOut?: TipPaidOut | null;
   /** Saves the reversal; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: ReversePaymentInput) => Promise<void>;
   onClose: () => void;
@@ -26,7 +32,14 @@ const NOTE_MAX = 200;
  * the reopen sheet, the PIN is typed on the pad, checked on the tablet and turned into one proof
  * for this reversal; the digits are zeroed right after and never shown, logged or kept.
  */
-export function ReversePaymentSheet({ folio, what, authority, onConfirm, onClose }: Props) {
+export function ReversePaymentSheet({
+  folio,
+  what,
+  authority,
+  tipPaidOut = null,
+  onConfirm,
+  onClose,
+}: Props) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const confirm = useCallback(
@@ -46,6 +59,12 @@ export function ReversePaymentSheet({ folio, what, authority, onConfirm, onClose
   return (
     <Sheet onClose={onClose} title={T.title(folio, what)} subtitle={T.subtitle}>
       <div className="pos-item-form pos-void">
+        {/* #1592 (proposed, "pagada-sin-ganar"): the tip already left the drawer for a waiter */}
+        {tipPaidOut !== null && (
+          <p className="notice" role="note" data-testid="reverse-tip-paid-out">
+            {T.tipPaidOut(formatCentavos(tipPaidOut.tip), tipPaidOut.name ?? T.unknownWaiter)}
+          </p>
+        )}
         {authority.managers.length === 0 ? (
           <p className="pos-ticket-error" role="alert">
             <span>{T.noManagers}</span>

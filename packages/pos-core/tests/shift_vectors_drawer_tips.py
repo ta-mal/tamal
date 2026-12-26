@@ -16,6 +16,7 @@ from pos_documents import (
     line,
     order,
     payment,
+    reversal,
     shift,
     uid,
 )
@@ -24,7 +25,9 @@ from tamal_contracts import pos as p
 
 S1, S2 = uid(8, 1), uid(8, 2)
 ANA = UUID(int=15)
-COLLECTS = frozenset({"drawer_tips_owed", "drawer_tips_paid_elsewhere"})
+COLLECTS = frozenset(
+    {"drawer_tips_owed", "drawer_tips_paid_elsewhere", "drawer_tips_paid_then_reversed"}
+)
 
 
 def _closed(n: int, pay: p.Payment, *events: p.OrderEvent, table: UUID | None = TABLE) -> p.Order:
@@ -110,4 +113,25 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "Pedro's, and its drawer still holds the cash tip (#1632).",
             S1, [open_shift, other], orders, elsewhere, [],
         ),
+        (
+            "drawer_tips_paid_then_reversed",
+            "Pedro's cash tip refunded after its payout, and his card tip refunded before "
+            "another drawer's payout paid it: both stay paid, neither is owed again, and the "
+            "corte lists both as paid but no longer earned (#1592).",
+            S1, [open_shift, other], *_reversed_after_payouts(orders, moves), [],
+        ),
     ]  # fmt: skip
+
+
+def _reversed_after_payouts(
+    orders: list[p.Order], moves: list[p.CashMovement]
+) -> tuple[list[p.Order], list[p.CashMovement]]:
+    """#1592: the drawer cash tip (paid at second 60) refunded at 70; the card tip refunded at 50
+    and paid at 62 from the other drawer."""
+    drawer, card, *rest = orders
+    gone = [
+        edit(doc, t, payments=[doc.payments[0].model_copy(update={"reversal": reversal(t)})])
+        for doc, t in ((drawer, 70), (card, 50))
+    ]
+    card_payout = _payout(3, WAITER, 3683, [card.payments[0].id], into=S2, t=62)
+    return [*gone, *rest], [*moves, card_payout]

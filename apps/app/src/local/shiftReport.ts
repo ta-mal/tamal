@@ -25,6 +25,7 @@ import {
   countedAgainst,
   countedPayments,
   countsAsTicket,
+  drawerOf,
   expectedCashOf,
   readMs,
   ordersTaken,
@@ -36,7 +37,7 @@ import {
 } from './shiftRules';
 import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
-import { tipsOwedOfPayments } from './tipPayout';
+import { paidThenReversed, tipsOwedOfPayments } from './tipPayout';
 
 /**
  * The corte of a shift as this tablet can work it out alone (contract 03 section 5.5, money
@@ -150,6 +151,19 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   );
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);
+  // #1592 (proposed, "pagada-sin-ganar"): this drawer's payments reversed after (or before) a
+  // payout of any drawer paid their tip: paid, no longer earned, listed for a manager
+  const reversedHere = taken.flatMap((o) =>
+    (o.payments ?? []).filter(
+      (p) => p.reversal != null && drawerOf(p, known, weekdays) === shift.id,
+    ),
+  );
+  const unearned = paidThenReversed(reversedHere, ours, [
+    ...input.movements,
+    ...(input.tipPayouts ?? []),
+  ]);
+  const unearnedKept = keepBiggest(unearned, (r) => BigInt(r.tip));
+  for (const r of unearnedKept) people.add(r.staff_id);
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -189,6 +203,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       input.waitersCollect === true
         ? tipsOwedOfPayments(payments, ours, [...input.movements, ...(input.tipPayouts ?? [])])
         : ZERO,
+    tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
+    tips_paid_reversed_items: unearnedKept,
+    tips_paid_reversed_omitted: unearned.length - unearnedKept.length,
     by_method: byMethod,
     cash_movements: movements,
     opening_float: standingFloat(shift),
