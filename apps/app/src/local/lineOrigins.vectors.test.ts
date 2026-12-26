@@ -23,7 +23,12 @@ interface Case {
     joined_at: string | null;
     lines: Record<string, string>;
     tables: [string, string][];
-    split: { count: number; shared: string[]; placement: Record<string, number> } | null;
+    split: {
+      count: number;
+      shared: string[];
+      placement: Record<string, number>;
+      shares: Record<string, number[]>;
+    } | null;
   };
 }
 const CASES = (
@@ -99,5 +104,11 @@ describe('the split by origin is the vectors (#1621)', () => {
         Object.entries(split?.placement ?? {}).map(([id, seq]) => [id.toLowerCase(), seq]),
       ),
     ).toEqual(each.expect.split.placement);
+    // #1625: every check shares each dish added after the join, in equal parts.
+    expect(
+      Object.fromEntries(
+        Object.entries(split?.shares ?? {}).map(([id, seqs]) => [id.toLowerCase(), seqs]),
+      ),
+    ).toEqual(each.expect.split.shares);
   });
 });
