@@ -2,7 +2,7 @@ import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
 import { copyPlan, type CopySpec } from './foldIds';
-import { copyOfData, copyState } from './foldCopies';
+import { carriedVoid, copyOfData, copyState, racedTakeOffs } from './foldCopies';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -18,6 +18,10 @@ import type { JoinDeps } from './tableJoin';
  *
  * The server accepts the chain with sent dishes with no PIN (contract rule 2d, #1393); a menu price
  * changed since the sale still goes to a manager's review as `price_changed`.
+ *
+ * #1447 (proposed, recommended default): the same tablet carries on a take-off of a dish it rang
+ * that raced the fold (a person took it off on the bill while another tablet, which still saw it
+ * live, folded the bill away): see `carryRaced`.
  */
 
 /** How far back a cancelled bill is looked at: the pull's prune keeps it a day (`apply.ts`), so a little longer. */
@@ -146,21 +150,18 @@ async function chainToOpen(read: JoinDeps['read'], source: Order): Promise<Order
   return null;
 }
 
-/**
- * The move of `actor`'s dishes stranded on the cancelled `source` to the open bill its chain of
- * folds ends on (see the top); null when nothing moves.
- */
-// TODO: #1447 carry on a take-off made on a bill another tablet folded away meanwhile.
-export async function rescueOne(
-  read: JoinDeps['read'],
+interface Moved {
+  source: Order;
+  target: Order;
+}
+
+async function moveOn(
   source: Order,
+  target: Order,
+  stranded: readonly OrderLine[],
   actor: Actor,
-): Promise<{ source: Order; target: Order } | null> {
-  const stranded = strandedDishes(source, actor.deviceId);
+): Promise<Moved | null> {
   if (stranded.length === 0) return null;
-  const chain = await chainToOpen(read, source);
-  const target = chain?.at(-1);
-  if (chain === null || target === undefined) return null;
   // #1440: a stranded dish goes on with the id any fold gives that dish (or its version) on the
   // open bill (`copyPlan`), so it reaches that bill once whichever tablet's write the server gets
   // first. When the open bill already holds that copy (another tablet's fold), it is there, as it
@@ -170,6 +171,77 @@ export async function rescueOne(
   const moving = stranded.filter((line) => !held.has(plan[line.id]?.id ?? ''));
   if (moving.length === 0) return null;
   return moveStranded(source, target, moving, actor, await copyPlan(source, target, moving));
+}
+
+/** A person's take-off (not a fold's move) of a dish `deviceId` rang stands on `source`. */
+const takenOffHere = (source: Order, deviceId: string): boolean =>
+  (source.lines ?? []).some(
+    (line) =>
+      line.void != null && line.void.reason_code !== 'merged' && line.device_id === deviceId,
+  );
+
+/**
+ * #1447 (proposed, recommended default): carries on the take-offs that raced the fold of
+ * `sourceId` straight into the open bill of `moved` (`foldCopies.ts` `racedTakeOffs`), as a join
+ * carries one (#1444): each copy's void by the person on this tablet, at one instant with a
+ * `merged_out` mark on the folded bill and a `merged_in` mark on the open bill (the rescue's own
+ * when it moved dishes at that instant, else a pair that moves nothing, `carried_take_offs`).
+ * Null when nothing is carried.
+ */
+function carryRaced(sourceId: string, moved: Moved, actor: Actor): Moved | null {
+  const raced = racedTakeOffs(moved.source, moved.target, actor.deviceId);
+  if (raced.size === 0) return null;
+  const at = instantOf(actor.now);
+  const marked = (moved.target.events ?? []).some(
+    (e) =>
+      e.kind === 'merged_in' &&
+      e.at === at &&
+      e.by === actor.by &&
+      e.data?.from_order_id === sourceId,
+  );
+  const lines = (moved.target.lines ?? []).map((line) => {
+    const taken = raced.get(line.id);
+    return taken === undefined ? line : { ...line, void: carriedVoid(taken, actor.by, at) };
+  });
+  const into = { into_order_id: moved.target.id, automatic: true };
+  const from = { from_order_id: sourceId, line_count: 0, automatic: true };
+  return {
+    source: marked
+      ? moved.source
+      : saved(moved.source, at, {}, [eventOf('merged_out', actor, at, into)]),
+    target: saved(
+      moved.target,
+      at,
+      { lines },
+      marked ? [] : [eventOf('merged_in', actor, at, { ...from, carried_take_offs: raced.size })],
+    ),
+  };
+}
+
+/**
+ * The move of `actor`'s dishes stranded on the cancelled `source` to the open bill its chain of
+ * folds ends on (see the top), and the take-offs of the dishes it rang that raced the fold of
+ * `source` (#1447, only when that fold went straight into the open bill); null when nothing
+ * moves.
+ */
+export async function rescueOne(
+  read: JoinDeps['read'],
+  source: Order,
+  actor: Actor,
+): Promise<Moved | null> {
+  const stranded = strandedDishes(source, actor.deviceId);
+  const carries = source.status === 'cancelled' && takenOffHere(source, actor.deviceId);
+  if (stranded.length === 0 && !carries) return null;
+  const chain = await chainToOpen(read, source);
+  const target = chain?.at(-1);
+  if (chain === null || target === undefined) return null;
+  const moved = await moveOn(source, target, stranded, actor);
+  // TODO: #1539 carry a raced take-off through a chain of folds, or onto a second fold's copy.
+  const carried =
+    carries && chain.length === 1
+      ? carryRaced(source.id, moved ?? { source, target }, actor)
+      : null;
+  return carried ?? moved;
 }
 
 /**
@@ -185,9 +257,12 @@ export async function rescueStranded(deps: JoinDeps): Promise<string[]> {
         AND json_extract(doc, '$.cancelled_at') >= ?
         AND EXISTS (
           SELECT 1 FROM json_each(pos_order.doc, '$.lines') AS line
-          WHERE json_extract(line.value, '$.void') IS NULL
-            AND json_extract(line.value, '$.superseded_by') IS NULL
-            AND json_extract(line.value, '$.device_id') = ?)`,
+          WHERE json_extract(line.value, '$.device_id') = ?
+            AND ((json_extract(line.value, '$.void') IS NULL
+                  AND json_extract(line.value, '$.superseded_by') IS NULL)
+              -- #1447: a person's take-off that may have raced the fold
+              OR (json_extract(line.value, '$.void') IS NOT NULL
+                  AND json_extract(line.value, '$.void.reason_code') IS NOT 'merged')))`,
     [since, deps.who.deviceId],
   );
   const stays: string[] = [];

@@ -95,7 +95,9 @@ def test_an_old_closed_shift_all_written_off_leaves_the_snapshot(day: Day) -> No
     closed, following = _shifts(day, manager, waiter)
     _closed_days_ago(day, closed, 30)
     part = _receipt(closed, following, waiter, manager).model_copy(update={"amount": 3700})
-    day.rig.push(day.centro, cash=[part], sent=SENT)
+    # TM-1527: behind the manager's PIN session, or the receipt is held and receives nothing
+    sessions = [day.rig.session(day.centro, manager, at(135))]
+    day.rig.push(day.centro, cash=[part], sessions=sessions, sent=SENT)
     assert closed.id in {s.id for s in _snapshot(day).left_shifts}
     off = _write_off(closed, following, waiter, manager, LEFT - 3700)
     assert _push_off(day, off).flags == []

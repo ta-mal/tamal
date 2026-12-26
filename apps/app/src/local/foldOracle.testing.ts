@@ -16,10 +16,14 @@ import { originOf } from './foldIds';
  * A change made on a version nobody had taken off yet is a new live version, so a take-off of
  * the version it came from does not take it off.
  *
- * A dish is left out (`null`) when the people's acts conflict even on one bill: a take-off of
- * a line that another tablet folded away while it still saw it live (a race of a void and a
- * fold, the void may not stand), a version changed while another tablet sent it, or two sent
- * versions (both count and the bill is flagged `sync_conflict` for a person).
+ * A take-off of a line that another tablet folded away while it still saw it live (a race of a
+ * void and a fold, #1447) takes the version off when it is the earlier of the two voids (the one
+ * that stands) and is lost when the fold's move came first.
+ *
+ * A dish is left out (`null`) when the people's acts conflict even on one bill: such a race on a
+ * bill folded into a bill that was folded on in turn, a version changed while another tablet
+ * sent it, or two sent versions (both count and the bill is flagged `sync_conflict` for a
+ * person).
  */
 
 interface Version {
@@ -50,10 +54,12 @@ export function added(before: Order, after: Order): OrderLine[] {
 export class History {
   private readonly versions = new Map<string, Version>();
   private readonly sent = new Set<string>();
-  /** Versions taken off, by the bill and line each take-off voided. */
-  private readonly offs: { bill: string; line: string; version: string }[] = [];
-  /** `bill:line` of every line a fold or a rescue voided as moved. */
-  private readonly moved = new Set<string>();
+  /** Versions taken off, by the bill and line each take-off voided, and when (ms). */
+  private readonly offs: { bill: string; line: string; version: string; at: number }[] = [];
+  /** When a fold or a rescue voided a line as moved (ms), by `bill:line`. */
+  private readonly moved = new Map<string, number[]>();
+  /** The bills each folded bill went into, by its id. */
+  private readonly into = new Map<string, Set<string>>();
 
   /** A person rang `line` on `bill`: a version of its own, changing `parent` (a version) or not. */
   rung(line: OrderLine, parent: string | null): void {
@@ -77,24 +83,44 @@ export class History {
 
   tookOff(bill: Order, lines: readonly OrderLine[]): void {
     for (const line of lines) {
-      this.offs.push({ bill: bill.id, line: line.id, version: History.versionOf(bill, line) });
+      const version = History.versionOf(bill, line);
+      const at = Date.parse(line.void?.at ?? '');
+      this.offs.push({ bill: bill.id, line: line.id, version, at });
     }
   }
 
   wasMoved(bill: Order, lines: readonly OrderLine[]): void {
-    for (const line of lines) this.moved.add(`${bill.id}:${line.id}`);
+    for (const line of lines) {
+      const key = `${bill.id}:${line.id}`;
+      this.moved.set(key, [...(this.moved.get(key) ?? []), Date.parse(line.void?.at ?? '')]);
+    }
+    if (bill.merged_into_order_id != null) {
+      const into = this.into.get(bill.id) ?? new Set<string>();
+      this.into.set(bill.id, into.add(bill.merged_into_order_id));
+    }
   }
 
   /** What each dish (by menu item) should charge, or null when it is left out (see the top). */
   expected(dishes: readonly string[]): (Expected | null)[] {
-    const off = new Set(this.offs.map((each) => each.version));
-    const raced = new Set(
-      this.offs
-        .filter((each) => this.moved.has(`${each.bill}:${each.line}`))
-        .map((each) => this.versions.get(each.version)?.dish),
-    );
+    const folded = new Set([...this.moved.keys()].map((key) => key.split(':')[0]));
+    const off = new Set<string>();
+    const raced = new Set<string | undefined>();
+    for (const each of this.offs) {
+      const moves = this.moved.get(`${each.bill}:${each.line}`);
+      if (moves === undefined) {
+        off.add(each.version);
+        continue;
+      }
+      // #1447: a take-off that raced a fold stands when it is the earlier void (the server keeps
+      // the earliest), and the tablet that rang the dish carries it on to the fold's copy; one
+      // the fold's move came before is lost (the dish stays on the bill that stays). A fold into
+      // a bill that was folded on in turn is left out.
+      if (each.at >= Math.min(...moves)) continue;
+      const chained = [...(this.into.get(each.bill) ?? [])].some((bill) => folded.has(bill));
+      if (chained) raced.add(this.versions.get(each.version)?.dish);
+      else off.add(each.version);
+    }
     return dishes.map((dish) => {
-      // TODO: #1447 judge a take-off that raced a fold once the rescue carries it.
       if (raced.has(dish)) return null;
       const all = [...this.versions.values()].filter((v) => v.dish === dish);
       const alive = all.filter((v) => !off.has(v.id));
