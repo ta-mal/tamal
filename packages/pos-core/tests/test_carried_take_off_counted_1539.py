@@ -207,6 +207,30 @@ def test_a_carry_onto_a_seated_copy_with_only_another_seats_check_paid_is_carrie
     assert [x.id for x in live(after[A])] == [A1.id]
 
 
+def test_a_push_that_makes_the_split_equal_while_it_carries_reads_the_other_checks() -> None:
+    held = _folded(**BY_SEAT, payments=OTHER_PAID)
+    held = _seated(held, 1)  # seated, so the split by seat alone holds nothing
+    pushed = _seated(_carry(held), 1)
+    pushed[0] = pushed[0].model_copy(
+        update={**EQUAL, "changed_at": p.OrderChangedAt(split=at(CARRY - 1))}
+    )
+    flags, _ = push(pushed, held)
+    assert MISSING in flags[A]
+
+
+def test_a_payment_on_a_check_the_equal_split_dropped_still_holds_a_carry() -> None:
+    """An equal split divides the total over its checks; a check no longer in it kept the part
+    it was paid, so its payment still covered the dish (proposed, recommended default (a))."""
+    dropped = check(3, (3, 3), in_split=False)
+    held = _folded(
+        split_mode=p.SplitMode.equal,
+        checks=[check(1, (1, 3)), check(2, (2, 3)), dropped],
+        payments=[payment(1, 5000, check_n=3, t=150)],
+    )
+    flags, _ = push(_carry(held), held)
+    assert MISSING in flags[A]
+
+
 def test_a_push_that_ends_the_equal_split_while_it_carries_still_reads_the_other_checks() -> None:
     """The split as the server held it or as the push leaves it: a push that turns the equal
     split into a split by dish while it carries the void is still held."""

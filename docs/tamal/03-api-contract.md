@@ -1327,7 +1327,13 @@ The details:
    leave a paid check). Since v0.112.0 (#1539 item 9, proposed, recommended default) a dish
    every check of the split shares (any dish of an equal split, a dish with no seat in a split
    by seat, by the split as the server held it or as the push leaves it) is on every check, so a
-   payment on any check of the order counts, on the device too; since v0.107.0 (#1539 item 8) the corte counts a carried void once with
+   payment on any check of the order counts; the device carries no raced take-off onto such a
+   copy, while a join's carry is still written there and held by the server. Known limit: a
+   split changed in an earlier push than the carry is read as it now stands (a split by dish
+   made from an equal one, the copy on an unpaid check, holds nothing), and a carry the server
+   accepted is read again on every later push, so a split change stamped before the carry that
+   arrives after it holds the order for good while one that arrives first does not (#1539);
+   since v0.107.0 (#1539 item 8) the corte counts a carried void once with
    the take-off it ties it to, and both otherwise (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
    check that took a payment, an order that stays already closed, a device that never comes
