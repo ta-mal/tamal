@@ -3312,7 +3312,10 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
    `PushRequest.sent_at`): the same instant on its own clock, whatever the tablet's clock read
    and however long it was offline. A later push carrying the same change keeps it; what a device
    writes there is never read. Any order of arrival ends the same (`tamal_pos_core.pickup`).
-2. **Held from the kitchen** (`held_from_kitchen`): an order with `pickup_at` and no
+   `PushRequest.sent_at`, and the answer, are first held inside the calendar (section 5.2), so a
+   reset or hostile clock moves only that order's fire time and never breaks the push.
+2. **Held from the kitchen** (`held_from_kitchen`): a take-out (`channel: takeout`; a pickup time
+   on any other order holds nothing) with `pickup_at` and no
    `kitchen_fired` event is on no Cocina screen until the server's clock reaches `fire_at` =
    `pickup_due_at` − `KITCHEN_LEAD_MINUTES` (15), and stays held while `pickup_due_at` is null (the
    server has not answered for it: an offline tablet keeps it and shows its time; the kitchen gets

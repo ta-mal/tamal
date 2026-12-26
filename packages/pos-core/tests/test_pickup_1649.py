@@ -20,6 +20,7 @@ from pos_documents import CTX, STAFF, at, edit, event, line, order
 from tamal_contracts import pos as p
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.pos import KITCHEN_LEAD_MINUTES, SyncFlag
+from tamal_contracts.sync import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core import merge_order
 from tamal_pos_core.pickup import KITCHEN_LEAD, fire_at, held_from_kitchen
 
@@ -69,6 +70,33 @@ def test_a_fast_or_slow_tablet_clock_does_not_move_the_fire_time(ahead: float) -
     assert merged.pickup_at == at(30 * MIN + ahead)  # stored as the tablet wrote it
     assert merged.pickup_due_at == at(30 * MIN)
     assert fire_at(merged) == at(15 * MIN)
+
+
+@pytest.mark.parametrize(
+    "sent_at",
+    [
+        dt.datetime(9999, 12, 31, 23, 59, tzinfo=dt.UTC),
+        dt.datetime(1, 1, 1, tzinfo=dt.UTC),
+        dt.datetime(4100, 1, 1, tzinfo=dt.UTC),
+    ],
+)
+def test_a_hostile_push_clock_never_breaks_the_push(sent_at: dt.datetime) -> None:
+    """Security review r1: `PushRequest.sent_at` has no bounds; the server's reading of the
+    pickup stays inside the calendar and the order is stored, never refused."""
+    ctx = replace(CTX, received_at=at(10), sent_at=sent_at)
+    result = merge_order(None, _takeout(30), ctx)
+    assert result.document is not None
+    due = result.document.pickup_due_at
+    assert due is not None and EARLIEST_INSTANT <= due <= LAST_INSTANT
+
+
+def test_a_dine_in_order_is_never_held() -> None:
+    """Security review r1: only a take-out is held, so a pickup time on a table's order (a
+    broken or hostile tablet) never hides its tickets from the kitchen."""
+    table = edit(_takeout(30), 5, channel=p.OrderChannel.dine_in)
+    merged = merge_order(None, table, _push(10)).document
+    assert merged is not None and merged.pickup_due_at is not None
+    assert not held_from_kitchen(merged, at(0))
 
 
 def test_what_a_device_writes_in_pickup_due_at_is_ignored() -> None:
@@ -185,6 +213,7 @@ def test_the_vectors_use_the_contract_lead() -> None:
 def test_held_and_fire_time_are_the_vectors(case: dict[str, Any]) -> None:
     doc = _takeout(None).model_copy(
         update={
+            "channel": p.OrderChannel(case["order"].get("channel", "takeout")),
             "pickup_at": _instant(case["order"]["pickup_at"]),
             "pickup_due_at": _instant(case["order"]["pickup_due_at"]),
             "events": [

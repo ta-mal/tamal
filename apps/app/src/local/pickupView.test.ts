@@ -8,6 +8,7 @@ import {
   heldOrders,
   pickupClock,
   scheduledText,
+  staleOwed,
   waitingSince,
   wallTimeToMs,
 } from './pickupView';
@@ -134,10 +135,26 @@ describe('what prints now (#1649)', () => {
     const order = sentFor(PICKUP);
     expect(dueToPrint([order], owedOf(order), id(901), AFTER)).toEqual([]);
     expect(dueToPrint([order], new Set(), DEVICE, AFTER)).toEqual([]);
-    expect(dueToPrint([{ ...order, pickup_at: null }], owedOf(order), DEVICE, AFTER)).toEqual([]);
     expect(dueToPrint([{ ...order, status: 'cancelled' }], owedOf(order), DEVICE, AFTER)).toEqual(
       [],
     );
+  });
+
+  it('prints a held send whose pickup time was switched to "Ahora" (no pickup time)', () => {
+    const order = sentFor(PICKUP);
+    const now = { ...order, pickup_at: null, pickup_due_at: null };
+    expect(dueToPrint([now], owedOf(order), DEVICE, DUE_MS - 3_600_000)).toEqual([
+      { orderId: order.id, eventId: sentEventId(order) },
+    ]);
+  });
+
+  it('drops what can never print: a cancelled order or one that is not known', () => {
+    const order = sentFor(PICKUP);
+    const owed = new Set([sentEventId(order), 'ghost']);
+    expect(staleOwed([{ ...order, status: 'cancelled' }], owed).sort()).toEqual(
+      [sentEventId(order), 'ghost'].sort(),
+    );
+    expect(staleOwed([order], owed)).toEqual(['ghost']);
   });
 
   it('never prints a send the kitchen has no time for before the sync gave one', () => {

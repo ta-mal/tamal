@@ -123,7 +123,8 @@ export function dueToPrint(
 ): DuePrint[] {
   const due: DuePrint[] = [];
   for (const order of orders) {
-    if (order.status === 'cancelled' || order.pickup_at == null) continue;
+    // Whatever its pickup time: a held send switched to "Ahora" is no longer held and still owes.
+    if (order.status === 'cancelled') continue;
     if (heldFromKitchen(order, serverNowMs)) continue;
     for (const event of order.events ?? []) {
       if (event.kind !== 'sent' || event.device_id !== deviceId || !owed.has(event.id)) continue;
@@ -131,6 +132,20 @@ export function dueToPrint(
     }
   }
   return due;
+}
+
+/**
+ * Owed event ids that will never print: their order is cancelled, or is not among `orders` (the
+ * caller reads them only once the local data is loaded). They leave the owed list unprinted, so it
+ * does not grow forever.
+ */
+export function staleOwed(orders: readonly Order[], owed: ReadonlySet<string>): string[] {
+  const live = new Set<string>();
+  for (const order of orders) {
+    if (order.status === 'cancelled') continue;
+    for (const event of order.events ?? []) if (event.kind === 'sent') live.add(event.id);
+  }
+  return [...owed].filter((eventId) => !live.has(eventId));
 }
 
 /**

@@ -13,7 +13,6 @@ import { CocinaScreen } from './kitchen/CocinaScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { QrToast } from './QrToast';
-import { ScheduledPrint } from './ScheduledPrint';
 import { UndoChargeToast } from './UndoChargeToast';
 import type { OrderTarget } from './useOrderActions';
 
@@ -69,7 +68,6 @@ export default function PosModule(props: ModuleScreenProps) {
           }}
         />
         <QrToast />
-        <ScheduledPrint />
         <UndoChargeToast onOpen={setOrdering} />
       </>
     );
@@ -92,7 +90,6 @@ export default function PosModule(props: ModuleScreenProps) {
     <>
       <ModulePlaceholder {...props} built={built} />
       {paired && floor && <QrToast />}
-      {paired && floor && <ScheduledPrint />}
       {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
       {paired && floor && (
         <SentToast

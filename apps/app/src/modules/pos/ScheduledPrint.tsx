@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useOrderCommands } from '../../local/orderStore';
-import { readOwed } from '../../local/pickupOwed';
-import { dueToPrint } from '../../local/pickupView';
+import { useDeviceOrderCommands } from '../../local/orderStore';
+import { readOwed, removeOwed } from '../../local/pickupOwed';
+import { dueToPrint, staleOwed } from '../../local/pickupView';
 import { onServerClock } from '../../local/serverClock';
+import { useSyncState } from '../../local/store';
 import { useKitchenOrders } from '../../local/useKitchen';
 import { S } from '../../strings';
-import { usePosContext } from './PosContext';
 
 const T = S.pos.orderScreen.pickup;
 /** How often the tablet looks for a take-out whose time came. */
@@ -17,14 +17,19 @@ const TICK_MS = 20_000;
  * its event leaves the tablet's owed list (`pickupOwed`) before the ticket is printed, so a
  * reload never prints it twice. A ticket that did not come out is told once, never retried in a
  * loop: Cocina still shows the dishes.
+ *
+ * Mounted by `DeviceApp` whenever the tablet is paired, logged in or locked (the idle lock and
+ * every module change unmount the screens, never this), and prints through the device's own
+ * commands: a ticket for dishes already sent needs no person.
  */
-export function ScheduledPrint() {
+export function ScheduledPrint({ deviceId }: { deviceId: string }) {
   const { orders } = useKitchenOrders();
-  const commands = useOrderCommands();
-  const deviceId = usePosContext()?.deviceId ?? null;
+  const { hasSnapshot } = useSyncState();
+  const commands = useDeviceOrderCommands(deviceId);
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState<{ id: string; who: string }[]>([]);
   const inFlight = useRef(new Set<string>());
+  const staleBefore = useRef(new Set<string>());
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -36,8 +41,16 @@ export function ScheduledPrint() {
   }, []);
 
   useEffect(() => {
-    if (orders === null || commands === null || deviceId === null) return;
-    const due = dueToPrint(orders, readOwed(), deviceId, onServerClock(now));
+    if (orders === null || commands === null) return;
+    const owed = readOwed();
+    // Never printable (cancelled, or not on this tablet any more): off the list, so it cannot grow
+    // for ever. Only once the location's own data is loaded: an empty read before it is no proof.
+    // An id is dropped at the second look that finds it stale: a send adds its id just before its
+    // order is saved, and the first look may fall in between.
+    const stale = hasSnapshot === true ? staleOwed(orders, owed) : [];
+    for (const eventId of stale) if (staleBefore.current.has(eventId)) removeOwed(eventId);
+    staleBefore.current = new Set(stale);
+    const due = dueToPrint(orders, owed, deviceId, onServerClock(now));
     for (const { orderId, eventId } of due) {
       if (inFlight.current.has(eventId)) continue;
       inFlight.current.add(eventId);
@@ -47,7 +60,7 @@ export function ScheduledPrint() {
         setFailed((before) => [...before, { id: eventId, who }]);
       };
       commands
-        .printHeldKitchen(orderId, eventId)
+        .printHeldKitchenForDevice(orderId, eventId)
         .then((outcome) => {
           if (outcome !== null && !outcome.ok) tell();
         }, tell)
@@ -56,7 +69,7 @@ export function ScheduledPrint() {
           inFlight.current.delete(eventId);
         });
     }
-  }, [orders, commands, deviceId, now]);
+  }, [orders, commands, deviceId, hasSnapshot, now]);
 
   if (failed.length === 0) return null;
   return (

@@ -2507,7 +2507,7 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
-  /** Since v0.135.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set, the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  /** Since v0.135.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
   pickup_at?: string | null;
   /** Since v0.135.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
   pickup_due_at?: string | null;

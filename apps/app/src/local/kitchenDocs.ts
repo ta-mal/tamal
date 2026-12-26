@@ -285,6 +285,18 @@ function remakeTickets(
 }
 
 /**
+ * #1649: a take-out cancelled while it was still held (before its fire time, with no "Mandar ya"
+ * before the cancel) was never cooked: its tickets never reach a screen at the fire time.
+ */
+function cancelledWhileHeld(order: Order): boolean {
+  if (order.status !== 'cancelled' || order.cancelled_at == null) return false;
+  const at = Date.parse(order.cancelled_at);
+  if (Number.isNaN(at)) return false;
+  const before = (order.events ?? []).filter((event) => Date.parse(event.at) <= at);
+  return heldFromKitchen({ ...order, events: before }, at);
+}
+
+/**
  * The tickets waiting at one station, oldest first (the newest is last). A ticket whose lines
  * all got a "Listo" is gone; one sent more than `KITCHEN_HOURS` ago is too. A "Revisado" counts
  * only from a person the staff list `kitchen` gives `pos.kitchen`, and a "Listo" from anybody it
@@ -305,6 +317,7 @@ export function kitchenTickets(
   for (const order of orders) {
     // #1649: a take-out for later is listed under "Programados" until it is time.
     if (heldFromKitchen(order, serverNowMs)) continue;
+    if (cancelledWhileHeld(order)) continue;
     const checked = checkedAllergies(order, kitchen);
     const vouched = vouchedIds(order);
     const ready = new Set<string>();

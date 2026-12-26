@@ -47,7 +47,26 @@ async function tablet() {
     () => (clock += 1000),
     () => driver,
   );
-  return { db, commands, jobs };
+  // The tablet's own entry for the scheduled tickets: nobody logged in, no permission at all.
+  const device = createOrderCommands(
+    () => Promise.resolve(db),
+    { staffId: 'device', deviceId: id(900), folioPrefix: '', permissions: [] },
+    () => (clock += 1000),
+    () => driver,
+  );
+  const at = (ms: number) => {
+    clock = ms;
+  };
+  /** What the server's answer does: puts the pickup time on its own clock (`pickup_due_at`). */
+  const answered = async (orderId: string, due: string) => {
+    await db.batch([
+      {
+        sql: `UPDATE pos_order SET doc = json_set(doc, '$.pickup_due_at', ?) WHERE id = ?`,
+        params: [due, orderId],
+      },
+    ]);
+  };
+  return { db, commands, device, jobs, at, answered };
 }
 
 const paper = (job: PrintJob | undefined) =>
@@ -99,6 +118,89 @@ describe('a take-out for later at Enviar (#1649)', () => {
     expect(jobs).toHaveLength(1);
     expect(paper(jobs[0])).toContain('RECOGE 13:40');
     expect(readOwed().has(eventId ?? '')).toBe(false);
+  });
+
+  it('the device prints a held ticket with nobody logged in, and a person still needs to sell', async () => {
+    const { db, commands, device, jobs } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    const eventId = (await readOrder(db, open.id))?.events?.find((e) => e.kind === 'sent')?.id;
+    expect(() => device.printHeldKitchen(open.id, eventId ?? '')).toThrow();
+    expect(await device.printHeldKitchenForDevice(open.id, eventId ?? '')).toEqual({ ok: true });
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('a new pickup time on an order that already fired by time keeps it in the kitchen', async () => {
+    const { db, commands, at, answered } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    await answered(open.id, PICKUP);
+    // Ten minutes before the guest: the fire time (15 before) has passed.
+    at(Date.parse(PICKUP) - 10 * 60_000);
+    await commands.setPickup(open.id, '2026-12-16T20:40:00.000Z');
+    const after = await readOrder(db, open.id);
+    expect(after?.pickup_due_at).toBeNull();
+    expect((after?.events ?? []).filter((e) => e.kind === 'kitchen_fired')).toHaveLength(1);
+    // To "Ahora" too.
+    await commands.setPickup(open.id, null);
+    const now = await readOrder(db, open.id);
+    expect((now?.events ?? []).filter((e) => e.kind === 'kitchen_fired')).toHaveLength(1);
+  });
+
+  it('a new pickup time on a still held order adds no "Mandar ya"', async () => {
+    const { db, commands, answered } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    await answered(open.id, PICKUP);
+    await commands.setPickup(open.id, '2026-12-16T20:40:00.000Z');
+    const after = await readOrder(db, open.id);
+    expect((after?.events ?? []).some((e) => e.kind === 'kitchen_fired')).toBe(false);
+  });
+
+  it('an order cancelled while held never shows its tickets at the fire time', async () => {
+    const { db, commands, answered } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    await answered(open.id, PICKUP);
+    const held = await readOrder(db, open.id);
+    if (held === null) throw new Error('order missing');
+    const listed = (order: typeof held) =>
+      kitchenTickets(
+        [order],
+        [COCINA],
+        COCINA.id,
+        Date.parse(PICKUP),
+        new Map([[ANA.id, true]]),
+        new Set(),
+        Date.parse(PICKUP),
+      );
+    const cancelledAt = new Date(START + 60_000).toISOString();
+    const cancelled = { ...held, status: 'cancelled', cancelled_at: cancelledAt } as typeof held;
+    expect(listed(cancelled)).toHaveLength(0);
+    // Cancelled after a "Mandar ya": the cook has it, struck out.
+    const fired = await commands.fireKitchen(open.id);
+    const firedThenCancelled = {
+      ...fired,
+      status: 'cancelled',
+      cancelled_at: new Date(Date.parse(PICKUP)).toISOString(),
+    } as typeof held;
+    expect(listed(firedThenCancelled)).toHaveLength(1);
   });
 
   it('an order with no pickup time sends and prints as always', async () => {

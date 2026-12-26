@@ -9,7 +9,12 @@ import { KITCHEN_LEAD_MINUTES, fireAtMs, heldFromKitchen } from './pickup';
  */
 interface Case {
   name: string;
-  order: { pickup_at: string | null; pickup_due_at: string | null; events?: string[] };
+  order: {
+    channel?: Order['channel'];
+    pickup_at: string | null;
+    pickup_due_at: string | null;
+    events?: string[];
+  };
   now: string;
   expect: { held: boolean; fire_at: string | null };
 }
@@ -21,8 +26,9 @@ const spec = JSON.parse(
   ),
 ) as { lead_minutes: number; cases: Case[] };
 
-function orderOf(c: Case): Pick<Order, 'pickup_at' | 'pickup_due_at' | 'events'> {
+function orderOf(c: Case): Pick<Order, 'channel' | 'pickup_at' | 'pickup_due_at' | 'events'> {
   return {
+    channel: c.order.channel ?? 'takeout',
     pickup_at: c.order.pickup_at,
     pickup_due_at: c.order.pickup_due_at,
     events: (c.order.events ?? []).map((kind, n) => ({

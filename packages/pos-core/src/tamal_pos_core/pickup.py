@@ -20,10 +20,15 @@ the same change keeps it. Two devices that change the time end the same in any o
 
 import datetime as dt
 
-from tamal_contracts.pos import KITCHEN_LEAD_MINUTES, Order, OrderEventKind
+from tamal_contracts.pos import KITCHEN_LEAD_MINUTES, Order, OrderChannel, OrderEventKind
+from tamal_contracts.sync import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.context import PushContext
 
 KITCHEN_LEAD = dt.timedelta(minutes=KITCHEN_LEAD_MINUTES)
+
+
+def _in_calendar(instant: dt.datetime) -> dt.datetime:
+    return min(max(instant, EARLIEST_INSTANT), LAST_INSTANT)
 
 
 def on_server_clock(
@@ -31,8 +36,16 @@ def on_server_clock(
 ) -> dt.datetime:
     """`pickup_at`, written on the clock of a device that pushed at its `sent_at`, put on the
     server's clock (it received the push at `received_at`). No `sent_at` (a merge outside a
-    push): the device's clock is taken as the server's."""
-    return pickup_at if sent_at is None else pickup_at + (received_at - sent_at)
+    push): the device's clock is taken as the server's.
+
+    Security review r1: `PushRequest.sent_at` has no bounds, so it is first held inside the
+    calendar (`tamal_pos_core.calendar`), and so is the answer: a hostile or reset clock moves
+    only its own order's fire time and never breaks the push (the push is flagged `clock_skew`
+    by its clocks anyway)."""
+    if sent_at is None:
+        return _in_calendar(pickup_at)
+    offset = received_at - _in_calendar(sent_at)
+    return _in_calendar(_in_calendar(pickup_at) + offset)
 
 
 def with_pickup_due(stored: Order | None, merged: Order, ctx: PushContext) -> Order:
@@ -78,9 +91,13 @@ def fired_early(order: Order) -> bool:
 def held_from_kitchen(order: Order, server_now: dt.datetime) -> bool:
     """The order's sent dishes are not on any Cocina screen yet ("Programados" lists them).
 
-    Held while it has a pickup time, nobody tapped "Mandar ya" and the server's clock is before
-    `fire_at`, or the server has not answered for this pickup time (an offline tablet keeps the
-    order and shows its time; the kitchen gets it on the server's clock once it syncs)."""
+    Held while it is a take-out with a pickup time, nobody tapped "Mandar ya" and the server's
+    clock is before `fire_at`, or the server has not answered for this pickup time (an offline
+    tablet keeps the order and shows its time; the kitchen gets it on the server's clock once it
+    syncs). Only a take-out (security review r1): a pickup time on any other order holds
+    nothing, so it can never hide a table's tickets from the kitchen."""
+    if order.channel is not OrderChannel.takeout:
+        return False
     if order.pickup_at is None or fired_early(order):
         return False
     fire = fire_at(order)

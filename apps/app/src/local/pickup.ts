@@ -31,8 +31,15 @@ export function firedEarly(order: Pick<Order, 'events'>): boolean {
   return (order.events ?? []).some((event) => event.kind === 'kitchen_fired');
 }
 
-/** The order's sent dishes are not on any Cocina screen yet ("Programados" lists it). */
-export function heldFromKitchen(order: PickupFacts, serverNowMs: number): boolean {
+/**
+ * The order's sent dishes are not on any Cocina screen yet ("Programados" lists it). Only a
+ * take-out is ever held: a pickup time on a table's order never hides its tickets.
+ */
+export function heldFromKitchen(
+  order: PickupFacts & Pick<Order, 'channel'>,
+  serverNowMs: number,
+): boolean {
+  if (order.channel !== 'takeout') return false;
   if (order.pickup_at == null || firedEarly(order)) return false;
   const fire = fireAtMs(order);
   return fire === null || serverNowMs < fire;
