@@ -22,6 +22,7 @@ def _whole(qty: Decimal) -> Decimal | None:
 
 def remainder_of(lines: Sequence[OrderLine], voided: OrderLine) -> OrderLine | None:
     """The line a partial void left in place of `voided`, or None."""
+    # TODO: #1599 index a bill's leftover lines once instead of scanning the bill per void.
     if voided.void is None:
         return None
     return next(

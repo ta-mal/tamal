@@ -4,8 +4,17 @@ Date: 2026-12-02. Status: **proposed, v0.124.0** (`API_VERSION` 0.124.0; v0.124.
 (ERMO did not answer): no field changes, no migration; the no-PIN "Deshacer cobro" covers the charger's own `card` payment too, for a
 terminal that failed after Cobrar, with wider windows (button 60 s, dates 90 s, server receipt 120 s; section 5.1 rule 2e; shared vectors
 `vectors/undo_charge.json`); minimum app version unchanged (an older tablet never makes a card undo and reads one like any reversal);
-0.122.0 and 0.123.0 are claimed by open PRs #1601 and #1607;
-v0.121.0, 2026-12-26, #1580, proposed, recommended default:
+0.122.0 is TM-1565 (#1598, merged) and 0.123.0 is claimed by open PR #1607;
+v0.122.0, 2026-12-26, #1565 and #1539, proposed, recommended
+default (ERMO did not answer): no field change, no migration; the corte's carry tie (5.5): a join's carry of a carried void the corte
+tied to its take-off is tied to that carry, so a chained carry counts once (a carry tied to a carry backs none); a copy is a version's
+copy only under the id made from the version and its order, on the carry's order and the take-off's; a carry reads only the take-offs of
+its own dish and version; a birth in `data.copy_of` (rule 10) counts only in one strict RFC 3339 form (upper-case `T` and `Z`, whole
+seconds, at most six digits of fraction, `Z` or `+hh:mm`, a real date and time, 1970 to the calendar's last instant), compared to the
+microsecond on the device too, and only in an entry whose `copy`, `dish` and `line` are canonical UUIDs; a tied carry is left out by its
+order and line; minimum app version unchanged by this version (an older device's own corte counts a chained carry twice, and reads a
+birth in another form, until it updates; no device writes one); HEADS-UP: 0.120.0 (TM-1576, #1589) and 0.121.0 (TM-1580, #1596)
+merged first, so this takes 0.122.0; v0.121.0, 2026-12-26, #1580, proposed, recommended default:
 additive, the order event kind `event_vouched`: a manager vouches, with their PIN every time, for an event the server marked `unproven`
 (`data`: `{event_id, cycle}`; `authorized_by` needs `pos.void`); the marked event keeps its mark and a `kitchen_ready`, `allergy_checked` or
 `served` so vouched counts again; a vouch the server could not prove, or whose authorizer lacks `pos.void`, is stored, flagged and marked
@@ -1560,8 +1569,12 @@ The details:
       when its version was born, the `at` its `merged_in` event's `data.copy_of` names for
       it (none: its `created_at`), so of two unsent changes two devices folded apart, the
       one made last counts, not the one folded last; an `at` counts only with its offset, no
-      later than its own event plus the clock tolerance, and for a copy whose id is its
-      version's on the order;
+      later than its own event plus the clock tolerance (to the microsecond), since v0.122.0
+      (#1565, proposed) only in one strict RFC 3339 form (`2026-12-25T09:00:00.123456-06:00`:
+      upper-case `T` and `Z`, whole seconds, at most six digits of fraction, `Z` or `+hh:mm`,
+      a real date and time, from 1970 to the calendar's last instant), for a copy whose id is its
+      version's on the order, and in an entry whose `copy`, `dish` and `line` are UUIDs in
+      their canonical form (8-4-4-4-12 hex digits, any case);
     - every other line is **superseded**: `superseded_by` names the line that counts in its
       place (the last one, when several do), and the line counts for nothing in the money
       rules.
@@ -1844,8 +1857,15 @@ itself: no `merged_in` event of S at its void's instant and by its person) befor
 up to the clock tolerance after it), for the same units, that is V: a fold copy of V on S (S's
 `copy_of` names it), or V itself rung on S when a `merged_in` event of A from S at an instant S
 was folded into A names X and L's void is before that instant (or up to the tolerance after).
-Each take-off backs one carry at most: carries are taken by their void's instant, then id, each
-with the earliest take-off left (then the smallest id). Any other void of a sent line counts,
+Since v0.122.0 (#1565, proposed, recommended default): X counts as a copy of V, and L as a fold
+copy of V on S, only when its id is the one made from V and its own order (section 5.1, client
+rule 17); and L may also be a carried void on S the corte tied to a take-off, of the same dish,
+`sent_at`, units and version (a join of S into A carried S's carried void onto A's copy, rule 2f,
+#1539 item 3), so a chained carry counts once; a carry tied to a carry backs none. Each take-off,
+or tied carry, backs one carry at most: carries are taken by their void's instant, then id, each
+with the earliest line left (then the smallest id), and a carry reads only the lines of its own
+dish and version; a tied carry is left out by its order and line, so another order's line under
+its id still counts. Any other void of a sent line counts,
 carried or not (a void counted twice beats a cooked dish hidden), and no flag is read, so the
 same orders give the same count whatever reached the server first; an id an event names
 (`from_order_id`, a `copy_of` entry's `copy`, `dish`, `line`) ties only in its canonical UUID
@@ -1853,8 +1873,10 @@ form (8-4-4-4-12 hex digits, any case), and instants compare to the microsecond,
 too. Every fact of a carry is a device's, so a
 modified device that writes an honest carry's facts exactly hides one cooked dish per take-off,
 the take-off itself counted, by whoever made it: no role is read, so a person's own take-off with
-no PIN backs a carry too (and is held `permission_missing`) (rule 2f). From v0.82.0 to v0.104.0 the corte left out a carried void it could tie
-to its bill, a carry of a carry included; from v0.105.0 to v0.106.0 it counted every one.
+no PIN backs a carry too (and is held `permission_missing`) (rule 2f); with a chained carry, two
+cooked dishes per take-off, the residual of rule 2f's join of a carried void. From v0.82.0 to v0.104.0 the corte left out a carried void it could tie
+to its bill, a carry of a carry included; from v0.105.0 to v0.106.0 it counted every one; from
+v0.107.0 to v0.121.0 it counted a chained carry once more than the dish.
 `OrderSummary.voided_lines`, an order's own trail, still counts every voided sent line. The
 device's own corte counts the same. `tamal_pos_core.kitchen_voids` is the sum.
 
