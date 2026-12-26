@@ -1,12 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.127.0** (`API_VERSION` 0.127.0; v0.127.0, 2026-12-26, #1618, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.128.0** (`API_VERSION` 0.128.0; v0.128.0, 2026-12-26, #1618, proposed, recommended default
 (waiter loop r13): additive, `OrderLine.share_check_ids`: a dish two or more checks share in equal parts, each check paying its part of
 the dish's total, IVA and discount, the checks by `seq` and the first taking the leftover centavos (money rule 9, shared vectors
 `shared_dish_*`); part of the line's `check` fact (clock `changed_at.check`, section 5.1); ignored in an equal split; migration
 `20261226100000_pos_line_share_checks.sql`; minimum app version 0.11.0 (an older tablet bills such a dish whole to its first check and
-would save a split that moves it off the checks that share it); open PRs claim 0.125.0 and 0.126.0;
-v0.124.0, 2026-12-26, #1610, proposed, recommended default
+would save a split that moves it off the checks that share it); open PRs #1601 and #1616 claim 0.127.0;
+v0.126.0, 2026-12-26, #1539 items 4 and 7, proposed,
+recommended default: no field change; migration `20261226090000_pos_line_void_received.sql` keeps the server's receipt of each line's
+void; a take-off the server held before the carry's push, or stored before the fold's `merged_in` event, counts as before them whatever
+the stamps say; a fold's own `merged` move put back over a held take-off raises no `identity_unverified`; the device that rang a dish
+carries a take-off standing on the folded bill without comparing stamps (5.1 rule 2f, "The server's receive times order a take-off");
+minimum app version unchanged (an older device still compares stamps and leaves such a copy for a manager, as before); HEADS-UP: 0.124.0
+(TM-1610, #1611) merged first and 0.125.0 is claimed by #1616 (TM-1602), so this takes 0.126.0; v0.124.0, 2026-12-26, #1610, proposed, recommended default
 (ERMO did not answer): no field changes, no migration; the no-PIN "Deshacer cobro" covers the charger's own `card` payment too, for a
 terminal that failed after Cobrar, with wider windows (button 60 s, dates 90 s, server receipt 120 s; section 5.1 rule 2e; shared vectors
 `vectors/undo_charge.json`); minimum app version unchanged (an older tablet never makes a card undo and reads one like any reversal);
@@ -1007,7 +1013,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
    the lines that count). It holds for the order and for every check, also in an equal split.
 9. **Split by item**: each check sums its own lines.
-   **A dish some checks share** (`share_check_ids`, since v0.127.0, #1618, proposed): it is no
+   **A dish some checks share** (`share_check_ids`, since v0.128.0, #1618, proposed): it is no
    one check's own. Divide its `net`, `tax` and `discount` (after rule 6's discounts) each
    evenly between the checks in `share_check_ids`, taken by `seq` (then id), the leftover
    centavos to the first of them, and add each part to that check. So $90.01 shared by checks
@@ -1150,7 +1156,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.127.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.128.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -1444,7 +1450,7 @@ The details:
    leave a paid check). Since v0.112.0 (#1539 item 9, proposed, recommended default) a dish
    every check of the split shares (any dish of an equal split, a dish with no seat in a split
    by seat, by the split as the server held it or as the push leaves it) is on every check, so a
-   payment on any check of the order counts (since v0.127.0, #1618, a dish some checks share,
+   payment on any check of the order counts (since v0.128.0, #1618, a dish some checks share,
    by its `share_check_ids` as held or as pushed, is on each of those checks, so a payment on
    any of them counts); the device carries no raced take-off onto such a
    copy, while a join's carry is still written there and held by the server. Known limits
@@ -1471,6 +1477,31 @@ The details:
    once with the take-off it carries (5.2), so that second cooked dish goes unseen, one per
    take-off, the take-off itself counted, by whoever made it. No field changes; no migration.
 
+   **The server's receive times order a take-off** (v0.126.0, #1539 items 4 and 7, proposed,
+   recommended default). The server keeps, by its own clock and never a device's, when it stored
+   the void each line holds (`pos_order_line.void_received_at`; a void that replaces it, rule 2c,
+   is a new receipt) and when it first stored each order event (its row's `created_at`). In the two carries above (a join's, and a take-off that raced a fold), a
+   person's take-off (no fold's `merged` reason) on S counts as before the carried void also
+   when the server held it unchanged before the push that brings the carry, whatever the
+   stamps say (a slow clock carrying, or a fast one taking off); and, for a take-off that raced
+   a fold, as before that fold also when the server stored it strictly before it stored the
+   fold's `merged_in` event. Such a take-off stands on S even when stamped after the fold: a
+   push whose fold's own `merged` void (no `authorized_by`, not prepared) would replace a
+   person's void the server holds without a proof of its own has it put back (rule 2c) and,
+   since this version, raises no `identity_unverified` for it (the honest race of a device that
+   still saw the dish live). The device that rang the dish carries any person's take-off that
+   stands on S onto the copy, without comparing stamps. A void stored before this version has
+   no receipt until its line is next written (that write's time, a late bound) and is judged by
+   its stamps until then: during the change-over a carry of such a take-off stamped more than the
+   tolerance after the fold is held `permission_missing` (the copy off, a manager looks) where an
+   older device left the copy charged. Still not carried: a take-off that reaches the server
+   after the fold and is stamped after it (the fold's move is the earlier void and stands, so
+   the dish stays on the order for a manager), and one a fold proven by a person who may void
+   the line replaced (rule 2c). The corte (5.2) reads the orders only, as a device's must equal
+   it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
+   is not tied to it, and both count (more voids, never fewer). No field changes; migration
+   `20261226090000_pos_line_void_received.sql`.
+
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -1481,7 +1512,7 @@ The details:
    that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
    Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
    a payment keeps the check it was taken for. So a check that the last split does not
-   include **stays in the order while a line (its `check_id`, or since v0.127.0 one of its
+   include **stays in the order while a line (its `check_id`, or since v0.128.0 one of its
    `share_check_ids`), a payment or an invoice (`fiscal_status` not `none`) points at it**, with `in_split: false` and the next free `seq`. When nothing
    points at it any more it leaves the document. In an equal split every check of the
    document shares the total, and `equal_part` is its position by `seq` over the number of
@@ -1941,7 +1972,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    in the document, give a new check the highest `seq` in the order plus one, set
    `changed_at.split`, and for every line you move set its `check_id` and its
    `changed_at.check`. Never drop a check that a line or a payment points at. When no other
-   action changes the split, send `in_split` back as it came. Since v0.127.0 (#1618) sharing
+   action changes the split, send `in_split` back as it came. Since v0.128.0 (#1618) sharing
    or unsharing a dish moves it too: set `share_check_ids` (in id order, `check_id` the first
    of them by `seq`) and `changed_at.check`; a split that is not by dish leaves no dish shared
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split

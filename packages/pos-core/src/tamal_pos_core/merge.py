@@ -74,6 +74,7 @@ from tamal_pos_core.flags import (
     state_flags_of_order,
     state_flags_of_shift,
 )
+from tamal_pos_core.fold_receipts import FoldReceipts
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
@@ -787,6 +788,7 @@ def merge_order(
         partial(_proven, ctx=ctx),
         ctx.clock_skew_tolerance,
         device=ctx.device_id,
+        receipts=FoldReceipts(ctx.voids_received, ctx.events_received),  # #1539 items 4 and 7
     )
     auto = replace(auto, lines=auto.lines | carried)
     # #1334: a no-PIN undo the server received too long after the payment is stored, never

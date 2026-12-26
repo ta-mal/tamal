@@ -153,6 +153,8 @@ def _push(
     monkeypatch.setattr(menu_prices, "load", nothing)
     monkeypatch.setattr(push_store, "write_all", store.write_all)
     monkeypatch.setattr(push_store, "flag_folio_twins", lambda *args, **kwargs: set())
+    # #1539 items 4 and 7: the folds here are new, so nothing the server held has a receipt
+    monkeypatch.setattr(push_store, "load_fold_receipts", lambda *args, **kwargs: ({}, {}))
     early = push_apply._EarlyKeys(device, {}, {})
     return push_apply._merge_and_write(
         conn or FakeConn(store),  # type: ignore[arg-type]  # every other use is faked above

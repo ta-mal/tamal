@@ -139,9 +139,12 @@ def test_a_take_off_stamped_just_after_the_join_by_a_fast_clock_is_carried() -> 
     assert kitchen_voids([after[A], after[B], after[C]])[0] == 3
 
 
-def test_a_take_off_stamped_past_the_clock_tolerance_after_the_join_is_held() -> None:
+def test_a_take_off_stamped_past_the_clock_tolerance_after_the_join_is_carried_when_held() -> None:
+    """#1539 item 7 (proposed, recommended default): the server held the take-off before the
+    join's push, so it came first whatever its stamp: carried, nothing held. The corte reads facts
+    only and ties a carry up to the tolerance: both voids count (more, never fewer)."""
     flags, after = _fast_clock(JOIN_B + 301)
-    assert MISSING in flags[A]
+    assert MISSING not in flags[A]
     assert kitchen_voids([after[A], after[B], after[C]])[0] == 4
 
 

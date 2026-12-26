@@ -1,5 +1,5 @@
 import type { LineVoid, Order, OrderLine } from '@tamal/api-client';
-import { CLOCK_SKEW_MS, copiesIn } from './copyOf';
+import { copiesIn } from './copyOf';
 import type { CopyOf, CopySpec } from './foldIds';
 
 /**
@@ -50,17 +50,6 @@ export function copyKey(line: OrderLine): string {
   );
 }
 
-/**
- * A take-off made before a join at `at` (server `copy_of.before_join`): stamped before it, or up
- * to the clock tolerance after it (a faster tablet's clock), unless it is the join's own void of
- * a line it moves (at its instant, or with the reason a fold writes).
- */
-function beforeJoin(take: LineVoid, at: number): boolean {
-  const off = Date.parse(take.at);
-  if (off < at) return true;
-  return off < at + CLOCK_SKEW_MS && off !== at && take.reason_code !== 'merged';
-}
-
 const sameInstant = (a: string | null | undefined, b: string | null | undefined): boolean =>
   a == null || b == null ? a == b : Date.parse(a) === Date.parse(b);
 
@@ -86,10 +75,16 @@ function foldedAt(source: Order, target: Order): Set<number> {
  * `target`: the earlier void stands on `source`, and the fold's copy stays live on `target`. The
  * lines of `target` such a fold copied (named in the `copy_of` of a `merged_in` event from
  * `source` at an instant `source` was folded into it) from a line of `source` that `deviceId`
- * rang and a person took off before that fold (`beforeJoin`; not a fold's own move), with the
- * same dish and `sent_at`, each with the line taken off. Only the tablet that rang the dish
- * carries it on (as only it moves its stranded dishes), so one void is written for it. The server
- * takes it as the take-off it carries (`carried_voids.py` `_raced_now`).
+ * rang and a person took off (not a fold's own move), with the same dish and `sent_at`, each
+ * with the line taken off. Only the tablet that rang the dish carries it on (as only it moves its
+ * stranded dishes), so one void is written for it. The server takes it as the take-off it carries
+ * (`carried_voids.py` `_raced_now`).
+ *
+ * #1539 items 4 and 7 (proposed, recommended default): a take-off that stands on `source` came
+ * before the fold, whatever its stamp: by its stamp (the earlier void stands), or because the
+ * server stored it before the fold and put the fold's move back. A fast clock may stamp it after
+ * the fold; the server, which keeps its own receive times, judges it (`fold_receipts.py`), so
+ * the tablet no longer compares the stamps.
  */
 export function racedTakeOffs(
   source: Order,
@@ -124,7 +119,6 @@ export function racedTakeOffs(
     )
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1));
   for (const fold of folds) {
-    const at = Date.parse(fold.at);
     for (const [copyId, claim] of copiesIn([fold])) {
       const copy = lines.get(copyId);
       if (copy === undefined || copy.void != null || onPaid(copy)) continue;
@@ -133,7 +127,6 @@ export function racedTakeOffs(
         (x) =>
           (versions.get(x.id)?.line ?? x.id) === claim.line &&
           x.void != null &&
-          beforeJoin(x.void, at) &&
           copyKey(x) === copyKey(copy) &&
           sameInstant(x.sent_at, copy.sent_at),
       );

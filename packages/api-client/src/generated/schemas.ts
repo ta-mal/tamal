@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.127.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.128.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1271,7 +1271,7 @@ export interface GuestCheck {
 export interface GuestBillLine {
   /** What it costs after discounts, with IVA. */
   amount: Centavos;
-  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). Since v0.127.0 (#1618) also null for a dish some checks share (`share_check_ids`); a check's bill lists it when that check is one of them, with the whole dish's amounts. */
+  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). Since v0.128.0 (#1618) also null for a dish some checks share (`share_check_ids`); a check's bill lists it when that check is one of them, with the whole dish's amounts. */
   check_id: string | null;
   /** Its own discount and its share of the order's. */
   discount: Centavos;
@@ -2379,7 +2379,7 @@ export interface OrderLine {
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
   /**
-   * Since v0.127.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
+   * Since v0.128.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
    * @maxItems 20
    */
   share_check_ids?: string[];
