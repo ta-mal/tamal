@@ -139,6 +139,7 @@ class Corte {
 
   /** The version each copy `order`'s `copy_of` names carries, by copy id. */
   versions(order: Order): Map<string, string> {
+    // TODO: #1565 read with `versionsOf` (a copy id derived from its version), as the server will.
     return cached(this.versionsOf, idOf(order.id), () => claimsIn(order.events ?? []));
   }
 
@@ -182,7 +183,7 @@ class Corte {
       for (const e of target.events ?? []) {
         const from: unknown = e.data?.from_order_id;
         const at = ms(e.at);
-        if (e.kind !== 'merged_in' || typeof from !== 'string') continue;
+        if (e.kind !== 'merged_in' || !isId(from)) continue;
         if (idOf(from) !== idOf(source.id) || !folded.has(at)) continue;
         for (const id of claimsIn([e]).keys()) found.set(id, Math.max(found.get(id) ?? at, at));
       }
@@ -202,6 +203,7 @@ class Corte {
 
 /** The ids (as the lines have them) of the carried voids among `orders` the corte leaves out. */
 export function carriedOnce(orders: readonly Order[]): Set<string> {
+  // TODO: #1565 index take-offs by (key, version) and drop used ones, as the server will.
   const corte = new Corte(orders);
   const carries = [...corte.docs.values()]
     .flatMap((order) =>

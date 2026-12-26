@@ -68,9 +68,10 @@ def _entries(e: p.OrderEvent) -> list[dict[str, Any]]:
     return list(found)
 
 
-def _claimed_twice(a: p.Order) -> p.Order:
-    """A whose event naming the carry's copy names it first in capitals as a copy of another
-    line: the first entry of a copy is the one read, on the server and the tablet."""
+def _claimed_twice(a: p.Order, copy_as: Callable[[str], str] = str.upper) -> p.Order:
+    """A whose event naming the carry's copy names it first (written `copy_as`) as a copy of
+    another line: the first entry of a copy in canonical form is the one read, on the server and
+    the tablet."""
     copy = str(V1_A.id)
 
     def event_as(e: p.OrderEvent) -> p.OrderEvent:
@@ -78,7 +79,7 @@ def _claimed_twice(a: p.Order) -> p.Order:
         named = [x for x in entries if x.get("copy") == copy]
         if not named:
             return e
-        wrong = {**named[0], "copy": copy.upper(), "line": str(uid(7, 9))}
+        wrong = {**named[0], "copy": copy_as(copy), "line": str(uid(7, 9))}
         return e.model_copy(update={"data": {**e.data, "copy_of": [wrong, *entries]}})
 
     return a.model_copy(update={"events": [event_as(e) for e in a.events]})
@@ -145,6 +146,13 @@ def carried_take_offs() -> list[tuple[Any, ...]]:
             "A's event names the carry's copy twice, first in capitals as a copy of another line: "
             "the first is read, the version is not C's take-off, so both count (review round 2).",
             S1, shifts, [_claimed_twice(a), c], [], [],
+        ),
+        (
+            "carried_take_off_copy_named_first_in_another_form",
+            "A's event names the carry's copy first as `uuid:<id>` of another line, then as it "
+            "is: the first entry is no canonical id and is dropped before the entries are "
+            "weighed, so the carry is tied (one void, review round 3).",
+            S1, shifts, [_claimed_twice(a, lambda x: f"uuid:{x}"), c], [], [],
         ),
         (
             "carried_take_off_by_a_join",

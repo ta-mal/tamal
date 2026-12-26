@@ -163,6 +163,7 @@ class _Corte:
 
     def versions(self, order: Order) -> dict[UUID, UUID]:
         """The version each copy `order`'s `copy_of` names carries, by copy id."""
+        # TODO: #1565 read with `copy_of.versions_of` (a copy id derived from its version).
         if order.id not in self._versions:
             claims = _claims(order.events)
             self._versions[order.id] = {copy: of.line for copy, of in claims.items()}
@@ -201,6 +202,8 @@ def carried_once(
     """The ids of the carried voids among `orders` that the corte leaves out: each one tied to
     the take-off it carries, on a bill among `orders` (see the module). One document per id: of
     two with one id, the later in `orders` is read."""
+    # TODO: #1565 index take-offs by (key, version) and drop used ones, so forged decoys with one
+    # key cost no more than honest ones.
     corte = _Corte(orders, tolerance)
     carries = sorted(
         (
