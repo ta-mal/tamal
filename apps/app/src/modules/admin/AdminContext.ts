@@ -13,6 +13,8 @@ export interface AdminContextValue {
   allLocations: boolean;
   /** The account's role (`Me.role`): which roles the staff screen offers (`staff.ts`). */
   role: Role;
+  /** The business's name (`Me.tenant.name`), for a text that leaves the app. */
+  tenantName: string;
   /** The account's own POS person (`Me.staff_id`), if it has one. */
   staffId: string | null;
   /** The account's sign-in ended (`401`). */

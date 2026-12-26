@@ -1,0 +1,222 @@
+/* "Tu resumen del sábado" (#214) and its way in from Resumen. */
+.daily-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 14px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.daily-entry strong,
+.daily-entry small {
+  display: block;
+}
+.daily-entry small,
+.daily-row small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+.daily-head {
+  padding-bottom: 12px;
+}
+.daily-head h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.daily-head h2:focus {
+  outline: 0;
+}
+.daily-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-left: -6px;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.daily,
+.daily > div {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .daily {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+.daily h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.finance-hero .daily-won {
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.daily-told {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.daily-pieces,
+.daily-week,
+.daily-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.daily-pieces {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+.daily-pieces li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+.daily-track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--secondary);
+}
+.daily-track > span {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 4px;
+  background: var(--chart-neutral);
+}
+.daily-pieces :is(.is-sales, .is-rest) .daily-track > span {
+  background: var(--primary);
+}
+.daily-pieces .is-rest {
+  font-weight: 700;
+}
+.daily-pieces .is-rest.is-loss .daily-track > span {
+  background: var(--loss);
+}
+.daily-picked {
+  margin: 4px 0 0;
+}
+.daily-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.daily-week button {
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 124px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.daily-bar {
+  width: 70%;
+  max-width: 44px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart-neutral);
+}
+.daily-week [aria-pressed='true'] {
+  color: var(--foreground);
+  font-weight: 700;
+}
+.daily-week [aria-pressed='true'] .daily-bar {
+  background: var(--primary);
+}
+.daily-rows li + li {
+  border-top: 1px solid var(--border);
+}
+.daily-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.daily-row {
+  cursor: pointer;
+}
+.daily-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.daily-much {
+  flex: none;
+  text-align: right;
+}
+.is-lost {
+  color: var(--loss);
+}
+.daily-foot {
+  position: sticky;
+  bottom: -20px; /* the panel's own padding: nothing shows under the bar */
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 14px -16px -20px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.daily-foot .btn {
+  min-height: 48px;
+}
+@media (max-width: 599px) {
+  .daily-foot .btn {
+    flex: 1;
+  }
+}
+/* with room, beside the title: a bar would cover the charts */
+@media (min-width: 1024px) {
+  .daily-page {
+    position: relative;
+  }
+  .daily-foot {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}

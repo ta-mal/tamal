@@ -208,3 +208,19 @@ def test_best_and_worst_dishes_follow_the_location_and_the_tenant(w: World) -> N
     seen = dash(w, MONTH["start"], MONTH["end"], sub).json()
     assert next(i for i in seen["top_items"] if i["name"] == "Platillo X")["net_sales"] == 25000
     assert dash(w, MONTH["start"], MONTH["end"], w.other).json()["top_items"] == []
+
+
+def test_each_day_of_a_statement_by_day_is_that_days_dashboard(w: World) -> None:
+    """TM-214: the daily summary reads its day out of a statement of three weeks by day; its
+    figures, the shares of the rent and the payroll included, are the dashboard's to the centavo."""
+    month_a(w)
+    query = {"start": "2026-03-01", "end": "2026-03-21", "granularity": "day"}
+    r = w.api.get(STATEMENT, params=query, headers=w.as_(w.mine))
+    assert r.status_code == 200, r.text
+    days = r.json()["periods"]
+    assert len(days) == 21
+    assert any(day["lines"]["net_sales"] for day in days)
+    for day in days:
+        body = dash(w, day["start"], day["start"]).json()
+        for figure in ("net_sales", "cost_of_goods", "net_profit"):
+            assert body[figure]["value"] == day["lines"][figure], (day["start"], figure)
