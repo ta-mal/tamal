@@ -10,11 +10,6 @@ reader of what comes back.
 """
 
 import io
-import json
-import subprocess
-import sys
-import threading
-import zipfile
 from collections.abc import Iterator, Sequence
 from typing import Any
 
@@ -25,6 +20,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from tamal_contracts import inventory as inv
 
+from . import bounded
 from .errors import MalformedReport, ReportError, UnreadableFile
 from .safe_text import clean
 from .templates.recetas import _append
@@ -51,16 +47,6 @@ EXAMPLE = "Ejemplo:"
 HEADER_WITHIN = 10  # the header is one of the first rows
 EXCEL_ROWS = 1_048_576  # a file can declare a row further away; reading stops here
 MAX_CELL = 200  # the contract's ImportText
-# A small file can unpack to gigabytes, and openpyxl makes an object of each tag and attribute. The
-# fullest template is about 1.5 MiB and 260,000 of them as Excel saves it.
-MAX_UNZIPPED = 10 * 1024 * 1024
-MAX_PIECES = 500_000
-STYLES, STYLE_WEIGHT = "xl/styles.xml", 4  # a style takes openpyxl about four times a cell
-REFUSED = 3  # how the reader's process ends with a message for the person
-READ_SECONDS = 10  # the fullest template takes about one
-WAIT_SECONDS = 2  # a request that waits holds a thread and a connection the POS may need
-BUSY_ES = "Se está leyendo otro archivo. Espera unos segundos y súbelo otra vez."
-_one_at_a_time = threading.Lock()  # the memory of one read is bounded, not that of forty
 
 UNITS_ES = "Unidades: kg (kilo), g (gramo), l (litro), ml (mililitro) o pza (pieza)."
 EXAMPLES_ES = "Las filas que empiezan con «Ejemplo:» no se importan: bórralas o escribe encima."
@@ -219,50 +205,17 @@ def _rows(ws: Any, columns: dict[str, str], limit: int) -> Iterator[dict[str, An
         raise MalformedReport(WRONG_FILE_ES, f"no header in {ws.title}")
 
 
-def _bounded(data: bytes) -> None:
-    """Refuses, before openpyxl loads anything, a file that would take too much memory."""
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        size = sum(i.file_size for i in z.infolist())  # a member never yields more than it declares
-        if size > MAX_UNZIPPED:
-            raise MalformedReport(TOO_MUCH_ES, f"{size} bytes unzipped")
-        pieces = 0
-        for i in z.infolist():
-            body = z.read(i)
-            weight = STYLE_WEIGHT if i.filename == STYLES else 1
-            pieces += weight * (body.count(b"<") + body.count(b"="))
-    if pieces > MAX_PIECES:
-        raise MalformedReport(TOO_MUCH_ES, f"{pieces} tags and attributes")
-
-
 def read(data: bytes) -> inv.ImportDraft:
     """The rows of a filled template. `ReportError`, with what to tell the person, for a file that
     is not one or has no rows.
 
-    In a process of its own with a deadline: a few bytes can keep openpyxl busy for minutes (a long
-    number format, thousands of sheets), and in this one that would stop every other request."""
-    if not _one_at_a_time.acquire(timeout=WAIT_SECONDS):
-        raise MalformedReport(BUSY_ES, "another file is being read")
-    try:
-        done = subprocess.run(
-            [sys.executable, "-m", __name__], input=data, capture_output=True, timeout=READ_SECONDS
-        )
-    except subprocess.TimeoutExpired:
-        raise MalformedReport(TOO_MUCH_ES, f"over {READ_SECONDS} seconds") from None
-    finally:
-        _one_at_a_time.release()
-    if done.returncode == REFUSED:
-        raise MalformedReport(*json.loads(done.stdout))
-    if done.returncode < 0:  # the system killed it, for its memory
-        raise MalformedReport(TOO_MUCH_ES, f"killed by signal {-done.returncode}")
-    if done.returncode != 0:
-        raise RuntimeError(f"the reader ended with {done.returncode}: {done.stderr[-500:]!r}")
-    return inv.ImportDraft.model_validate_json(done.stdout)
+    In a process of its own with a deadline (`bounded`)."""
+    return inv.ImportDraft.model_validate_json(bounded.read(__name__, data, TOO_MUCH_ES))
 
 
 def _read(data: bytes) -> inv.ImportDraft:
     try:
-        _bounded(data)
-        wb = open_workbook(data)
+        wb = open_workbook(data, TOO_MUCH_ES)
         sheets = {norm(name): name for name in wb.sheetnames}
         found = {n: wb[sheets[norm(n)]] for n in (INGREDIENTS, RECIPES) if norm(n) in sheets}
         if not found:
@@ -283,8 +236,4 @@ def _read(data: bytes) -> inv.ImportDraft:
 
 
 if __name__ == "__main__":  # the process `read` starts
-    try:
-        sys.stdout.buffer.write(_read(sys.stdin.buffer.read()).model_dump_json().encode())
-    except ReportError as refused:
-        sys.stdout.write(json.dumps([refused.message_es, refused.detail]))
-        sys.exit(REFUSED)
+    bounded.answer(lambda data: _read(data).model_dump_json())
