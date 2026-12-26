@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { localSync, onForget } from '../local/store';
 import { syncStatus } from '../local/sync';
-import { NO_WATCH, type UploadWatch, watchUploads } from './uploadWatch';
+import { inStep, NO_WATCH, type UploadWatch, watchUploads } from './uploadWatch';
 
 /** How long "Listo: se subieron N pedidos" stays: long enough to read at a glance. */
 const NOTICE_MS = 8000;
@@ -26,9 +26,10 @@ function check(): void {
   const status = syncStatus(state);
   // After an un-pair the engine still shows the old location for a moment (its problem, its
   // count) while `forget` empties the database and a new pairing may already run: nothing is
-  // counted until the new location is first in step ("Al día").
+  // counted until the new location is first in step ("Al día", or "No se pudo subir" for what
+  // the server refused, TM-1568).
   if (afterForget) {
-    if (status === 'upToDate') afterForget = false;
+    if (inStep(status)) afterForget = false;
     watch = NO_WATCH;
     return;
   }

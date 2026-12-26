@@ -30,7 +30,7 @@ export function BillSheet({
   checkId?: string | undefined;
   weightItems?: ReadonlySet<string> | undefined;
   /** What the print did, in words: "Cuenta impresa." or why no paper came out. */
-  note: { tone: 'ok' | 'bad'; text: string } | null;
+  note: { tone: 'ok' | 'warn' | 'bad'; text: string } | null;
   busy: boolean;
   onPrintAgain: () => void;
   /** The print button's words when the bill was not printed yet (#1242); default: "Imprimir otra vez". */
@@ -81,7 +81,8 @@ export function BillSheet({
           <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
             {T.billClose}
           </button>
-          {note?.tone === 'bad' && (
+          {/* TM-1568: with no network (yellow) too, to print once it is back. */}
+          {note !== null && note.tone !== 'ok' && (
             <button
               type="button"
               className="btn btn-outline btn-pos"
@@ -216,7 +217,7 @@ export function BillSheet({
           {note !== null && (
             <p
               className={`pos-send-note is-${note.tone}`}
-              role={note.tone === 'bad' ? 'alert' : 'status'}
+              role={note.tone === 'ok' ? 'status' : 'alert'}
             >
               {note.text}
             </p>

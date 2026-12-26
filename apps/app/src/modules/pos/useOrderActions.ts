@@ -10,6 +10,7 @@ import {
 } from '../../local/orderStore';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
+import { printerCutOff } from './printCutOff';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
@@ -69,9 +70,13 @@ export interface SendNoteItem {
   reprint: boolean;
 }
 
-/** What the last send did, in words. `text` is the whole message; `items` is it per station. */
+/**
+ * What the last send did, in words. `text` is the whole message; `items` is it per station.
+ * `warn` (TM-1568): it did not print for want of a network, nothing the waiter can fix now
+ * (yellow, as the "Sin internet" chip); `bad`: a fault to fix or a refusal (red).
+ */
 export interface SendNote {
-  tone: 'ok' | 'bad';
+  tone: 'ok' | 'warn' | 'bad';
   text: string;
   items?: readonly SendNoteItem[];
   /** One line above the entries: what a copy just did. */
@@ -128,13 +133,19 @@ export function stationsNote(
  * is out of reach for the same reason and gets no reason of its own (it is not the printer's
  * fault); with a network that only lacks the server, the printers are on the Wi-Fi, so it is the
  * printer's. Any other printer fault (no paper, no printer here) is still said, on its station or
- * once in the tail when every station shares it. Each station keeps its "Reimprimir".
+ * once in the tail when every station shares it.
+ *
+ * TM-1568: with no network at all, a station whose printer is out of reach (or that has no
+ * printer here) gets no "Reimprimir" beside it, a tap would fail the same way; the order's own
+ * "Reimprimir comanda" stays for when it is back. With none left to reprint the note is yellow,
+ * as the "Sin internet" chip; a printer it can reach and fix keeps the red and its button.
  */
 function offlineNote(
   list: readonly { stationId: string; stationName: string; reason: string }[],
   network: boolean,
 ): SendNote {
   const cut = (f: { reason: string }) => network && f.reason === 'offline';
+  const reprintable = (f: { reason: string }) => !cut(f) && !(network && f.reason === 'no_printer');
   const own = list.filter((f) => !cut(f));
   const reasons = new Set(own.map((f) => f.reason));
   // A printer fault every station shares is said once, in the tail; otherwise on its station.
@@ -144,7 +155,7 @@ function offlineNote(
       : null;
   const tail = S.pos.ticket.offlineTail(joinNamesLower(list.map((f) => f.stationName)));
   return {
-    tone: 'bad',
+    tone: list.some(reprintable) ? 'bad' : 'warn',
     brief: S.pos.ticket.offlineBrief,
     lead: S.pos.ticket.offlineSaved,
     text: [
@@ -157,7 +168,7 @@ function offlineNote(
       stationName: f.stationName,
       title: S.pos.ticket.unprintedTitle(f.stationName),
       ...(shared === null && !cut(f) ? { why: capital(printFailureText(f.reason)) } : {}),
-      reprint: true,
+      reprint: reprintable(f),
     })),
     tail: shared === null ? tail : `${capital(shared)} ${tail}`,
   };
@@ -168,7 +179,8 @@ function offlineNote(
  * stay as they are (each says its own reason) and `next`'s entries follow, with their own why.
  */
 export function withPrevious(before: SendNote | null, next: SendNote): SendNote {
-  if (before?.tone !== 'bad') return next;
+  // A yellow note (TM-1568, no network) stays as well: it says what did not print.
+  if (before === null || before.tone === 'ok') return next;
   const lead = before.lead ?? (before.items === undefined ? before.text : undefined);
   const known = new Set((before.items ?? []).map((i) => `${i.stationId}:${i.title}`));
   const added = (next.items ?? [])
@@ -200,8 +212,8 @@ export function failedSendNote(failure: unknown): SendNote {
   // as a red entry), so only the stations sent without a ticket are told here.
   const { unprinted } = partialSend(failure);
   if (unprinted.length === 0) return { tone: 'bad', text: message };
-  // TODO: #1568 reprint and bill notes read offlineNow() too, as Enviar's does.
-  const note = stationsNote(true, unprinted);
+  // TM-1568: with no internet these read as kept here, as Enviar's do.
+  const note = stationsNote(true, unprinted, offlineNow());
   return { ...note, text: `${message} ${note.text}`, lead: message };
 }
 
@@ -693,13 +705,17 @@ export function useOrderActions(
           setUnsure(unsureRef.current.slice(1));
           // A ticket sent to another printer is already marked sent (#1130): say so.
           setSendNote(
-            stationsNote(ticket.printer !== undefined, [
-              {
-                stationId: ticket.stationId,
-                stationName: ticket.stationName,
-                reason: outcome.reason,
-              },
-            ]),
+            stationsNote(
+              ticket.printer !== undefined,
+              [
+                {
+                  stationId: ticket.stationId,
+                  stationName: ticket.stationName,
+                  reason: outcome.reason,
+                },
+              ],
+              offlineNow(),
+            ),
           );
         }
       } catch (failure) {
@@ -789,13 +805,17 @@ export function useOrderActions(
             setUnsure([...unsureRef.current, { ...ticket, printer: to }]);
           } else {
             setSendNote(
-              stationsNote(true, [
-                {
-                  stationId: ticket.stationId,
-                  stationName: ticket.stationName,
-                  reason: outcome.reason,
-                },
-              ]),
+              stationsNote(
+                true,
+                [
+                  {
+                    stationId: ticket.stationId,
+                    stationName: ticket.stationName,
+                    reason: outcome.reason,
+                  },
+                ],
+                offlineNow(),
+              ),
             );
           }
         } catch (failure) {
@@ -818,16 +838,23 @@ export function useOrderActions(
       tail.current = tail.current.then(async () => {
         try {
           const outcome = await commands.reprintKitchen(orderId, stationId);
+          // TM-1568: with no network the printer is out of reach: said so, not "Revisa la impresora".
+          const cutOff = !outcome.ok && printerCutOff(outcome.reason);
           setSendNote((prev) => {
             const rest = (prev?.items ?? []).filter((i) => i.stationId !== stationId);
             const said = outcome.ok
               ? S.pos.ticket.reprinted(stationName)
-              : S.pos.ticket.reprintFailed(stationName, printFailureText(outcome.reason));
+              : cutOff
+                ? S.pos.ticket.reprintOffline(stationName)
+                : S.pos.ticket.reprintFailed(stationName, printFailureText(outcome.reason));
             if (prev?.items === undefined || (outcome.ok && rest.length === 0)) {
-              return outcome.ok ? { tone: 'ok', text: said } : { tone: 'bad', text: said };
+              if (outcome.ok) return { tone: 'ok', text: said };
+              return { tone: cutOff ? 'warn' : 'bad', text: said };
             }
             // Other stations are still unprinted: keep their entries, and what this copy did.
-            return { ...prev, items: outcome.ok ? rest : prev.items, lead: said };
+            // TM-1568: a printer fault of its own under the yellow offline note turns it red.
+            const tone = outcome.ok || cutOff ? prev.tone : 'bad';
+            return { ...prev, tone, items: outcome.ok ? rest : prev.items, lead: said };
           });
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -851,13 +878,15 @@ export function useOrderActions(
           setSendNote(
             outcome.ok
               ? { tone: 'ok', text: S.pos.ticket.reprintedVoid(stationName) }
-              : {
-                  tone: 'bad',
-                  text: S.pos.ticket.voidTicketFailed(
-                    stationName,
-                    printFailureText(outcome.reason),
-                  ),
-                },
+              : printerCutOff(outcome.reason)
+                ? { tone: 'warn', text: S.pos.ticket.voidOffline(stationName) }
+                : {
+                    tone: 'bad',
+                    text: S.pos.ticket.voidTicketFailed(
+                      stationName,
+                      printFailureText(outcome.reason),
+                    ),
+                  },
           );
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -893,10 +922,12 @@ export function useOrderActions(
                       ? S.pos.ticket.billPrinted
                       : seatPrinted(known.current.order, check),
                 }
-              : {
-                  tone: 'bad',
-                  text: S.pos.ticket.billNotPrinted(printFailureText(outcome.reason)),
-                },
+              : printerCutOff(outcome.reason)
+                ? { tone: 'warn', text: S.pos.ticket.billOffline }
+                : {
+                    tone: 'bad',
+                    text: S.pos.ticket.billNotPrinted(printFailureText(outcome.reason)),
+                  },
           );
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });

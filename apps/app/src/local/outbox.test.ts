@@ -304,6 +304,27 @@ describe('the outbox as a person sees it', () => {
     });
   });
 
+  it('a refused order of another location is that location’s, not this one’s (TM-1568)', async () => {
+    const db = await fresh();
+    await write(db, order(1), NOW);
+    await db.batch([
+      {
+        sql: `UPDATE order_pending SET refused = 'no' WHERE order_id = ?`,
+        params: [order(1).id],
+      },
+      {
+        sql: `UPDATE pos_order SET doc = json_set(doc, '$.location_id', ?) WHERE id = ?`,
+        params: [OTHER_LOCATION_ID, order(1).id],
+      },
+    ]);
+    expect(await readOutbox(db, LOCATION_ID)).toMatchObject({
+      waiting: 0,
+      refused: 0,
+      elsewhere: 1,
+    });
+    expect(await readOutbox(db, OTHER_LOCATION_ID)).toMatchObject({ refused: 1, elsewhere: 0 });
+  });
+
   it('counts nothing on an empty device', async () => {
     expect(await readOutbox(await fresh(), LOCATION_ID)).toEqual({
       waiting: 0,
@@ -361,7 +382,17 @@ describe('the outbox as a person sees it', () => {
       { sql: `UPDATE shift_pending SET refused = 'no' WHERE shift_id = ?`, params: [mine.id] },
     ]);
     expect(await readOutbox(db, LOCATION_ID)).toMatchObject({ cashWaiting: 1, cashRefused: 1 });
-    expect(await readOutbox(db, null)).toMatchObject({ cashWaiting: 0, cashElsewhere: 3 });
+    // TM-1568: a refused shift is its location's ("No se pudo subir" there), elsewhere for others.
+    expect(await readOutbox(db, null)).toMatchObject({
+      cashWaiting: 0,
+      cashRefused: 0,
+      cashElsewhere: 4,
+    });
+    expect(await readOutbox(db, OTHER_LOCATION_ID)).toMatchObject({
+      cashWaiting: 2,
+      cashRefused: 0,
+      cashElsewhere: 2,
+    });
   });
 
   it('counts a pending row whose location is not known as waiting, paired or not (#966)', async () => {

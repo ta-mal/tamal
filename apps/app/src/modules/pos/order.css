@@ -1339,6 +1339,12 @@
   background: var(--destructive-soft);
   color: var(--destructive);
 }
+/* TM-1568: it did not print for want of a network: yellow, as the "Sin internet" chip. */
+.pos-send-note.is-warn {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
 /* #1129: one short entry per station (its title, and its own "Reimprimir" beside it), the shared
    reason and what to do once under them. */
 .pos-send-list {

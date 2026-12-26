@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { unsentLines } from '../orders';
+import { printerCutOff } from '../printCutOff';
 import { messageOf, printFailureText } from '../useOrderActions';
 
 /**
@@ -14,7 +15,7 @@ export function useFloorBill() {
   const commands = useOrderCommands();
   const [shown, setShown] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [note, setNote] = useState<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
   // The order whose bill is on the screen, and the prints still running: a print that ends after
   // the sheet closed or moved to another table must not speak for the new one.
@@ -30,7 +31,7 @@ export function useFloorBill() {
       inFlight.current += 1;
       setBusy(true);
       setNote(null);
-      const say = (next: { tone: 'ok' | 'bad'; text: string }) => {
+      const say = (next: { tone: 'ok' | 'warn' | 'bad'; text: string }) => {
         if (session.current === mine) setNote(next);
       };
       try {
@@ -42,10 +43,13 @@ export function useFloorBill() {
         say(
           outcome.ok
             ? { tone: 'ok', text: S.pos.ticket.billPrinted }
-            : {
-                tone: 'bad',
-                text: S.pos.ticket.billNotPrinted(printFailureText(outcome.reason)),
-              },
+            : printerCutOff(outcome.reason)
+              ? // TM-1568: with no network the printer is out of reach, as on the order screen.
+                { tone: 'warn', text: S.pos.ticket.billOffline }
+              : {
+                  tone: 'bad',
+                  text: S.pos.ticket.billNotPrinted(printFailureText(outcome.reason)),
+                },
         );
       } catch (failure) {
         say({ tone: 'bad', text: messageOf(failure) });

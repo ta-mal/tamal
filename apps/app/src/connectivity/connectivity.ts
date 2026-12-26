@@ -31,7 +31,7 @@ export interface Connectivity {
   getState: () => ConnectivityState;
   subscribe: (listener: () => void) => () => void;
   /**
-   * What a call to the API showed, and when the call went out (device clock). `observeApi`
+   * What a call to the API showed, and when the call went out (`monotonicNow`). `observeApi`
    * calls it; nothing else needs to.
    */
   reportApi: (reachable: boolean, startedAt?: number) => void;
@@ -53,6 +53,14 @@ export interface ConnectivityOptions {
 
 const RETRY_DELAYS_MS = [2000, 5000, 10_000, 20_000, 30_000] as const;
 
+/**
+ * TM-1568: a clock only for "which came first" in this app session. It never goes back when
+ * someone sets the device's clock (`Date.now()` does), so a fresh call never reads as late.
+ */
+export function monotonicNow(): number {
+  return typeof performance === 'undefined' ? Date.now() : performance.now();
+}
+
 /** The device says it has no network. Outside a browser the property does not exist: not offline. */
 function deviceSaysOffline(): boolean {
   return typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine;
@@ -68,9 +76,8 @@ export function createConnectivity(options: ConnectivityOptions): Connectivity {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
   let probing = false;
-  /** When the device last said it had no network (device clock). */
-  // TODO: #1568 use performance.now() here and for `startedAt`: a device clock set back reads a fresh call as late.
-  let offlineSince = state.network === 'offline' ? Date.now() : -Infinity;
+  /** When the device last said it had no network (`monotonicNow`, never the device's clock). */
+  let offlineSince = state.network === 'offline' ? monotonicNow() : -Infinity;
 
   function set(next: ConnectivityState): void {
     if (next.network === state.network && next.api === state.api) return;
@@ -146,7 +153,7 @@ export function createConnectivity(options: ConnectivityOptions): Connectivity {
       };
       const onOffline = () => {
         stopRetrying();
-        offlineSince = Date.now();
+        offlineSince = monotonicNow();
         set({ ...state, network: 'offline' });
       };
       // Back from the background (a tablet waking up): what was true before may not be now.
@@ -156,6 +163,13 @@ export function createConnectivity(options: ConnectivityOptions): Connectivity {
       window.addEventListener('online', onOnline);
       window.addEventListener('offline', onOffline);
       document.addEventListener('visibilitychange', onVisible);
+      // TM-1568: the device may have changed since the store was made (a tablet that boots
+      // before its Wi-Fi connects, the `online` event fired before this ran): read it again.
+      if (deviceSaysOffline()) {
+        if (state.network === 'online') onOffline();
+      } else if (state.network === 'offline') {
+        onOnline();
+      }
       return () => {
         stopRetrying();
         window.removeEventListener('online', onOnline);
@@ -201,13 +215,18 @@ export function observeApi(
     }
   }
   async function* seenPages<T>(startedAt: number, pages: AsyncGenerator<T, void, undefined>) {
+    // TM-1568: each page is its own call, timed from when it was asked for (the loop asks for
+    // the next one when it resumes), so a later page that arrives after an `offline` event is
+    // not read as late for the first page's time.
+    let askedAt = startedAt;
     try {
       for await (const page of pages) {
-        report(true, startedAt);
+        report(true, askedAt);
         yield page;
+        askedAt = monotonicNow();
       }
     } catch (error) {
-      note(error, startedAt);
+      note(error, askedAt);
       throw error;
     }
   }
@@ -218,8 +237,8 @@ export function observeApi(
     listAll: (...args: unknown[]) => Promise<unknown>;
   };
   return {
-    call: (...args: unknown[]) => seen(Date.now(), loose.call(...args)),
-    pages: (...args: unknown[]) => seenPages(Date.now(), loose.pages(...args)),
-    listAll: (...args: unknown[]) => seen(Date.now(), loose.listAll(...args)),
+    call: (...args: unknown[]) => seen(monotonicNow(), loose.call(...args)),
+    pages: (...args: unknown[]) => seenPages(monotonicNow(), loose.pages(...args)),
+    listAll: (...args: unknown[]) => seen(monotonicNow(), loose.listAll(...args)),
   } as unknown as ApiClient;
 }

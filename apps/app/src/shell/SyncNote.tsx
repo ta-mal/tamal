@@ -4,6 +4,7 @@ import { type SyncStatus, syncStatus } from '../local/sync';
 import { S } from '../strings';
 import { outboxNotice } from './outboxNotice';
 import { useUploadedNotice } from './uploadNotice';
+import { noticeShowsIn } from './uploadWatch';
 
 const CHIP: Record<Exclude<SyncStatus, 'off'>, string> = {
   upToDate: 'chip chip-ok',
@@ -11,6 +12,7 @@ const CHIP: Record<Exclude<SyncStatus, 'off'>, string> = {
   offline: 'chip chip-warn',
   update: 'chip chip-warn',
   attention: 'chip chip-warn',
+  notUploaded: 'chip chip-warn',
 };
 
 /** A routine pull takes a moment: "Sincronizando…" shows only when one lasts longer. */
@@ -26,8 +28,12 @@ export function SyncNote() {
   const [shown, setShown] = useState(status);
   useEffect(() => {
     // A retry with no network is a blink of "syncing" between two "Sin internet" chips (D29):
-    // the chip, and its explanation, stay put unless the attempt lasts.
-    if (status === 'syncing' && (shown === 'upToDate' || shown === 'offline')) {
+    // the chip, and its explanation, stay put unless the attempt lasts. TM-1568: so does "No se
+    // pudo subir" through each routine pull.
+    if (
+      status === 'syncing' &&
+      (shown === 'upToDate' || shown === 'offline' || shown === 'notUploaded')
+    ) {
       const t = window.setTimeout(() => {
         setShown('syncing');
       }, SYNCING_AFTER_MS);
@@ -50,9 +56,10 @@ export function SyncNote() {
   }, []);
   const notice = outboxNotice(useSyncState().outbox, now);
   // TM-1563: orders kept with no internet went up: said once, in the status chip's place (an
-  // extra chip could take a row and move the tables when it goes). A problem meanwhile wins.
+  // extra chip could take a row and move the tables when it goes). A problem meanwhile wins, but
+  // "No se pudo subir" (TM-1568), which stays until a manager acts and comes back after it.
   const uploaded = useUploadedNotice();
-  const uploadedHere = shown === 'upToDate' || shown === 'syncing';
+  const uploadedHere = noticeShowsIn(shown);
   const [explaining, setExplaining] = useState(false);
   // A retry reads "Sincronizando…" for a moment between two "Sin internet" chips: the
   // explanation stays open through it and goes away once the data is in step or the problem

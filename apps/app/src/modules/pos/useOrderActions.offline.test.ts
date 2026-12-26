@@ -81,8 +81,20 @@ describe('Enviar with no internet (TM-1563)', () => {
     expect(words().toLowerCase()).not.toContain('impresora no responde');
     expect(words()).not.toContain(S.pos.ticket.unprintedBrief);
     expect(note?.tail).toBe(S.pos.ticket.offlineTail('cocina'));
-    // The ticket did not come out: it can still be reprinted once the printer answers.
-    expect(note?.items?.map((i) => i.reprint)).toEqual([true]);
+    // TM-1568: no red box and no "Reimprimir" beside it: with no network the printer is out of
+    // reach, a tap would fail the same way. The order's own "Reimprimir comanda" stays for later.
+    expect(note?.tone).toBe('warn');
+    expect(note?.items?.map((i) => i.reprint)).toEqual([false]);
+  });
+
+  it('a phone with no printer of its own: yellow, no "Reimprimir" either (TM-1568)', async () => {
+    store.state.stations = [
+      ['Cocina', 'no_printer'],
+      ['Barra', 'offline'],
+    ];
+    const note = await send();
+    expect(note?.tone).toBe('warn');
+    expect(note?.items?.map((i) => i.reprint)).toEqual([false, false]);
   });
 
   it('a printer fault of its own is said apart from the connection', async () => {
@@ -91,6 +103,9 @@ describe('Enviar with no internet (TM-1563)', () => {
     expect(note?.lead).toBe(S.pos.ticket.offlineSaved);
     expect(note?.tail).toContain('Se acabó el papel.');
     expect(note?.tail).toContain(S.pos.ticket.offlineTail('cocina'));
+    // A printer it can reach and fix: red, with its "Reimprimir".
+    expect(note?.tone).toBe('bad');
+    expect(note?.items?.map((i) => i.reprint)).toEqual([true]);
   });
 
   it('one station cut off and one out of paper: the paper is said on its own station', async () => {
@@ -101,6 +116,9 @@ describe('Enviar with no internet (TM-1563)', () => {
     const note = await send();
     const why = Object.fromEntries((note?.items ?? []).map((i) => [i.stationName, i.why]));
     expect(why).toEqual({ Cocina: undefined, Barra: 'Se acabó el papel.' });
+    // Only the printer it can reach keeps its "Reimprimir"; the note stays red for it.
+    expect(note?.items?.map((i) => i.reprint)).toEqual([false, true]);
+    expect(note?.tone).toBe('bad');
     expect(note?.tail).toBe(S.pos.ticket.offlineTail('cocina y barra'));
   });
 
@@ -109,6 +127,8 @@ describe('Enviar with no internet (TM-1563)', () => {
     const note = await send();
     expect(note?.lead).toBe(S.pos.ticket.offlineSaved);
     expect(note?.tail).toContain('La impresora no responde.');
+    expect(note?.tone).toBe('bad');
+    expect(note?.items?.map((i) => i.reprint)).toEqual([true]);
   });
 
   it('with internet the note is the printer’s, as before', async () => {
