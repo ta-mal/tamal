@@ -30,6 +30,20 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
         1,
     )
     assert remade["net_sales"] == 21000
+    # #1632: Pedro's card tip and Ana's cash tip owed; Pedro's cash tip paid; two payouts left;
+    # the counter sale's cash tip (no table) owed by nobody
+    owed = cases["drawer_tips_owed"]
+    assert owed["waiters_collect"] is True
+    assert (owed["expected"]["tips_owed_to_waiters"], owed["expected"]["tips_paid_to_waiters"]) == (
+        3683 + 2000,
+        5790 + 2000,
+    )
+    elsewhere = cases["drawer_tips_paid_elsewhere"]["expected"]
+    assert (elsewhere["tips_owed_to_waiters"], elsewhere["tips_paid_to_waiters"]) == (
+        3683 + 2000,
+        0,
+    )
+    assert "waiters_collect" not in cases["remakes"]
 
 
 def test_the_close_carries_the_float_its_device_summed_from() -> None:

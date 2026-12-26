@@ -40,7 +40,7 @@ import {
 import { keepOrders } from './corteKept';
 import { businessToday } from './orderDocs';
 import { onServerClock } from './serverClock';
-import { waiterAt, waiterTipsOf } from './tipPayout';
+import { owedByDrawer, waiterAt, waiterTipsOf } from './tipPayout';
 import { correctionIsManagers } from './correctionNeeds';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
@@ -120,12 +120,20 @@ export interface DeskHandIn extends PendingHandIn {
   name: string | null;
 }
 
-/** #1576: one waiter's card tips the cashier pays her at "Recibir" (`tipsOwedOf`). */
+/**
+ * #1576: one waiter's card tips the cashier pays her at "Recibir" (`tipsOwedOf`). #1632
+ * (proposed, "como-tarjeta"): with the cash tips taken into a drawer on her tables.
+ */
 export interface DeskTipsOwed {
   staffId: string;
   name: string | null;
+  /** `card` + `cash`. */
   amount: Centavos;
-  /** The card payments whose tips are owed, by id, with each tip: what the payout names. */
+  /** #1632: of `amount`, her card tips. */
+  card: Centavos;
+  /** #1632: of `amount`, the cash tips taken into a drawer on her tables. */
+  cash: Centavos;
+  /** The payments whose tips are owed, by id, with each tip: what the payout names. */
   owed: { id: string; tip: Centavos }[];
 }
 
@@ -410,7 +418,8 @@ async function handInsOf(db: LocalDb, shift: Shift): Promise<DeskHandIn[]> {
 
 /**
  * #1576 (proposed, recommended default "propina-tuya"): the card tips the cashier pays each waiter
- * at her "Recibir", from the orders this tablet holds of the location's business today
+ * at her "Recibir" (#1632, proposed, "como-tarjeta": and the cash tips taken into a drawer on her
+ * tables, `owedByDrawer`), from the orders this tablet holds of the location's business today
  * (`waiterTipsOf`, as her Mi turno counts them), less what a payout already paid. Only where the
  * location's waiters collect at the table: elsewhere nothing changes. `nowMs` is the tablet's
  * clock, put on the server's (#1513) for the business day. `ownOnly` (the close's check, skeptic
@@ -438,7 +447,8 @@ async function tipsOwedOf(
   const people = new Set<string>();
   for (const o of orders) {
     for (const p of o.payments ?? []) {
-      if (p.method === 'card' && (p.tip ?? 0) > 0 && p.reversal == null) {
+      // #1632: and the cash tips taken into a drawer on a waiter's table (`owedByDrawer`)
+      if (p.reversal == null && owedByDrawer(p, o)) {
         // #1602: nobody's (null) for a hand-over to an id not in its canonical spelling
         const who = waiterAt(o, Date.parse(p.created_at));
         if (who !== null) people.add(who);
@@ -459,8 +469,10 @@ async function tipsOwedOf(
       return {
         staffId,
         name: names.get(staffId) ?? null,
-        amount: tips.cardOwedTotal,
-        owed: tips.cardOwed,
+        amount: cappedSum([tips.cardOwedTotal, tips.drawerCashOwedTotal]),
+        card: tips.cardOwedTotal,
+        cash: tips.drawerCashOwedTotal,
+        owed: [...tips.cardOwed, ...tips.drawerCashOwed],
       };
     })
     .filter((t) => t.amount > 0);
@@ -883,7 +895,7 @@ export function createShiftCommands(
               'hand_ins_pending',
               left.length > 0
                 ? 'a waiter still holds cash: receive it first'
-                : 'a waiter is still owed her card tips: pay them first',
+                : 'a waiter is still owed her tips: pay them first',
             );
           }
         }

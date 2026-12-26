@@ -28,6 +28,8 @@ interface Case {
   names: Record<string, string>;
   location_name: string;
   closed_weekdays: number[];
+  /** #1632: the location's waiters collect at the table (left out: they do not). */
+  waiters_collect?: boolean;
   expected: ShiftReport;
 }
 
@@ -57,6 +59,8 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
       names: each.names,
       locationName: each.location_name,
       closedWeekdays: each.closed_weekdays,
+      // #1632: tips owed to waiters only where they collect (the case says so)
+      waitersCollect: each.waiters_collect ?? false,
     });
     const changedAfter = (each.expected.after_close ?? []).length > 0;
     if (shift.close == null || !changedAfter) {

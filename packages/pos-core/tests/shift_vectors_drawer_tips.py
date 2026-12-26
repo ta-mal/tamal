@@ -1,0 +1,113 @@
+"""#1632: the shared corte cases of the tips a drawer owes waiters (`tips_owed_to_waiters`,
+`tips_paid_to_waiters`, see `build_shift_vectors.py`). They run where waiters collect
+(`COLLECTS`), so the tablet reads the location the same way."""
+
+from typing import Any
+from uuid import UUID
+
+from pos_documents import (
+    CASHIER,
+    MANAGER,
+    TABLE,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    shift,
+    uid,
+)
+
+from tamal_contracts import pos as p
+
+S1, S2 = uid(8, 1), uid(8, 2)
+ANA = UUID(int=15)
+COLLECTS = frozenset({"drawer_tips_owed", "drawer_tips_paid_elsewhere"})
+
+
+def _closed(n: int, pay: p.Payment, *events: p.OrderEvent, table: UUID | None = TABLE) -> p.Order:
+    doc = order(
+        [line(n, pay.amount)], payments=[pay], id=uid(9, n), folio=f"A-{n:04d}", table_id=table
+    )
+    t = (pay.created_at - at(0)).total_seconds() + 1
+    instant: dict[str, Any] = {"closed_at": at(t)}
+    every = [*events, event(n, "closed", t=t)]
+    return edit(doc, t, status=p.OrderStatus.closed, events=every, **instant)
+
+
+def _pay(n: int, amount: int, tip: int, *, method: str = "cash", by: UUID = MANAGER,
+         table: bool = False, t: float = 20, into: UUID = S1) -> p.Payment:  # fmt: skip
+    pay = payment(n, amount, method=method, tip=tip, t=t, shift_id=into)
+    return pay.model_copy(update={"created_by": by, "at_table": table})
+
+
+def _payout(n: int, who: UUID, amount: int, covers: list[UUID], *, into: UUID = S1,
+            t: float = 60) -> p.CashMovement:  # fmt: skip
+    return p.CashMovement(
+        id=uid(6, n),
+        shift_id=into,
+        kind=p.CashMovementKind.tip_payout,
+        amount=amount,
+        reason_code="waiter_card_tips",
+        from_staff_id=who,
+        covers_payment_ids=covers,
+        created_at=at(t),
+        created_by=CASHIER,
+        device_id=UUID(int=20) if into == S1 else UUID(int=21),
+    )
+
+
+def _handed_to_ana(t: float) -> p.OrderEvent:
+    return p.OrderEvent(
+        id=uid(5, 90),
+        kind=p.OrderEventKind.waiter_changed,
+        at=at(t),
+        by=WAITER,
+        device_id=UUID(int=21),
+        data={"from": str(WAITER), "to": str(ANA)},
+    )
+
+
+def _documents() -> tuple[list[p.Order], list[p.CashMovement]]:
+    drawer = _closed(1, _pay(1, 57900, 5790))  # Pedro's table, Marisol at the register
+    card = _closed(2, _pay(2, 10000, 3683, method="card", by=WAITER, t=22))
+    kept = _closed(3, _pay(3, 13000, 6000, by=WAITER, table=True, t=24))  # in Pedro's hand
+    rung = _closed(4, _pay(4, 8000, 800, by=WAITER, t=26))  # Pedro rang it in himself
+    handed = _pay(5, 20000, 2000, t=40)
+    to_ana = _closed(5, handed, _handed_to_ana(30))  # Ana's table when it was paid
+    counter = _closed(6, _pay(6, 9000, 900, t=28), table=None)  # a counter sale: the drawer's
+    orders = [drawer, card, kept, rung, to_ana, counter]
+    moves = [
+        _payout(1, WAITER, 5790, [drawer.payments[0].id]),  # pays the drawer tip
+        _payout(2, WAITER, 2000, [handed.id], t=61),  # not Pedro's: pays nothing, still left
+    ]
+    return orders, moves
+
+
+def drawer_tips() -> list[tuple[Any, ...]]:
+    """Tips a drawer owes waiters: a cash tip taken at the register on Pedro's table (paid), his
+    card tip (owed), a cash tip he took at the table and one he rang in himself (owed by
+    nobody), a cash tip on a table handed to Ana before it was paid, which a payout to Pedro
+    does not pay (owed to Ana), and a counter sale's cash tip with no table (owed by nobody).
+    Then the same tips with Pedro's paid from another drawer."""
+    orders, moves = _documents()
+    open_shift = shift(1)
+    other = shift(2, device_id=UUID(int=21))
+    elsewhere = [m.model_copy(update={"shift_id": S2, "device_id": UUID(int=21)}) for m in moves]
+    return [
+        (
+            "drawer_tips_owed",
+            "Cash tips taken at the register on a waiter's table are owed to the waiter who held "
+            "it when paid, like card tips; one the waiter collected or rang in herself is not; "
+            "a payout to the wrong waiter pays nothing but still leaves the drawer (#1632).",
+            S1, [open_shift, other], orders, moves, [],
+        ),
+        (
+            "drawer_tips_paid_elsewhere",
+            "The same tips paid out from another drawer: this corte owes and pays nothing of "
+            "Pedro's, and its drawer still holds the cash tip (#1632).",
+            S1, [open_shift, other], orders, elsewhere, [],
+        ),
+    ]  # fmt: skip

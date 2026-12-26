@@ -43,7 +43,8 @@ export function MineScreen() {
   const others = (floor?.waiters ?? []).filter((person) => person.id !== pos.staffId);
 
   // #1576 (proposed, "propina-tuya"): where waiters collect, what of her money is hers: her cash
-  // tips she keeps, her card tips the cashier pays at "Recibir" (or already paid)
+  // tips she keeps, her card tips the cashier pays at "Recibir" (or already paid), and #1632 the
+  // cash tips taken at the register on her tables, in the drawer until the cashier pays them
   const tipLines = shift.collects
     ? [
         shift.cashTipsKept > 0 && (
@@ -59,6 +60,21 @@ export function MineScreen() {
         shift.cardTipsPaid > 0 && (
           <p key="paid" className="mine-tip-line is-done" data-testid="mine-card-tips-paid">
             {T.cardTipsPaid(formatCentavos(shift.cardTipsPaid))}
+          </p>
+        ),
+        // #1632 (proposed, "como-tarjeta"): cash tips taken at the register on her tables
+        shift.drawerCashTipsOwed > 0 && (
+          <p key="drawer" className="mine-tip-line" data-testid="mine-drawer-tips-owed">
+            {T.drawerCashTipsOwed(formatCentavos(shift.drawerCashTipsOwed))}
+          </p>
+        ),
+        shift.drawerCashTipsPaid > 0 && (
+          <p
+            key="drawer-paid"
+            className="mine-tip-line is-done"
+            data-testid="mine-drawer-tips-paid"
+          >
+            {T.drawerCashTipsPaid(formatCentavos(shift.drawerCashTipsPaid))}
           </p>
         ),
       ].filter(Boolean)

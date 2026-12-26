@@ -36,6 +36,7 @@ import {
 } from './shiftRules';
 import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
+import { tipsOwedOfPayments } from './tipPayout';
 
 /**
  * The corte of a shift as this tablet can work it out alone (contract 03 section 5.5, money
@@ -61,6 +62,13 @@ export interface LocalReportInput {
   locationName: string;
   /** `Location.closed_weekdays`, for the register's next drawer. */
   closedWeekdays?: readonly number[];
+  /** #1632: `Location.waiters_collect`: only then are tips owed to waiters. */
+  waitersCollect?: boolean;
+  /**
+   * #1632: other drawers' payouts that may pay this shift's tips (`movements` need not hold
+   * them); the server reads them apart too.
+   */
+  tipPayouts?: readonly CashMovement[];
 }
 
 // The order of `PaymentMethod` in the contract, as the server's report lists them.
@@ -173,6 +181,14 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     remakes_count: remakes.count,
     remakes_cost: remakes.cost,
     remakes_without_cost: remakes.withoutCost,
+    // #1632 (proposed): what this drawer paid out to waiters, and what of its tips is owed
+    tips_paid_to_waiters: cappedSum(
+      movements.filter((m) => m.kind === 'tip_payout').map((m) => m.amount),
+    ),
+    tips_owed_to_waiters:
+      input.waitersCollect === true
+        ? tipsOwedOfPayments(payments, ours, [...input.movements, ...(input.tipPayouts ?? [])])
+        : ZERO,
     by_method: byMethod,
     cash_movements: movements,
     opening_float: standingFloat(shift),
@@ -435,6 +451,15 @@ export async function readShiftReport(
     names: context.staff,
     locationName: context.location.name,
     closedWeekdays: location?.closed_weekdays ?? [],
+    // #1632: tips owed to waiters where they collect, read against every payout the device
+    // holds (another drawer's may pay this shift's tips)
+    waitersCollect: location?.waiters_collect ?? false,
+    tipPayouts: (
+      await db.query(
+        `SELECT doc FROM pos_cash_movement WHERE json_extract(doc, '$.kind') = 'tip_payout'
+          AND id NOT IN (SELECT movement_id FROM cash_pending WHERE refused IS NOT NULL)`,
+      )
+    ).map((row) => JSON.parse(String(row.doc)) as CashMovement),
   };
   const report = localShiftReport(input);
   const cardsNoReference = cardsWithoutReference(input);

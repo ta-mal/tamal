@@ -700,7 +700,7 @@ class SyncFlag(StrEnum):
     # goes when a manager's `event_vouched` makes the history whole. Holds nothing and refuses
     # nothing: card tips follow the counted hand-overs only (`CashMovement.covers_payment_ids`).
     hand_over_unverified = "hand_over_unverified"
-    # Since v0.133.0 (#1626, proposed): a line reached the kitchen (`sent_at`) at or after the
+    # Since v0.134.0 (#1626, proposed): a line reached the kitchen (`sent_at`) at or after the
     # instant the location marked its dish agotado (`menu_item_location.availability_changed_at`;
     # any send when the mark has no instant), as the server first learned it was sent: a tablet
     # offline, or one whose menu had not caught up. Stored as sent, never refused; it stays (a
@@ -1487,6 +1487,24 @@ class ShiftReport(Model):
         ge=0,
         description="Since v0.129.0 (#1597): of `remakes_count`, those with no `waste_cost` "
         '(no recipe cost, or not answered by the server yet), printed "sin costo registrado".',
+    )
+    tips_paid_to_waiters: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this "
+        "shift (`cash_movements`), whatever their flags: the tips this drawer paid out to "
+        'waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in '
+        "`expected_cash`.",
+    )
+    tips_owed_to_waiters: NonNegativeCents = Field(
+        default=0,
+        description='Since v0.133.0 (#1632, proposed, recommended default "como-tarjeta"): '
+        "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
+        "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
+        "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
+        "(not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the "
+        "waiter who held the table when it "
+        'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
+        "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]

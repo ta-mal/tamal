@@ -74,6 +74,8 @@ async function mine(page: Page) {
     cashTips: await read('mine-cash-tips'),
     cardOwed: await read('mine-card-tips-owed'),
     cardPaid: await read('mine-card-tips-paid'),
+    // #1632: the demo's cash tips taken at the register on her tables, paid in the same tap
+    drawerOwed: await read('mine-drawer-tips-owed'),
   };
 }
 
@@ -189,9 +191,14 @@ for (const [name, viewport] of [
             await expect(
               page.getByTestId('cash-row').filter({ hasText: 'Entrega de mesero' }),
             ).toContainText('$137.00');
-            const paid = page.getByTestId('cash-row').filter({ hasText: 'Propinas con tarjeta' });
+            // #1632: the payout's line names no method (it may pay cash tips too)
+            const paid = page
+              .getByTestId('cash-row')
+              .filter({ hasText: 'Propinas pagadas a mesero' });
             await expect(paid).toContainText(
-              `$${(after.cardOwed / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+              `$${((after.cardOwed + after.drawerOwed) / 100).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+              })}`,
             );
             await expect(paid.getByRole('button', { name: 'Corregir' })).toHaveCount(0);
             await lockTablet(page);

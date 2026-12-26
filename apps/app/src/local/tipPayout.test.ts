@@ -276,6 +276,10 @@ describe('waiterTipsOf (#1576)', () => {
       ],
       cardOwedTotal: 4183,
       cardPaid: 0,
+      // #1632: no cash tip was taken into a drawer on her tables
+      drawerCashOwed: [],
+      drawerCashOwedTotal: 0,
+      drawerCashPaid: 0,
     });
   });
 
