@@ -186,10 +186,11 @@ export function lineOrigins(order: Order, bills: ReadonlyMap<string, Order>): Or
   const byId = new Map(lines.map((line) => [line.id.toLowerCase(), line]));
   const marks = marksOf(order);
   const copied = new Map<string, Origin>();
-  // Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes. A
-  // fold before or with the bill's join reads as its home table (the table at the join); a fold
-  // after it brings what the joined party asked for: shared. Copy -> the fold's instant.
-  const folded = new Map<string, number>();
+  // Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes,
+  // whatever table it moved to since, and even when the fold came after the join (an offline
+  // tablet's bill of the table, rung before it); they read as its home table. A fold of what
+  // the joined party asked for after a move to another table reads home too (#1630).
+  const folded = new Set<string>();
   // Where each copy came from, and which marks joined another table.
   let joinedAt: number | null = null;
   const sources = new Map<string, Map<string, string>>();
@@ -200,9 +201,7 @@ export function lineOrigins(order: Order, bills: ReadonlyMap<string, Order>): Or
     const take = (copy: string, origin: Origin) => {
       copied.set(copy, origin);
       found.push(origin);
-      if (origin.table !== null && originKey(origin) === originKey(own)) {
-        folded.set(copy, mark.at);
-      }
+      if (origin.table !== null && originKey(origin) === originKey(own)) folded.add(copy);
     };
     for (const [copy, dish] of mark.copies) {
       if (!byId.has(copy) || copied.has(copy)) continue;
@@ -229,14 +228,10 @@ export function lineOrigins(order: Order, bills: ReadonlyMap<string, Order>): Or
   for (const line of lines) {
     const root = rootOf(line, byId);
     const rootId = root.id.toLowerCase();
-    const foldedAt = folded.get(rootId);
-    const origin =
-      foldedAt !== undefined
-        ? joinedAt !== null && foldedAt > joinedAt
-          ? 'shared'
-          : home
-        : (copied.get(rootId) ??
-          (joinedAt !== null && instantUs(root.created_at) >= joinedAt ? 'shared' : home));
+    const origin = folded.has(rootId)
+      ? home
+      : (copied.get(rootId) ??
+        (joinedAt !== null && instantUs(root.created_at) >= joinedAt ? 'shared' : home));
     byLine.set(line.id, origin);
   }
   const tables: Origin[] = [home];

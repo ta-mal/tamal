@@ -165,10 +165,11 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
     """The origins of `order`'s dishes; `bills` holds the other bills in sight, by id."""
     by_id = {x.id: x for x in order.lines}
     copied: dict[UUID, Origin] = {}
-    # Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes. A
-    # fold before or with the bill's join reads as its home table (the table at the join).
-    # A fold after the bill's join brings what the joined party asked for: shared. Copy -> instant.
-    folded: dict[UUID, int] = {}
+    # Copies from the bill's own table at their join (a fold, #1259): the bill's own dishes,
+    # whatever table it moved to since, and even when the fold came after the join (an offline
+    # tablet's bill of the table, rung before it); they read as its home table. A fold of what
+    # the joined party asked for after a move to another table reads home too (#1630).
+    folded: set[UUID] = set()
     joined_at: int | None = None
     sources: dict[UUID, dict[UUID, UUID]] = {}
     moves = _ordered(order.events, OrderEventKind.table_changed)
@@ -189,7 +190,7 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
         for copy, origin in taken.items():
             copied[copy] = origin
             if origin.table is not None and origin.key == own.key:
-                folded[copy] = mark.at
+                folded.add(copy)
         # A bill not in sight proves no other table: it may be a fold of this one.
         if joined_at is None and any(o.table is not None and o.key != own.key for o in found):
             joined_at = mark.at
@@ -199,8 +200,7 @@ def line_origins(order: Order, bills: Mapping[UUID, Order]) -> Origins:
         root = _root(x, by_id)
         known = copied.get(root.id)
         if root.id in folded:
-            after = joined_at is not None and folded[root.id] > joined_at
-            by_line[x.id] = SHARED if after else home
+            by_line[x.id] = home
         elif known is not None:
             by_line[x.id] = known
         elif joined_at is not None and _us(root.created_at) >= joined_at:
