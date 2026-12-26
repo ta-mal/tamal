@@ -4,7 +4,7 @@ Date: 2026-12-02. Status: **proposed, v0.135.0** (`API_VERSION` 0.135.0; v0.135.
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`); a take-out for later is held from every Cocina screen
-until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration `20261226150000_pos_order_pickup.sql`; minimum app
+until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration `20261226170000_pos_order_pickup.sql`; minimum app
 version 0.12.0 (an older tablet's Cocina would show it at once); 0.133.0 went to #1637 and 0.134.0 is left for #1638, which also
 claimed 0.133.0, so this takes 0.135.0;
 v0.133.0, 2026-12-26, #1632, proposed, recommended

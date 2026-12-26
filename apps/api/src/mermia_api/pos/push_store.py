@@ -530,7 +530,7 @@ def write_all(
     kinds = [_KIND[type(item.document)] for item in items]
     documents = [json.dumps(item.document.model_dump(mode="json")) for item in items]
     facts = [None if item.facts is None else json.dumps(item.facts.as_json()) for item in items]
-    rows = conn.execute(
+    rows = conn.execute(  # TODO: #1655 pos_push_order_ids_free reads more than the push names
         "select doc_no, write_state, write_constraint, write_message, facts_gap, facts_state,"
         " facts_constraint, facts_message"
         " from app.pos_push_write_all(%s, %s, %s::text[], %s::text[], %s::text[])",
@@ -571,7 +571,7 @@ def flag_folio_twins(conn: Conn, device_id: UUID, order_ids: list[UUID]) -> set[
     same folio and business date. Answers the orders that got the flag now."""
     if not order_ids:
         return set()
-    rows = conn.execute(
+    rows = conn.execute(  # TODO: #1655 read only this location-day's folios, by index
         "select app.pos_push_folio_twins(%s, %s)", (device_id, order_ids)
     ).fetchall()
     return {row[0] for row in rows}

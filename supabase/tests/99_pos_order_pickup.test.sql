@@ -1,5 +1,5 @@
 -- #1649: a take-out for later (pos_order.pickup_at, pickup_changed_at, pickup_due_at and the
--- `kitchen_fired` event, migrations/20261226150000_pos_order_pickup.sql). The push and the document
+-- `kitchen_fired` event, migrations/20261226170000_pos_order_pickup.sql). The push and the document
 -- carry them: apps/api/tests/pos/test_order_pickup_db.py. Rolled back.
 begin;
 select * from no_plan();
