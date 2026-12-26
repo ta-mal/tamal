@@ -1,4 +1,4 @@
--- #1575 (proposed, recommended default; contract v0.110.0): the server marks each order event whose
+-- #1575 (proposed, recommended default; contract v0.113.0): the server marks each order event whose
 -- person it could not prove when it first received it (`OrderEvent.unproven`), so the screens skip
 -- a forged cook's "Listo" or "Revisado" and still count the real ones.
 --

@@ -108,6 +108,13 @@ export function racedTakeOffs(
   // A check that took a payment keeps its dishes: a void there would leave money nobody is
   // told to give back (round 1 review); a person takes it off with the refund (#1539).
   const paid = new Set((target.payments ?? []).map((payment) => payment.check_id));
+  // #1539 item 9 (proposed, recommended default): a dish every check shares (an equal split, or
+  // no seat in a split by seat) is on a paid check when any check took a payment, as on the
+  // server (`paid_carries.py` `on_paid_checks`).
+  const onPaid = (copy: OrderLine): boolean =>
+    paid.has(copy.check_id) ||
+    (paid.size > 0 &&
+      (target.split_mode === 'equal' || (target.split_mode === 'by_seat' && copy.seat == null)));
   const folds = (target.events ?? [])
     .filter(
       (e) =>
@@ -118,7 +125,7 @@ export function racedTakeOffs(
     const at = Date.parse(fold.at);
     for (const [copyId, claim] of copiesIn([fold])) {
       const copy = lines.get(copyId);
-      if (copy === undefined || copy.void != null || paid.has(copy.check_id)) continue;
+      if (copy === undefined || copy.void != null || onPaid(copy)) continue;
       if (found.has(copyId)) continue;
       const taken = offs.find(
         (x) =>
