@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { dishOriginText, originCheckName, roundOriginText } from '../modules/pos/order/origins';
+import { payTarget } from '../modules/pos/order/payTarget';
 import { SplitSheet } from '../modules/pos/order/SplitSheet';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
@@ -133,7 +134,7 @@ describe('Dividir cuenta: Por mesa de origen (#1621)', () => {
     const markup = sheet(joined, origins);
     expect(markup).toContain('Por mesa de origen');
     expect(markup).toContain('Mesa 1 · Mesa 2');
-    expect(markup).not.toContain('se reparte');
+    expect(markup).not.toContain('lo pedido después');
 
     const split = originSplit(joined, new Map(), origins);
     expect(split?.count).toBe(2);
@@ -146,17 +147,22 @@ describe('Dividir cuenta: Por mesa de origen (#1621)', () => {
       'Mesa 1',
       'Mesa 2',
     ]);
-    // The chip is lit while the split stands as it is.
-    expect(sheet(done, after)).toMatch(/aria-pressed="true"[^>]*>Por mesa de origen/);
+    // The chip is lit while the split stands as it is, and the preview names the checks by table.
+    const again = sheet(done, after);
+    expect(again).toMatch(/aria-pressed="true"[^>]*>Por mesa de origen/);
+    expect(again).toMatch(/>Mesa 1<\/span>.*>Mesa 2<\/span>/s);
+    expect(again).not.toContain('<span>Cuenta 1</span>');
+    // Cobrar on the order names the check it opens on.
+    expect(payTarget(done, after)).toEqual({ due: 2500, part: 'Mesa 1' });
   });
 
-  it('a dish asked for after the join is shared: the chip says so, it starts on check 1', async () => {
+  it('a dish asked for after the join is shared: the chip says where it goes (check 1)', async () => {
     const { add, read, originsOf, birthday } = await tablet();
     const joinedId = await birthday();
     await add(joinedId, id(401), GRINGA.id);
     const joined = await read(joinedId);
     const origins = await originsOf(joined);
-    expect(sheet(joined, origins)).toContain('Mesa 1 · Mesa 2 · lo pedido después se reparte');
+    expect(sheet(joined, origins)).toContain('Mesa 1 · Mesa 2 · lo pedido después va en Mesa 1');
     const split = originSplit(joined, new Map(), origins);
     expect(split?.shared).toHaveLength(1);
     expect(split?.placement[split.shared[0] ?? '']).toBe(1);

@@ -39,8 +39,8 @@ import { allowedName } from './voidTrail';
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
  * pay sheet opens on, with that part's name beside it (hidden on the phone's narrow button).
  */
-function PayAmount({ order }: { order: Order }) {
-  const target = payTarget(order);
+function PayAmount({ order, origins }: { order: Order; origins: Origins | null }) {
+  const target = payTarget(order, origins);
   return (
     <>
       {target.part !== null && <small className="pos-pay-part">{target.part}</small>}
@@ -1045,7 +1045,7 @@ export function Ticket({
             >
               <Icon name="cash" />
               {S.pos.pay.button}
-              <PayAmount order={order} />
+              <PayAmount order={order} origins={origins} />
             </button>
           )}
         </div>

@@ -66,12 +66,12 @@ export function byOriginOrder<L extends { id: string }>(
     .map(({ line }) => line);
 }
 
-/** "Mesa 1 · Mesa 2", with " · lo pedido después se reparte" when some dishes are shared. */
+/** "Mesa 1 · Mesa 2", with " · lo pedido después va en Mesa 1" when some dishes are shared. */
 export function originChipNote(split: OriginSplit): string {
-  const names = split.names.map((name) => S.pos.split.originName(name.label)).join(' · ');
+  const names = split.names.map((name) => S.pos.split.originName(name.label));
   return split.shared.length === 0
-    ? S.pos.split.byOriginTables(names)
-    : S.pos.split.byOriginShared(names);
+    ? S.pos.split.byOriginTables(names.join(' · '))
+    : S.pos.split.byOriginShared(names.join(' · '), names[0] ?? '');
 }
 
 /**

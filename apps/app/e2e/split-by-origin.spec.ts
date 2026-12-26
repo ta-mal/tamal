@@ -8,6 +8,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { shot } from './ticket-helpers';
 
 /**
  * #1621 (waiter loop r14): two tables join for a birthday and one leaves early. After the join
@@ -86,6 +87,7 @@ test('after a join each dish says its table, and Por mesa de origen splits by ta
   const row = (dish: string) => ticket(page).locator('.pos-tline', { hasText: dish });
   await expect(row(ours).getByTestId('line-origin')).toHaveText(`De Mesa ${stays}`);
   await expect(row(theirs).getByTestId('line-origin')).toHaveText(`De Mesa ${leaves}`);
+  await shot(page, 'origin-joined');
 
   // Dividir cuenta (tap 1), Por mesa de origen (tap 2): split, the sheet closes by itself.
   const divide = page.getByRole('button', { name: 'Dividir cuenta' });
@@ -95,6 +97,7 @@ test('after a join each dish says its table, and Por mesa de origen splits by ta
   const byOrigin = sheet.getByRole('button', { name: /^Por mesa de origen/ });
   await expect(byOrigin).toContainText(`Mesa ${stays} · Mesa ${leaves}`);
   await expect(byOrigin).toHaveAttribute('aria-pressed', 'false');
+  await shot(page, 'origin-split-sheet');
   await byOrigin.click(); // tap 2
   await expect(sheet).toHaveCount(0);
 
@@ -104,6 +107,9 @@ test('after a join each dish says its table, and Por mesa de origen splits by ta
   await expect(strip).toContainText(`Mesa ${leaves}`);
   await expect(strip).toContainText('$65.00');
   await expect(strip).toContainText('$40.00');
+  // Cobrar names the table whose check it opens on.
+  await expect(page.locator('.pos-pay-part')).toHaveText(`Mesa ${stays}`);
+  await shot(page, 'origin-split-done');
 
   // Opened again, the split shows each dish under its table and the chip lit.
   await page.getByRole('button', { name: 'Cambiar división' }).click();
@@ -112,5 +118,6 @@ test('after a join each dish says its table, and Por mesa de origen splits by ta
     `De Mesa ${leaves}`,
   ]);
   await expect(byOrigin).toHaveAttribute('aria-pressed', 'true');
+  await shot(page, 'origin-split-rows');
   await closeSheet(sheet);
 });

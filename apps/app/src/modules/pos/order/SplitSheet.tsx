@@ -123,6 +123,14 @@ export function SplitSheet({
   // switches mode or moves a dish, the mode chip they chose is the lit one.
   const bySeatShown = bySeatSaved && keepsSeats;
 
+  // #1621: the sheet's dishes sit by table as "Por mesa de origen" puts them: its checks are named
+  // "Mesa 1", "Mesa 2" in the preview.
+  const byOriginPicked =
+    byOrigin !== null &&
+    mode === 'by_item' &&
+    count === byOrigin.count &&
+    Object.entries(byOrigin.placement).every(([line, seq]) => placement[line] === seq);
+
   // #1621: "Por mesa de origen" is lit while the saved split and the sheet both hold it.
   const byOriginShown = useMemo(() => {
     if (byOrigin === null || order.split_mode !== 'by_item' || mode !== 'by_item') return false;
@@ -412,7 +420,9 @@ export function SplitSheet({
                     <span>
                       {check.equal_part
                         ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                        : S.pos.pay.checkName(check.seq)}
+                        : byOriginPicked
+                          ? T.originName(byOrigin.names[check.seq - 1]?.label ?? null)
+                          : S.pos.pay.checkName(check.seq)}
                     </span>
                     <b>{formatCentavos(check.totals.total)}</b>
                   </li>
