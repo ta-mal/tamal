@@ -1,4 +1,4 @@
-import type { Allergen, LineAllergy, MenuItem, Order } from '@tamal/api-client';
+import type { Allergen, LineAllergy, MenuItem, Order, OrderEvent } from '@tamal/api-client';
 import { allergyOf, sameAllergy } from '../../../local/allergyDocs';
 import { S } from '../../../strings';
 import { allergensOf } from './dishInfo';
@@ -11,6 +11,39 @@ import { allergensOf } from './dishInfo';
 
 /** The chips the note sheet offers: the dish's own allergens this app knows, in the list's order. */
 export const allergyChoices = (item: MenuItem): Allergen[] => allergensOf(item);
+
+/**
+ * #1572 (proposed, recommended default): the waiter is still marking the guest's allergy, so no
+ * single tap adds the dish (not an allergen chip, a required option nor a quick note), only
+ * "Agregar": the dish has two or more allergens to choose from, or "Otra" is marked, whose note
+ * says which. A dish with one allergen marked, or none, adds with the tap as before.
+ */
+export const stillMarking = (item: MenuItem, allergy: LineAllergy | null): boolean =>
+  allergy !== null && (allergy.other === true || allergyChoices(item).length > 1);
+
+/**
+ * #1571: the staff list the server sent this tablet, each person with whether they hold
+ * `pos.kitchen` (the server's permissions; nobody on a tablet can change them).
+ */
+export type KitchenStaff = ReadonlyMap<string, boolean>;
+
+/**
+ * #1571 (proposed, recommended default): a "Revisado" counts only when its person holds
+ * `pos.kitchen` in the staff list. One by anybody else, or by a person the list does not have (a
+ * forged id, or a cook who left: the waiter sees the dish unchecked again), syncs and the server stores
+ * and flags it, never refusing it; no screen reads the dish as checked. The safe side.
+ */
+// TODO: #1575 also skip an event whose person the server could not prove (a forged cook's `by`).
+export const checksAllergy = (event: Pick<OrderEvent, 'by'>, kitchen: KitchenStaff): boolean =>
+  kitchen.get(event.by) === true;
+
+/**
+ * #1571 (proposed, recommended default): a "Listo" counts unless the staff list shows its person
+ * without `pos.kitchen`. A person the list no longer has (a cook who left in the shift) still
+ * clears the ticket, so no done ticket comes back on Cocina; a "Listo" is no safety signal.
+ */
+export const marksReady = (event: Pick<OrderEvent, 'by'>, kitchen: KitchenStaff): boolean =>
+  kitchen.get(event.by) !== false;
 
 export { sameAllergy };
 
@@ -50,14 +83,17 @@ export function allergyText(allergy: LineAllergy): string {
 
 /**
  * Each line with an allergy that some `allergy_checked` event names, with the instant of the
- * earliest one. Events are added by id and never rewritten, so every device ends the same.
+ * earliest one by a person `kitchen` lists with `pos.kitchen` (#1571, `checksAllergy`). Events
+ * are added by id and never rewritten, so every device with the same staff list ends the same.
  */
-// TODO: #1571 count only events whose person holds `pos.kitchen` (the server already flags others).
-export function checkedAllergies(order: Pick<Order, 'lines' | 'events'>): Map<string, string> {
+export function checkedAllergies(
+  order: Pick<Order, 'lines' | 'events'>,
+  kitchen: KitchenStaff,
+): Map<string, string> {
   const marked = new Set((order.lines ?? []).filter((l) => l.allergy != null).map((l) => l.id));
   const found = new Map<string, string>();
   for (const event of order.events ?? []) {
-    if (event.kind !== 'allergy_checked') continue;
+    if (event.kind !== 'allergy_checked' || !checksAllergy(event, kitchen)) continue;
     const ids: unknown = event.data?.line_ids;
     if (!Array.isArray(ids)) continue;
     for (const id of ids as unknown[]) {

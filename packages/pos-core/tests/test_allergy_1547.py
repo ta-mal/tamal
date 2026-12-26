@@ -23,11 +23,8 @@ from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import allergy_checked_at, merge_order
 
 COOK, SUPPORT = UUID(int=15), UUID(int=16)
-KNOWS = replace(
-    CTX,
-    staff=STAFF | {COOK: ROLE_PERMISSIONS[Role.kitchen], SUPPORT: ROLE_PERMISSIONS[Role.support]},
-    menu_item_ids=ITEMS,
-)
+ROSTER = STAFF | {COOK: ROLE_PERMISSIONS[Role.kitchen], SUPPORT: ROLE_PERMISSIONS[Role.support]}
+KNOWS = replace(CTX, staff=ROSTER, menu_item_ids=ITEMS)
 PEANUT = p.LineAllergy(allergens=[Allergen.peanut])
 
 
@@ -111,14 +108,37 @@ def test_two_cocina_screens_that_tap_revisado_end_the_same_in_either_order() -> 
     assert [e.id for e in a_then_b.events] == [e.id for e in b_then_a.events]
     assert [x.allergy for x in a_then_b.lines] == [x.allergy for x in b_then_a.lines]
     both = {uid(2, 1): at(30), uid(2, 2): at(60)}
-    assert allergy_checked_at(a_then_b) == allergy_checked_at(b_then_a) == both
+    staff = ROSTER
+    assert (
+        allergy_checked_at(a_then_b, staff=staff)
+        == allergy_checked_at(b_then_a, staff=staff)
+        == both
+    )
 
 
 def test_the_earliest_revisado_stands_and_ids_that_are_not_lines_are_skipped() -> None:
-    odd = event(4, "allergy_checked", t=20).model_copy(
+    odd = event(4, "allergy_checked", t=20, by=COOK).model_copy(
         update={"data": {"line_ids": ["not-an-id", 7, str(uid(2, 1))]}}
     )
     document = _with(BASE, _checked(2, [1], t=90), _checked(3, [1], t=45), odd)
-    assert allergy_checked_at(document) == {uid(2, 1): at(20)}
-    assert allergy_checked_at(BASE) == {}
-    assert allergy_checked_at(_with(BASE, event(5, "allergy_checked", t=60))) == {}
+    assert allergy_checked_at(document, staff=ROSTER) == {uid(2, 1): at(20)}
+    assert allergy_checked_at(BASE, staff=ROSTER) == {}
+    no_lines = _with(BASE, event(5, "allergy_checked", t=60, by=COOK))
+    assert allergy_checked_at(no_lines, staff=ROSTER) == {}
+
+
+def test_only_a_revisado_by_someone_with_pos_kitchen_checks_a_dish() -> None:
+    # #1571: the server stores a "Revisado" by someone without `pos.kitchen` (or a person it
+    # does not know) and flags it, and never counts it, whatever order the events arrived in.
+    stranger = UUID(int=99)
+    events = [
+        _checked(2, [1], t=20, by=SUPPORT),
+        _checked(3, [1], t=30, by=stranger),
+        _checked(4, [1], t=50),
+    ]
+    forward = _with(BASE, *events)
+    backward = _with(BASE, *reversed(events))
+    staff = ROSTER
+    assert allergy_checked_at(forward, staff=staff) == {uid(2, 1): at(50)}
+    assert allergy_checked_at(backward, staff=staff) == {uid(2, 1): at(50)}
+    assert allergy_checked_at(_with(BASE, *events[:2]), staff=staff) == {}

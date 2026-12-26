@@ -179,6 +179,20 @@ export async function readKitchenOrders(db: LocalDb, nowMs: number): Promise<Ord
   return rows.map((row) => JSON.parse(String(row.doc)) as Order);
 }
 
+/**
+ * #1571: everybody on the staff list the server sent (its sync members: a person it deactivates
+ * or moves leaves the list), each with whether they hold `pos.kitchen`. Whose "Listo" and
+ * "Revisado" count on a screen (`checksAllergy`, `marksReady`).
+ */
+export async function readKitchenStaff(db: LocalDb): Promise<Map<string, boolean>> {
+  const found = new Map<string, boolean>();
+  for (const row of await db.query(`SELECT doc FROM staff ORDER BY sort_order, id`)) {
+    const person = JSON.parse(String(row.doc)) as PosStaff;
+    found.set(person.id, hasPermission(person.permissions, 'pos.kitchen'));
+  }
+  return found;
+}
+
 export async function readStations(db: LocalDb): Promise<Station[]> {
   const rows = await db.query(`SELECT doc FROM station ORDER BY sort_order, name, id`);
   return rows
