@@ -1,7 +1,7 @@
 import type { CashMovement, Order, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID } from './fixtures.testing';
-import { tipsPaidOf, waiterTipsOf } from './tipPayout';
+import { tipsPaidOf, waiterAt, waiterTipsOf } from './tipPayout';
 
 /**
  * #1576 (proposed, recommended default "propina-tuya"): a waiter keeps her cash tips; the cashier
@@ -94,6 +94,58 @@ describe('tipsPaidOf (#1576)', () => {
   });
 });
 
+describe('a payout pays only the waiter who earned the tip (#1591)', () => {
+  // the server's `test_tip_payout_checks_1591.py`, on the same story
+  const card = order(20, [payment(20, 'card', 10000, 3683)]);
+  const toAna = { ...payout(20, [id(8020)], T1), from_staff_id: ANA } as CashMovement;
+  const honest = payout(21, [id(8020)], '2026-12-13T19:05:00Z');
+  const handOver = (at: string) => ({
+    id: id(4020),
+    kind: 'waiter_changed',
+    at,
+    by: PEDRO,
+    device_id: id(902),
+    data: { from: PEDRO, to: ANA },
+  });
+
+  it('a payout to someone else leaves her tip owed; the honest one pays it', () => {
+    expect(tipsPaidOf([toAna], undefined, [card]).size).toBe(0);
+    expect(tipsPaidOf([toAna], ANA, [card]).size).toBe(0);
+    expect(tipsPaidOf([toAna, honest], undefined, [card])).toEqual(
+      new Map([[id(8020), honest.id]]),
+    );
+    expect(tipsOf([card], [toAna])).toMatchObject({ cardOwedTotal: 3683, cardPaid: 0 });
+    expect(tipsOf([card], [toAna, honest])).toMatchObject({ cardOwedTotal: 0, cardPaid: 3683 });
+  });
+
+  it('the tip is the waiter who held the table when it was paid', () => {
+    const later = {
+      ...card,
+      assigned_to: ANA,
+      events: [handOver('2026-12-13T19:30:00Z')],
+    } as unknown as Order;
+    expect(waiterAt(later, Date.parse(T1))).toBe(PEDRO);
+    expect(tipsPaidOf([toAna], undefined, [later]).size).toBe(0);
+    expect(tipsPaidOf([honest], undefined, [later]).size).toBe(1);
+    const earlier = {
+      ...card,
+      assigned_to: ANA,
+      events: [handOver('2026-12-13T18:00:00Z')],
+    } as unknown as Order;
+    expect(waiterAt(earlier, Date.parse(T1))).toBe(ANA);
+    expect(tipsPaidOf([honest], undefined, [earlier]).size).toBe(0);
+  });
+
+  it('a payout naming no card tip pays nothing', () => {
+    const cash = order(21, [payment(22, 'cash', 13000, 6000)]);
+    expect(tipsPaidOf([payout(22, [id(8022)], T1)], undefined, [cash]).size).toBe(0);
+  });
+
+  it('without the order a payout still reads as paying', () => {
+    expect(tipsPaidOf([toAna]).size).toBe(1);
+  });
+});
+
 describe('waiterTipsOf (#1576)', () => {
   const day = [
     order(1, [payment(1, 'cash', 13000, 6000)]),
@@ -130,9 +182,11 @@ describe('waiterTipsOf (#1576)', () => {
     expect(tipsOf(others, [], ANA)).toMatchObject({ cardOwedTotal: 100 });
   });
 
-  it('a tip paid to the waiter who held the table then is owed to nobody after a late hand-over', () => {
-    // skeptic review, round 2: the cashier paid Pedro P's tip; a hand-over to Ana from before P
-    // arrives later, so Ana held the table when P was paid. Nobody is offered P's tip again.
+  it('a tip paid to Pedro is owed to Ana again when a late hand-over makes it hers (#1591)', () => {
+    // skeptic review of #1576, round 2, then #1591 (proposed): the cashier paid Pedro P's tip; a
+    // hand-over to Ana from before P arrives later, so Ana held the table when P was paid. A
+    // payout pays only the waiter who earned the tip, so it is owed to Ana again (the price of a
+    // cashier no longer hiding a waiter's tips by paying them to someone else).
     const handOver = {
       id: id(4001),
       kind: 'waiter_changed',
@@ -149,7 +203,7 @@ describe('waiterTipsOf (#1576)', () => {
     ];
     const paidPedro = [payout(7, [id(8010)], '2026-12-13T19:10:00Z')];
     expect(tipsOf(late, [], ANA)).toMatchObject({ cardOwedTotal: 300 });
-    expect(tipsOf(late, paidPedro, ANA)).toMatchObject({ cardOwedTotal: 0, cardPaid: 0 });
+    expect(tipsOf(late, paidPedro, ANA)).toMatchObject({ cardOwedTotal: 300, cardPaid: 0 });
   });
 
   it('owes a card tip of an earlier day charged into a shift still open (skeptic review)', () => {

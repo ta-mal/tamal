@@ -331,6 +331,45 @@ def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> di
     return {payment_id: movement_id for payment_id, movement_id in rows}
 
 
+MAX_TIP_ORDERS = 200
+"""#1591: at most this many orders a push's payouts name are read (a tablet's payouts name one
+waiter's card payments of a day). A payment past it is told nothing of: not flagged, and read as
+paid by a payout naming it (`tip_payout.pays`), as one whose order is not on the server yet."""
+
+
+def load_tip_checks(
+    conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]
+) -> tuple[dict[UUID, CashMovement], dict[UUID, Order], frozenset[UUID]]:
+    """#1591: for the payments a push's payouts name, the stored payouts naming any of them
+    (`PushContext.tip_payouts`), the order of each held at the device's location
+    (`tip_orders`, by payment id) and those held in another location of the tenant
+    (`tips_elsewhere`)."""
+    wanted = sorted(set(payment_ids))
+    if not wanted:
+        return {}, {}, frozenset()
+    payouts = [
+        movement_id
+        for (movement_id,) in conn.execute(
+            "select movement_id from app.pos_push_tip_payouts(%s, %s)", (device_id, wanted)
+        ).fetchall()
+    ]
+    rows = conn.execute(
+        "select payment_id, order_id, here from app.pos_push_tip_orders(%s, %s)",
+        (device_id, wanted),
+    ).fetchall()
+    elsewhere = frozenset(payment_id for payment_id, _, here in rows if not here)
+    order_ids = sorted({order_id for _, order_id, here in rows if here}, key=str)
+    if len(order_ids) > MAX_TIP_ORDERS:
+        log.warning("pos push: device %s payouts name %d orders; reading %d",
+                    device_id, len(order_ids), MAX_TIP_ORDERS)  # fmt: skip
+        order_ids = order_ids[:MAX_TIP_ORDERS]
+    docs = load_documents(
+        conn, device_id, orders=order_ids, shifts=(), cash_movements=payouts, pin_sessions=()
+    )
+    by_payment = {pay.id: o for o in docs.orders.values() for pay in o.payments}
+    return docs.cash_movements, by_payment, elsewhere
+
+
 def permissions_of_role(role: str, *, waiters_collect: bool = False) -> frozenset[Permission]:
     """What the role holds for the push's checks. #1250 (proposed): a waiter of a location that
     lets its waiters collect (`Location.waiters_collect`) also holds `pos.pay`, and only that."""

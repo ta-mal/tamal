@@ -17,17 +17,43 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 }
 
 /**
- * By card payment id, the payout that paid its tip: the earliest that names it, by
- * (`created_at`, id). The server's `tips_paid_of`. Security review: never a payout the server
- * holds as not a cashier's (`crossStands`: `permission_missing`, `identity_unverified`,
- * `unknown_staff`; its cash still left its drawer), so a waiter's own tablet cannot mark tips
- * paid. Given `staffId`, only payouts to her: what her "ya te las pagó" counts. What is still
- * owed reads every standing payout, whoever it names (`waiterTipsOf`).
+ * #1591 (proposed): whether `payout` pays the tip of payment `paymentId`, given each payment's
+ * order (`orders`, by payment id): a card payment with a tip of the waiter it names, the one who
+ * held the order when it was paid (`waiterAt`). True when the order is not held: nothing can be
+ * told (a device asks only about orders it holds). The server's `pays`.
+ */
+export function pays(
+  payout: Pick<CashMovement, 'from_staff_id'>,
+  paymentId: string,
+  orders: ReadonlyMap<string, Order>,
+): boolean {
+  const order = orders.get(paymentId);
+  if (order === undefined) return true;
+  const pay = (order.payments ?? []).find((p) => p.id === paymentId);
+  return (
+    pay !== undefined &&
+    pay.method === 'card' &&
+    (pay.tip ?? 0) > 0 &&
+    waiterAt(order, Date.parse(pay.created_at)) === payout.from_staff_id
+  );
+}
+
+/**
+ * By card payment id, the payout that paid its tip: the earliest that names it and pays it
+ * (`pays`: #1591, to the waiter who earned it, read from `orders`), by (`created_at`, id). The
+ * server's `tips_paid_of`. Security review: never a payout the server holds as not a cashier's
+ * (`crossStands`: `permission_missing`, `identity_unverified`, `unknown_staff`; its cash still
+ * left its drawer), so a waiter's own tablet cannot mark tips paid. Given `staffId`, only payouts
+ * to her: what her "ya te las pagó" counts. A payout to anybody else pays nothing of her tips,
+ * so a cashier cannot hide them by paying them to someone else.
  */
 export function tipsPaidOf(
   movements: readonly CashMovement[],
   staffId?: string,
+  orders: readonly Order[] = [],
 ): Map<string, string> {
+  const byPayment = new Map<string, Order>();
+  for (const o of orders) for (const p of o.payments ?? []) byPayment.set(p.id, o);
   const payouts = movements
     .filter(
       (m) =>
@@ -40,7 +66,9 @@ export function tipsPaidOf(
     );
   const got = new Map<string, string>();
   for (const m of payouts) {
-    for (const id of m.covers_payment_ids ?? []) if (!got.has(id)) got.set(id, m.id);
+    for (const id of m.covers_payment_ids ?? []) {
+      if (!got.has(id) && pays(m, id, byPayment)) got.set(id, m.id);
+    }
   }
   return got;
 }
@@ -50,7 +78,7 @@ export function tipsPaidOf(
  * after it, else the one the last hand-over before it named, else the current one. A tip stays
  * with the person who served the table when it was paid, even if the table is handed over later.
  */
-// TODO: #1591: leave out hand-overs the server flags (a `from` that was not the holder then, or
+// TODO: #1602: leave out hand-overs the server flags (a `from` that was not the holder then, or
 // made by neither the holder nor a manager), once it checks them.
 export function waiterAt(order: Order, atMs: number): string {
   const moves = (order.events ?? [])
@@ -113,14 +141,10 @@ export interface WaiterTipsInput {
  */
 export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const { staffId, today } = input;
-  // a tip any standing payout paid is owed to nobody, whoever it went to (as the server reads
-  // it): who held the table can change when a late hand-over arrives, and a tablet must never
-  // offer to pay the same tip twice (skeptic review, round 2); "ya te las pagó" counts only
-  // payouts to her
-  // TODO: #1591: a payout the server flags for naming another waiter's payments pays nothing, so
-  // her tips are owed again (today a cashier's payout to someone else hides them)
-  const paidAny = tipsPaidOf(input.movements);
-  const paidHer = tipsPaidOf(input.movements, staffId);
+  // #1591 (proposed): a tip is paid only by a standing payout to the waiter who earned it
+  // (`pays`), so a cashier's payout to someone else leaves it owed to her. The price: a late
+  // hand-over that makes an already paid tip another waiter's owes it to her again
+  const paid = tipsPaidOf(input.movements, undefined, input.orders);
   const day = input.orders.filter(
     (o) => o.location_id === input.locationId && today !== null && o.business_date === today,
   );
@@ -142,11 +166,12 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
   // `tipped` kept only payments with a tip above 0
   const tipOf = (p: { tip?: Centavos | null }): Centavos => p.tip ?? (0 as Centavos);
-  const cardOwed = card.filter((p) => !paidAny.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
+  // every payment in `card` is hers, so a payout that pays it is a payout to her
+  const cardOwed = card.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
   return {
     cashKept: cappedSum(kept.map(tipOf)),
     cardOwed,
     cardOwedTotal: cappedSum(cardOwed.map((p) => p.tip)),
-    cardPaid: cappedSum(card.filter((p) => paidHer.has(p.id)).map(tipOf)),
+    cardPaid: cappedSum(card.filter((p) => paid.has(p.id)).map(tipOf)),
   };
 }

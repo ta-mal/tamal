@@ -1,0 +1,195 @@
+"""#1591 (proposed, recommended default): a payout of card tips pays only the waiter who earned
+them, and the server flags one that does not match the tips it names.
+
+- A card tip is the waiter's who held the order when the payment was made (`waiter_at`, the
+  order's `waiter_changed` events, else `assigned_to`). A standing `tip_payout` pays it only when
+  it names that waiter (`from_staff_id`): one to anybody else leaves it owed to her, in every
+  device and the server alike, whatever order the documents arrive in (`tips_paid_of`).
+- When the payout arrives and the server holds the payments it names, it is flagged
+  `tip_not_theirs` (a payment that is not a card tip of its waiter, or of another location) and
+  `tip_amount_mismatch` (its amount is not the sum of their tips). One a cashier writes to herself
+  is `tip_paid_self`. None of them refuses it: its cash left the drawer.
+- Payouts are matched only against payouts (`duplicate_hand_in`), receipts only against receipts.
+
+Pedro (WAITER) charged a 100.00 card sale with a 36.83 tip on his phone; Carla (CASHIER) runs the
+drawer; Ana (ANA) is another waiter.
+"""
+
+from dataclasses import replace
+from uuid import UUID
+
+from pos_documents import CASHIER, ITEMS, MANAGER, STAFF, WAITER, at, edit, uid
+from test_flags_shifts_and_push import push
+from test_waiter_tips_1576 import CARD, KNOWS, OPEN, OTHER, SALE, _pay_id, _payout, _receipt
+
+from tamal_contracts import pos as p
+from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
+from tamal_contracts.pos import SyncFlag
+from tamal_pos_core import StoredDocuments, merge_push
+from tamal_pos_core.context import PushContext
+from tamal_pos_core.shifts import expected_cash_of
+from tamal_pos_core.table_cash import covered_payments_of
+from tamal_pos_core.tip_payout import tips_paid_of, waiter_at
+
+ANA = UUID(int=15)
+PEOPLE = {**STAFF, ANA: ROLE_PERMISSIONS[Role.waiter]}
+SHIFTS = {s.id: s for s in (OPEN, OTHER)}
+TIP = 3683
+
+
+def _to(who: UUID, n: int = 1, *, t: float = 31, into: p.Shift = OPEN, amount: int = TIP,
+        covers: list[UUID] | None = None, by: UUID = CASHIER) -> p.CashMovement:  # fmt: skip
+    pay = _payout(n, amount, covers or [_pay_id(CARD)], into=into, t=t)
+    return pay.model_copy(update={"from_staff_id": who, "created_by": by})
+
+
+def _handed(doc: p.Order, t: float, *, to: UUID = ANA, frm: UUID = WAITER) -> p.Order:
+    move = p.OrderEvent(
+        id=uid(5, int(t)),
+        kind=p.OrderEventKind.waiter_changed,
+        at=at(t),
+        by=frm,
+        device_id=doc.device_id,
+        data={"from": str(frm), "to": str(to)},
+    )
+    return edit(doc, t, assigned_to=to, events=[*doc.events, move])
+
+
+def _ctx(orders: list[p.Order], held: list[p.CashMovement], device: UUID) -> PushContext:
+    return replace(
+        KNOWS,
+        staff=PEOPLE,
+        menu_item_ids=ITEMS,
+        device_id=device,
+        covered_payments=covered_payments_of(held),
+        tip_payouts={m.id: m for m in held if m.kind is p.CashMovementKind.tip_payout},
+        tip_orders={pay.id: o for o in orders for pay in o.payments},
+    )
+
+
+def _merge(ctx: PushContext, *docs: p.Order | p.CashMovement) -> list[p.CashMovement]:
+    """The documents pushed together by the drawer's own register."""
+    request = push(*docs, device_id=ctx.device_id)
+    return merge_push(request, StoredDocuments(shifts=SHIFTS), ctx).cash_movements
+
+
+def _arrive(orders: list[p.Order], *moves: p.CashMovement) -> dict[UUID, p.CashMovement]:
+    """Each movement pushed alone by its own register, with `orders` already on the server."""
+    held: dict[UUID, p.CashMovement] = {}
+    for move in moves:
+        ctx = _ctx(orders, list(held.values()), move.device_id)
+        held |= {m.id: m for m in _merge(ctx, move)}
+    return held
+
+
+def test_a_payout_to_someone_else_leaves_her_tip_owed() -> None:
+    to_carla = _to(CASHIER)
+    assert tips_paid_of([to_carla], orders=[CARD]) == {}
+    assert tips_paid_of([to_carla], CASHIER, orders=[CARD]) == {}
+    honest = _to(WAITER, 2, t=40)
+    # the honest one pays it, though the other is earlier
+    assert tips_paid_of([to_carla, honest], orders=[CARD]) == {_pay_id(CARD): honest.id}
+    assert tips_paid_of([honest, to_carla], WAITER, orders=[CARD]) == {_pay_id(CARD): honest.id}
+
+
+def test_a_tip_is_the_waiters_who_held_the_table_when_it_was_paid() -> None:
+    paid_at = CARD.payments[0].created_at
+    later = _handed(CARD, 40)  # handed to Ana after Pedro was paid: still Pedro's
+    assert waiter_at(later, paid_at) == WAITER
+    assert tips_paid_of([_to(ANA)], orders=[later]) == {}
+    assert tips_paid_of([_to(WAITER)], orders=[later]) == {_pay_id(CARD): _to(WAITER).id}
+    earlier = _handed(CARD, 5)  # handed to Ana before the payment: Ana's
+    assert waiter_at(earlier, paid_at) == ANA
+    assert tips_paid_of([_to(WAITER)], orders=[earlier]) == {}
+
+
+def test_a_payout_naming_no_card_tip_pays_nothing() -> None:
+    cash = _to(WAITER, covers=[_pay_id(SALE)])
+    assert tips_paid_of([cash], orders=[SALE, CARD]) == {}
+
+
+def test_without_the_order_a_payout_still_reads_as_paying() -> None:
+    # a device or push that does not hold the order cannot tell whose tip it is
+    assert tips_paid_of([_to(CASHIER)]) == {_pay_id(CARD): _to(CASHIER).id}
+
+
+def test_the_server_flags_a_payout_to_someone_else() -> None:
+    held = _arrive([CARD], _to(CASHIER))
+    (forged,) = held.values()
+    assert forged.flags == [SyncFlag.tip_not_theirs, SyncFlag.tip_paid_self]
+    # its cash still left the drawer: 1,500.00 - 36.83
+    assert expected_cash_of(OPEN, [CARD], [forged], shifts=list(SHIFTS.values())) == 146317
+
+
+def test_an_honest_payout_is_not_flagged_and_pays_her() -> None:
+    held = _arrive([CARD], _to(WAITER))
+    (honest,) = held.values()
+    assert honest.flags == []
+    assert tips_paid_of([honest], WAITER, orders=[CARD]) == {_pay_id(CARD): honest.id}
+
+
+def test_the_server_flags_an_amount_that_is_not_the_tips() -> None:
+    (more,) = _arrive([CARD], _to(WAITER, amount=TIP + 5000)).values()
+    assert more.flags == [SyncFlag.tip_amount_mismatch]
+    # without the payment on the server nothing can be told
+    (early,) = _arrive([], _to(WAITER, amount=TIP + 5000)).values()
+    assert early.flags == []
+
+
+def test_a_payment_of_another_location_is_not_theirs() -> None:
+    ctx = replace(_ctx([], [], OPEN.device_id), tips_elsewhere=frozenset({_pay_id(CARD)}))
+    assert _merge(ctx, _to(WAITER))[0].flags == [SyncFlag.tip_not_theirs]
+    elsewhere = frozenset({_pay_id(CARD)})
+    assert tips_paid_of([_to(WAITER)], orders=[CARD], elsewhere=elsewhere) == {}
+
+
+def test_a_cashier_paying_herself_is_flagged_unless_a_manager_authorized_it() -> None:
+    mine = _handed(CARD, 5, to=CASHIER)  # Carla served the table herself
+    (self_paid,) = _arrive([mine], _to(CASHIER)).values()
+    assert self_paid.flags == [SyncFlag.tip_paid_self]
+    vouched = _to(CASHIER).model_copy(update={"authorized_by": MANAGER})
+    (ok,) = _arrive([mine], vouched).values()
+    assert SyncFlag.tip_paid_self not in ok.flags
+
+
+def test_a_payout_in_the_same_push_as_its_order_is_checked() -> None:
+    ctx = _ctx([], [], OPEN.device_id)
+    (payout,) = _merge(ctx, CARD, _to(CASHIER))
+    assert SyncFlag.tip_not_theirs in payout.flags
+
+
+def test_two_registers_end_the_same_in_any_order() -> None:
+    # Carla's register pays Pedro's tip to herself first; the other register pays Pedro
+    forged = _to(CASHIER, 1, t=31)
+    honest = _to(WAITER, 2, t=35, into=OTHER)
+    one, two = _arrive([CARD], forged, honest), _arrive([CARD], honest, forged)
+    for held in (one, two):
+        moves = list(held.values())
+        assert tips_paid_of(moves, orders=[CARD]) == {_pay_id(CARD): honest.id}
+        assert held[forged.id].flags == [SyncFlag.tip_not_theirs, SyncFlag.tip_paid_self]
+        assert held[honest.id].flags == []
+    # and with the order arriving after both, what is paid is the same
+    late = _arrive([], forged, honest)
+    assert tips_paid_of(list(late.values()), orders=[CARD]) == {_pay_id(CARD): honest.id}
+
+
+def test_two_honest_payouts_still_flag_the_second() -> None:
+    a, b = _to(WAITER, 1, t=31), _to(WAITER, 2, t=35, into=OTHER)
+    for first, second in ((a, b), (b, a)):
+        held = _arrive([CARD], first, second)
+        assert SyncFlag.duplicate_hand_in in held[second.id].flags
+        assert SyncFlag.duplicate_hand_in not in held[first.id].flags
+
+
+def test_payouts_and_receipts_are_matched_apart() -> None:
+    # a payout naming Pedro's cash payment (only a buggy or forged tablet writes one) never makes
+    # the cashier's later honest receipt of that cash a second one
+    bad = _to(WAITER, covers=[_pay_id(SALE)])
+    assert covered_payments_of([bad]) == {}
+    got = _receipt(1, 13000, [_pay_id(SALE)])
+    held = _arrive([SALE, CARD], bad, got)
+    assert held[got.id].flags == []
+    # nor does a receipt naming his card payment make the honest payout of its tip a second one
+    odd = _receipt(2, 100, [_pay_id(CARD)])
+    held = _arrive([SALE, CARD], odd, _to(WAITER, 3))
+    assert SyncFlag.duplicate_hand_in not in held[_to(WAITER, 3).id].flags
