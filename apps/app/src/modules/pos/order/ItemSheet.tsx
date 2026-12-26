@@ -44,6 +44,8 @@ export interface ItemSheetTarget {
   mode?: 'extras' | 'note' | 'face';
   /** The row being changed, with its line as it is now. Left out: a new line. */
   editing?: { rowKey: string; line: OrderLine };
+  /** #1623: the sold-out row this dish takes the place of ("Cambiar"); a new dish on that row. */
+  swap?: string;
   /** The order's guests and the seats its lines already use, for the seat chooser. */
   seats?: { guests: number | null; used: readonly number[]; current?: number | null };
 }

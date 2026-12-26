@@ -15,7 +15,15 @@ import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
-import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
+import {
+  inputOf,
+  kilosText,
+  pieces,
+  steppable,
+  ticketRows,
+  unsentRows,
+  wholeQty,
+} from './order/lines';
 import { seatPrinted } from './order/seatChecks';
 import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
@@ -266,7 +274,12 @@ export interface OrderActions {
    * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
    * keys of the rows kept back; the lines to send are worked out from the saved order.
    */
-  send: (held?: ReadonlySet<string>) => void;
+  send: (held?: ReadonlySet<string>, out?: ReadonlySet<string>) => void;
+  /**
+   * #1623 "Cambiar": the sold-out row not sent yet becomes `item`, keeping its count, note, seat
+   * and the options that still apply (`input.options`).
+   */
+  swap: (rowKey: string, item: MenuItem, input?: Omit<DishInput, 'menuItemId'>) => void;
   sending: boolean;
   /**
    * #1362: a change (the first dish opens the order) is still being saved. The order is not read
@@ -441,6 +454,26 @@ export function useOrderActions(
     [queue],
   );
 
+  const swap = useCallback<OrderActions['swap']>(
+    (rowKey, item, input = {}) => {
+      queue((cmd, now) => {
+        const row = rowOf(now, rowKey);
+        const count = row === undefined || !steppable(row) ? null : wholeQty(row.line.qty);
+        if (row === undefined || count === null || now === null) return null;
+        // The count, note, allergy and seat stay with the line; the options are the caller's.
+        return cmd.replaceDish(now.id, row.line.id, {
+          ...input,
+          menuItemId: item.id,
+          qty: count,
+          note: row.line.note ?? null,
+          allergy: row.line.allergy ?? null,
+          seat: row.line.seat ?? null,
+        });
+      }, input.priceApproval?.keys);
+    },
+    [queue],
+  );
+
   // #1174 "Deshacer": decided on the saved order inside the queue, so a second tap still being
   // saved is counted: one less of a merged line, the line itself when it is the last one.
   const undoOne = useCallback<OrderActions['undoOne']>(
@@ -561,7 +594,7 @@ export function useOrderActions(
   onSentRef.current = onSent;
 
   const send = useCallback<OrderActions['send']>(
-    (held) => {
+    (held, out) => {
       if (commands === null || known.current.id === null) return;
       const tapped = known.current.id;
       setSending(true);
@@ -583,15 +616,26 @@ export function useOrderActions(
           // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
           const saved = known.current.order;
           const unsentNow = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
-          const stays =
-            held === undefined || unsentNow.length < 2
-              ? []
-              : unsentNow.filter((row) => held.has(row.key));
-          if (stays.length > 0 && stays.length === unsentNow.length) return;
+          // #1623: a dish that ran out never goes, with or without a hold.
+          const outNow = unsentNow.filter((row) => out?.has(row.key) === true);
+          const stays = unsentNow.filter(
+            (row) =>
+              out?.has(row.key) === true ||
+              (held !== undefined && unsentNow.length >= 2 && held.has(row.key)),
+          );
+          if (stays.length > 0 && stays.length === unsentNow.length) {
+            if (outNow.length > 0) {
+              setSendNote({
+                tone: 'bad',
+                text: S.pos.ticket.soldOutNotSent(pieces(outNow)),
+              });
+            }
+            return;
+          }
           const only =
             stays.length === 0
               ? undefined
-              : unsentNow.filter((row) => !held?.has(row.key)).map((row) => row.line.id);
+              : unsentNow.filter((row) => !stays.includes(row)).map((row) => row.line.id);
           const result = await commands.sendOrder(orderId, only, setPrintingAt);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
@@ -611,6 +655,14 @@ export function useOrderActions(
             setSendNote(stationsNote(false, failed));
           } else if (maybe.length === 0 && result.sent.length > 0) {
             const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
+            if (outNow.length > 0) {
+              // #1623: the dish that ran out is still on the ticket: the waiter stays to swap it.
+              setSendNote({
+                tone: 'bad',
+                text: `${text} ${S.pos.ticket.soldOutNotSent(pieces(outNow))}`,
+              });
+              return;
+            }
             // The note is a live region: it is what a screen reader hears.
             setSendNote({ tone: 'ok', text });
             // Everything went: the waiter is done with this table (design 5.3).
@@ -1041,6 +1093,7 @@ export function useOrderActions(
     repeat,
     undoRows,
     replace,
+    swap,
     remove,
     send,
     sending,
