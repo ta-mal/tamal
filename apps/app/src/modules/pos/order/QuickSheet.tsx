@@ -182,7 +182,16 @@ export function QuickForm({
                           // required choice on a line being changed, only marks the sheet.
                           const adding = !isTaken(selection, rule, option.id);
                           const counts = editing === undefined || rule.min === 0;
-                          if (adding && counts && complete(next) && chosen(next, note)) {
+                          // #1547: a waiter marking a dish's allergens (two or more to choose
+                          // from) adds it with "Agregar", never half marked by an option's tap.
+                          const marking = allergy !== null && allergyChoices(item).length > 1;
+                          if (
+                            adding &&
+                            counts &&
+                            !marking &&
+                            complete(next) &&
+                            chosen(next, note)
+                          ) {
                             onSubmit(choice(next, note), target);
                           }
                         }}

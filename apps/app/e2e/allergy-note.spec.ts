@@ -63,6 +63,7 @@ const dishTile = (page: Page, dish: string) =>
 
 const opened: BrowserContext[] = [];
 const dishIds: string[] = [];
+const groupIds: string[] = [];
 
 async function tablet(
   browser: Browser,
@@ -94,6 +95,66 @@ test.describe('a dish marked Alergia and the kitchen\'s "Revisado" (#1547)', () 
     for (const id of dishIds.splice(0)) {
       await request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
     }
+    for (const id of groupIds.splice(0)) {
+      await request.delete(`/v1/menu/modifier-groups/${id}`, { headers: OWNER });
+    }
+  });
+
+  test('with a required group, choosing it never adds half the allergy', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
+    const dish = unique('Enmolada');
+    const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+    const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+    if (first === undefined) throw new Error('The demo menu has no categories.');
+    const group = await page.request.post('/v1/menu/modifier-groups', {
+      headers: OWNER,
+      data: {
+        name: unique('Tortilla'),
+        min_select: 1,
+        max_select: 1,
+        options: [
+          { name: 'Maíz', price_delta: 0 },
+          { name: 'Harina', price_delta: 0 },
+        ],
+      },
+    });
+    expect(group.ok()).toBe(true);
+    const groupId = ((await group.json()) as { id: string }).id;
+    groupIds.push(groupId);
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: {
+        name: dish,
+        category_id: first.id,
+        price: 9500,
+        allergens: ['peanut', 'sesame'],
+        modifier_group_ids: [groupId],
+      },
+    });
+    expect(made.ok()).toBe(true);
+    dishIds.push(((await made.json()) as { id: string }).id);
+
+    const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
+    await tableTile(waiter, own.label).click();
+    await expect(waiter.getByRole('heading', { name: `Mesa ${own.label}` })).toBeVisible();
+    await menu(waiter).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
+    await dishTile(waiter, dish).getByRole('button', { name: 'Nota' }).click();
+    const sheet = waiter.getByRole('dialog', { name: dish });
+    await sheet.getByRole('button', { name: 'Alergia: Cacahuate' }).click();
+    // The tortilla chosen with one of two allergens marked: the sheet waits for the other.
+    await sheet.getByLabel(/^Maíz/).click();
+    await expect(sheet.getByLabel(/^Maíz/)).toBeChecked();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Alergia: Ajonjolí' }).click();
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(sheet).toBeHidden();
+    const line = waiter.locator('.pos-tline', { hasText: dish });
+    await expect(line).toContainText('Maíz');
+    await expect(line.getByTestId('line-allergy')).toHaveText('Alergia: Cacahuate, Ajonjolí');
   });
 
   test('one chip marks it, Cocina shows it, and "Revisado" reaches the waiter', async ({
