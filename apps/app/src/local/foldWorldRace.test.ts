@@ -1,4 +1,6 @@
+import type { Order } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
+import { racedTakeOffs } from './foldCopies';
 import { World } from './foldWorld.testing';
 import { rescueOne } from './foldRescue';
 import { kitchenVoids } from './shiftRules';
@@ -68,6 +70,24 @@ describe('a take-off that raced a fold is carried on (#1447)', () => {
     world.write('Z', carried.source);
     world.write('Z', carried.target);
     expect(await rescueOne(world.read('Z'), carried.source, world.actor('Z'))).toBeNull();
+  });
+
+  it('leaves the copy on a check that took a payment', async () => {
+    const world = twoBills(1);
+    world.takeOff('Y', 'C', C_DISH);
+    await world.fold('X');
+    world.push('Y');
+    world.push('X');
+    const c = world.server.get(world.bills.get('C') ?? '');
+    const a = world.server.get(world.bills.get('A') ?? '');
+    if (c === undefined || a === undefined) throw new Error('no bills');
+    const dish = world.dishes[C_DISH];
+    const copy = (a.lines ?? []).find((line) => line.menu_item_id === dish && line.void == null);
+    if (copy === undefined) throw new Error('no copy on A');
+    const payment = { check_id: copy.check_id } as NonNullable<Order['payments']>[number];
+    const z = world.actor('Z').deviceId;
+    expect(racedTakeOffs(c, a, z).size).toBe(1);
+    expect(racedTakeOffs(c, { ...a, payments: [payment] }, z).size).toBe(0);
   });
 
   it('a manager takes 1 of 3 off C while X folds C into A: the other 2 count, once', async () => {

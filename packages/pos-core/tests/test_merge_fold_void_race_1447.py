@@ -10,10 +10,12 @@ held the fold that made the copy (C merged into A, the copy named in that fold's
 the take-off is stamped before that fold; otherwise A is held `permission_missing`. The corte
 counts the take-off once, on C."""
 
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
 from fold_world_docs import (
+    KNOWS,
     A,
     B,
     C,
@@ -25,6 +27,7 @@ from fold_world_docs import (
     gone,
     live,
     merged_in,
+    moved,
     out_events,
     push,
     sent,
@@ -80,6 +83,49 @@ def test_a_take_off_that_raced_a_fold_is_carried_to_the_copy_with_no_pin() -> No
     assert kitchen_voids([after[A], after[C]])[0] == 1
     # Without C in sight, A's void is counted: twice beats hidden.
     assert kitchen_voids([after[A]])[0] == 1
+
+
+def test_a_carry_pushed_by_a_tablet_that_did_not_ring_the_dish_is_held() -> None:
+    """Security round 1: only the tablet that rang the dish carries it on."""
+    held = _held()
+    flags, after = push(_carry(held), held, replace(KNOWS, device_id=uid(2, 99)))
+    assert MISSING in flags[A]
+    assert kitchen_voids([after[A], after[C]])[0] == 2
+
+
+def test_a_carry_at_the_rescues_own_marks_with_the_rest_of_a_partial_void() -> None:
+    """A manager took 1 of 3 off C (the rest, 2, a new line sent at the same instant); a tablet
+    that still saw the 3 folded C into A. The tablet that rang the dish moves the rest on (the
+    rescue) and carries the take-off at the same marks: A charges the 2 once, nothing held."""
+    whole = sent(3, 61, qty="3", item=2)
+    off = whole.model_copy(update={"void": void(80, authorized_by=MANAGER)})
+    rest = sent(4, 80, qty="2", item=2).model_copy(update={"sent_at": whole.sent_at})
+    whole_a = copy(whole, A, FOLD)
+    held = {
+        A: bill(
+            1, [A1, whole_a], [merged_in(1, FOLD, C, [entry(whole_a.id, whole.id, whole.id)])], id=A
+        ),
+        C: bill(3, [off, rest], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A)),
+    }
+    rest_a = copy(rest, A, CARRY)
+    rescue = merged_in(7, CARRY, C, [entry(rest_a.id, rest.id, rest.id)])
+    a, c = held[A], held[C]
+    lines = [carried(x, CARRY) if x.id == whole_a.id else x for x in a.lines]
+    pushed = [
+        a.model_copy(update={"lines": [*lines, rest_a], "events": [*a.events, rescue]}),
+        c.model_copy(
+            update={
+                "lines": [off, moved(rest, CARRY)],
+                "events": [*c.events, ev(9, "merged_out", CARRY, into_order_id=str(A))],
+            }
+        ),
+    ]
+    flags, after = push(pushed, held)
+    assert MISSING not in flags[A]
+    assert SyncFlag.sync_conflict not in flags[A]
+    assert [(x.id, str(x.qty)) for x in live(after[A])] == [(A1.id, "1"), (rest_a.id, "2")]
+    # A adds no void to the corte: the take-off counts once, on C.
+    assert kitchen_voids([after[A], after[C]]) == kitchen_voids([after[C]])
 
 
 def test_the_push_reads_the_folded_bill_it_needs() -> None:

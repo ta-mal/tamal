@@ -16,7 +16,11 @@ export const joinMarksOf = (order: Order) =>
   (order.events ?? []).filter(
     (event) =>
       event.kind === 'merged_in' &&
-      !(event.data?.line_count === 0 && typeof event.data.carried_take_offs === 'number'),
+      !(
+        event.data?.line_count === 0 &&
+        typeof event.data.carried_take_offs === 'number' &&
+        event.data.copy_of === undefined
+      ),
   );
 
 const marksOf = joinMarksOf;

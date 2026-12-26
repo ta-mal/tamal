@@ -4,8 +4,8 @@ Date: 2026-12-02. Status: **proposed, v0.101.0** (`API_VERSION` 0.101.0; v0.101.
 (ERMO did not answer): no field changes, no migration; a take-off that raced a fold (a person voided a dish on a bill while another device, which
 still saw it live, folded the bill away, and the take-off is the earlier void) is carried on to the fold's copy by the device that rang the dish,
 with a `merged_out` and a `merged_in` event of its own (`line_count` 0, `carried_take_offs`); the server leaves that void out of the `pos.void`
-check only when it held the fold that made the copy and the take-off is stamped before that fold (section 5.1 rule 2f), and a second fold of a
-bill the server holds merged into the same order carries it the same way; the corte counts the take-off once, on its own order (5.5); HEADS-UP:
+check only when the push comes from the device that rang the dish, it held the fold that made the copy and the take-off is stamped before
+that fold (section 5.1 rule 2f); the corte counts the take-off once, on its own order (5.5); HEADS-UP:
 main is 0.100.0 and no open PR claims 0.101.0 (#1531 changes no contract version); v0.100.0, 2026-12-25, #1521, proposed, recommended default
 "como-el-corte": additive, `HandInLeft.payments` (`LeftPayment`: `payment_id`, `amount`), `short` and `spare`: a close lists, per waiter, her
 payments the shift's own receipts did not cover with their worth, and what those receipts fell short of or received above; what it left is then
@@ -1242,9 +1242,9 @@ The details:
    prepared, at one instant with a `merged_out` event on S into the order and a `merged_in`
    event on the order from S (`data`: `from_order_id`, `line_count` 0, `automatic` true,
    `carried_take_offs`, the number of copies; none when the stranded-dish rescue moves dishes
-   at that instant: the void is at its events). A second fold of S into the order by a device
-   that had not seen the first carries it the same way (its own events). On a sent copy the
-   server leaves that void out of the `pos.void` check, and no other, when: the order has a
+   at that instant: the void is at its events); nothing on a check that took a payment. On a
+   sent copy the server leaves that void out of the `pos.void` check, and no other, when: the
+   push comes from the device that rang S's line (its `device_id`); the order has a
    `merged_in` event from S at the void's instant and by its person, and S as the push leaves
    it a `merged_out` event into the order at that instant; the server held S merged into the
    order, on the order's table, before the push; the server did not hold the copy voided;
@@ -1257,8 +1257,14 @@ The details:
    with a void the server held or the push proves that would be allowed on the copy.
    Otherwise the order is held `permission_missing`. The corte counts the take-off once, on S
    (5.5). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
-   the dish stays on the order), a fold into an order that was folded on in turn, an order
-   that stays already closed, a device that never comes back. No field changes; no migration.
+   the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
+   check that took a payment, an order that stays already closed, a device that never comes
+   back; a second fold of S by a device that had not seen the first writes its events with the
+   first fold's ids (client rule 17), so its void is held. Left open (#1539): once a dish rung
+   on S is taken off with a manager's PIN, the device that rang it, modified, can fold S after
+   the take-off with a copy it sends to the kitchen again and carry the void on to it: one
+   cooked dish with no void in the corte, never a dish charged twice. No field changes; no
+   migration.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening

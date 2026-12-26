@@ -118,6 +118,9 @@ export function racedTakeOffs(
   if (offs.length === 0 || outs.size === 0) return found;
   const versions = copiesIn(source.events ?? []);
   const lines = new Map((target.lines ?? []).map((line) => [line.id, line]));
+  // A check that took a payment keeps its dishes: a void there would leave money nobody is
+  // told to give back (round 1 review); a person takes it off with the refund (#1539).
+  const paid = new Set((target.payments ?? []).map((payment) => payment.check_id));
   const folds = (target.events ?? [])
     .filter(
       (e) =>
@@ -128,7 +131,8 @@ export function racedTakeOffs(
     const at = Date.parse(fold.at);
     for (const [copyId, claim] of copiesIn([fold])) {
       const copy = lines.get(copyId);
-      if (copy === undefined || copy.void != null || found.has(copyId)) continue;
+      if (copy === undefined || copy.void != null || paid.has(copy.check_id)) continue;
+      if (found.has(copyId)) continue;
       const taken = offs.find(
         (x) =>
           (versions.get(x.id)?.line ?? x.id) === claim.line &&
