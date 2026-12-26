@@ -18,7 +18,7 @@ from tamal_contracts.permissions import Permission as P
 from .core import perm
 from .inventory import _RESPONSES
 from .session import UserSession
-from .stock import LocationId, _see_location
+from .stock import LocationId, _needs, _see_location
 
 router = APIRouter()
 
@@ -113,6 +113,7 @@ def _line(r: tuple[Any, ...]) -> tuple[pu.ReorderLine, str] | None:
     description="Every ingredient under its minimum, with the quantity that takes it to its "
     "maximum.",
     responses={404: _RESPONSES[404]},
+    dependencies=[_needs(P.purchasing_read)],
     **perm(P.purchasing_read),
 )
 def get_reorder_suggestions(location_id: LocationId, s: UserSession) -> pu.ReorderSuggestions:
