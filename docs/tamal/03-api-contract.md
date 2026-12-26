@@ -1,12 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.111.0** (`API_VERSION` 0.111.0; v0.111.0, 2026-12-26, #1576, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.115.0** (`API_VERSION` 0.115.0; v0.115.0, 2026-12-26, #1576, proposed, recommended default
 "propina-tuya": a waiter's cash at the table is worth its `amount` to her hand-in, never its `tip` (`HandIn.pending` and `received`,
 `CashMovement.covers_payment_ids`), and the cash movement kind `tip_payout` (the cashier's "Recibir" pays her card tips from the drawer:
 `from_staff_id` and `covers_payment_ids` required, no `from_shift_id`; leaves the drawer like a `cash_out`; a tip is paid by the earliest
 payout naming it, a later one is flagged `duplicate_hand_in`); the snapshot sends every payout that names a payment of an order it sends;
-migrations `20261226040000_pos_tip_payout_kind.sql` and `20261226040100_pos_tip_payout.sql`; HEADS-UP: 0.110.0 is claimed by the TM-1575
-lane, so this takes 0.111.0; minimum app version 0.9.0 (an older app counts her cash tips in her hand-in); v0.109.0, 2026-12-25, #1547, proposed, recommended default
+migrations `20261226040000_pos_tip_payout_kind.sql` and `20261226040100_pos_tip_payout.sql`; HEADS-UP: 0.112.0 is on main and 0.113.0
+and 0.114.0 are claimed by open PRs #1578 (TM-1575) and #1585 (TM-1539), so this takes 0.115.0 (0.111.0, named for it earlier, is left
+unused); minimum app version 0.9.0 (an older app counts her cash tips in her hand-in); v0.112.0, 2026-12-26, #1539 item 9, proposed, recommended
+default: no field change, no migration; a carried void (section 5.1 rule 2f) on a dish every check of the split shares (any dish of an equal
+split, a dish with no seat in a split by seat, by the split as the server held it or as the push leaves it) is held `permission_missing`
+when any check of the order took a payment stamped at or before the void and not reversed by then, not only the copy's own check; the
+device carries no raced take-off onto such a copy when any check of the order has a payment; minimum app version unchanged (no new fact:
+an older tablet carries such a void and the server holds it for a manager); HEADS-UP: 0.110.0 is TM-1575 and 0.111.0 is TM-1576, so this
+takes 0.112.0; v0.109.0, 2026-12-25, #1547, proposed, recommended default
 (design addition, ERMO to confirm): `OrderLine.allergy` (`LineAllergy`: `allergens` from the fixed `Allergen` list, `other`), set once with
 the line and fixed like its note, and the order event kind `allergy_checked` (a Cocina screen's "Revisado", `{station_id, line_ids}`, needs
 `pos.kitchen`; section "Dishes ready"); additive, migration `20261226020000_pos_line_allergy.sql`; HEADS-UP: 0.108.0 is #1566 (TM-1560), so
@@ -1276,8 +1283,10 @@ The details:
    `copy_of` are the device's, so they prove nothing until the server holds the fold.
    Otherwise the order is held `permission_missing`.
    Held unchanged by an order not flagged `permission_missing`, it stays accepted on later
-   pushes, unless one brings a payment on the copy's check stamped at or before the void and not
-   reversed by then (v0.105.0, #1539); an order held for it stays held whatever arrives later. Since v0.107.0 (#1539 item 8) the
+   pushes, unless one leaves the copy on a check with a payment stamped at or before the void and
+   not reversed by then: it brings such a payment, moves the copy onto a check that has one
+   (v0.105.0, #1539), or splits the order so the copy is shared by a check that has one
+   (v0.112.0, #1539 item 9); an order held for it stays held whatever arrives later. Since v0.107.0 (#1539 item 8) the
    corte counts the carried void once with the take-off when it ties the two from the orders it
    reads, and counts both otherwise (5.2).
    Known limits: a take-off of a dish not sent on S at
@@ -1322,7 +1331,18 @@ The details:
    the carried voids of this rule (a join's included) is left out of the check on a copy whose
    check, as the server held it or as the push leaves it, took a payment stamped at or before
    the void and not reversed by then (the order is held `permission_missing`: the dish would
-   leave a paid check); since v0.107.0 (#1539 item 8) the corte counts a carried void once with
+   leave a paid check). Since v0.112.0 (#1539 item 9, proposed, recommended default) a dish
+   every check of the split shares (any dish of an equal split, a dish with no seat in a split
+   by seat, by the split as the server held it or as the push leaves it) is on every check, so a
+   payment on any check of the order counts; the device carries no raced take-off onto such a
+   copy, while a join's carry is still written there and held by the server. Known limits
+   (#1539): the split is read as the server held it before the carrying push or as that push
+   leaves it, never as it stood at the void, so a split that stops sharing the copy (an equal
+   split made a split by dish, the copy on an unpaid check), stamped before the carry, holds
+   nothing when it reaches the server first and holds the order when it arrives with or after
+   the carry; and a carry the server accepted is read again on every later push, so a split
+   that later makes the copy shared holds the order, even one stamped after the take-off;
+   since v0.107.0 (#1539 item 8) the corte counts a carried void once with
    the take-off it ties it to, and both otherwise (5.2). Not carried (#1539): a take-off the fold came before (the fold's own void stands, so
    the dish stays on the order), a fold into an order that was folded on in turn, a copy on a
    check that took a payment, an order that stays already closed, a device that never comes
@@ -1524,7 +1544,7 @@ Everything else is stored and flagged:
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
 | `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. Since v0.99.0 (#1524) also a correction of a receipt of another open shift's cash (`from_shift_id` with `covers_payment_ids`) pushed once the server holds that shift closed, or a correction of a movement the server does not hold (sent before it), by someone without `pos.reopen`: it changes nothing in that closed corte while flagged. Since #1527 (a server rule, no wire change) also a correction of a receipt of the cash a closed shift left with a waiter (`from_shift_id` without `covers_payment_ids`) by someone without `pos.reopen`. Such a receipt, or a correction of one, flagged `permission_missing`, `unknown_staff` or `identity_unverified` receives nothing in that closed corte while flagged (`HandIn.received_after_close`, `pending`, `left_shifts`, and what `duplicate_hand_in` counts as received); it stays in its own drawer's expected cash. |
-| `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. Since v0.96.0 (#1502, proposed) a manager's write-off of that cash (`write_off`) counts as accounted for beside the receipts, so a write-off of cash already received, or a receipt of cash already written off, is flagged the same way. Since v0.99.0 (#1524) a receipt of another shift's cash flagged `permission_missing`, `unknown_staff` or `identity_unverified` covers no payment, so a redo of it is not flagged. Since v0.100.0 (#1521, proposed) what the close left with her is read as the corte reads it with the standing receipts of other open shifts that name the shift (`HandInLeft.payments`; `amount` for a close without them), and a receipt of another shift's cash, or a correction of one, that arrives once the server holds that shift closed and takes what its close left below what was already received or written off is flagged too (judged as if it stood). Since v0.111.0 (#1576, proposed) a payout of a waiter's card tips (`tip_payout`) that names a payment a stored receipt or payout already names is flagged the same way; its amount still left its drawer. |
+| `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. Since v0.96.0 (#1502, proposed) a manager's write-off of that cash (`write_off`) counts as accounted for beside the receipts, so a write-off of cash already received, or a receipt of cash already written off, is flagged the same way. Since v0.99.0 (#1524) a receipt of another shift's cash flagged `permission_missing`, `unknown_staff` or `identity_unverified` covers no payment, so a redo of it is not flagged. Since v0.100.0 (#1521, proposed) what the close left with her is read as the corte reads it with the standing receipts of other open shifts that name the shift (`HandInLeft.payments`; `amount` for a close without them), and a receipt of another shift's cash, or a correction of one, that arrives once the server holds that shift closed and takes what its close left below what was already received or written off is flagged too (judged as if it stood). Since v0.115.0 (#1576, proposed) a payout of a waiter's card tips (`tip_payout`) that names a payment a stored receipt or payout already names is flagged the same way; its amount still left its drawer. |
 | `table_cash_cleared` | happened | Since v0.92.0 (#1474, proposed): a new payment the device marked `at_table` was stored as plain drawer cash (not cash, or not taken by a waiter of a location whose waiters collect). It tells the device its copy differs (the next pull brings the server's); it holds nothing. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |

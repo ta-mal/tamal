@@ -76,4 +76,64 @@ describe('the served marks waiting out their Deshacer', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(failed).toEqual([{ message: 'disk full', lineIds: ['l1', 'l2'] }]);
   });
+
+  it('#1550: a table with two orders saves each; only the failed one’s dishes come back', async () => {
+    const failed: string[][] = [];
+    const saved: string[] = [];
+    const firstBreaks: ServeCommands = {
+      markServed: (orderId) => {
+        if (orderId === 'o1') return Promise.reject(new Error('disk full'));
+        saved.push(orderId);
+        return Promise.resolve();
+      },
+    };
+    const queue = createServeQueue((_, targets) => {
+      failed.push(targets.flatMap((t) => t.lineIds));
+    }, 5_000);
+    queue.hold([...TARGETS, { orderId: 'o2', lineIds: ['l3'] }], firstBreaks);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(saved).toEqual(['o2']);
+    expect(failed).toEqual([['l1', 'l2']]);
+  });
+
+  it('#1550: a save that throws at once still lets the other orders save', async () => {
+    const failed: string[][] = [];
+    const saved: string[] = [];
+    const throwsFirst: ServeCommands = {
+      markServed: (orderId) => {
+        if (orderId === 'o1') throw new Error('no session');
+        saved.push(orderId);
+        return Promise.resolve();
+      },
+    };
+    const queue = createServeQueue((_, targets) => {
+      failed.push(targets.flatMap((t) => t.lineIds));
+    }, 5_000);
+    queue.hold([...TARGETS, { orderId: 'o2', lineIds: ['l3'] }], throwsFirst);
+    queue.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toEqual(['o2']);
+    expect(failed).toEqual([['l1', 'l2']]);
+  });
+
+  it('#1550: the mark carries the time of the tap, not of the save 5 s later', async () => {
+    const at: (number | undefined)[] = [];
+    const commands: ServeCommands = {
+      markServed: (_orderId, _lineIds, tappedAt) => {
+        at.push(tappedAt);
+        return Promise.resolve();
+      },
+    };
+    vi.setSystemTime(Date.parse('2026-12-26T20:00:00Z'));
+    const queue = createServeQueue(() => undefined, 5_000);
+    queue.hold(TARGETS, commands);
+    await vi.advanceTimersByTimeAsync(5_000);
+    // Leaving the floor saves at once, still with its own tap's time.
+    vi.setSystemTime(Date.parse('2026-12-26T20:01:00Z'));
+    queue.hold(TARGETS, commands);
+    vi.setSystemTime(Date.parse('2026-12-26T20:01:03Z'));
+    queue.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(at).toEqual([Date.parse('2026-12-26T20:00:00Z'), Date.parse('2026-12-26T20:01:00Z')]);
+  });
 });

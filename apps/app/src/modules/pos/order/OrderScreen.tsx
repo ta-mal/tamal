@@ -916,7 +916,9 @@ export function OrderScreen({
           rows={rows}
           guestChips={
             // Steps aside while a send problem is on the ticket: that is what needs the room.
-            guestState.offered && canSell && actions.sendNote?.tone !== 'bad' ? (
+            guestState.offered &&
+            canSell &&
+            (actions.sendNote === null || actions.sendNote.tone === 'ok') ? (
               <GuestChips guests={guestState.guests} onChoose={guestState.choose} />
             ) : undefined
           }

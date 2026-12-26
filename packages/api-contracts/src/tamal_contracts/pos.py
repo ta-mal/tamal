@@ -957,7 +957,7 @@ class CashMovementKind(StrEnum):
     # waiter (`from_staff_id`, `from_shift_id`) that nobody will hand over. It moves no drawer;
     # the closed shift's report shows it as written off (`HandIn.written_off`), not as owed.
     write_off = "write_off"
-    # Since v0.111.0 (#1576, proposed, "propina-tuya"): the cashier pays a waiter
+    # Since v0.115.0 (#1576, proposed, "propina-tuya"): the cashier pays a waiter
     # (`from_staff_id`) her card tips from the drawer when she hands in her cash
     # ("Recibir"), naming the card payments whose tips it pays (`covers_payment_ids`). It leaves
     # the drawer like a `cash_out`, whatever its flags.
@@ -984,7 +984,7 @@ class CashMovement(Model):
         description="Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at "
         'the table (`Payment.at_table`) this receives: the cashier\'s "Recibir". It moves that '
         "cash into the drawer's count and takes it off the waiter's \"por entregar\". Since "
-        "v0.111.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card "
+        "v0.115.0 (#1576, proposed) also a `tip_payout`: the waiter the drawer paid her card "
         "tips to (required there).",
     )
     covers_payment_ids: list[UUID] | None = Field(
@@ -995,7 +995,7 @@ class CashMovement(Model):
         "that makes up what an earlier one fell short of). A covered payment reversed later "
         "was paid back from the drawer; one no receipt covers is still hers to hand over. Ids "
         "that are not her cash at the table of this shift count for nothing. Null: a receipt "
-        "from before v0.93.0, counted by its amount alone. Since v0.111.0 (#1576, proposed, "
+        "from before v0.93.0, counted by its amount alone. Since v0.115.0 (#1576, proposed, "
         '"propina-tuya") a payment at the table is worth its `amount` to the receipt, never its '
         "`tip`: the waiter keeps her cash tips; what a receipt received above the amounts it "
         "covers (an older app's, with her tips in it) is no cash the drawer expects. A "
@@ -1089,7 +1089,7 @@ class HandIn(Model):
     it is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):
     what is still to hand over is `amount + tips - received` (never below 0; the report lists
     it as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale. Since
-    v0.111.0 (#1576, proposed, "propina-tuya") she keeps her cash tips: `pending` and `received`
+    v0.115.0 (#1576, proposed, "propina-tuya") she keeps her cash tips: `pending` and `received`
     count only the cash for sales (`amount`), never `tips`."""
 
     staff_id: UUID
@@ -1109,7 +1109,7 @@ class HandIn(Model):
         "what a refund paid from the drawer before a receipt took back, plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
         "received. Null: a report from before v0.93.0 (`amount + tips - received`). Since "
-        "v0.111.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
+        "v0.115.0 (#1576) each payment counts its amount alone: her cash tips are hers.",
     )
     received_after_close: NonNegativeCents = Field(
         default=0,

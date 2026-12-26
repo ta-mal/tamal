@@ -12,6 +12,23 @@ export interface UploadWatch {
 export const NO_WATCH: UploadWatch = { watch: 0, refusedAtStart: 0, done: null };
 
 /**
+ * The data is in step with the server: "Al día", or "No se pudo subir" for what the server
+ * refused (TM-1568), which no cycle will send.
+ */
+export function inStep(status: SyncStatus): boolean {
+  return status === 'upToDate' || status === 'notUploaded';
+}
+
+/**
+ * Where the chip may give its place to "Listo: se subieron N pedidos" for a moment: in step, or a
+ * routine pull. TM-1568: over "No se pudo subir" too, which comes back after it; never over
+ * "Sin internet" or "Actualiza la app".
+ */
+export function noticeShowsIn(shown: SyncStatus): boolean {
+  return shown === 'syncing' || inStep(shown);
+}
+
+/**
  * TM-1563: whether orders kept with no internet just went up. Orders are counted while the
  * status is "offline" (and while they still wait after it); the notice comes once, when nothing
  * waits and the status is "Al día", for the orders the server took (those it refused since the
@@ -29,7 +46,8 @@ export function watchUploads(
     if (status !== 'offline' || outbox.waiting === 0) return NO_WATCH;
     return { watch: outbox.waiting, refusedAtStart: outbox.refused, done: null };
   }
-  if (outbox.waiting === 0 && status === 'upToDate') {
+  // TM-1568: in step again even when an order refused before still sits on the device.
+  if (outbox.waiting === 0 && inStep(status)) {
     const went = prev.watch - Math.max(0, outbox.refused - prev.refusedAtStart);
     return { ...NO_WATCH, done: went > 0 ? went : null };
   }

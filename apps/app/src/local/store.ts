@@ -67,7 +67,14 @@ export function onForget(listener: () => void): () => void {
  * database that will not open is left as it is: the next start without a pairing tries again.
  */
 export function forgetLocal(): void {
-  for (const listener of leaving) listener();
+  // TM-1568: a screen's listener that throws never keeps the location's printers or data here.
+  for (const listener of leaving) {
+    try {
+      listener();
+    } catch {
+      // that screen's own trouble; the leaving goes on
+    }
+  }
   lastFloor = null;
   // The printers and the tickets waiting for them belong to the location too.
   forgetPrinting();

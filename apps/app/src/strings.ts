@@ -376,6 +376,10 @@ export const S = {
       'Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces.',
     update: 'Actualiza la app para sincronizar',
     attention: 'No se pudo sincronizar',
+    // DECISION (proposed, recommended default, 2026-12-26, TM-1568; design 9's words): an order
+    // or cash movement the server refused, or refused for this device or location, never reads
+    // "Al día"; it says so until it changes or a manager deals with it (#704).
+    notUploaded: 'No se pudo subir · avisa al gerente',
     /** Changes kept on this device that the server has not confirmed (#143). */
     unsent: (n: number) => (n === 1 ? '1 sin subir' : `${n} sin subir`),
     /** The oldest of them is more than a day old: the manager must know. */
@@ -533,6 +537,9 @@ export const S = {
       reprinted: (folio: string) => `Recibo de ${folio} reimpreso.`,
       reprintFailed: (folio: string, why: string) =>
         `No salió el recibo de ${folio}: ${why} Revisa la impresora y toca Reimprimir recibo otra vez.`,
+      // DECISION (proposed, recommended default, 2026-12-26, TM-1568): the same with no network.
+      reprintOffline: (folio: string) =>
+        `Sin internet: no salió el recibo de ${folio}. Toca Reimprimir recibo cuando vuelva.`,
       noAreasTitle: 'Todavía no hay mesas',
       noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',
@@ -891,6 +898,15 @@ export const S = {
       reprinted: (station: string) => `Copia de la comanda de ${station} impresa.`,
       reprintFailed: (station: string, why: string) =>
         `No salió la copia de la comanda de ${station}: ${why} Revisa la impresora y toca Reimprimir comanda otra vez.`,
+      // DECISION (proposed, recommended default, 2026-12-26, TM-1568): a reprint, a cancellation
+      // copy or the bill tapped with no network at all says the internet is out (yellow, as the
+      // "Sin internet" chip), never "Revisa la impresora": the printer is out of reach for it.
+      reprintOffline: (station: string) =>
+        `Sin internet: no salió la copia de la comanda de ${station}. Avísale a ${station.toLowerCase()} a mano y toca Reimprimir comanda cuando vuelva.`,
+      voidOffline: (station: string) =>
+        `Sin internet: no salió la cancelación en ${station}. Avísale a ${station.toLowerCase()} a mano y toca Reimprimir cancelación cuando vuelva.`,
+      billOffline:
+        'Sin internet: no se imprimió la cuenta. Enséñasela en la pantalla o toca Imprimir otra vez cuando vuelva.',
       // DECISION (proposed, 2026-12-16, #1036): the cancellation ticket of a void at its station
       // (CANCELACIÓN, the dish, who, the note) and its copy.
       reprintVoid: 'Reimprimir cancelación',

@@ -1,4 +1,4 @@
-"""TM-1576 (contract v0.111.0, proposed, recommended default "propina-tuya"), in the database.
+"""TM-1576 (contract v0.115.0, proposed, recommended default "propina-tuya"), in the database.
 
 - A waiter keeps her cash tips: her hand-in (`HandIn.pending`) is the cash for her sales alone.
 - The cashier's "Recibir" receives that cash and pays her card tips from the drawer: a

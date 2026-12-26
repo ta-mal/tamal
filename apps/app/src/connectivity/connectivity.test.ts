@@ -91,7 +91,7 @@ describe('the connectivity store', () => {
     expect(probe).toHaveBeenCalledTimes(2);
   });
 
-  it('an answer from the server means there is a network, whatever the device said', () => {
+  it('an answer from the server means there is a network (but a late one, below)', () => {
     const connectivity = createConnectivity({ probe: () => Promise.resolve() });
     connectivity.reportApi(false);
     connectivity.reportApi(true);
@@ -104,7 +104,7 @@ describe('the connectivity store', () => {
     try {
       const connectivity = createConnectivity({ probe: () => Promise.resolve() });
       expect(connectivity.getState().network).toBe('offline');
-      connectivity.reportApi(true, Date.now() - 1000);
+      connectivity.reportApi(true, performance.now() - 1000);
       expect(connectivity.getState()).toEqual({ network: 'offline', api: 'reachable' });
     } finally {
       vi.unstubAllGlobals();
@@ -118,7 +118,7 @@ describe('the connectivity store', () => {
     vi.stubGlobal('navigator', { onLine: false });
     try {
       const connectivity = createConnectivity({ probe: () => Promise.resolve() });
-      connectivity.reportApi(true, 1_000_500);
+      connectivity.reportApi(true, performance.now() + 500);
       expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
     } finally {
       vi.unstubAllGlobals();
@@ -136,7 +136,7 @@ describe('the connectivity store', () => {
     try {
       const connectivity = createConnectivity({ probe: () => Promise.resolve() });
       const stop = connectivity.start();
-      const before = Date.now();
+      const before = performance.now();
       vi.advanceTimersByTime(1000);
       device.onLine = false;
       window.dispatchEvent(new Event('offline'));
@@ -146,13 +146,81 @@ describe('the connectivity store', () => {
       expect(connectivity.getState()).toEqual({ network: 'offline', api: 'reachable' });
 
       vi.advanceTimersByTime(1000);
-      connectivity.reportApi(true, Date.now());
+      connectivity.reportApi(true, performance.now());
       expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
       stop();
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+
+  /** A device that starts online, with the browser's `online`/`offline` events. */
+  function onDevice(onLine: boolean) {
+    const device = { onLine };
+    vi.stubGlobal('navigator', device);
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    return device;
+  }
+
+  it('a device clock set back while offline does not make a fresh call read as late (TM-1568)', async () => {
+    const device = onDevice(true);
+    try {
+      const connectivity = createConnectivity({ probe: () => Promise.resolve() });
+      const stop = connectivity.start();
+      vi.advanceTimersByTime(1000);
+      device.onLine = false;
+      window.dispatchEvent(new Event('offline'));
+      // Someone sets the tablet's clock back an hour; a call goes out after that and is answered.
+      vi.setSystemTime(Date.now() - 3_600_000);
+      vi.advanceTimersByTime(1000);
+      const api = observeApi(
+        { call: () => Promise.resolve({}) } as unknown as ApiClient,
+        connectivity.reportApi,
+      );
+      await api.call('getMe');
+      expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the Wi-Fi came up before the app listened: start() reads the device again (TM-1568)', () => {
+    const device = onDevice(false);
+    try {
+      const probe = vi.fn(() => Promise.resolve());
+      const connectivity = createConnectivity({ probe });
+      expect(connectivity.getState().network).toBe('offline');
+      // The `online` event fired before `start()` ran: nothing will tell the store again.
+      device.onLine = true;
+      const stop = connectivity.start();
+      expect(connectivity.getState().network).toBe('online');
+      expect(probe).toHaveBeenCalledTimes(1);
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('each page of a listing is timed from when it was asked for (TM-1568)', async () => {
+    const report = vi.fn();
+    const api = observeApi(
+      {
+        pages: async function* () {
+          yield await Promise.resolve(1);
+          yield await Promise.resolve(2);
+        },
+      } as unknown as ApiClient,
+      report,
+    );
+    const pages = api.pages('listMenuItems');
+    await pages.next();
+    vi.advanceTimersByTime(5000);
+    await pages.next();
+    const [first, second] = report.mock.calls.map((call) => call[1] as number);
+    expect((second ?? 0) - (first ?? 0)).toBe(5000);
   });
 });
 
