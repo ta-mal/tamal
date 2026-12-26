@@ -282,20 +282,29 @@ def _table_cash_checked(
     return pushed.model_copy(update={"payments": payments}), True
 
 
-def _reversal_devices_stamped(stored: Order | None, pushed: Order, ctx: PushContext) -> Order:
+def _reversal_devices_stamped(
+    stored: Order | None, pushed: Order, ctx: PushContext
+) -> tuple[Order, bool]:
     """#1485 (proposed): a reversal carries the device it was made on (`PaymentReversal.
     device_id`), and only the server says which: one it holds keeps its own (a device that sends
     it back with another device, or none, changes nothing); any other is the pushing device's,
     whatever was sent. A waiter's cash reversed on its drawer's register was paid back from the
-    drawer (`table_cash`). The server's own facts (a QR refund, `ctx.server_made`) name none."""
+    drawer (`table_cash`). The server's own facts (a QR refund, `ctx.server_made`) name none.
+    #1560 (proposed, recommended default): once the server holds a reversal, its stamp stays
+    (a null one from before v0.93.0 too), even when a later push brings a different reversal of
+    the payment with an earlier `at` that replaces it (set once, earliest wins): the stamp
+    records the server's first receipt, so a register cannot claim a refund another one made by
+    dating its own earlier. True with the order when such a different reversal came from another
+    device than the stamped one, any device for a null stamp (the order is flagged
+    `totals_mismatch`, in either order of arrival)."""
     if ctx.server_made:
-        return pushed
+        return pushed, False
     held = (
         {pay.id: pay.reversal for pay in stored.payments if pay.reversal is not None}
         if stored is not None
         else {}
     )
-    changed = False
+    changed = disagreed = False
     payments = []
     for pay in pushed.payments:
         sent = pay.reversal
@@ -304,16 +313,18 @@ def _reversal_devices_stamped(stored: Order | None, pushed: Order, ctx: PushCont
             same = kept is not None and kept.model_copy(update={"device_id": None}) == (
                 sent.model_copy(update={"device_id": None})
             )
-            # TODO: #1560 a reversal re-pushed with an earlier `at` takes the pushing device:
-            # keep the stored one's device and flag a different one
-            device = kept.device_id if same and kept is not None else ctx.device_id
+            # #1560: a held stamp stays, a null one (before v0.93.0) too; a different reversal
+            # from another device than the stamped one (any, for a null stamp) is flagged
+            device = ctx.device_id if kept is None else kept.device_id
+            if kept is not None and not same and ctx.device_id != kept.device_id:
+                disagreed = True
             if sent.device_id != device:
                 pay = pay.model_copy(
                     update={"reversal": sent.model_copy(update={"device_id": device})}
                 )
                 changed = True
         payments.append(pay)
-    return pushed.model_copy(update={"payments": payments}) if changed else pushed
+    return (pushed.model_copy(update={"payments": payments}) if changed else pushed), disagreed
 
 
 def _fields(*names: str) -> Callable[[BaseModel], object]:
@@ -638,7 +649,7 @@ def merge_order(
         stored, held_one = redact_order_texts(stored)
         redacted = redacted or held_one
     pushed, table_cash_cleared = _table_cash_checked(stored, pushed, ctx)
-    pushed = _reversal_devices_stamped(stored, pushed, ctx)
+    pushed, reversal_disagreed = _reversal_devices_stamped(stored, pushed, ctx)
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:
@@ -661,6 +672,8 @@ def merge_order(
     flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()
     if table_cash_cleared:  # #1474: a mark that stays (`STICKY`)
         flags.add(SyncFlag.table_cash_cleared)
+    if reversal_disagreed:  # #1560: another device's different reversal (`STICKY`)
+        flags.add(SyncFlag.totals_mismatch)
     if _amounts_differ(as_sent, sent_alone) or (
         stored is not None and changes_money_facts(stored, pushed)
     ):
