@@ -9,7 +9,7 @@ import {
   voidedQty,
   voidLine,
 } from './orderDocs';
-import { kitchenVoids } from './shiftRules';
+import { kitchenVoids } from './corteVoids';
 
 /**
  * #1309: a void of some of a line's units counts those units and what they cost in the corte,

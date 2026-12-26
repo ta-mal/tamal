@@ -16,7 +16,7 @@ from pos_documents import MANAGER, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import OrderEvent, OrderEventKind, SyncFlag
-from tamal_pos_core import copy_of
+from tamal_pos_core import copy_of, corte_voids
 from tamal_pos_core.shifts import kitchen_voids
 
 N = 30
@@ -47,6 +47,7 @@ def parsed(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         return real(listed, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(copy_of, "copies_in", counting)
+    monkeypatch.setattr(corte_voids, "copies_in", counting)
     return count
 
 
@@ -92,13 +93,18 @@ def test_a_join_carrying_many_take_offs_parses_each_copy_of_a_few_times(
     assert parsed[0] <= 20 * (_entries(held.values()) + _entries(joined))
 
 
-def test_the_corte_of_many_carried_take_offs_reads_no_copy_of(parsed: list[int]) -> None:
-    """#1539: every carried void counts, so the corte reads no `copy_of` at all."""
+def test_the_corte_of_many_carried_take_offs_reads_each_copy_of_a_few_times(
+    parsed: list[int],
+) -> None:
+    """#1539 item 8: the corte ties each of A's N carried voids to its take-off on B (by the
+    version each copy carries, though every dish is the same), reading each bill's `copy_of`
+    once."""
     held, joined = _world()
     _, after = push(joined, held)
     bills = list(after.values())
     parsed[0] = 0
     count, _ = kitchen_voids(bills)
-    assert count == kitchen_voids([after[B], after[C]])[0] + kitchen_voids([after[A]])[0]
-    assert kitchen_voids([after[A]])[0] > 0
-    assert parsed[0] == 0
+    assert count == kitchen_voids([after[B], after[C]])[0]
+    assert parsed[0] <= 3 * _entries(bills)
+    # With B out of what the corte reads, A's carries count on A's own.
+    assert kitchen_voids([after[A]])[0] == N
