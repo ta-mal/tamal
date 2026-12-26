@@ -73,7 +73,9 @@ grows with the bills' lines and events, never with their product.
 
 A void the server already accepted stays accepted: one the held document carries unchanged on a
 line it held sent, at the instant of a held `merged_in` event, by nobody's authorization, when the
-held order was not flagged `permission_missing` (a later push of the bill alone, S out of sight).
+held order was not flagged `permission_missing` (a later push of the bill alone, S out of sight),
+unless a later push brings a payment on the copy's check stamped at or before the void
+(`_on_paid_checks`, #1539 item 7d).
 A bill held for a carried void stays held whatever reaches the server later; a person clears it.
 """
 

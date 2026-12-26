@@ -1242,7 +1242,8 @@ The details:
    `copy_of` are the device's, so they prove nothing until the server holds the fold.
    Otherwise the order is held `permission_missing`.
    Held unchanged by an order not flagged `permission_missing`, it stays accepted on later
-   pushes; an order held for it stays held whatever arrives later. Since v0.105.0 (#1539) the
+   pushes, unless one brings a payment on the copy's check stamped at or before the void and not
+   reversed by then (v0.105.0, #1539); an order held for it stays held whatever arrives later. Since v0.105.0 (#1539) the
    corte counts the carried void on the copy as well as the take-off on its own bill (5.2).
    Known limits: a take-off of a dish not sent on S at
    the instant its copy was sent on the order that stays (unsent there, or sent apart), and a
