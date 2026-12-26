@@ -89,6 +89,8 @@ def test_the_split_by_origin_is_the_vectors(case: dict[str, Any]) -> None:
     assert split.count == expect["count"]
     assert [str(x) for x in split.shared] == expect["shared"]
     assert {str(k): v for k, v in split.placement.items()} == expect["placement"]
+    # #1625: every check shares each dish added after the join, in equal parts.
+    assert {str(k): v for k, v in split.shares.items()} == expect["shares"]
 
 
 def test_a_dish_taken_off_leaves_its_table_without_a_check() -> None:
