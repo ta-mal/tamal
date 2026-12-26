@@ -312,7 +312,8 @@ def shift_report(
             for pay in o.payments
         )
     ]
-    sold = [o for o in ours if sale_shift_id(o, known.values()) == shift.id]
+    sales = {o.id: sale_shift_id(o, known.values()) for o in ours}
+    sold = [o for o in ours if sales[o.id] == shift.id]
     tickets = [order for order in sold if counts_as_ticket(order, voids_only=voids_only)]
     closed = [order for order in tickets if order.status is OrderStatus.closed]
     in_sales = {order.id for order in closed}
@@ -327,8 +328,10 @@ def shift_report(
         (m for m in listed_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
     )
-    # #1539: a carried take-off whose take-off is on a bill sold in another shift counts there
-    voids_count, voids_amount = kitchen_voids(sold, ours)
+    # #1539: a carried take-off whose take-off is on a bill sold in another shift counts there;
+    # a bill no shift sells backs none (security round 1: its take-off would show nowhere)
+    sold_somewhere = [o for o in ours if sales[o.id] is not None]
+    voids_count, voids_amount = kitchen_voids(sold, sold_somewhere)
     by_method = [
         MethodTotal(
             method=method,

@@ -28,16 +28,21 @@ tie it, from the documents it reads, to the take-off it carries (`carried_once`)
   their id, each with the earliest take-off left (then the smallest id).
 
 Anything else counts: the take-off missing from what the corte reads, another dish, a dish sent
-apart, other units, a carry of a carry, a second carry of one take-off, a void with a PIN. The
-corte reads facts only, never a device's word for what a void carries, and never the bills'
-flags: a flag the server keeps until a person clears it depends on what arrived first, and the
-corte ends the same for the same documents whatever their order (a carry the server could not
-take with no PIN is held `permission_missing`, so a manager sees it on the bill). What is left
+apart, other units, a carry of a carry, a second carry of one take-off, a void with a PIN, a mark
+naming more than `MAX_MARK_SOURCES` bills. The corte reads facts only, never a device's word for
+what a void carries, and never the bills' flags: a flag the server keeps until a person clears it
+depends on what arrived first, and the corte ends the same for the same documents whatever their
+order (a carry the server could not take with no PIN is held `permission_missing`, so a manager
+sees it on the bill). The caller passes as `known` only bills a corte sells (security round 1: a
+bill no shift sells would back a carry while its own take-off shows nowhere). What is left
 (`docs/decisions/pos-sync.md`): every fact of an honest carry is a tablet's, so a modified
-tablet that writes them exactly (after a manager takes a dish off S, a "copy" of it sent to the
-kitchen again and the carry) still gets one cooked dish per take-off out with one void in the
-corte, the take-off by its manager. A carry of a carry counts, so a chain hides no more.
-The tablet counts the same (`apps/app/src/local/corteVoids.ts`).
+tablet that writes them exactly (after a dish is taken off S, a "copy" of it sent to the kitchen
+again and the carry) still gets one cooked dish per take-off out with one void in the corte: the
+take-off, by whoever made it (no role is read here: a waiter's own take-off with no PIN backs a
+carry too, and is itself held `permission_missing`). A carry of a carry counts, so a chain hides
+no more. The tablet counts the same (`apps/app/src/local/corteVoids.ts`); the bills each reads
+may differ (the server's report reads its location's orders of the day and the days around it,
+a tablet the ones it holds) until they meet.
 """
 
 import datetime as dt
@@ -48,10 +53,16 @@ from uuid import UUID
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
 from tamal_pos_core.copy_of import MERGED, as_id, copies_in, joins_into
-from tamal_pos_core.merge_copies import copy_key
+from tamal_pos_core.merge_copies import LineKey, copy_key
 from tamal_pos_core.voided_qty import voided_gross, voided_qty
 
 type _Marks = Mapping[tuple[dt.datetime, UUID], frozenset[UUID]]
+type _OffKey = tuple[dt.datetime, LineKey, Decimal]
+
+MAX_MARK_SOURCES = 4
+"""#1539 security round 1: the most bills one mark (a `merged_in` instant and person) may name
+for a carry at it to be tied. An honest mark names one; past it the carry counts, so a forged
+bill with many marks cannot make the corte read every take-off of many bills per carry."""
 
 
 def _marks(order: Order) -> _Marks:
@@ -73,18 +84,22 @@ def _carried_from(line: OrderLine, marks: _Marks) -> frozenset[UUID]:
     return marks.get((void.at, void.by), frozenset())
 
 
-def _take_offs(order: Order, marks: _Marks) -> list[tuple[OrderLine, Decimal]]:
-    """`order`'s sent lines a person took off (no fold's move, no carry), each with the units
-    the take-off took, the earliest first."""
-    found = sorted(
+def _take_offs(order: Order, marks: _Marks) -> dict[_OffKey, list[OrderLine]]:
+    """`order`'s sent lines a person took off (no fold's move, no carry), by their `sent_at`,
+    dish and the units the take-off took, the earliest first (security round 1: a carry reads
+    only the take-offs it could be tied to)."""
+    found: dict[_OffKey, list[OrderLine]] = {}
+    for _, _, x in sorted(
         (x.void.at, x.id, x)
         for x in order.lines
         if x.void is not None
         and x.sent_at is not None
         and x.void.reason_code != MERGED
         and not _carried_from(x, marks)
-    )
-    return [(x, voided_qty(order.lines, x)) for _, _, x in found]
+    ):
+        assert x.sent_at is not None
+        found.setdefault((x.sent_at, copy_key(x), voided_qty(order.lines, x)), []).append(x)
+    return found
 
 
 def _raced(target: Order, source: Order) -> dict[UUID, dt.datetime]:
@@ -112,7 +127,7 @@ class _Corte:
         self.tolerance = tolerance
         self.marks = {o.id: _marks(o) for o in self.docs.values()}
         self._versions: dict[UUID, dict[UUID, UUID]] = {}
-        self._offs: dict[UUID, list[tuple[OrderLine, Decimal]]] = {}
+        self._offs: dict[UUID, dict[_OffKey, list[OrderLine]]] = {}
         self._raced: dict[tuple[UUID, UUID], dict[UUID, dt.datetime]] = {}
         self._folded: dict[tuple[UUID, UUID], frozenset[dt.datetime]] = {}
 
@@ -123,7 +138,7 @@ class _Corte:
             self._versions[order.id] = {copy: of.line for copy, of in claims.items()}
         return self._versions[order.id]
 
-    def take_offs(self, source: Order) -> list[tuple[OrderLine, Decimal]]:
+    def take_offs(self, source: Order) -> dict[_OffKey, list[OrderLine]]:
         if source.id not in self._offs:
             self._offs[source.id] = _take_offs(source, self.marks[source.id])
         return self._offs[source.id]
@@ -170,9 +185,9 @@ def carried_once(
     found: set[UUID] = set()
     for at, carry_id, order, carry, sources in carries:
         version = corte.versions(order).get(carry_id)
-        if version is None:
+        if version is None or carry.sent_at is None or len(sources) > MAX_MARK_SOURCES:
             continue
-        units = voided_qty(order.lines, carry)
+        key = (carry.sent_at, copy_key(carry), voided_qty(order.lines, carry))
         for source_id in sorted(sources):
             source = corte.docs.get(source_id)
             if source is None or source_id == order.id or at not in corte.folded(source, order):
@@ -180,13 +195,10 @@ def carried_once(
             taken = next(
                 (
                     x
-                    for x, qty in corte.take_offs(source)
+                    for x in corte.take_offs(source).get(key, ())
                     if x.id not in used
                     and x.void is not None
                     and x.void.at < at + tolerance
-                    and x.sent_at == carry.sent_at
-                    and copy_key(x) == copy_key(carry)
-                    and qty == units
                     and corte.backs(x, version, source, carry_id, order)
                 ),
                 None,
@@ -200,9 +212,11 @@ def carried_once(
 
 def kitchen_voids(orders: Iterable[Order], known: Iterable[Order] = ()) -> tuple[int, int]:
     """The voids a report counts among `orders`, and the gross they took off: lines voided after
-    a station received them, but a carried take-off tied to the take-off it carries (on a bill
-    among `orders` or `known`, the other documents the caller holds: a take-off sold in another
-    shift is counted there). A void counted twice is better than a cooked dish hidden."""
+    a station received them, but a carried take-off tied to the take-off it carries on a bill
+    among `orders` or `known`. `known`: other bills a corte counts (security round 1: only bills
+    with a sale shift, `shift_report`; a bill no corte sells would back a carry while its own
+    take-off shows nowhere), so a take-off sold in another shift counts there. A void counted
+    twice is better than a cooked dish hidden."""
     listed = list(orders)
     once = carried_once([*known, *listed])
     count = 0

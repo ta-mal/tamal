@@ -468,6 +468,3 @@ export function countsAsTicket(order: Order): boolean {
   const paid = (order.payments ?? []).some((p) => p.reversal == null);
   return lines || paid;
 }
-
-/** The voids a corte counts (#1539 item 8: a carried take-off once), in `corteVoids.ts`. */
-export { kitchenVoids } from './corteVoids';

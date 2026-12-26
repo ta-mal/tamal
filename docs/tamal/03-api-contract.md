@@ -1261,7 +1261,7 @@ The details:
    can take a new line of that dish off on another bill of the table with no PIN; from v0.105.0
    to v0.106.0 that void counted in the corte; since v0.107.0 (#1539 item 8) it counts once with
    the take-off when the corte ties them (5.2), so one such dish per take-off goes unseen, the
-   take-off itself by its manager (the server's receive times would not close it: a manager
+   take-off itself counted, by whoever made it (the server's receive times would not close it: a manager
    signed in on a modified device orders the pushes as it likes). No field changes; no
    migration.
 
@@ -1303,7 +1303,7 @@ The details:
    copy it sends to the kitchen again and carry the void on to it with no PIN; from v0.105.0 to
    v0.106.0 that void counted in the corte; since v0.107.0 (#1539 item 8) the corte counts it
    once with the take-off it carries (5.2), so that second cooked dish goes unseen, one per
-   take-off, the take-off by its manager. No field changes; no migration.
+   take-off, the take-off itself counted, by whoever made it. No field changes; no migration.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
@@ -1694,9 +1694,11 @@ trail and in no count. A take-off a join or a device carried to another copy of 
 2f, v0.82.0 and v0.101.0) is one dish taken off: since v0.107.0 (#1539 item 8, proposed,
 recommended default) a shift report's `voids_count` and `voids_amount` leave out a carried void
 X on order A that they tie, from the orders the corte reads (the shift's own and the other
-orders of its location the caller holds, so a take-off sold in another shift counts there), to
-the take-off it carries: X is a sent line voided with no `authorized_by`, at the instant and by
-the person of a `merged_in` event of A naming order S, while S is merged into A on A's table with
+orders of its location the caller holds that a shift sells, so a take-off sold in another shift
+counts there; an order no shift sells backs nothing), to the take-off it carries: X is a sent
+line voided with no `authorized_by`, at the instant and by the person of a `merged_in` event of A
+naming order S (an event at that instant and person naming more than 4 orders ties nothing),
+while S is merged into A on A's table with
 a `merged_out` event into A at that instant; a `merged_in` event of A names X in its `copy_of`
 as the copy of a version V; and S holds a line L of the same dish (item, quantity, price, tax
 rate, options), sent at X's `sent_at`, voided by a person (no fold's `merged` void, and no carry
@@ -1707,9 +1709,11 @@ was folded into A names X and L's void is before that instant (or up to the tole
 Each take-off backs one carry at most: carries are taken by their void's instant, then id, each
 with the earliest take-off left (then the smallest id). Any other void of a sent line counts,
 carried or not (a void counted twice beats a cooked dish hidden), and no flag is read, so the
-same orders give the same count whatever reached the server first. Every fact of a carry is a
-device's, so a modified device that writes an honest carry's facts exactly hides one cooked dish
-per take-off (rule 2f). From v0.82.0 to v0.104.0 the corte left out a carried void it could tie
+same orders give the same count whatever reached the server first; ids compare as UUIDs and
+instants to the microsecond, on the device too. Every fact of a carry is a device's, so a
+modified device that writes an honest carry's facts exactly hides one cooked dish per take-off,
+the take-off itself counted, by whoever made it: no role is read, so a person's own take-off with
+no PIN backs a carry too (and is held `permission_missing`) (rule 2f). From v0.82.0 to v0.104.0 the corte left out a carried void it could tie
 to its bill, a carry of a carry included; from v0.105.0 to v0.106.0 it counted every one.
 `OrderSummary.voided_lines`, an order's own trail, still counts every voided sent line. The
 device's own corte counts the same. `tamal_pos_core.kitchen_voids` is the sum.

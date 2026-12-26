@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Device, World } from './foldWorld.testing';
-import { kitchenVoids } from './shiftRules';
+import { kitchenVoids } from './corteVoids';
 
 /**
  * #1444, #1445: tablets that fold the bills of one table while people send, change and take

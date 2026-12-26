@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { racedTakeOffs } from './foldCopies';
 import { World } from './foldWorld.testing';
 import { rescueOne } from './foldRescue';
-import { kitchenVoids } from './shiftRules';
+import { kitchenVoids } from './corteVoids';
 
 /**
  * #1447 (proposed, recommended default): a take-off that raced a fold. A manager takes C's dish

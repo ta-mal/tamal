@@ -32,6 +32,7 @@ from pos_documents import MANAGER, at, uid, void
 from test_carried_take_off_counted_1539 import CARRY, FOLD, V1, V1_A, _carry, _folded
 
 from tamal_contracts import pos as p
+from tamal_pos_core.corte_voids import MAX_MARK_SOURCES
 from tamal_pos_core.shifts import kitchen_voids
 
 B = uid(9, 2)
@@ -96,6 +97,17 @@ def test_a_void_with_no_mark_at_its_instant_counts() -> None:
     after = _honest()
     events = [e for e in after[A].events if e.at != at(CARRY)]
     assert kitchen_voids([after[A].model_copy(update={"events": events}), after[C]])[0] == 2
+
+
+def test_a_carry_at_a_mark_naming_too_many_bills_counts() -> None:
+    """Security round 1: a mark naming more bills than an honest one is never tied, so a forged
+    bill cannot make the corte read the take-offs of many bills per carry."""
+    after = _honest()
+    extra = [merged_in(20 + n, CARRY, uid(9, 50 + n), []) for n in range(MAX_MARK_SOURCES)]
+    crowded = after[A].model_copy(update={"events": [*after[A].events, *extra]})
+    assert kitchen_voids([crowded, after[C]])[0] == 2
+    fewer = crowded.model_copy(update={"events": [*after[A].events, *extra[1:]]})
+    assert kitchen_voids([fewer, after[C]])[0] == 1
 
 
 def test_a_void_with_a_pin_is_no_carry_and_counts() -> None:

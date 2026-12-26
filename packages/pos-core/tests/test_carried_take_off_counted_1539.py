@@ -80,7 +80,7 @@ def test_a_carry_that_writes_an_honest_carrys_facts_counts_once() -> None:
     """The server cannot tell this carry from an honest one, so it takes it with no PIN (#1447)
     and A no longer charges the copy. Since #1539 item 8 (proposed, recommended default) the
     corte counts a carry tied to the take-off it carries once (`corte_voids.carried_once`): the
-    manager's take-off on C shows, by the manager; a modified tablet that sent the "copy" to the
+    manager's take-off on C shows, by whoever made it; a modified tablet that sent the "copy" to the
     kitchen again gets one dish per take-off out (the residual, `docs/decisions/pos-sync.md`).
     A carry it cannot tie counts (`test_carried_once_1539.py`)."""
     held = _folded()

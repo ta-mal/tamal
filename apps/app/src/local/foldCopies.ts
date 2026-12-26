@@ -65,7 +65,7 @@ const sameInstant = (a: string | null | undefined, b: string | null | undefined)
   a == null || b == null ? a == b : Date.parse(a) === Date.parse(b);
 
 /** The instants `source` was folded into `target` at (its `merged_out` marks into it). */
-export function foldedAt(source: Order, target: Order): Set<number> {
+function foldedAt(source: Order, target: Order): Set<number> {
   if (
     source.merged_into_order_id !== target.id ||
     source.table_id == null ||
