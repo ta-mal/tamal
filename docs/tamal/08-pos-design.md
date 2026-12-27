@@ -381,6 +381,15 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   reason tap applies it** (2 taps). Otherwise the PIN pad appears in the same sheet, already
   saying "Gerente: escribe tu PIN para autorizar 10 % en Gringa", and **the last digit applies
   it**.
+- **Cortesía on a line of 2 or more** (addition, proposed, recommended default
+  "cortesia-por-plato", #1744, waiter loop r35, 2026-12-27): Cortesía asks **"¿Cuántos?"** with a
+  stepper (`Uno menos · 1 de 2 · Uno más`) that **starts at 1**, and the preview says the new bill,
+  "Cortesía en 1 de 2 · −$65.00 · la cuenta queda en $95.00". Only those units go to $0.00, as a
+  courtesy (never an amount discount); the line reads **"1 cortesía"** and the bill prints
+  "Cortesía 1 de 2". The usual case, one of two, adds no tap; each further unit is one "Uno más",
+  and all of them is the whole-line courtesy. A line of one, or sold by weight, shows no stepper:
+  Cortesía sets it to $0.00 as before. Reasons and PIN work as above. A dish already paid, or on a
+  closed bill, says why in words and points to **Devolver un platillo**.
 - **Who approves.** With one approver on file, no picker, as today. With more, the picker stays
   (today's `order/useManagerPin.ts`), with the last approver first, until the location meets
   open question 10's rule: **every approver's PIN has the same length and no two are equal**,
@@ -507,6 +516,16 @@ nuevo**: 2 taps back. It is the same fact as the menu card's mark (its own clock
 rule), so every waiter's tablet shows it at its next pull: the tile goes grey and an unsent line
 wears "Agotado" (5.2, section 9). A waiter or cashier on Cocina sees no Agotar (no `pos.sold_out`):
 they still mark from the menu card with a manager's PIN (decision D4).
+
+**Por hoy** (#1728, waiter loop r32, proposed, recommended default "agotado-por-hoy"; design
+addition). A dish that ran out tonight is usually back tomorrow, so "Agotar un platillo" asks
+**¿Hasta cuándo?** above the search with **Por hoy** already chosen and **Hasta que lo quite**
+beside it: marking stays 2 taps, a dish out for days is 3. "Por hoy" is for sale again by itself
+at the start of the next business day (the location's cutoff, the corte's boundary, 5:00 in the
+demo), on every tablet, with no tap. Each **Agotados** row says under the dish who marked it,
+when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names it: "24 dic 21:04 ·
+hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
+card's mark (manager's PIN) is "Por hoy" with no extra question.
 
 ## 6. Cashier flows
 

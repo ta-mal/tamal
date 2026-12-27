@@ -196,7 +196,7 @@ def _line_fact(line: OrderLine, lines: Sequence[OrderLine]) -> LineFact:
         qty = voided_qty(lines, line)
         counted = line if qty == line.qty else line.model_copy(update={"qty": qty})
         gross = line_gross(counted)
-        discount = discount_amount(gross, line.discount)
+        discount = discount_amount(gross, line.discount, qty=counted.qty)  # #1744: some units
         net = gross - discount
         tax = tax_included(net, line.tax_rate)
     return LineFact(

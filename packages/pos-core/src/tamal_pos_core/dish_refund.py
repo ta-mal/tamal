@@ -10,7 +10,9 @@ document, so any order of arrival ends the same.
   share of every discount) shared by unit as a split shares centavos (`money.split_evenly`: the
   first units take the leftover centavos), the units taken in the order of the line's refunds by
   (`at` to the millisecond, then id). Integers only, nothing rounded. A line sold by weight, or
-  with a fractional quantity, is refunded whole (its whole `net`).
+  with a fractional quantity, is refunded whole (its whole `net`). The units a courtesy freed
+  (`Discount.qty`, #1744, proposed) are worth nothing and come last: `net` is shared by the units
+  paid for, which a refund takes first.
 - **Over** (`standing_refunds`): a refund that names an unknown, voided or replaced dish, more of
   a dish than is left of it, an unknown or reversed payment, more than is left on its payment
   (amount plus tip, less the earlier refunds on it), a tip that is not the payment's whole tip
@@ -32,7 +34,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from tamal_contracts.money import counts
+from tamal_contracts.money import counts, courtesy_units
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
     DishRefund,
@@ -51,11 +53,13 @@ counted on the bill, but no drawer's corte lists it."""
 
 @dataclass(frozen=True)
 class LineFact:
-    """What the rule reads of a line: its quantity, its `amounts.net`, and whether it counts."""
+    """What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, and how
+    many of its units a courtesy freed (`Discount.qty`, #1744; 0 when none or the whole line)."""
 
     qty: Decimal
     net: int
     live: bool
+    free: int = 0
 
 
 @dataclass(frozen=True)
@@ -103,10 +107,13 @@ def unit_share(line: LineFact, done: Decimal, qty: Decimal) -> int | None:
     if not line.live or qty <= 0 or done + qty > line.qty:
         return None
     if _whole(line.qty) and _whole(qty) and _whole(done):
-        # `money.split_evenly(net, n)[done : done + qty]` summed, with no list of n units (a
-        # line's quantity may be huge): each unit is `base`, the first `extra` take a centavo
-        base, extra = divmod(line.net, int(line.qty))
-        start, end = int(done), int(done + qty)
+        # `money.split_evenly(net, paid)[done : done + qty]` summed, with no list of units (a
+        # line's quantity may be huge): each unit is `base`, the first `extra` take a centavo.
+        # The units a courtesy freed (#1744) come last and are worth nothing: `net` is what the
+        # paid ones cost, so a refund takes them first.
+        paid = int(line.qty) - line.free
+        base, extra = divmod(line.net, paid)
+        start, end = min(int(done), paid), min(int(done + qty), paid)
         return base * (end - start) + max(0, min(end, extra) - start)
     if done == 0 and qty == line.qty:
         return line.net
@@ -197,7 +204,12 @@ class Refund:
 
 def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:
     lines = {
-        str(line.id): LineFact(qty=line.qty, net=line.amounts.net, live=counts(line))
+        str(line.id): LineFact(
+            qty=line.qty,
+            net=line.amounts.net,
+            live=counts(line),
+            free=courtesy_units(line.discount, line.qty) or 0,
+        )
         for line in order.lines
     }
     payments = {

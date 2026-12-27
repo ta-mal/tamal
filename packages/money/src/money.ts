@@ -63,7 +63,8 @@ const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
 // The facts, read and checked ------------------------------------------------------------------
 
 type DiscountFacts =
-  | { readonly kind: 'courtesy' }
+  // #1744: `units` is how many of a line's units it makes free; null for all of them
+  | { readonly kind: 'courtesy'; readonly units: bigint | null }
   | { readonly kind: 'percent'; readonly percent: bigint }
   | { readonly kind: 'amount'; readonly amount: bigint };
 
@@ -95,12 +96,15 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
   const kind: string = discount.kind;
   const hasPercent = discount.percent != null;
   const hasAmount = discount.amount != null;
+  const units: unknown = discount.qty;
   if (kind === 'courtesy') {
     if (hasPercent || hasAmount) {
       throw new MoneyError(`${where}: a courtesy carries neither percent nor amount`);
     }
-    return { kind };
+    // #1744 (proposed): how many of the line's units, a whole number like the contract's `Count`
+    return { kind, units: units == null ? null : integer(units, `${where}: qty`, 1n, MAX_COUNT) };
   }
+  if (units != null) throw new MoneyError(`${where}: only a courtesy carries qty`);
   if (kind === 'percent') {
     if (!hasPercent || hasAmount) {
       throw new MoneyError(`${where}: a percent discount needs percent and no amount`);
@@ -228,9 +232,34 @@ function grossExact(line: LineFacts): bigint {
   return gross > 0n ? gross : 0n;
 }
 
-function discountExact(base: bigint, discount: DiscountFacts | null): bigint {
+/**
+ * #1744 (proposed, "cortesia-por-plato"): how many of a line of `qty` (millionths) a courtesy
+ * makes free when fewer than all of them; null for the whole line (no `qty` on it, the line has
+ * no more units, or it is sold by weight: its quantity is no whole number). The server's
+ * `courtesy_units`.
+ */
+function courtesyUnits(
+  discount: DiscountFacts | null,
+  qty: bigint | null,
+): { units: bigint; of: bigint } | null {
+  if (discount?.kind !== 'courtesy' || discount.units === null || qty === null) return null;
+  if (qty % QTY_ONE !== 0n || discount.units * QTY_ONE >= qty) return null;
+  return { units: discount.units, of: qty / QTY_ONE };
+}
+
+/**
+ * What a discount takes off `base`. `qty` is the line's quantity in millionths, for a courtesy
+ * on some of its units (#1744): those units' even share of `base`, the first units taking the
+ * leftover centavos (`splitEvenly`'s rule, with no list per unit). Null: the order's.
+ */
+function discountExact(base: bigint, discount: DiscountFacts | null, qty: bigint | null): bigint {
   if (discount === null || base <= 0n) return 0n;
-  if (discount.kind === 'courtesy') return base;
+  if (discount.kind === 'courtesy') {
+    const some = courtesyUnits(discount, qty);
+    if (some === null) return base;
+    const { units, of } = some;
+    return min(base, units * (base / of) + min(units, base % of));
+  }
   if (discount.kind === 'percent') {
     return min(base, divideHalfUp(base * discount.percent, HUNDRED_PERCENT));
   }
@@ -529,9 +558,33 @@ export function lineGross(line: OrderLine): Centavos {
 }
 
 /** What a discount takes off `base`: never more than `base`, and 0 when there is none. */
-export function discountAmount(base: Centavos, discount: Discount | null | undefined): Centavos {
-  const amount = discountExact(integer(base, 'base'), readDiscount(discount, 'discount'));
+export function discountAmount(
+  base: Centavos,
+  discount: Discount | null | undefined,
+  /** #1744: the line's quantity, for a courtesy on some of its units; left out: the order's. */
+  qty?: DecimalString,
+): Centavos {
+  const units = qty === undefined ? null : scaled(qty, MONEY_LIMITS.qty, 'qty');
+  const amount = discountExact(integer(base, 'base'), readDiscount(discount, 'discount'), units);
   return carried(amount, 'discount') as Centavos;
+}
+
+/**
+ * #1744 (proposed, "cortesia-por-plato"): how many units of `line` its courtesy makes free when
+ * that is fewer than all of them, else null (a whole courtesy, any other discount, none). The
+ * line shows "2 × Gringa · 1 cortesía" and the corte lists those units.
+ */
+export function courtesyUnitsOf(line: Pick<OrderLine, 'id' | 'qty' | 'discount'>): number | null {
+  if (line.discount?.kind !== 'courtesy' || line.discount.qty == null) return null;
+  // Only for showing: a line the engine would refuse reads as a plain courtesy, never a crash.
+  try {
+    const where = `line ${line.id}`;
+    const qty = scaled(line.qty, MONEY_LIMITS.qty, `${where}: qty`);
+    const some = courtesyUnits(readDiscount(line.discount, `${where}: discount`), qty);
+    return some === null ? null : Number(some.units);
+  } catch {
+    return null;
+  }
 }
 
 /** A line counts unless it was voided, or superseded by a line that replaced it. */
@@ -599,12 +652,13 @@ export function computeOrder(order: Order): Order {
   const live = rows
     .filter((row) => counts(row.line))
     .map((row) => {
-      const ownDiscount = discountExact(row.gross, row.facts.discount);
+      const ownDiscount = discountExact(row.gross, row.facts.discount, row.facts.qty);
       return { row, ownDiscount, afterOwn: row.gross - ownDiscount };
     });
   const orderDiscount = discountExact(
     sum(live.map((each) => each.afterOwn)),
     readDiscount(order.discount, 'order discount'),
+    null,
   );
   const shared = allocateExact(
     orderDiscount,

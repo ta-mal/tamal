@@ -383,6 +383,7 @@ def authorization(
             allowed.kind.value,
             percent=allowed.percent,
             amount=allowed.amount,
+            qty=allowed.qty,
             reason_code=allowed.reason_code,
             note=allowed.note,
         )
