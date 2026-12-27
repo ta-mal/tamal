@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { isSafeDrop } from '../../../local/safeDrop';
 import type { CajaStamp } from '../../../local/shiftDay';
 import type { CashDesk } from '../../../local/shiftStore';
-import { payoutCorrections } from '../../../local/tipPayout';
+import { uncountedCorrections } from '../../../local/uncountedCorrections';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 
@@ -54,7 +54,8 @@ export function Ledger(props: {
   const { movements, receivedTwice, refused, staffNames } = props.desk;
   const stampOf = props.stampOf ?? ((iso: string) => ({ date: null, time: time(iso) }));
   const hidden = props.hidden ?? new Set<string>();
-  const payoutFixes = payoutCorrections(movements);
+  // #1760: read as the drawer's sum reads them: from the movements the server did not refuse
+  const uncounted = uncountedCorrections(movements.filter((m) => !refused.has(m.id)));
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -125,10 +126,16 @@ export function Ledger(props: {
                     )}
                   </span>
                 )}
-                {payoutFixes.has(m.id) && (
+                {uncounted.get(m.id) === 'payout' && (
                   // #1758 (proposed, "pago-sin-corregir"): another tablet's correction of a payout
                   <span className="cash-refused" role="status" data-testid="cash-payout-fix">
                     {T.payoutFixIgnored}
+                  </span>
+                )}
+                {uncounted.get(m.id) === 'elsewhere' && (
+                  // #1760 (proposed, "corrige-su-cajon"): it corrects no movement of this drawer
+                  <span className="cash-refused" role="status" data-testid="cash-fix-elsewhere">
+                    {T.fixElsewhere}
                   </span>
                 )}
                 {refused.has(m.id) && (
