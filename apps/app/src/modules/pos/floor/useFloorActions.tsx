@@ -1,6 +1,7 @@
 import { hasPermission, type Order } from '@tamal/api-client';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Floor, FloorTable } from '../../../local/queries';
+import { mayHandOverAll } from '../../../local/handOverAll';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
@@ -209,6 +210,57 @@ export function useFloorActions({
     [commands, floorTable, say],
   );
 
+  /**
+   * #1718 "pasar-todas": every open order of a waiter to another, each its own hand-over (the
+   * same `changeWaiter`, so the server checks each as one). An order another tablet took from the
+   * holder meanwhile is left as it is. "Deshacer" hands back those still with the new waiter.
+   */
+  const handOverAll = useCallback(
+    async (orders: readonly Order[], staffId: string, name: string) => {
+      if (commands === null) return;
+      const handed: { id: string; before: string }[] = [];
+      let failed: unknown = null;
+      for (const order of orders) {
+        const now = latest.current.find((each) => each.id === order.id);
+        if (now?.assigned_to !== order.assigned_to) continue;
+        try {
+          await commands.changeWaiter(order.id, staffId);
+          handed.push({ id: order.id, before: order.assigned_to });
+        } catch (error: unknown) {
+          failed ??= error;
+        }
+      }
+      if (handed.length === 0) {
+        throw new Error(failed === null ? D.changedMeanwhile : messageOf(failed));
+      }
+      setTableId(null);
+      if (failed !== null) setFailure(messageOf(failed));
+      say({
+        text: D.handedAll(handed.length, name),
+        undo: async () => {
+          let stale = false;
+          for (const { id, before } of handed) {
+            const now = latest.current.find((each) => each.id === id);
+            if (!undoStillApplies(now, { staffId })) {
+              stale = true;
+              continue;
+            }
+            await commands.changeWaiter(id, before);
+          }
+          if (stale) throw new Error(STALE);
+        },
+      });
+    },
+    [commands, say],
+  );
+  const me = pos?.staffId ?? null;
+  const permissions = pos?.permissions;
+  const mayHandAll = useCallback(
+    (holder: string) =>
+      me !== null && permissions !== undefined && mayHandOverAll(permissions, me, holder),
+    [me, permissions],
+  );
+
   const act = useCallback(
     (action: 'bill' | 'split' | 'move' | 'merge', order: Order) => {
       if (floorTable === null) return;
@@ -265,6 +317,9 @@ export function useFloorActions({
           who={who}
           onAct={act}
           onHandOver={handOver}
+          mayHandAll={mayHandAll}
+          me={me}
+          onHandOverAll={handOverAll}
           onClose={closeSheet}
         />
       )}

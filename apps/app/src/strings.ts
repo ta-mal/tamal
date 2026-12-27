@@ -601,6 +601,23 @@ export const S = {
         waiterPick: 'Toca el nombre de quien la atiende.',
         noWaiters: 'No hay otras personas que puedan tomar cuentas.',
         back: 'Volver',
+        // DECISION (proposed, recommended default, 2026-12-27, #1718 "pasar-todas"): at shift
+        // change a manager (or the waiter herself) hands every open table of a waiter to another
+        // in 3 taps from Mesas: the table's actions, this row, the name.
+        handAll: 'Pasar todas sus mesas a…',
+        handAllMine: 'Pasar todas mis mesas a…',
+        handAllWhich: (name: string, tables: string) => `${name}: ${tables}`,
+        handAllTitle: (name: string) => `Mesas de ${name}`,
+        handAllPick: 'Toca el nombre de quien las atiende.',
+        // "Mesa 1, Mesa 2 y Mesa 4"; past four, "Mesa 1, Mesa 2, Mesa 4 y 3 más".
+        tableList: (titles: readonly string[]) => {
+          const shown = titles.length > 4 ? titles.slice(0, 3) : titles;
+          const rest = titles.length - shown.length;
+          if (rest > 0) return `${shown.join(', ')} y ${rest} más`;
+          return shown.length < 2
+            ? shown.join('')
+            : `${shown.slice(0, -1).join(', ')} y ${shown.at(-1) ?? ''}`;
+        },
         // DECISION (proposed, recommended default, 2026-12-20, #1242): with dishes nobody sent the
         // bill shows on the screen and no paper comes out until the waiter asks for it.
         unsentHeld:
@@ -627,6 +644,9 @@ export const S = {
       done: {
         moved: (from: string, to: string) => `Mesa ${from} pasó a Mesa ${to}.`,
         handed: (label: string, name: string) => `Mesa ${label} ahora la atiende ${name}.`,
+        // #1718: every table of a waiter at once.
+        handedAll: (n: number, name: string) =>
+          n === 1 ? `1 mesa pasó a ${name}.` : `${n} mesas pasaron a ${name}.`,
         undo: 'Deshacer',
         undone: 'Listo, quedó como estaba.',
         changedMeanwhile: 'Otra tablet la cambió antes: no se deshizo.',
@@ -1454,7 +1474,6 @@ export const S = {
       waiterHint: 'Elige quién atiende esta cuenta.',
       waiterNow: (name: string) => `Ahora la atiende ${name}.`,
       noWaiters: 'No hay otras personas que puedan tomar cuentas.',
-      waiterConfirm: (name: string) => `Pasar a ${name}`,
     },
     // DECISION (proposed, 2026-12-14, #169): discounts and courtesies. Anyone selling may ask;
     // a person who may discount (`pos.discount`) gives it, anyone else needs a manager's PIN.

@@ -1,0 +1,93 @@
+{
+  "about": "#1718 (proposed, recommended default \"pasar-todas\"): a manager hands every open order a waiter holds to another in one tap. Read by packages/pos-core/tests/test_hand_over_all_1718.py and apps/app/src/local/handOverAll.vectors.test.ts. A person is UUID(int=n) in canonical form; t is seconds after the order opened. `held`: which orders go (open, `assigned_to` the holder, oldest first). `may`: who is offered it (the holder herself or a `pos.reopen` holder, both makers the server proves). `bulk`: one of the orders after the hand-over, as the server stores it: whose each payment's tip is (`waiter_at`), who holds it (`holder`), in any order of arrival of the devices' pushes (`devices`) and of the events.",
+  "people": { "pedro": 11, "marisol": 13, "ana": 15, "beto": 16, "carla": 17 },
+  "held": [
+    {
+      "name": "only her open orders, oldest first, ties by id",
+      "holder": "ana",
+      "orders": [
+        [1, "ana", "open", 30],
+        [2, "beto", "open", 10],
+        [3, "ana", "closed", 5],
+        [4, "ana", "open", 20],
+        [5, "ana", "cancelled", 1],
+        [6, "ana", "open", 20]
+      ],
+      "expect": [4, 6, 1]
+    },
+    {
+      "name": "a waiter with no open order hands nothing",
+      "holder": "carla",
+      "orders": [
+        [1, "ana", "open", 0],
+        [2, "carla", "closed", 5]
+      ],
+      "expect": []
+    }
+  ],
+  "may": [
+    { "name": "a manager hands any waiter's tables", "me": "marisol", "perms": ["pos.sell", "pos.reopen"], "holder": "ana", "expect": true },
+    { "name": "the waiter hands her own", "me": "ana", "perms": ["pos.sell"], "holder": "ana", "expect": true },
+    { "name": "another waiter is not offered it (the server would mark each hand-over)", "me": "carla", "perms": ["pos.sell"], "holder": "ana", "expect": false },
+    { "name": "the receiver is not offered it either", "me": "beto", "perms": ["pos.sell"], "holder": "ana", "expect": false },
+    { "name": "a manager without pos.sell sells nothing, so hands nothing", "me": "marisol", "perms": ["pos.reopen"], "holder": "ana", "expect": false }
+  ],
+  "bulk": [
+    {
+      "name": "a manager hands Ana's table to Beto: the tip Ana earned stays hers, the next is Beto's",
+      "payments": [[1, 60, 5000, 500], [2, 200, 5000, 700]],
+      "devices": [{ "device": 1, "moves": [[1, 100, "ana", "beto", "marisol"]] }],
+      "unproven": [],
+      "assigned_to": "beto",
+      "expect": { "waiter_at": [[60, "ana"], [200, "beto"]], "holder": "beto", "flagged": false }
+    },
+    {
+      "name": "Ana hands her own table: the same",
+      "payments": [[1, 60, 5000, 500], [2, 200, 5000, 700]],
+      "devices": [{ "device": 1, "moves": [[1, 100, "ana", "beto", "ana"]] }],
+      "unproven": [],
+      "assigned_to": "beto",
+      "expect": { "waiter_at": [[60, "ana"], [200, "beto"]], "holder": "beto", "flagged": false }
+    },
+    {
+      "name": "another waiter's hand-over is stored and marked: it moves no tip and flags the order",
+      "payments": [[1, 60, 5000, 500], [2, 200, 5000, 700]],
+      "devices": [{ "device": 1, "moves": [[1, 100, "ana", "beto", "carla"]] }],
+      "unproven": [1],
+      "assigned_to": "beto",
+      "expect": { "waiter_at": [[60, "ana"], [200, "ana"]], "holder": "ana", "flagged": true }
+    },
+    {
+      "name": "Deshacer is a hand-over back: Beto's minutes are his, the rest Ana's",
+      "payments": [[1, 60, 5000, 500], [2, 101, 2000, 300], [3, 200, 3000, 400]],
+      "devices": [
+        { "device": 1, "moves": [[1, 100, "ana", "beto", "marisol"], [2, 103, "beto", "ana", "marisol"]] }
+      ],
+      "unproven": [],
+      "assigned_to": "ana",
+      "expect": { "waiter_at": [[60, "ana"], [101, "beto"], [200, "ana"]], "holder": "ana", "flagged": false }
+    },
+    {
+      "name": "two tablets: the manager hands it to Beto while Ana, offline, hands it to Carla later; any order ends the same",
+      "payments": [[1, 60, 5000, 500], [2, 200, 5000, 700]],
+      "devices": [
+        { "device": 1, "moves": [[1, 100, "ana", "beto", "marisol"]] },
+        { "device": 2, "moves": [[2, 130, "ana", "carla", "ana"]] }
+      ],
+      "unproven": [],
+      "assigned_to": "carla",
+      "expect": { "waiter_at": [[60, "ana"], [200, "beto"]], "holder": "beto", "flagged": true }
+    },
+    {
+      "name": "two tablets: the manager's bulk and Beto taking the table himself a moment later; any order ends the same",
+      "payments": [[1, 60, 5000, 500], [2, 200, 5000, 700]],
+      "devices": [
+        { "device": 1, "moves": [[1, 100, "ana", "beto", "marisol"]] },
+        { "device": 2, "moves": [[2, 102, "ana", "beto", "beto"]] }
+      ],
+      "unproven": [],
+      "assigned_to": "beto",
+      "expect": { "waiter_at": [[60, "ana"], [200, "beto"]], "holder": "beto", "flagged": true }
+    }
+  ]
+}
