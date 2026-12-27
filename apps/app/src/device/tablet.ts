@@ -127,6 +127,7 @@ export class Tablet {
     await exclusive('staff', () => this.kv.delete('staff'));
   }
 
+  // TODO: #1768 check it is the same pairing (location) the download was asked for
   private async isPaired(): Promise<boolean> {
     return isPaired(await this.kv.get('paired'));
   }

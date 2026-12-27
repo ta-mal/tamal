@@ -51,8 +51,8 @@ export function LockScreen({
   const people = (staff ?? []).filter((p) => p.is_active && p.pin !== null);
   const [chosen, setWho] = useState<PosStaff | null>(null);
   // #1764: the person as the list has them now, so a PIN the manager just changed is the one
-  // checked, not the one the list had when the name was tapped.
-  const who = chosen === null ? null : (people.find((p) => p.id === chosen.id) ?? chosen);
+  // checked, not the one the list had when the name was tapped; one who left the list has no pad.
+  const who = chosen === null ? null : (people.find((p) => p.id === chosen.id) ?? null);
   const [typed, setTyped] = useState(0);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -183,6 +183,7 @@ export function LockScreen({
   const onDigit = useCallback(
     (d: number) => {
       if (who?.pin == null || checking || waitLeft(tries, readClock()) > 0) return;
+      // TODO: #1768 clear the digits when the picked person's PIN length changes mid-entry
       if (digits.current.length >= who.pin.digits) return;
       digits.current.push(d);
       setTyped(digits.current.length);

@@ -66,6 +66,7 @@ class Roster:
 
     def _kept(self, scope: str | None) -> _Kept:
         """A scope's people to write to: made on its first added person."""
+        # TODO: #1768 cap the scopes kept (each written scope stays until the mock restarts)
         return self._scopes.setdefault(scope, _Kept())
 
     def _seen(self, scope: str | None) -> _Kept:
