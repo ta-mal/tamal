@@ -188,6 +188,9 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       now: Date.now,
       pull: async () => {
         await localSync.syncNow();
+        // A sync that another tab ran or that brought nothing still leaves the saved list newer
+        // than the screen's at times: show what the tablet keeps now.
+        await showSaved();
         return localSync.getState().problem === null;
       },
       download: async () => {
@@ -233,11 +236,11 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       },
       // #1764: the staff list rides the sync: a person added or given up shows within a poll
       onStaff: async (change) => {
-        const changed =
-          'all' in change
-            ? await tablet.replaceStaff(change.all, change.at)
-            : await tablet.mergeStaff(change.upserts, change.deletedIds, change.at);
-        if (changed) await showSaved();
+        if ('all' in change) await tablet.replaceStaff(change.all, change.at);
+        else await tablet.mergeStaff(change.upserts, change.deletedIds, change.at);
+        // Always, even when this tab saved nothing: another tab of the same tablet may have
+        // saved the change first (one list, shared storage), and this screen must show it.
+        await showSaved();
         // TODO: #1768 lock the tablet when the person signed in left the list
       },
     });

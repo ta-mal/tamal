@@ -16,6 +16,7 @@ from tamal_contracts.permissions import Role
 from tamal_contracts.sync import PosSnapshot, PullResponse
 from tamal_mock_api import demo
 from tamal_mock_api.app import app
+from tamal_mock_api.state import STATE
 
 client = TestClient(app)
 LOC = str(demo.LOC)
@@ -223,3 +224,12 @@ def test_the_demo_people_stay_as_they_are() -> None:
     gone = client.delete(f"/v1/staff/{demo.ANA}", headers=MANAGER | scope)
     assert gone.status_code == 204
     assert demo.ANA in {s.id for s in Tablet(scope["x-mock-scope"]).snapshot().staff}
+
+
+def test_reading_a_scope_that_added_nobody_keeps_nothing() -> None:
+    # A header value is anything a caller sends: reading it must not grow the mock's memory.
+    scope = str(uuid4())
+    listed = client.get("/v1/staff", headers=MANAGER | {"x-mock-scope": scope})
+    assert listed.status_code == 200
+    Tablet(scope).snapshot()
+    assert scope not in STATE.roster._scopes

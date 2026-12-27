@@ -49,7 +49,10 @@ export function LockScreen({
   onRefresh,
 }: Props) {
   const people = (staff ?? []).filter((p) => p.is_active && p.pin !== null);
-  const [who, setWho] = useState<PosStaff | null>(null);
+  const [chosen, setWho] = useState<PosStaff | null>(null);
+  // #1764: the person as the list has them now, so a PIN the manager just changed is the one
+  // checked, not the one the list had when the name was tapped.
+  const who = chosen === null ? null : (people.find((p) => p.id === chosen.id) ?? chosen);
   const [typed, setTyped] = useState(0);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -83,7 +86,7 @@ export function LockScreen({
   }
 
   // #1764: a person given up leaves the list while picked: their PIN pad goes with them.
-  const pickedGone = who !== null && staff !== null && !people.some((p) => p.id === who.id);
+  const pickedGone = chosen !== null && staff !== null && !people.some((p) => p.id === chosen.id);
   useEffect(() => {
     if (!pickedGone) return;
     digits.current = [];

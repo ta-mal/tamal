@@ -122,7 +122,13 @@ export class Tablet {
     await this.kv.set('unpaired', reason);
     await this.vault.remove('secrets');
     await this.kv.delete('paired');
-    await this.kv.delete('staff');
+    // #1764: under the staff list's lock, so a download on its way cannot save it again after
+    // (`replaceStaff` and `mergeStaff` save only while the tablet is paired).
+    await exclusive('staff', () => this.kv.delete('staff'));
+  }
+
+  private async isPaired(): Promise<boolean> {
+    return isPaired(await this.kv.get('paired'));
   }
 
   async unpairedReason(): Promise<UnpairedReason | null> {
@@ -147,10 +153,11 @@ export class Tablet {
   /**
    * #1764: a download's whole list, taken at `at` by the server's clock, unless the list kept
    * is newer (a pull merged after that download was made). True when the list changed. Under
-   * one lock every tab shares, as `mergeStaff`.
+   * one lock every tab shares, as `mergeStaff`; nothing once the tablet is no longer paired.
    */
   async replaceStaff(staff: PosStaff[], at: string): Promise<boolean> {
     return exclusive('staff', async () => {
+      if (!(await this.isPaired())) return false;
       const kept = await this.loadStaff();
       if (kept !== null && isOlder(at, kept.savedAt)) return false;
       await this.saveStaff(staff, at);
@@ -166,7 +173,7 @@ export class Tablet {
   async mergeStaff(upserts: PosStaff[], deletedIds: string[], at: string): Promise<boolean> {
     return exclusive('staff', async () => {
       const kept = await this.loadStaff();
-      if (kept === null || isOlder(at, kept.savedAt)) return false;
+      if (kept === null || isOlder(at, kept.savedAt) || !(await this.isPaired())) return false;
       const staff = mergeStaff(kept.staff, upserts, deletedIds);
       const changed = JSON.stringify(kept.staff) !== JSON.stringify(staff);
       if (changed || at !== kept.savedAt) await this.saveStaff(staff, at);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Locator, Response } from '@playwright/test';
+import type { Locator, Request, Response, Route } from '@playwright/test';
 import { type BrowserContext, expect, type Page, test } from './base';
 import {
   enter,
@@ -93,6 +93,50 @@ async function plugPrinter(page: Page): Promise<void> {
 async function pushFlags(response: Response): Promise<string[]> {
   const body = (await response.json()) as { results: { flags?: string[] }[] };
   return body.results.flatMap((r) => r.flags ?? []);
+}
+
+/** A request that brings the staff list: the sync's snapshot and pulls, and the download. */
+function bringsStaff(url: string): boolean {
+  const path = new URL(url).pathname;
+  return path === '/v1/pos/snapshot' || path === '/v1/pos/sync/pull';
+}
+
+/**
+ * Watches the tablet's requests that bring the staff list, from the page's start. `quiet()`
+ * waits until every one the page sent has its answer (with the clock paused, a sync started
+ * before can still be on its way: one that reached the mock after a person was added would bring
+ * them by itself). `hold()` keeps every new one at the browser, so none reaches the mock, and
+ * gives back the function that lets them go.
+ */
+function watchStaffRequests(page: Page) {
+  const open = new Set<Request>();
+  page.on('request', (r) => {
+    if (bringsStaff(r.url())) open.add(r);
+  });
+  const close = (r: Request) => open.delete(r);
+  page.on('requestfinished', close);
+  page.on('requestfailed', close);
+  const held = new Map<Request, Route>();
+  const sent = () => [...open].filter((r) => !held.has(r)).length;
+  const quiet = () => expect.poll(sent, { timeout: 15_000 }).toBe(0);
+  return {
+    quiet,
+    async hold(): Promise<() => Promise<void>> {
+      const matches = (url: URL) => bringsStaff(url.href);
+      const keep = (route: Route) => {
+        held.set(route.request(), route);
+      };
+      await page.route(matches, keep);
+      await quiet();
+      return async () => {
+        await page.unroute(matches, keep);
+        const routes = [...held.values()];
+        held.clear();
+        // A request the page gave up on while it waited is already over: nothing to let go.
+        await Promise.all(routes.map((route) => route.continue().catch(() => undefined)));
+      };
+    },
+  };
 }
 
 test.describe('a new person reaches the tablet within seconds (#1764)', () => {
@@ -202,16 +246,20 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
     context,
   }) => {
     const scope = await ownTeam(context);
+    const watch = watchStaffRequests(page);
     await page.clock.install();
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     // From here no timer runs: no 5-second sync, no 5-minute download. Only the picker asks.
     await page.clock.pauseAt(Date.now() + 1_000);
+    await watch.quiet(); // a sync already on its way has its answer before Rosa exists
     const rosa = await addWaiter(page, scope, 'Rosa', '6061');
     try {
       // The picker last asked when the tablet was paired: over 15 seconds ago now.
       await page.clock.setSystemTime(Date.now() + 60_000);
+      const asked = page.waitForRequest((r) => bringsStaff(r.url()));
       await lockTablet(page);
+      await asked; // the picker asked on showing
       await expect(person(page, 'Rosa')).toBeVisible({ timeout: 10_000 });
     } finally {
       await giveUp(page, scope, rosa);
@@ -223,13 +271,18 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
     context,
   }) => {
     const scope = await ownTeam(context);
+    const watch = watchStaffRequests(page);
     await page.clock.install();
     await pairByLink(page);
     await expect(person(page, 'Ana')).toBeVisible();
     await page.clock.pauseAt(Date.now() + 1_000);
+    // Every request already sent has its answer and any new one waits at the browser: Rosa,
+    // added now, reaches this tablet only through the link.
+    const letGo = await watch.hold();
     const rosa = await addWaiter(page, scope, 'Rosa', '6061');
     try {
       await expect(person(page, 'Rosa')).toHaveCount(0);
+      await letGo();
       await expect(refreshLink(page)).toBeEnabled();
       await refreshLink(page).click();
       await expect(page.getByText('Lista al día.')).toBeVisible({ timeout: 10_000 });

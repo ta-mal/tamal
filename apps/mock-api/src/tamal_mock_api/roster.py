@@ -65,13 +65,19 @@ class Roster:
         self._scopes: dict[str | None, _Kept] = {}
 
     def _kept(self, scope: str | None) -> _Kept:
+        """A scope's people to write to: made on its first added person."""
         return self._scopes.setdefault(scope, _Kept())
+
+    def _seen(self, scope: str | None) -> _Kept:
+        """A scope's people to read: a scope that added nobody keeps nothing (a read of any
+        header value never grows the mock's memory)."""
+        return self._scopes.get(scope) or _Kept()
 
     # What Personal writes ---------------------------------------------------------------------
 
     def rows(self, scope: str | None) -> list[i.Staff]:
         """Everyone `GET /v1/staff` lists: the demo's people, then the ones this scope added."""
-        return [*demo.STAFF, *self._kept(scope).rows.values()]
+        return [*demo.STAFF, *self._seen(scope).rows.values()]
 
     def add(self, scope: str | None, body: i.StaffCreate) -> i.Staff:
         row = i.Staff(
@@ -94,7 +100,7 @@ class Roster:
     def change(self, scope: str | None, row: i.Staff) -> None:
         """An edit (already settled: a PIN the change cleared says `has_pin` false). A demo
         person's is echoed, not kept."""
-        kept = self._kept(scope)
+        kept = self._seen(scope)
         if row.id not in kept.rows:
             return
         kept.rows[row.id] = row
@@ -104,7 +110,7 @@ class Roster:
 
     def give_up(self, scope: str | None, row: i.Staff) -> None:
         """`DELETE /v1/staff/{id}`: dado de baja. Their history keeps their name."""
-        kept = self._kept(scope)
+        kept = self._seen(scope)
         if row.id not in kept.rows:
             return
         old = kept.rows[row.id]
@@ -112,7 +118,7 @@ class Roster:
         kept.marks[row.id] = self._next()
 
     def set_pin(self, scope: str | None, staff_id: UUID, digits: str) -> None:
-        kept = self._kept(scope)
+        kept = self._seen(scope)
         old = kept.rows.get(staff_id)
         if old is None:
             return
@@ -123,7 +129,7 @@ class Roster:
     # What a device of the location is given and checked against --------------------------------
 
     def _pins(self, scope: str | None) -> dict[UUID, _Pin]:
-        return {**_DEMO_PINS, **self._kept(scope).pins}
+        return {**_DEMO_PINS, **self._seen(scope).pins}
 
     def member(self, scope: str | None, staff_id: UUID) -> i.Staff | None:
         """The person, if they may enter on a device of the location now: active and working
@@ -190,7 +196,7 @@ class Roster:
 
     def marks(self, scope: str | None) -> dict[UUID, int]:
         """The number of each kept person's last change."""
-        return dict(self._kept(scope).marks)
+        return dict(self._seen(scope).marks)
 
     def changes(
         self, ids: list[UUID], verifier_key: bytes, scope: str | None
