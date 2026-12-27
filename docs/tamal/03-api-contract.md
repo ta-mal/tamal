@@ -2653,6 +2653,11 @@ was cooked before that screen saw the remake, and the remake is then a dish of i
 rewritten and no clock is compared: the answer is a function of the order's events, so every device and the
 server agree in any order of arrival (`tamal_pos_core.replacements`, the tablet's
 `apps/app/src/local/remakeReplaces.ts`, vectors `packages/pos-core/tests/vectors/remake_replaces.json`).
+Ids in `line_ids`, `remake_ids` and `replaces` count only in their canonical spelling. A replaced dish is
+ready, for the floor's tile, once every REHACER of it still standing (not replaced itself) has a counted
+`kitchen_ready` naming it in `remake_ids` (`Replacements.ready`). The screens add one guard of their own: a
+dish or a REHACER is struck only by a remake that shows where it shows (the same station, sent inside the
+Cocina's 12-hour window), so one sent to another station or dated past the window hides nothing.
 The server stores `data.replaces` as sent and flags nothing for it. The shift report counts every remake
 once, replacing or not.
 

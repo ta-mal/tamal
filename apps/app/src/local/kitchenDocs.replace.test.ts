@@ -1,0 +1,70 @@
+import type { Order, OrderEvent, Station } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { lineOf, MINUTE, openOrderOf, T0_MS } from '../modules/pos/floor/orders.testing';
+import { id } from './fixtures.testing';
+import { kitchenTickets } from './kitchenDocs';
+import { readyTickets } from './kitchenListas';
+
+/**
+ * #1673: a remake strikes a dish's ticket only when it shows where the ticket shows (the same
+ * station, inside the 12-hour window). One a modified tablet sends to another station, or dates
+ * past the window, hides nothing: the cook still sees the dish to make. Fixed clocks only.
+ */
+
+const at = (minutes: number) => new Date(T0_MS + minutes * MINUTE).toISOString();
+const KITCHEN = id(700);
+const BAR = id(701);
+const STATIONS = [
+  { id: KITCHEN, name: 'Cocina', kind: 'kitchen' },
+  { id: BAR, name: 'Barra', kind: 'bar' },
+] as unknown as Station[];
+const WAITER = id(311);
+const STAFF = new Map([[WAITER, false]]);
+const line = (n: number) => id(900 + n);
+
+let serial = 0;
+const ev = (kind: string, minutes: number, data: Record<string, unknown>) =>
+  ({
+    id: id(8500 + (serial += 1)),
+    kind,
+    at: at(minutes),
+    by: WAITER,
+    data,
+  }) as unknown as OrderEvent;
+const sent = ev('sent', 5, { station_id: KITCHEN, line_ids: [line(1)] });
+
+function orderOf(events: OrderEvent[]): Order {
+  return { ...openOrderOf(1, { lines: [lineOf(1, 'Gringa', 6500, { sent_at: at(5) })] }), events };
+}
+
+const now = T0_MS + 20 * MINUTE;
+const pending = (order: Order, station = KITCHEN) =>
+  kitchenTickets([order], STATIONS, station, now, STAFF);
+
+describe('a remake strikes only where it shows (#1673)', () => {
+  it('a remake to the same station replaces the open ticket', () => {
+    const order = orderOf([sent, ev('line_remade', 7, { line_id: line(1), station_id: KITCHEN })]);
+    const tickets = pending(order);
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]?.remake?.replaces).toBe(true);
+    expect(readyTickets([order], STATIONS, KITCHEN, now, STAFF)[0]?.replaced).toBe(true);
+  });
+
+  it('a remake sent to another station leaves the ticket to cook, unstruck', () => {
+    const elsewhere = ev('line_remade', 7, { line_id: line(1), station_id: BAR });
+    const order = orderOf([sent, elsewhere]);
+    const tickets = pending(order);
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]?.lines[0]?.replaced).toBe(false);
+    expect(tickets[0]?.lineIds).toEqual([line(1)]);
+    expect(pending(order, BAR)[0]?.remake?.replaces).toBe(false);
+    expect(readyTickets([order], STATIONS, KITCHEN, now, STAFF)).toEqual([]);
+  });
+
+  it('a remake dated past the 12-hour window leaves the ticket to cook, unstruck', () => {
+    const old = ev('line_remade', -13 * 60, { line_id: line(1), station_id: KITCHEN });
+    const tickets = pending(orderOf([sent, old]));
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]?.lines[0]?.replaced).toBe(false);
+  });
+});

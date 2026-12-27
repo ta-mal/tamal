@@ -20,7 +20,13 @@ interface EventSpec {
 interface Case {
   name: string;
   events: EventSpec[];
-  expect: { first: string[]; remakes: string[]; replacing: string[]; count: number };
+  expect: {
+    first: string[];
+    remakes: string[];
+    replacing: string[];
+    ready?: string[];
+    count: number;
+  };
 }
 const VECTORS = JSON.parse(
   readFileSync(
@@ -81,12 +87,14 @@ describe('what a Rehacer replaces reads as on the server, in every order of arri
       const first = each.expect.first.map((x) => VECTORS.lines[x]).sort();
       const remakes = each.expect.remakes.map((x) => VECTORS.ids[x]).sort();
       const replacing = each.expect.replacing.map((x) => VECTORS.ids[x]).sort();
+      const ready = (each.expect.ready ?? []).map((x) => VECTORS.lines[x]).sort();
       for (const arrival of permutations(events)) {
         const order = { id: 'o1', lines: LINES, events: arrival } as unknown as Order;
         const got = replacementsOf(order, STAFF);
         expect([...got.firstTickets].sort()).toEqual(first);
         expect([...got.remakes].sort()).toEqual(remakes);
         expect([...got.replacing].sort()).toEqual(replacing);
+        expect([...got.ready].sort()).toEqual(ready);
         expect(remakeTotals([order]).count).toBe(each.expect.count);
       }
     });

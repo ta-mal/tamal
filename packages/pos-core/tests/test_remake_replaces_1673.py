@@ -83,12 +83,14 @@ def test_the_vectors_in_every_order_of_arrival(case: dict[str, Any]) -> None:
     first = {UUID(LINES[x]) for x in want["first"]}
     remakes = {UUID(IDS[x]) for x in want["remakes"]}
     replacing = {UUID(IDS[x]) for x in want["replacing"]}
+    ready = {UUID(LINES[x]) for x in want.get("ready", [])}
     for arrival in itertools.permutations(events):
         document = _order(list(arrival))
         got = replacements(document, staff=staff)
         assert got.first_tickets == first, case["name"]
         assert got.remakes == remakes, case["name"]
         assert got.replacing == replacing, case["name"]
+        assert got.ready == ready, case["name"]
         count, _, _ = remake_totals([document])
         assert count == want["count"], case["name"]
 

@@ -87,6 +87,7 @@ import {
   recordEventVouched,
   recordKitchenReady,
   recordServed,
+  replacementsAt,
 } from './kitchenDocs';
 import { recordKitchenRecalled } from './kitchenRecall';
 import {
@@ -102,7 +103,7 @@ import {
   type VoidInfo,
 } from './queries';
 import { redactOrderTexts } from './redactText';
-import { replacementsOf, replacesFor } from './remakeReplaces';
+import { replacesFor } from './remakeReplaces';
 import { markWrites } from './availability';
 import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
@@ -1182,7 +1183,8 @@ export function createOrderCommands(
         if (!order || !context || !event || !line || !station) return null;
         const reason = event.reason_code ?? null;
         // #1673: what this tablet knows now: the dish's ticket was still open, so this replaces it.
-        const replaces = replacementsOf(order, await readKitchenStaff(db)).replacing.has(eventId);
+        const kitchen = await readKitchenStaff(db);
+        const replaces = replacementsAt(order, kitchen, stations, clock()).replacing.has(eventId);
         return {
           job: {
             id: `${orderId}:${station.id}:remake:${eventId}`,
@@ -1825,6 +1827,7 @@ export function createOrderCommands(
             const stationId =
               stations.find((s) => s.id === line?.station_id)?.id ?? fallback?.id ?? null;
             // #1673: it comes after the newest REHACER of the dish this tablet holds, if any.
+            // TODO: #1680 tell the waiter when the remake replaced the open ticket.
             const replaces = replacesFor(order, lineId);
             const after = recordRemake(order, lineId, { ...input, stationId, replaces }, actor);
             eventId = after.events?.at(-1)?.id ?? '';

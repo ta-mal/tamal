@@ -28,6 +28,11 @@ export interface Replacements {
   remakes: Set<string>;
   /** The remakes that replace a ticket: their REHACER says "REEMPLAZA al anterior". */
   replacing: Set<string>;
+  /**
+   * The dishes of `firstTickets` whose every REHACER still standing was marked Listo: ready, as
+   * the floor's tile reads it (their first ticket's "Listo" never names them).
+   */
+  ready: Set<string>;
   /** The screens' own: the remakes that replace each dish's first ticket or each remake, by id. */
   by: Map<string, OrderEvent[]>;
 }
@@ -62,22 +67,44 @@ function targetsOf(remakes: ReturnType<typeof remakesOf>): Map<string, Target> {
   return targets;
 }
 
-/** Following the pointers from `start`'s target comes back to `start` (a modified tablet). */
-function loopsBack(start: string, targets: ReadonlyMap<string, Target>): boolean {
-  const seen = new Set<string>();
-  let step = targets.get(start);
-  while (step != null && 'remake' in step && !seen.has(step.remake)) {
-    if (step.remake === start) return true;
-    seen.add(step.remake);
-    step = targets.get(step.remake);
+/**
+ * The remakes on a loop of pointers (a modified tablet): following the pointers from one comes
+ * back to it. Each remake has at most one pointer, so one walk per remake, each visited once.
+ */
+function onLoops(targets: ReadonlyMap<string, Target>): Set<string> {
+  const done = new Set<string>();
+  const loops = new Set<string>();
+  for (const start of targets.keys()) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let step: string | null = start;
+    while (step !== null && !done.has(step) && !onPath.has(step)) {
+      path.push(step);
+      onPath.add(step);
+      const next: Target | undefined = targets.get(step);
+      step = next != null && 'remake' in next ? next.remake : null;
+    }
+    if (step !== null && onPath.has(step)) {
+      for (const id of path.slice(path.indexOf(step))) loops.add(id);
+    }
+    for (const id of path) done.add(id);
   }
-  return false;
+  return loops;
 }
 
-/** What the remakes of `order` replace, as every screen and the server read it. */
-export function replacementsOf(order: Order, kitchen: KitchenStaff): Replacements {
+/**
+ * What the remakes of `order` replace, as every screen and the server read it. `shows` (the
+ * screens' guard, `replacementsAt`): whether the `remake` replacing `replaced` (a dish's line id
+ * or a remake's id) shows where `replaced` does; one that does not replaces nothing.
+ */
+export function replacementsOf(
+  order: Order,
+  kitchen: KitchenStaff,
+  shows?: (replaced: string, remake: OrderEvent) => boolean,
+): Replacements {
   const remakes = remakesOf(order);
   const targets = targetsOf(remakes);
+  const loops = onLoops(targets);
   const vouched = vouchedIds(order);
   const readyLines = readyLineIds(order, kitchen);
   const readyRemakes = readyRemakeIds(order, kitchen);
@@ -85,24 +112,31 @@ export function replacementsOf(order: Order, kitchen: KitchenStaff): Replacement
     firstTickets: new Set(),
     remakes: new Set(),
     replacing: new Set(),
+    ready: new Set(),
     by: new Map(),
   };
   for (const [id, { event, lineId }] of remakes) {
     const target = targets.get(id) ?? null;
-    if (target === null || !isProven(event, vouched) || loopsBack(id, targets)) continue;
-    let replaced: string;
-    if ('first' in target) {
-      if (readyLines.has(lineId)) continue;
-      found.firstTickets.add(lineId);
-      replaced = lineId;
-    } else {
-      if (readyRemakes.has(target.remake)) continue;
-      found.remakes.add(target.remake);
-      replaced = target.remake;
-    }
+    // TODO: #1681 a remake by someone the staff list shows without pos.sell replaces nothing.
+    if (target === null || !isProven(event, vouched) || loops.has(id)) continue;
+    const first = 'first' in target;
+    const replaced = first ? lineId : target.remake;
+    if ((first ? readyLines : readyRemakes).has(replaced)) continue;
+    if (shows !== undefined && !shows(replaced, event)) continue;
+    (first ? found.firstTickets : found.remakes).add(replaced);
     found.replacing.add(id);
-    found.by.set(replaced, [...(found.by.get(replaced) ?? []), event]);
+    const by = found.by.get(replaced);
+    if (by === undefined) found.by.set(replaced, [event]);
+    else by.push(event);
   }
+  // A dish whose first ticket was replaced is ready once every REHACER of it still standing (not
+  // replaced itself) was marked Listo: what the floor's tile reads for that dish.
+  const standing = new Map<string, boolean>();
+  for (const [id, { lineId }] of remakes) {
+    if (!found.firstTickets.has(lineId) || found.remakes.has(id)) continue;
+    standing.set(lineId, (standing.get(lineId) ?? true) && readyRemakes.has(id));
+  }
+  for (const [lineId, ready] of standing) if (ready) found.ready.add(lineId);
   return found;
 }
 
@@ -114,11 +148,10 @@ export function replacementsOf(order: Order, kitchen: KitchenStaff): Replacement
 export function replacesFor(order: Order, lineId: string): string | null {
   const remakes = remakesOf(order);
   const targets = targetsOf(remakes);
+  const loops = onLoops(targets);
   const pointedAt = new Set<string>();
   for (const [id, target] of targets) {
-    if (target !== null && 'remake' in target && !loopsBack(id, targets)) {
-      pointedAt.add(target.remake);
-    }
+    if (target !== null && 'remake' in target && !loops.has(id)) pointedAt.add(target.remake);
   }
   const heads = [...remakes.values()]
     .filter((each) => each.lineId === lineId && !pointedAt.has(each.event.id))

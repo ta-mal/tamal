@@ -214,6 +214,37 @@ export function stationOf(event: OrderEvent, stations: readonly Station[]): stri
   return fallback?.id ?? null;
 }
 
+/**
+ * #1673: what the remakes of `order` replace on the screens (Cocina, "Listas", the floor's tile,
+ * the printed REHACER). A dish or a REHACER is struck only by a remake that shows where it shows:
+ * the same station, sent inside the `KITCHEN_HOURS` window. A remake a modified tablet sent to
+ * another station, or dated past the window, hides nothing, so no dish is left to nobody.
+ */
+export function replacementsAt(
+  order: Order,
+  kitchen: KitchenStaff,
+  stations: readonly Station[],
+  nowMs: number,
+): Replacements {
+  const since = nowMs - KITCHEN_HOURS * 3600_000;
+  const stationOfId = new Map<string, string | null>();
+  for (const event of order.events ?? []) {
+    if (event.kind === 'line_remade') stationOfId.set(event.id, stationOf(event, stations));
+    if (event.kind !== 'sent' || !Array.isArray(event.data?.line_ids)) continue;
+    for (const id of event.data.line_ids) {
+      if (typeof id === 'string' && !stationOfId.has(id)) {
+        stationOfId.set(id, stationOf(event, stations));
+      }
+    }
+  }
+  return replacementsOf(
+    order,
+    kitchen,
+    (replaced, remake) =>
+      Date.parse(remake.at) >= since && stationOfId.get(replaced) === stationOf(remake, stations),
+  );
+}
+
 /** A dish as a Cocina ticket shows it (#1658: and a "Listas" row). */
 export function kitchenLineView(
   line: OrderLine,
@@ -319,7 +350,7 @@ export function kitchenTickets(
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket.
     const ready = readyLineIds(order, kitchen);
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
-    const replaced = replacementsOf(order, kitchen);
+    const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));

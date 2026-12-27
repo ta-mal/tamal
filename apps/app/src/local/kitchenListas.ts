@@ -1,10 +1,15 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
 import { remadeLine } from './corteRemakes';
-import { KITCHEN_HOURS, kitchenLineView, type KitchenLineView, stationOf } from './kitchenDocs';
+import {
+  KITCHEN_HOURS,
+  kitchenLineView,
+  type KitchenLineView,
+  replacementsAt,
+  stationOf,
+} from './kitchenDocs';
 import { countedReady, idsOf } from './kitchenRecall';
 import { liveLineIds } from './orderDocs';
-import { replacementsOf } from './remakeReplaces';
 
 /**
  * #1658 (proposed, recommended default, waiter loop r20): Cocina's "Listas". The station's tickets
@@ -89,7 +94,7 @@ export function readyTickets(
     if (order.status === 'cancelled') continue;
     const counted = countedReady(order, kitchen);
     // #1673: a ticket a "Rehacer" replaced is off the pending list too, so it is here, struck.
-    const replaced = replacementsOf(order, kitchen);
+    const replaced = replacementsAt(order, kitchen, stations, nowMs);
     if (counted.length === 0 && replaced.by.size === 0) continue;
     const byLine = coverOf(counted, 'line_ids');
     const byRemake = coverOf(counted, 'remake_ids');

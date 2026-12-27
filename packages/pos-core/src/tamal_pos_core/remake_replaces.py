@@ -47,6 +47,9 @@ class Replacements:
     """The remakes (event ids) a later remake replaced: their REHACER is struck too."""
     replacing: frozenset[UUID]
     """The remakes that replace a ticket: their REHACER says so ("REEMPLAZA al anterior")."""
+    ready: frozenset[UUID]
+    """The dishes of `first_tickets` whose every REHACER still standing was marked Listo: ready,
+    as the floor's tile reads it (their first ticket's "Listo" never names them)."""
 
 
 def _canonical(raw: object) -> UUID | None:
@@ -79,42 +82,61 @@ def _targets(order: Order, remakes: Mapping[UUID, OrderEvent]) -> dict[UUID, UUI
     return found
 
 
-def _loops_back(start: UUID, targets: Mapping[UUID, UUID | str | None]) -> bool:
-    """Following the pointers from `start`'s target comes back to `start` (a modified tablet)."""
-    seen: set[UUID] = set()
-    step = targets.get(start)
-    while isinstance(step, UUID) and step not in seen:
-        if step == start:
-            return True
-        seen.add(step)
-        step = targets.get(step)
-    return False
+def _on_loops(targets: Mapping[UUID, UUID | str | None]) -> set[UUID]:
+    """The remakes on a loop of pointers (a modified tablet): following the pointers from one
+    comes back to it. Each remake has at most one pointer, so one walk per remake, each visited
+    once."""
+    done: set[UUID] = set()
+    loops: set[UUID] = set()
+    for start in targets:
+        path: list[UUID] = []
+        on_path: set[UUID] = set()
+        step: UUID | None = start
+        while step is not None and step not in done and step not in on_path:
+            path.append(step)
+            on_path.add(step)
+            following = targets.get(step)
+            step = following if isinstance(following, UUID) else None
+        if step is not None and step in on_path:
+            loops.update(path[path.index(step) :])
+        done.update(path)
+    return loops
 
 
 def replacements(order: Order, *, staff: Staff) -> Replacements:
     """What the remakes of `order` replace. Pass the current staff list, the one the tablets get."""
-    remakes = {
-        event.id: event
-        for event in order.events
-        if (line := remade_line(order, event)) is not None and line.sent_at is not None
-    }
+    lines: dict[UUID, UUID] = {}
+    remakes: dict[UUID, OrderEvent] = {}
+    for event in order.events:
+        line = remade_line(order, event)
+        if line is not None and line.sent_at is not None:
+            remakes[event.id] = event
+            lines[event.id] = line.id
     targets = _targets(order, remakes)
+    loops = _on_loops(targets)
     vouched = vouched_events(order)
-    ready_lines = kitchen_ready_lines(order, staff=staff)
+    ready_lines = kitchen_ready_lines(order, staff=staff, canonical=True)
     ready_remakes = kitchen_ready_remakes(order, staff=staff)
     first: set[UUID] = set()
     replaced: set[UUID] = set()
     replacing: set[UUID] = set()
     for remake_id, event in remakes.items():
         target = targets[remake_id]
-        if not counts(event, vouched) or target is None or _loops_back(remake_id, targets):
+        # TODO: #1681 a remake by someone the staff list shows without pos.sell replaces nothing.
+        if not counts(event, vouched) or target is None or remake_id in loops:
             continue
         if target == _FIRST:
-            line = remade_line(order, event)
-            if line is not None and line.id not in ready_lines:
-                first.add(line.id)
+            if lines[remake_id] not in ready_lines:
+                first.add(lines[remake_id])
                 replacing.add(remake_id)
         elif isinstance(target, UUID) and target not in ready_remakes:
             replaced.add(target)
             replacing.add(remake_id)
-    return Replacements(frozenset(first), frozenset(replaced), frozenset(replacing))
+    # A dish whose first ticket was replaced is ready once every REHACER of it still standing
+    # (not replaced itself) was marked Listo: what the floor's tile reads for that dish.
+    standing: dict[UUID, bool] = {}
+    for remake_id, line_id in lines.items():
+        if line_id in first and remake_id not in replaced:
+            standing[line_id] = standing.get(line_id, True) and remake_id in ready_remakes
+    ready = frozenset(line_id for line_id, done in standing.items() if done)
+    return Replacements(frozenset(first), frozenset(replaced), frozenset(replacing), ready)

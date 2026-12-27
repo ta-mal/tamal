@@ -386,7 +386,7 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   one is open. After the dish's Listo (or once served) it is a REHACER of its own, as above. The
   waiter's taps do not change; the corte counts every remake once either way. The order of the
   facts decides (a Listo the kitchen tapped before it saw the remake keeps the dish cooked), never
-  a tablet's clock.
+  a tablet's clock. The table's tile reads the replaced dish ready once its REHACER has its Listo.
 
 ### 5.7 Move, join, hand over (rows 17 to 19)
 
