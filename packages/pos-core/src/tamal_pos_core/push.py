@@ -3,6 +3,7 @@
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -331,11 +332,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         # this push is not read, nor one the server refuses (security review), so a correction
         # sent ahead of its receipt, or of a refused one, is a manager's (`flags_of_cash_movement`)
         aim = movement.corrects_id
-        target = (
-            None
-            if aim is None or aim in ctx.refused_cash
-            else cash.get(aim) or ctx.corrected.get(aim)
-        )
+        target = None if aim is None else _held_cash(aim, cash, ctx)
         merged_cash = _skewed(
             PushEntity.cash_movement,
             merge_cash_movement(
@@ -345,6 +342,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 shifts.get(movement.shift_id),
                 signed=sent_cash.pop(movement.id, None),  # #1026: first copy only, as orders
                 target=target,
+                # #1760: and the rest of its chain, read the same way
+                held=partial(_held_cash, cash=cash, ctx=ctx),
             ),
             skewed,
         )
@@ -388,6 +387,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         pin_sessions=list(changed_sessions.values()),
         backed_by=backed_by,
     )
+
+
+def _held_cash(
+    aim: UUID, cash: Mapping[UUID, CashMovement], ctx: PushContext
+) -> CashMovement | None:
+    """A movement the server holds for a correction to point at: stored, or merged earlier in
+    this push (`cash`), or one the caller loaded as a correction's target (`ctx.corrected`);
+    never one the server refuses."""
+    return None if aim in ctx.refused_cash else cash.get(aim) or ctx.corrected.get(aim)
 
 
 def _in_sight(

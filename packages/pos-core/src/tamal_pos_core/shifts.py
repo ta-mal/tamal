@@ -26,6 +26,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
+from tamal_pos_core.correction_chain import uncounted_corrections
 from tamal_pos_core.corte_voids import kitchen_voids as kitchen_voids
 from tamal_pos_core.dish_refund import cash_out, drawer_refunds
 from tamal_pos_core.left_cash import left_by_close
@@ -39,7 +40,6 @@ from tamal_pos_core.table_cash import (
 )
 from tamal_pos_core.table_cash import at_table as at_table
 from tamal_pos_core.table_cash import received_from as received_from
-from tamal_pos_core.tip_payout import payout_corrections
 
 
 def standing_float(shift: Shift) -> int:
@@ -336,10 +336,11 @@ def expected_cash_of(
     (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
     the register after its close while this one was open), plus what came in, minus what went
     out (#1576: a waiter's card tips paid out, `tip_payout`, too) and what was withdrawn, plus
-    the signed effect of the corrections (#1758: none of a payout's), less what of a
-    waiter's cash left the drawer again (`table_cash`: a refund the drawer paid, #1475, #1485;
-    #1489: with another drawer's waiters' cash this one paid back, `refunds_paid_by`). Orders
-    and movements of other shifts are ignored."""
+    the signed effect of the corrections (#1758: none of a payout's; #1760: only those that
+    correct, through their chain, a movement of this drawer: `uncounted_corrections`), less
+    what of a waiter's cash left the drawer again (`table_cash`: a refund the drawer paid,
+    #1475, #1485; #1489: with another drawer's waiters' cash this one paid back,
+    `refunds_paid_by`). Orders and movements of other shifts are ignored."""
     listed = list(orders)
     held = list(shifts)
     counted = counted_payments_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
@@ -351,7 +352,8 @@ def expected_cash_of(
     by_kind = dict.fromkeys(CashMovementKind, 0)
     every = list(cash_movements)
     movements = [m for m in every if m.shift_id == shift.id]
-    fixes = payout_corrections(movements)  # #1758 (proposed): a payout's fix changes nothing
+    # #1758, #1760 (proposed): a correction of a payout, or one whose chain leaves the drawer
+    fixes = uncounted_corrections(movements)
     for movement in (m for m in movements if m.id not in fixes):
         by_kind[movement.kind] += movement.amount
     out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
