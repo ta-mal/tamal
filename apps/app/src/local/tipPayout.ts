@@ -36,6 +36,7 @@ export function owedByDrawer(pay: Payment, order: Order): boolean {
   // #1693: the table the order had when it was paid, not now: a bar tab seated after its tip
   // (no PIN) must not turn the drawer's tip into a waiter's, nor "Deshacer" turn it back.
   // TODO: #1643 decide a waiter's named order with no table (#1246).
+  // TODO: #1702 ignore a back-dated or unproven `table_changed` here, as hand-overs do.
   return (
     pay.method === 'cash' &&
     tableWhen(order, pay.created_at) !== null &&
