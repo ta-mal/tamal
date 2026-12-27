@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -63,9 +64,11 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-def _caller(auth: DeviceAuth) -> Caller:
-    """The device behind the request: the one the token names, or the demo device."""
-    return DEVICES.caller(auth.credentials if auth else None)
+def _caller(auth: DeviceAuth, request: Request) -> Caller:
+    """The device behind the request: the one the token names, or the demo device. #1764: with
+    the request's `X-Mock-Scope`, whose team (`roster.py`) it sees."""
+    found = DEVICES.caller(auth.credentials if auth else None)
+    return replace(found, scope=request.headers.get("x-mock-scope"))
 
 
 def _numbers(version: str) -> tuple[int, ...]:
@@ -126,7 +129,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "settings": STATE.pos_settings(),
             "menu_items": STATE.menu_items(),
             "modifier_groups": STATE.modifier_groups(),
-            "staff": pos_staff(caller.verifier_key),
+            "staff": pos_staff(caller.verifier_key, caller.scope),
             "open_orders": open_orders,
             "open_shifts": STATE.open_shifts(),
             "shift_orders": shift_orders,
@@ -156,7 +159,8 @@ def pull_pos_changes(
     again. Since v0.47.0 (#870) send `outbox_count` and `outbox_oldest_at` on every pull: the
     guest checkout's freshness gate reads them (section 9)."""
     note_outbox(caller.device.id, outbox_count)
-    page = STATE.pull(cursor, limit)
+    # #1764: with the team's changes, each person's verifier made for this device
+    page = STATE.pull(cursor, limit, verifier_key=caller.verifier_key, scope=caller.scope)
     return PullResponse(
         cursor=page.cursor,
         has_more=page.has_more,
@@ -236,7 +240,8 @@ def push_pos_changes(
             body,
             received_at=now,
             device_id=caller.device.id,
-            proof_keys=proof_keys(caller.verifier_key),
+            proof_keys=proof_keys(caller.verifier_key, caller.scope),
+            scope=caller.scope,
         )
     else:
         # Without a token only the demo devices may be named: a paired device's work is
