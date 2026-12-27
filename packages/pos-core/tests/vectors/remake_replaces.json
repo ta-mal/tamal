@@ -483,6 +483,33 @@
         { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
       ],
       "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 a line id in remake_ids names no remake: the served is the dish's first ticket",
+      "events": [
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "data": { "line_ids": ["L1"], "remake_ids": ["L1"] }
+        },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 an app before 0.15.0 serves a replaced dish naming no REHACER: read as its first ticket served",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        {
+          "id": "K1",
+          "kind": "kitchen_ready",
+          "by": "cook",
+          "data": { "line_ids": [], "remake_ids": ["M1"] }
+        },
+        { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L1"] } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
     }
   ]
 }
