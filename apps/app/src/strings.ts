@@ -599,7 +599,10 @@ export const S = {
         button: 'Pasar a una mesa',
         noFree: 'No hay mesas libres.',
         bar: (title: string) => `Toca una mesa libre para ${title}`,
-        done: (title: string, to: string) => `${title} pasó a Mesa ${to}.`,
+        // A tab with no name is told by its folio.
+        unnamed: (folio: string) => `la cuenta ${folio}`,
+        done: (title: string, to: string) =>
+          `${title.charAt(0).toUpperCase()}${title.slice(1)} pasó a Mesa ${to}.`,
       },
       pick: {
         bar: (label: string) => `Toca la mesa nueva para Mesa ${label}`,

@@ -4,7 +4,11 @@ Date: 2026-12-02. Status: **proposed, v0.151.0** (`API_VERSION` 0.151.0; v0.151.
 default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
 no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
 with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
-a `table_changed`'s `by` now needs `pos.sell` (stored and flagged `permission_missing` without, section 5.2); no migration;
+every move to a table writes `channel` `dine_in` with a new `changed_at.channel` (also when it already says so), so a tablet that
+missed a "Deshacer" cannot leave a take-out channel on a table; a `table_changed`'s `by` now needs `pos.sell` (stored and flagged
+`permission_missing` without, section 5.2); a cash tip rung into a drawer is owed to the waiter only when the order had a table
+when it was paid (its `table_changed` events, `tamal_pos_core.line_origins.table_when`), not by the table it has now
+(#1643's first half; shared vector `drawer_tips_table_when_paid`); no migration;
 minimum app version unchanged (0.15.0: an older tablet reads a seated tab as any table order and never writes one); open PRs
 #1694 and #1650 claim 0.150.0, so this takes 0.151.0;
 v0.149.0, 2026-12-26, #1685, proposed (follow-up
@@ -80,7 +84,7 @@ default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
 naming a payment the server holds as reversed); a cash tip she took at the table, rang into a drawer herself, or of a sale with no
-table (`Order.table_id` null), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
+table (`Order.table_id` null; since v0.151.0, #1693, no table when it was paid, by its `table_changed` events), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.11.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
 out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0 (TM-1618, #1628) merged

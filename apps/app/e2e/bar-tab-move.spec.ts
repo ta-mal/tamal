@@ -95,7 +95,11 @@ async function barTab(page: Page, dish: string): Promise<string> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
   await page.getByRole('button', { name: 'Enviar (1)' }).first().click();
-  await expect(page.getByTestId('sent-toast')).toBeVisible();
+  // The settled floor: the "enviado" notice has come and gone (5 s), so its "Volver a la mesa"
+  // never covers the floor's own toast and its "Deshacer".
+  const back = page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' });
+  await expect(back).toBeVisible();
+  await expect(back).toHaveCount(0);
   await keptSalesSettled(page);
   await unfold(page, card(page, who));
   await expect(card(page, who)).toContainText('$40.00');

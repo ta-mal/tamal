@@ -6,7 +6,6 @@ import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
 import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
-import { orderTitle } from '../orders';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { servedTargets } from './kitchenWait';
@@ -150,13 +149,17 @@ export function useFloorActions({
       const from = moving;
       if (from === null || commands === null || target.orders.length > 0) return;
       setMoving(null);
-      const fromTable = from.order.table_id;
-      const fromChannel = from.order.channel;
+      // What "Deshacer" puts back is the order as this tablet has it now, not when the pick
+      // started: another tablet may have moved it meanwhile (skeptic round 1).
+      const current = latest.current.find((each) => each.id === from.order.id) ?? from.order;
+      const fromTable = current.table_id;
+      const fromChannel = current.channel;
       commands.moveTable(from.order.id, target.table.id).then(
         () => {
           say({
+            // The label is the one the pick bar showed: a tab's name, or a table's number.
             text:
-              fromTable == null
+              from.order.table_id == null
                 ? S.pos.floor.seat.done(from.label, target.table.label)
                 : D.moved(from.label, target.table.label),
             undo: async () => {
@@ -184,7 +187,7 @@ export function useFloorActions({
   const seat = useCallback((order: Order) => {
     setFailure(null);
     const name = order.name?.trim() ?? '';
-    setMoving({ order, label: name === '' ? `${orderTitle(order)} ${order.folio}` : name });
+    setMoving({ order, label: name === '' ? S.pos.floor.seat.unnamed(order.folio) : name });
   }, []);
 
   const handOver = useCallback(

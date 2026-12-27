@@ -39,27 +39,30 @@ export function moveTable(order: Order, table: { id: string; label: string }, ac
   if (order.table_id === table.id) return order;
   const at = instantOf(actor.now);
   const seated = order.table_id == null;
+  // Skeptic review round 1: every move to a table writes "dine_in" with a new channel clock,
+  // also when the order already says "dine_in": a tablet that moves a seated tab whose
+  // "Deshacer" (back to "takeout") it never saw must not leave it "takeout" on Mesa 6.
+  const dineIn = order.channel !== 'dine_in';
   return saved(
     order,
     at,
     {
       table_id: table.id,
       table_label: table.label,
+      channel: 'dine_in',
       changed_at: {
         ...order.changed_at,
         table: later(order.changed_at?.table, actor.now),
-        ...(seated && order.channel !== 'dine_in'
-          ? { channel: later(order.changed_at?.channel, actor.now) }
-          : {}),
+        channel: later(order.changed_at?.channel, actor.now),
       },
-      ...(seated ? { channel: 'dine_in' as const } : {}),
     },
     [
       // An order with no table has no `from_table_*`: what it had is `from_channel`.
       eventOf('table_changed', actor, at, {
         ...(order.table_id == null
-          ? { from_channel: order.channel }
+          ? {}
           : { from_table_id: order.table_id, from_table_label: order.table_label ?? '' }),
+        ...(seated || dineIn ? { from_channel: order.channel } : {}),
         to_table_id: table.id,
         to_table_label: table.label,
       }),

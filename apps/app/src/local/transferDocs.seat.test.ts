@@ -75,15 +75,25 @@ describe('moving a bar tab to a free table (#1693)', () => {
     expect(after.events?.slice(0, -1)).toEqual(before.events);
   });
 
-  it('a table order keeps its channel and its channel clock', () => {
+  it('every move to a table writes "dine_in" with a new channel clock (skeptic round 1)', () => {
     const order = openOrder(
       { location: LOCATION, folio: 'A-0001', table: { id: id(401), label: '1' } },
       by(300),
     );
     const after = moveTable(order, MESA_5, by(300, 1000));
     expect(after.channel).toBe('dine_in');
-    expect(after.changed_at?.channel ?? null).toBeNull();
+    expect(after.changed_at?.channel).toBe('2026-12-26T20:00:01.000Z');
     expect(after.events?.at(-1)?.data).not.toHaveProperty('from_channel');
+    // Tablet A seats the tab at 1 s and takes it back at 3 s; tablet B saw the seat only and
+    // moves it to Mesa 6 at 4 s: B's channel clock is later than A's "takeout", so the merge
+    // ends on Mesa 6 eating in, not "takeout" on a table.
+    const seated = moveTable(barTab(), MESA_5, by(301, 1000));
+    const back = leaveTable(seated, 'takeout', by(301, 3000));
+    const elsewhere = moveTable(seated, { id: id(406), label: '6' }, by(302, 4000));
+    expect(elsewhere.channel).toBe('dine_in');
+    expect(Date.parse(elsewhere.changed_at?.channel ?? '')).toBeGreaterThan(
+      Date.parse(back.changed_at?.channel ?? ''),
+    );
   });
 });
 
@@ -126,15 +136,15 @@ describe('"Deshacer" of a bar tab moved to a table (#1693)', () => {
     );
   });
 
-  it('an order of "Sin mesa" (dine_in, no table) keeps its channel clock both ways', () => {
+  it('an order of "Sin mesa" (dine_in, no table) goes back with its channel clock as it was', () => {
     const order = {
       ...openOrder({ location: LOCATION, folio: 'A-0043', table: null }, by(300)),
       channel: 'dine_in' as const,
     };
     const moved = moveTable(order, MESA_5, by(301, 1000));
-    expect(moved.changed_at?.channel ?? null).toBeNull();
     const back = leaveTable(moved, 'dine_in', by(301, 2000));
     expect(back.table_id).toBeNull();
-    expect(back.changed_at?.channel ?? null).toBeNull();
+    expect(back.channel).toBe('dine_in');
+    expect(back.changed_at?.channel).toBe(moved.changed_at?.channel);
   });
 });

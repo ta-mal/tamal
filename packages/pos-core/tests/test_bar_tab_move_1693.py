@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from pos_documents import (
+    CASHIER,
     CTX,
     ITEMS,
     OTHER_TABLE,
@@ -31,6 +32,7 @@ from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
+from tamal_pos_core.tip_payout import owed_by_drawer
 
 KITCHEN = UUID(int=15)
 KNOWS = replace(CTX, staff=STAFF | {KITCHEN: ROLE_PERMISSIONS[Role.kitchen]}, menu_item_ids=ITEMS)
@@ -50,14 +52,17 @@ def bar_tab() -> p.Order:
 def moved(base: p.Order, t: float, table: UUID, label: str, *, by: UUID = WAITER) -> p.Order:
     """The tablet's move of `base` at second `t` (`transferDocs.moveTable`)."""
     data: dict[str, Any] = {"to_table_id": str(table), "to_table_label": label}
-    if base.table_id is None:
-        data["from_channel"] = base.channel.value
-    else:
+    if base.table_id is not None:
         data |= {"from_table_id": str(base.table_id), "from_table_label": base.table_label}
+    if base.table_id is None or base.channel is not p.OrderChannel.dine_in:
+        data["from_channel"] = base.channel.value
     seat = event(100 + int(t), "table_changed", t=t, by=by).model_copy(update={"data": data})
-    changes: dict[str, Any] = {"table_id": table, "table_label": label}
-    if base.table_id is None:
-        changes["channel"] = p.OrderChannel.dine_in
+    # Every move to a table writes `dine_in` with a new channel clock (skeptic round 1).
+    changes: dict[str, Any] = {
+        "table_id": table,
+        "table_label": label,
+        "channel": p.OrderChannel.dine_in,
+    }
     return edit(base, t, events=[*base.events, seat], **changes)
 
 
@@ -142,6 +147,67 @@ def test_deshacer_after_the_move_takes_it_back_off_the_table_in_any_order() -> N
     b = moved(base, 11, OTHER_TABLE, "6")
     merged = any_order(base, a, b)
     assert (merged.table_id, merged.channel) == (None, p.OrderChannel.takeout)
+
+
+def test_a_move_by_a_tablet_that_missed_the_deshacer_ends_eating_in_on_its_table() -> None:
+    """Skeptic round 1: A seats the tab at 10 and takes it back at 12; B saw the seat only and
+    moves it to Mesa 6 at 13. Every order of arrival ends on Mesa 6 as `dine_in`."""
+    base = bar_tab()
+    seated = moved(base, 10, TABLE, "5")
+    back = event(130, "table_changed", t=12).model_copy(
+        update={
+            "data": {"from_table_id": str(TABLE), "from_table_label": "5", "to_channel": "takeout"}
+        }
+    )
+    a = edit(
+        seated,
+        12,
+        table_id=None,
+        table_label=None,
+        channel=p.OrderChannel.takeout,
+        events=[*seated.events, back],
+    )
+    b = moved(seated, 13, OTHER_TABLE, "6")
+    merged = any_order(base, a, b)
+    assert (merged.table_id, merged.channel) == (OTHER_TABLE, p.OrderChannel.dine_in)
+
+
+def _cash_tip(n: int, t: float) -> p.Payment:
+    """A cash tip the cashier rang into the drawer at second `t` (not the waiter's own)."""
+    pay = payment(n, 2000, method="cash", tip=500, t=t)
+    return pay.model_copy(update={"created_by": CASHIER, "at_table": False})
+
+
+def test_a_drawer_cash_tip_on_a_bar_tab_stays_the_drawers_after_the_tab_is_seated() -> None:
+    """Security review round 1: the drawer owes a cash tip to the waiter only when the order had
+    a table when it was paid (#1643's first half). Seating the tab later changes nothing."""
+    base = bar_tab()
+    tipped = edit(base, 5, payments=[*base.payments, _cash_tip(2, 5)])
+    seated = moved(tipped, 10, TABLE, "5")
+    pay = seated.payments[-1]
+    assert not owed_by_drawer(pay, seated)
+
+
+def test_a_drawer_cash_tip_on_a_table_is_still_owed_after_deshacer_takes_it_off() -> None:
+    base = order([line(1, 4500)], events=[event(1, "opened")], table_id=TABLE, table_label="5")
+    tipped = edit(base, 5, payments=[_cash_tip(2, 5)])
+    back = event(130, "table_changed", t=12).model_copy(
+        update={
+            "data": {"from_table_id": str(TABLE), "from_table_label": "5", "to_channel": "takeout"}
+        }
+    )
+    off = edit(
+        tipped,
+        12,
+        table_id=None,
+        table_label=None,
+        channel=p.OrderChannel.takeout,
+        events=[*tipped.events, back],
+    )
+    assert owed_by_drawer(off.payments[-1], off)
+    # and a tip rung after it left the table is the drawer's
+    later = edit(off, 20, payments=[*off.payments, _cash_tip(3, 20)])
+    assert not owed_by_drawer(later.payments[-1], later)
 
 
 def test_a_move_by_someone_who_may_not_sell_is_stored_and_flagged() -> None:

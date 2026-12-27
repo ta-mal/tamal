@@ -514,8 +514,9 @@ class OrderEventKind(StrEnum):
     sent = "sent"
     # `data`: `from_table_id`, `from_table_label`, `to_table_id`, `to_table_label`. Since v0.151.0
     # (#1693, proposed): an order with no table moved to one (a bar tab seated) has no `from_*`
-    # table and `data.from_channel` (the channel it had; it becomes `dine_in`); "Deshacer" of it
-    # has no `to_*` table and `data.to_channel`. Its `by` needs `pos.sell`, no authorizer.
+    # table and `data.from_channel` (the channel it had); every move to a table writes `channel`
+    # `dine_in` with a new `changed_at.channel`. "Deshacer" of a seat has no `to_*` table and
+    # `data.to_channel`. Its `by` needs `pos.sell`, no authorizer.
     table_changed = "table_changed"
     waiter_changed = "waiter_changed"
     split_changed = "split_changed"
