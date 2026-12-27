@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.165.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.166.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1879,6 +1879,8 @@ export interface LineChangedAt {
   check?: string | null;
   /** Clock of `discount`. Set it too when removing the discount. */
   discount?: string | null;
+  /** Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold. */
+  hold?: string | null;
 }
 
 export type LineMatch = 'matched' | 'suggested' | 'unmatched';
@@ -2419,6 +2421,8 @@ export interface OrderLine {
   created_by: string;
   device_id: string;
   discount?: Discount | null;
+  /** Since v0.166.0 (#1714, proposed, recommended default "en-espera"): the waiter holds this dish back to send it later ("En espera": the main course after the starters). It can change: it has its own clock, `changed_at.hold`, the later change wins. It means something only while the line is unsent and counts (not voided, not superseded): once `sent_at` is set it holds nothing (`tamal_pos_core.line_hold`). The kitchen never sees a held dish until it is sent. A device's plain Enviar leaves it out; "Enviar en espera" sends it. False (or absent, from an older device): not held. */
+  held?: boolean;
   id: string;
   menu_item_id: string;
   modifiers?: LineModifier[];

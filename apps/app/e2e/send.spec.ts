@@ -256,17 +256,22 @@ test.describe('send to kitchen and bar (#166)', () => {
     await tap(page, setup.agua);
     const hold = ticket(page).getByRole('checkbox', { name: `Enviar ${setup.agua}` });
     await hold.click();
+    // #1714: the button says it in the hold's word, "en espera".
     await expect(
-      ticket(page).getByRole('button', { name: 'Enviar 1 · 1 se quedan' }),
+      ticket(page).getByRole('button', { name: /Enviar \(1\) · 1 en espera/ }),
     ).toBeVisible();
-    await ticket(page).getByRole('button', { name: 'Enviar 1 · 1 se quedan' }).click();
+    await ticket(page)
+      .getByRole('button', { name: /Enviar \(1\) · 1 en espera/ })
+      .click();
 
     await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.cocina}`);
     await expect.poll(() => printed(page)).toHaveLength(1);
     await backToTable(page);
-    // The held dish is still to send; the sent one is marked.
+    // The held dish is still to send, still held (#1714); the sent one is marked.
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
-    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
+    await expect(
+      ticket(page).getByRole('button', { name: /Enviar en espera \(1\)/ }),
+    ).toBeVisible();
   });
 
   test('leaving with dishes unsent asks once: Enviar sends, Dejar sin enviar leaves (#1038)', async ({
@@ -361,7 +366,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 
-  test('a hold on a dish that is the only one left unsent does not stop Enviar (#1038)', async ({
+  test('a hold on a dish that is the only one left unsent stays, and Enviar en espera sends it (#1038, #1714)', async ({
     page,
   }) => {
     const setup = await makeSetup(page);
@@ -376,9 +381,11 @@ test.describe('send to kitchen and bar (#166)', () => {
     await ticket(page)
       .getByRole('button', { name: `Quitar ${setup.taco}` })
       .click();
-    // One dish left: no circles, and it goes.
-    await expect(ticket(page).getByTestId('hold-line')).toHaveCount(0);
-    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    // One dish left, still held (#1714): its box stays, and "Enviar en espera" sends it.
+    await expect(ticket(page).getByTestId('hold-line')).toHaveCount(1);
+    await ticket(page)
+      .getByRole('button', { name: /Enviar en espera \(1\)/ })
+      .click();
     await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.barra}`);
     expect(await printed(page)).toHaveLength(1);
   });
