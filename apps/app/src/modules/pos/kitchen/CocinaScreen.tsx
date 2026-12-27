@@ -207,6 +207,7 @@ export function CocinaScreen() {
   }, [tickets]);
   // #1712: once its save is done, a tap shows the list's own state at the next read of the
   // orders, even when another screen's fact keeps the list from showing what was tapped.
+  // TODO: #1716 clear saved taps when that read fails (`failed`), or the dish stays blocked.
   useEffect(() => {
     setToggled((all) => {
       const keep = readToggles(all);
