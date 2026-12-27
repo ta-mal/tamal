@@ -294,7 +294,7 @@ def start_pin_session(body: p.PinSession, caller: ThisDevice) -> StaffSession:
     "/shifts/{id}/report",
     summary="Read a shift report from a device",
     description="The same report as `GET /v1/shifts/{id}`, for a shift of the device's "
-    "location: the server's count to print at the end of a shift. Since v0.142.0 (#1666, the "
+    "location: the server's count to print at the end of a shift. Since v0.143.0 (#1666, the "
     "blind count): a shift still open answers `403` `forbidden`, since its report holds what "
     "the drawer should hold; someone who may reopen reads it with `GET /v1/shifts/{id}`.",
 )
@@ -354,7 +354,7 @@ def list_shifts(
 def get_shift_report(id: UUID, caller: ReviewCaller) -> p.ShiftReport:
     """The same numbers the device prints at the end of a shift, computed by the server.
 
-    Since v0.142.0 (#1666, the blind count): a shift still open answers only someone who may
+    Since v0.143.0 (#1666, the blind count): a shift still open answers only someone who may
     reopen (`pos.reopen`), `403` `forbidden` to anyone else; a counted one, any reader."""
     if id not in STATE.shifts:
         raise not_found("shift")

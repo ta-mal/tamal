@@ -1,13 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.142.0** (`API_VERSION` 0.142.0; v0.142.0, 2026-12-26, #1666, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.143.0** (`API_VERSION` 0.143.0; v0.143.0, 2026-12-26, #1666, proposed, recommended
 default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
 hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
 `GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
 counted shift is answered as before; the rule is `tamal_pos_core.blind_count.may_see_drawer_cash`, and the tablet shows the
 drawer's figure by the same rule (vectors `blind_count.json`); no schema change, no migration; minimum app unchanged (no app
-reads the device route); HEADS-UP: 0.138.0 (#1662) and 0.139.0 (#1667) are on main and 0.140.0 and 0.141.0 are claimed by open
-PRs #1650 and #1670, so this takes 0.142.0; v0.139.0, 2026-12-26, #1469, proposed:
+reads the device route); HEADS-UP: 0.138.0 (#1662) and 0.139.0 (#1667) are on main and 0.141.0 and 0.142.0 are claimed by open
+PRs #1670 and #1650, so this takes 0.143.0; v0.139.0, 2026-12-26, #1469, proposed:
 additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
 `PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
 `CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
@@ -700,7 +700,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders` | List orders | `reports.read` |
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
-| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.142.0) |
+| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.143.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
@@ -2244,7 +2244,7 @@ whose shifts are all closed, does not get that order, so the device's expected c
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
-location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.142.0, #1666, proposed,
+location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.143.0, #1666, proposed,
 recommended default "conteo-ciego"; design 08 section 6.2): while a shift is open, what its
 drawer should hold (`expected_cash`, and the report it can be worked out from) is only for
 someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before

@@ -78,8 +78,10 @@ def test_a_sale_moved_after_the_count_is_listed_where_it_was_counted(
     def report(shift: UUID) -> p.ShiftReport:
         # #1666 (the blind count): a shift still open is the owner's to read, not the tablet's
         answer = qr.api.get(f"/v1/pos/shifts/{shift}/report", headers=auth(token))
-        if answer.status_code == 403:
+        if answer.status_code == 403 and answer.json()["error"]["code"] == "forbidden":
             answer = qr.api.get(f"/v1/shifts/{shift}", headers=qr.bearer(OWNER))
+            assert answer.status_code == 200, answer.text
+            assert answer.json()["shift"]["close"] is None, "a counted shift answered 403"
         assert answer.status_code == 200, answer.text
         return p.ShiftReport.model_validate(answer.json())
 

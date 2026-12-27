@@ -59,10 +59,13 @@ class Day:
         """The server's corte of `shift`, as `device` reads it (`GET /v1/pos/shifts/{id}/report`).
         #1666 (the blind count): a device no longer gets the corte of a shift still open (`403`),
         so that one is read as the owner, who may reopen (`GET /v1/shifts/{id}`): the same
-        `ShiftReport`. A counted shift's is still the device's own answer."""
+        `ShiftReport`. A counted shift's is still the device's own answer: the fallback asserts
+        the shift is open, so a wrong `403` on a counted one fails here."""
         answer = self.device_get(device, f"/v1/pos/shifts/{shift}/report")
         if answer.status_code == 403 and answer.json()["error"]["code"] == "forbidden":
-            return self.user_get(OWNER, f"/v1/shifts/{shift}")
+            answer = self.user_get(OWNER, f"/v1/shifts/{shift}")
+            assert answer.status_code == 200, answer.text
+            assert answer.json()["shift"]["close"] is None, "a counted shift answered 403"
         return answer
 
 
