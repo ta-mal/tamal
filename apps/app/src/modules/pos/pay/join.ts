@@ -1,13 +1,15 @@
 import type { Check, Order } from '@tamal/api-client';
 import { payableChecks } from '../../../local/leftoverChecks';
 import { PosError } from '../../../local/orderDocs';
+import { groupChecks } from '../../../local/seatGroups';
 import { groupBills } from '../../../local/splitDocs';
 
 /**
  * #1695 (proposed, recommended default, waiter loop r26) "Juntar cuentas": the checks of Cobrar
  * that may be joined to split what they owe in equal parts. Only in a split by dish or by seat,
  * only checks of the split that still owe and have no payment standing (what was paid stays as
- * it is: a check with a payment is charged on its own). Offered when two or more qualify.
+ * it is: a check with a payment is charged on its own). Offered when two or more qualify and
+ * joining them all would still share something.
  */
 export function joinable(order: Order, checks: readonly Check[]): Check[] {
   if (order.split_mode !== 'by_item' && order.split_mode !== 'by_seat') return [];
@@ -17,7 +19,13 @@ export function joinable(order: Order, checks: readonly Check[]): Check[] {
   const found = checks.filter(
     (check) => check.in_split !== false && check.totals.due > 0 && !paid.has(check.id),
   );
-  return found.length >= 2 ? found : [];
+  if (found.length < 2) return [];
+  // Already joined (nothing of theirs left to share): the chip is not offered again.
+  const all = groupChecks(
+    order,
+    found.map((check) => check.id),
+  );
+  return all.refused === null && all.shares.size > 0 ? found : [];
 }
 
 /** What joining the chosen checks would leave each of them owing, or why it cannot be done. */

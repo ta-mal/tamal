@@ -89,6 +89,8 @@ describe('Juntar asientos in Cobrar (#1695)', () => {
     const order = groupBills(before, four, ana(30));
     const markup = chips(order, null);
     expect(markup).toContain('Asiento 6');
+    // Already joined: nothing left to join, so the chip is not offered again.
+    expect(markup).not.toContain('Juntar asientos');
     expect(payableChecks(order).map((c) => c.totals.due)).toEqual([3500, 3500, 3500, 3500]);
   });
 
