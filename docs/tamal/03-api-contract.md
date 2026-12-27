@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.165.0** (`API_VERSION` 0.165.0; v0.165.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.169.0** (`API_VERSION` 0.169.0; v0.169.0, 2026-12-27, #1736, proposed, recommended
+default "caja-con-fondo" (waiter loop r33): additive `GET /v1/locations/{id}/staff-today` (`StaffToday`, `StaffTodayList`), who
+typed a PIN at the location this business day, answered only to who may reopen (`pos.reopen`), see "Who works today"; no
+migration; minimum app unchanged (0.24.0); 0.166.0 to 0.168.0 are claimed by open PRs #1717, #1729 and #1735, so this takes 0.169.0;
+v0.165.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -933,6 +937,17 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | PATCH | `/v1/staff/{id}` | Update a staff member | `staff.manage` |
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
+| GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+
+**Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
+Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
+who typed their PIN on a device of the location during its business day (a PIN session: the POS's
+sign-in), once, at their first session of the day (`since`, the device's clock), the first in
+first, a tie by name, then id; a session the server flagged `identity_unverified` counts for nobody.
+Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with their own account or
+a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
+`staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
+is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
 
 **Settings**
 
