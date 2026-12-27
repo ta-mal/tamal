@@ -86,8 +86,9 @@ export function CashScreen() {
   const commands = useShiftCommands();
   const { desk, ready } = useCashDesk();
   const [panel, setPanel] = useState<Panel>(null);
-  // #1666: a cashier's drop was more than the drawer held, said on Caja after the save
-  const [dropOver, setDropOver] = useState(false);
+  // #1666: the shift whose drawer a cashier's drop overdrew, said on that shift's Caja after
+  // the save (a later shift, on this tablet or after a close elsewhere, does not show it)
+  const [dropOver, setDropOver] = useState<string | null>(null);
   const [finished, setFinished] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Reason[]>([]);
   const { changes, hasSnapshot } = useSyncState();
@@ -267,14 +268,14 @@ export function CashScreen() {
           type="button"
           className="btn btn-outline btn-pos"
           onClick={() => {
-            setDropOver(false);
+            setDropOver(null);
             setPanel({ kind: 'drop' });
           }}
         >
           {T.safeDrop}
         </button>
       </div>
-      {dropOver && (
+      {dropOver === desk.shift.id && (
         <p className="alert alert-warning" role="status" data-testid="safe-drop-over-saved">
           {T.safeDropOverSaved}
         </p>
@@ -357,7 +358,7 @@ export function CashScreen() {
             commands.record({ kind: 'withdrawal', reasonCode: SAFE_DROP_REASON, ...input })
           }
           onSavedOver={() => {
-            setDropOver(true);
+            setDropOver(desk.shift.id);
           }}
           onClose={close}
         />
