@@ -50,10 +50,12 @@ still counts.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from tamal_contracts.common import MAX_CENTS
+from tamal_contracts.money import courtesy_units, discount_amount
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
     SHIFT_REPORT_LIST_MAX,
@@ -69,6 +71,7 @@ from tamal_contracts.pos import (
     MovedSale,
     Order,
     OrderEventKind,
+    OrderLine,
     OrderStatus,
     Payment,
     PaymentMethod,
@@ -696,18 +699,30 @@ def _turns(rows: list[AfterClose], cash: list[int | None]) -> list[tuple[bool, i
     return ranks
 
 
+def _courtesy_part(line: OrderLine) -> tuple[Decimal, int]:
+    """The units a courtesy made free and what they cost: some of the line's (#1744), else all
+    of it, its discount as before (a whole courtesy leaves no order discount on the line)."""
+    units = courtesy_units(line.discount, line.qty)
+    if units is None:
+        return line.qty, line.amounts.discount
+    return Decimal(units), discount_amount(line.amounts.gross, line.discount, qty=line.qty)
+
+
 def _courtesies(closed: Iterable[Order]) -> list[CourtesyItem]:
     """Every courtesy of the shift's closed tickets (#847), by `at` to the millisecond, then
     the line's id: a live line whose discount is a courtesy, as `courtesies` has always counted
-    them."""
+    them. #1744 (proposed, "cortesia-por-plato"): a courtesy on some of a line's units lists those
+    units and what they cost, the courtesy's own part (`money.discount_amount`), never the
+    order discount's share of the units still charged; a whole one, the line's discount as
+    before."""
     rows = [
         CourtesyItem(
             order_id=o.id,
             folio=o.folio,
             line_id=line.id,
             name=line.name,
-            qty=line.qty,
-            amount=line.amounts.discount,
+            qty=_courtesy_part(line)[0],
+            amount=_courtesy_part(line)[1],
             reason_code=line.discount.reason_code,
             note=line.discount.note,
             by=line.discount.by,

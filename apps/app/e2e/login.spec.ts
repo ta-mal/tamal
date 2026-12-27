@@ -10,6 +10,13 @@ import { expect, type Page, test } from './base';
  */
 const LOGIN_URL = process.env.TAMAL_E2E_LOGIN_URL ?? 'http://127.0.0.1:5183';
 test.use({ baseURL: LOGIN_URL });
+// #1754: the config starts that server (port 5183) only when it starts the others (CI). Against an
+// app already running (`TAMAL_E2E_BASE_URL`) there is none unless you start one and name it.
+test.skip(
+  process.env.TAMAL_E2E_BASE_URL !== undefined && process.env.TAMAL_E2E_LOGIN_URL === undefined,
+  'Needs its own dev server with the sign-in on: start one (TAMAL_AUTH_TARGET, ' +
+    'TAMAL_AUTH_ANON_KEY) and set TAMAL_E2E_LOGIN_URL to it.',
+);
 
 interface Grants {
   refreshed: string[];

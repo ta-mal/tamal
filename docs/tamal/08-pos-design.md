@@ -381,6 +381,15 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   reason tap applies it** (2 taps). Otherwise the PIN pad appears in the same sheet, already
   saying "Gerente: escribe tu PIN para autorizar 10 % en Gringa", and **the last digit applies
   it**.
+- **Cortesía on a line of 2 or more** (addition, proposed, recommended default
+  "cortesia-por-plato", #1744, waiter loop r35, 2026-12-27): Cortesía asks **"¿Cuántos?"** with a
+  stepper (`Uno menos · 1 de 2 · Uno más`) that **starts at 1**, and the preview says the new bill,
+  "Cortesía en 1 de 2 · −$65.00 · la cuenta queda en $95.00". Only those units go to $0.00, as a
+  courtesy (never an amount discount); the line reads **"1 cortesía"** and the bill prints
+  "Cortesía 1 de 2". The usual case, one of two, adds no tap; each further unit is one "Uno más",
+  and all of them is the whole-line courtesy. A line of one, or sold by weight, shows no stepper:
+  Cortesía sets it to $0.00 as before. Reasons and PIN work as above. A dish already paid, or on a
+  closed bill, says why in words and points to **Devolver un platillo**.
 - **Who approves.** With one approver on file, no picker, as today. With more, the picker stays
   (today's `order/useManagerPin.ts`), with the last approver first, until the location meets
   open question 10's rule: **every approver's PIN has the same length and no two are equal**,
@@ -517,6 +526,22 @@ demo), on every tablet, with no tap. Each **Agotados** row says under the dish w
 when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names it: "24 dic 21:04 ·
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
+
+### 5.12 Ventas de hoy (manager)
+
+Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
+approved design). A manager on the tablet could not see how the day was going without the back
+office. The POS rail gets a place **Ventas de hoy** for whoever may reopen (owner, admin, manager;
+never a cashier, a waiter, a cook or support), after the business areas so the phone's bar keeps
+Mesas, Caja and Mi turno: 1 tap from any screen. It shows the business day ("Día de trabajo:
+sábado, 27 de diciembre"), the total sold so far with "N cuentas cobradas" and "Propinas $X", a
+bar list "Por hora" (each hour's amount, the bar as long as its share of the best hour) and a list
+"Por mesero" (each waiter's sales, "N cuentas, propinas $X"). It reads `GET /v1/reports/sales`
+with no dates, so the server picks the business day by its corte boundary, never the tablet's
+clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
+so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
+says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
+ranges, no export, no other grouping.
 
 ## 6. Cashier flows
 

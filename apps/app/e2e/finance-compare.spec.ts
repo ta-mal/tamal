@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from './base';
 import { viewPill } from './finance-helpers';
-import { navigation } from './shell-helpers';
+import { animationsEnded, navigation } from './shell-helpers';
 
 /**
  * Finanzas: any period against any other (#1373), with the mock API. Read only. The demo day is
@@ -379,6 +379,8 @@ test('the panel works from the keyboard and refuses dates it cannot ask for', as
     .getByRole('radio', { name: /^Periodo anterior/ })
     .press('ArrowDown');
   await expect(panel(page).getByRole('radio', { name: /año pasado/ })).toBeChecked();
+  // #1754: axe reads the colours of the moment; the sheet fading in reads as low contrast
+  await animationsEnded(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(panel(page)).toHaveCount(0);

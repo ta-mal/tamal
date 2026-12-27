@@ -682,7 +682,7 @@ the API calls `nota_photo` `photo`.
 | `stock_count` | `location_id`, `storage_area_ids uuid[]`, `status`, `started_at`, `started_by`, `closed_at`, `closed_by`, `note` | Class L. |
 | `stock_count_line` | `location_id`, `count_id`, `ingredient_id`, `storage_area_id`, `counted_qty` (null = not counted), `entries jsonb`, `counted_by`, `counted_at` | Unique `(tenant_id, count_id, ingredient_id)`. In its count's location (composite key). |
 | `stock_count_expected` | `location_id`, `count_line_id`, `expected_qty` (frozen at start), `unit_cost` (frozen at close) | One per line. Read only with `inventory.write` until TM-659, with `costing.read` since (the unit cost is costing data, and the database leaves a PIN session `inventory.write`): RLS filters rows, not columns, and the kitchen holds `inventory.read` and `inventory.count`, so the count stays blind. |
-| `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. What it cost is in `waste_entry_cost`. A `void` entry of a partial void takes only the units voided (the rest line, found as `tamal_pos_core.voided_qty` finds it, depletes itself; #1312). |
+| `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. What it cost is in `waste_entry_cost`. A `void` entry of a partial void takes only the units voided (the rest line, found as `tamal_pos_core.voided_qty` finds it, depletes itself; #1312). A remake's entry (`line_remade`, TM-1605) has the event's id and source `pos`. |
 | `waste_entry_cost` | `location_id`, `waste_entry_id`, `value bigint` (not negative) | One per entry, when the cost is known; in its entry's location (composite key). Read only with `costing.read` (TM-562): RLS filters rows, not columns, and the kitchen holds `inventory.read`. |
 | `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `produced_at`, `created_by`, `note` | Class L. No new ones since #184 (`409`); the old ones still list. What it cost is in `production_batch_cost`. |
 | `production_batch_cost` | `location_id`, `production_batch_id`, `unit_cost` (pesos per base unit, not negative) | One per batch, when the cost is known; in its batch's location. Read only with `costing.read` (TM-562), as `waste_entry_cost`. |
@@ -699,7 +699,8 @@ Functions to write with these tables (SQL, in centavos):
 - `explode_sale_line(order_line)`: recipe in effect on the business date, plus modifier
   effects, to stock movements. A preparation has no stock (#184): what it holds is discounted, at any
   depth, by `app.explode_to_bought`, which the waste of a dish or a preparation uses too. Lines
-  depleted before keep their movements and a void gives back exactly those.
+  depleted before keep their movements and a void gives back exactly those. A remake the corte
+  counts takes the same again as waste, on its own business day (`app.waste_remake`, TM-1605).
   What was counted wins (#1463): a sale, its void or waste from before a count but written after it
   gets the opposite `count_adjustment` in the first count after it (trigger `app.keep_counted_stock`),
   so the stock stays as counted and that count's shortage changes instead. So does the cancelling of a
