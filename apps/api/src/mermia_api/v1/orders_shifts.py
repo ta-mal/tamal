@@ -132,6 +132,7 @@ def list_shifts(
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[p.Shift]:
+    # TODO: #1743 decide whether an open shift's float is hidden from a reader without pos.reopen
     locations = _locations(s, location_id)
     where = ShiftFilter(start=start, end=end, status=status)
     with _backend(s):

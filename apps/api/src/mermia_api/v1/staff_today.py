@@ -85,6 +85,7 @@ def _sessions(
     """Each person's first unflagged PIN session at the location in its business day of `now`:
     at most one row a person, however many times they typed their PIN."""
     start, end = business_day_bounds(business_date(now, zone, cutoff), zone, cutoff)
+    # TODO: #1743 an index on (tenant_id, location_id, started_at) for this read
     rows = s.conn.execute(
         """select distinct on (staff_id) id, staff_id, device_id, started_at, proof, flags
            from public.pos_pin_session
