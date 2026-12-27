@@ -1379,6 +1379,12 @@ export const S = {
       helper: 'Se manda otra vez a cocina. El precio no cambia.',
       change: 'Qué cambia',
       reason: '¿Por qué? (opcional)',
+      // DECISION (proposed, recommended default "combo-por-estacion", 2026-12-27, #1725): a combo
+      // whose parts go to different stations asks which part is made again; the dish's own part
+      // is chosen already, so remaking only the drink is one more tap and goes to Barra alone.
+      part: '¿Qué se rehace?',
+      partOption: (what: string, station: string) => `${what} · ${station}`,
+      sendTo: (station: string) => `Enviar a ${station}`,
       send: 'Enviar a cocina',
       sending: 'Enviando…',
       sentToast: 'Rehacer enviado a cocina.',

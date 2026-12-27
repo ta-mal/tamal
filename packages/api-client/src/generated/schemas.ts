@@ -503,6 +503,8 @@ export interface ModifierOption {
   /** Integer centavos (MXN). */
   price_delta?: Centavos;
   sort_order?: number;
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. */
+  station_id?: string | null;
 }
 
 export interface ModifierGroup {
@@ -1927,6 +1929,8 @@ export interface LineModifier {
    * @maximum 9999
    */
   qty?: number;
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed. The price, IVA and money of the line do not change. */
+  station_id?: string | null;
 }
 
 /**
@@ -2308,6 +2312,8 @@ export interface ModifierOptionInput {
   /** Integer centavos (MXN). */
   price_delta?: Centavos;
   sort_order?: number;
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. One of the tenant's stations, else `422 options`; null or left out: the item's station. */
+  station_id?: string | null;
 }
 
 export interface ModifierGroupCreate {

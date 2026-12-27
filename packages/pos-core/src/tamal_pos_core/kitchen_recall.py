@@ -27,6 +27,7 @@ from uuid import UUID
 
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind
+from tamal_pos_core.combo_parts import part_of, parts_of
 from tamal_pos_core.event_proofs import counts, vouched_events
 from tamal_pos_core.served import line_ids_of
 
@@ -106,23 +107,46 @@ def recalled_ready_events(order: Order, *, staff: Staff) -> frozenset[UUID]:
     return frozenset(ready & _taken_back(order, staff, vouched).whole)
 
 
-def kitchen_ready_lines(order: Order, *, staff: Staff, canonical: bool = False) -> frozenset[UUID]:
-    """The lines some counted `kitchen_ready` names that no counted recall took back (#1712: the
-    whole event, or that line of it). With `canonical` (#1673), a line counts only when named in
-    its canonical spelling, as the tablet compares the string. A dish recall only ever takes back
-    a line in its canonical spelling, so without `canonical` a line a "Listo" names in another
-    spelling stays ready (the tablet never counts such a line)."""
+def kitchen_ready_parts(
+    order: Order, *, staff: Staff, canonical: bool = False
+) -> frozenset[tuple[UUID, UUID | None]]:
+    """#1725: the parts of lines (line id, part) some counted `kitchen_ready` names that no counted
+    recall took back. The part is the one the "Listo"'s station is about (`combo_parts.part_of`):
+    `None`, the line's own part, for a line with no option at another station, or for a line id
+    the order does not have."""
     vouched = vouched_events(order)
     taken = _taken_back(order, staff, vouched)
-    found: set[UUID] = set()
+    lines = {line.id: line for line in order.lines}
+    found: set[tuple[UUID, UUID | None]] = set()
     for event in order.events:
         if event.kind is not OrderEventKind.kitchen_ready or event.id in taken.whole:
             continue
         if _counts(event, staff, vouched):
             raw = event.data.get("line_ids")
             named = _named(raw) if canonical else set(line_ids_of(raw))
-            found.update(named - taken.lines.get(event.id, frozenset()))
+            station = event.data.get("station_id")
+            for line_id in named - taken.lines.get(event.id, frozenset()):
+                line = lines.get(line_id)
+                found.add((line_id, None if line is None else part_of(line, station)))
     return frozenset(found)
+
+
+def kitchen_ready_lines(order: Order, *, staff: Staff, canonical: bool = False) -> frozenset[UUID]:
+    """The lines some counted `kitchen_ready` names that no counted recall took back (#1712: the
+    whole event, or that line of it). With `canonical` (#1673), a line counts only when named in
+    its canonical spelling, as the tablet compares the string. A dish recall only ever takes back
+    a line in its canonical spelling, so without `canonical` a line a "Listo" names in another
+    spelling stays ready (the tablet never counts such a line). #1725: a line with parts at other
+    stations (a combo's drink at Barra) is ready once every part of it is."""
+    done: dict[UUID, set[UUID | None]] = {}
+    for line_id, part in kitchen_ready_parts(order, staff=staff, canonical=canonical):
+        done.setdefault(line_id, set()).add(part)
+    lines = {line.id: line for line in order.lines}
+    return frozenset(
+        line_id
+        for line_id, parts in done.items()
+        if line_id not in lines or parts_of(lines[line_id]) <= parts
+    )
 
 
 def kitchen_ready_remakes(order: Order, *, staff: Staff) -> frozenset[UUID]:

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from tamal_contracts import API_VERSION
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
-from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
@@ -470,6 +470,16 @@ def archive_menu_item(id: UUID) -> Response:
 
 
 def _options(inputs: list[c.ModifierOptionInput]) -> list[c.ModifierOption]:
+    # #1725: an option's own station ("Sale por: Barra") is one of the restaurant's stations.
+    known = {s.id for s in demo.STATIONS}
+    if any(o.station_id is not None and o.station_id not in known for o in inputs):
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The catalog refuses this modifier group.",
+            "Revisa los datos e intenta de nuevo.",
+            details=[ErrorDetail(field="options", message="no such station")],
+        )
     return [c.ModifierOption(**{**o.model_dump(), "id": o.id or uuid4()}) for o in inputs]
 
 
