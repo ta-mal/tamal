@@ -391,6 +391,15 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 | `alerts.read` | `alert` (a kind other than `low_stock` also asks for `costing.read`, TM-659) |
 | `devices.manage` | `pos_device` |
 
+**An open shift's money asks for `pos.reopen` too** (#1753, proposed "fondo-solo-reabre",
+`20261227160000_pos_open_shift_reopen_only.sql`). A `pos_shift` row still open, and a
+`pos_cash_movement` row unless the shift it names is a counted shift of its tenant and location,
+also ask for `pos.reopen` (owner, admin, manager; by account or PIN): its float with the cash
+rows adds up to what the drawer should hold, which the blind count keeps from whoever may not
+reopen (support reads them once the shift is counted). The rule follows `reports.read` in the
+same policy, as the alert's `costing.read` does. The device's snapshot and pull read as the
+backend and still carry the open shift to the paired tablet.
+
 Main's tables are on the list too (`20261202100200_main_tables_by_role.sql`): without it a
 cashier, waiter or kitchen login would read costs, sales and purchases. Owner, admin, manager and support hold all five read permissions, so their reads and
 the read RPCs (security invoker) are unchanged; a claim without `app_role` reads none of these
