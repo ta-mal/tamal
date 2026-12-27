@@ -57,10 +57,12 @@ const tile = (order: Order) => kitchenWaitOf([order], now, options);
 
 describe('a replaced dish on the floor (#1673)', () => {
   it('waits while the REHACER cooks and is ready with its "Listo"', () => {
+    // #1712: the Taco is done, the Gringa's REHACER still cooks: "1 de 2 listos".
     expect(tile(orderOf([sent, remake, readyRest]))).toEqual({
       state: 'waiting',
       minutes: 15,
       slow: true,
+      done: { ready: 1, total: 2 },
     });
     const done = orderOf([sent, remake, readyRest, readyRemake(remake)]);
     expect(tile(done)).toEqual({ state: 'ready' });

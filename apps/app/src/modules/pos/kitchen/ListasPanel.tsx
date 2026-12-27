@@ -1,4 +1,4 @@
-import { minutesSince } from '../../../local/kitchenDocs';
+import { type KitchenLineView, minutesSince } from '../../../local/kitchenDocs';
 import type { ReadyTicketView } from '../../../local/kitchenListas';
 import { orderTitle } from '../orders';
 import { K } from './kitchenStrings';
@@ -9,6 +9,8 @@ interface ListasPanelProps {
   /** Keys being sent back right now: their button waits. */
   recalling: ReadonlySet<string>;
   onRecall: (row: ReadyTicketView) => void;
+  /** #1712: "Volver" on one dish of a row: only that dish goes back to Cocina. */
+  onRecallDish: (row: ReadyTicketView, line: KitchenLineView) => void;
   onClose: () => void;
 }
 
@@ -17,7 +19,14 @@ interface ListasPanelProps {
  * tickets marked "Listo" in the last 15 minutes, newest first, greyed, each with when it was
  * marked ("lista hace 2 min") and "Volver a cocina", which puts it back among the pending ones.
  */
-export function ListasPanel({ rows, now, recalling, onRecall, onClose }: ListasPanelProps) {
+export function ListasPanel({
+  rows,
+  now,
+  recalling,
+  onRecall,
+  onRecallDish,
+  onClose,
+}: ListasPanelProps) {
   return (
     <section className="cocina-listas" data-testid="cocina-listas" aria-label={K.listasTitle}>
       <header className="cocina-listas-head">
@@ -34,6 +43,8 @@ export function ListasPanel({ rows, now, recalling, onRecall, onClose }: ListasP
         <ol className="cocina-listas-list">
           {rows.map((row) => {
             const title = orderTitle(row.order);
+            const done = row.lines.filter((line) => line.done && !line.replaced && !line.voided);
+            const apart = row.remake || done.length < 2 ? [] : done;
             return (
               <li
                 key={row.key}
@@ -52,16 +63,34 @@ export function ListasPanel({ rows, now, recalling, onRecall, onClose }: ListasP
                   )}
                   {row.remake && <span className="cocina-tag is-remake">{K.remakeTag}</span>}
                   <span className="cocina-listas-dishes">
-                    {row.lines.map((line, i) => (
-                      <span key={line.id} data-replaced={line.replaced}>
-                        {i > 0 && ' · '}
-                        {line.replaced ? (
-                          <s>{`${line.qty} ${line.name}`}</s>
-                        ) : (
-                          `${line.qty} ${line.name}`
-                        )}
-                      </span>
-                    ))}
+                    {row.lines.map((line, i) => {
+                      const dish = `${line.qty} ${line.name}`;
+                      // #1712: with two or more dishes done, each goes back on its own.
+                      if (apart.includes(line)) {
+                        return (
+                          <button
+                            key={line.id}
+                            type="button"
+                            className="cocina-listas-dish"
+                            data-testid="cocina-listas-dish"
+                            aria-label={K.recallDishFor(dish, title)}
+                            disabled={recalling.has(row.key)}
+                            onClick={() => {
+                              onRecallDish(row, line);
+                            }}
+                          >
+                            <span>{dish}</span>
+                            <span className="cocina-listas-dish-back">{K.dishBack}</span>
+                          </button>
+                        );
+                      }
+                      return (
+                        <span key={line.id} data-replaced={line.replaced}>
+                          {i > 0 && ' · '}
+                          {line.replaced ? <s>{dish}</s> : dish}
+                        </span>
+                      );
+                    })}
                   </span>
                 </div>
                 {/* #1673: a replaced ticket has no "Listo" to take back: the REHACER is cooked. */}

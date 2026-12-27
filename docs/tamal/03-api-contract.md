@@ -8,9 +8,18 @@ its shortest form, the reason or `-`; vectors `dish_refund_pin.json`); a proof t
 marks the event `unproven` and flags `identity_unverified`, never refused; a new `dish_refunded` whose `authorized_by` is missing
 or lacked `pos.void` is marked `unproven` too; `DishRefund.unverified` (additive) is that mark on the corte row, printed
 "revisar"; a refund whose `shift_id` is no shift of the order's location the server holds or the push brings flags
-`sync_conflict`; no migration; app 0.25.0, minimum app unchanged by this (0.23.0, #1695; a tablet before 0.25.0 still signs a
-refund with the v3 event message, so its refunds are stored, marked and flagged); 0.163.0 is on main (#1700) and 0.164.0
-is claimed by open PRs #1715 and #1717, so this takes 0.165.0 (it was 0.153.0, 0.155.0, 0.159.0, then 0.163.0);
+`sync_conflict`; no migration; app 0.25.0, minimum app unchanged by this (0.24.0, #1712; a tablet before 0.25.0 still signs a
+refund with the v3 event message, so its refunds are stored, marked and flagged); 0.164.0 is on main (#1715), so this takes
+0.165.0 (it was 0.153.0, 0.155.0, 0.159.0, then 0.163.0);
+v0.164.0, 2026-12-27, #1712, proposed, recommended
+default (waiter loop r28, change to design 08 section 5.10) "listo-por-platillo": additive, a cook marks one dish of a Cocina
+ticket done (a `kitchen_ready` naming only its line) and takes one dish back with an optional `kitchen_recalled.data.line_ids`
+(only those dishes of the "Listo" events it names; the rest of each, and its `remake_ids`, still count; left out or null, the
+whole "Listo"); see "A 'Listo' taken back"; shared vectors `kitchen_recall.json` and `remake_replaces.json`; no migration;
+minimum app 0.24.0 (an app before it reads a dish taken back as its whole "Listo" taken back: its Cocina shows the ticket's
+other dishes as still to cook and its tile never says "Lista para servir" for it, and its Rehacer of a dish still done would
+replace instead of being a REHACER of its own; 0.23.0 is #1695's on main); 0.163.0 (#1695) is on main and open PRs #1703
+and #1717 name 0.163.0, so this takes 0.164.0 (it was 0.162.0 until #1700 merged above it);
 v0.163.0, 2026-12-27, #1695, proposed, recommended
 default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
 same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
@@ -2771,6 +2780,19 @@ recall before the "Listo" included. Its `by` needs `pos.kitchen`, like "Listo" (
 stored and flagged `permission_missing`, never refused), and a recall counts by "Listo"'s own rule: not
 one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
 list shows without `pos.kitchen`; a person the list no longer has still counts.
+
+**One dish done, one dish taken back** (since v0.164.0, #1712, proposed, recommended default
+"listo-por-platillo", waiter loop r28). A cook taps one dish of a Cocina ticket to mark it done: a
+`kitchen_ready` naming only that line. The ticket leaves Cocina once a counted `kitchen_ready` names each
+of its dishes; the last dish's tap names everything left of the ticket. Tapping a done dish again, or
+"Volver a cocina" on one dish of a ticket on "Listas", adds a `kitchen_recalled` whose optional
+`data.line_ids` names that dish (canonical form): it takes back only those dishes of each `kitchen_ready`
+it names in `event_ids`, and the rest of each, its `remake_ids` included, still count. A `line_ids` left
+out or null takes the whole `kitchen_ready` back, as above; one that is not a list, or names none of its
+lines, takes nothing back. Each recall only subtracts from the events it names, so two screens taking
+back different dishes of one ticket both stay back, in any order of arrival; a later `kitchen_ready` of
+the dish counts again. A dish counts as "Listo" for the remake rule ("A remake replaces a ticket still
+open") exactly when it is ready here. Same permission and counting rule as any recall.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

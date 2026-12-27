@@ -1,5 +1,5 @@
 {
-  "about": "#1658 (proposed, recommended default, waiter loop r20): which dishes a kitchen's \"Listo\" marked ready once \"Volver a cocina\" (a `kitchen_recalled` event naming `kitchen_ready` events by id) takes some back. Read by packages/pos-core/tests/test_kitchen_recall_1658.py (tamal_pos_core.kitchen_recall) and apps/app/src/local/kitchenRecall.vectors.test.ts (the tablet), so both read every case alike, in every order of arrival. `staff`: each person on the staff list with whether they hold pos.kitchen; a person left out is not on it.",
+  "about": "#1658 (proposed, recommended default, waiter loop r20): which dishes a kitchen's \"Listo\" marked ready once \"Volver a cocina\" (a `kitchen_recalled` event naming `kitchen_ready` events by id) takes some back. Read by packages/pos-core/tests/test_kitchen_recall_1658.py (tamal_pos_core.kitchen_recall) and apps/app/src/local/kitchenRecall.vectors.test.ts (the tablet), so both read every case alike, in every order of arrival. `staff`: each person on the staff list with whether they hold pos.kitchen; a person left out is not on it. #1712 (proposed, recommended default, waiter loop r28): a recall with `data.line_ids` takes back only those dishes (canonical spelling) of the Listos it names, and `recalled` lists only the Listos taken back whole; null or left out, the whole Listo; not a list, nothing.",
   "people": {
     "cook": "00000000-0000-0000-0000-00000000c001",
     "cook2": "00000000-0000-0000-0000-00000000c002",
@@ -18,6 +18,7 @@
     "R2": "abcdef00-0000-4000-8000-0000000000e2",
     "C1": "abcdef00-0000-4000-8000-0000000000f1",
     "C2": "abcdef00-0000-4000-8000-0000000000f2",
+    "C3": "abcdef00-0000-4000-8000-0000000000f3",
     "V1": "abcdef00-0000-4000-8000-0000000000d1",
     "S1": "abcdef00-0000-4000-8000-0000000000b1",
     "X9": "abcdef00-0000-4000-8000-0000000000b9"
@@ -137,6 +138,146 @@
         { "id": "C1", "kind": "kitchen_recalled", "by": "cook", "data": { "event_ids": ["R1"] } }
       ],
       "expect": { "ready": ["L2"], "recalled": [] }
+    },
+    {
+      "name": "#1712 a cook marks one dish done: a Listo naming only that dish",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1"] } },
+        { "id": "R2", "kind": "kitchen_ready", "by": "cook2", "data": { "line_ids": ["L2"] } }
+      ],
+      "expect": { "ready": ["L1", "L2"], "recalled": [] }
+    },
+    {
+      "name": "#1712 a dish taken back with line_ids leaves the Listo's other dishes ready",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2", "L3"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": ["L3"] }
+        }
+      ],
+      "expect": { "ready": ["L1", "L2"], "recalled": [] }
+    },
+    {
+      "name": "#1712 a dish taken back from every Listo naming it",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2"] } },
+        { "id": "R2", "kind": "kitchen_ready", "by": "cook2", "data": { "line_ids": ["L2"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1", "R2"], "line_ids": ["L2"] }
+        }
+      ],
+      "expect": { "ready": ["L1"], "recalled": [] }
+    },
+    {
+      "name": "#1712 two screens each take a different dish back: both stay back",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2", "L3"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": ["L3"] }
+        },
+        {
+          "id": "C2",
+          "kind": "kitchen_recalled",
+          "by": "cook2",
+          "data": { "event_ids": ["R1"], "line_ids": ["L2"] }
+        }
+      ],
+      "expect": { "ready": ["L1"], "recalled": [] }
+    },
+    {
+      "name": "#1712 a dish taken back and marked done again is ready",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": ["L2"] }
+        },
+        { "id": "R2", "kind": "kitchen_ready", "by": "cook2", "data": { "line_ids": ["L2"] } }
+      ],
+      "expect": { "ready": ["L1", "L2"], "recalled": [] }
+    },
+    {
+      "name": "#1712 the whole ticket taken back after one dish was",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": ["L2"] }
+        },
+        { "id": "C2", "kind": "kitchen_recalled", "by": "cook2", "data": { "event_ids": ["R1"] } }
+      ],
+      "expect": { "ready": [], "recalled": ["R1"] }
+    },
+    {
+      "name": "#1712 line_ids null takes the whole Listo back, as with none",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": null }
+        }
+      ],
+      "expect": { "ready": [], "recalled": ["R1"] }
+    },
+    {
+      "name": "#1712 line_ids naming another dish, empty, not a list or in another spelling takes nothing back",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": ["L2", "L1!upper"] }
+        },
+        {
+          "id": "C2",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": [] }
+        },
+        {
+          "id": "C3",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["R1"], "line_ids": "L1" }
+        }
+      ],
+      "expect": { "ready": ["L1"], "recalled": [] }
+    },
+    {
+      "name": "#1712 a dish taken back by someone without pos.kitchen, or not proven, stays ready",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "support",
+          "data": { "event_ids": ["R1"], "line_ids": ["L1"] }
+        },
+        {
+          "id": "C2",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "unproven": true,
+          "data": { "event_ids": ["R1"], "line_ids": ["L2"] }
+        }
+      ],
+      "expect": { "ready": ["L1", "L2"], "recalled": [] }
     }
   ]
 }

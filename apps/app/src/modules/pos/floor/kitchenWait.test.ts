@@ -73,10 +73,12 @@ describe('kitchenWaitOf', () => {
       ...first,
       events: [...(first.events ?? []), readyEvent(1, 12, [one ?? ''])],
     } as Order;
+    // #1712: the first round's dish is done, not yet served: "1 de 2 listos".
     expect(kitchenWaitOf([half], T0_MS + 25 * MINUTE)).toEqual({
       state: 'waiting',
       minutes: 5,
       slow: false,
+      done: { ready: 1, total: 2 },
     });
   });
 
