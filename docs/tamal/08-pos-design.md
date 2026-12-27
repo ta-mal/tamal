@@ -639,6 +639,15 @@ the location this business day, first in first, from the server, which answers o
 the row is not shown. It sits on Caja, the shift's screen, so Mesas keeps nothing new above the
 tables. Entry in `docs/decisions/pos-sync.md` ("Caja says who opened the drawer").
 
+Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
+addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
+cutoff, on the server's clock, never the tablet's) shows under Caja's title, in the warning colour,
+"Esta caja se abrió ayer (sáb 26 dic, 11:21 a. m.). Ciérrala antes de empezar el día." ("hace 3
+días" when older) with **Cerrar caja**, which opens the count above: 0 extra taps to notice, the
+usual 3 to close. The opening line names the date whenever it is not today ("abrió Beto el sáb 26
+dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
+`docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO
