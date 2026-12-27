@@ -21,6 +21,8 @@ const HEADER_WITHIN = 3;
 const BODY_BEFORE = 3;
 const BODY_AFTER = 6;
 const ERROR_BODY = /\{\s*error\b|\berror:\s*\{/;
+/** `readErrorBody` takes no error without its Spanish message either. */
+const SPANISH_MESSAGE = /\bmessage_es\b/;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -42,7 +44,8 @@ export function failuresWithoutRetryAfter(source: string): number[] {
     if (!/\bstatus:\s*(5\d\d|429)\b/.test(line)) return;
     const after = lines.slice(index, index + 1 + HEADER_WITHIN).join('\n');
     const around = lines.slice(Math.max(0, index - BODY_BEFORE), index + 1 + BODY_AFTER).join('\n');
-    if (!/retry-after/i.test(after) || !ERROR_BODY.test(around)) found.push(index + 1);
+    const body = ERROR_BODY.test(around) && SPANISH_MESSAGE.test(around);
+    if (!/retry-after/i.test(after) || !body) found.push(index + 1);
   });
   return found;
 }
@@ -63,6 +66,7 @@ describe('e2e push failures are tried again at the next poll (#1724)', () => {
   it('takes one that says Retry-After, in either spelling, with the error body', () => {
     const fake = [
       `if (path === '${PUSH}') {`,
+      "  const error = { code: 'internal', message: 'e2e', message_es: 'e2e', details: [] };",
       '  return new Response(JSON.stringify({ error }), {',
       '    status: 500,',
       "    headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },",
@@ -72,7 +76,9 @@ describe('e2e push failures are tried again at the next poll (#1724)', () => {
       '  status: 429,',
       "  headers: { 'retry-after': '3' },",
       "  contentType: 'application/json',",
-      "  body: JSON.stringify({ error: { code: 'rate_limited', message: 'wait' } }),",
+      '  body: JSON.stringify({',
+      "    error: { code: 'rate_limited', message: 'wait', message_es: 'espera', details: [] },",
+      '  }),',
       '});',
     ].join('\n');
     expect(failuresWithoutRetryAfter(fake)).toEqual([]);
@@ -88,6 +94,11 @@ describe('e2e push failures are tried again at the next poll (#1724)', () => {
       '});',
     ].join('\n');
     expect(failuresWithoutRetryAfter(fake)).toEqual([2]);
+    const noSpanish = fake.replace(
+      "{ code: 'rate_limited', message: 'wait' }",
+      "{ error: { code: 'rate_limited', message: 'wait' } }",
+    );
+    expect(failuresWithoutRetryAfter(noSpanish)).toEqual([2]);
   });
 
   it('leaves alone a file that never faces the push', () => {
@@ -105,6 +116,9 @@ describe('e2e push failures are tried again at the next poll (#1724)', () => {
         (line) => `${relative(join(E2E_DIR, '..'), file)}:${line}`,
       ),
     );
-    expect(offenders, `add 'Retry-After': '0' to: ${offenders.join(', ')}`).toEqual([]);
+    expect(
+      offenders,
+      `give 'Retry-After': '0' and the contract error body (with message_es) to: ${offenders.join(', ')}`,
+    ).toEqual([]);
   });
 });
