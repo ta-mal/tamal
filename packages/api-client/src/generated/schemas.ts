@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.181.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.182.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -5158,11 +5158,11 @@ export type GetLossesParams = {
 };
 
 export type GetSalesReportParams = {
-  /** First business date, inclusive. */
-  start: string;
-  /** Last business date, inclusive. */
-  end: string;
   group_by: SalesGroupBy;
+  /** First business date, inclusive. Left out with `end`: today. */
+  start?: string | null;
+  /** Last business date, inclusive. Left out with `start`: today. */
+  end?: string | null;
   /** None = every location you can see. */
   location_id?: string | null;
 };

@@ -50,6 +50,7 @@ test.describe('what each person sees (#139)', () => {
         'Mesas',
         'Caja',
         'Mi turno',
+        'Ventas de hoy',
         'Impresoras',
         'Cocina',
         'Reportes',
