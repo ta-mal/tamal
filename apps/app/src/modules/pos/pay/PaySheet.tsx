@@ -336,12 +336,11 @@ interface PayFormProps {
 
 function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }: PayFormProps) {
   const formId = useId();
-  // #1695: the order "Juntar cuentas" saved, until the screen's own read catches up with it.
-  const [joined, setJoined] = useState<Order | null>(null);
-  const order =
-    joined !== null && Date.parse(joined.updated_at) > Date.parse(given.updated_at)
-      ? joined
-      : given;
+  // #1695: the order "Juntar cuentas" saved, until the screen hands this sheet a newer read (any
+  // other object than the one the join was made over). Not by `updated_at`: a tablet whose clock
+  // runs behind keeps the stored stamp, and the join would never show.
+  const [joined, setJoined] = useState<{ order: Order; over: Order } | null>(null);
+  const order = joined !== null && joined.over === given ? joined.order : given;
   const checks = useMemo(() => payableChecks(order), [order]);
   const [joining, setJoining] = useState<ReadonlySet<string> | null>(null);
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
@@ -525,7 +524,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
     setBusy(true);
     void commands.groupChecks(order.id, ids).then(
       (next) => {
-        setJoined(next);
+        setJoined({ order: next, over: given });
         setJoining(null);
         const first = payableChecks(next).find((each) => ids.includes(each.id));
         if (first !== undefined) pick(first);

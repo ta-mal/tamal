@@ -3,9 +3,10 @@ import type { Origins } from '../../../local/lineOrigins';
 import { formatCentavos, S } from '../../../strings';
 import { originCheckName } from '../order/origins';
 import { seatCheckName } from '../order/seatChecks';
-import { joinable, joinedEach } from './join';
+import { joinable, joinPreview } from './join';
 
 const T = S.pos.pay;
+const ERRORS: Readonly<Record<string, string>> = S.pos.errors;
 
 interface CheckChipsProps {
   order: Order;
@@ -51,7 +52,14 @@ export function CheckChips({
   const free = new Set(candidates.map((check) => check.id));
   const seats = checks.every((check) => seatCheckName(order, check) !== null);
   const picked = joining === null ? [] : checks.filter((check) => joining.has(check.id));
-  const each = joining === null ? 0 : joinedEach(checks, joining);
+  const preview =
+    picked.length >= 2
+      ? joinPreview(
+          order,
+          picked.map((check) => check.id),
+        )
+      : null;
+  const ready = preview !== null && preview.refused === null;
   return (
     <div className="pos-group pos-pay-checks pos-pay-lean" role="group" aria-label={T.check}>
       <div className="pos-label">
@@ -96,16 +104,28 @@ export function CheckChips({
       {joining !== null && (
         <div className="pos-join-row">
           {free.size < checks.length && <p className="pos-join-note">{T.joinPaidOut}</p>}
+          {preview?.refused != null && (
+            <p className="pos-join-note" role="status">
+              {ERRORS[preview.refused] ?? S.pos.errors.unknown}
+            </p>
+          )}
+          {ready && !preview.even && (
+            <p className="pos-join-note" role="status">
+              {T.joinUneven(preview.dues.map((due) => formatCentavos(due)).join(' · '))}
+            </p>
+          )}
           <button
             type="button"
             className="btn btn-primary btn-pos"
-            aria-disabled={picked.length < 2 || busy}
+            aria-disabled={!ready || busy}
             onClick={() => {
-              if (picked.length < 2 || busy) return;
+              if (!ready || busy) return;
               onJoin(picked.map((check) => check.id));
             }}
           >
-            {T.joinConfirm(Math.max(picked.length, 2), formatCentavos(each))}
+            {ready && preview.even
+              ? T.joinConfirm(picked.length, formatCentavos(Math.max(...preview.dues)))
+              : T.joinUnevenConfirm(Math.max(picked.length, 2))}
           </button>
           <button
             type="button"

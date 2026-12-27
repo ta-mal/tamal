@@ -1,5 +1,7 @@
 import type { Check, Order } from '@tamal/api-client';
-import { firstShare } from './divide';
+import { payableChecks } from '../../../local/leftoverChecks';
+import { PosError } from '../../../local/orderDocs';
+import { groupBills } from '../../../local/splitDocs';
 
 /**
  * #1695 (proposed, recommended default, waiter loop r26) "Juntar cuentas": the checks of Cobrar
@@ -18,15 +20,26 @@ export function joinable(order: Order, checks: readonly Check[]): Check[] {
   return found.length >= 2 ? found : [];
 }
 
+/** What joining the chosen checks would leave each of them owing, or why it cannot be done. */
+export type JoinPreview =
+  { refused: null; dues: number[]; even: boolean } | { refused: string; dues: []; even: false };
+
 /**
- * What each of the chosen checks pays once joined, as the money rules divide the group (the
- * first by number takes the leftover centavo): the first part, shown as "c/u".
+ * The preview is the join itself (`groupBills`) on a copy, so it says what the checks will owe,
+ * not a guess: `dues` in the checks' order by number. `even` when they differ by at most the one
+ * leftover centavo the money rules hand to the first (a dish one of them shares with a check
+ * outside the group stays apart, and then they do not owe the same).
  */
-export function joinedEach(checks: readonly Check[], chosen: ReadonlySet<string>): number {
-  const picked = checks.filter((check) => chosen.has(check.id));
-  if (picked.length < 2) return 0;
-  return firstShare(
-    picked.reduce((sum, check) => sum + check.totals.due, 0),
-    picked.length,
-  );
+export function joinPreview(order: Order, chosen: readonly string[]): JoinPreview {
+  try {
+    const joined = groupBills(order, chosen, { by: '', deviceId: '', now: Date.now() });
+    const ids = new Set(chosen);
+    const dues = payableChecks(joined)
+      .filter((check) => ids.has(check.id))
+      .map((check) => check.totals.due);
+    const even = dues.length >= 2 && Math.max(...dues) - Math.min(...dues) <= 1;
+    return { refused: null, dues, even };
+  } catch (error) {
+    return { refused: error instanceof PosError ? error.code : 'unknown', dues: [], even: false };
+  }
 }

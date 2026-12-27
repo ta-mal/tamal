@@ -5,9 +5,9 @@ import { GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing
 import { payableChecks } from '../../../local/leftoverChecks';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
 import { addPayment } from '../../../local/paymentDocs';
-import { groupBills, splitBySeat, splitEqual } from '../../../local/splitDocs';
+import { groupBills, splitByItem, splitBySeat, splitEqual } from '../../../local/splitDocs';
 import { CheckChips } from './CheckChips';
-import { joinable, joinedEach } from './join';
+import { joinable, joinPreview } from './join';
 
 /**
  * #1695 (proposed, recommended default, waiter loop r26) "Juntar asientos" in Cobrar: after
@@ -72,7 +72,11 @@ describe('Juntar asientos in Cobrar (#1695)', () => {
   it('picks all four at once and says what each pays', () => {
     const order = sixSeats();
     const four = new Set(joinable(order, payableChecks(order)).map((c) => c.id));
-    expect(joinedEach(payableChecks(order), four)).toBe(3500);
+    expect(joinPreview(order, [...four])).toEqual({
+      refused: null,
+      dues: [3500, 3500, 3500, 3500],
+      even: true,
+    });
     const markup = chips(order, four);
     expect(markup).toContain('Dividir entre 4 · $35.00 c/u');
     expect(markup).toContain('Toca las cuentas que se juntan.');
@@ -86,6 +90,48 @@ describe('Juntar asientos in Cobrar (#1695)', () => {
     const markup = chips(order, null);
     expect(markup).toContain('Asiento 6');
     expect(payableChecks(order).map((c) => c.totals.due)).toEqual([3500, 3500, 3500, 3500]);
+  });
+
+  it('says the checks will not owe the same when one shares a dish with a paid check', () => {
+    // By dish: check 1 a $25 taco, check 2 a $25 taco and half a $65 gringa shared with check 3,
+    // check 3 its own taco and the other half, paid. Joined, checks 1 and 2 owe $25.00 and $57.50.
+    let order = openOrder(
+      { location: LOCATION, folio: 'A-0003', table: { id: id(403), label: '4' } },
+      ana(),
+    );
+    for (const [i, item] of [PASTOR, PASTOR, GRINGA, PASTOR].entries()) {
+      order = addLine(order, { item }, ana(i + 1));
+    }
+    const [a, b, c, d] = (order.lines ?? []).map((line) => line.id);
+    order = splitByItem(
+      order,
+      3,
+      new Map([
+        [a ?? '', 1],
+        [b ?? '', 2],
+        [d ?? '', 3],
+      ]),
+      ana(10),
+      new Map([[c ?? '', [2, 3]]]),
+    );
+    const third = [...order.checks].sort((x, y) => x.seq - y.seq)[2];
+    const due = third?.totals.due ?? 0;
+    order = addPayment(
+      order,
+      { checkId: third?.id ?? '', method: 'cash', amount: due, tip: 0, tendered: due },
+      ana(11),
+      id(700),
+    );
+    const two = new Set(joinable(order, payableChecks(order)).map((x) => x.id));
+    expect(joinPreview(order, [...two])).toEqual({
+      refused: null,
+      dues: [2500, 5750],
+      even: false,
+    });
+    const markup = chips(order, two);
+    expect(markup).not.toContain('c/u');
+    expect(markup).toContain('no quedan iguales: $25.00 · $57.50.');
+    expect(markup).toContain('Juntar 2 cuentas');
   });
 
   it('never offers a check with a payment standing, nor an equal split', () => {

@@ -1207,9 +1207,13 @@ export const S = {
       // checks paid; the first by number takes the leftover centavo.
       join: 'Juntar cuentas',
       joinSeats: 'Juntar asientos',
-      joinHint: 'Toca las cuentas que se juntan. Pagan partes iguales de lo que deben.',
+      joinHint: 'Toca las cuentas que se juntan. Lo que pidieron se divide en partes iguales.',
       joinPaidOut: 'Las cuentas que ya tienen un cobro no se juntan.',
       joinConfirm: (parts: number, each: string) => `Dividir entre ${parts} · ${each} c/u`,
+      // A dish one of them shares with a check left out stays apart, so they do not owe the same.
+      joinUneven: (dues: string) =>
+        `Comparten platillos con otra cuenta, así que no quedan iguales: ${dues}.`,
+      joinUnevenConfirm: (parts: number) => `Juntar ${parts} cuentas`,
       joinCancel: 'Cancelar',
       otherAmount: 'Otro monto',
       tip: 'Propina',
