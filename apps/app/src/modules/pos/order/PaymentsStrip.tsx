@@ -1,5 +1,6 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { formatCentavos, S } from '../../../strings';
+import { fixable, standingFixOf } from '../../../local/changeFix';
 import { standingRefunds } from '../../../local/dishRefund';
 import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
 import { readableReason } from './reopenTrail';
@@ -27,6 +28,8 @@ interface Props {
   onReverse?: ((payment: Payment) => void) | undefined;
   /** #880: "Reembolsar" on a QR payment, for a person who may take payments (a manager's PIN). */
   onRefund?: ((payment: Payment) => void) | undefined;
+  /** #1810: "Corregir cambio" on a cash payment into the drawer. Left out: no button. */
+  onFixChange?: ((payment: Payment) => void) | undefined;
   /** How the server says each QR payment's refund stands (a payment with none is absent). */
   refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
   /** #1326: a closed account's read-only list also says who charged, when, and the change given. */
@@ -55,7 +58,15 @@ function detailText(payment: Payment, names: Readonly<Record<string, string>>): 
  * The payments of an open check (#803): each one with its amount and, when it was reversed, why
  * and who allowed it. A live payment has "Revertir" for a person who may ask for it.
  */
-export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates, detail }: Props) {
+export function PaymentsStrip({
+  order,
+  names,
+  onReverse,
+  onRefund,
+  onFixChange,
+  refundStates,
+  detail,
+}: Props) {
   const payments = order.payments ?? [];
   const scroll = useScrollStop<HTMLUListElement>();
   if (payments.length === 0) return null;
@@ -101,6 +112,32 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates,
                       )}
                     </span>
                   ))}
+              {/* #1810: the change the cashier says she really gave, and "Corregir cambio" */}
+              {reversal === null &&
+                (() => {
+                  const fixed = standingFixOf(order, payment.id);
+                  return (
+                    <>
+                      {fixed !== null && (
+                        <span className="pos-void-trail" data-testid="payment-change-fix">
+                          {S.pos.changeFix.fixed(formatCentavos(fixed.data.change_given))}
+                        </span>
+                      )}
+                      {onFixChange !== undefined && fixable(payment) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-pos"
+                          data-testid="fix-change-button"
+                          onClick={() => {
+                            onFixChange(payment);
+                          }}
+                        >
+                          {S.pos.changeFix.button}
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
               {reversal !== null ? (
                 <span className="pos-void-trail">
                   {reversal.reason_code === UNDO_CHARGE_REASON
