@@ -33,7 +33,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
-from tamal_pos_core.dish_refund import refunds_off
+from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
@@ -369,6 +369,13 @@ def state_flags_of_order(
         and order.table_id is not None
         and order.table_id not in ctx.table_ids
     ):
+        flags.add(SyncFlag.sync_conflict)
+    # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the
+    # server knows (unknown, or another location's): kept as sent, a person looks. Worked out
+    # when the order is pushed: a drawer that reaches the server after the bill (its push
+    # failed) leaves the flag until the order is pushed again.
+    # TODO: #1699 work the flag out again when a shift a stored refund names arrives.
+    if ctx.refund_shifts is not None and unknown_refund_shift(order, ctx.refund_shifts):
         flags.add(SyncFlag.sync_conflict)
     if ctx.menu_item_ids is not None and any(
         line.menu_item_id not in ctx.menu_item_ids for line in order.lines

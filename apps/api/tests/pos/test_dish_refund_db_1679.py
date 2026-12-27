@@ -13,6 +13,7 @@
 Fixed clocks (`push_rig.at`); the migration is 20261227020000.
 """
 
+from collections.abc import Mapping
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID, uuid4
@@ -34,7 +35,6 @@ pytestmark = pytest.mark.db
 
 CARD_TIP = 750
 CARD, CASH = 7500, 8100
-KIND = "dish_refunded"
 
 
 def _bill(rig: Rig, device: UUID, by: UUID, shift: UUID, t0: float = 0, **header: Any) -> p.Order:
@@ -76,9 +76,11 @@ def _refund(
     tip: int = 0,
     t: float = 60,
     proof_cycle: int = 0,
+    signed: Mapping[str, Any] | None = None,
 ) -> p.OrderEvent:
     """A refund of `items` (line index, qty) on payment `pay`, the manager's PIN typed at `t`;
-    the proof signs `proof_cycle` (the bill's is 0)."""
+    the proof (#1689: it signs the refund's money and dishes) signs `proof_cycle` (the bill's is
+    0), and `signed` swaps any other part it signs (`amount`, `items`, ...) for another value."""
     by_price = sorted(bill.lines, key=lambda x: x.price)  # a stored bill's lines come in id order
     asked = [(by_price[i].id, D(qty)) for i, qty in items]
     amount = refund_amount(bill, asked)
@@ -91,9 +93,12 @@ def _refund(
     proof = None
     if manager is not None:
         key = pin.proof_key(verifier_key(rig.salts[device]), rig.pin_keys[manager])
-        message = pin.event_authorization_message(
-            manager, device, event_id, at(t), KIND, bill.id, proof_cycle
-        )
+        parts: dict[str, Any] = {
+            "order_id": bill.id, "cycle": proof_cycle, "payment_id": bill.payments[pay].id,
+            "shift_id": shift, "items": asked, "amount": amount, "tip": tip,
+            "reason_code": "no_llego",
+        } | dict(signed or {})  # fmt: skip
+        message = pin.dish_refund_authorization_message(manager, device, event_id, at(t), **parts)
         proof = pin.prove(key, message)
     return p.OrderEvent(
         id=event_id, kind=p.OrderEventKind.dish_refunded, at=at(t), by=by, authorized_by=manager,
@@ -188,8 +193,10 @@ def test_a_refund_without_a_proven_manager_is_stored_and_flagged(day: Day, case:
     stored = rig.stored(bill.id)
     assert stored is not None
     (kept,) = [e for e in stored.events if e.kind is p.OrderEventKind.dish_refunded]
-    assert kept.id == refund.id and kept.unproven is (case == "other_cycle")
-    assert [r.amount for r in _report(day, shift).dish_refund_items] == [3000]  # it was given back
+    # #1689: marked in every case (a cashier or nobody allowed it, or the proof did not check)
+    assert kept.id == refund.id and kept.unproven
+    (row,) = _report(day, shift).dish_refund_items
+    assert (row.amount, row.unverified) == (3000, True)  # it was given back; a manager checks it
 
 
 def test_a_refund_of_more_than_is_left_on_its_payment_is_stored_and_listed_over(day: Day) -> None:

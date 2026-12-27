@@ -29,6 +29,7 @@ from tamal_contracts import pin
 from tamal_contracts.pos import (
     CashMovement,
     Discount,
+    DishRefundData,
     LineVoid,
     Order,
     OrderEventKind,
@@ -39,6 +40,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
+from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
 
 
@@ -75,6 +77,11 @@ class Act:
     signed_at: dt.datetime | None = None
     """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
     signs this one; the session window is looked up with `at`."""
+    refund: DishRefundData | None = None
+    """#1689 (proposed): a `dish_refunded` event's authorization signs its money, dishes, drawer
+    and cycle, read from here (`dish_refund.refund_data`; None: unreadable, so unproven), and its
+    `reason_code`, read from `reason_code`."""
+    reason_code: str | None = None
     close: ShiftClose | None = None
     """#175: a `shift_recount` authorization signs the recount's person, count and reason, read
     from here (`subject_id` is the shift)."""
@@ -215,6 +222,8 @@ def new_acts_of_order(
                     event_kind=event.kind.value,
                     order_id=pushed.id,
                     cycle=event_cycle(event),
+                    refund=refund_data(event),
+                    reason_code=event.reason_code,
                 )
             )
     return acts
@@ -407,6 +416,30 @@ def all_proven(
                 from_staff_id=moved.from_staff_id,
                 from_shift_id=moved.from_shift_id,
             )
+        elif act.subject == "event" and act.event_kind == OrderEventKind.dish_refunded.value:
+            # #1689 (proposed): only the message that signs the refund's money, dishes, drawer,
+            # cycle and reason. A v3 event proof (an older tablet), or data the contract does
+            # not read, does not check: the refund is kept, marked, never refused.
+            refund = act.refund
+            if refund is None or act.order_id is None:
+                return False
+            try:
+                message = pin.dish_refund_authorization_message(
+                    act.authorized_by,
+                    device_id,
+                    act.subject_id,
+                    signed_at,
+                    order_id=act.order_id,
+                    cycle=refund.cycle,
+                    payment_id=refund.payment_id,
+                    shift_id=refund.shift_id,
+                    items=[(item.line_id, item.qty) for item in refund.items],
+                    amount=refund.amount,
+                    tip=refund.tip,
+                    reason_code=act.reason_code,
+                )
+            except ValueError:
+                return False
         elif act.subject == pin.RECOUNT_SUBJECT:
             # #175: only the message that signs this recount's person, count and reason
             if act.close is None:

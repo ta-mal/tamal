@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import { listOrderIds } from './server-orders';
 import { navigation } from './shell-helpers';
 
 /**
@@ -58,13 +59,13 @@ function counted(page: Page): { tap: (target: Locator) => Promise<void>; taps: (
  * A closed takeout of two Coca-Colas and two plates, paid card $75.00 + $7.50 tip, then cash
  * $75.00; the cashier is on its closed account. Gives the Coca-Cola's name.
  */
-async function closedSplitBill(page: Page): Promise<string> {
+async function closedSplitBill(page: Page, keepSales = true): Promise<string> {
   const coca = unique('Coca-Cola');
   const plato = unique('Plato');
   await makeDish(page, coca, 3000);
   await makeDish(page, plato, 4500);
   await plugPrinter(page);
-  await keepSalesOnTablet(page);
+  if (keepSales) await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
@@ -135,6 +136,55 @@ test.describe('give back a dish of a closed bill (#1679)', () => {
     await expect(page.getByTestId('payment-refund')).toHaveText(
       new RegExp(`^Devuelto \\$30\\.00 de Tarjeta · 1 ${coca}$`),
     );
+  });
+
+  // #1689 (proposed): the manager's proof signs the refund's money and dishes; the server checks
+  // it as the tablet made it. A takeout: it takes no table of the shared mock.
+  test('the refund reaches the server with a proof of its money, not flagged and not marked', async ({
+    page,
+  }) => {
+    const coca = await closedSplitBill(page, false);
+    await page.getByRole('button', { name: 'Devolver un platillo' }).click();
+    const sheet = refundSheet(page);
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: new RegExp(coca) }).click();
+    await expect(sheet.getByRole('radio', { name: '1', exact: true })).toBeChecked();
+    await sheet.getByRole('radio', { name: 'No llegó a la mesa' }).click();
+    await expect(sheet.getByTestId('refund-amount')).toHaveText('Se devuelven $30.00 a la tarjeta');
+    const marisol = sheet.getByRole('radio', { name: 'Marisol' });
+    if ((await marisol.count()) > 0) await marisol.click();
+    await expect(sheet.locator('.pos-void-pad')).toHaveAttribute('data-ready', 'true');
+    await typePin(page, '1111');
+    await expect(page.getByTestId('refund-done')).toContainText('Devuelve $30.00');
+    await page.getByTestId('refund-listo').click();
+    await expect(sheet).toHaveCount(0);
+
+    // The sync engine pushes at its next cycle (every 5 s).
+    await expect
+      .poll(
+        async () => {
+          for (const id of (await listOrderIds(page.request, OWNER, 'status=closed')).reverse()) {
+            const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+            const body = (await answer.json()) as {
+              flags?: string[];
+              lines?: { name: string }[];
+              events?: { kind: string; unproven?: boolean; data?: { amount?: number } }[];
+            };
+            if (!(body.lines ?? []).some((l) => l.name === coca)) continue;
+            const refund = (body.events ?? []).find((e) => e.kind === 'dish_refunded');
+            if (refund === undefined) return null;
+            return {
+              amount: refund.data?.amount,
+              unproven: refund.unproven ?? false,
+              // The dishes made through the API are not in the mock's menu check (unrelated here).
+              flags: (body.flags ?? []).filter((f) => f !== 'unknown_menu_item'),
+            };
+          }
+          return null;
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({ amount: 3000, unproven: false, flags: [] });
   });
 
   test('from the cash payment: the panel says to hand the money out of the drawer', async ({

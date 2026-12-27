@@ -1,5 +1,6 @@
 import type { Order, OrderEvent } from '@tamal/api-client';
-import { paymentLeft, refundAmount, standingRefunds } from './dishRefund';
+import type { DishRefundSigned } from '../pin/pinCrypto';
+import { paymentLeft, refundAmount, refundData, standingRefunds } from './dishRefund';
 import {
   type Actor,
   eventOf,
@@ -77,4 +78,26 @@ export function recordDishRefund(order: Order, input: RefundInput, actor: Actor)
     note: textOrNull(input.note),
   };
   return saved(order, at, {}, [event]);
+}
+
+/**
+ * #1689 (proposed): what the manager's proof of the refund `eventId` of `order` signs, read
+ * from the event as `recordDishRefund` wrote it (so the proof is for exactly that money).
+ */
+export function refundSigned(order: Order, eventId: string): DishRefundSigned {
+  const event = (order.events ?? []).find((e) => e.id === eventId);
+  const data = event === undefined ? null : refundData(event);
+  if (event === undefined || data === null) {
+    throw new PosError('not_found', 'no such refund on this check');
+  }
+  return {
+    orderId: order.id,
+    cycle: data.cycle,
+    paymentId: data.payment_id,
+    shiftId: data.shift_id,
+    items: data.items,
+    amount: data.amount,
+    tip: data.tip,
+    reasonCode: event.reason_code ?? null,
+  };
 }

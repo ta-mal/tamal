@@ -39,6 +39,10 @@ def unproven_events(acts: Iterable[Act], proven: Callable[[Act], bool]) -> froze
     )
 
 
+MANAGER_EVENTS = frozenset({OrderEventKind.event_vouched, OrderEventKind.dish_refunded})
+"""The events whose `authorized_by` needs `pos.void` every time (`flags`): marked without it."""
+
+
 # TODO: #1580 item 4 (threat model): the vouch's proof does not sign `data.event_id`, and a
 # modified tablet can brute-force a PIN offline (contract 5.7); record the limit or go further.
 def unvouched_vouches(
@@ -47,14 +51,17 @@ def unvouched_vouches(
     """#1580 (proposed): the new `event_vouched` events whose `authorized_by` is missing or does
     not hold `pos.void` in `staff` (the server's list when the vouch arrives). The server marks
     them like an unproven event, so no device counts them. None when the staff is not known, as
-    every permission check."""
+    every permission check.
+
+    #1689 (proposed): a new `dish_refunded` is marked the same way, so its corte row says
+    `unverified` (`DishRefund.unverified`); the refund still counts as given."""
     if staff is None:
         return frozenset()
     held = {event.id for event in stored.events} if stored is not None else set()
     return frozenset(
         event.id
         for event in merged.events
-        if event.kind is OrderEventKind.event_vouched
+        if event.kind in MANAGER_EVENTS
         and event.id not in held
         and (
             event.authorized_by is None
