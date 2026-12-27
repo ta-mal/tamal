@@ -57,6 +57,18 @@ export const K = {
   recallFor: (title: string) => `Volver a cocina: ${title}`,
   recalled: (title: string) => `${title}: vuelve a cocina.`,
   recallFailed: 'No se pudo volver a cocina. Intenta otra vez.',
+  // DECISION (proposed, recommended default "listo-por-platillo", waiter loop r28, 2026-12-27,
+  // #1712): one tap on a dish marks it done (check, struck, grey; "Deshacer" on it takes it back);
+  // the last dish sends the ticket to Listas like "Listo", which then reads "Listo lo que falta
+  // (1)"; on Listas one dish goes back to Cocina on its own.
+  dishDoneFor: (dish: string, title: string) => `Hecho: ${dish}, ${title}`,
+  dishUndoFor: (dish: string, title: string) => `Deshacer: ${dish}, ${title}`,
+  readyRest: (plates: number) => `Listo lo que falta (${String(plates)})`,
+  dishFailed: 'No se pudo marcar el platillo. Intenta otra vez.',
+  dishUndoFailed: 'No se pudo deshacer el platillo. Intenta otra vez.',
+  dishBack: 'Volver',
+  recallDishFor: (dish: string, title: string) => `Volver a cocina solo ${dish}: ${title}`,
+  dishRecalled: (dish: string, title: string) => `${title}: ${dish} vuelve a cocina.`,
   // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25, #1547):
   // a ticket with a dish marked "Alergia" says "ALERGIA" in red at the top and under the dish;
   // one tap on "Revisado" tells the waiter's tablet the kitchen saw it.
