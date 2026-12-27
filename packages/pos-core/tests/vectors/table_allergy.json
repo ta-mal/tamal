@@ -29,6 +29,13 @@
       "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["egg", "lupin"], "others": []}
     },
     {
+      "name": "unknown codes: only ones that look like a code, at most four, so a forged mark cannot flood the bar",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["__proto__", "toString", "constructor", "Lupin", "kiwi fruit", "a234567890123456789012345678901234", "lupin", "kiwi", "pine", "oat", "corn", "peanut"]}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["peanut", "constructor", "lupin", "kiwi", "pine"], "others": []}
+    },
+    {
       "name": "a mark that names nothing is still a table allergy",
       "events": [
         {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00"}

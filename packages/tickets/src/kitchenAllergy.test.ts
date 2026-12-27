@@ -93,6 +93,32 @@ describe('a dish with an allergy on the kitchen ticket (#1547)', () => {
     expect(out.split('ALERGIA: CACAHUATE, FRESA')).toHaveLength(3);
   });
 
+  // #1775 review: a forged mark whose codes are an object's own keys never breaks the ticket,
+  // and the real allergy on it still prints.
+  it('a table mark with codes like "constructor" still prints the real allergy', () => {
+    const forged = {
+      id: '00000000-0000-0000-0000-0000000000a2',
+      kind: 'table_allergy',
+      at: '2026-12-01T13:30:00-06:00',
+      by: first.created_by,
+      device_id: first.device_id,
+      note: null,
+      data: { allergens: ['constructor', '__proto__', 'toString', 'peanut'] },
+    } as const;
+    const order: Order = { ...SAMPLE_OPEN_ORDER, lines: [first], events: [forged] };
+    const out = text(
+      kitchenTicket({
+        order,
+        station: SAMPLE_KITCHEN,
+        lines: [first],
+        addition: false,
+        sentAt: '2026-12-01T13:40:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).toContain('ALERGIA: CACAHUATE');
+  });
+
   it('a ticket with no allergy has no banner', () => {
     expect(text(ticketWith([first, second]))).not.toContain(paper.kitchen.allergyBanner);
   });

@@ -10,7 +10,8 @@ The tablets read it the same way (`@tamal/tickets` `tableAllergyOf`); both suite
 `tests/vectors/table_allergy.json`.
 """
 
-import math
+import datetime as dt
+import re
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -18,6 +19,12 @@ from tamal_contracts.catalog import Allergen
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind
 
 _ORDER = [a.value for a in Allergen]
+
+# A code the list does not have (a newer device's) is kept only when it looks like one (lower
+# case, digits and "_", up to 32) and only the first `_UNKNOWN_MAX` of them, so a forged mark
+# cannot flood every dish's bar. The tablets keep the same (`tableAllergyOf`).
+_CODE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+_UNKNOWN_MAX = 4
 
 
 @dataclass(frozen=True)
@@ -37,9 +44,13 @@ def allergy_parts(text: str | None) -> list[str]:
     return [part.strip() for part in (text or "").split(",") if part.strip()]
 
 
+_EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+
+
 def _key(event: OrderEvent) -> tuple[int, str]:
     # The tablets order by the instant to the millisecond (`Date.parse`), then by the id's text.
-    return (math.floor(event.at.timestamp() * 1000), str(event.id))
+    # Integer arithmetic, so no float rounding moves an instant to the next millisecond.
+    return ((event.at - _EPOCH) // dt.timedelta(milliseconds=1), str(event.id))
 
 
 def table_allergy(order: Order) -> TableAllergy | None:
@@ -54,11 +65,13 @@ def table_allergy(order: Order) -> TableAllergy | None:
     for event in events:
         listed = event.data.get("allergens")
         for code in listed if isinstance(listed, list) else []:
-            if not isinstance(code, str) or not code.strip() or code in codes:
+            if not isinstance(code, str) or code in codes:
                 continue
-            codes.add(code)
             if code not in _ORDER:
+                if not _CODE.fullmatch(code) or len(unknown) >= _UNKNOWN_MAX:
+                    continue
                 unknown.append(code)
+            codes.add(code)
         for part in allergy_parts(event.note):
             if part.lower() in seen:
                 continue

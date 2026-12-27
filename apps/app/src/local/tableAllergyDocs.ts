@@ -42,22 +42,28 @@ export function recordTableAllergy(order: Order, input: TableAllergyInput, actor
 
 /**
  * #1775: joining a bill into another (a manual join or the tablet's own fold) carries the
- * table allergy of the bill that goes away onto the one that stays, as one new mark, unless the
- * one that stays already says all of it. Null: nothing to carry.
+ * table allergy of the bill that goes away onto the one that stays: what the one that stays does
+ * not say yet, as new marks. Typed words are never cut: they go whole, as many marks as the note's
+ * limit needs. Empty: nothing to carry.
  */
 export function carriedTableAllergy(
   source: Pick<Order, 'events'>,
   target: Pick<Order, 'events'>,
-): { allergens: string[]; note: string | null } | null {
+): { allergens: string[]; note: string | null }[] {
   const from = tableAllergyOf(source);
-  if (from === null) return null;
+  if (from === null) return [];
   const into = tableAllergyOf(target);
   const known = new Set((into?.others ?? []).map((p) => p.toLowerCase()));
-  const covered =
-    into !== null &&
-    from.allergens.every((a) => into.allergens.includes(a)) &&
-    from.others.every((p) => known.has(p.toLowerCase()));
-  if (covered) return null;
-  const note = from.others.join(', ').slice(0, TABLE_ALLERGY_NOTE_MAX);
-  return { allergens: from.allergens, note: note === '' ? null : note };
+  const codes = from.allergens.filter((a) => !(into?.allergens ?? []).includes(a));
+  const words = from.others.filter((p) => !known.has(p.toLowerCase()));
+  if (codes.length === 0 && words.length === 0) return [];
+  const notes: string[] = [];
+  for (const word of words) {
+    const last = notes.length - 1;
+    const joined = last < 0 ? word : `${notes[last] ?? ''}, ${word}`;
+    if (last >= 0 && joined.length <= TABLE_ALLERGY_NOTE_MAX) notes[last] = joined;
+    else notes.push(word);
+  }
+  if (notes.length === 0) return [{ allergens: codes, note: null }];
+  return notes.map((note, i) => ({ allergens: i === 0 ? codes : [], note }));
 }

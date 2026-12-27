@@ -82,7 +82,12 @@ function allergyOfLine(
   });
 }
 
-function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
+function lineBlocks(
+  input: KitchenTicketInput,
+  line: OrderLine,
+  voided: boolean,
+  table: TableAllergy | null,
+): TicketBlock[] {
   // The short name sold with the line (contract 03 section 5.6), else the menu's map, else the name.
   // TODO: #682 drop the `shortNames` fallback once no caller passes it (5.6 does not use it).
   const sold = line.short_name?.trim();
@@ -103,7 +108,7 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
   // what the note says in the bar itself (the note is not repeated), and a table's allergy goes
   // under every dish of the table. A dish under "NO PREPARAR" is not cooked: no allergy there to
   // alarm anyone.
-  const allergy = voided ? null : allergyOfLine(line, tableAllergyOf(input.order));
+  const allergy = voided ? null : allergyOfLine(line, table);
   if (allergy !== null) {
     blocks.push(
       text(`   ${paper.kitchen.allergy(allergy.text).toLocaleUpperCase('es-MX')}`, {
@@ -153,6 +158,8 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   const destination = destinationOf(order);
   const onlyVoids = input.lines.length === 0 && voided.length > 0;
   const waiter = staffName(context, order.assigned_to);
+  // #1775: read once per ticket, not per dish.
+  const table = tableAllergyOf(order);
 
   const blocks: TicketBlock[] = [
     center(station.name.toLocaleUpperCase('es-MX'), { bold: true, size: 'big' }),
@@ -170,7 +177,7 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   if (input.firstMayBeMissing === true) {
     blocks.push(center(paper.kitchen.firstMayBeMissing, { bold: true }));
   }
-  if (input.lines.some((line) => line.allergy != null) || tableAllergyOf(order) !== null) {
+  if (input.lines.some((line) => line.allergy != null) || table !== null) {
     blocks.push(center(paper.kitchen.allergyBanner, { bold: true, size: 'tall', invert: true }));
   }
   blocks.push(
@@ -190,13 +197,13 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   }
   blocks.push(rule());
 
-  for (const line of input.lines) blocks.push(...lineBlocks(input, line, false));
+  for (const line of input.lines) blocks.push(...lineBlocks(input, line, false, table));
   if (input.remake !== undefined) blocks.push(...remakeBlocks(input.remake));
 
   if (voided.length > 0) {
     if (input.lines.length > 0) blocks.push(rule());
     blocks.push(center(paper.kitchen.voidSection, { bold: true, size: 'tall', invert: true }));
-    for (const line of voided) blocks.push(...lineBlocks(input, line, true));
+    for (const line of voided) blocks.push(...lineBlocks(input, line, true, table));
   }
 
   blocks.push(rule(), blank());

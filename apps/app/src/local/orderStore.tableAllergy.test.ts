@@ -12,6 +12,7 @@ import { checkedAllergies, type KitchenStaff } from '../modules/pos/order/allerg
 import { kitchenTickets } from './kitchenDocs';
 import { createOrderCommands } from './orderStore';
 import { readKitchenOrders, readOrder } from './queries';
+import { carriedTableAllergy } from './tableAllergyDocs';
 
 // #1775 (proposed, recommended default, waiter loop r39): "Alergia en la mesa" is marked once
 // and every dish of the table, sent before or after it and a remake too, shows it in the kitchen.
@@ -162,6 +163,28 @@ describe('a table allergy reaches every dish in the kitchen (#1775)', () => {
     const [again] = ticketsOf(await readKitchenOrders(db, now()), now());
     expect(again?.allergyChecked).toBe(false);
     expect(again?.lines.map((l) => l.allergy)).toEqual(['Cacahuate, Mango']);
+  });
+
+  it('a join carries only what the bill that stays lacks, and never cuts a typed word', () => {
+    const mark = (n: number, allergens: string[], note: string) =>
+      ({
+        id: id(980 + n),
+        kind: 'table_allergy',
+        at: '2026-12-27T18:00:00Z',
+        by: ANA.id,
+        device_id: id(900),
+        note,
+        data: { allergens },
+      }) as never;
+    const long = (c: string) => c.repeat(300);
+    const source = { events: [mark(1, ['peanut', 'egg'], `${long('a')}, ${long('b')}, Fresa`)] };
+    const target = { events: [mark(2, ['egg'], 'fresa')] };
+    const carried = carriedTableAllergy(source, target);
+    expect(carried).toEqual([
+      { allergens: ['peanut'], note: long('a') },
+      { allergens: [], note: long('b') },
+    ]);
+    expect(carriedTableAllergy(target, source)).toEqual([]);
   });
 
   it('joining the bill into another table carries its allergy to the one that stays', async () => {

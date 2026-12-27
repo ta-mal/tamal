@@ -47,6 +47,14 @@ export const allergyParts = (text: string | null | undefined): string[] =>
     .map((part) => part.trim())
     .filter((part) => part !== '');
 
+/**
+ * A code the list does not have (a newer device's) is kept only when it looks like one (lower
+ * case, digits and "_", up to 32) and only the first `UNKNOWN_MAX` of them, so a forged mark cannot
+ * flood every dish's bar. The server keeps the same (`tamal_pos_core.table_allergy`).
+ */
+const CODE = /^[a-z][a-z0-9_]{0,31}$/;
+const UNKNOWN_MAX = 4;
+
 const byInstant = (a: OrderEvent, b: OrderEvent): number =>
   Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -61,9 +69,12 @@ export function tableAllergyOf(order: Pick<Order, 'events'>): TableAllergy | nul
   for (const event of events) {
     const listed: unknown = event.data?.allergens;
     for (const code of Array.isArray(listed) ? (listed as unknown[]) : []) {
-      if (typeof code !== 'string' || code.trim() === '' || codes.has(code)) continue;
+      if (typeof code !== 'string' || codes.has(code)) continue;
+      if (!(ORDER as readonly string[]).includes(code)) {
+        if (!CODE.test(code) || unknown.length >= UNKNOWN_MAX) continue;
+        unknown.push(code);
+      }
       codes.add(code);
-      if (!(ORDER as readonly string[]).includes(code)) unknown.push(code);
     }
     for (const part of allergyParts(event.note)) {
       const key = part.toLowerCase();
@@ -104,7 +115,11 @@ export function allergyWords(
     ...ORDER.filter((code) => codes.has(code)),
     ...[...codes].filter((code) => !(ORDER as readonly string[]).includes(code)),
   ];
-  const words = sorted.map((code) => spell.names[code] ?? code);
+  // Own keys only: a code such as "constructor" is not a name ("constructor" is shown as written).
+  const words = sorted.map((code) => {
+    const name = Object.hasOwn(spell.names, code) ? spell.names[code] : undefined;
+    return typeof name === 'string' ? name : code;
+  });
   const note = line.note?.trim() ?? '';
   // #1547: a dish with neither field set reads as "Otra".
   const otherOwn = own !== null && (own.other === true || (own.allergens ?? []).length === 0);
