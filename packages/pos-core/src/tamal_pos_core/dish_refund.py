@@ -77,6 +77,16 @@ def takes_free(line: LineFact, done: Decimal, qty: Decimal) -> bool:
     return line.free > 0 and done + qty > line.qty - line.free
 
 
+def _paid_part(line: LineFact, done: Decimal, qty: Decimal) -> Decimal:
+    """Of `qty` of `line` after `done`, the units paid for it covers (skeptic review round 1):
+    a refund that also names a freed unit still uses them up, so they are never given back twice
+    (a 0.29.0 tablet wrote "2 of 2" for a line with 1 free, honest then)."""
+    if not takes_free(line, done, qty):
+        return qty
+    paid = Decimal(0) if line.comped else line.qty - line.free
+    return max(Decimal(0), min(qty, paid - done))
+
+
 @dataclass(frozen=True)
 class PaymentFact:
     """What the rule reads of a payment: its amount and tip, and whether it was reversed."""
@@ -138,26 +148,35 @@ def work_out(
 ) -> list[Worked]:
     """Each refund's amount by the rule and whether it went over, in the order of (`at_ms`, id).
     What a refund that went over asked of a dish is not taken from that dish, so a later honest
-    one still finds it; its money is taken from its payment (it was given back)."""
+    one still finds it; its money is taken from its payment (it was given back). #1750: one over
+    only because it names a freed unit still takes the units paid for it covers."""
+    return _work(lines, payments, asked)[0]
+
+
+def _work(
+    lines: Mapping[str, LineFact], payments: Mapping[str, PaymentFact], asked: Iterable[Asked]
+) -> tuple[list[Worked], dict[str, Decimal]]:
+    """`work_out`, and how much of each line the refunds took (what a new one finds taken)."""
     done: dict[str, Decimal] = {}
     left = {pid: 0 if p.reversed else p.amount + p.tip for pid, p in payments.items()}
     tips_back: set[str] = set()
     worked: list[Worked] = []
     for r in sorted(asked, key=lambda a: (a.at_ms, a.id)):
         over = False
+        free = False
         computed = 0
         took: dict[str, Decimal] = {}
         for line_id, qty in r.items:
             line = lines.get(line_id)
             before = done.get(line_id, Decimal(0)) + took.get(line_id, Decimal(0))
             share = None if line is None else unit_share(line, before, qty)
-            if share is None:
+            if line is None or share is None:
                 over = True
                 continue
             computed += share
-            if line is not None and takes_free(line, before, qty):
-                over = True  # #1750: the rule gives only what the units paid for are worth
-            took[line_id] = took.get(line_id, Decimal(0)) + qty
+            # #1750: the rule gives only what the units paid for are worth
+            free = free or takes_free(line, before, qty)
+            took[line_id] = took.get(line_id, Decimal(0)) + _paid_part(line, before, qty)
         pay = payments.get(r.payment_id)
         if pay is None:
             over = True
@@ -174,8 +193,8 @@ def work_out(
         if not over:
             for line_id, qty in took.items():
                 done[line_id] = done.get(line_id, Decimal(0)) + qty
-        worked.append(Worked(id=r.id, computed=computed, over=over))
-    return worked
+        worked.append(Worked(id=r.id, computed=computed, over=over or free))
+    return worked, done
 
 
 def refund_data(event: OrderEvent) -> DishRefundData | None:
@@ -295,13 +314,9 @@ def refunds_off(order: Order) -> bool:
 def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | None:
     """What a new refund of `items` is worth on `order` after its standing refunds (a device asks
     this before it writes one), or None when the dishes do not allow it."""
-    lines, _ = _facts(order)
-    done: dict[str, Decimal] = {}
-    for r in standing_refunds(order):
-        if not r.over:
-            for item in r.data.items:
-                key = str(item.line_id)
-                done[key] = done.get(key, Decimal(0)) + item.qty
+    lines, payments = _facts(order)
+    parsed = [(e, d) for e in order.events if (d := refund_data(e)) is not None]
+    _, done = _work(lines, payments, (_asked(e, d) for e, d in parsed))
     total = 0
     for line_id, qty in items:
         key = str(line_id)

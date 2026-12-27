@@ -102,13 +102,35 @@ function unitShare(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): 
 /**
  * Each refund's amount by the rule and whether it went over, in the order of (`atMs`, id). What a
  * refund that went over asked of a dish is not taken from that dish, so a later honest one still
- * finds it; its money is taken from its payment (it was given back).
+ * finds it; its money is taken from its payment (it was given back). #1750: one over only because
+ * it names a freed unit still takes the units paid for it covers.
  */
 export function workOut(
   lines: ReadonlyMap<string, LineFact>,
   payments: ReadonlyMap<string, PaymentFact>,
   asked: Iterable<Asked>,
 ): Worked[] {
+  return work(lines, payments, asked).worked;
+}
+
+/**
+ * Of `qty` of the line after `done`, the units paid for it covers (skeptic review round 1): a
+ * refund that also names a freed unit still uses them up, so they are never given back twice (a
+ * 0.29.0 tablet wrote "2 of 2" for a line with 1 free, honest then). `_paid_part`'s twin.
+ */
+function paidPart(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): bigint {
+  if (!takesFree(line, qtyLine, done, qty)) return qty;
+  const paid = line.comped === true ? 0n : qtyLine - BigInt(line.free ?? 0) * SCALE;
+  const left = paid - done;
+  return left <= 0n ? 0n : left < qty ? left : qty;
+}
+
+/** `workOut`, and how much of each line the refunds took (what a new one finds taken). */
+function work(
+  lines: ReadonlyMap<string, LineFact>,
+  payments: ReadonlyMap<string, PaymentFact>,
+  asked: Iterable<Asked>,
+): { worked: Worked[]; done: Map<string, bigint> } {
   const done = new Map<string, bigint>();
   const left = new Map<string, number>(
     [...payments].map(([id, p]) => [id, p.reversed ? 0 : p.amount + p.tip]),
@@ -120,6 +142,7 @@ export function workOut(
   const worked: Worked[] = [];
   for (const r of sorted) {
     let over = false;
+    let free = false;
     let computed = 0;
     const took = new Map<string, bigint>();
     for (const item of r.items) {
@@ -131,16 +154,14 @@ export function workOut(
         line === undefined || qty === null || qtyLine === null
           ? null
           : unitShare(line, qtyLine, before, qty);
-      if (share === null || qty === null) {
+      if (line === undefined || qtyLine === null || share === null || qty === null) {
         over = true;
         continue;
       }
       computed += share;
       // #1750: the rule gives only what the units paid for are worth
-      if (line !== undefined && qtyLine !== null && takesFree(line, qtyLine, before, qty)) {
-        over = true;
-      }
-      took.set(item.lineId, (took.get(item.lineId) ?? 0n) + qty);
+      free = free || takesFree(line, qtyLine, before, qty);
+      took.set(item.lineId, (took.get(item.lineId) ?? 0n) + paidPart(line, qtyLine, before, qty));
     }
     const pay = payments.get(r.paymentId);
     if (pay === undefined) {
@@ -156,9 +177,9 @@ export function workOut(
     }
     if (r.amount !== computed) over = true;
     if (!over) for (const [id, qty] of took) done.set(id, (done.get(id) ?? 0n) + qty);
-    worked.push({ id: r.id, computed, over });
+    worked.push({ id: r.id, computed, over: over || free });
   }
-  return worked;
+  return { worked, done };
 }
 
 /** The `data` of a `dish_refunded` event. */
@@ -258,27 +279,42 @@ function factsOf(order: Order): {
 const atOf = (event: OrderEvent): number => Date.parse(event.at);
 
 /** The order's dish refunds the contract reads, by (`at`, id), each with the rule's view of it. */
-export function standingRefunds(order: Order): Refund[] {
-  const parsed = (order.events ?? []).flatMap((event) => {
+function parsedRefunds(order: Order): { event: OrderEvent; data: RefundData }[] {
+  return (order.events ?? []).flatMap((event) => {
     const data = refundData(event);
     return data === null ? [] : [{ event, data }];
   });
-  if (parsed.length === 0) return [];
+}
+
+function workOrder(
+  order: Order,
+  parsed: readonly { event: OrderEvent; data: RefundData }[],
+): ReturnType<typeof work> {
   const { lines, payments } = factsOf(order);
-  const worked = new Map(
-    workOut(
-      lines,
-      payments,
-      parsed.map(({ event, data }) => ({
-        id: event.id,
-        atMs: atOf(event),
-        paymentId: data.payment_id,
-        items: data.items.map((i) => ({ lineId: i.line_id, qty: i.qty })),
-        amount: data.amount,
-        tip: data.tip,
-      })),
-    ).map((w) => [w.id, w]),
+  return work(
+    lines,
+    payments,
+    parsed.map(({ event, data }) => ({
+      id: event.id,
+      atMs: atOf(event),
+      paymentId: data.payment_id,
+      items: data.items.map((i) => ({ lineId: i.line_id, qty: i.qty })),
+      amount: data.amount,
+      tip: data.tip,
+    })),
   );
+}
+
+/** How much of each line the order's standing refunds took (what a new refund finds taken). */
+function takenOf(order: Order): Map<string, bigint> {
+  const parsed = parsedRefunds(order);
+  return parsed.length === 0 ? new Map<string, bigint>() : workOrder(order, parsed).done;
+}
+
+export function standingRefunds(order: Order): Refund[] {
+  const parsed = parsedRefunds(order);
+  if (parsed.length === 0) return [];
+  const worked = new Map(workOrder(order, parsed).worked.map((w) => [w.id, w]));
   return parsed
     .map(({ event, data }) => ({
       event,
@@ -312,13 +348,7 @@ function qtyText(value: bigint): string {
  * with some free offers only the units paid for that are not back yet.
  */
 export function refundableLines(order: Order): RefundableLine[] {
-  const taken = new Map<string, bigint>();
-  for (const r of standingRefunds(order)) {
-    if (r.over) continue;
-    for (const item of r.data.items) {
-      taken.set(item.line_id, (taken.get(item.line_id) ?? 0n) + (micro(item.qty) ?? 0n));
-    }
-  }
+  const taken = takenOf(order);
   const { lines } = factsOf(order);
   const out: RefundableLine[] = [];
   for (const line of order.lines ?? []) {
@@ -347,13 +377,7 @@ export function refundAmount(
   items: readonly { lineId: string; qty: string }[],
 ): number | null {
   const { lines } = factsOf(order);
-  const done = new Map<string, bigint>();
-  for (const r of standingRefunds(order)) {
-    if (r.over) continue;
-    for (const item of r.data.items) {
-      done.set(item.line_id, (done.get(item.line_id) ?? 0n) + (micro(item.qty) ?? 0n));
-    }
-  }
+  const done = takenOf(order);
   let total = 0;
   for (const item of items) {
     const line = lines.get(item.lineId);

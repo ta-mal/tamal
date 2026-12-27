@@ -111,6 +111,23 @@ describe('Devolver un platillo never offers a unit a courtesy freed (#1750)', ()
     expect(refusal(() => refund(order, gringa, 1))).toBe('dish_not_refundable');
   });
 
+  it('both Gringas given back at $65.00 by an older tablet use up the one paid for', () => {
+    const { order, gringa, agua } = closedTable(1);
+    const back = refund(order, gringa, 1);
+    // a 0.29.0 tablet named both units for the paid one's $65.00 (honest under #1744)
+    const old: Order = {
+      ...back,
+      events: (back.events ?? []).map((e) =>
+        e.kind === 'dish_refunded'
+          ? { ...e, data: { ...e.data, items: [{ line_id: gringa, qty: '2' }] } }
+          : e,
+      ),
+    };
+    expect(standingRefunds(old).map((r) => [r.computed, r.over])).toEqual([[6500, true]]);
+    expect(offered(old)).toEqual({ [agua]: 1 });
+    expect(refundAmount(old, [{ lineId: gringa, qty: '1' }])).toBeNull();
+  });
+
   it('a refund of the free one written by an older tablet is over, worth $0.00', () => {
     const { order, gringa } = closedTable(1);
     const back = refund(order, gringa, 1);

@@ -197,7 +197,7 @@
       ]
     },
     {
-      "name": "#1750: a paid Gringa and the free one at once is over; the rule gives only the one paid for, and a later honest refund still finds it",
+      "name": "#1750: a paid Gringa and the free one at once (a 0.29.0 tablet) is over, gives only the one paid for and uses it up: a second refund of it is over too",
       "lines": {
         "gringa": { "qty": "2", "net": 8500, "live": true, "free": 1 },
         "cerveza": { "qty": "2", "net": 9000, "live": true }
@@ -205,6 +205,22 @@
       "payments": { "cash": { "amount": 17500, "tip": 0, "reversed": false } },
       "refunds": [
         { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "2"]], "amount": 8500, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 8500, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 8500, "over": true },
+        { "id": "r2", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "#1750: both Gringas at $0.00 is over for its amount too, so it uses up nothing: the Gringa paid for can still be given back",
+      "lines": {
+        "gringa": { "qty": "2", "net": 8500, "live": true, "free": 1 },
+        "cerveza": { "qty": "2", "net": 9000, "live": true }
+      },
+      "payments": { "cash": { "amount": 17500, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "2"]], "amount": 0, "tip": 0 },
         { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 8500, "tip": 0 }
       ],
       "expected": [

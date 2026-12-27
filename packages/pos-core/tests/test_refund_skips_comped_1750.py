@@ -102,6 +102,11 @@ def test_both_gringas_at_once_is_over_and_the_rule_gives_only_the_one_paid_for()
     both = _with(doc, _refund(1, doc, [(_gringas(doc), "2")], amount=GRINGA_PRICE))
     assert refunds_off(both)
     assert [(r.computed, r.over) for r in standing_refunds(both)] == [(GRINGA_PRICE, True)]
+    # skeptic review round 1: it was honest on a 0.29.0 tablet and its $85.00 went out, so it
+    # uses up the Gringa paid for: no tablet offers it again
+    assert refund_amount(both, [(_gringas(doc), D(1))]) is None
+    at_zero = _with(doc, _refund(1, doc, [(_gringas(doc), "2")], amount=0))
+    assert refund_amount(at_zero, [(_gringas(doc), D(1))]) == GRINGA_PRICE  # no money went
 
 
 def test_a_courtesy_and_a_refund_from_two_devices_end_the_same_in_either_order() -> None:
