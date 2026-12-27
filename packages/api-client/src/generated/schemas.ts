@@ -4327,6 +4327,35 @@ export interface StaffSession {
   token: string;
 }
 
+/**
+ * Since v0.169.0 (#1736, proposed, recommended default "caja-con-fondo"): a person who
+ * typed their PIN on a device of the location during its business day (a PIN session, the
+ * POS's sign-in). Names a person, never money.
+ */
+export interface StaffToday {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  display_name: string;
+  role: Role;
+  /** Their first PIN session of the business day, by the device's clock. */
+  since: string;
+  staff_id: string;
+}
+
+/**
+ * Since v0.169.0 (#1736, proposed, "caja-con-fondo"): who works today at a location (a
+ * manager's "Hoy trabajan" on Caja), the first in first; a tie by name, then id.
+ */
+export interface StaffTodayList {
+  /** The location's business day now (its time zone and `business_day_cutoff`). */
+  business_date: string;
+  /** @maxItems 500 */
+  items: StaffToday[];
+  location_id: string;
+}
+
 export interface StaffUpdate {
   display_name?: string | null;
   is_active?: boolean | null;

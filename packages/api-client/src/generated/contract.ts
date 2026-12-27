@@ -108,6 +108,7 @@ export const OPERATION_ACCESS = {
   getSettings: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getShiftReport: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   getStaffMember: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
+  getStaffToday: { auth: 'userAuth', permission: 'pos.reopen', idempotencyKey: false },
   getStation: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getStorageArea: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   getSupplier: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
