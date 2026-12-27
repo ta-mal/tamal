@@ -112,3 +112,14 @@ def test_the_mark_and_the_send_compare_instants_not_wall_clock_text() -> None:
         SyncFlag.sold_out_sent
     ]
     assert pushed(order([sent(line(1, 12000, t=10), 59)]), utc).result.flags == []
+
+
+def test_a_gringa_sent_after_its_por_hoy_mark_ended_raises_nothing_1728() -> None:
+    """#1728: a mark "Por hoy" ends at the next business day's start (`sold_out_ends`): a dish
+    sent from then on was for sale, though the mark is still the one the server holds; one sent
+    while the mark held, arriving after it ended, is still flagged."""
+    ends = replace(OUT, sold_out_ends={GRINGA: at(300)})
+    assert pushed(order([sent(line(1, 12000, t=290), 300)]), ends).result.flags == []
+    assert pushed(order([sent(line(1, 12000, t=90), 299)]), ends).result.flags == [
+        SyncFlag.sold_out_sent
+    ]
