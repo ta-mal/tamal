@@ -2794,6 +2794,19 @@ an order discount), and `courtesies` sums those (case `courtesy_units`). A dish 
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
 
+**Discounts on the corte** (since v0.187.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
+each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
+and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their
+own parts), with the folio, the order's `table_label`, the dish or none, the kind and percent, the
+`amount`, the `reason_code`, who gave it and who allowed it (named in `staff_names`) and `at`; by `at` to
+the millisecond, then the order's id, then the line's (the whole bill's first); at most 50, the biggest
+kept, `discount_items_omitted` counting the rest. `discount_reasons` and `courtesy_reasons` sum every
+row, listed or not, by reason, the biggest first, then the code: `discount_reasons` plus `courtesies` add
+up to `discounts`, and `courtesy_reasons` to `courtesies`, to the centavo. `CourtesyItem.table_label` names
+the table too. A tablet works it out by the same rules (case `corte_discounts`). Who reads them is the
+report's own rule (the blind count, #1666).
+
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`
 (who took it off), `at` (the removal's own clock, the one `changed_at.discount` takes) and `data`:
