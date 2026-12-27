@@ -32,6 +32,7 @@ COLLECTS = frozenset(
         "drawer_tips_paid_then_reversed",
         "drawer_tips_table_when_paid",
         "drawer_tips_not_cash",
+        "drawer_tips_payout_corrected",
     }
 )
 
@@ -141,6 +142,26 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "stays paid, listed as no longer earned (#1592).",
             S1, [open_shift, other], *_not_cash(), [],
         ),
+        (
+            "drawer_tips_payout_corrected",
+            "A payout is never corrected (#1758, pago-sin-corregir): a correction of +80.00 that "
+            "would take Pedro's 57.90 payout below zero, and one of -30.00 that would pay past "
+            "his tip, change nothing in the drawer; the tip stays paid and the corte's paid to "
+            "waiters stays 57.90.",
+            S1, [open_shift, other], orders, [*moves, *_payout_fixes(moves[0])], [],
+        ),
+    ]  # fmt: skip
+
+
+def _payout_fixes(payout: p.CashMovement) -> list[p.CashMovement]:
+    """#1758: two corrections of `payout` another tablet wrote (the tablet never offers one)."""
+    return [
+        p.CashMovement(
+            id=uid(4, n), shift_id=payout.shift_id, kind=p.CashMovementKind.correction,
+            amount=amount, reason_code="error_de_captura", corrects_id=payout.id,
+            created_at=at(70 + n), created_by=CASHIER, device_id=payout.device_id,
+        )
+        for n, amount in ((1, 8000), (2, -3000))
     ]  # fmt: skip
 
 

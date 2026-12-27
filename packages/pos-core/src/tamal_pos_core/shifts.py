@@ -39,6 +39,7 @@ from tamal_pos_core.table_cash import (
 )
 from tamal_pos_core.table_cash import at_table as at_table
 from tamal_pos_core.table_cash import received_from as received_from
+from tamal_pos_core.tip_payout import payout_corrections
 
 
 def standing_float(shift: Shift) -> int:
@@ -335,7 +336,7 @@ def expected_cash_of(
     (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
     the register after its close while this one was open), plus what came in, minus what went
     out (#1576: a waiter's card tips paid out, `tip_payout`, too) and what was withdrawn, plus
-    the signed effect of the corrections, less what of a
+    the signed effect of the corrections (#1758: none of a payout's), less what of a
     waiter's cash left the drawer again (`table_cash`: a refund the drawer paid, #1475, #1485;
     #1489: with another drawer's waiters' cash this one paid back, `refunds_paid_by`). Orders
     and movements of other shifts are ignored."""
@@ -350,7 +351,8 @@ def expected_cash_of(
     by_kind = dict.fromkeys(CashMovementKind, 0)
     every = list(cash_movements)
     movements = [m for m in every if m.shift_id == shift.id]
-    for movement in movements:
+    fixes = payout_corrections(every)  # #1758 (proposed): a payout's correction changes nothing
+    for movement in (m for m in movements if m.id not in fixes):
         by_kind[movement.kind] += movement.amount
     out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     known = {s.id: s for s in held} | {shift.id: shift}

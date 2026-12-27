@@ -59,6 +59,25 @@ function movementBlocks(
   return blocks;
 }
 
+/**
+ * #1758 (proposed, "pago-sin-corregir"): the corrections that point at a tip payout, directly or
+ * through other corrections: not in "Debía haber" (the server's `payout_corrections`).
+ */
+function payoutFixes(movements: readonly CashMovement[]): Set<string> {
+  const byId = new Map(movements.map((m) => [m.id, m]));
+  const fixes = new Set<string>();
+  for (const start of movements) {
+    const seen = new Set<string>();
+    let at: CashMovement | undefined = start;
+    while (at?.kind === 'correction' && at.corrects_id != null && !seen.has(at.id)) {
+      seen.add(at.id);
+      at = byId.get(at.corrects_id);
+      if (at?.kind === 'tip_payout') fixes.add(start.id);
+    }
+  }
+  return fixes;
+}
+
 /** #1656: the ids of the drops to the safe: `withdrawal` movements with `SAFE_DROP_REASON`. */
 function safeDropIds(movements: readonly CashMovement[]): Set<string> {
   return new Set(
@@ -480,8 +499,11 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const others = report.cash_movements.filter((m) => !inDrops(m));
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
   if (others.length === 0) blocks.push(text(paper.shift.noMovements));
-  for (const movement of others)
+  const ignored = payoutFixes(others);
+  for (const movement of others) {
     blocks.push(...movementBlocks(movement, context, report.staff_names));
+    if (ignored.has(movement.id)) blocks.push(text(`   ${paper.shift.payoutFixIgnored}`));
+  }
 
   blocks.push(
     rule(),

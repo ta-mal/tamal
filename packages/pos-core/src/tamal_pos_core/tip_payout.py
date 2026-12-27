@@ -74,6 +74,50 @@ def payout_stands(movement: CashMovement) -> bool:
     return is_tip_payout(movement) and cross_stands(movement)
 
 
+def payout_corrections(cash_movements: Iterable[CashMovement]) -> frozenset[UUID]:
+    """#1758 (proposed, recommended default "pago-sin-corregir"): the corrections among
+    `cash_movements` that point at a tip payout among them, directly or through other
+    corrections (the tablet corrects no correction either). A payout is never corrected (the
+    tablet never offers it): such a correction is stored and flagged when it arrives
+    (`corrects_a_payout`) and changes nothing in the drawer (`shifts.expected_cash_of`), so a
+    payout's effect stays its own amount, never below zero nor past what it paid. Read from the
+    documents alone, so it ends the same in any order of arrival. The app's
+    `payoutCorrections`."""
+    by_id = {m.id: m for m in cash_movements}
+    return frozenset(i for i, m in by_id.items() if _root_is_payout(m, by_id))
+
+
+def _root_is_payout(movement: CashMovement, by_id: Mapping[UUID, CashMovement]) -> bool:
+    seen: set[UUID] = set()
+    at = movement
+    while at.kind is CashMovementKind.correction and at.corrects_id is not None:
+        if at.id in seen:  # a loop of forged corrections reaches no payout
+            return False
+        seen.add(at.id)
+        aim = by_id.get(at.corrects_id)
+        if aim is None:
+            return False
+        if is_tip_payout(aim):
+            return True
+        at = aim
+    return False
+
+
+def corrects_a_payout(movement: CashMovement, target: CashMovement | None) -> bool:
+    """#1758: a correction whose target, as the server holds it when it arrives, is a tip payout,
+    or a correction already flagged for one: flagged `tip_amount_mismatch` (it would change what
+    the payout paid). One whose target the server does not hold yet is a manager's
+    (`flags.flags_of_cash_movement`, #1524)."""
+    if movement.kind is not CashMovementKind.correction or target is None:
+        return False
+    if target.id != movement.corrects_id:
+        return False
+    return is_tip_payout(target) or (
+        target.kind is CashMovementKind.correction
+        and SyncFlag.tip_amount_mismatch in (target.flags or ())
+    )
+
+
 def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
     """Each payment's order, by payment id."""
     return {pay.id: order for order in orders for pay in order.payments}

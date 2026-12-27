@@ -46,6 +46,33 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 }
 
 /**
+ * #1758 (proposed, recommended default "pago-sin-corregir"): the corrections among `movements`
+ * that point at a tip payout among them, directly or through other corrections. A payout is
+ * never corrected (`correctMovement` refuses); one another tablet wrote anyway is flagged by the
+ * server and changes nothing in the drawer (`expectedCashOf`), so a payout's effect stays its own
+ * amount, never below zero nor past what it paid. The server's `payout_corrections`.
+ */
+export function payoutCorrections(
+  movements: readonly Pick<CashMovement, 'id' | 'kind' | 'corrects_id'>[],
+): Set<string> {
+  const byId = new Map(movements.map((m) => [m.id, m]));
+  const rootIsPayout = (start: Pick<CashMovement, 'id' | 'kind' | 'corrects_id'>): boolean => {
+    const seen = new Set<string>();
+    let at = start;
+    while (at.kind === 'correction' && at.corrects_id != null) {
+      if (seen.has(at.id)) return false; // a loop of forged corrections reaches no payout
+      seen.add(at.id);
+      const aim = byId.get(at.corrects_id);
+      if (aim === undefined) return false;
+      if (isTipPayout(aim)) return true;
+      at = aim;
+    }
+    return false;
+  };
+  return new Set([...byId.values()].filter(rootIsPayout).map((m) => m.id));
+}
+
+/**
  * A tip the drawer owes the waiter who held the table when it was paid (`waiterAt`): a card tip
  * (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
  * drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A cash tip
