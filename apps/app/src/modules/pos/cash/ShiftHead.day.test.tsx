@@ -69,6 +69,16 @@ describe("yesterday's drawer on Caja (#1770)", () => {
     expect(html).not.toContain('dic');
   });
 
+  it("today's line reads the opening on the server's clock, as a dated line does (skeptic r2)", () => {
+    // stamped 12:05 UTC on a tablet 10 minutes slow: 06:15 a. m. in Mexico City
+    const today = shift(TODAY);
+    const day = shiftDayOf(today, LOCATION, SUNDAY_MORNING, (ms) => ms + 600_000);
+    const html = renderToStaticMarkup(
+      <OpenedLine shift={today} staffNames={names} permissions={MANAGER} day={day} />,
+    );
+    expect(html).toMatch(/abrió Beto 06:15\s?a\.\s?m\./);
+  });
+
   it('a drawer older than yesterday says how many days', () => {
     const old = shift({ business_date: '2026-12-24', opened_at: '2026-12-24T17:21:00Z' });
     expect(notice(old)).toMatch(

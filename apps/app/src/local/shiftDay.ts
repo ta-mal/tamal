@@ -1,4 +1,4 @@
-import type { Location, Shift } from '@tamal/api-client';
+import type { Location, Shift, ShiftReceived } from '@tamal/api-client';
 import { businessToday } from './orderDocs';
 
 /**
@@ -69,11 +69,17 @@ const finite = (ms: number): number | null => (Number.isFinite(new Date(ms).getT
 export function openedOnServerMs(
   shift: Pick<Shift, 'opened_at' | 'received'>,
   toServerClock: (tabletMs: number) => number,
+  serverClockKnown = true,
 ): number | null {
   const stamped = finite(Date.parse(shift.opened_at));
   let earliest = stamped === null ? null : finite(toServerClock(stamped));
-  for (const one of shift.received ?? []) {
-    if (one.opening == null) continue;
+  // Until an answer set the server's clock, "now" is the tablet's own: the server's stamps would
+  // mix two clocks (skeptic review r2), so only the tablet's stamp counts then
+  // read as stored: a row of another shape is skipped, never a crash in Caja's render
+  const arrivals: readonly (ShiftReceived | null)[] =
+    serverClockKnown && Array.isArray(shift.received) ? shift.received : [];
+  for (const one of arrivals) {
+    if (one?.opening == null) continue;
     const at = finite(Date.parse(one.received_at));
     if (at !== null && (earliest === null || at < earliest)) earliest = at;
   }
@@ -94,9 +100,10 @@ export function shiftDayOf(
   location: DayRule | null | undefined,
   serverNowMs: number,
   toServerClock: (tabletMs: number) => number = (ms) => ms,
+  serverClockKnown = true,
 ): ShiftDay | null {
   if (location == null || finite(serverNowMs) === null) return null;
-  const openedMs = openedOnServerMs(shift, toServerClock);
+  const openedMs = openedOnServerMs(shift, toServerClock, serverClockKnown);
   if (openedMs === null) return null;
   const now = new Date(serverNowMs).toISOString();
   const opened = new Date(openedMs).toISOString();

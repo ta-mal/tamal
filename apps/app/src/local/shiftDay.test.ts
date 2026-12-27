@@ -165,6 +165,18 @@ describe("the tablet's clock never decides the day (#1770, skeptic review r1)", 
     expect(day?.time).toMatch(/^11:00\s?p\.\s?m\.$/);
   });
 
+  it('before any answer since a reload, only the tablet’s own stamp counts (skeptic review r2)', () => {
+    // A tablet 20 hours fast opened a drawer at a real Sunday 08:00 a. m. (it stamped Monday
+    // 04:00 a. m.; the server received it at its Sunday 08:00) and reloads five minutes later,
+    // before any answer: its own clock reads Monday 04:05 a. m.
+    const fast = received('2026-12-27T14:00:00Z', '2026-12-28T10:00:00Z');
+    const tabletNow = at('2026-12-28T10:05:00Z');
+    // the server's stamp against the tablet's "now" would call the fresh drawer yesterday's
+    expect(shiftDayOf(fast, LOCATION, tabletNow, (ms) => ms, true)?.daysBehind).toBe(1);
+    // one clock: the tablet's stamp against the tablet's now, today's
+    expect(shiftDayOf(fast, LOCATION, tabletNow, (ms) => ms, false)?.daysBehind).toBe(0);
+  });
+
   it('the earliest opening the server received counts', () => {
     const twice: Opened = {
       ...received('2026-12-27T13:00:00Z'),

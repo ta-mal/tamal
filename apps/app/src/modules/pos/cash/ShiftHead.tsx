@@ -1,7 +1,7 @@
 import type { Shift } from '@tamal/api-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { maySeeDrawerCash } from '../../../local/blindCount';
-import { onServerClock, serverClockMoves } from '../../../local/serverClock';
+import { onServerClock, serverClockKnown, serverClockMoves } from '../../../local/serverClock';
 import { type ShiftDay, shiftDayOf } from '../../../local/shiftDay';
 import { standingFloat } from '../../../local/shiftRules';
 import { maySeeStaffToday, staffTodayText } from '../../../local/staffToday';
@@ -48,7 +48,8 @@ export function OpenedLine({
         ? on.at(day.date, day.time)
         : on.by(name, day.date, day.time);
   } else {
-    const at = time(shift.opened_at);
+    // the same opening as a dated line reads (the server's clock), when the day is known
+    const at = day?.time ?? time(shift.opened_at);
     text = manager
       ? name === null
         ? T.openedWithFloatNoName(float, at)
@@ -116,7 +117,9 @@ export function useShiftDay(
   }, []);
   // Caja shows this tablet's own drawer: an opening the server has not received yet was stamped
   // on this tablet's clock, which `onServerClock` puts on the server's
-  return shift === null ? null : shiftDayOf(shift, location, onServerClock(now), onServerClock);
+  return shift === null
+    ? null
+    : shiftDayOf(shift, location, onServerClock(now), onServerClock, serverClockKnown());
 }
 
 /**

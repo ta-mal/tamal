@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { noteServerTime, resetServerClock, serverClockMoves } from './serverClock';
+import {
+  noteServerTime,
+  resetServerClock,
+  serverClockKnown,
+  serverClockMoves,
+} from './serverClock';
 
 /**
  * #1770: Caja reads the drawer's day again when the pulls move the tablet onto the server's
@@ -16,15 +21,20 @@ describe("the server clock's moves (#1770)", () => {
     const listener = vi.fn();
     const stop = serverClockMoves.subscribe(listener);
     const before = serverClockMoves.getVersion();
-    noteServerTime(new Date(T + 40).toISOString(), T); // 40 ms: nothing
-    expect(listener).not.toHaveBeenCalled();
+    expect(serverClockKnown()).toBe(false);
+    noteServerTime(new Date(T + 40).toISOString(), T); // the first answer: the clock is known
+    expect(serverClockKnown()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    noteServerTime(new Date(T + 80).toISOString(), T); // 40 ms more: nothing
+    expect(listener).toHaveBeenCalledTimes(1);
     noteServerTime(new Date(T + 2 * 3_600_000).toISOString(), T); // 2 hours: a move
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(serverClockMoves.getVersion()).toBe(before + 1);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(serverClockMoves.getVersion()).toBe(before + 2);
     noteServerTime(new Date(T + 2 * 3_600_000 + 500).toISOString(), T); // 0.5 s more: nothing
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(2);
     stop();
     resetServerClock();
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(serverClockKnown()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });

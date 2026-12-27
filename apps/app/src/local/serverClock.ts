@@ -9,6 +9,8 @@ let offsetMs = 0;
 const MAX_OFFSET_MS = 3 * 3_600_000;
 /** The last offset over the limit that no answer has confirmed yet. */
 let doubtful: number | null = null;
+/** Whether an answer of the server has set the offset since the app started (or a reset). */
+let known = false;
 
 /** Remembers the server's time from an answer that just arrived. */
 export function noteServerTime(serverTime: string, tabletNowMs: number = Date.now()): void {
@@ -25,8 +27,17 @@ export function noteServerTime(serverTime: string, tabletNowMs: number = Date.no
   }
   doubtful = null;
   offsetMs = offset;
-  moved();
+  const first = !known;
+  known = true;
+  moved(first);
 }
+
+/**
+ * #1770 (skeptic review r2): whether `onServerClock` is the server's clock yet. Until then it is
+ * the tablet's own (after a reload, or offline since), so a screen that compares it with an
+ * instant the server stamped (`received_at`) would mix two clocks.
+ */
+export const serverClockKnown = (): boolean => known;
 
 /**
  * #1770: screens that show a day on the server's clock (Caja's "Esta caja se abrió ayer") read it
@@ -38,8 +49,9 @@ let notifiedMs = 0;
 let version = 0;
 const listeners = new Set<() => void>();
 
-function moved(): void {
-  if (Math.abs(offsetMs - notifiedMs) < MOVED_MS) return;
+/** `force`: tell listeners whatever the size of the move (the clock became known, or reset). */
+function moved(force = false): void {
+  if (!force && Math.abs(offsetMs - notifiedMs) < MOVED_MS) return;
   notifiedMs = offsetMs;
   version += 1;
   for (const listener of listeners) listener();
@@ -72,5 +84,6 @@ export function toTabletClock(serverMs: number): number {
 export function resetServerClock(): void {
   offsetMs = 0;
   doubtful = null;
-  moved();
+  known = false;
+  moved(true);
 }
