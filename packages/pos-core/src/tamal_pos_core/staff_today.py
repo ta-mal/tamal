@@ -32,16 +32,22 @@ def may_see_staff_today(permissions: Iterable[Permission | str]) -> bool:
     return any(str(p) == SEES_STAFF_TODAY.value for p in permissions)
 
 
+BOUNDS_PAD = dt.timedelta(hours=3)
+"""Room each side of a business day's cutoffs: a cutoff in a DST fold falls twice, and one in a
+gap never falls, so the clock reading alone can miss up to an hour of the day."""
+
+
 def business_day_bounds(
     day: dt.date, timezone: str, cutoff: dt.time
 ) -> tuple[dt.datetime, dt.datetime]:
-    """The instants of business day `day`, `[start, end)`: from its cutoff to the next day's, in
-    the location's zone (`business_date` gives `day` to exactly these). A reader narrows its
-    sessions to them; `staff_today` still checks each."""
+    """A window `[start, end)` that holds every instant `business_date` gives to `day`: from its
+    cutoff to the next day's in the location's zone, `BOUNDS_PAD` wider each side. A reader
+    narrows its sessions to it and keeps them all: it holds a few hours of the days either side
+    too, so `staff_today` (never the reader) picks each person's first session of `day`."""
     zone = ZoneInfo(timezone)
     start = dt.datetime.combine(day, cutoff, zone).astimezone(dt.UTC)
     end = dt.datetime.combine(day + dt.timedelta(days=1), cutoff, zone).astimezone(dt.UTC)
-    return start, end
+    return start - BOUNDS_PAD, end + BOUNDS_PAD
 
 
 def staff_today(

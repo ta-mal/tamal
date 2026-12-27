@@ -82,16 +82,16 @@ def get_staff_today(id: UUID, s: UserSession) -> i.StaffTodayList:
 def _sessions(
     s: UserSession, location: UUID, now: dt.datetime, zone: str, cutoff: dt.time
 ) -> list[PinSession]:
-    """Each person's first unflagged PIN session at the location in its business day of `now`:
-    at most one row a person, however many times they typed their PIN."""
+    """The location's unflagged PIN sessions within `business_day_bounds` of its business day of
+    `now`: all of them, since the window holds hours of the days either side too and only
+    `staff_today` knows which instants are the day's (a DST fold or gap included)."""
     start, end = business_day_bounds(business_date(now, zone, cutoff), zone, cutoff)
     # TODO: #1743 an index on (tenant_id, location_id, started_at) for this read
     rows = s.conn.execute(
-        """select distinct on (staff_id) id, staff_id, device_id, started_at, proof, flags
+        """select id, staff_id, device_id, started_at, proof, flags
            from public.pos_pin_session
            where tenant_id = %s and location_id = %s and started_at >= %s and started_at < %s
-             and not (%s = any(flags))
-           order by staff_id, started_at, id""",
+             and not (%s = any(flags))""",
         (s.caller.tenant_id, location, start, end, SyncFlag.identity_unverified.value),
     ).fetchall()
     return [

@@ -93,6 +93,26 @@ def test_a_manager_in_a_pin_session_is_told_who_typed_a_pin_today(
     }
 
 
+def test_a_pin_typed_just_before_the_cutoff_belongs_to_yesterday_and_hides_no_later_one(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The read takes hours either side of the day (a DST fold or gap), so yesterday's last PINs
+    reach the rule: it drops them and still keeps the person's first PIN of today."""
+    noon = _noon(pins)
+    monkeypatch.setattr(route, "_now", lambda: noon)
+    late, gone = pins.rig.person("waiter"), pins.rig.person("cashier")
+    seal_pins(pins.rig)
+    before_cutoff = noon - dt.timedelta(hours=6, minutes=30)  # 30 minutes before the day opens
+    _store(pins, late, before_cutoff)
+    _store(pins, late, noon - dt.timedelta(hours=1))
+    _store(pins, gone, before_cutoff)
+    token = pins.staff_token(pins.session())
+    answer = pins.api.get(_path(pins.rig.here), headers=auth(token))
+    assert gone not in _ids(answer)
+    row = next(r for r in StaffTodayList.model_validate(answer.json()).items if r.staff_id == late)
+    assert row.since == noon - dt.timedelta(hours=1)
+
+
 def test_a_cashier_or_a_waiter_in_a_pin_session_is_refused(pins: Pins) -> None:
     for role in ("cashier", "waiter", "kitchen"):
         person = pins.rig.person(role)

@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import pytest
+
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, pin_session_permissions
 from tamal_contracts.pos import PinSession, SyncFlag
 from tamal_pos_core.context import business_date
@@ -129,15 +131,25 @@ def test_a_tie_is_broken_by_name_then_id_so_every_reader_gets_one_order() -> Non
     assert _names([_session(CHUY, at), _session(ANA, at)]) == ["Ana", "Chuy"]
 
 
-def test_the_business_days_bounds_are_its_first_and_next_cutoff() -> None:
-    start, end = business_day_bounds(dt.date(2026, 12, 27), TZ, CUTOFF)
-    assert (start, end) == (
-        dt.datetime(2026, 12, 27, 11, 0, tzinfo=dt.UTC),
-        dt.datetime(2026, 12, 28, 11, 0, tzinfo=dt.UTC),
-    )
-    # every instant inside is that business day, and the instants just outside are not
-    tick = dt.timedelta(microseconds=1)
-    for at in (start, end - tick):
-        assert business_date(at, TZ, CUTOFF) == dt.date(2026, 12, 27)
-    assert business_date(start - tick, TZ, CUTOFF) == dt.date(2026, 12, 26)
-    assert business_date(end, TZ, CUTOFF) == dt.date(2026, 12, 28)
+@pytest.mark.parametrize(
+    ("zone", "day", "cutoff"),
+    [
+        (TZ, dt.date(2026, 12, 27), CUTOFF),
+        ("America/Tijuana", dt.date(2026, 11, 1), dt.time(1, 30)),  # the cutoff falls twice
+        ("America/Tijuana", dt.date(2027, 3, 14), dt.time(2, 30)),  # the cutoff never falls
+        ("America/Tijuana", dt.date(2027, 3, 13), dt.time(2, 30)),  # ends on that night
+        ("America/Tijuana", dt.date(2026, 10, 31), dt.time(1, 30)),  # ends on that night
+    ],
+)
+def test_the_business_days_bounds_hold_every_instant_of_it(
+    zone: str, day: dt.date, cutoff: dt.time
+) -> None:
+    """A reader narrows to these bounds and the rule keeps the day's: an instant of the day
+    outside them would drop a person (or give a later `since`), so none may be, DST included."""
+    start, end = business_day_bounds(day, zone, cutoff)
+    at = dt.datetime.combine(day - dt.timedelta(days=2), dt.time(), dt.UTC)
+    stop = at + dt.timedelta(days=5)
+    while at < stop:
+        if business_date(at, zone, cutoff) == day:
+            assert start <= at < end, at
+        at += dt.timedelta(minutes=1)
