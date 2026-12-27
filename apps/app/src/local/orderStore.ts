@@ -1089,6 +1089,7 @@ export function createOrderCommands(
         );
         // #1673: a dish remade once the hold ended (another tablet's "Mandar ya", or the fire time
         // before this tablet woke) went out on its REHACER, which replaces this ticket's dish.
+        // TODO: #1652 also leave out dishes a counted "Listo"/"Lista para servir" names, and read remakes through `replacementsOf`.
         const remade = new Set(
           (order.events ?? [])
             .filter((e) => e.kind === 'line_remade')
