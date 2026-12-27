@@ -3,11 +3,15 @@ import {
   isApiError,
   type ItemAvailability,
   type ItemAvailabilityRequest,
+  type Location,
   type PinSession,
+  type SoldOut,
+  type SoldOutUntil,
 } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
-import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
+import { type AuthorizedThing, type PinKeys, proveAuthorization } from '../pin/pinCrypto';
 import { S } from '../strings';
+import { shownAvailable, soldOutEndsAt } from './soldOutDay';
 
 /**
  * A manager's mark of a dish "agotado" (or "hay de nuevo") written on this device (#1244,
@@ -26,12 +30,17 @@ export type AvailabilityCall = (
   body: ItemAvailabilityRequest,
 ) => Promise<ItemAvailability>;
 
-const SET_DOC = (value: string) =>
-  `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json(${value})) WHERE id = ?`;
-
-/** The dish's document says what a mark says: used for the mark itself and for the server's answer. */
-function showAs(itemId: string, available: boolean): SqlStatement {
-  return { sql: SET_DOC(available ? "'true'" : "'false'"), params: [itemId] };
+/**
+ * The dish's document says what a mark says: used for the mark itself and for the server's
+ * answer. #1728: `soldOut` (JSON or null) is who marked it, since when and when "Por hoy" ends.
+ */
+function showAs(itemId: string, available: boolean, soldOut: string | null): SqlStatement {
+  return {
+    sql: `UPDATE menu_item
+            SET doc = json_set(doc, '$.is_available', json(?), '$.sold_out', json(?))
+          WHERE id = ?`,
+    params: [available ? 'true' : 'false', available ? null : soldOut, itemId],
+  };
 }
 
 /**
@@ -39,11 +48,35 @@ function showAs(itemId: string, available: boolean): SqlStatement {
  * just written, so a server copy older than the mark never undoes it on the screen.
  */
 export const keepMarks = (): SqlStatement => ({
-  sql: `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json(CASE
-          (SELECT p.is_available FROM availability_pending p WHERE p.item_id = menu_item.id)
-          WHEN 1 THEN 'true' ELSE 'false' END))
+  sql: `UPDATE menu_item SET doc = json_set(doc,
+          '$.is_available', json(CASE
+            (SELECT p.is_available FROM availability_pending p WHERE p.item_id = menu_item.id)
+            WHEN 1 THEN 'true' ELSE 'false' END),
+          '$.sold_out', json((SELECT CASE p.is_available WHEN 1 THEN NULL ELSE p.sold_out END
+                              FROM availability_pending p WHERE p.item_id = menu_item.id)))
         WHERE id IN (SELECT item_id FROM availability_pending)`,
 });
+
+/**
+ * #1728 (proposed, "agotado-por-hoy"): every dish whose mark "Por hoy" has ended by
+ * `serverNowMs` (this tablet's estimate of the server's clock, never its own midnight) shows for
+ * sale again, as the server already reads it. Nothing else changes: the next pull or snapshot
+ * says the same. Run at each sync cycle, with or without network. Answers how many changed.
+ */
+export async function expireMarks(db: LocalDb, serverNowMs: number): Promise<number> {
+  const rows = await db.query(
+    `SELECT id, json_extract(doc, '$.sold_out.ends_at') AS ends_at FROM menu_item
+      WHERE json_extract(doc, '$.is_available') = 0
+        AND json_extract(doc, '$.sold_out.ends_at') IS NOT NULL`,
+  );
+  const ended = rows
+    .filter((row) => shownAvailable(false, String(row.ends_at), serverNowMs))
+    .map((row) => String(row.id));
+  if (ended.length === 0) return 0;
+  await db.batch(ended.map((itemId) => showAs(itemId, true, null)));
+  markWrites.bump();
+  return ended.length;
+}
 
 /** The marks leave with the location. */
 export const clearMarks = (): SqlStatement => ({ sql: `DELETE FROM availability_pending` });
@@ -56,6 +89,11 @@ interface MarkBase {
   deviceId: string;
   /** The device's clock when the PIN was typed (or, #1664, the cook tapped): the fact's own clock. */
   nowMs: number;
+  /**
+   * #1728 (proposed, "agotado-por-hoy"): how long a sold-out mark lasts: "Por hoy" (`day_end`,
+   * the default) or "Hasta que lo quite" (`removed`). Ignored on a back mark.
+   */
+  until?: SoldOutUntil;
 }
 
 /** Who stands behind a mark: a manager's PIN, or (#1664) the PIN session of a cook on Cocina. */
@@ -91,6 +129,38 @@ async function shown(db: LocalDb, itemId: string): Promise<boolean | null> {
   return row.available !== 0; // absent: a dish is available unless it says otherwise
 }
 
+/** The subject a manager's proof of this mark signs (contract `proof_subject`). */
+function proofSubject(available: boolean, until: SoldOutUntil): AuthorizedThing {
+  if (available) return 'item_available';
+  return until === 'removed' ? 'item_sold_out_kept' : 'item_sold_out';
+}
+
+/**
+ * #1728: what this tablet shows of its own sold-out mark until the server answers: who, since,
+ * and for "Por hoy" the start of the location's next business day (the server's own rule, the
+ * shared vectors). A tablet with no location yet shows no end; the server's answer brings it.
+ */
+async function localSoldOut(
+  db: LocalDb,
+  changedMs: number,
+  until: SoldOutUntil,
+  by: string,
+): Promise<SoldOut> {
+  const since = new Date(changedMs).toISOString();
+  let endsAt: string | null = null;
+  if (until === 'day_end') {
+    const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
+    if (row !== undefined) {
+      const place = JSON.parse(String(row.value)) as Pick<
+        Location,
+        'timezone' | 'business_day_cutoff'
+      >;
+      endsAt = soldOutEndsAt(since, place.timezone, place.business_day_cutoff);
+    }
+  }
+  return { since, ends_at: endsAt, by };
+}
+
 /**
  * Marks the dish on this device and keeps the mark for the server. Saved in one transaction with
  * the dish's new look, so a tablet killed in between has both or neither.
@@ -116,6 +186,7 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
     Number(waiting?.changed_ms ?? -Infinity),
   );
   if (changedMs <= last) changedMs = last + 1;
+  const until: SoldOutUntil = input.until ?? 'day_end';
   if (input.session !== undefined) {
     staffId = input.session.staff_id;
     session = JSON.stringify(input.session);
@@ -127,7 +198,7 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
         keys,
         staffId,
         input.deviceId,
-        input.isAvailable ? 'item_available' : 'item_sold_out',
+        proofSubject(input.isAvailable, until),
         input.itemId,
         changedMs,
       );
@@ -137,15 +208,18 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
   }
   const was = await shown(db, input.itemId);
   if (was === null) throw new Error('This dish is not on the menu this tablet holds.');
+  const soldOut = input.isAvailable
+    ? null
+    : JSON.stringify(await localSoldOut(db, changedMs, until, staffId));
   await db.batch([
     {
       // `was_available` stays what it was before the first unanswered mark of this dish.
       sql: `INSERT OR REPLACE INTO availability_pending
               (item_id, is_available, changed_ms, authorized_by, proof, pin_session,
-               was_available, queued_at)
+               was_available, queued_at, until, sold_out)
             VALUES (?, ?, ?, ?, ?, ?,
                     COALESCE((SELECT was_available FROM availability_pending WHERE item_id = ?), ?),
-                    ?)`,
+                    ?, ?, ?)`,
       params: [
         input.itemId,
         input.isAvailable ? 1 : 0,
@@ -156,9 +230,11 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
         input.itemId,
         was ? 1 : 0,
         input.nowMs,
+        until,
+        soldOut,
       ],
     },
-    showAs(input.itemId, input.isAvailable),
+    showAs(input.itemId, input.isAvailable, soldOut),
   ]);
   mine.set(input.itemId, changedMs);
   stamped.set(db, mine);
@@ -230,7 +306,8 @@ export const refusals = {
  */
 export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<void> {
   const rows = await db.query(
-    `SELECT item_id, is_available, changed_ms, authorized_by, proof, pin_session, was_available
+    `SELECT item_id, is_available, changed_ms, authorized_by, proof, pin_session, was_available,
+            until
        FROM availability_pending ORDER BY changed_ms, item_id`,
   );
   for (const row of rows) {
@@ -241,9 +318,13 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
       params: [itemId, changedMs],
     };
     try {
+      const available = Number(row.is_available) === 1;
+      const until: SoldOutUntil = row.until === 'removed' ? 'removed' : 'day_end';
       const said = {
-        is_available: Number(row.is_available) === 1,
+        is_available: available,
         changed_at: new Date(changedMs).toISOString(),
+        // #1728: "Por hoy" or "Hasta que lo quite"; a back mark says nothing of it.
+        ...(available ? {} : { until }),
       };
       // #1664: a cook's mark says who with her PIN session; a manager's with the proof.
       const answer = await put(
@@ -265,10 +346,18 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
           params: [answer.is_available ? 1 : 0, itemId, changedMs],
         },
         {
-          sql: `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json(?))
+          // #1728: with who, since and until when, as the server holds it (null when for sale).
+          sql: `UPDATE menu_item
+                  SET doc = json_set(doc, '$.is_available', json(?), '$.sold_out', json(?))
                 WHERE id = ? AND EXISTS (SELECT 1 FROM availability_pending
                                          WHERE item_id = ? AND changed_ms = ?)`,
-          params: [answer.is_available ? 'true' : 'false', itemId, itemId, changedMs],
+          params: [
+            answer.is_available ? 'true' : 'false',
+            answer.is_available || answer.sold_out == null ? null : JSON.stringify(answer.sold_out),
+            itemId,
+            itemId,
+            changedMs,
+          ],
         },
         same,
       ]);
@@ -284,10 +373,13 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
       );
       await db.batch([
         {
-          sql: `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json(?))
+          // A dish back for sale shows no mark; one that was sold out keeps the `sold_out` shown.
+          sql: `UPDATE menu_item SET doc = CASE ? WHEN 1
+                    THEN json_set(doc, '$.is_available', json('true'), '$.sold_out', json(NULL))
+                    ELSE json_set(doc, '$.is_available', json('false')) END
                 WHERE id = ? AND EXISTS (SELECT 1 FROM availability_pending
                                          WHERE item_id = ? AND changed_ms = ?)`,
-          params: [Number(row.was_available) === 1 ? 'true' : 'false', itemId, itemId, changedMs],
+          params: [Number(row.was_available) === 1 ? 1 : 0, itemId, itemId, changedMs],
         },
         same,
       ]);

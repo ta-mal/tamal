@@ -7,6 +7,7 @@ import {
   type Order,
   type PosStaff,
   type Shift,
+  type SoldOut,
   type Station,
   type Table,
 } from '@tamal/api-client';
@@ -23,6 +24,8 @@ export interface MenuEntry {
   price: number;
   /** False when it is sold out today ('86'). */
   available: boolean;
+  /** #1728: the mark that keeps it sold out (who, since, until when); absent when for sale. */
+  soldOut?: SoldOut;
 }
 
 export interface MenuSection {
@@ -47,7 +50,15 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
     const m = JSON.parse(String(row.doc)) as MenuItem;
     if (m.is_active === false) continue;
     const list = byCategory.get(m.category_id) ?? [];
-    list.push({ id: m.id, name: m.name, price: m.price, available: m.is_available !== false });
+    const available = m.is_available !== false;
+    list.push({
+      id: m.id,
+      name: m.name,
+      price: m.price,
+      available,
+      // #1728: who marked it, since when, and when "Por hoy" ends (the "Agotados" list)
+      ...(!available && m.sold_out != null ? { soldOut: m.sold_out } : {}),
+    });
     byCategory.set(m.category_id, list);
   }
   return categories

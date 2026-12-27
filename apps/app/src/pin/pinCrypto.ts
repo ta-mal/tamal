@@ -126,7 +126,10 @@ export type AuthorizedThing =
   // A manager's mark of a dish sold out, or back (#1244): the dish's id, one subject for each
   // way, so a proof that marked a dish never puts it back.
   | 'item_sold_out'
-  | 'item_available';
+  | 'item_available'
+  // #1728: a mark "Hasta que lo quite" signs its own subject, so a proof of "Por hoy" is never
+  // sent again as one that never ends.
+  | 'item_sold_out_kept';
 
 /**
  * The order events a manager's PIN can allow with the event message: a reopen, a cancel and
