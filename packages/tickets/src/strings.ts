@@ -231,6 +231,11 @@ export const paper = {
     drawerHere: 'Entró a esta caja',
     drawerElsewhere: 'Entró a otra caja',
     drawerNone: 'No entró a ninguna caja',
+    // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): the dishes
+    // refunded on closed bills, one line each; "revisar" when the refund gave back more than was left.
+    refunds: 'Devoluciones',
+    refundTip: 'Propina devuelta',
+    refundReview: 'revisar',
     strays: 'PAGOS SIN TURNO DE ESTA SUCURSAL',
     strayTip: 'Propina',
     omitted: (count: number) => `Y ${count} más sin listar`,

@@ -165,4 +165,28 @@ describe('a tip paid out and then refunded (#1592)', () => {
     // without the day of an instant, only today's orders and open shifts count, as before
     expect(tipsOf(orders, moves).paidReversed).toEqual([]);
   });
+
+  it('#1679: a card tip a dish refund gave back is no longer owed to her on Mi turno', () => {
+    const pay = card(9, 750);
+    const refund = {
+      id: id(7900),
+      kind: 'dish_refunded',
+      at: '2026-12-13T19:30:00Z',
+      by: CARLA,
+      authorized_by: id(14),
+      device_id: id(901),
+      data: {
+        payment_id: pay.id,
+        shift_id: id(700),
+        items: [{ line_id: id(3100), qty: '1' }],
+        amount: 3000,
+        tip: 750,
+        cycle: 0,
+      },
+    };
+    const kept = order(9, [pay]);
+    const back = { ...kept, events: [refund] } as unknown as Order;
+    expect(tipsOf([kept], []).cardOwedTotal).toBe(750);
+    expect(tipsOf([back], []).cardOwedTotal).toBe(0);
+  });
 });

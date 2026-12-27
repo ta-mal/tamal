@@ -1535,6 +1535,52 @@ export const S = {
         `La propina de ${tip} ya se le pagó en efectivo a ${waiter}. Si reviertes, queda en el corte como pagada y revertida, y el gerente decide si la devuelve.`,
       unknownWaiter: 'un mesero',
     },
+    // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): "Devolver
+    // un platillo" on a closed bill: the dish, the reason, the payment the money goes back on and
+    // one manager's PIN; the bill stays closed. The tablet only writes it down: the card is
+    // refunded on the terminal, the cash comes out of the drawer. No drawer figure is shown.
+    refund: {
+      button: 'Devolver un platillo',
+      title: (folio: string) => `Devolver un platillo de ${folio}`,
+      subtitle: 'Un gerente debe autorizarlo con su PIN. La cuenta sigue cerrada.',
+      dishes: 'Platillo',
+      howMany: '¿Cuántos?',
+      left: (count: number) => `Quedan ${count}`,
+      reason: 'Motivo',
+      reasons: [
+        { code: 'no_llego', label: 'No llegó a la mesa' },
+        { code: 'calidad', label: 'Problema de calidad' },
+        { code: 'cobro_de_mas', label: 'Se cobró de más' },
+        { code: 'otro', label: 'Otro motivo' },
+      ] as readonly { code: string; label: string }[],
+      payment: 'Devolver en el cobro',
+      paymentChip: (method: string, amount: string) => `${method} ${amount}`,
+      back: (amount: string, how: 'card' | 'cash' | 'other', method: string) =>
+        how === 'card'
+          ? `Se devuelven ${amount} a la tarjeta`
+          : how === 'cash'
+            ? `Se devuelven ${amount} en efectivo`
+            : `Se devuelven ${amount} (${method})`,
+      withTip: (tip: string) => `Devolver también la propina (${tip})`,
+      tipPaidOut: (tip: string, waiter: string) =>
+        `La propina de ${tip} ya se le pagó a ${waiter}. Si la devuelves, queda en el corte como pagada y devuelta, y el gerente decide.`,
+      unknownWaiter: 'un mesero',
+      who: 'Gerente que autoriza',
+      choose: 'Elige el platillo y el motivo para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para devolver el platillo'),
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      doneTitle: 'Devolución anotada',
+      doneCard: (amount: string) =>
+        `Devuelve ${amount} en la terminal de tarjeta. Aquí solo se anota.`,
+      doneCash: (amount: string) => `Entrega ${amount} del cajón.`,
+      doneOther: (amount: string, method: string) =>
+        `Devuelve ${amount} por ${method}. Aquí solo se anota.`,
+      done: 'Listo',
+      // the closed bill, under the payment: "Devuelto $30.00 de Tarjeta · 1 Coca-Cola"
+      returned: (amount: string, method: string, dishes: string, tip: string | null) =>
+        `Devuelto ${amount} de ${method} · ${dishes}${tip === null ? '' : ` · propina ${tip}`}`,
+    },
     reopen: {
       button: 'Reabrir cuenta',
       closedTitle: 'Cuenta cerrada',
@@ -2043,6 +2089,12 @@ export const S = {
       // the cashier, so it needs the cashier's open shift.
       no_open_shift_waiter:
         'No hay un turno de caja abierto. Pídele al cajero que abra la caja y vuelve a cobrar.',
+      // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): a refund
+      // of a dish of a closed bill is paid from this tablet's drawer, so it needs its open shift.
+      no_open_shift_refund: 'Abre turno primero: la devolución sale del cajón de esta caja.',
+      dish_not_refundable: 'Ese platillo ya no se puede devolver. Revisa la cuenta.',
+      refund_over_payment: 'Es más de lo que queda por devolver en ese cobro.',
+      payment_reversed: 'Ese cobro ya se revirtió: no hay nada que devolver.',
       nothing_to_receive: 'Ya no hay efectivo por recibir de esa persona.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474)
       hand_ins_pending:

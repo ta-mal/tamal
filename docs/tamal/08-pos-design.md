@@ -500,6 +500,20 @@ typing; a drop above what the drawer held is said in words, with no amount, afte
 server never sends an open shift's report to her either. Entry in `docs/decisions/pos-sync.md`
 ("The blind count stays blind").
 
+### 6.3 Refund a dish of a closed bill (addition)
+
+Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO
+to confirm): the closed bill gets **Devolver un platillo** beside **Reimprimir recibo** and
+**Reabrir cuenta**. Tap the dish (one unit a tap; "¿Cuántos?" only when more than one is left),
+a reason chip (**No llegó a la mesa · Problema de calidad · Se cobró de más · Otro motivo**), the
+manager and the PIN. The payment is the last card one (chips only on a split bill); the sheet says
+"Se devuelven $30.00 a la tarjeta" (or "en efectivo"). The tip stays unless **Devolver también la
+propina** is on; a tip already paid to the waiter is said before the PIN. Then **Listo** on
+"Devuelve $30.00 en la terminal de tarjeta. Aquí solo se anota." (cash: "Entrega $30.00 del
+cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto $30.00 de Tarjeta";
+the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
+charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |

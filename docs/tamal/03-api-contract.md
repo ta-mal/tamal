@@ -1,6 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.145.0** (`API_VERSION` 0.145.0; v0.145.0, 2026-12-26, #1664, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.147.0** (`API_VERSION` 0.147.0; v0.147.0, 2026-12-26, #1679, proposed, recommended
+default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
+platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
+proof like a cancel's, `authorized_by` needs `pos.void`); the amount is each dish's `amounts.net` shared by unit with the leftover
+centavos to the first units, in the order of the line's refunds (`tamal_pos_core.dish_refund`, the app's `dishRefund.ts`, vectors
+`dish_refund.json`); a refund over what is left on its payment or of its dishes, or with another amount, is stored and flags
+`sync_conflict`, never refused; the bill and its payments are never rewritten; `ShiftReport.dish_refunds`, `dish_refund_tips`,
+`dish_refund_items` (`DishRefund`), `dish_refund_items_omitted`, by the drawer the refund names (`drawer_of`'s rule; a cash one
+leaves `expected_cash`); a tip given back is owed to nobody and one already paid out is listed in `tips_paid_reversed` (#1592);
+migration `20261227020000_pos_dish_refunded.sql` (the enum value); minimum app 0.14.0; 0.146.0 is claimed by open PR #1683;
+v0.145.0, 2026-12-26, #1664, proposed, recommended
 default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
 waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
 place of a manager's `authorized_by` and proof, so a cook marks from Cocina with no manager's PIN (section 5.11); `authorized_by`
@@ -2492,6 +2502,18 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
+- **A dish refunded on a closed bill** (since v0.147.0, #1679, proposed, recommended default
+  "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
+  lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
+  by unit (`money.split_evenly`, the leftover centavos to the first units), in the order of the
+  line's refunds by (`at`, id); a dish sold by weight is refunded whole. Read from the merged
+  document (`tamal_pos_core.dish_refund.standing_refunds`), a refund that names a dish voided or
+  not on the bill, more of a dish than its earlier refunds left, a reversed or unknown payment,
+  more than is left on its payment (amount and tip less its earlier refunds), part of the tip, or
+  an `amount` the rule does not give, is over: stored, counted as given, and the order is
+  `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
+  `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
+  the rule's amount, and give the tip back whole or not at all.
 
 ### 5.6 What a printed ticket needs
 
