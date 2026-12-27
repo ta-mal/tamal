@@ -370,12 +370,16 @@ async function heldThenFired(page: Page, size: { width: number; height: number }
     expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
     // The bar's buttons share one row (the name may take a row of its own under them): their
     // middles within a few px (a second row would be 40 px or more below).
-    const middles = await page.locator('.pos-order-head > button').evaluateAll((all) =>
-      all.map((b) => {
-        const r = b.getBoundingClientRect();
-        return Math.round(r.top + r.height / 2);
-      }),
-    );
+    // #1775: "Alergia" is not one of them: on a take-out's bar it ends the name's row.
+    await expect(page.locator('.pos-order-head > .pos-table-allergy')).toBeVisible();
+    const middles = await page
+      .locator('.pos-order-head > button:not(.pos-table-allergy)')
+      .evaluateAll((all) =>
+        all.map((b) => {
+          const r = b.getBoundingClientRect();
+          return Math.round(r.top + r.height / 2);
+        }),
+      );
     expect(
       Math.max(...middles) - Math.min(...middles),
       JSON.stringify(middles),

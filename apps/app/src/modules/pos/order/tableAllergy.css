@@ -80,6 +80,45 @@
     min-height: 40px;
   }
 }
+/* A named order's bar (a take-out's) is icons at every size so the name keeps its words
+   (orderName.css): "Alergia" is its icon there too, marked or not; marked it stays filled in wine
+   and its words stay its name and tip. */
+.pos-order-head.has-name .pos-table-allergy,
+.pos-order-head.has-name .pos-table-allergy.is-marked {
+  flex: none;
+  justify-content: center;
+  width: 48px;
+  min-width: 0;
+  max-width: none;
+  min-height: 48px;
+  margin-left: 0;
+  padding: 0;
+}
+.pos-order-head.has-name .pos-table-allergy > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A take-out's bar already holds its hour chip: with "Alergia" its buttons would not keep one row
+   on a phone or a 1024 px tablet, so "Alergia" goes last, at the end of the name's row when the
+   name has a row of its own (the name gives it its width). */
+.pos-order-head.has-pickup .pos-table-allergy {
+  order: 10;
+}
+.pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h1,
+.pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h2 {
+  flex-basis: calc(100% - 60px);
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head.has-name .pos-table-allergy,
+  .pos-order-head.has-name .pos-table-allergy.is-marked {
+    width: 44px;
+    min-height: 40px;
+  }
+}
 /* In the note sheet: the table's own allergy, above the chips. */
 .pos-allergy-table {
   margin: 0;
