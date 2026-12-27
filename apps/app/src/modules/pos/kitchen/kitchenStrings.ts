@@ -29,6 +29,23 @@ export const K = {
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
+  // DECISION (proposed, recommended default, waiter loop r20 design addition, 2026-12-26, #1658):
+  // "Listas" beside the stations lists the tickets marked Listo in the last 15 minutes, newest
+  // first; "Volver a cocina" puts one back among the pending ones in its place by age.
+  listas: 'Listas',
+  listasFor: (n: number) =>
+    n === 1
+      ? 'Listas: 1 comanda lista en los últimos 15 minutos'
+      : `Listas: ${String(n)} comandas listas en los últimos 15 minutos`,
+  listasTitle: 'Listas de los últimos 15 minutos',
+  listasEmpty: 'Nada marcado Listo en los últimos 15 minutos.',
+  seePending: 'Ver pendientes',
+  readyAgo: (minutes: number) =>
+    minutes < 1 ? 'lista ahora' : `lista hace ${String(minutes)} min`,
+  recall: 'Volver a cocina',
+  recallFor: (title: string) => `Volver a cocina: ${title}`,
+  recalled: (title: string) => `${title}: vuelve a cocina.`,
+  recallFailed: 'No se pudo volver a cocina. Intenta otra vez.',
   // DECISION (proposed, recommended default, design addition ERMO to confirm, 2026-12-25, #1547):
   // a ticket with a dish marked "Alergia" says "ALERGIA" in red at the top and under the dish;
   // one tap on "Revisado" tells the waiter's tablet the kitchen saw it.

@@ -75,7 +75,7 @@ export function PurchaseSheet({
           if (fresh === null) return;
           save(async () => {
             await api.call('reversePurchase', { path: { id } });
-            toast.dismiss(); // the Deshacer of saving it would undo it twice
+            toast.dismiss(id); // the Deshacer of saving it would undo it twice
             toast.success(K.hecha);
             onChanged();
             onClose();
@@ -181,6 +181,8 @@ function where(l: PurchaseLine, off: boolean): string {
 function Consequences({ purchase: p }: { purchase: Purchase }) {
   const costs = p.cancel?.costs ?? [];
   const below = p.cancel?.below_zero ?? [];
+  const stays = p.cancel?.stock_stays ?? [];
+  const came = new Set(p.lines.flatMap((l) => l.ingredient_id ?? [])).size;
   // as they are now in Finanzas; not told to who may not see them
   const spent = p.cancel?.expenses ?? null;
   const first = spent?.[0];
@@ -191,7 +193,13 @@ function Consequences({ purchase: p }: { purchase: Purchase }) {
         {nameOf(p)}, {originOf(p)}, {pesos(p.total)}
       </p>
       <ul className="buy-what">
-        {p.lines.some((l) => l.ingredient_id != null) && <li>{K.inventario}</li>}
+        {came > 0 && (
+          <li>
+            {stays.length === came
+              ? K.inventarioContado
+              : [K.inventario, ...(stays.length > 0 ? [K.contado(stays)] : [])].join(' ')}
+          </li>
+        )}
         {costs.length > 2 ? (
           <li>{K.costos(costs.length)}</li>
         ) : (

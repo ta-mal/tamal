@@ -153,3 +153,39 @@ export const nameOf = (p: Purchase | PurchaseSummary): string =>
 /** "Factura A-1042" or "Escrita a mano". */
 export const originOf = (p: Purchase | PurchaseSummary): string =>
   p.capture === 'cfdi' || p.folio ? T.factura(p.folio) : T.aMano;
+
+/** How far from an invoice's date the same goods may have been typed by hand, or the other way. */
+export const NEAR_DAYS = 3;
+
+/** One ingredient of a purchase that stands. */
+export interface Came {
+  purchase: PurchaseSummary;
+  ingredientId: string;
+  qty: bigint;
+}
+const cameIn = (some: readonly PurchaseSummary[]): Came[] =>
+  some
+    .filter((p) => p.status === 'confirmed')
+    .flatMap((purchase) =>
+      (purchase.goods ?? []).map((g) => ({
+        purchase,
+        ingredientId: g.ingredient_id,
+        qty: micro(g.qty) ?? 0n,
+      })),
+    );
+/** Only what holds one ingredient: cancelling more would take out what the invoice does not have. */
+export const typedByHand = (all: readonly PurchaseSummary[]): Came[] =>
+  cameIn(all.filter((p) => p.capture === 'manual' && p.goods?.length === 1));
+export const withInvoice = (all: readonly PurchaseSummary[]): Came[] =>
+  cameIn(all.filter((p) => p.capture !== 'manual'));
+
+/** What was typed by hand and each line may be, line by line: asked once per ingredient, at the
+ * first line that is already known to be it. */
+export function twinsOf(answers: readonly Answer[], typed: readonly Came[]): Came[][] {
+  const seen = new Set<string>();
+  return answers.map((a) => {
+    if (!a.done || a.what !== 'ingredient' || a.id === null || seen.has(a.id)) return [];
+    seen.add(a.id);
+    return typed.filter((t) => t.ingredientId === a.id);
+  });
+}

@@ -1,12 +1,25 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.140.0** (`API_VERSION` 0.140.0; v0.140.0, 2026-12-26, #1664, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.141.0** (`API_VERSION` 0.141.0; v0.141.0, 2026-12-26, #1664, proposed, recommended
 default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
 waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
 place of a manager's `authorized_by` and proof, so a cook marks from Cocina with no manager's PIN (section 5.11); `authorized_by`
 and `authorization_proof` become optional (one way or the other, never both); a manager's PIN needs `pos.sold_out` in place of
-`pos.void`; migration `20261226210000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.138.0 is claimed by open PR
-#1662 and 0.139.0 by open PR #1650, so this takes 0.140.0; v0.137.0, 2026-12-26, #1656, proposed, recommended
+`pos.void`; migration `20261226220000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.139.0 (#1469) is on main
+and 0.140.0 is claimed by open PRs #1650 and #1668 (#1650 also takes migration 20261226210000), so this takes 0.141.0;
+v0.139.0, 2026-12-26, #1469, proposed:
+additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
+`PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
+`CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
+HEADS-UP: open PRs #1650 and #1668 claim 0.139.0 and 0.140.0;
+v0.138.0, 2026-12-26, #1658, proposed, recommended
+default (waiter loop r20, design addition): additive, the order event kind `kitchen_recalled` ("Volver a cocina" on a ticket of
+Cocina's "Listas", `{station_id, event_ids}`: the `kitchen_ready` events it takes back, never rewritten; its `by` needs `pos.kitchen`,
+else `permission_missing`; it counts by "Listo"'s rule, `unproven` and the staff list; `tamal_pos_core.kitchen_ready_lines`, shared
+vectors `kitchen_recall.json`; section "A 'Listo' taken back"); migration `20261226180000_pos_kitchen_recalled.sql` (the enum value);
+minimum app version unchanged (an older tablet ignores the event and keeps reading the ticket ready until it reloads); HEADS-UP:
+0.134.0 (TM-1626, #1638), 0.136.0 (TM-1592, #1657) and 0.137.0 (TM-1656, #1661) are on main and 0.135.0 is claimed by #1650,
+so this takes 0.138.0; v0.137.0, 2026-12-26, #1656, proposed, recommended
 default "retiro-fuerte" (waiter loop r19, design addition): a cash drop to the safe is a `withdrawal` with the reserved reason
 `SAFE_DROP_REASON` ("safe_drop"); it leaves the drawer as any withdrawal (rule 14), with the same `pos.cash_movement` rule and
 manager's PIN proof; `ShiftReport.safe_drops` sums this shift's drops (each less its corrections, never below 0) and
@@ -673,7 +686,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.140.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
+| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.141.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
@@ -2514,7 +2527,8 @@ raises the price) and is added like any event.
 "Listo" on a sent ticket adds an `OrderEvent` of kind `kitchen_ready` with `by`, `at` and `data`:
 `station_id` and `line_ids` (the lines of that ticket). It is added like any event (union by id, on
 an order in any status), so every Cocina screen of the location agrees once they
-sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line.
+sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line (since
+v0.138.0, #1658: but a `kitchen_recalled` naming that event takes it back; see "A 'Listo' taken back").
 Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role, the waiter, the
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
@@ -2566,6 +2580,22 @@ marked counts nowhere until vouched, like a marked "Listo" (the app offers a vou
 and "Revisado"; the waiter taps "Lista para servir" again). The cook can also tap "Listo" or "Revisado"
 again with her own PIN. `data.event_id` counts only in the id's canonical form (lowercase, with hyphens,
 as a device writes it), so the server and every tablet read the same vouch.
+
+**A "Listo" taken back, "Volver a cocina"** (since v0.138.0, #1658, proposed, recommended default,
+waiter loop r20). Cocina's "Listas" lists the station's tickets marked "Listo" in the last 15 minutes;
+"Volver a cocina" on one adds an `OrderEvent` of kind `kitchen_recalled` with `by`, `at` and `data`:
+`station_id` and `event_ids` (the `kitchen_ready` events of the order that cleared the ticket, each id in
+its canonical form). It is added like any event (union by id). The `kitchen_ready` events it names are
+never rewritten: they stop counting, so a line is ready while some counted `kitchen_ready` that no counted
+`kitchen_recalled` names, names it (`tamal_pos_core.kitchen_ready_lines`; the tablet's twin reads the same
+shared vectors, `kitchen_recall.json`). The ticket is back on Cocina in its place by send time, the floor
+tile and a take-out card no longer read it ready, and a dish already `served` stays served. A later
+"Listo" is a new event and counts; a `kitchen_ready` that arrives after a recall and that the recall does
+not name counts too. Nothing reads a clock, so every device ends the same in any order of arrival, the
+recall before the "Listo" included. Its `by` needs `pos.kitchen`, like "Listo" (without it the order is
+stored and flagged `permission_missing`, never refused), and a recall counts by "Listo"'s own rule: not
+one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
+list shows without `pos.kitchen`; a person the list no longer has still counts.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that
@@ -3313,11 +3343,11 @@ a manager's PIN every time, no new waiter permission.
 - **The proof** (section 5.7) signs `authorization_message(authorized_by, device, subject,
   menu_item_id, changed_at)` with the subject `item_sold_out` for `is_available: false` and
   `item_available` for `true`: a proof that marked a dish never puts it back, and no other proof
-  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.140.0; `pos.void`
+  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.141.0; `pos.void`
   before, and every role that holds `pos.void` holds it) at the device's location. A proof
   that does not check, or a person who may not: `403 forbidden`, nothing changes. A dish that is not sold
   at the device's location: `404`.
-- **Or the cook's own PIN session** (v0.140.0, #1664, proposed, recommended default "cocina-agota"). The
+- **Or the cook's own PIN session** (v0.141.0, #1664, proposed, recommended default "cocina-agota"). The
   cook knows first when a dish runs out, so a person who holds `pos.sold_out` (the kitchen role, and
   owner, admin and manager) marks it from Cocina with no manager's PIN: the body carries `pin_session`,
   the PIN session they typed their PIN in (section 5.7), in place of `authorized_by` and

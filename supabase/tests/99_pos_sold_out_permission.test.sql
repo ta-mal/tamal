@@ -1,4 +1,4 @@
--- #1664 (migration 20261226210000, proposed, "cocina-agota"): the cook marks a dish agotado and
+-- #1664 (migration 20261226220000, proposed, "cocina-agota"): the cook marks a dish agotado and
 -- back. app.pos_set_item_availability takes a person who holds pos.sold_out at the device's
 -- location (kitchen, manager, admin, owner); a cashier, a waiter or a cook of another location
 -- may not. The audit row names the cook, the device and the mark's clock.

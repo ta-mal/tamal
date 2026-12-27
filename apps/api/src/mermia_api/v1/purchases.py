@@ -42,6 +42,13 @@ NOUN = "purchase"
 MAX_NAME = 120  # a supplier's
 NOT_AN_INVOICE_ES = "Ese archivo no es una factura XML. Pídele el XML a tu proveedor."
 TOO_BIG_ES = "Ese archivo es demasiado grande para una factura. Pídele el XML a tu proveedor."
+MOVED_ES = "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla."
+GONE_ES = "Esta factura ya no está en esta sucursal. Quizá se subió después en otra sucursal."
+SAVED_ES = (
+    "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
+    "Revisa las dos en Compras."
+)
+NOT_SAME_ES = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
 OTHER_BUYER_ES = "Esta factura no está a nombre de tu restaurante: trae el RFC de otro."
 
 # Newest first; the cursor is the last purchase of the page before.
@@ -51,7 +58,14 @@ select jsonb_build_object('id', d.id, 'location_id', d.location_id,
   'capture', case d.kind when 'nota_photo' then 'photo' else d.kind::text end,
   'document_date', d.document_date, 'total', coalesce(d.total, 0), 'folio', d.folio,
   'unmatched_lines', count(l.id) filter (where l.match <> 'matched'),
-  'ingredient_names', coalesce(jsonb_agg(distinct i.name) filter (where i.id is not null), '[]'))
+  'ingredient_names', coalesce(jsonb_agg(distinct i.name) filter (where i.id is not null), '[]'),
+  'goods', coalesce((
+    select jsonb_agg(jsonb_build_object('ingredient_id', g.id, 'qty', trim_scale(g.qty)::text)
+      order by g.id)
+    from (select x.ingredient_id as id, sum(x.qty_base) as qty from public.purchase_line x
+      where x.tenant_id = d.tenant_id and x.purchase_doc_id = d.id
+        and x.ingredient_id is not null and x.qty_base is not null group by x.ingredient_id) g
+    ), '[]'))
 from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 left join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
@@ -75,6 +89,19 @@ select d.status::text from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 where d.tenant_id = %s and d.id = %s
 """
+# What was typed by hand and still stands: can this confirmation cancel it, and is it this one that
+# saved the invoice (`now()` is the start of the transaction)?
+_SAME = """
+select t.id, t.status = 'reversed', d.confirmed_at = now(),
+  t.kind::text = 'manual' and t.status = 'confirmed' and t.location_id = d.location_id
+  and not exists (select 1 from public.purchase_line x
+    where x.tenant_id = t.tenant_id and x.purchase_doc_id = t.id
+      and not exists (select 1 from public.purchase_line l where l.tenant_id = d.tenant_id
+        and l.purchase_doc_id = d.id and l.ingredient_id = x.ingredient_id))
+from public.purchase_doc d join public.purchase_doc t on t.tenant_id = d.tenant_id
+where d.tenant_id = %s and d.id = %s and t.id = any(%s)
+order by t.id
+"""
 _COUNTED = """
 select i.name from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
@@ -88,6 +115,24 @@ where d.tenant_id = %s and d.id = %s and exists (
     and (c.closed_at at time zone loc.timezone - loc.business_day_cutoff::interval)::date
       > d.document_date)
 group by i.id, i.name order by min(l.id::text)
+"""
+# As app.keep_counted_stock decides it, and the `below_zero` of app.purchase_cancel_preview.
+_STOCK_STAYS = """
+select i.name from public.ingredient i
+where i.tenant_id = %(tenant)s and exists (
+    select 1 from public.stock_movement m where m.tenant_id = i.tenant_id
+      and m.ingredient_id = i.id and m.source_type = 'purchase' and m.source_id = %(id)s
+      and m.kind = 'purchase')
+  and not exists (
+    select 1 from public.stock_movement m where m.tenant_id = i.tenant_id
+      and m.ingredient_id = i.id and m.source_type = 'purchase' and m.source_id = %(id)s
+      and m.kind = 'purchase' and not exists (
+        select 1 from public.stock_count c
+        join public.stock_count_line cl on cl.tenant_id = c.tenant_id and cl.count_id = c.id
+        where c.tenant_id = m.tenant_id and c.location_id = m.location_id and c.status = 'closed'
+          and c.closed_at > m.occurred_at and cl.ingredient_id = i.id
+          and cl.counted_qty is not null))
+order by i.name, i.id
 """
 _LAST_METHOD = """
 select payment_method::text from public.expense
@@ -159,7 +204,10 @@ def get_purchase(id: UUID, s: UserSession) -> pu.Purchase:
     if seen[0] == pu.PurchaseStatus.confirmed:
         row = s.conn.execute("select app.purchase_cancel_preview(%s)", (id,)).fetchone()
         assert row is not None
-        found.cancel = pu.CancelPreview.model_validate(row[0])
+        stays = s.conn.execute(_STOCK_STAYS, {"tenant": s.caller.tenant_id, "id": id}).fetchall()
+        found.cancel = pu.CancelPreview.model_validate(
+            {**row[0], "stock_stays": [r[0] for r in stays]}
+        )
     return found
 
 
@@ -283,20 +331,47 @@ def _read(s: Session, data: bytes) -> tuple[dict[str, object], list[str]]:
     summary="Confirm a purchase",
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
-    "that is an expense makes one, without IVA. Confirming twice does nothing.",
+    "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
+    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
     responses=_RESPONSES,
     **perm(P.purchasing_write),
 )
 def confirm_purchase(
     id: UUID, s: UserSession, body: pu.PurchaseConfirm | None = None
 ) -> pu.Purchase:
-    doc = None if body is None else Jsonb(body.model_dump(mode="json"))
-    _ask(
-        s,
-        P.purchasing_write,
-        NOUN,
-        "select app.confirm_purchase(%s, %s, %s)",
-        (id, doc, s.request_id),
-        id,
-    )
-    return _purchase(s, id)
+    own = {"location_id", "same_goods"}
+    doc = None if body is None else Jsonb(body.model_dump(mode="json", exclude=own))
+    call = "select app.confirm_purchase(%s, %s, %s)"
+    # it may have moved to a location this person does not see
+    if (
+        body is not None
+        and body.location_id is not None
+        and P.purchasing_write in s.caller.permissions
+        and s.conn.execute(_VISIBLE, (s.caller.tenant_id, id)).fetchone() is None
+    ):
+        raise ApiError(404, ErrorCode.not_found, "purchase not found", GONE_ES)
+    _ask(s, P.purchasing_write, NOUN, call, (id, doc, s.request_id), id)
+    saved = _purchase(s, id)
+    # After the write, which holds the draft's lock: nobody can move it in between, and an error
+    # takes the whole write back.
+    if body is not None and body.location_id not in (None, saved.location_id):
+        raise ApiError(409, ErrorCode.conflict, "The draft moved to another location.", MOVED_ES)
+    if body is not None and body.same_goods:
+        _cancel_same(s, id, body.same_goods)
+    return saved
+
+
+def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
+    """All of it with the save, or nothing. What is already cancelled stays so."""
+    rows = s.conn.execute(_SAME, (s.caller.tenant_id, id, typed)).fetchall()
+    if len(rows) != len(set(typed)):
+        raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+    for hand, cancelled, saved_now, same in rows:
+        if cancelled:
+            continue
+        if not saved_now:
+            raise ApiError(409, ErrorCode.conflict, "The invoice was already saved.", SAVED_ES)
+        if not same:
+            raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+        call = "select app.reverse_purchase(%s, %s)"
+        _ask(s, P.purchasing_write, NOUN, call, (hand, s.request_id), hand)

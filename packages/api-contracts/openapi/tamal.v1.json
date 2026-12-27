@@ -669,6 +669,15 @@
             ],
             "description": "The expenses it made that are still there. Null = without `finance.read`.",
             "title": "Expenses"
+          },
+          "stock_stays": {
+            "default": [],
+            "description": "Ingredients counted since: their stock does not change.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Stock Stays",
+            "type": "array"
           }
         },
         "required": [
@@ -5142,7 +5151,7 @@
       },
       "ItemAvailabilityRequest": {
         "additionalProperties": false,
-        "description": "A mark of one dish at the device's location, said by one of two ways, never both:\n\n- a manager's PIN typed on the tablet that asks: `authorization_proof` signs\n  `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,\n  changed_at)`. The person needs `pos.sold_out` (since v0.140.0; `pos.void` before, and every\n  role that holds `pos.void` holds it);\n- since v0.140.0 (#1664, proposed): `pin_session`, the PIN session of the person at the\n  screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this\n  device's keys, it must name this device, `changed_at` must be at or after its `started_at`\n  and within the PIN session's 12 hours, and the server's clock as it arrives must still be\n  within them (plus the clock skew tolerance). Else `403`.",
+        "description": "A mark of one dish at the device's location, said by one of two ways, never both:\n\n- a manager's PIN typed on the tablet that asks: `authorization_proof` signs\n  `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,\n  changed_at)`. The person needs `pos.sold_out` (since v0.141.0; `pos.void` before, and every\n  role that holds `pos.void` holds it);\n- since v0.141.0 (#1664, proposed): `pin_session`, the PIN session of the person at the\n  screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this\n  device's keys, it must name this device, `changed_at` must be at or after its `started_at`\n  and within the PIN session's 12 hours, and the server's clock as it arrives must still be\n  within them (plus the clock skew tolerance). Else `403`.",
         "properties": {
           "authorization_proof": {
             "anyOf": [
@@ -5192,7 +5201,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.140.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored."
+            "description": "Since v0.141.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored."
           }
         },
         "required": [
@@ -8116,7 +8125,8 @@
           "served",
           "allergy_checked",
           "event_vouched",
-          "line_remade"
+          "line_remade",
+          "kitchen_recalled"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -11516,6 +11526,19 @@
             "title": "Lines",
             "type": "array"
           },
+          "location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the person reviewed it. A draft uploaded again at another location moves there; then this answers 409 and saves nothing.",
+            "title": "Location Id"
+          },
           "payment_method": {
             "anyOf": [
               {
@@ -11526,6 +11549,17 @@
               }
             ],
             "description": "How it was paid. Needed when a line is an expense."
+          },
+          "same_goods": {
+            "default": [],
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Same Goods",
+            "type": "array"
           }
         },
         "required": [
@@ -12007,6 +12041,15 @@
             ],
             "title": "Folio"
           },
+          "goods": {
+            "default": [],
+            "description": "What it brings in, to see that the same goods are not saved twice.",
+            "items": {
+              "$ref": "#/components/schemas/PurchasedGood"
+            },
+            "title": "Goods",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -12203,6 +12246,31 @@
           }
         },
         "title": "PurchaseUpdate",
+        "type": "object"
+      },
+      "PurchasedGood": {
+        "additionalProperties": false,
+        "properties": {
+          "ingredient_id": {
+            "format": "uuid",
+            "title": "Ingredient Id",
+            "type": "string"
+          },
+          "qty": {
+            "description": "Of all its lines, in the ingredient's base unit.",
+            "examples": [
+              "1.5"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "title": "Qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "qty"
+        ],
+        "title": "PurchasedGood",
         "type": "object"
       },
       "PushEntity": {
@@ -17801,7 +17869,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.140.0"
+    "version": "0.141.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -37849,7 +37917,7 @@
     },
     "/v1/purchases/{id}/confirm": {
       "post": {
-        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing.",
+        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it: all of it is saved, or nothing.",
         "operationId": "confirm_purchase",
         "parameters": [
           {

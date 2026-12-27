@@ -6,9 +6,9 @@
 - **The manager's PIN proof is checked here** (the server secret is needed to make the person's
   proof key): the message signs the person, the device, the subject (`item_sold_out` or
   `item_available`, so a proof for one never does the other), the dish and `changed_at`. A proof
-  that does not check, or a person who may not (`pos.sold_out` since v0.140.0, at this location),
+  that does not check, or a person who may not (`pos.sold_out` since v0.141.0, at this location),
   is `403`.
-- **#1664 (v0.140.0, proposed, "cocina-agota"): or the cook's own PIN session.** A person who
+- **#1664 (v0.141.0, proposed, "cocina-agota"): or the cook's own PIN session.** A person who
   holds `pos.sold_out` marks from Cocina with no manager's PIN: the body carries the PIN session
   they typed their PIN in. It must name this device, its proof must check with this device's keys
   (`tamal_pos_core.identity.session_is_proven`), the server must not hold a different or flagged

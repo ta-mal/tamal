@@ -29,7 +29,7 @@ class Permission(StrEnum):
     # Since v0.80.0 (TM-1441, proposed): see the Cocina screen and tap "Listo" / "Deshacer" on a
     # ticket (a `kitchen_ready` event). Nothing else: no orders, payments, voids or drawer.
     pos_kitchen = "pos.kitchen"
-    # Since v0.140.0 (#1664, proposed, recommended default "cocina-agota"): mark a dish sold out
+    # Since v0.141.0 (#1664, proposed, recommended default "cocina-agota"): mark a dish sold out
     # ("agotado") and back at the device's location with no manager's PIN, in one's own PIN
     # session (Cocina's "Agotar"); and the permission a manager's PIN needs for the same mark.
     pos_sold_out = "pos.sold_out"

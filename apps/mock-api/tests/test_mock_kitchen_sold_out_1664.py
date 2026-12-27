@@ -1,4 +1,4 @@
-"""#1664 (contract v0.140.0, proposed, recommended default "cocina-agota"): the cook marks a dish
+"""#1664 (contract v0.141.0, proposed, recommended default "cocina-agota"): the cook marks a dish
 agotado from Cocina, and back, in their own PIN session with no manager's PIN; a person without
 `pos.sold_out`, another tablet's session, a forged proof or a session out of its window cannot."""
 

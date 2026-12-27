@@ -68,10 +68,11 @@ class Shop:
     def one_line(self, line: str, price: str, **kw: Any) -> Any:
         return self.draft(line, subtotal=price, total=price, **kw)
 
-    def confirm(self, doc: Any, *what: dict[str, Any], who: Any = None, pay: str | None = "transfer") -> Any:  # fmt: skip
+    def confirm(self, doc: Any, *what: dict[str, Any], who: Any = None, pay: str | None = "transfer", loc: str | None = None,
+                same: tuple[str, ...] = ()) -> Any:  # fmt: skip
         lines = [{"line_id": x["id"], **y} for x, y in zip(doc["lines"], what, strict=True)]
         return self.call("POST", f"{URL}/{doc['id']}/confirm", who,
-                         json={"lines": lines, "payment_method": pay})  # fmt: skip
+                         json={"lines": lines, "payment_method": pay, "location_id": loc, "same_goods": same})  # fmt: skip
 
     def usual(self, doc: Any, **kw: Any) -> Any:
         """Two boxes of 10 kg, a kilo of lime, and the chlorine as an expense."""
@@ -150,6 +151,81 @@ def test_the_same_invoice_is_the_same_draft_read_with_what_is_known_now(s: Shop)
     assert (line["id"], line["ingredient_id"]) == (first["lines"][0]["id"], pepino)
     assert again["purchase"]["location_id"] == str(s.w.loc2)
     assert len(s.ok("GET", URL)["items"]) == 1
+
+
+def test_a_review_left_open_does_not_save_at_the_branch_the_draft_moved_to(s: Shop) -> None:
+    xml = s.xml()
+    here = s.upload(xml).json()["purchase"]
+    moved = s.upload(xml, loc=s.w.loc2).json()["purchase"]
+    before = s.rows()
+    stale = s.usual(here, loc=here["location_id"])
+    assert error(stale)[:2] == (409, "conflict") and "otra sucursal" in stale.text
+    assert s.rows() == before
+    assert s.ok("GET", f"{URL}/{here['id']}")["status"] == "draft"
+    saved = s.usual(moved, loc=moved["location_id"])
+    assert (saved.status_code, saved.json()["location_id"]) == (200, str(s.w.loc2))
+
+
+def test_a_draft_moved_out_of_reach_says_where_it_may_be(s: Shop) -> None:
+    here = s.w.member("manager", locations=[s.w.loc])
+    xml = s.xml()
+    doc = s.upload(xml, here).json()["purchase"]
+    s.upload(xml, loc=s.w.loc2)
+    before = s.rows()
+    gone = s.usual(doc, who=here, loc=doc["location_id"])
+    assert error(gone)[:2] == (404, "not_found") and "otra sucursal" in gone.text
+    assert s.rows() == before
+
+
+def test_an_ingredient_that_is_gone_is_not_a_moved_draft(s: Shop) -> None:
+    doc = s.one_line(BOX, "400.00")
+    gone = s.confirm(
+        doc, {"ingredient_id": str(uuid4()), "qty_per_unit": "1"}, loc=doc["location_id"]
+    )
+    assert gone.status_code == 404 and "sucursal" not in gone.text
+
+
+def typed(s: Shop, ing: str | None = None, loc: Any = None) -> str:
+    body = {"location_id": str(loc or s.w.loc), "ingredient_id": ing or s.tomato, "qty": "20",
+            "unit": "kg", "paid": 60000, "includes_iva": False}  # fmt: skip
+    return str(s.ok("POST", "/v1/inventory/receipts", 201, json=body)["id"])
+
+
+def test_the_same_goods_typed_by_hand_are_cancelled_with_the_save(s: Shop) -> None:
+    s.w.admin.execute(
+        "update public.ingredient_price set effective_from = effective_from - 9"
+        " where tenant_id = %s", (s.w.mine.tenant,),
+    )  # fmt: skip
+    hand, other = typed(s), typed(s, s.lime)
+    doc = s.draft()
+    assert s.usual(doc, same=(hand,)).status_code == 200
+    assert s.ok("GET", f"{URL}/{hand}")["status"] == "reversed"
+    assert s.ok("GET", f"{URL}/{other}")["status"] == "confirmed"
+    assert (s.on_hand(), s.cost()) == (20000, "0.02")  # the invoice's
+    before = s.rows()
+    assert s.usual(doc, same=(hand,)).status_code == 200  # the first answer was lost
+    assert s.rows() == before
+
+
+def test_an_invoice_saved_by_someone_else_does_not_cancel_what_was_typed(s: Shop) -> None:
+    hand = typed(s)
+    doc = s.one_line(BOX, "400.00")
+    assert s.confirm(doc, {}, pay=None).status_code == 200  # left out by the other person
+    before = s.rows()
+    late = s.confirm(doc, {"ingredient_id": s.tomato, "qty_per_unit": "10000"}, same=(hand,))
+    assert error(late)[:2] == (409, "conflict") and "ya se había guardado" in late.text
+    assert (s.rows(), s.on_hand()) == (before, 20000)
+
+
+def test_only_what_the_invoice_brings_can_be_cancelled_with_it(s: Shop) -> None:
+    doc = s.one_line(LIME, "30.01")
+    invoice = s.draft()
+    assert s.usual(invoice).status_code == 200
+    for wrong in (typed(s), typed(s, s.lime, s.w.loc2), invoice["id"], str(uuid4())):
+        before = s.rows()
+        assert s.confirm(doc, {"ingredient_id": s.lime}, same=(wrong,)).status_code == 422
+        assert s.rows() == before
+    assert s.ok("GET", f"{URL}/{doc['id']}")["status"] == "draft"
 
 
 @pytest.mark.parametrize(
@@ -417,6 +493,7 @@ def test_cancelling_does_exactly_what_it_said(s: Shop) -> None:
     assert s.ok("GET", f"{URL}/{earlier['id']}")["cancel"] == {
         "costs": [],
         "below_zero": ["Limón"],
+        "stock_stays": [],
         "expenses": [],
     }
     said = s.ok("GET", f"{URL}/{doc['id']}")["cancel"]
@@ -451,7 +528,7 @@ def test_a_receipt_and_a_cost_with_no_other_say_so_too(s: Shop) -> None:
         "location_id": str(s.w.loc), "ingredient_id": s.lime, "qty": "1", "unit": "kg", "paid": 3000,
         "includes_iva": False})  # fmt: skip
     said = s.ok("GET", f"{URL}/{got['id']}")["cancel"]
-    assert said == {"below_zero": [], "expenses": [], "costs": [
+    assert said == {"below_zero": [], "stock_stays": [], "expenses": [], "costs": [
         {"ingredient_id": s.lime, "name": "Limón", "base_unit": "g", "unit_cost": None}]}  # fmt: skip
     s.ok("POST", f"{URL}/{got['id']}/reverse")
     assert s.cost(s.lime) is None
@@ -541,6 +618,8 @@ def test_the_list_is_newest_first_in_pages_and_filters(s: Shop) -> None:
     first = s.ok("GET", URL)["items"][0]
     assert (first["folio"], first["unmatched_lines"]) == ("A-1042", 2)
     assert first["ingredient_names"] == ["Jitomate", "Limón"]
+    brought = {x["ingredient_id"]: x["qty"] for x in first["goods"]}
+    assert brought == {s.tomato: "20000", s.lime: "1000"}
 
 
 def test_a_category_only_taught_can_still_be_deleted(s: Shop) -> None:
@@ -663,6 +742,20 @@ def test_cancelling_after_a_count_leaves_what_was_counted(s: Shop, receipt: bool
     assert s.w.one(found, UUID(count)) == 900  # 100 missing of 1000 that were not there
     s.ok("DELETE", f"/v1/inventory/counts/{count}", 204)
     assert s.on_hand(s.lime) == 0
+
+
+def test_cancelling_says_which_stock_stays(s: Shop) -> None:
+    """#1469: what was counted since is not taken out, so the question must not say it is."""
+    doc = s.draft()
+    assert s.usual(doc).status_code == 200
+    url = f"{URL}/{doc['id']}"
+    assert s.ok("GET", url)["cancel"]["stock_stays"] == []
+    _count(s, s.lime, 900)
+    assert s.ok("GET", url)["cancel"]["stock_stays"] == ["Limón"]
+    _count(s, s.tomato, 5000)
+    assert s.ok("GET", url)["cancel"]["stock_stays"] == ["Jitomate", "Limón"]
+    s.ok("POST", f"{url}/reverse")
+    assert (s.on_hand(), s.on_hand(s.lime)) == (5000, 900)
 
 
 def test_a_count_after_the_invoices_day_is_said(s: Shop) -> None:

@@ -579,6 +579,7 @@ def list_purchases(
         x
         for x in purchasing.summaries(held)
         if status in (None, x.status)
+        and location_id in (None, x.location_id)
         and supplier_id in (None, held.purchases[x.id].supplier_id)
         and (start is None or x.document_date >= start)
         and (end is None or x.document_date <= end)
@@ -622,7 +623,8 @@ def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
     summary="Confirm a purchase",
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
-    "that is an expense makes one, without IVA. Confirming twice does nothing.",
+    "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
+    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
     **perm(P.purchasing_write),
 )
 def confirm_purchase(

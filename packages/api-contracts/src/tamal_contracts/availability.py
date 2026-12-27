@@ -12,7 +12,7 @@ send its mark hours later and a conflicting "hay de nuevo" from another tablet i
 clocks, not by who arrived last. The back office's own `PATCH` counts as a change at the
 server's clock.
 
-#1664 (proposed, v0.140.0, recommended default "cocina-agota"): the cook knows first, so a person
+#1664 (proposed, v0.141.0, recommended default "cocina-agota"): the cook knows first, so a person
 who holds `pos.sold_out` (the kitchen role, and owner, admin and manager) marks a dish from Cocina
 with no manager's PIN: the request carries the PIN session they typed their PIN in
 (`pin_session`) in place of `authorized_by` and its proof. The server checks the session's proof
@@ -49,9 +49,9 @@ class ItemAvailabilityRequest(Model):
 
     - a manager's PIN typed on the tablet that asks: `authorization_proof` signs
       `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,
-      changed_at)`. The person needs `pos.sold_out` (since v0.140.0; `pos.void` before, and every
+      changed_at)`. The person needs `pos.sold_out` (since v0.141.0; `pos.void` before, and every
       role that holds `pos.void` holds it);
-    - since v0.140.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
+    - since v0.141.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
       screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this
       device's keys, it must name this device, `changed_at` must be at or after its `started_at`
       and within the PIN session's 12 hours, and the server's clock as it arrives must still be
@@ -71,7 +71,7 @@ class ItemAvailabilityRequest(Model):
     authorization_proof: Proof | None = None
     pin_session: PinSession | None = Field(
         default=None,
-        description="Since v0.140.0 (#1664, proposed): the PIN session of the person who marks, "
+        description="Since v0.141.0 (#1664, proposed): the PIN session of the person who marks, "
         "in place of a manager's `authorized_by` and proof. Its `flags` are ignored.",
     )
 
