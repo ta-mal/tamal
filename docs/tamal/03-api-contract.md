@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.185.0** (`API_VERSION` 0.185.0; v0.185.0, 2026-12-27, #1760, proposed,
+Date: 2026-12-02. Status: **proposed, v0.187.0** (`API_VERSION` 0.187.0; v0.187.0, 2026-12-27, #1800, proposed,
+recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
+`discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
+on the corte"); no migration; minimum app unchanged (0.30.0); 0.183.0, 0.184.0 and 0.186.0 are claimed by open PRs #1783,
+#1782 and #1746; v0.185.0, 2026-12-27, #1760, proposed,
 recommended default "corrige-su-cajon": no model or route change; migration `20261227200000_pos_expense_own_drawer.sql`
 (a cash out's expense counts only the corrections of its own shift and location, as its drawer does); a correction of a movement the
 server holds in another shift is a manager's (`permission_missing` without `pos.reopen`); a correction counts in its drawer's
