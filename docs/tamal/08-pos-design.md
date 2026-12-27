@@ -466,6 +466,16 @@ denomination row is a stepper with a count field (tap the row, type the count on
 moves to the next row on its own), and the result shows **Debía haber · Contaste · Diferencia**
 with a shortfall in Loss Red ("Falta $120.00") and a surplus in plain text.
 
+Addition, proposed (#1656 "retiro-fuerte", 2026-12-26, waiter loop r19, design addition, ERMO to
+confirm): Caja shows **Efectivo en caja ahora $X** (the sum the close counts against, "Debía
+haber"; out of view while the count sheet is open) beside **Retiro a caja fuerte**: a chip
+(`$500.00 · $1,000.00 · $2,000.00 · Todo menos fondo`) or Otro monto, then **Confirmar** = 3 taps,
+no reason, no note; "Sale del cajón y queda en la caja fuerte. No es un gasto." A drop above the
+cash now is said in words and still saved. The corte prints **RETIROS A CAJA FUERTE** apart from
+bank deposits and other cash outs. With the figure on Caja the count above is no longer blind in
+practice: an open question for ERMO (keep it, or show it only to who may reopen). Entry and open
+question in `docs/decisions/pos-sync.md`.
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |

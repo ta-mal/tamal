@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
-import type { CashMovement, Order, Shift, ShiftReport } from '@tamal/api-client';
+import type { CashMovement, Centavos, Order, Shift, ShiftReport } from '@tamal/api-client';
 import { MoneyError } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
+import { safeDropsOver } from './safeDrop';
 import { localShiftReport } from './shiftReport';
 import { expectedCashOf, shiftsById } from './shiftRules';
 
@@ -73,7 +74,8 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
     const withoutSum = (r: ShiftReport) =>
       Object.fromEntries(
         Object.entries(withoutServerOnly(r)).filter(
-          ([key]) => key !== 'expected_cash' && key !== 'difference',
+          // #1656: how far drops left the drawer below zero is read from that sum too
+          ([key]) => key !== 'expected_cash' && key !== 'difference' && key !== 'safe_drops_over',
         ),
       );
     expect(withoutSum(report)).toEqual(withoutSum(each.expected));
@@ -89,6 +91,10 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
     const moved = closed.opening_float == null ? 0 : standing - closed.opening_float;
     expect(report.expected_cash).toBe(closed.expected_cash + moved);
     expect(report.difference).toBe(closed.counted_cash - (closed.expected_cash + moved));
+    // #1656 review R1: the below-zero flag is read from the tablet's own sum, by the shared rule
+    expect(report.safe_drops_over).toBe(
+      safeDropsOver(report.safe_drops ?? (0 as Centavos), report.expected_cash),
+    );
   });
 
   it.each(cases)('$name: the rules sum the same expected cash', (each) => {

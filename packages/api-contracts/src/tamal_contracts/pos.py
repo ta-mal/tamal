@@ -16,7 +16,7 @@ and again on the server.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Final, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
@@ -1077,7 +1077,9 @@ class Shift(Model):
 class CashMovementKind(StrEnum):
     cash_in = "cash_in"
     cash_out = "cash_out"  # paying something from the drawer
-    withdrawal = "withdrawal"  # moving cash to the safe or the bank
+    # moving cash to the safe or the bank; since v0.137.0 (#1656) one with the reason
+    # `SAFE_DROP_REASON` is a drop to the safe (`ShiftReport.safe_drops`)
+    withdrawal = "withdrawal"
     correction = "correction"  # fixes an earlier movement; points at it
     # Since v0.96.0 (#1502, proposed): a manager writes off the cash a closed shift left with a
     # waiter (`from_staff_id`, `from_shift_id`) that nobody will hand over. It moves no drawer;
@@ -1088,6 +1090,14 @@ class CashMovementKind(StrEnum):
     # ("Recibir"), naming the card payments whose tips it pays (`covers_payment_ids`). It leaves
     # the drawer like a `cash_out`, whatever its flags.
     tip_payout = "tip_payout"
+
+
+SAFE_DROP_REASON: Final = "safe_drop"
+"""Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the reason of a
+`withdrawal` that takes cash from the drawer to the safe of the same restaurant (Caja's "Retiro a
+caja fuerte"). It leaves the drawer as any withdrawal; the corte sums such drops apart
+(`ShiftReport.safe_drops`), never with a bank deposit or another cash out. A reserved code, like
+the receipts' and payouts' own: no location's list of reasons needs it."""
 
 
 class CashMovement(Model):
@@ -1560,6 +1570,23 @@ class ShiftReport(Model):
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
+    safe_drops: NonNegativeCents = Field(
+        default=0,
+        description='Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the '
+        "cash this shift's drawer took to the safe: its `withdrawal` movements with the reason "
+        "`SAFE_DROP_REASON`, whatever their flags, each less what its corrections gave back "
+        "(never below 0). Already in `expected_cash`. The corte prints them apart from bank "
+        'deposits and other cash outs, "Retiros a caja fuerte".',
+    )
+    safe_drops_over: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.137.0 (#1656, proposed): on a corte with drops to the safe, how "
+        "far `expected_cash` is below 0 (0 with no drop, or when it is not below 0): more cash "
+        "left the drawer than it held, by a drop of more than the drawer held or by any other "
+        "cash out; it blames no one movement. A drop is stored, never refused; the corte's drops "
+        "section flags this amount. Read from the documents alone, so any order of arrival ends "
+        "the same.",
+    )
     opening_float: NonNegativeCents = Field(
         description="The float that stands (since v0.8): the resolution's, else the shift's. "
         "While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has "

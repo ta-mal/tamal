@@ -340,3 +340,10 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "Waiters collect at the table" (#1250).
 - What it means: additive. `Location.waiters_collect` (false by default; also on `LocationCreate` and `LocationUpdate`); `ShiftReport.hand_ins` and `hand_ins_omitted` (`HandIn`). Migration `20261223120000_location_waiters_collect.sql`. Version taken: 0.79.0 (main was 0.78.0).
 - Links: issue #1250, `docs/tamal/03-api-contract.md`.
+
+### 2026-12-26 · Contract v0.137.0: a cash drop to the safe, apart on the corte (#1656, proposed, recommended default)
+
+- Status: proposed, recommended default (waiter loop r19, design addition; ERMO did not answer within 15 minutes). Contract PRs do not wait for Arturo. `ShiftReport` is read on `/v1/pos/*` and by the back office: heads-up in the PR.
+- Why: see the `pos-sync.md` entry "A cash drop to the safe, retiro-fuerte" (#1656).
+- What it means: additive. `tamal_contracts.pos.SAFE_DROP_REASON` ("safe_drop", `SAFE_DROP_REASON` in `@tamal/tickets`): the reserved reason of a `withdrawal` that is a drop to the safe. `ShiftReport.safe_drops` (this shift's drops, each less its corrections, never below 0; already in `expected_cash`) and `ShiftReport.safe_drops_over` (on a corte with drops, how far `expected_cash` is below 0; it blames no one movement), both 0 by default. No migration (the `withdrawal` kind is in the database since the first POS migration; reasons are not checked against the location's list). Minimum app unchanged at 0.11.0. Version taken: 0.137.0 (main was 0.133.0, then 0.134.0 with #1638 and 0.136.0 with #1657; 0.135.0 is claimed by open PR #1650).
+- Links: issue #1656, `docs/tamal/03-api-contract.md` (header, rule 14).
