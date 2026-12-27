@@ -40,7 +40,10 @@ test.describe('three tablets, one free table (#1268)', () => {
             status: 429,
             headers: { 'retry-after': '3' },
             contentType: 'application/json',
-            body: JSON.stringify({ code: 'rate_limited', message: 'wait' }),
+            // the contract's error body, or the client never reads `retry-after` (#1724)
+            body: JSON.stringify({
+              error: { code: 'rate_limited', message: 'wait', message_es: 'espera', details: [] },
+            }),
           }),
     );
     for (const each of [a, b, c]) await each.context().setOffline(true);
