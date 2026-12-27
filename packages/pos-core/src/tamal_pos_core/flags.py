@@ -32,6 +32,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
+from tamal_pos_core.change_fix import marked_fixes
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
@@ -200,6 +201,10 @@ def _order_has_permissions(
     # A big tip (#858, proposed) is allowed like a discount: by a person who may discount or by
     # a manager's PIN. A small one needs nobody else.
     if big_tip_checks(order, staff):
+        return False
+    # #1810 (proposed, "corregir-cambio"): a change correction the server marked as it arrived
+    # (neither the payment's cashier in its open shift nor a manager's PIN), counted nowhere
+    if marked_fixes(order):
         return False
     # Selling has no authorizer either: whoever added a line, sent to the kitchen or changed the
     # split needs `pos.sell` (#838). A modified or old tablet may still push it.

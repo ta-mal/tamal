@@ -26,6 +26,7 @@ from uuid import UUID
 
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind
+from tamal_pos_core.change_fix import unbacked_change_fixes
 from tamal_pos_core.identity import Act
 
 
@@ -152,14 +153,18 @@ def with_event_marks(
     *,
     received_at: dt.datetime | None = None,
     tolerance: dt.timedelta = dt.timedelta(0),
+    closed_shifts: Collection[UUID] = (),
 ) -> Order:
     """Each event the server did not hold gets its mark from this push (`unproven`, and a vouch
     `staff` shows no `pos.void` behind: `unvouched_vouches`), whatever the device wrote; each
     event it held keeps its own. #1602: and a hand-over by neither end nor a manager
-    (`unbacked_hand_overs`), or dated ahead of `received_at` (`ahead_hand_overs`)."""
+    (`unbacked_hand_overs`), or dated ahead of `received_at` (`ahead_hand_overs`). #1810: and a
+    change correction neither the payment's cashier in its open shift nor a manager made
+    (`change_fix.unbacked_change_fixes`, with the shifts the server held closed before)."""
     unproven = unproven | unvouched_vouches(stored, merged, staff)
     unproven = unproven | unbacked_hand_overs(stored, merged, staff)
     unproven = unproven | ahead_hand_overs(stored, merged, received_at, tolerance)
+    unproven = unproven | unbacked_change_fixes(stored, merged, staff, closed_shifts)
     held = {event.id for event in stored.events} if stored is not None else set()
     events = [
         event
