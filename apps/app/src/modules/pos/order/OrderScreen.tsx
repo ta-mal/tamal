@@ -58,7 +58,7 @@ import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
-import { othersDrafts } from './leaveUnsent';
+import { leaveAsks, othersDrafts } from './leaveUnsent';
 import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
@@ -331,12 +331,15 @@ export function OrderScreen({
   );
   const leaveCount = useMemo(
     () =>
-      // #1725: a combo part still owed is not asked about here (Enviar stays for it): the
-      // question's "Enviar" would send another waiter's draft with it (#1718).
-      pieces(
-        unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
-      ),
-    [rows, soldOutKeys, othersKeys],
+      // #1725: a combo part still owed is asked about too, unless another waiter's draft is here.
+      leaveAsks({
+        mine: pieces(
+          unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
+        ),
+        owed: owedCount,
+        others: othersKeys.size,
+      }),
+    [rows, soldOutKeys, othersKeys, owedCount],
   );
   const leaveSoldOut = useMemo(
     () =>

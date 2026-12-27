@@ -341,7 +341,7 @@ describe('a combo’s parts go to their own stations (#1725)', () => {
     expect(rest?.id).not.toBe(two?.id);
     expect(owedPartsOf(order, STATIONS)).toEqual([]);
     t.jobs.length = 0;
-    await t.commands.sendOrder(order.id).catch(() => undefined);
+    await expect(t.commands.sendOrder(order.id)).resolves.toMatchObject({ sent: [] });
     expect(t.jobs).toEqual([]);
     await t.commands.voidDish(order.id, rest?.id ?? '', {
       reasonCode: 'error',

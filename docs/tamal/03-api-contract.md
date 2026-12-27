@@ -3673,7 +3673,8 @@ at Barra, its dish at Cocina.
    form, or not one of the line's parts, is the line's own part.
 4. **Enviar.** The device sends each station its part: one `sent` event per station naming the
    line, and the line's `sent_at` set once. A sent line that no `sent` event names took a new id
-   after it was sent (a part void, a join, a fold): every part of it counts as sent. Each ticket shows the combo's name, the table and only
+   after it was sent (a part void, a join, a move, a fold): every part of it counts as sent, so a
+   part still owed then (its ticket timed out) is not asked about again. Each ticket shows the combo's name, the table and only
    the options of its part.
 5. **Listo.** A `kitchen_ready` at a station marks that station's part. The line is ready
    (`kitchen_ready_lines`) when every part is marked by a counted "Listo" not taken back;
