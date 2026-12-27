@@ -142,4 +142,41 @@ describe('Caja’s list of movements (#1513)', () => {
       false,
     ]);
   });
+
+  it('labels a correction as the drawer counts it: of a refused payout, of another drawer (#1760)', () => {
+    // a payout the server refused is in no drawer, so a correction of it corrects nothing here:
+    // it does not count, but not because a payout "is never corrected"
+    const payout = { ...receipt(1), kind: 'tip_payout' as const, reason_code: 'waiter_card_tips' };
+    const fix = (n: number, aim: string): CashMovement => ({
+      ...receipt(n),
+      kind: 'correction',
+      amount: centavos(8000),
+      corrects_id: aim,
+    });
+    const kept = { ...receipt(5), kind: 'tip_payout' as const, reason_code: 'waiter_card_tips' };
+    const away = '00000000-0000-4000-8000-000000000899'; // another drawer's, not held here
+    const html = renderToStaticMarkup(
+      <Ledger
+        desk={{
+          movements: [payout, fix(2, payout.id), fix(3, away), kept, fix(6, kept.id)],
+          receivedTwice: new Set(),
+          refused: new Set([payout.id]),
+          staffNames: new Map(),
+        }}
+        labelOf={(code) => code}
+        onCorrect={() => undefined}
+        onRemoveTwice={() => Promise.resolve()}
+      />,
+    );
+    const rows = html.split('data-testid="cash-row"').slice(1);
+    const label = (r: string) =>
+      r.includes(S.pos.cash.payoutFixIgnored)
+        ? 'payout'
+        : r.includes(S.pos.cash.fixElsewhere)
+          ? 'elsewhere'
+          : r.includes(S.pos.cash.movementRefused)
+            ? 'refused'
+            : '';
+    expect(rows.map(label)).toEqual(['refused', 'elsewhere', 'elsewhere', '', 'payout']);
+  });
 });

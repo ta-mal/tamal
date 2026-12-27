@@ -195,10 +195,20 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.27.0')).toBe(true);
   });
 
+  // #1760 (proposed, recommended default "corrige-su-cajon"): an app from before 0.30.0 adds to
+  // its drawer a correction that corrects nothing in it: one of a tip payout (#1758), of another
+  // drawer's movement, of one it never got or the server refused, or a forged loop. Its "Efectivo
+  // en caja ahora" and the "Debía haber" its close shows and prints would differ from the
+  // server's corte, so the cashier counts against another number. 0.30.0 is the first that reads
+  // them as the server does (0.28.0 is #1728's, 0.29.0 #1744's).
+  it('is 0.30.0 or newer, so a correction that corrects nothing in a drawer never counts in it', () => {
+    expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
+  });
+
   // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.31.0 ignores a
   // table's allergy (`table_allergy`): its Cocina and its kitchen paper show the table's dishes
   // with no allergy at all, and its "Revisado" names no table marks. 0.31.0 is the first that
-  // shows it on every dish (0.29.0 is #1752's, 0.30.0 open PR #1772's).
+  // shows it on every dish (0.29.0 is #1752's, 0.30.0 #1772's).
   it('is 0.31.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
     expect(atLeast(least ?? '0', '0.31.0')).toBe(true);
   });

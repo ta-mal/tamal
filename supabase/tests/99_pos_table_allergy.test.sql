@@ -1,4 +1,4 @@
--- #1775: "Alergia en la mesa" (migrations/20261227190000_pos_table_allergy.sql): `table_allergy` is a
+-- #1775: "Alergia en la mesa" (migrations/20261227210000_pos_table_allergy.sql): `table_allergy` is a
 -- value of app.order_event_kind, last, where tamal_contracts.pos.OrderEventKind has it. The push
 -- storing one and the document answering it are apps/api/tests/pos/test_table_allergy_db.py.
 -- Rolled back.
