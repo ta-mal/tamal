@@ -168,8 +168,9 @@ def test_names_are_the_people_of_the_report_only() -> None:
     report = _report(the_shift, orders, movements, names=NAMES)
     assert report.cashier_name == "Ana"
     # opened by the cashier, closed by the manager; movements recorded by the cashier and one
-    # authorized by the manager. The waiter sold, but a report names no seller.
-    assert report.staff_names == {CASHIER: "Ana", MANAGER: "Luis"}
+    # authorized by the manager. The waiter sold, but a report names no seller; since #1686 it
+    # names him as who took a dish off (order A's void).
+    assert report.staff_names == {CASHIER: "Ana", MANAGER: "Luis", WAITER: "Pedro"}
 
 
 def test_an_unknown_cashier_is_a_question_mark_and_is_left_out_of_the_names() -> None:

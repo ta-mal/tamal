@@ -8,6 +8,7 @@ import {
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
+import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
 import { paper } from './strings';
 
 /**
@@ -22,6 +23,11 @@ export interface ShiftReportInput {
   /** When it is printed (ISO). */
   printedAt: string;
   context: TicketContext;
+  /**
+   * #1686: list each void, remake and reversed payment under its total (the paper, the default).
+   * The tablet's screen passes false: it shows them in groups that open (`CorteCases`).
+   */
+  detail?: boolean;
 }
 
 function movementBlocks(
@@ -38,6 +44,7 @@ function movementBlocks(
   // The amount as the document holds it: positive for an entry, an exit or a withdrawal (the
   // word says which), and signed for a correction.
   const blocks: TicketBlock[] = [row(label, formatCentavos(movement.amount))];
+  // TODO: #1696 print this note on one line (`oneLine`), as the corte's cases do
   const note = movement.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(`   ${paper.shift.note(note)}`));
   // The report names its own people: a device's list may lack someone who left.
@@ -385,6 +392,7 @@ function strayBlocks(report: ShiftReport): TicketBlock[] {
 
 export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const { report, context } = input;
+  const detail = input.detail ?? true;
   const { shift } = report;
   const zone = context.location.timezone;
   const close = shift.close ?? null;
@@ -422,7 +430,10 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
     ...courtesyBlocks(report, context),
     row(paper.shift.voids(report.voids_count), formatCentavos(report.voids_amount)),
+    ...(detail ? voidCaseBlocks(report, context) : []),
     ...remakeBlocks(report),
+    ...(detail ? remakeCaseBlocks(report, context) : []),
+    ...reversedBlocks(report, context, detail),
     row(paper.shift.tips, formatCentavos(report.tips)),
     ...waiterTipBlocks(report),
     row(paper.shift.ordersClosed, String(report.orders_closed)),

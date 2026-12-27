@@ -40,6 +40,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
+from tamal_pos_core.corte_detail import case_people
 from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
@@ -448,6 +449,7 @@ def read_shift_report(
         for pay in o.payments
         if pay.method is PaymentMethod.qr
     }
+    people |= case_people(orders)  # #1686: each void, remake and reversed payment the corte lists
     # #1679: the manager who allowed each dish refund the corte lists
     people |= {
         e.authorized_by
