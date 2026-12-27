@@ -18591,7 +18591,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.171.0"
+    "version": "0.173.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -40880,7 +40880,7 @@
     },
     "/v1/sales/review": {
       "get": {
-        "description": "The reconcile for people: held sales (`clear`), merged-away orders (`acknowledge`) and sales whose facts are not whole yet (no action). `before_cutover` rows are left out unless asked for.",
+        "description": "The reconcile for people: held sales (`clear`), merged-away orders (`acknowledge`) and sales whose facts are not whole yet (no action). `before_cutover` rows are left out unless asked for. Since v0.173.0 (#1743, the blind count): a held shift still open is listed only to someone who may reopen (`pos.reopen`), since its floats add up to what its drawer should hold.",
         "operationId": "list_sales_review",
         "parameters": [
           {
@@ -41742,6 +41742,7 @@
     },
     "/v1/shifts": {
       "get": {
+        "description": "Since v0.173.0 (#1743, the blind count): a shift still open is listed only to someone who may reopen (`pos.reopen`), since its float and the values its tablets sent add up to what its drawer should hold; any other reader (support) gets the counted shifts only.",
         "operationId": "list_shifts",
         "parameters": [
           {
