@@ -15,6 +15,7 @@ with `staff_today`.
 import datetime as dt
 from collections.abc import Iterable, Mapping
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from tamal_contracts.identity import STAFF_TODAY_MAX, StaffToday
 from tamal_contracts.permissions import Permission, Role
@@ -29,6 +30,18 @@ def may_see_staff_today(permissions: Iterable[Permission | str]) -> bool:
     """True when a holder of `permissions` may be told who works today. An empty list is
     nobody (a device's own token)."""
     return any(str(p) == SEES_STAFF_TODAY.value for p in permissions)
+
+
+def business_day_bounds(
+    day: dt.date, timezone: str, cutoff: dt.time
+) -> tuple[dt.datetime, dt.datetime]:
+    """The instants of business day `day`, `[start, end)`: from its cutoff to the next day's, in
+    the location's zone (`business_date` gives `day` to exactly these). A reader narrows its
+    sessions to them; `staff_today` still checks each."""
+    zone = ZoneInfo(timezone)
+    start = dt.datetime.combine(day, cutoff, zone).astimezone(dt.UTC)
+    end = dt.datetime.combine(day + dt.timedelta(days=1), cutoff, zone).astimezone(dt.UTC)
+    return start, end
 
 
 def staff_today(

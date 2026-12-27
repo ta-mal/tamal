@@ -26,7 +26,7 @@ from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import Role
 from tamal_contracts.pos import PinSession, SyncFlag
 from tamal_pos_core.context import business_date
-from tamal_pos_core.staff_today import may_see_staff_today, staff_today
+from tamal_pos_core.staff_today import business_day_bounds, may_see_staff_today, staff_today
 
 from .core import perm
 from .errors import forbidden, not_found, unavailable
@@ -39,9 +39,6 @@ router = APIRouter(tags=["Staff and devices"])
 BACKEND_ROLE = "service_role"
 STATEMENT_TIMEOUT = "10s"
 RETRY_AFTER = 5
-# A business day is at most 24 hours long and starts at most a day before `now`: sessions this far
-# back hold all of it (with room for a time zone and a cutoff); `staff_today` keeps the day's.
-LOOK_BACK = dt.timedelta(hours=60)
 
 
 def _now() -> dt.datetime:
@@ -69,7 +66,7 @@ def get_staff_today(id: UUID, s: UserSession) -> i.StaffTodayList:
     s.conn.execute(f"set local role {BACKEND_ROLE}")
     s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
     try:
-        sessions = _sessions(s, id, now)
+        sessions = _sessions(s, id, now, zone, cutoff)
         people = _people(s, list({x.staff_id for x in sessions}))
     except psycopg.errors.QueryCanceled:
         log.warning("staff today: a read ran past %s, answered 503", STATEMENT_TIMEOUT)
@@ -82,15 +79,19 @@ def get_staff_today(id: UUID, s: UserSession) -> i.StaffTodayList:
     )
 
 
-def _sessions(s: UserSession, location: UUID, now: dt.datetime) -> list[PinSession]:
-    """The location's PIN sessions that started since `LOOK_BACK` before `now`, unflagged by the
-    database's own reading (a flagged one counts for nobody either way)."""
+def _sessions(
+    s: UserSession, location: UUID, now: dt.datetime, zone: str, cutoff: dt.time
+) -> list[PinSession]:
+    """Each person's first unflagged PIN session at the location in its business day of `now`:
+    at most one row a person, however many times they typed their PIN."""
+    start, end = business_day_bounds(business_date(now, zone, cutoff), zone, cutoff)
     rows = s.conn.execute(
-        """select id, staff_id, device_id, started_at, proof, flags
+        """select distinct on (staff_id) id, staff_id, device_id, started_at, proof, flags
            from public.pos_pin_session
-           where tenant_id = %s and location_id = %s and started_at >= %s
-             and not (%s = any(flags))""",
-        (s.caller.tenant_id, location, now - LOOK_BACK, SyncFlag.identity_unverified.value),
+           where tenant_id = %s and location_id = %s and started_at >= %s and started_at < %s
+             and not (%s = any(flags))
+           order by staff_id, started_at, id""",
+        (s.caller.tenant_id, location, start, end, SyncFlag.identity_unverified.value),
     ).fetchall()
     return [
         PinSession(

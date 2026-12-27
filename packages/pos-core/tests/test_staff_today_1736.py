@@ -12,7 +12,8 @@ from uuid import UUID, uuid4
 
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, pin_session_permissions
 from tamal_contracts.pos import PinSession, SyncFlag
-from tamal_pos_core.staff_today import may_see_staff_today, staff_today
+from tamal_pos_core.context import business_date
+from tamal_pos_core.staff_today import business_day_bounds, may_see_staff_today, staff_today
 
 VECTORS = Path(__file__).parents[3] / "packages/api-contracts/vectors/staff_today.json"
 TZ = "America/Mexico_City"
@@ -126,3 +127,17 @@ def test_an_unproven_session_or_a_stranger_is_nobody_working() -> None:
 def test_a_tie_is_broken_by_name_then_id_so_every_reader_gets_one_order() -> None:
     at = dt.datetime(2026, 12, 27, 13, 0, tzinfo=dt.UTC)
     assert _names([_session(CHUY, at), _session(ANA, at)]) == ["Ana", "Chuy"]
+
+
+def test_the_business_days_bounds_are_its_first_and_next_cutoff() -> None:
+    start, end = business_day_bounds(dt.date(2026, 12, 27), TZ, CUTOFF)
+    assert (start, end) == (
+        dt.datetime(2026, 12, 27, 11, 0, tzinfo=dt.UTC),
+        dt.datetime(2026, 12, 28, 11, 0, tzinfo=dt.UTC),
+    )
+    # every instant inside is that business day, and the instants just outside are not
+    tick = dt.timedelta(microseconds=1)
+    for at in (start, end - tick):
+        assert business_date(at, TZ, CUTOFF) == dt.date(2026, 12, 27)
+    assert business_date(start - tick, TZ, CUTOFF) == dt.date(2026, 12, 26)
+    assert business_date(end, TZ, CUTOFF) == dt.date(2026, 12, 28)

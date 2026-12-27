@@ -8,14 +8,17 @@ server flagged `identity_unverified`, or one of another business day, is nobody 
 
 import datetime as dt
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+import psycopg
 import pytest
 from pin_session_rig import Pins, account, error, pin_rig
 from push_rig import Rig
 from route_rig import auth, seal_pins, session
+from v1_rig import token as v1_token
 
 from mermia_api.v1 import staff_today as route
 from tamal_contracts.identity import StaffTodayList
@@ -108,6 +111,59 @@ def test_only_an_account_that_may_reopen_is_told(pins: Pins) -> None:
         with account(pins, role) as bearer:
             answer = pins.api.get(_path(pins.rig.here), headers=bearer)
             assert error(answer) == (403, "forbidden"), role
+
+
+def test_the_tenants_other_location_lends_nobody_to_this_ones_list(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    noon = _noon(pins)
+    monkeypatch.setattr(route, "_now", lambda: noon)
+    here, there = pins.rig.person("waiter"), pins.rig.person("cashier")
+    elsewhere = pins.rig.device(pins.rig.there)
+    _store(pins, here, noon - dt.timedelta(hours=1))
+    pins.rig.conn.execute(
+        """insert into public.pos_pin_session
+             (id, tenant_id, location_id, staff_id, device_id, started_at, proof)
+           values (%s, %s, %s, %s, %s, %s, %s)""",
+        (uuid4(), pins.rig.tenant, pins.rig.there, there, elsewhere, noon, "A" * 43 + "="),
+    )
+    pins.rig.conn.commit()
+    with account(pins, "owner") as bearer:  # every location: still one list a location
+        ids = _ids(pins.api.get(_path(pins.rig.here), headers=bearer))
+        assert here in ids and there not in ids
+        assert there in _ids(pins.api.get(_path(pins.rig.there), headers=bearer))
+
+
+@contextmanager
+def _manager_of_here(pins: Pins) -> Iterator[dict[str, str]]:
+    """A manager whose own account has only the rig's location (not every one)."""
+    user, sub = uuid4(), uuid4()
+    conn = pins.rig.conn
+    conn.execute(
+        "insert into public.app_user (id, name, auth_user_id) values (%s, 'Gerente', %s)",
+        (user, sub),
+    )
+    conn.execute(
+        """insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)
+           values (%s, %s, 'manager', %s, false)""",
+        (pins.rig.tenant, user, [pins.rig.here]),
+    )
+    conn.commit()
+    try:
+        yield {"Authorization": f"Bearer {v1_token(sub)}"}
+    finally:
+        with psycopg.connect(pins.rig.db_url, autocommit=True) as admin:
+            admin.execute("set session_replication_role = replica")
+            admin.execute("delete from public.audit_log where actor_user_id = %s", (user,))
+            admin.execute("delete from public.membership where user_id = %s", (user,))
+            admin.execute("delete from public.app_user where id = %s", (user,))
+
+
+def test_a_manager_account_of_one_location_gets_404_for_another(pins: Pins) -> None:
+    with _manager_of_here(pins) as bearer:
+        assert pins.api.get(_path(pins.rig.here), headers=bearer).status_code == 200
+        answer = pins.api.get(_path(pins.rig.there), headers=bearer)
+        assert error(answer) == (404, "not_found")
 
 
 def test_a_location_not_theirs_is_404_and_a_device_token_is_no_person(pins: Pins) -> None:
