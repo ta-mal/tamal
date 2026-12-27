@@ -101,15 +101,20 @@ export function unsentStationsOf(
 /**
  * The line as the ticket of `stationId` shows it: the line's name with only that part's options.
  * At the line's own station (or any station that is not one of its other known ones), every option
- * that names no other known station.
+ * that names no other known station. A dish whose station this device does not know goes to the
+ * first kitchen station (as "Enviar" sends it): an option made there goes with the dish.
  */
 export function partLine<T extends Parted>(
   line: T,
   stationId: string,
   stations: readonly Station[],
 ): T {
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  const ownHere = stations.some((s) => s.id === line.station_id)
+    ? (line.station_id ?? null)
+    : (fallback?.id ?? null);
   const others = new Set(
-    [...partStationsOf(line)].filter((at) => stations.some((s) => s.id === at)),
+    [...partStationsOf(line)].filter((at) => at !== ownHere && stations.some((s) => s.id === at)),
   );
   if (others.size === 0) return line;
   const mine = others.has(stationId) ? stationId : null;

@@ -1,4 +1,10 @@
-import { centavos, type ModifierGroup, type Order, type Station } from '@tamal/api-client';
+import {
+  centavos,
+  type ModifierGroup,
+  type Order,
+  type OrderLine,
+  type Station,
+} from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -7,6 +13,7 @@ import * as remakeSheet from '../modules/pos/order/RemakeSheet';
 import { sendTargets } from '../modules/pos/stationNames';
 import type { PrintDriver, PrintJob } from '../print/queue';
 import { applySnapshot } from './apply';
+import { partLine } from './comboParts';
 import { ANA, id, item, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { kitchenTickets } from './kitchenDocs';
 import { readyTickets } from './kitchenListas';
@@ -309,6 +316,24 @@ describe('a combo’s parts go to their own stations (#1725)', () => {
     expect(
       (after.events ?? []).filter((e) => e.kind === 'sent' && e.data?.station_id === BARRA.id),
     ).toHaveLength(1);
+  });
+
+  it('on a tablet that does not know the dish’s station, its fallback ticket keeps the dish’s options', () => {
+    // Security review round 2: sold where the dish's station existed, read where it does not.
+    const line = {
+      id: id(990),
+      name: 'Menú infantil',
+      station_id: id(799),
+      modifiers: [
+        { name: 'Mini quesadilla', station_id: null },
+        { name: 'Helado', station_id: COCINA.id },
+        { name: 'Agua de jamaica', station_id: BARRA.id },
+      ],
+    } as unknown as OrderLine;
+    const names = (at: Station) =>
+      (partLine(line, at.id, STATIONS).modifiers ?? []).map((m) => m.name);
+    expect(names(COCINA)).toEqual(['Mini quesadilla', 'Helado']);
+    expect(names(BARRA)).toEqual(['Agua de jamaica']);
   });
 
   it('an option marked for the station a dish with no station goes to is the dish’s own part', async () => {
