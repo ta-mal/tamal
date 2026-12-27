@@ -15,6 +15,7 @@ export { type BillInput, billTicket, receiptTicket } from './bill';
 export {
   destinationOf,
   HAND_IN_REASON,
+  reasonLabel,
   SAFE_DROP_REASON,
   type TicketContext,
   TIP_PAYOUT_REASON,
@@ -34,5 +35,6 @@ export {
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
+export { oneLine, reversalReason } from './shiftReportCases';
 export { paper } from './strings';
 export { type TestTicketInput, testTicket } from './testPage';

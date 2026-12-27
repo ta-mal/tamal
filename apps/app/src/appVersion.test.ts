@@ -123,13 +123,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.17.0')).toBe(true);
   });
 
-  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.20.0 does not read
+  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.21.0 does not read
   // `pickup_at`: its Cocina shows a take-out for later the moment it is sent, so the kitchen cooks
-  // it at once, and it never prints its ticket at the fire time. 0.20.0 is the first that holds it
+  // it at once, and it never prints its ticket at the fire time. 0.21.0 is the first that holds it
   // (this PR held 0.12.0 and 0.16.0 until #1673's 0.13.0 and #1679's 0.17.0 merged first; 0.18.0
-  // and 0.19.0 are named by open PRs #1700, #1703 and #1698).
-  it('is 0.20.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
-    expect(atLeast(least ?? '0', '0.20.0')).toBe(true);
+  // to 0.20.0 are named by open PRs #1700, #1698 and #1703).
+  it('is 0.21.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
+    expect(atLeast(least ?? '0', '0.21.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

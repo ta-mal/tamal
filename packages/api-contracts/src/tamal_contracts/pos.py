@@ -61,7 +61,7 @@ Proof = Annotated[
 MAX_SHARE_CHECKS = 20
 
 KITCHEN_LEAD_MINUTES = 15
-"""Since v0.152.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
+"""Since v0.156.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
 pickup its dishes reach the kitchen (`Order.pickup_due_at` less this). The one place it is set:
 the tablet reads the same number (`apps/app/src/local/pickup.ts`, held to it by the vectors)."""
 
@@ -623,7 +623,7 @@ class OrderEventKind(StrEnum):
     # `sync_conflict`. The kitchen's cost stays (no void); the corte lists it
     # (`ShiftReport.dish_refunds`).
     dish_refunded = "dish_refunded"
-    # Since v0.152.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
+    # Since v0.156.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
     # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
@@ -820,7 +820,7 @@ class OrderChangedAt(Model):
     )
     pickup: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.152.0 (#1649): clock of `pickup_at`. Set it too when going back to "
+        description="Since v0.156.0 (#1649): clock of `pickup_at`. Set it too when going back to "
         '"Ahora".',
     )
     split: AwareDatetime | None = Field(
@@ -866,7 +866,7 @@ class Order(Model):
     )
     pickup_at: AwareDatetime | None = Field(
         default=None,
-        description='Since v0.152.0 (#1649, proposed, recommended default "para-cuando"): when '
+        description='Since v0.156.0 (#1649, proposed, recommended default "para-cuando"): when '
         "the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set "
         "it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it "
         "has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out "
@@ -876,7 +876,7 @@ class Order(Model):
     )
     pickup_due_at: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.152.0 (#1649): the server's, ignored on push. `pickup_at` put on "
+        description="Since v0.156.0 (#1649): the server's, ignored on push. `pickup_at` put on "
         "the server's clock: moved by how far the clock of the device whose push brought that "
         "`pickup_at` was from the server's at that push (`PushRequest.sent_at` against the "
         "receive time), worked out once when the server first holds that change and kept while "
@@ -1542,6 +1542,87 @@ class DishRefund(Model):
     )
 
 
+class VoidItem(Model):
+    """One void the corte counts (since v0.153.0, #1686, proposed, recommended default
+    "corte-con-detalle"): a dish taken off after a station got it, on an order of the shift's
+    sales, with who took it off, who allowed it and why, so a manager can ask about each one and
+    not only their sum (`ShiftReport.voids_count`, `voids_amount` count the same rows)."""
+
+    order_id: UUID
+    folio: str
+    line_id: UUID
+    name: Text = Field(description="The dish's name when it was sold.")
+    qty: Qty = Field(
+        description="The units the void took: the line's quantity, or what a partial void left "
+        "out of it (#1309)."
+    )
+    amount: NonNegativeCents = Field(description="What those units were worth (the gross).")
+    reason_code: Code
+    note: Note | None = None
+    was_prepared: bool = Field(description="The kitchen had already made it (waste).")
+    by: UUID = Field(description="Who took it off. Named in `ShiftReport.staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None,
+        description="The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+    )
+    at: AwareDatetime
+
+
+class RemakeItem(Model):
+    """One remake the corte counts (since v0.153.0, #1686, proposed): a `line_remade` event that
+    `ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open
+    in Cocina (#1673)."""
+
+    order_id: UUID
+    folio: str
+    event_id: UUID
+    line_id: UUID
+    name: Text = Field(description="The remade dish's name when it was sold.")
+    qty: Qty
+    reason_code: Code | None = Field(
+        default=None, description="The quick reason (`REMAKE_REASONS`), or none."
+    )
+    note: Note | None = Field(default=None, description="What changes.")
+    waste_cost: NonNegativeCents | None = Field(
+        default=None, description="The event's `waste_cost`; null: no recipe cost (yet)."
+    )
+    by: UUID = Field(description="Who asked for it. Named in `ShiftReport.staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None, description="A manager's PIN, when one was given. Named too."
+    )
+    at: AwareDatetime
+
+
+class ReversedPayment(Model):
+    """One payment of the shift's drawer that was reversed (since v0.153.0, #1686, proposed): a
+    "Revertir cobro" with a manager's PIN, or a "Deshacer cobro" (`reason_code` `undo_charge`, no
+    PIN, #1287). A reversal before the close leaves the payment out of the money; one after it
+    keeps it there and `after_close` lists it too. Read from the documents alone."""
+
+    order_id: UUID
+    folio: str
+    payment_id: UUID
+    method: PaymentMethod
+    amount: NonNegativeCents
+    tip: NonNegativeCents
+    reason_code: Code
+    note: Note | None = None
+    charged_by: UUID = Field(
+        description="Who took the payment. Named in `ShiftReport.staff_names`."
+    )
+    by: UUID = Field(description="Who reversed it. Named in `ShiftReport.staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None,
+        description="The manager whose PIN allowed it; null for a no-PIN undo. Named too.",
+    )
+    tip_paid_to: UUID | None = Field(
+        default=None,
+        description="The waiter a payout had already paid its tip (`tips_paid_reversed_items`), "
+        "or null. Named in `ShiftReport.staff_names`.",
+    )
+    at: AwareDatetime = Field(description="The reversal's `at`.")
+
+
 class MovedSale(Model):
     """A sale that changed shift after a shift's count (since v0.17, #383): something the server
     received after it stored the shift's close (a payment from a tablet that was offline, a shift
@@ -1659,6 +1740,51 @@ class ShiftReport(Model):
         ge=0,
         description="Since v0.129.0 (#1597): of `remakes_count`, those with no `waste_cost` "
         '(no recipe cost, or not answered by the server yet), printed "sin costo registrado".',
+    )
+    void_items: list[VoidItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.153.0 (#1686, proposed): each void `voids_count` counts, with the "
+        "dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At "
+        "most 50: the biggest `amount` first, then the earliest, listed in `at` order; "
+        "`void_items_omitted` counts the rest.",
+    )
+    void_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.153.0 (#1686): how many voids beyond the 50 listed are left out.",
+    )
+    remake_items: list[RemakeItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.153.0 (#1686, proposed): each remake `remakes_count` counts, by "
+        "`at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), "
+        "then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.",
+    )
+    remake_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.153.0 (#1686): how many remakes beyond the 50 listed are left out.",
+    )
+    reversed_payments_count: int = Field(
+        default=0,
+        ge=0,
+        description="Since v0.153.0 (#1686, proposed): the payments of this shift's drawer that "
+        "were reversed, whenever (before the close they are in no money; after it they stay in "
+        'it). Printed "Cobros revertidos" with their sum.',
+    )
+    reversed_payments_amount: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.153.0 (#1686): their `amount` (without tips), every one.",
+    )
+    reversed_payments: list[ReversedPayment] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.153.0 (#1686, proposed): each of them, by `at` (then the payment's "
+        "id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` "
+        "order; `reversed_payments_omitted` counts the rest.",
+    )
+    reversed_payments_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.153.0 (#1686): how many beyond the 50 listed are left out.",
     )
     tips_paid_to_waiters: NonNegativeCents = Field(
         default=0,

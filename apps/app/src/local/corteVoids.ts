@@ -278,11 +278,23 @@ export function kitchenVoids(
   orders: readonly Order[],
   known: readonly Order[] = [],
 ): { count: number; amount: Centavos } {
+  const voided = countedVoids(orders, known).map(([o, l]) => voidedGross(o, l));
+  return { count: voided.length, amount: cappedSum(voided) };
+}
+
+/**
+ * #1686: each void `kitchenVoids` counts, with its bill, in the bills' and lines' order, so the
+ * corte's list (`void_items`) holds exactly the voids its count does (the server's
+ * `corte_voids.counted_voids`).
+ */
+export function countedVoids(
+  orders: readonly Order[],
+  known: readonly Order[] = [],
+): [Order, OrderLine][] {
   const once = carriedOnce([...known, ...orders]);
-  const voided = orders.flatMap((o) =>
+  return orders.flatMap((o) =>
     (o.lines ?? [])
       .filter((l) => l.void != null && l.sent_at != null && !once.has(onceKey(o, l)))
-      .map((l) => voidedGross(o, l)),
+      .map((l): [Order, OrderLine] => [o, l]),
   );
-  return { count: voided.length, amount: cappedSum(voided) };
 }
