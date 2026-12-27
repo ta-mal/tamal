@@ -108,8 +108,8 @@ test.describe('Corregir cambio (#1810)', () => {
     await expect(sheet).toHaveCount(0);
     expect(taps).toBeLessThanOrEqual(3);
     await expect(page.getByTestId('payment-change-fix')).toHaveText('Cambio corregido: dio $5.00');
-    // the payment itself is untouched
-    await expect(page.getByTestId('payment-detail')).toContainText('Cambio $55.00');
+    // the payment itself is untouched (#1787: its change reads on the payment's own line)
+    await expect(page.getByTestId('payment-line')).toContainText('cambio $55.00');
 
     // Caja lists it; the close counts $595.00 ($500 + $50 + 2 x $20 + $5) and the corte cuadra
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
