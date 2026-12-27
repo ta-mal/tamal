@@ -583,6 +583,14 @@ class OrderEventKind(StrEnum):
     # remake. The corte counts it (`ShiftReport.remakes_count`) at the dish's recipe cost the
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
+    # Since v0.148.0 (#1673, proposed, recommended default): it replaces its dish's first ticket
+    # while no counted `kitchen_ready` names the dish (struck on Cocina, not cooked). An optional
+    # `data.replaces` names an earlier `line_remade` of the same dish (the newest REHACER the
+    # device saw): then it replaces that REHACER instead, while no counted `kitchen_ready` names
+    # it in `remake_ids`. Only a remake that counts (`unproven` unless vouched) replaces; a
+    # pointer at anything else, or in a loop, replaces nothing. Nothing is rewritten and no clock
+    # decides (`tamal_pos_core.replacements`, vectors `remake_replaces.json`); the corte counts
+    # every remake once either way.
     line_remade = "line_remade"
     # Since v0.138.0 (#1658, proposed, recommended default): "Volver a cocina" on a ticket of
     # Cocina's "Listas": a "Listo" taken back. `data` is `{station_id, event_ids}`: the station
@@ -973,17 +981,17 @@ class ShiftClose(Model):
     )
     authorized_by: UUID | None = Field(
         default=None,
-        description='Since v0.146.0 (#175, proposed, "recontar-pin"): on a recount by the '
+        description='Since v0.149.0 (#175, proposed, "recontar-pin"): on a recount by the '
         "person who closed the shift (the kept close's `by`), the manager who allowed it: "
         "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
         "difference, so their recount stands only with it and its `authorization_proof`; one "
         "without, or allowed by the closer or by someone who may not reopen, is stored, held "
         "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
-        "a recount by a manager who did not close the shift, or one sent before v0.146.0.",
+        "a recount by a manager who did not close the shift, or one sent before v0.149.0.",
     )
     authorization_proof: Proof | None = Field(
         default=None,
-        description="Since v0.146.0 (#175): the proof that `authorized_by` typed their PIN for "
+        description="Since v0.149.0 (#175): the proof that `authorized_by` typed their PIN for "
         "this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, "
         "`counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One "
         "that does not check is stored, held and flagged `identity_unverified`.",

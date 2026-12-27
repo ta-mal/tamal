@@ -375,7 +375,7 @@ export interface RecountSigned {
 }
 
 /**
- * What a manager's PIN allows for the closer's recount (#175, proposed, contract v0.146.0,
+ * What a manager's PIN allows for the closer's recount (#175, proposed, contract v0.149.0,
  * "recontar-pin"): the shift, the person who counts, the count in centavos and the reason (the
  * base64 of its UTF-8), the device that wrote it and the recount's `at`.
  */

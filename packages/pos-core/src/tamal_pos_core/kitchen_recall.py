@@ -66,8 +66,10 @@ def recalled_ready_events(order: Order, *, staff: Staff) -> frozenset[UUID]:
     return frozenset(ready & named)
 
 
-def kitchen_ready_lines(order: Order, *, staff: Staff) -> frozenset[UUID]:
-    """The lines some counted `kitchen_ready` names that no counted recall took back."""
+def kitchen_ready_lines(order: Order, *, staff: Staff, canonical: bool = False) -> frozenset[UUID]:
+    """The lines some counted `kitchen_ready` names that no counted recall took back. With
+    `canonical` (#1673), a line counts only when named in its canonical spelling, as the tablet
+    compares the string."""
     vouched = vouched_events(order)
     recalled = recalled_ready_events(order, staff=staff)
     found: set[UUID] = set()
@@ -75,5 +77,21 @@ def kitchen_ready_lines(order: Order, *, staff: Staff) -> frozenset[UUID]:
         if event.kind is not OrderEventKind.kitchen_ready or event.id in recalled:
             continue
         if _counts(event, staff, vouched):
-            found.update(line_ids_of(event.data.get("line_ids")))
+            raw = event.data.get("line_ids")
+            found.update(_named(raw) if canonical else line_ids_of(raw))
+    return frozenset(found)
+
+
+def kitchen_ready_remakes(order: Order, *, staff: Staff) -> frozenset[UUID]:
+    """#1597, #1673: the remakes (`line_remade` event ids) some counted `kitchen_ready` names in
+    `remake_ids` that no counted recall took back: their REHACER ticket was marked Listo. Only
+    the canonical spelling counts, as the tablet compares the string."""
+    vouched = vouched_events(order)
+    recalled = recalled_ready_events(order, staff=staff)
+    found: set[UUID] = set()
+    for event in order.events:
+        if event.kind is not OrderEventKind.kitchen_ready or event.id in recalled:
+            continue
+        if _counts(event, staff, vouched):
+            found |= _named(event.data.get("remake_ids"))
     return frozenset(found)

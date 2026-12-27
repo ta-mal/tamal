@@ -54,6 +54,12 @@ export const K = {
   remakeTag: 'REHACER',
   remakeChange: (what: string) => `Cambio: ${what}`,
   remakeReason: (why: string) => `Motivo: ${why}`,
+  // DECISION (proposed, recommended default, waiter loop r22, 2026-12-26, #1673): a "Rehacer" on a
+  // dish still open in Cocina replaces it: the old dish is struck with "REEMPLAZADO · ver REHACER"
+  // (on "Listas" once nothing else of its ticket is left to cook) and the REHACER says
+  // "REEMPLAZA al anterior", as its paper does.
+  replacedTag: 'REEMPLAZADO · ver REHACER',
+  remakeReplaces: 'REEMPLAZA al anterior',
   allergyTag: 'ALERGIA',
   allergy: (what: string) => `ALERGIA: ${what}`,
   check: 'Revisado',

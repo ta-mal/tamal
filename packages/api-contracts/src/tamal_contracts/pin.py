@@ -295,7 +295,7 @@ def recount_authorization_message(
     counted_cash: int,
     reason: str,
 ) -> bytes:
-    """#175 (proposed, v0.146.0, "recontar-pin"): what the proof of a manager's allowing a new
+    """#175 (proposed, v0.149.0, "recontar-pin"): what the proof of a manager's allowing a new
     count of a closed shift's drawer signs: this person allowed `by` to count this shift again,
     to `counted_cash` (whole centavos), for this reason (`ShiftClose.recount_reason`, as the
     base64 of its UTF-8 so no character of it passes for a line feed), on the device that wrote

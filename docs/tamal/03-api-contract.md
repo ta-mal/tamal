@@ -1,9 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.146.0** (`API_VERSION` 0.146.0; v0.146.0, 2026-12-26, #175, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.149.0** (`API_VERSION` 0.149.0; v0.149.0, 2026-12-26, #175, proposed, recommended
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
-flagged `permission_missing` (section 5.1 rule 6); migration `20261227000000_pos_recount_approval.sql`; v0.145.1, 2026-12-26, #1669, proposed, recommended
+flagged `permission_missing` (section 5.1 rule 6); migration `20261227000000_pos_recount_approval.sql`; 0.148.0 (#1673) is on
+main and 0.147.0 is claimed by open PRs #1684 and #1650, so this takes 0.149.0 (it was 0.146.0);
+v0.148.0, 2026-12-26, #1673, proposed, recommended
+default (waiter loop r22, design addition to design 08 section 5.6) "reemplazar": additive, a `line_remade` replaces its dish's
+first ticket while no counted `kitchen_ready` names the dish, and the optional `line_remade.data.replaces` names the earlier remake
+of the same dish it replaces while no counted `kitchen_ready` names that one in `remake_ids` (`tamal_pos_core.replacements`, shared
+vectors `remake_replaces.json`; section "A dish made again"); no migration; minimum app version 0.13.0 (an older Cocina shows the
+replaced ticket live beside the REHACER); 0.145.1 (#1669) is on main and 0.146.0 and 0.147.0 are claimed by open PRs #1683,
+#1684 and #1650, so this takes 0.148.0 (it was 0.144.0, then 0.146.0);
+v0.145.1, 2026-12-26, #1669, proposed, recommended
 default "retiro-contado" (keeps design 08 section 6.2's blind count): no field changes, no migration; a new shared vector,
 `blind_drop.json`: while a shift is open, the amount of a drop to the safe someone else made in a drawer is only for someone who
 may reopen (`pos.reopen`), her own drop always (she chose it), a correction of a drop following it; the rule is
@@ -1646,7 +1655,7 @@ The details:
      the shift, and a person picks in the clearance (an unproven one also raises
      `identity_unverified`). The kept close never changes: the recount is in `received`, and
      the push's audit row shows it.
-   - **The closer's recount needs another manager's PIN** (since v0.146.0, #175, proposed,
+   - **The closer's recount needs another manager's PIN** (since v0.149.0, #175, proposed,
      recommended default "recontar-pin", keeps design 08 section 6.2's blind count): the person
      who closed the shift saw "Debía haber" and the difference, so their recount also stands
      only when `close.authorized_by` names someone else who holds `pos.reopen` and
@@ -2674,6 +2683,28 @@ neither the dish's first ticket nor the other way round. A REHACER paper that di
 (`remakes_count`, `remakes_cost` the sum of their `waste_cost`, `remakes_without_cost` those with none); a
 `line_remade` whose `line_id` names no line of its order, or a line voided or never sent, is not counted
 (a voided dish counts as its void only).
+
+**A remake replaces a ticket still open** (since v0.148.0, #1673, proposed, recommended default "reemplazar").
+A `line_remade` of a sent dish replaces that dish's first ticket while no `kitchen_ready` that counts names
+the dish in `line_ids` (counts: not marked `unproven` unless a counted `event_vouched` names it, not by a
+person the staff list shows without `pos.kitchen`, not taken back by a counted `kitchen_recalled`). Its
+optional `data.replaces` names, in the canonical spelling, an earlier `line_remade` of the same order and
+dish (the newest REHACER of the dish the device holds); then it replaces that remake's REHACER instead, while
+no counted `kitchen_ready` names that remake in `remake_ids`. Only a `line_remade` that counts by the same
+mark rule replaces; a `replaces` that names anything else, the event itself, or that leads back to it
+through other remakes' `replaces`, replaces nothing. A replaced dish or REHACER is not cooked: Cocina strikes
+it and its later "Listo" names only the ticket's other dishes, so a `kitchen_ready` naming the dish means it
+was cooked before that screen saw the remake, and the remake is then a dish of its own. Nothing is
+rewritten and no clock is compared: the answer is a function of the order's events, so every device and the
+server agree in any order of arrival (`tamal_pos_core.replacements`, the tablet's
+`apps/app/src/local/remakeReplaces.ts`, vectors `packages/pos-core/tests/vectors/remake_replaces.json`).
+Ids in `line_ids`, `remake_ids` and `replaces` count only in their canonical spelling. A replaced dish is
+ready, for the floor's tile, once every REHACER of it still standing (not replaced itself) has a counted
+`kitchen_ready` naming it in `remake_ids` (`Replacements.ready`). The screens add one guard of their own: a
+dish or a REHACER is struck only by a remake that shows where it shows (the same station, sent inside the
+Cocina's 12-hour window), so one sent to another station or dated past the window hides nothing.
+The server stores `data.replaces` as sent and flags nothing for it. The shift report counts every remake
+once, replacing or not.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),

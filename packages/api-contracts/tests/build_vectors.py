@@ -510,7 +510,7 @@ def build_pin() -> str:
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
         tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
-        # #175 (proposed, v0.146.0): a recount signs the shift, its person, count and reason
+        # #175 (proposed, v0.149.0): a recount signs the shift, its person, count and reason
         recount_reason = ["Faltó contar un billete", "Conté\notra vez: 50 % 🧾", "Revisión"][n - 1]
         recounted = pin.recount_authorization_message(
             staff,
@@ -668,7 +668,7 @@ def build_pin() -> str:
                     "message": tipped.decode("ascii"),
                     "proof": pin.prove(proofs, tipped),
                 },
-                # #175 (proposed, v0.146.0): a manager's allowing the closer's recount signs the
+                # #175 (proposed, v0.149.0): a manager's allowing the closer's recount signs the
                 # shift, the person who counts, the count in centavos and the reason (base64 of
                 # its UTF-8), message v2.
                 "recount_authorization": {

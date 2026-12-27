@@ -73,6 +73,7 @@ def with_waste_costs(
 
 # TODO: #1603 the day summary shows the day's remakes (count, cost, without cost, by reason).
 # TODO: #1605 a remake depletes its recipe's stock like waste, once per event id.
+# TODO: #1682 leave out remakes that replaced a ticket nobody had started ("ya la empecé").
 def remake_totals(orders: Iterable[Order]) -> tuple[int, int, int]:
     """The remakes of `orders` (each `line_remade` that names a sent line of its order still on
     it), what their dishes cost (capped), and how many have no cost. A dish taken off counts as
