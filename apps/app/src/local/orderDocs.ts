@@ -1618,7 +1618,15 @@ function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
 function requireFewerUnits(line: OrderLine, qty: number | undefined): void {
   if (qty === undefined) return;
   const units = Number(line.qty);
-  if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isInteger(units) || qty >= units) {
+  // a weighed line is never "some of its units", even at a whole number of kilos (#1744)
+  const weighed = line.sold_by_weight === true;
+  if (
+    weighed ||
+    !Number.isSafeInteger(qty) ||
+    qty < 1 ||
+    !Number.isInteger(units) ||
+    qty >= units
+  ) {
     throw new PosError('courtesy_qty_invalid', 'a courtesy is on 1 to fewer than all the units');
   }
 }

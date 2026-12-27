@@ -1213,8 +1213,9 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    "cortesia-por-plato") a courtesy with `qty` frees only that many units when the line's
    quantity is a whole number above it: their split-evenly share of the gross,
    `qty x (gross div n)` plus one centavo for each of the first `gross mod n` units (n the
-   line's quantity), integers only; otherwise (by weight, or `qty` as many as the line or more)
-   all of it. An order discount ignores `qty`.
+   line's quantity), integers only; otherwise (a quantity that is not a whole number, or `qty`
+   as many as the line or more) all of it. A tablet never puts `qty` on a line sold by weight.
+   An order discount ignores `qty`.
 5. **Order discount** comes off the sum of what is left of the lines, and is then shared out to
    the lines in proportion with the largest-remainder method (ties go to the earlier line), so
    the lines still add up to the order. A discount for one check of a split is simply a line

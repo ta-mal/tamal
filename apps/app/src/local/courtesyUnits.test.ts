@@ -103,6 +103,18 @@ describe('a courtesy on some of a dish’s units (#1744)', () => {
     expect(refusal(() => discountLine(order, agua, comp(1), ana(10)))).toBe('courtesy_qty_invalid');
   });
 
+  it('refuses some of a weighed line, even at a whole number of kilos', () => {
+    const order = table();
+    const lineId = gringaOf(order)?.id ?? '';
+    const kilos = {
+      ...order,
+      lines: (order.lines ?? []).map((l) => (l.id === lineId ? { ...l, sold_by_weight: true } : l)),
+    };
+    expect(refusal(() => discountLine(kilos, lineId, comp(1), ana(10)))).toBe(
+      'courtesy_qty_invalid',
+    );
+  });
+
   it('only a courtesy takes a qty', () => {
     const order = table();
     const lineId = gringaOf(order)?.id ?? '';

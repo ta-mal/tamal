@@ -149,8 +149,9 @@ class Discount(Model):
         "only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 "
         "Gringas sent back cold). Null (or left out, from an older device): all of them, as "
         "before. It takes `qty` units' even share of the line's gross (money rule 4: "
-        "`split_evenly`, the first units take the leftover centavo); a line with fewer units, "
-        "or sold by weight, is made free whole. It means nothing on the order's discount. The "
+        "`split_evenly`, the first units take the leftover centavo); a line with no more units "
+        "than that, or whose quantity is not a whole number, is made free whole. A tablet "
+        "never puts it on a line sold by weight. It means nothing on the order's discount. The "
         "manager's proof signs it (section 5.7).",
     )
     reason_code: Code
