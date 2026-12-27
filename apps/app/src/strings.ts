@@ -1608,7 +1608,23 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1326): a closed account shows what was paid and how:
       // "Cobró Beto · 11:10 · Cambio $345.00".
       chargedBy: (who: string) => `Cobró ${who}`,
-      changeGiven: (amount: string) => `Cambio ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787 "propina-en-cuenta-cerrada"):
+      // a closed account's payment says its tip and what it charged, and cash what was handed over
+      // and the change, so the figures add up: "Efectivo $85.00 + propina $8.50 · recibido
+      // $200.00 · cambio $106.50", "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados".
+      closedPayment: (
+        label: string,
+        tip: string | null,
+        charged: string | null,
+        cash: { received: string | null; change: string } | null,
+      ) =>
+        `${label}${tip === null ? '' : ` + propina ${tip}`}${
+          cash !== null
+            ? `${cash.received === null ? '' : ` · recibido ${cash.received}`} · cambio ${cash.change}`
+            : charged === null
+              ? ''
+              : ` = ${charged} cobrados`
+        }`,
       undoneReason: 'Cobro deshecho',
       undone: 'Cobro deshecho.',
       otherReason: 'Otro motivo',
@@ -1691,6 +1707,10 @@ export const S = {
       // the closed bill, under the payment: "Devuelto $30.00 de Tarjeta · 1 Coca-Cola"
       returned: (amount: string, method: string, dishes: string, tip: string | null) =>
         `Devuelto ${amount} de ${method} · ${dishes}${tip === null ? '' : ` · propina ${tip}`}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787): under a refunded bill's
+      // total, what the refunds gave back and what the bill is worth now.
+      billRefunded: 'Devuelto',
+      billNow: 'Total actual',
     },
     reopen: {
       button: 'Reabrir cuenta',

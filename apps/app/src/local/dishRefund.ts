@@ -1,5 +1,5 @@
-import type { Order, OrderEvent } from '@tamal/api-client';
-import { counts, courtesyUnitsOf } from '@tamal/money';
+import type { Centavos, Order, OrderEvent } from '@tamal/api-client';
+import { type BillAfterRefunds, billAfterRefunds, counts, courtesyUnitsOf } from '@tamal/money';
 
 /**
  * #1679 (proposed, recommended default "devolver-platillo"): the tablet's twin of
@@ -263,6 +263,19 @@ export function standingRefunds(order: Order): Refund[] {
       over: worked.get(event.id)?.over ?? true,
     }))
     .sort((a, b) => atOf(a.event) - atOf(b.event) || (a.event.id < b.event.id ? -1 : 1));
+}
+
+/**
+ * #1787: what the order's dish refunds gave back of the bill and what it is worth now, or null
+ * when it has none: the stored amounts of every refund the order holds, over ones included, as
+ * the server's corte sums them (`ShiftReport.dish_refunds`). The closed account and the receipt
+ * reprinted after a refund both show these figures.
+ */
+export function billNow(order: Order): BillAfterRefunds | null {
+  return billAfterRefunds(
+    order.totals.total,
+    standingRefunds(order).map((r) => r.data.amount as Centavos),
+  );
 }
 
 /** One dish a refund can still name: the line, the units left (whole ones), and how it is taken. */
