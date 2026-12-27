@@ -110,6 +110,23 @@
   font-size: 18px;
   font-weight: 800;
 }
+/* #1728: who, when and for how long, under the dish: "Toño · 21:04 · por hoy". */
+.cocina-agotados-dish {
+  display: grid;
+  gap: 2px;
+}
+.cocina-agotados-meta {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* "¿Hasta cuándo?": two chips as tall as the dishes' row starts, so the choice is easy to hit. */
+.cocina-until .pos-chip {
+  min-block-size: 48px;
+  padding-inline: 18px;
+  font-size: 16px;
+}
 .cocina-back {
   min-block-size: 56px;
   padding: 0 22px;

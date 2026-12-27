@@ -14,32 +14,69 @@ stamped at or after the PIN and within `pin_session_max` of it, and the server's
 the mark arrives is still inside that window (plus the clock skew tolerance), the rule the push
 applies to every act (`identity.all_proven`, #1098). A tablet cannot choose the server's clock,
 so a stolen or old session stops marking when its window ends.
+
+#1728 (proposed, recommended default "agotado-por-hoy"): a mark "Por hoy" (`until: day_end`)
+ends by itself at the start of the location's next business day after its own clock, the
+boundary the corte uses (`sold_out_ends_at`), never the tablet's midnight; "Hasta que lo quite"
+(`removed`) stays. Nothing is rewritten at the boundary: every reader asks `shown_available` with
+the server's clock (a tablet, its estimate of it). At an equal clock "Hasta que lo quite" beats
+"Por hoy" and then the greater person (`by`) stands, so the order of marks is total and any order
+of arrival ends the same (shared vectors `packages/pos-core/tests/vectors/sold_out_day.json`).
 """
 
 import datetime as dt
 from collections.abc import Iterable
 from dataclasses import dataclass
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, DEFAULT_PIN_SESSION_MAX
+from tamal_contracts.catalog import SoldOutUntil
+from tamal_pos_core.context import (
+    DEFAULT_CLOCK_SKEW_TOLERANCE,
+    DEFAULT_PIN_SESSION_MAX,
+    business_date,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Mark:
-    """One mark of one dish: false is sold out, true is back."""
+    """One mark of one dish: false is sold out, true is back. `until` and `by` (#1728) count only
+    for a sold-out mark."""
 
     is_available: bool
     changed_at: dt.datetime
+    until: SoldOutUntil = SoldOutUntil.day_end
+    by: UUID | None = None
+
+
+def _order(mark: Mark) -> tuple[dt.datetime, int, str]:
+    """Where a mark sorts: its clock, then back (0) < "Por hoy" (1) < "Hasta que lo quite" (2),
+    then who marked it (a back mark names nobody)."""
+    if mark.is_available:
+        return (mark.changed_at, 0, "")
+    kind = 2 if mark.until is SoldOutUntil.removed else 1
+    return (mark.changed_at, kind, "" if mark.by is None else str(mark.by))
 
 
 def mark_stands(held: Mark | None, incoming: Mark) -> bool:
     """Whether `incoming` becomes the mark that stands over `held` (None: no mark with a clock is
-    held yet). A later clock wins; at an equal clock "sold out" wins, so the same two marks end the
-    same in either order. The same mark sent twice stands again (and changes nothing)."""
-    if held is None or incoming.changed_at > held.changed_at:
-        return True
-    if incoming.changed_at < held.changed_at:
-        return False
-    return not (incoming.is_available and not held.is_available)
+    held yet). A later clock wins; at an equal clock "sold out" wins, and (#1728) "Hasta que lo
+    quite" over "Por hoy", then the greater `by`, so the same marks end the same in any order. The
+    same mark sent twice stands again (and changes nothing)."""
+    return held is None or _order(incoming) >= _order(held)
+
+
+def sold_out_ends_at(changed_at: dt.datetime, timezone: str, cutoff: dt.time) -> dt.datetime:
+    """#1728: when a mark "Por hoy" stamped `changed_at` ends by itself: the start (`cutoff`, in
+    `timezone`) of the business day after the one `changed_at` belongs to, in UTC."""
+    next_day = business_date(changed_at, timezone, cutoff) + dt.timedelta(days=1)
+    return dt.datetime.combine(next_day, cutoff, tzinfo=ZoneInfo(timezone)).astimezone(dt.UTC)
+
+
+def shown_available(is_available: bool, ends_at: dt.datetime | None, now: dt.datetime) -> bool:
+    """#1728: whether a dish is for sale at `now` (the server's clock) when its standing mark says
+    `is_available` and ends at `ends_at` (None: until someone puts it back)."""
+    return is_available or (ends_at is not None and now >= ends_at)
 
 
 def settle(held: Mark | None, marks: Iterable[Mark]) -> Mark | None:

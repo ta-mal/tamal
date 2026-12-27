@@ -19,11 +19,16 @@ from tamal_contracts.pos import Order
 
 
 def sold_out_sent(
-    stored: Order | None, merged: Order, sold_out: Mapping[UUID, dt.datetime | None]
+    stored: Order | None,
+    merged: Order,
+    sold_out: Mapping[UUID, dt.datetime | None],
+    ends: Mapping[UUID, dt.datetime] | None = None,
 ) -> bool:
     """A line of `merged` the server did not hold as sent (new, or stored unsent) is sent at or
     after the instant its dish was marked agotado (`sold_out`; a mark with no instant counts for
-    any send). A line the server already held as sent is never looked at again."""
+    any send) and (#1728) before the instant a mark "Por hoy" ended (`ends`; a dish not in it is
+    held until put back). A line the server already held as sent is never looked at again."""
+    ended = ends or {}
     if not sold_out:
         return False
     held = set() if stored is None else {x.id for x in stored.lines if x.sent_at is not None}
@@ -31,6 +36,7 @@ def sold_out_sent(
         if line.sent_at is None or line.id in held or line.menu_item_id not in sold_out:
             continue
         marked = sold_out[line.menu_item_id]
-        if marked is None or line.sent_at >= marked:
+        until = ended.get(line.menu_item_id)
+        if (marked is None or line.sent_at >= marked) and (until is None or line.sent_at < until):
             return True
     return False

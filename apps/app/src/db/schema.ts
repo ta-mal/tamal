@@ -191,6 +191,14 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // the session (its JSON) goes to the server in place of a manager's proof (`proof` is empty).
   // Null on a manager's mark, and on every mark written before this.
   [`ALTER TABLE availability_pending ADD COLUMN pin_session TEXT`],
+  // 12. #1728: how long the mark lasts ('day_end' "Por hoy", the default, or 'removed' "Hasta que
+  // lo quite"), and the `sold_out` this tablet shows for it until the server answers (its JSON:
+  // who, since, and when "Por hoy" ends by the location's business day). Null on a back mark.
+  [
+    `ALTER TABLE availability_pending ADD COLUMN until TEXT NOT NULL DEFAULT 'day_end'
+       CHECK (until IN ('day_end', 'removed'))`,
+    `ALTER TABLE availability_pending ADD COLUMN sold_out TEXT`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

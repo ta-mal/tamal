@@ -497,7 +497,8 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
         else:
             review.admin.execute(
                 "update public.menu_item_location set is_available = %s,"
-                " availability_changed_at = %s where menu_item_id = %s and location_id = %s",
+                " availability_changed_at = %s, sold_out_until = null, sold_out_by = null"
+                " where menu_item_id = %s and location_id = %s",
                 (before[0], before[1], dish, CENTRO),
             )
         review.admin.execute(

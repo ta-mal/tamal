@@ -678,7 +678,7 @@ def build_pin() -> str:
             reason_code="staff_meal",
             note=notes[(n + 1) % 3],
         )
-        # #1744 (proposed, v0.177.0): a courtesy on some of a line's units signs how many
+        # #1744 (proposed, v0.181.0): a courtesy on some of a line's units signs how many
         some_units = pin.discount_authorization_message(
             staff,
             device,
@@ -796,7 +796,7 @@ def build_pin() -> str:
                 # reason and note (message v3). `value` is a percent in its shortest form, an
                 # amount in centavos, `-` for a courtesy; `percent` is the percent as typed
                 # (`5.0000`, `012.50`: a client signs the shortest form of it), null for the
-                # other kinds; `note` is null when there is none. #1744 (v0.177.0): `qty` is how
+                # other kinds; `note` is null when there is none. #1744 (v0.181.0): `qty` is how
                 # many units a courtesy on some of a line's units makes free (it signs that
                 # number), null otherwise.
                 "discount_authorizations": [

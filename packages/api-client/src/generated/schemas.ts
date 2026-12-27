@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.177.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.181.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -414,6 +414,19 @@ export interface ChangesMenuCategory {
 }
 
 export type MenuItemKind = 'dish' | 'drink' | 'combo' | 'other';
+/**
+ * #1728 (proposed, v0.178.0): the mark that keeps a dish sold out, for the "Agotados" list
+ * ("Toño · 21:04 · por hoy").
+ */
+export interface SoldOut {
+  /** The person who marked it (the cook of the PIN session or the manager who typed their PIN); null from the back office. */
+  by: string | null;
+  /** When it ends by itself, decided by the server: the start of the location's next business day after `since` ("Por hoy"). Null: until someone puts it back ("Hasta que lo quite", and every mark of the back office). A device shows the dish for sale from this instant on its estimate of the server's clock, never its own midnight. */
+  ends_at: string | null;
+  /** The mark's own clock (`changed_at`); null for a mark the back office made before the server kept one. */
+  since: string | null;
+}
+
 export interface MenuItem {
   /**
    * Since v0.104.0 (#1544, proposed): the allergens the restaurant says the dish contains, once each, in `Allergen` order. Empty: the restaurant has not said; a screen then says it has no allergen information, never that the dish is free of them.
@@ -428,7 +441,7 @@ export interface MenuItem {
   id: string;
   /** False = archived: hidden, kept for reports. */
   is_active?: boolean;
-  /** False = sold out today ('86'). */
+  /** False = sold out ('86'). Since v0.178.0 (#1728) as of the server's clock when read: a mark "Por hoy" whose `sold_out.ends_at` has passed reads true. */
   is_available?: boolean;
   kind: MenuItemKind;
   /** Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold by weight), for an `open_price` item: the tablet refuses a lower typed price, and a POS line whose `price`, or whose price after its money-off options, is under it, or a part of a plate of an item not sold by weight, raises `price_changed` and holds the sale for review (the sale is stored either way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while `open_price` is true. Set by who may change the menu (`catalog.write`). */
@@ -451,6 +464,8 @@ export interface MenuItem {
   sku?: string | null;
   /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
   sold_by_weight?: boolean;
+  /** Since v0.178.0 (#1728, proposed): who marked it, when, and when it ends by itself; null while the dish is for sale. */
+  sold_out?: SoldOut | null;
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
   station_id?: string | null;
@@ -1014,7 +1029,7 @@ export interface Discount {
   note?: string | null;
   /** Only for kind = percent. 0 < percent <= 100. */
   percent?: DecimalString | null;
-  /** Since v0.177.0 (#1744, proposed, recommended default "cortesia-por-plato"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7). */
+  /** Since v0.181.0 (#1744, proposed, recommended default "cortesia-por-plato"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7). */
   qty?: number | null;
   /**
    * @minLength 1
@@ -1797,6 +1812,8 @@ export interface ItemAvailability {
   changed_at: string | null;
   is_available: boolean;
   menu_item_id: string;
+  /** Since v0.178.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark "Por hoy" of an earlier business day that arrives late reads true. */
+  sold_out?: SoldOut | null;
 }
 
 /**
@@ -1822,6 +1839,11 @@ export interface PinSession {
 }
 
 /**
+ * #1728 (proposed, v0.178.0, recommended default "agotado-por-hoy"): how long a mark
+ * "agotado" lasts.
+ */
+export type SoldOutUntil = 'day_end' | 'removed';
+/**
  * A mark of one dish at the device's location, said by one of two ways, never both:
  *
  * - a manager's PIN typed on the tablet that asks: `authorization_proof` signs
@@ -1844,6 +1866,8 @@ export interface ItemAvailabilityRequest {
   is_available: boolean;
   /** Since v0.145.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
   pin_session?: PinSession | null;
+  /** Since v0.178.0 (#1728, proposed): how long a sold-out mark lasts. `day_end` ("Por hoy", the default and what an older app's mark means): until the start of the location's next business day, by the server. `removed` ("Hasta que lo quite"): until someone puts it back; a manager's proof signs `item_sold_out_kept`. Ignored when `is_available` is true. */
+  until?: SoldOutUntil;
 }
 
 /**

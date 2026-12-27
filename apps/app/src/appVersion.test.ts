@@ -152,7 +152,7 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1744 (proposed, recommended default "cortesia-por-plato"): an app from before 0.29.0 does
   // not read `Discount.qty`: a courtesy on 1 of 2 Gringas reads as both free there, so its bill,
   // its "Cobrar" and the totals it pushes are short one dish and the server flags them. 0.29.0 is
-  // the first that frees only the units comped (0.27.0 is #1725's, 0.28.0 is claimed by #1735).
+  // the first that frees only the units comped (0.27.0 is #1725's, 0.28.0 is #1728's).
   it('is 0.29.0 or newer, so a courtesy on some of a dish’s units is not read as all', () => {
     expect(atLeast(least ?? '0', '0.29.0')).toBe(true);
   });
@@ -175,6 +175,15 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1700 merged above it).
   it('is 0.24.0 or newer, so a dish taken back never takes back the rest of its ticket', () => {
     expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
+  });
+
+  // #1728 (proposed, recommended default "agotado-por-hoy"): the server ends a mark "Por hoy" at
+  // the start of the next business day without rewriting the dish, so no pull carries the change;
+  // an app from before 0.28.0 keeps showing such a dish "Agotado" (grey tile, refused additions)
+  // the whole next day until someone marks it again. 0.28.0 is the first that ends it on the
+  // server's clock (0.26.0 is #1717's, 0.27.0 is #1729's).
+  it('is 0.28.0 or newer, so a dish agotado "por hoy" is for sale again the next day', () => {
+    expect(atLeast(least ?? '0', '0.28.0')).toBe(true);
   });
 
   // #1725 (proposed, recommended default "combo-por-estacion"): an app from before 0.27.0 ignores
