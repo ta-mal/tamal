@@ -280,6 +280,13 @@ describe('waiterTipsOf (#1576)', () => {
       drawerCashOwed: [],
       drawerCashOwedTotal: 0,
       drawerCashPaid: 0,
+      // #1708: no transfer, voucher or "Otro" tip
+      transferOwed: [],
+      transferOwedTotal: 0,
+      transferPaid: 0,
+      otherOwed: [],
+      otherOwedTotal: 0,
+      otherPaid: 0,
       // #1592: no tip of hers was paid and then refunded
       paidReversed: [],
       paidReversedTotal: 0,

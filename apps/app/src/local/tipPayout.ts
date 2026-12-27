@@ -17,6 +17,29 @@ export { waiterAt };
  * `tamal_pos_core.tip_payout`.
  */
 
+/**
+ * #1708 (proposed, recommended default "spei-caja", waiter loop r27): the methods whose tip the
+ * drawer owes like a card tip: the restaurant holds the money (in its bank, or with the voucher's
+ * issuer), and the drawer pays it to the waiter in cash. "Card tip" below means any of them. The
+ * server's `NOT_CASH_OWED`.
+ */
+// TODO: #871 decide whether a QR tip is owed like a card tip before any location turns QR on.
+// TODO: #1711 list the payouts of voucher and "Otro" tips on the corte for review.
+export const NOT_CASH_OWED: ReadonlySet<string> = new Set(['card', 'transfer', 'voucher', 'other']);
+
+/**
+ * #1708: which line of Mi turno and Caja a tip the drawer owes goes on: card, transfer, the rest
+ * not paid in cash (`other`: a voucher or "Otro"), or (#1632) cash taken into a drawer.
+ */
+export type OwedTipKind = 'card' | 'transfer' | 'other' | 'cash';
+
+export function owedTipKind(pay: Payment): OwedTipKind {
+  if (pay.method === 'card' || pay.method === 'transfer' || pay.method === 'cash') {
+    return pay.method;
+  }
+  return 'other';
+}
+
 /** A payout of a waiter's card tips from the drawer. */
 export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
   return m.kind === 'tip_payout';
@@ -28,11 +51,12 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
  * drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A cash tip
  * she took at the table is in her hand, and so is one she rang into a drawer herself; a counter
  * or takeout sale's stays in the drawer (skeptic review round 1, proposed). Whether the payment
- * stands is the caller's. The server's `owed_by_drawer`.
+ * stands is the caller's. #1708 (proposed, recommended default "spei-caja"): and a transfer,
+ * voucher or "Otro" tip, as a card tip (`NOT_CASH_OWED`). The server's `owed_by_drawer`.
  */
 export function owedByDrawer(pay: Payment, order: Order): boolean {
   if ((pay.tip ?? 0) <= 0) return false;
-  if (pay.method === 'card') return true;
+  if (NOT_CASH_OWED.has(pay.method)) return true;
   // #1693: the table the order had when it was paid, not now: a bar tab seated after its tip
   // (no PIN) must not turn the drawer's tip into a waiter's, nor "Deshacer" turn it back.
   // TODO: #1643 decide a waiter's named order with no table (#1246).
@@ -218,6 +242,21 @@ export interface WaiterTips {
   /** #1632: her cash tips taken into a drawer today a payout already paid. */
   drawerCashPaid: Centavos;
   /**
+   * #1708 (proposed, "spei-caja"): her transfer tips no payout paid yet, as `cardOwed`: the
+   * restaurant has the money in its bank, and the cashier pays them at "Recibir".
+   */
+  transferOwed: { id: string; tip: Centavos }[];
+  /** #1708: the sum of `transferOwed`. */
+  transferOwedTotal: Centavos;
+  /** #1708: her transfer tips a payout already paid. */
+  transferPaid: Centavos;
+  /** #1708: her voucher and "Otro" tips no payout paid yet, as `cardOwed`. */
+  otherOwed: { id: string; tip: Centavos }[];
+  /** #1708: the sum of `otherOwed`. */
+  otherOwedTotal: Centavos;
+  /** #1708: her voucher and "Otro" tips a payout already paid. */
+  otherPaid: Centavos;
+  /**
    * #1592 (proposed, "pagada-sin-ganar"): her tips of today (or of a shift still open) a payout
    * paid her whose payment was refunded or reversed since, oldest refund first: she has them, no
    * longer earned; a manager decides. Never in `cardPaid`, `drawerCashPaid` or anything owed.
@@ -254,7 +293,8 @@ export interface WaiterTipsInput {
  * orders she held when each was paid, `waiterAt`), split by who holds the money: the cash tips
  * she took at the table herself are in her hand; her card tips are paid by the cashier, those a
  * payout named already are paid; #1632: so are the cash tips taken into a drawer on her tables
- * (`owedByDrawer`). Tips of other methods (transfer, QR) are not here.
+ * (`owedByDrawer`); #1708: and her transfer, voucher and "Otro" tips, as card tips. A QR tip is
+ * not here (TODO #871).
  */
 export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const { staffId, today } = input;
@@ -290,6 +330,11 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
       );
   const card = owedOf((p) => p.method === 'card');
   const drawer = owedOf(drawerCash);
+  // #1708: her transfer, voucher and "Otro" tips, each kind on its own line
+  const ofKind = (kind: OwedTipKind) => (p: Payment, o: Order) =>
+    owedTipKind(p) === kind && owedByDrawer(p, o);
+  const transfer = owedOf(ofKind('transfer'));
+  const other = owedOf(ofKind('other'));
   // `tipped` kept only payments with a tip above 0
   const tipOf = (p: { tip?: Centavos | null }): Centavos => p.tip ?? (0 as Centavos);
   // every payment in `card` and `drawer` is hers, so a payout that pays it is a payout to her
@@ -297,6 +342,8 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     list.filter((p) => !paid.has(p.id)).map((p) => ({ id: p.id, tip: tipOf(p) }));
   const cardOwed = unpaid(card);
   const drawerCashOwed = unpaid(drawer);
+  const transferOwed = unpaid(transfer);
+  const otherOwed = unpaid(other);
   // #1592: her refunded payments of the same days a payout to her paid, or refunded today
   const refunded = here.flatMap((o) =>
     (o.payments ?? []).filter(
@@ -318,6 +365,12 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
     drawerCashOwed,
     drawerCashOwedTotal: cappedSum(drawerCashOwed.map((p) => p.tip)),
     drawerCashPaid: cappedSum(drawer.filter((p) => paid.has(p.id)).map(tipOf)),
+    transferOwed,
+    transferOwedTotal: cappedSum(transferOwed.map((p) => p.tip)),
+    transferPaid: cappedSum(transfer.filter((p) => paid.has(p.id)).map(tipOf)),
+    otherOwed,
+    otherOwedTotal: cappedSum(otherOwed.map((p) => p.tip)),
+    otherPaid: cappedSum(other.filter((p) => paid.has(p.id)).map(tipOf)),
     paidReversed,
     paidReversedTotal: cappedSum(paidReversed.map((r) => r.tip)),
   };
