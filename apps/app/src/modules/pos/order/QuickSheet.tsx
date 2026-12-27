@@ -18,7 +18,7 @@ import {
   selectionOf,
   toggle,
 } from './modifiers';
-import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
+import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
 import '../orderSheet.css';
 
 /**
@@ -70,12 +70,12 @@ export function QuickForm({
       mode === 'face' ||
       (mode === 'extras'
         ? optional.some((rule) => (sel[rule.group.id] ?? []).length > 0)
-        : text.trim() !== '' || marked !== null));
+        : normalizeNote(text) !== '' || marked !== null));
 
   const choice = (sel: Selection, text: string, marked: LineAllergy | null = allergy): Choice => ({
     qty: editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1),
     options: optionsOf(rules, sel),
-    note: text.trim() === '' ? null : text.trim(),
+    note: normalizeNote(text) === '' ? null : normalizeNote(text),
     allergy: marked,
     seat: editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
   });
