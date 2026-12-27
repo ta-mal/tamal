@@ -43,6 +43,7 @@ export async function tipsOnRow(row: Locator): Promise<number> {
  * In Caja, on a shift this test opened: pays what other specs left the waiter (her row, if any),
  * with the row's one tap, so her row then says only what this test adds. Call it once the shift is
  * open and the screen is settled. The location's waiters must collect (`waiters_collect`).
+ * TODO: #1778 a tip for her that a pull brings after this call still adds a line to her row.
  */
 export async function payWhatSheWasOwed(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();

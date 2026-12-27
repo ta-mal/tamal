@@ -11,6 +11,7 @@ import path from 'node:path';
  * minutes), so a long test's lock is never taken for a dead one's and its setting changed under
  * it. One that missed three beats was left by a run that died, and is taken over. A waiter waits
  * as long as the longest hold; its own test's timeout ends the wait sooner.
+ * TODO: #1778 a dead lock seen by two waiters at once; a timed-out holder's reset of the setting.
  */
 const LOCK = path.join(os.tmpdir(), 'tamal-e2e-location-setting.lock');
 const BEAT_MS = 20_000;
