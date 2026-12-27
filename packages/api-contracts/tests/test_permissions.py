@@ -24,6 +24,7 @@ pos.reopen         x x x . . . .
 pos.shift          x x x x . . .
 pos.cash_movement  x x x x . . .
 pos.kitchen        x x x x x x .
+pos.sold_out       x x x . . x .
 catalog.read       x x x x x x x
 catalog.write      x x x . . . .
 staff.manage       x x x . . . .

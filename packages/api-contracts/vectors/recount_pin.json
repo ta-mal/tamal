@@ -15,6 +15,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -37,6 +38,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -55,6 +57,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -77,6 +80,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -95,6 +99,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -117,6 +122,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -135,6 +141,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -157,6 +164,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -175,6 +183,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -197,6 +206,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -230,6 +240,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -260,6 +271,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -270,7 +282,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -291,6 +304,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -322,6 +336,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -344,6 +359,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -362,6 +378,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -384,6 +401,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -406,6 +424,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -424,6 +443,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -446,6 +466,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -464,6 +485,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -486,6 +508,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -504,6 +527,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -526,6 +550,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -544,6 +569,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -566,6 +592,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -599,6 +626,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -629,6 +657,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -639,7 +668,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -660,6 +690,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -691,6 +722,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -713,6 +745,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -731,6 +764,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -753,6 +787,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -775,6 +810,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -793,6 +829,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -815,6 +852,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -833,6 +871,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -855,6 +894,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -873,6 +913,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -895,6 +936,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -913,6 +955,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -935,6 +978,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -968,6 +1012,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -998,6 +1043,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -1008,7 +1054,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -1029,6 +1076,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -1060,6 +1108,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -1082,6 +1131,7 @@
     "pos.reopen",
     "pos.sell",
     "pos.shift",
+    "pos.sold_out",
     "pos.void",
     "reports.read"
    ],
@@ -1100,6 +1150,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1174,6 +1225,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1207,6 +1259,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1240,6 +1293,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1314,7 +1368,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -1385,6 +1440,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1447,6 +1503,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1477,6 +1534,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1507,6 +1565,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1572,7 +1631,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -1634,6 +1694,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1648,7 +1709,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": null,
@@ -1661,7 +1723,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1670,7 +1733,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": true
    },
@@ -1683,7 +1747,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1700,6 +1765,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1714,7 +1780,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1731,6 +1798,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1745,7 +1813,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1762,6 +1831,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1776,7 +1846,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1800,7 +1871,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1821,7 +1893,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1830,7 +1903,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -1843,7 +1917,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": true,
    "approver": {
@@ -1865,7 +1940,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": false,
    "approver": null,
@@ -1878,7 +1954,8 @@
     "catalog.read",
     "inventory.count",
     "inventory.read",
-    "pos.kitchen"
+    "pos.kitchen",
+    "pos.sold_out"
    ],
    "is_closer": false,
    "approver": {
@@ -1895,6 +1972,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1961,6 +2039,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -1992,6 +2071,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -2023,6 +2103,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
@@ -2091,7 +2172,8 @@
      "catalog.read",
      "inventory.count",
      "inventory.read",
-     "pos.kitchen"
+     "pos.kitchen",
+     "pos.sold_out"
     ],
     "is_closer": false
    },
@@ -2156,6 +2238,7 @@
      "pos.reopen",
      "pos.sell",
      "pos.shift",
+     "pos.sold_out",
      "pos.void",
      "reports.read"
     ],
