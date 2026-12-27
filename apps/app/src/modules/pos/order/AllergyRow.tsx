@@ -1,10 +1,11 @@
 import type { Allergen, LineAllergy, MenuItem } from '@tamal/api-client';
 import { S } from '../../../strings';
 import { allergyChoices, toggleAllergen, toggleOther } from './allergy';
+import { normalizeNote } from './noteParts';
 
 /** "Otra" is marked and the note does not say which yet: the dish cannot be added. */
 export const needsOtherNote = (allergy: LineAllergy | null, note: string): boolean =>
-  allergy?.other === true && note.trim() === '';
+  allergy?.other === true && normalizeNote(note) === '';
 
 /**
  * #1547 (proposed, recommended default, design addition ERMO to confirm): the note sheet's red

@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, T0 } from './fixtures.testing';
 import { expectedCash } from './shiftDocs';
 import { expectedCashOf } from './shiftRules';
-import { payoutCorrections } from './tipPayout';
+import { uncountedCorrections } from './uncountedCorrections';
 
 /**
  * #1758 (proposed, recommended default "pago-sin-corregir"): a tip payout is never corrected. A
  * correction another tablet wrote of one anyway changes nothing in the drawer, so the payout's
  * effect stays its own amount: never below zero, never past what it paid. The server's
- * `payout_corrections` (shared vector `drawer_tips_payout_corrected`).
+ * `uncounted_corrections` (shared vector `drawer_tips_payout_corrected`; #1760's in
+ * `uncountedCorrections.vectors.test.ts`).
  */
 
 const SHIFT: Shift = {
@@ -69,18 +70,19 @@ describe('a correction of a tip payout (#1758)', () => {
   it('ends the same whichever arrives first', () => {
     const late = fix(2, 8683, PAYOUT.id);
     expect(drawer([late, PAYOUT])).toBe(drawer([PAYOUT, late]));
-    // with the payout not here yet, it cannot be told apart from any other correction
-    expect(payoutCorrections([late])).toEqual(new Set());
-    expect(payoutCorrections([late, PAYOUT])).toEqual(new Set([late.id]));
+    // #1760: with the payout not here yet it corrects nothing in the drawer: it counts nowhere
+    expect(uncountedCorrections([late])).toEqual(new Map([[late.id, 'elsewhere']]));
+    expect(uncountedCorrections([late, PAYOUT])).toEqual(new Map([[late.id, 'payout']]));
+    expect(drawer([late])).toBe(150000);
   });
 
-  it('changes nothing through a chain of corrections, and a forged loop still counts', () => {
+  it('changes nothing through a chain of corrections, nor a forged loop (#1760)', () => {
     const first = fix(2, 8683, PAYOUT.id);
     const second = fix(3, -20000, first.id);
     expect(drawer([second, PAYOUT, first])).toBe(PAID);
     const a = fix(4, 700, id(805));
     const b = fix(5, 300, a.id);
-    expect(drawer([PAYOUT, a, b])).toBe(PAID + 1000);
+    expect(drawer([PAYOUT, a, b])).toBe(PAID);
   });
 
   it('changes nothing once the server marked it, though its payout is another drawer’s', () => {

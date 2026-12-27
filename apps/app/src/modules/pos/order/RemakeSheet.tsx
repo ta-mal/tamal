@@ -7,7 +7,7 @@ import { S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
-import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
+import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
 import { remakeStationName } from './remakeStation';
 
 interface Props {
@@ -28,7 +28,7 @@ export function remakeInput(
   /** #1725: the station of the combo's part made again; null: the dish's own. */
   stationId: string | null = null,
 ): RemakeDishInput {
-  const text = note.trim();
+  const text = normalizeNote(note);
   return {
     note: text === '' ? null : text,
     reasonCode,
