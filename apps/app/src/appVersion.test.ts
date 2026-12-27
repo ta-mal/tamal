@@ -141,6 +141,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.21.0')).toBe(true);
   });
 
+  // #1714 (proposed, recommended default "en-espera"): an app from before 0.26.0 does not read
+  // `OrderLine.held`: it shows the mains another tablet held "En espera" as plain unsent dishes,
+  // "Enviar (4)", and one tap sends them to the kitchen early. 0.26.0 is the first that keeps
+  // them out of Enviar (0.23.0 is #1695's, 0.24.0 #1712's, app 0.25.0 #1703's).
+  it('is 0.26.0 or newer, so a tablet that sends held mains with Enviar is stopped', () => {
+    expect(atLeast(least ?? '0', '0.26.0')).toBe(true);
+  });
+
   // #1695 (proposed, recommended default): an app from before 0.23.0 divides every shared dish on
   // its own, so seats grouped by "Juntar cuentas" whose dishes leave odd centavos owe it other
   // amounts than on the server ($85.02 / $84.99 / $84.99 for three $85.00 dishes, not $85.00
@@ -165,7 +173,7 @@ describe('the least app version the server asks for (#1369)', () => {
   // the start of the next business day without rewriting the dish, so no pull carries the change;
   // an app from before 0.28.0 keeps showing such a dish "Agotado" (grey tile, refused additions)
   // the whole next day until someone marks it again. 0.28.0 is the first that ends it on the
-  // server's clock (0.26.0 and 0.27.0 are claimed by #1717 and #1729).
+  // server's clock (0.26.0 is #1717's, 0.27.0 is claimed by #1729).
   it('is 0.28.0 or newer, so a dish agotado "por hoy" is for sale again the next day', () => {
     expect(atLeast(least ?? '0', '0.28.0')).toBe(true);
   });

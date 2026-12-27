@@ -9,8 +9,8 @@ first, so any number of devices end with the same order:
 
 - Lines, payments and events are a union by id. What they are never changes.
 - A fact with its own clock in `changed_at` (the table, the waiter, a discount, the check of
-  a line, the split) takes the value with the later clock. Each fact alone: a device that
-  changed the note does not bring back an old table.
+  a line, the hold of a line, the split) takes the value with the later clock. Each fact alone:
+  a device that changed the note does not bring back an old table.
 - A fact that is set once (`sent_at`, a void, a reversal, the instant of a close) keeps the
   earliest one.
 - The status only moves forward, unless the order was reopened more times.
@@ -366,6 +366,7 @@ _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
 _LINE_FACTS: Mapping[str, tuple[str, ...]] = {
     "check": ("check_id", "share_check_ids"),
     "discount": ("discount",),
+    "hold": ("held",),  # #1714 "En espera"; it holds nothing once sent (`line_hold.on_hold`)
 }
 
 # "Open, then closed or cancelled." When one device closed (it was paid) and another cancelled
