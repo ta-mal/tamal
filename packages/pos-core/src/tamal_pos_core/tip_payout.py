@@ -84,6 +84,8 @@ NOT_CASH_OWED: Final = frozenset(
 """#1708 (proposed, recommended default "spei-caja"): the methods whose tip the drawer owes like a
 card tip (#1576): the restaurant holds the money (in its bank, or with the voucher's issuer) and
 the drawer pays it to the waiter in cash. The app's `NOT_CASH_OWED`."""
+# TODO: #1711 list the payouts of voucher and "Otro" tips on the corte for review (no settlement
+# to check them against).
 # TODO: #871 decide whether a QR tip is owed by the drawer like a card tip before any location
 # turns QR on (a QR payment can wait in review, `device_qr_fact`).
 

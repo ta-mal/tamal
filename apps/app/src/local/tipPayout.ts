@@ -23,6 +23,7 @@ export { waiterAt };
  * server's `NOT_CASH_OWED`.
  */
 // TODO: #871 decide whether a QR tip is owed like a card tip before any location turns QR on.
+// TODO: #1711 list the payouts of voucher and "Otro" tips on the corte for review.
 export const NOT_CASH_OWED: ReadonlySet<string> = new Set(['card', 'transfer', 'voucher', 'other']);
 
 /**
