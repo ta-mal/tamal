@@ -11,6 +11,7 @@ import {
   type Table,
 } from '@tamal/api-client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
@@ -563,6 +564,11 @@ export interface CancelOrderInput {
 export interface RemakeDishInput {
   note: string | null;
   reasonCode: string | null;
+  /**
+   * #1725: which part of a combo is made again: the station of that part (its drink at Barra).
+   * Left out or not one of the dish's stations: the dish's own part, as before.
+   */
+  stationId?: string;
 }
 
 /** #1597: the order with its remake, and what the printer did (null: nothing to print on). */
@@ -647,6 +653,20 @@ const drawerMaybePulsed = new Set<string>();
  * or held back since.
  */
 const printedNotSaved = new Map<string, RerouteTarget | null>();
+
+/** #1725: the dishes of a station's ticket, each with only that station's part of it. */
+const partsAt = <T extends OrderLine>(
+  lines: readonly T[],
+  stationId: string,
+  stations: readonly Station[],
+): T[] => lines.map((line) => partLine(line, stationId, stations));
+/**
+ * #1725: this station already has a ticket with this dish: its own station's, sent (as before), or
+ * its part of a combo, sent (Barra's drink). A retried or copied ticket is then an addition.
+ */
+const sentHere = (order: Order, line: OrderLine, stationId: string): boolean =>
+  (line.sent_at != null && line.station_id === stationId) ||
+  (partStationsOf(line).has(stationId) && partSent(order, line, stationId));
 const printedKey = (orderId: string, stationId: string, lineId: string): string =>
   `${orderId}:${stationId}:${lineId}`;
 
@@ -896,6 +916,10 @@ async function lineInput(
     const group = await readDoc<ModifierGroup>(db, 'modifier_group', groupId);
     if (group !== null) groups.push(group);
   }
+  // #1725: where the dish goes on this device, so an option made there is its own part.
+  const stations = await readStations(db);
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  const sentTo = stations.find((s) => s.id === item.station_id)?.id ?? fallback?.id ?? null;
   // #750 (proposed): the manager's proof is for the id the line will take and the instant of
   // this change, both picked here before the line is built.
   const allowed = input.priceApproval;
@@ -919,6 +943,7 @@ async function lineInput(
   return {
     item,
     groups,
+    sentTo,
     ...(priceApproval === undefined ? {} : { priceApproval }),
     ...(input.qty === undefined ? {} : { qty: input.qty }),
     ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
@@ -1174,7 +1199,7 @@ export function createOrderCommands(
             ticket: kitchenTicket({
               order,
               station: target,
-              lines,
+              lines: partsAt(lines, target.id, stations),
               addition: false,
               sentAt: new Date(clock()).toISOString(),
               context,
@@ -1207,20 +1232,24 @@ export function createOrderCommands(
     copyOf: string | null,
   ): Map<string, NonNullable<Order['lines']>> {
     const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
-    const stationOf = (line: { station_id?: string | null }) =>
-      stations.find((s) => s.id === line.station_id)?.id ?? fallback?.id;
     const cancelled = (order.lines ?? []).filter(
       (l) => l.void != null && l.sent_at != null && l.void.reason_code !== 'not_sent',
     );
     const wanted = lineIds === null ? cancelled : cancelled.filter((l) => lineIds.includes(l.id));
     const byStation = new Map<string, typeof cancelled>();
     for (const line of wanted) {
-      const key = stationOf(line);
-      if (key === undefined) continue;
-      if (copyOf !== null && key !== copyOf) continue;
-      // #1302: the cancellation says how many were voided, not the whole line it left.
-      const taken = { ...line, qty: voidedQty(order, line) as typeof line.qty };
-      byStation.set(key, [...(byStation.get(key) ?? []), taken]);
+      // #1725: every station that got a part of it (a combo's drink at Barra) hears it was
+      // cancelled, with only its part.
+      for (const key of lineStationsOf(line, stations, fallback?.id ?? null)) {
+        if (copyOf !== null && key !== copyOf) continue;
+        if (!partSent(order, line, key)) continue;
+        // #1302: the cancellation says how many were voided, not the whole line it left.
+        const taken = {
+          ...partLine(line, key, stations),
+          qty: voidedQty(order, line) as typeof line.qty,
+        };
+        byStation.set(key, [...(byStation.get(key) ?? []), taken]);
+      }
     }
     return byStation;
   }
@@ -1357,7 +1386,8 @@ export function createOrderCommands(
             ticket: kitchenTicket({
               order,
               station,
-              lines: [line],
+              // #1725: remaking a combo's drink prints only the drink, at Barra.
+              lines: partsAt([line], station.id, stations),
               remake: {
                 change: event.note ?? null,
                 reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
@@ -1984,12 +2014,22 @@ export function createOrderCommands(
             const stations = await readStations(db);
             const line = order.lines?.find((l) => l.id === lineId);
             const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+            // #1725: a part of a combo is remade at its own station (its drink at Barra).
+            const own =
+              line === undefined ? [] : lineStationsOf(line, stations, fallback?.id ?? null);
             const stationId =
-              stations.find((s) => s.id === line?.station_id)?.id ?? fallback?.id ?? null;
+              input.stationId !== undefined && own.includes(input.stationId)
+                ? input.stationId
+                : (own[0] ?? null);
             // #1673: it comes after the newest REHACER of the dish this tablet holds, if any.
             // TODO: #1680 tell the waiter when the remake replaced the open ticket.
             const replaces = replacesFor(order, lineId);
-            const after = recordRemake(order, lineId, { ...input, stationId, replaces }, actor);
+            const after = recordRemake(
+              order,
+              lineId,
+              { note: input.note, reasonCode: input.reasonCode, stationId, replaces },
+              actor,
+            );
             eventId = after.events?.at(-1)?.id ?? '';
             return after;
           },
@@ -2510,16 +2550,26 @@ export function createOrderCommands(
               ...kitchenTicket({
                 order: first,
                 station,
-                lines,
+                lines: partsAt(lines, station.id, stations),
                 // An addition when this station had another ticket before this one.
                 addition: (first.lines ?? []).some(
                   (line) =>
-                    (stations.some((s) => s.id === line.station_id)
+                    !wanted.has(line.id) &&
+                    (((stations.some((s) => s.id === line.station_id)
                       ? line.station_id
                       : fallback?.id) === stationId &&
-                    line.sent_at != null &&
-                    line.sent_at < sent.at &&
-                    !wanted.has(line.id),
+                      line.sent_at != null &&
+                      line.sent_at < sent.at) ||
+                      // #1725: or an earlier combo's part here (its drink at Barra).
+                      (partStationsOf(line).has(stationId) &&
+                        (first.events ?? []).some(
+                          (e) =>
+                            e.kind === 'sent' &&
+                            e.data?.station_id === stationId &&
+                            Array.isArray(e.data.line_ids) &&
+                            e.data.line_ids.includes(line.id) &&
+                            e.at < sent.at,
+                        ))),
                 ),
                 ...(neverCameOut ? { firstMayBeMissing: true } : {}),
                 sentAt: sent.at,
@@ -2575,13 +2625,14 @@ export function createOrderCommands(
         const owed = unprintedKitchenLines(current, stationId);
         if (after !== current || lineIds.some((id) => owed.has(id))) {
           // Only the lines this call marked: ones already sent or voided are not "rerouted".
+          // #1725: a combo whose dish Cocina already has still owes this station its part.
           const unsent = new Set(
             (current.lines ?? [])
-              .filter((l) => l.sent_at == null || owed.has(l.id))
+              .filter((l) => !partSent(current, l, stationId) || owed.has(l.id))
               .map((l) => l.id),
           );
           const marked = (after.lines ?? [])
-            .filter((l) => unsent.has(l.id) && l.sent_at != null && l.void == null)
+            .filter((l) => unsent.has(l.id) && partSent(after, l, stationId) && l.void == null)
             .map((l) => l.id);
           const ids = lineIds.filter((lineId) => marked.includes(lineId));
           await db.batch(saveOrder(rerouted(after, stationId, ids, to, actor), now));
@@ -2607,7 +2658,8 @@ export function createOrderCommands(
           const lines = (first.lines ?? []).filter(
             (line) =>
               wanted.has(line.id) &&
-              (line.sent_at == null || unprinted.has(line.id)) &&
+              // #1725: or a combo's part this station still owes (its drink at Barra).
+              (!partSent(first, line, stationId) || unprinted.has(line.id)) &&
               line.void == null &&
               line.superseded_by == null &&
               // A ticket that came out whose save failed: the next send marks it, never reprints.
@@ -2630,10 +2682,8 @@ export function createOrderCommands(
             ticket: kitchenTicket({
               order: first,
               station,
-              lines,
-              addition: (first.lines ?? []).some(
-                (line) => line.sent_at != null && line.station_id === stationId,
-              ),
+              lines: partsAt(lines, station.id, stations),
+              addition: (first.lines ?? []).some((line) => sentHere(first, line, stationId)),
               sentAt: new Date(now).toISOString(),
               context,
             }),
@@ -2684,7 +2734,7 @@ export function createOrderCommands(
           const lines = (first.lines ?? []).filter(
             (line) =>
               wanted.has(line.id) &&
-              (line.sent_at == null || unprinted.has(line.id)) &&
+              (!partSent(first, line, stationId) || unprinted.has(line.id)) &&
               line.void == null,
           );
           if (station === undefined || lines.length === 0) {
@@ -2708,10 +2758,8 @@ export function createOrderCommands(
               ...kitchenTicket({
                 order: first,
                 station,
-                lines,
-                addition: (first.lines ?? []).some(
-                  (line) => line.sent_at != null && line.station_id === stationId,
-                ),
+                lines: partsAt(lines, station.id, stations),
+                addition: (first.lines ?? []).some((line) => sentHere(first, line, stationId)),
                 firstMayBeMissing: true,
                 sentAt: new Date(now).toISOString(),
                 context,
@@ -2749,15 +2797,22 @@ export function createOrderCommands(
 
     sendOrder: async (orderId, only, onPrinting, which = 'ready') => {
       requireSell(who);
+      // #1725: a line is unsent while any of its parts is (a combo's drink at Barra goes on its
+      // own); `unsentAt` says which stations still owe it.
+      const unsentAt = (order: Order, line: OrderLine, stations: readonly Station[]): string[] => {
+        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+        return unsentStationsOf(order, line, stations, fallback?.id ?? null);
+      };
       // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
+      // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
       const picked = (line: OrderLine) =>
-        which === 'all' || (which === 'waiting') === (line.held === true);
-      const unsentOf = (order: Order) =>
+        line.sent_at != null || which === 'all' || (which === 'waiting') === (line.held === true);
+      const unsentOf = (order: Order, stations: readonly Station[]) =>
         ticketRows(order)
           .map((row) => row.line)
           .filter(
             (line) =>
-              line.sent_at == null &&
+              (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
               picked(line) &&
               (only === undefined || only.includes(line.id)),
           );
@@ -2770,12 +2825,12 @@ export function createOrderCommands(
         if (first.status !== 'open' && first.status !== 'closed') {
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
-        if (unsentOf(first).length === 0) {
+        const stations = await readStations(db);
+        if (unsentOf(first, stations).length === 0) {
           // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
           await settlePrinted(db, orderId);
           return null;
         }
-        const stations = await readStations(db);
         // A dish with no station is cooked: the first kitchen station, else the first one.
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
         if (fallback === undefined) throw new PosError('no_stations', 'the device has no station');
@@ -2785,13 +2840,11 @@ export function createOrderCommands(
         }
         // Only stations with something to send take a place in their lane.
         const wanted = new Set(
-          unsentOf(first).map((line) =>
-            stations.some((s) => s.id === line.station_id) ? line.station_id : fallback.id,
-          ),
+          unsentOf(first, stations).flatMap((line) => unsentAt(first, line, stations)),
         );
         // And only the lines unsent at the tap: a dish added while a ticket is out waits for the
         // next Enviar.
-        const tapped = new Set(unsentOf(first).map((line) => line.id));
+        const tapped = new Set(unsentOf(first, stations).map((line) => line.id));
         // #1261: one id for this "Enviar", on every line it sends, whatever the station.
         const roundId = uuidv7(clock());
         // A line a station could not confirm keeps this tap's round when it is sent later, also
@@ -2827,12 +2880,9 @@ export function createOrderCommands(
                 if (first.status !== 'open' && first.status !== 'closed') {
                   throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
                 }
-                const stationLines = unsentOf(first).filter(
+                const stationLines = unsentOf(first, stations).filter(
                   (line) =>
-                    tapped.has(line.id) &&
-                    (stations.some((s) => s.id === line.station_id)
-                      ? line.station_id
-                      : fallback.id) === station.id,
+                    tapped.has(line.id) && unsentAt(first, line, stations).includes(station.id),
                 );
                 // #1649: a take-out for later: the dishes are marked sent (Cocina lists them under
                 // "Programados"), nothing prints now; this tablet prints them when it is time.
@@ -2926,15 +2976,14 @@ export function createOrderCommands(
                   ticket: kitchenTicket({
                     order: current,
                     station,
-                    lines: onTicket,
+                    // #1725: each dish with only this station's part of it.
+                    lines: partsAt(onTicket, station.id, stations),
                     // A dish with no station is cooked where the fallback is: it counts there too.
                     addition: (current.lines ?? []).some(
                       (line) =>
-                        line.sent_at != null &&
                         !onTicket.some((l) => l.id === line.id) &&
-                        (stations.some((s) => s.id === line.station_id)
-                          ? line.station_id
-                          : fallback.id) === station.id,
+                        lineStationsOf(line, stations, fallback.id).includes(station.id) &&
+                        partSent(current, line, station.id),
                     ),
                     sentAt: new Date(now).toISOString(),
                     context,

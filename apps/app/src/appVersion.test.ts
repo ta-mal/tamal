@@ -152,7 +152,7 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1744 (proposed, recommended default "cortesia-por-plato"): an app from before 0.29.0 does
   // not read `Discount.qty`: a courtesy on 1 of 2 Gringas reads as both free there, so its bill,
   // its "Cobrar" and the totals it pushes are short one dish and the server flags them. 0.29.0 is
-  // the first that frees only the units comped (0.27.0 and 0.28.0 are claimed by #1729 and #1735).
+  // the first that frees only the units comped (0.27.0 is #1725's, 0.28.0 is claimed by #1735).
   it('is 0.29.0 or newer, so a courtesy on some of a dish’s units is not read as all', () => {
     expect(atLeast(least ?? '0', '0.29.0')).toBe(true);
   });
@@ -175,6 +175,15 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1700 merged above it).
   it('is 0.24.0 or newer, so a dish taken back never takes back the rest of its ticket', () => {
     expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
+  });
+
+  // #1725 (proposed, recommended default "combo-por-estacion"): an app from before 0.27.0 ignores
+  // the station of a combo's option (`LineModifier.station_id`): it sends the whole combo to the
+  // dish's station, so Barra never hears about the drink; its Barra screen shows the whole combo,
+  // and its Cocina screen and tile read the combo ready once Barra marks only the drink. 0.27.0 is
+  // the first that sends and reads each part (0.25.0 is #1689's; 0.26.0 is open PR #1717's).
+  it('is 0.27.0 or newer, so a combo’s drink always reaches Barra', () => {
+    expect(atLeast(least ?? '0', '0.27.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

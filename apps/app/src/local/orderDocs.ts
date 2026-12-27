@@ -13,6 +13,7 @@ import type {
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
+import { partSent } from './comboParts'; // #1725
 import { type Births, birthsOf, instantUs } from './copyOf'; // #1445
 import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
@@ -330,6 +331,12 @@ export interface LineInput {
   groups?: readonly ModifierGroup[];
   /** The options taken, by id. Each once unless `qty` says more. */
   options?: readonly { optionId: string; qty?: number }[];
+  /**
+   * #1725: the station this dish goes to on this device: its own when the device knows it, else
+   * the first kitchen station (as `sendOrder` routes it). An option made there is the dish's own
+   * part. Left out: the dish's `station_id`.
+   */
+  sentTo?: string | null;
   /** Whole, from 1. Left out: 1. */
   qty?: number;
   /** A dish sold by weight: the kilos as text ("0.35"), to the gram. `qty` is not used. */
@@ -399,12 +406,17 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
         throw new PosError('modifier_unavailable', `"${option.name}" is no longer offered`);
       }
       taken += times;
+      // #1725: an option made at another station than the one the dish goes to (a combo's drink
+      // at Barra) carries that station, so its part goes there.
+      const own = option.station_id ?? null;
+      const dish = input.sentTo !== undefined ? input.sentTo : (input.item.station_id ?? null);
       modifiers.push({
         group_id: group.id,
         option_id: option.id,
         name: option.name,
         price_delta: option.price_delta ?? ZERO,
         qty: times,
+        ...(own !== null && own !== dish ? { station_id: own } : {}),
       });
     }
     if (taken < (group.min_select ?? 0)) {
@@ -823,12 +835,17 @@ export function sendLines(
   // A paid, closed order may still owe the kitchen a ticket (a counter pays first).
   if (order.status !== 'closed') requireOpen(order);
   const wanted = new Set(lineIds);
+  // #1725: a combo's part at another station (its drink at Barra) is sent on its own: the line
+  // keeps the `sent_at` and round of its first part, and this station's `sent` names it too.
   const marked = (order.lines ?? []).filter(
-    (line) => wanted.has(line.id) && counts(line) && line.sent_at == null,
+    (line) =>
+      wanted.has(line.id) &&
+      counts(line) &&
+      (line.sent_at == null || (stationId !== null && !partSent(order, line, stationId))),
   );
   if (marked.length === 0) return order;
   const at = instantOf(actor.now);
-  const ids = new Set(marked.map((line) => line.id));
+  const ids = new Set(marked.filter((line) => line.sent_at == null).map((line) => line.id));
   const own = uuidv7(actor.now);
   const roundOf = (lineId: string): string =>
     (typeof roundId === 'function' ? roundId(lineId) : roundId) ?? own;

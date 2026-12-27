@@ -2631,7 +2631,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.171.0 (#1744, proposed, recommended default \"cortesia-por-plato\"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7).",
+            "description": "Since v0.174.0 (#1744, proposed, recommended default \"cortesia-por-plato\"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7).",
             "title": "Qty"
           },
           "reason_code": {
@@ -5560,6 +5560,19 @@
             "minimum": 1.0,
             "title": "Qty",
             "type": "integer"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.171.0 (#1725, proposed, recommended default \"combo-por-estacion\"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed. The price, IVA and money of the line do not change.",
+            "title": "Station Id"
           }
         },
         "required": [
@@ -7554,6 +7567,19 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.171.0 (#1725, proposed, recommended default \"combo-por-estacion\"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own.",
+            "title": "Station Id"
           }
         },
         "required": [
@@ -7610,6 +7636,19 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.171.0 (#1725, proposed, recommended default \"combo-por-estacion\"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. One of the tenant's stations, else `422 options`; null or left out: the item's station.",
+            "title": "Station Id"
           }
         },
         "required": [
@@ -18566,7 +18605,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.171.0"
+    "version": "0.174.0"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -132,7 +132,8 @@
        "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
        "name": "Maíz",
        "price_delta": 0,
-       "qty": 1
+       "qty": 1,
+       "station_id": null
       }
      ],
      "note": null,
@@ -179,7 +180,8 @@
        "option_id": "c7a87f51-90f1-5012-8b13-e0da8b86954e",
        "name": "Harina",
        "price_delta": 500,
-       "qty": 1
+       "qty": 1,
+       "station_id": null
       }
      ],
      "note": "Sin cebolla",
@@ -226,7 +228,8 @@
        "option_id": "e205e942-505d-521a-aca8-ae3214377337",
        "name": "Grande",
        "price_delta": 1000,
-       "qty": 1
+       "qty": 1,
+       "station_id": null
       }
      ],
      "note": null,
@@ -515,7 +518,8 @@
        "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
        "name": "Maíz",
        "price_delta": 0,
-       "qty": 1
+       "qty": 1,
+       "station_id": null
       }
      ],
      "note": null,
@@ -601,7 +605,8 @@
        "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
        "name": "Maíz",
        "price_delta": 0,
-       "qty": 1
+       "qty": 1,
+       "station_id": null
       }
      ],
      "note": "Orden por peso",

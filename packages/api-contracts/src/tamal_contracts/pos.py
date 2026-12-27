@@ -145,7 +145,7 @@ class Discount(Model):
     amount: PositiveCents | None = Field(default=None, description="Only for kind = amount.")
     qty: Count | None = Field(
         default=None,
-        description='Since v0.171.0 (#1744, proposed, recommended default "cortesia-por-plato"): '
+        description='Since v0.174.0 (#1744, proposed, recommended default "cortesia-por-plato"): '
         "only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 "
         "Gringas sent back cold). Null (or left out, from an older device): all of them, as "
         "before. It takes `qty` units' even share of the line's gross (money rule 4: "
@@ -186,6 +186,20 @@ class LineModifier(Model):
     name: Text
     price_delta: Cents = 0
     qty: Count = Field(default=1, description="How many times the option was taken.")
+    station_id: UUID | None = Field(
+        default=None,
+        description="Since v0.171.0 (#1725, proposed, recommended default "
+        '"combo-por-estacion"): the station this part of the dish goes to, copied from '
+        "`ModifierOption.station_id` when the line was sold, only when it is another than the "
+        "station the line goes to on that device (its own when the device knows it, else the "
+        "first kitchen station). Null: the part goes with the line, as before. Each station a "
+        "line's options name gets its own `sent` event naming the line, and its ticket shows "
+        "the line's name with only those options (the line's own station shows the rest). A "
+        "`kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is "
+        "about that part only; one with any other station is about the line's own part. The "
+        "line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what "
+        "the line is: fixed. The price, IVA and money of the line do not change.",
+    )
 
 
 class LineVoid(Model):
@@ -579,7 +593,7 @@ class OrderEventKind(StrEnum):
     # order. `by` and `at` say who and when (`at` is the removal's own clock, `changed_at`);
     # `data` is `{line_id, kind, percent, amount, reason_code}` of what was taken off: `line_id`
     # is the line's (left out: the order's), `percent` or `amount` only the one the discount had.
-    # Since v0.171.0 (#1744): `qty` too, for a courtesy on some of the line's units.
+    # Since v0.174.0 (#1744): `qty` too, for a courtesy on some of the line's units.
     # A device writes it; the server stores it like any event.
     discount_removed = "discount_removed"
     # Since v0.47.0 (#870, proposed): a guest's QR checkout of a check started and ended. Only the

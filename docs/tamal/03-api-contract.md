@@ -1,12 +1,22 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.171.0** (`API_VERSION` 0.171.0; v0.171.0, 2026-12-27, #1744, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.174.0** (`API_VERSION` 0.174.0; v0.174.0, 2026-12-27, #1744, proposed, recommended
 default "cortesia-por-plato" (waiter loop r35): additive, `Discount.qty` (only on a courtesy): how many of the line's units
 are free, absent for the whole line; money rule 4; the discount PIN proof's value signs it (section 5.7); the corte's courtesy
 rows count the units freed; no migration; minimum app version 0.29.0 (an older tablet ignores `qty` and frees the whole
-line); 0.169.0 (#1739) is on main and 0.167.0, 0.168.0 and 0.170.0 are named by open PRs #1729, #1735 and #1746, so this
-takes 0.171.0 (app 0.27.0 and 0.28.0 are named by #1729 and #1735);
-v0.169.0, 2026-12-27, #1736, proposed, recommended
+line); 0.171.0 (#1729) is on main and 0.170.0, 0.172.0 and 0.173.0 are named by open PRs #1746, #1735 and #1749, so this
+takes 0.174.0 (it was 0.171.0; app 0.27.0 is #1725's, 0.28.0 is named by #1735);
+v0.171.0, 2026-12-27, #1725, proposed, recommended
+default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
+(`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
+dish's station) and a line's modifier carries it when it differs from the station the dish goes to on the selling device
+(`LineModifier.station_id`); each station
+gets its part of a combo, and a "Listo", a Rehacer and a cancellation are per part; see section 5.14; shared vectors
+`combo_parts.json`; migration `20261227130000_modifier_option_station.sql`; minimum app 0.27.0 (an app before it sends the
+whole combo to the dish's station, so Barra never hears about the drink, shows the whole combo on Barra's screen, and its
+Cocina screen and tile read the combo ready once Barra marks only the drink; app 0.26.0 is
+#1714's; 0.169.0 (#1736) is on main and open PRs #1735 and #1746 claim 0.168.0 and 0.170.0, so this takes 0.171.0 (it was
+0.167.0) and app 0.27.0); v0.169.0, 2026-12-27, #1736, proposed, recommended
 default "caja-con-fondo" (waiter loop r33): additive `GET /v1/locations/{id}/staff-today` (`StaffToday`, `StaffTodayList`), who
 typed a PIN at the location this business day, answered only to who may reopen (`pos.reopen`), see "Who works today"; no
 migration; minimum app unchanged (0.26.0); 0.166.0 (#1714) is on main and 0.167.0 and 0.168.0 are claimed by open PRs #1729
@@ -1209,7 +1219,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    a decimal (items sold by weight). The price with its modifiers is itself an amount:
    within ±(2^53 - 1) centavos.
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
-   the gross), or a courtesy (all of it). Since v0.171.0 (#1744, proposed, recommended default
+   the gross), or a courtesy (all of it). Since v0.174.0 (#1744, proposed, recommended default
    "cortesia-por-plato") a courtesy with `qty` frees only that many units when the line's
    quantity is a whole number above it: their split-evenly share of the gross,
    `qty x (gross div n)` plus one centavo for each of the first `gross mod n` units (n the
@@ -2734,7 +2744,7 @@ courtesy), with the dish, its `amount`, the `reason_code`, who gave it (`by`) an
 (the biggest `amount` kept, the earlier of equal ones), and `courtesy_items_omitted` counts the rest.
 `courtesies` still sums every one. A tablet works it out by the same rules
 (`vectors/shift_report.json`, case `courtesy_flood`); the paper prints a person the report cannot name as `?`.
-Since v0.171.0 (#1744, proposed) a courtesy on some of a line's units (`Discount.qty`) is a courtesy too:
+Since v0.174.0 (#1744, proposed) a courtesy on some of a line's units (`Discount.qty`) is a courtesy too:
 its row's `qty` is the units freed and its `amount` the courtesy's own money (without the line's share of
 an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
@@ -3117,7 +3127,7 @@ note, so a courtesy's reason cannot be edited after the proof. The message is
 `tamal/pin-authorization/v3`, the staff id, the device id, the subject, the line's (or order's) id, the
 discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
 a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
-a courtesy (since v0.171.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
+a courtesy (since v0.174.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
 for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
@@ -3703,6 +3713,49 @@ A waiter keeps a dish back from the send (the mains while the starters go): the 
    nothing about money, the corte or the kitchen.
 5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors
    `packages/pos-core/tests/vectors/line_hold.json`).
+
+### 5.14 A combo's parts at their own stations (v0.171.0, #1725, proposed, recommended default "combo-por-estacion")
+
+A combo is a dish with modifier groups (a kids' menu: Platillo, Bebida, Postre). Its drink is made
+at Barra, its dish at Cocina.
+
+1. **Where an option goes.** `ModifierOption.station_id` names the station of that option's part;
+   null means the dish's station. The menu API refuses a station that is not the tenant's
+   (`422`, `details[0].field` `options`). The snapshot gives it only to a device at that station's
+   location and only while the station is active (a chain's other locations, or an archived
+   station, read null: the option goes with the dish there; a station per location for an option
+   is a follow-up). Options are written as a whole list, so an edit that leaves `station_id` out
+   clears it: a menu editor sends it back.
+2. **The sale.** The device copies it onto `LineModifier.station_id` only when it differs from the
+   station the dish goes to on that device (its own when the device knows it, else the first
+   kitchen station); null otherwise. One line, one price: the money rules are unchanged.
+3. **Parts.** A line's parts are its own (the dish's station) and one per other station its
+   modifiers name. A line with no such modifier has one part and reads exactly as before.
+   `tamal_pos_core.combo_parts` (`part_stations`, `part_of`, `parts_of`) and the tablet's
+   `apps/app/src/local/comboParts.ts` read the same rule (vectors
+   `packages/pos-core/tests/vectors/combo_parts.json`). A station id that is not in canonical
+   form, or not one of the line's parts, is the line's own part.
+4. **Enviar.** The device sends each station its part: one `sent` event per station naming the
+   line, and the line's `sent_at` set once. A sent line that no `sent` event names took a new id
+   after it was sent (a part void, a join, a move, a fold): every part of it counts as sent, so a
+   part still owed then (its ticket timed out) is not asked about again. A part still owed goes
+   with any Enviar, "Enviar en espera" too: its line was sent, so no hold (section 5.13) keeps
+   it. Each ticket shows the combo's name, the table and only the options of its part.
+5. **Listo.** A `kitchen_ready` at a station marks that station's part. The line is ready
+   (`kitchen_ready_lines`) when every part is marked by a counted "Listo" not taken back;
+   `kitchen_ready_parts` gives the parts. A table's tile counts the parts at its kitchen-kind
+   stations (#1543), each as one plate; a part at Barra (kind `bar`) is not on the tile.
+6. **Rehacer.** `line_remade.data.station_id` names the part made again (the drink: Barra). A
+   remake of a line with more than one part replaces nothing: it is a REHACER of its own (replacing
+   only the open ticket of that part is a follow-up).
+7. **Cancelled.** Each station that got a part gets the cancellation with only its part.
+
+A device that may sell can push a line whose option names another known station: that option then
+shows only on that station's ticket. It changes no money and hides no dish (the dish still goes to
+its own station); the server stores it as it does any pushed sale.
+
+Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
+ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
 ## 6. Alert data
 
