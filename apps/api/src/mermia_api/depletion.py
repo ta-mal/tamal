@@ -2,9 +2,10 @@
 
 Every ~30 s (`mermia_api.hourly`, same env switch) one call to the SQL function, which takes the
 lines sent to the kitchen and not yet depleted (the recipe of record x qty, plus the modifier
-effects), gives back or wastes the ones voided since, and counts the lines with no recipe. The
-sale path (`pos/push_apply.py`) does nothing for it: a push never waits on stock. Rules of the
-work are in `migrations/20261213180000_sale_depletion.sql`.
+effects), gives back or wastes the ones voided since, takes each remake ("Rehacer") as waste
+(TM-1605), and counts the lines with no recipe. The sale path (`pos/push_apply.py`) does nothing
+for it: a push never waits on stock. Rules of the work are in
+`migrations/20261213180000_sale_depletion.sql` and `20261227180000_remake_uses_stock.sql`.
 
 One run at a time: the function holds a job-wide transaction lock (a second worker gets None).
 It runs as service_role on its own connection; a bad line is skipped in SQL and its id logged here
@@ -71,13 +72,14 @@ def run_job(
         )
     if result["busy_tenants"]:
         log.info("sale depletion: %d tenants busy, left for the next run", result["busy_tenants"])
-    busy = any(result[k] for k in ("sold", "returned", "wasted"))
+    busy = any(result[k] for k in ("sold", "returned", "wasted", "remade"))
     if busy or no_recipe:
         # lines with no recipe are counted every run (they may get one): INFO only with news
         log.log(
             logging.INFO if busy else logging.DEBUG,
-            "sale depletion: %d lines depleted, %d given back, %d wasted, %d with no recipe%s",
-            result["sold"], result["returned"], result["wasted"], no_recipe,
+            "sale depletion: %d lines depleted, %d given back, %d wasted, %d remade,"
+            " %d with no recipe%s",
+            result["sold"], result["returned"], result["wasted"], result["remade"], no_recipe,
             f" (first ids {result['no_recipe_ids']})" if no_recipe else "",
         )  # fmt: skip
     return result

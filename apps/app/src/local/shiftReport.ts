@@ -2,6 +2,7 @@ import type {
   CashMovement,
   Centavos,
   CourtesyItem,
+  DecimalString,
   HandIn,
   Location,
   Order,
@@ -11,7 +12,7 @@ import type {
   Shift,
   ShiftReport,
 } from '@tamal/api-client';
-import { cappedSum, negateCentavos } from '@tamal/money';
+import { cappedSum, courtesyUnitsOf, discountAmount, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
@@ -430,13 +431,16 @@ export function courtesyItems(closed: readonly Order[]): {
     for (const l of o.lines ?? []) {
       const d = l.discount;
       if (l.void != null || l.superseded_by != null || d?.kind !== 'courtesy') continue;
+      // #1744: a courtesy on some of the units lists those and the courtesy's own part, never
+      // the order discount's share of the units still charged (the server's `_courtesy_part`)
+      const units = courtesyUnitsOf(l);
       all.push({
         order_id: o.id,
         folio: o.folio,
         line_id: l.id,
         name: l.name,
-        qty: l.qty,
-        amount: l.amounts.discount,
+        qty: units === null ? l.qty : (String(units) as DecimalString),
+        amount: units === null ? l.amounts.discount : discountAmount(l.amounts.gross, d, l.qty),
         reason_code: d.reason_code,
         note: d.note ?? null,
         by: d.by,

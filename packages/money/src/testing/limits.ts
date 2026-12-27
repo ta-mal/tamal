@@ -119,7 +119,15 @@ export function aBrokenDiscount(): fc.Arbitrary<unknown> {
       percent,
     })),
     from(...NOT_CENTAVOS, 0, -1).map((amount) => ({ ...DISCOUNT, kind: 'amount', amount })),
+    // #1744: a courtesy's `qty` is a count; no other kind carries one
+    from(...NOT_A_COUNT.filter((qty) => qty !== null)).map((qty) => ({
+      ...DISCOUNT,
+      kind: 'courtesy',
+      qty,
+    })),
     from<unknown>(
+      { ...DISCOUNT, kind: 'percent', percent: '10', qty: 1 },
+      { ...DISCOUNT, kind: 'amount', amount: 100, qty: 1 },
       { ...DISCOUNT, kind: 'courtesy', percent: '10' },
       { ...DISCOUNT, kind: 'courtesy', amount: 100 },
       { ...DISCOUNT, kind: 'percent', percent: '10', amount: 100 },
@@ -199,6 +207,9 @@ export function aDiscountAtALimit(): fc.Arbitrary<unknown> {
     from<unknown>(
       { ...DISCOUNT, kind: 'courtesy' },
       { ...DISCOUNT, kind: 'courtesy', percent: null, amount: null },
+      { ...DISCOUNT, kind: 'courtesy', qty: 1 },
+      { ...DISCOUNT, kind: 'courtesy', qty: 9999 },
+      { ...DISCOUNT, kind: 'courtesy', qty: null },
       { ...DISCOUNT, kind: 'amount', amount: 500, percent: null },
       null,
     ),

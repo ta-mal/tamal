@@ -169,6 +169,19 @@
         { "id": "r1", "computed": 4, "over": false },
         { "id": "r2", "computed": 7, "over": false }
       ]
+    },
+    {
+      "name": "#1744: one of three Gringas free as a courtesy: the two paid for come first and share the net, the free one gives back nothing",
+      "lines": { "gringa": { "qty": "3", "net": 10001, "live": true, "free": 1 } },
+      "payments": { "cash": { "amount": 10001, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 5001, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "2"]], "amount": 5000, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 5001, "over": false },
+        { "id": "r2", "computed": 5000, "over": false }
+      ]
     }
   ],
   "readers_about": "Skeptic review round 1: which `data` of a `dish_refunded` event both readers take (tamal_pos_core.dish_refund.refund_data, the app's refundData). `data` is `base` with `set` merged in (a key set to null is removed; `items_set` replaces the first item's keys the same way; each key in `null` is then set to a real null); `reads` says whether it is read. One not read counts in no corte and flags the order `sync_conflict`.",

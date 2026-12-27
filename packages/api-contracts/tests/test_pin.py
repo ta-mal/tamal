@@ -60,6 +60,11 @@ def test_every_pin_vector_is_what_the_sums_give(case: dict[str, Any]) -> None:
             assert pin.discount_value("percent", Decimal(d["percent"]), None) == d["value"]
         else:
             assert d["percent"] is None
+        if d["kind"] == "courtesy":
+            # #1744: a courtesy on some units signs how many; a whole one `-`
+            assert pin.discount_value("courtesy", None, None, qty=d["qty"]) == d["value"]
+        else:
+            assert d["qty"] is None
         assert d["message"] == "\n".join(parts)
         made = hmac.new(proofs, d["message"].encode("ascii"), hashlib.sha256).digest()
         assert pin.b64(made) == d["proof"]

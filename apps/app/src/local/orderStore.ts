@@ -66,7 +66,7 @@ import {
   proveDiscountAuthorization,
   proveDishRefundAuthorization,
   proveEventAuthorization,
-  type DiscountSigned,
+  discountSignedOf,
   provePriceAuthorization,
   proveTipAuthorization,
 } from '../pin/pinCrypto';
@@ -1616,14 +1616,8 @@ export function createOrderCommands(
           throw new PosError('invalid', 'the discount to prove was not made');
         }
         // #847, #920: the proof signs the kind, value, reason and note too, so it allows this
-        // discount and no other.
-        const text = { reasonCode: given.reason_code, note: given.note ?? null };
-        const signed: DiscountSigned =
-          given.kind === 'percent'
-            ? { kind: 'percent', percent: String(given.percent), ...text }
-            : given.kind === 'amount'
-              ? { kind: 'amount', amount: Number(given.amount), ...text }
-              : { kind: 'courtesy', ...text };
+        // discount and no other; #1744: a courtesy on some units signs how many.
+        const signed = discountSignedOf(given);
         const proof = await proveDiscountAuthorization(
           authorizer.keys,
           authorizer.staffId,
@@ -2321,13 +2315,7 @@ export function createOrderCommands(
                 const copyId = copyIds[line.id] ?? '';
                 const given = line.discount;
                 if (given == null) continue;
-                const text = { reasonCode: given.reason_code, note: given.note ?? null };
-                const signed: DiscountSigned =
-                  given.kind === 'percent'
-                    ? { kind: 'percent', percent: String(given.percent), ...text }
-                    : given.kind === 'amount'
-                      ? { kind: 'amount', amount: Number(given.amount), ...text }
-                      : { kind: 'courtesy', ...text };
+                const signed = discountSignedOf(given);
                 discountProofs[copyId] = await proveDiscountAuthorization(
                   key(),
                   authorizer.staffId,

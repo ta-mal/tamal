@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-27: #1605: a remade dish's ingredients are in the statement's waste and in "Dinero perdido", once, and never in the sales cost (`data-model.md`, "A remake takes its ingredients from stock as waste", proposed).
 - 2026-12-24: #210 (in progress, branch `TM-210-money-lost`, contract v0.91.0, no migration): "Dinero perdido" in Finanzas, each peso once (entry below, proposed).
 - 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.90.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
 - 2026-12-24: #208 (in progress, branch `TM-208-count-differences`, no contract change, no migration): what each count found missing, in units and pesos (entry below, proposed).

@@ -185,6 +185,11 @@
 .pos-stepper-row .pos-stepper-value {
   font-size: 22px;
 }
+/* #1744: "1 de 2" on the courtesy's "¿Cuántos?" stays on one line between the two buttons. */
+.pos-stepper-row .pos-discount-count {
+  min-width: 6ch;
+  white-space: nowrap;
+}
 .pos-submit {
   flex: 1;
   display: flex;
