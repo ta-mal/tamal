@@ -99,6 +99,16 @@ describe('nextNotice', () => {
     expect(early.notice).toBeNull();
   });
 
+  it('what was remembered at another location is not this one\u2019s', () => {
+    const here = { ...PLACE, locationId: 'loc-1' };
+    const before = nextNotice(null, night, '2026-12-26', here);
+    expect(before.location).toBe('loc-1');
+    const paired = nextNotice(before, morning, '2026-12-27', { ...PLACE, locationId: 'loc-2' });
+    expect(paired.notice).toBeNull();
+    expect(paired.location).toBe('loc-2');
+    expect(nextNotice(before, morning, '2026-12-27', here).notice?.back).toEqual(['Flan']);
+  });
+
   it('a dish put back by hand in the evening never counts as one that came back', () => {
     const evening = nextNotice(null, night, '2026-12-26', PLACE);
     const handed = nextNotice(

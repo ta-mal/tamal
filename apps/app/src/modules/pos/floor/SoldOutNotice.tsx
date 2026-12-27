@@ -36,14 +36,16 @@ export function SoldOutNotice({ toKitchen }: { toKitchen: (() => void) | undefin
   visible.current = shown !== null;
 
   useEffect(() => {
-    if (!allowed || hasSnapshot !== true || menu === null || place === null) return;
+    // Whoever is on Mesas keeps the tablet's memory of what is agotado (a cashier all evening,
+    // the manager not there); only a person with `pos.sold_out` is told.
+    if (hasSnapshot !== true || menu === null || place?.locationId === undefined) return;
     if (!serverClockKnown()) return;
     const nowMs = onServerClock(Date.now());
     const today = businessDayOf(nowMs, place);
     const state = nextNotice(readNoticeState(), menu, today, place, nowMs);
     saveNoticeState(state);
     const notice = noticeToShow(state, today);
-    setShown(notice === null ? null : { notice, state });
+    setShown(allowed && notice !== null ? { notice, state } : null);
   }, [allowed, hasSnapshot, menu, place, clock]);
 
   const close = useCallback(

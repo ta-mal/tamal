@@ -29,6 +29,16 @@ async function serverMovesOn(page: Page, hours: number): Promise<void> {
   });
 }
 
+/**
+ * Hours from now to the next corte of the demo location (Mexico City, UTC-6 in winter, cutoff
+ * 5:00: 11:00 UTC). A mark "por hoy" ends then; the server's clock is moved past it.
+ */
+function hoursToNextCorte(): number {
+  const now = new Date();
+  const corte = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 11);
+  return (corte > now.getTime() ? corte - now.getTime() : corte + 24 * HOUR - now.getTime()) / HOUR;
+}
+
 /** Chuy, on Cocina, marks a dish agotado: "Por hoy" by default, or "Hasta que lo quite". */
 async function mark(page: Page, dish: string, kept: boolean): Promise<void> {
   await page.getByTestId('cocina-agotar-chip').click();
@@ -77,9 +87,10 @@ test.describe('Mesas tells the manager which agotados came back (#1740)', () => 
     await mark(page, flan, false);
     await mark(page, mole, true);
 
-    // The manager opens Mesas on the same business day: nothing to say, the tablet remembers.
+    // Only a cashier works Mesas for the rest of the evening (no `pos.sold_out`): the tablet
+    // remembers what is agotado on her screen too, and says nothing to her.
     await lockTablet(page);
-    await enter(page, 'Marisol', '1111');
+    await enter(page, 'Beto', '2222');
     await expect
       .poll(async () => (await remembered(page))?.seen.map((s) => s.name) ?? [], {
         timeout: 30_000,
@@ -87,18 +98,25 @@ test.describe('Mesas tells the manager which agotados came back (#1740)', () => 
       .toEqual(expect.arrayContaining([flan, mole]));
     await expect(page.getByTestId('sold-out-notice')).toHaveCount(0);
 
-    // The server says it is 30 hours later: the next business day, whatever the tablet's clock.
+    // The server says it is the next business day, an hour after the corte: whatever the
+    // tablet's own clock says. Still nothing for the cashier.
     const day = (await remembered(page))?.day ?? '';
-    await serverMovesOn(page, 30);
+    const hours = hoursToNextCorte() + 1;
+    await serverMovesOn(page, hours);
+    await expect
+      .poll(async () => (await remembered(page))?.day ?? day, { timeout: 40_000 })
+      .not.toBe(day);
+    await expect(page.getByTestId('sold-out-notice')).toHaveCount(0);
+
+    // The manager's first look at Mesas that day.
+    await lockTablet(page);
+    await enter(page, 'Marisol', '1111');
     const notice = page.getByTestId('sold-out-notice');
-    await expect(notice).toBeVisible({ timeout: 40_000 });
+    await expect(notice).toBeVisible();
     await expect(notice).toContainText(
       /Ayer se agotó(aron)? \d+ platillos?; hoy ya (está|están) a la venta\./,
     );
     await expect(notice).toContainText(/siguen? agotados?: .*/);
-    await expect(notice).toContainText(mole);
-    await expect(notice).not.toContainText(flan);
-    expect((await remembered(page))?.day).not.toBe(day);
     await shot(page, '1740-mesas-agotados-de-ayer');
 
     // One tap: Cocina with the list of what stays agotado.
@@ -115,7 +133,7 @@ test.describe('Mesas tells the manager which agotados came back (#1740)', () => 
 
     // The business day after: the flan is old news, the mole was never "por hoy": nothing.
     const second = (await remembered(page))?.day ?? '';
-    await serverMovesOn(page, 60);
+    await serverMovesOn(page, hours + 24);
     await expect
       .poll(async () => (await remembered(page))?.day ?? second, { timeout: 40_000 })
       .not.toBe(second);

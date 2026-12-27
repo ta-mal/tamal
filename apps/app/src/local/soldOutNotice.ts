@@ -40,12 +40,15 @@ export interface NoticeState {
   day: string;
   seen: Seen[];
   notice: Notice | null;
+  /** The location it was read at: a tablet paired again starts over. */
+  location?: string;
 }
 
 /** Where a business day is read: the location's zone and cutoff. */
 export interface DayPlace {
   timeZone: string;
   cutoff: string;
+  locationId?: string;
 }
 
 /** The business day (yyyy-mm-dd) of the server's instant `serverNowMs`. */
@@ -69,12 +72,20 @@ export function nextDay(day: string): string {
  * - An earlier day (a clock that went back): nothing changes.
  */
 export function nextNotice(
-  prev: NoticeState | null,
+  before: NoticeState | null,
   sections: readonly MenuSection[],
   today: string,
   place: DayPlace,
   serverNowMs = Number.NEGATIVE_INFINITY,
 ): NoticeState {
+  // What was remembered at another location (a tablet paired again) is not this one's.
+  const elsewhere =
+    before?.location !== undefined &&
+    place.locationId !== undefined &&
+    before.location !== place.locationId;
+  const prev = elsewhere ? null : before;
+  const at = place.locationId === undefined ? {} : { location: place.locationId };
+  const next = (state: NoticeState): NoticeState => ({ ...state, ...at });
   // A "por hoy" mark whose end has passed on the server's clock reads for sale at once, also in
   // the instant before the tablet's sync cycle clears it (`expireMarks`): the day and the dish
   // are read on one clock, or the day could roll over while the dish still seems agotado.
@@ -87,10 +98,10 @@ export function nextNotice(
     kept: item.soldOut?.ends_at == null,
   }));
   if (prev === null) {
-    return { day: today, seen, notice: null };
+    return next({ day: today, seen, notice: null });
   }
   if (today < prev.day) return prev;
-  if (today === prev.day) return { ...prev, seen };
+  if (today === prev.day) return next({ ...prev, seen });
 
   const names = new Map(sections.flatMap((s) => s.items).map((item) => [item.id, item]));
   const back = prev.seen
@@ -107,12 +118,12 @@ export function nextNotice(
       return businessDate(since, place.timeZone, place.cutoff) < today;
     })
     .map((item) => item.name);
-  return {
+  return next({
     day: today,
     seen,
     notice:
       back.length === 0 ? null : { day: today, from: prev.day, back, still, dismissed: false },
-  };
+  });
 }
 
 /** The notice to show on business day `today`, or null (none, said already, or an old one). */
@@ -148,7 +159,12 @@ export function readNoticeState(): NoticeState | null {
     if (raw === null) return null;
     const value = JSON.parse(raw) as Partial<NoticeState>;
     return typeof value.day === 'string' && Array.isArray(value.seen)
-      ? { day: value.day, seen: value.seen, notice: value.notice ?? null }
+      ? {
+          day: value.day,
+          seen: value.seen,
+          notice: value.notice ?? null,
+          ...(typeof value.location === 'string' ? { location: value.location } : {}),
+        }
       : null;
   } catch {
     return null;

@@ -3,7 +3,8 @@
    tappable. */
 .pos-soldout-notice {
   position: fixed;
-  inset: auto 16px 16px 16px;
+  /* 88px up from the bottom: the toasts (QR payment, sent order) keep the bottom edge. */
+  inset: auto 16px 88px 16px;
   z-index: 54;
   display: flex;
   align-items: center;
@@ -30,6 +31,6 @@
 }
 @media (max-width: 599px) {
   .pos-soldout-notice {
-    inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
+    inset: auto 12px calc(152px + env(safe-area-inset-bottom)) 12px;
   }
 }
