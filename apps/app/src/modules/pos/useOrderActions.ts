@@ -273,9 +273,14 @@ export interface OrderActions {
   undoOne: (rowKey: string) => void;
   /**
    * #1241 "Repetir": copies the sent lines as new unsent lines; `onDone` hears what came back
-   * and what was left out, once it is saved.
+   * and what was left out, once it is saved. #1737: `checkId`, the current check after a split
+   * by dish, takes the copies.
    */
-  repeat: (lineIds: readonly string[], onDone: (result: RepeatResult) => void) => void;
+  repeat: (
+    lineIds: readonly string[],
+    onDone: (result: RepeatResult) => void,
+    checkId?: string | null,
+  ) => void;
   /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
   undoRows: (rowKeys: readonly string[]) => void;
   /**
@@ -520,7 +525,7 @@ export function useOrderActions(
 
   const lastRepeat = useRef(Number.NEGATIVE_INFINITY);
   const repeat = useCallback<OrderActions['repeat']>(
-    (lineIds, onDone) => {
+    (lineIds, onDone, checkId) => {
       // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
       // deliberate one a second later is another round).
       const at = Date.now();
@@ -528,7 +533,7 @@ export function useOrderActions(
       lastRepeat.current = at;
       queue(async (cmd, now) => {
         if (now === null) return Promise.reject(new Error('no order'));
-        const result = await cmd.repeatRound(now.id, lineIds);
+        const result = await cmd.repeatRound(now.id, lineIds, checkId);
         onDone(result);
         return result.order;
       });

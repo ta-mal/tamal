@@ -370,7 +370,7 @@ own facts (`lineOrigins.ts`), so nothing new is stored.
 Design addition (#1737 "cuenta-activa", waiter loop r34, proposed, recommended default; not in
 the approved design): once a table is split **por platillo**, the checks on the Cuentas strip
 are buttons. The current check is lit (filled, like a chosen chip): Cuenta 1 after the split, or
-the one the waiter tapped, and every dish added goes there until he taps another (**1 tap** to
+the one the waiter tapped, and every dish added (a "Repetir" too) goes there until he taps another (**1 tap** to
 switch; was about 6 taps per dish through "Cambiar división"). With seats on, a seat chip picks
 the check its seat's dishes are on. The notice leads with where it went ("Cuenta 2 · 1 × Cerveza
 Corona") and each line names its check ("Cuenta 2" under the dish). A dish already added

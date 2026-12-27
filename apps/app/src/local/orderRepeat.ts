@@ -41,11 +41,16 @@ function copiable(line: OrderLine): boolean {
   return /^\d+$/.test(line.qty) && line.price_approval == null;
 }
 
+/**
+ * `checkId` (#1737 "cuenta-activa"): after a split by dish, the check the waiter has current; the
+ * copies go there like any dish he adds (`placeNewDish`, which falls back when it has a payment).
+ */
 export async function repeatLines(
   order: Order,
   lineIds: readonly string[],
   actor: Actor,
   build: BuildLine,
+  checkId?: string | null,
 ): Promise<RepeatResult> {
   requireOpen(order);
   const wanted = new Set(lineIds);
@@ -85,6 +90,7 @@ export async function repeatLines(
           // #1547: a round repeated for a guest with an allergy keeps the mark.
           allergy: line.allergy ?? null,
           seat: line.seat ?? null,
+          checkId: checkId ?? null,
         },
         at,
       );

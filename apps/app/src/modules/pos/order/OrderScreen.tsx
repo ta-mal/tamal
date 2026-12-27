@@ -598,20 +598,25 @@ export function OrderScreen({
       // in between still wins (`later`).
       const box: { notice: AddedNotice } = { notice: { rowKey: '', text: '', kind: 'repeat' } };
       const notify = later(() => box.notice);
-      repeatRound(lineIds, (result) => {
-        const text = repeatNotice(result);
-        if (result.added.length === 0) {
-          // Nothing came back: there is nothing to undo, so the reason is said where errors are.
-          setSoldOut(text);
-          return;
-        }
-        // The copies are rows of their own (new lines are never merged), keyed by their ids.
-        const first = result.added[0] ?? '';
-        box.notice = { rowKey: first, rowKeys: result.added, text, kind: 'repeat' };
-        notify(first);
-      });
+      // #1737: after a split by dish the copies go on the current check, like any dish added.
+      repeatRound(
+        lineIds,
+        (result) => {
+          const text = repeatNotice(result);
+          if (result.added.length === 0) {
+            // Nothing came back: there is nothing to undo, so the reason is said where errors are.
+            setSoldOut(text);
+            return;
+          }
+          // The copies are rows of their own (new lines are never merged), keyed by their ids.
+          const first = result.added[0] ?? '';
+          box.notice = { rowKey: first, rowKeys: result.added, text, kind: 'repeat' };
+          notify(first);
+        },
+        activeCheck,
+      );
     },
-    [repeatRound, later],
+    [repeatRound, later, activeCheck],
   );
 
   const tapItem = useCallback(

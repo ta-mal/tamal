@@ -258,6 +258,7 @@ function MoveRow({
           type="button"
           className="btn btn-outline pos-move-btn"
           data-testid="line-move"
+          aria-label={`${S.pos.split.moveTo(target.name)}: ${line.name}`}
           onClick={() => {
             onMove(line, target.id);
           }}

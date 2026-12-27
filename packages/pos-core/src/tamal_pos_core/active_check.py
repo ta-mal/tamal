@@ -7,8 +7,10 @@ Nothing new is stored. The current check is the tablet's own choice for the next
 never places a dish: the device that adds it writes its `check_id`). A move is the line's `check`
 fact (`check_id`, `share_check_ids` emptied, the clock `changed_at.check`, #172 and #1618), so the
 server merges it like any other change of that fact: fact by fact, the later clock winning, any
-number of devices in any order of arrival ending the same; it stores what arrives and flags a check
-paid more than it now owes (`sync_conflict`), never refusing.
+number of devices in any order of arrival ending the same; it stores what arrives, never refusing,
+and flags (`sync_conflict`) a check paid more than it now owes and a dish moved onto a check after
+that check was charged (`moved_onto_paid`). The server refuses nothing by the rules below: they are
+what a tablet does, kept here with the tablet's twin so both read the same vectors.
 
 What stays as it is (a payment is never rewritten, #1695's rule):
 - a dish on a check with a payment that stands, or shared with one, never moves;
@@ -20,6 +22,7 @@ What stays as it is (a payment is never rewritten, #1695's rule):
 The tablet's twin is `apps/app/src/local/activeCheck.ts`; both read the cases in
 `packages/pos-core/tests/vectors/active_check.json`. Ids compare in their canonical form."""
 
+import datetime as dt
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -132,3 +135,27 @@ def move_line(order: Order, line_id: UUID, to: UUID) -> Move:
     if to in paid:
         return Move(refused="check_paid", paid_check=to)
     return Move()
+
+
+def moved_onto_paid(order: Order) -> bool:
+    """True when, in a split by dish, a dish's check fact (`changed_at.check`) is later than a
+    payment that stands on a check the dish now sits on or shares: it was moved there after that
+    check was charged, which a tablet never does (`check_paid`), so two tablets crossed (one took
+    the check while the other, offline, moved a dish onto it) and the check now owes a dish its
+    guests may never pay. The server stores it as sent and a person looks (`sync_conflict`,
+    `flags.needs_a_person`). Read from the merged document, so any order of arrival ends the
+    same. A move off a charged check shows already as a check paid more than it owes."""
+    if order.split_mode is not SplitMode.by_item:
+        return False
+    charged: dict[UUID, list[dt.datetime]] = {}
+    for x in order.payments:
+        if x.reversal is None:
+            charged.setdefault(x.check_id, []).append(x.created_at)
+    for line in order.lines:
+        moved = line.changed_at.check
+        if moved is None or not counts(line):
+            continue
+        for check_id in {line.check_id, *line.share_check_ids}:
+            if any(at < moved for at in charged.get(check_id, [])):
+                return True
+    return False

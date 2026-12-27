@@ -1,5 +1,5 @@
 import type { Check, Order, OrderLine } from '@tamal/api-client';
-import { checkPickable } from '../../../local/activeCheck';
+import { canPick, checkPickable } from '../../../local/activeCheck';
 import type { Origins } from '../../../local/lineOrigins';
 import { S } from '../../../strings';
 import { ticketRows } from './lines';
@@ -73,7 +73,11 @@ export function lineCheckTag(
   return name;
 }
 
-/** The checks "Pasar a" offers for a line: every other check of the split, by number. */
+/**
+ * The checks "Pasar a" offers for a line: every other check of the split with no payment
+ * standing (none can take a dish, `move_check_paid`), by number. A dish on a check with a cobro
+ * still offers them: the tap says why it stays (`move_line_paid`).
+ */
 export function moveTargets(
   order: Order,
   line: OrderLine,
@@ -82,7 +86,7 @@ export function moveTargets(
   if (!checkPickable(order)) return [];
   const shared = (line.share_check_ids ?? []).length > 1;
   return order.checks
-    .filter((c) => c.in_split !== false && (shared || c.id !== line.check_id))
+    .filter((c) => canPick(order, c.id) && (shared || c.id !== line.check_id))
     .sort((a, b) => a.seq - b.seq)
     .map((c) => ({ id: c.id, name: nameOf(order, c, origins) }));
 }

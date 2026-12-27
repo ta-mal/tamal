@@ -1,4 +1,4 @@
-import type { Order, OrderLine } from '@tamal/api-client';
+import type { Order, OrderLine, Payment } from '@tamal/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
@@ -93,5 +93,20 @@ describe('each line names its check and moves with "Pasar a" (#1737)', () => {
       'line-check',
     );
     expect(html(byDish())).not.toContain('line-move');
+  });
+
+  it('never offers a check with a payment standing, and each move names its dish', () => {
+    const order = byDish();
+    const one = order.checks.find((c) => c.seq === 1);
+    const paid = {
+      ...order,
+      payments: [{ id: id(950), check_id: one?.id ?? '', amount: 2500, reversal: null } as Payment],
+    };
+    const markup = html(paid, () => undefined);
+    const moves = [...markup.matchAll(/data-testid="line-move"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    // Cuenta 1 has a cobro: no "Pasar a Cuenta 1"; its own dish still offers Cuenta 2, and a tap
+    // there says why it stays (`move_line_paid`).
+    expect(moves).toEqual(['Pasar a Cuenta 2']);
+    expect(markup).toContain(`aria-label="Pasar a Cuenta 2: ${PASTOR.name}"`);
   });
 });

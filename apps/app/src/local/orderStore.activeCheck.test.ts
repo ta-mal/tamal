@@ -1,8 +1,9 @@
-import type { Order, Permission, Shift } from '@tamal/api-client';
+import type { Order, Permission, Shift, Station } from '@tamal/api-client';
 import { centavos } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
+import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, GRINGA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
@@ -35,6 +36,18 @@ const SHIFT: Shift = {
   flags: [],
 };
 
+// "Repetir" copies a sent round: the round goes to Cocina, with no printer on the device.
+const COCINA: Station = {
+  id: id(710),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const NO_PRINTER: PrintDriver = {
+  print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
+};
+
 // Seat by seat: $25.00, $65.00, $25.00, $65.00.
 const DISHES = [PASTOR, GRINGA, PASTOR, GRINGA];
 
@@ -42,12 +55,13 @@ async function twoSides() {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ open_shifts: [SHIFT] }));
+  await applySnapshot(db, snapshotOf({ open_shifts: [SHIFT], stations: [COCINA] }));
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),
     WHO,
     () => (clock += 1000),
+    () => NO_PRINTER,
   );
   let order: Order | null = null;
   for (const [i, dish] of DISHES.entries()) {
@@ -144,5 +158,18 @@ describe('the current check after a split by dish (#1737)', () => {
     await expect(
       commands.moveLine(paid.id, seatThree?.id ?? '', one?.id ?? ''),
     ).rejects.toMatchObject({ code: 'move_check_paid' });
+  });
+
+  it('puts a repeated round on the current check too (Repetir)', async () => {
+    const { db, commands, split } = await twoSides();
+    await commands.sendOrder(split.id);
+    const sent = (await readOrder(db, split.id)) ?? split;
+    const two = bySeq(sent)[1]?.id ?? '';
+    const seatOne = (sent.lines ?? []).find((line) => line.seat === 1);
+    const done = await commands.repeatRound(sent.id, [seatOne?.id ?? ''], two);
+    expect(done.added).toHaveLength(1);
+    const copy = (done.order.lines ?? []).find((line) => line.id === done.added[0]);
+    expect(copy?.check_id).toBe(two);
+    expect(totals(done.order)).toEqual([9000, 11500]);
   });
 });

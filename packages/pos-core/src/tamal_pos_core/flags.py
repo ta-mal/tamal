@@ -30,6 +30,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.active_check import moved_onto_paid
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
@@ -349,6 +350,10 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         or open_after_closing(order, tolerance)
         # #1679 (proposed): a dish refund that gave back more than was left, or another amount
         or refunds_off(order)
+        # #1737 (proposed): a dish moved onto a check after that check was charged (two tablets
+        # crossed), so the check owes a dish its guests may never pay
+        # TODO: #1748 a dish added offline onto a check another tablet charged meanwhile
+        or moved_onto_paid(order)
     )
 
 

@@ -28,8 +28,11 @@ export function moveLineTo(order: Order, lineId: string, to: string, actor: Acto
   }
   const at = instantOf(actor.now);
   const target = order.checks.find((c) => c.id.toLowerCase() === to.toLowerCase());
+  const same = (line: { id: string }) => line.id.toLowerCase() === lineId.toLowerCase();
+  // The event names the line as stored, never as the caller spelled it.
+  const moved = (order.lines ?? []).find(same)?.id ?? lineId;
   const lines = (order.lines ?? []).map((line) => {
-    if (line.id.toLowerCase() !== lineId.toLowerCase()) return line;
+    if (!same(line)) return line;
     const before = Date.parse(line.changed_at?.check ?? '');
     const clock = instantOf(Number.isNaN(before) ? actor.now : Math.max(actor.now, before + 1));
     return {
@@ -42,7 +45,7 @@ export function moveLineTo(order: Order, lineId: string, to: string, actor: Acto
   return saved(order, at, { lines }, [
     eventOf('split_changed', actor, at, {
       split_mode: 'by_item',
-      moved: [lineId],
+      moved: [moved],
       ...(target === undefined ? {} : { to: target.seq }),
     }),
   ]);

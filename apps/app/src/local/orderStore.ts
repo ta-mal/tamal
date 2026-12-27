@@ -192,9 +192,14 @@ export interface OrderCommands {
   removeDish(orderId: string, lineId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
-   * note and seat, at today's menu price; a dish sold out or gone is skipped and named.
+   * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
+   * after a split by dish they go on `checkId`, the current check, like any dish added.
    */
-  repeatRound(orderId: string, lineIds: readonly string[]): Promise<RepeatResult>;
+  repeatRound(
+    orderId: string,
+    lineIds: readonly string[],
+    checkId?: string | null,
+  ): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
    * a reason. Needs `pos.discount` or a manager's PIN (`authorizer`, zeroed whatever happens).
@@ -1721,12 +1726,16 @@ export function createOrderCommands(
         );
       }),
 
-    repeatRound: (orderId, lineIds) =>
+    repeatRound: (orderId, lineIds, checkId) =>
       selling(async () => {
         const held: { result?: RepeatResult } = {};
         const order = await onOrder(orderId, async (current, actor, db) => {
-          const made = await repeatLines(current, lineIds, actor, (input, at) =>
-            lineInput(db, input, at),
+          const made = await repeatLines(
+            current,
+            lineIds,
+            actor,
+            (input, at) => lineInput(db, input, at),
+            checkId,
           );
           held.result = made;
           return made.order;

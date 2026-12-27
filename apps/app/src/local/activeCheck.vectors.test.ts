@@ -14,6 +14,7 @@ interface Spec {
   out: number[];
   lines: [number, number, number | null, number[], boolean][];
   payments: [number, boolean][];
+  paid_status?: number[];
 }
 type Ask =
   | { kind: 'pickable' }
@@ -47,7 +48,7 @@ function docOf(spec: Spec): Order {
       ({
         id: vid(1, i + 1),
         seq: i + 1,
-        status: 'open',
+        status: (spec.paid_status ?? []).includes(i + 1) ? 'paid' : 'open',
         in_split: !spec.out.includes(i + 1),
         equal_part: spec.split === 'equal' ? { part: i + 1, parts: spec.checks } : null,
       }) as Check,

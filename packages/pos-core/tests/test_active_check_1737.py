@@ -80,7 +80,17 @@ def _doc(spec: dict[str, Any]) -> p.Order:
         "lines": lines,
         "payments": payments,
     }
-    return priced(p.Order.model_validate(document))
+    done = priced(p.Order.model_validate(document))
+    # `priced` sets each status from its totals; `paid_status` names the checks read as paid.
+    paid = set(spec.get("paid_status", []))
+    return done.model_copy(
+        update={
+            "checks": [
+                c.model_copy(update={"status": p.CheckStatus.paid}) if c.seq in paid else c
+                for c in done.checks
+            ]
+        }
+    )
 
 
 def _check_n(value: UUID | None) -> int | None:
@@ -217,3 +227,28 @@ def test_a_move_off_a_check_another_device_paid_is_stored_and_flagged() -> None:
     assert one.totals.paid == owed and one.totals.total < owed
     assert SyncFlag.sync_conflict in result.flags
     assert len(result.payments) == 1
+
+
+def test_a_move_onto_a_check_another_device_paid_is_stored_and_flagged() -> None:
+    """Device B takes all of Cuenta 2 in cash; device A, offline, moves seat 4's beer onto it.
+    Cuenta 2 owes the beer after its guests left: stored as sent, a person looks."""
+    base = _table()
+    owed = _totals(base)[1]
+    paid = edit(base, 15, payments=[payment(1, owed, check_n=2, t=15, method="cash")])
+    moved = _moved(base, 4, C[2], 20)
+    result = any_order(base, paid, moved)
+    two = next(c for c in result.checks if c.id == C[2])
+    assert two.totals.paid == owed and two.totals.due == BEER
+    assert next(x for x in result.lines if x.id == uid(2, 4)).check_id == C[2]
+    assert SyncFlag.sync_conflict in result.flags
+
+
+def test_a_move_the_later_payment_covered_is_not_flagged() -> None:
+    """The beer went to Cuenta 2 first, and Cuenta 2 was paid with it: nothing to look at."""
+    base = _table()
+    moved = _moved(base, 4, C[2], 10)
+    owed = _totals(moved)[1]
+    paid = edit(moved, 20, payments=[payment(1, owed, check_n=2, t=20, method="cash")])
+    result = any_order(base, moved, paid)
+    assert next(c for c in result.checks if c.id == C[2]).totals.due == 0
+    assert result.flags == []
