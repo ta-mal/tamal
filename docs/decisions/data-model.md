@@ -6,6 +6,7 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `20261222160000_card_terminals.sql`; class L, `finance.read`, written with `settings.manage`, never deleted) waits on ERMO's approval; `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
+- 2026-12-27: in the TM-1605 PR (migration `20261227180000_remake_uses_stock.sql`, no contract change): a remade dish ("Rehacer") takes its ingredients from stock again as waste, once per event (entry below, proposed). Part 2 of #1605, the floor tile, is not in it.
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
 - 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
@@ -44,6 +45,19 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
 - 2026-12-08: DECIDED by ERMO, in chat (option `warn`, "Wait for date"): a branch with no cut-over date keeps tablet sales out of reports until the date is set, with a notice. `mermia_api.pos.sales_rules.NO_DATE = warn` is now his decision; "Decides: ERMO" above and the "proposed" and "Still open" lines are superseded.
 
 ## Decisions
+
+### 2026-12-27 · A remake takes its ingredients from stock as waste: TM-1605
+
+- Status: proposed (Arturo decided the rule; ERMO has not confirmed)
+- Decided by: Arturo (in chat, 2026-12-27, recorded by his agent), only this: a remake takes its ingredients from stock as waste. What follows is how his agent built it.
+- Why: the second dish is cooked with real food, but the depletion only took what was sold, so every remake showed up later as a shortage in a count.
+- What it means:
+  - The remakes that count are the corte's (`tamal_pos_core.remakes.remake_totals`): the event names a sent line of its order that is still on it. Replacing a ticket the kitchen had not started counts too, until #1682 changes both.
+  - The depletion job takes what the sale of the whole line takes (recipe, preparations, yields, modifiers), on the remake's own business day: one `waste_entry` with the event's id and source `pos`, and its `waste` movements.
+  - A dish taken off after its remake counts as its void only: the remake's waste is undone. A table merge voids the dish too, so its remake stops counting, as on the corte.
+  - Money: the remake is in `waste_value` and "Dinero perdido" once, never in `cost_of_goods`. `OrderEvent.waste_cost` stays the corte's figure and enters no statement; the two can differ, as it leaves out the modifiers and uses the order's business date.
+  - The job looks at the remakes stored in the last 7 days, so its first run takes those of the week before the migration, as it did with sales. Older ones are not corrected: a new count is.
+- Links: #1605, #1597, #1682, #1463, `supabase/migrations/20261227180000_remake_uses_stock.sql`, `apps/api/tests/pos/test_remake_stock_db_1605.py`, `supabase/tests/99_sales_before_a_count.test.sql`.
 
 ### 2026-12-22 · A sales goal per weekday and branch: TM-1357
 
