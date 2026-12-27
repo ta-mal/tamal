@@ -50,6 +50,11 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
     assert unearned["tips_paid_reversed"] == 5790 + 3683
     assert [i["tip"] for i in unearned["tips_paid_reversed_items"]] == [3683, 5790]
     assert unearned["tips_owed_to_waiters"] == 2000  # Ana's, untouched
+    # #1708: the Otro and voucher tips owed, the transfer tip paid, the refunded one paid unearned;
+    # 1,500.00 less the two payouts: no transfer, voucher or Otro money is in the drawer
+    spei = cases["drawer_tips_not_cash"]["expected"]
+    assert (spei["tips_owed_to_waiters"], spei["tips_paid_to_waiters"]) == (2000 + 500, 1550 + 3300)
+    assert (spei["tips_paid_reversed"], spei["expected_cash"]) == (3300, 150000 - 1550 - 3300)
     # #1686: each void, remake and reversed payment, one row each with who and who allowed it
     detail = cases["corte_detail"]["expected"]
     assert [(v["qty"], v["amount"], v["authorized_by"]) for v in detail["void_items"]] == [

@@ -31,6 +31,7 @@ COLLECTS = frozenset(
         "drawer_tips_paid_elsewhere",
         "drawer_tips_paid_then_reversed",
         "drawer_tips_table_when_paid",
+        "drawer_tips_not_cash",
     }
 )
 
@@ -132,6 +133,14 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "after its tip (Deshacer) still owes it to the waiter.",
             S1, [open_shift, other], _moved_after_tips(), [], [],
         ),
+        (
+            "drawer_tips_not_cash",
+            "Tips paid by transfer, voucher and Otro are owed like card tips (#1708, "
+            "spei-caja): Pedro's transfer tip paid from the drawer, his Otro and voucher tips "
+            "owed, and a transfer tip refunded after its payout "
+            "stays paid, listed as no longer earned (#1592).",
+            S1, [open_shift, other], *_not_cash(), [],
+        ),
     ]  # fmt: skip
 
 
@@ -152,6 +161,23 @@ def _moved_after_tips() -> list[p.Order]:
     seated = _closed(11, _pay(11, 9000, 900), seat)
     taken_off = _closed(12, _pay(12, 9000, 700), off, table=None)
     return [seated, taken_off]
+
+
+def _not_cash() -> tuple[list[p.Order], list[p.CashMovement]]:
+    """#1708: Pedro took each himself on his phone (`by=WAITER`), as a card tip it is still the
+    drawer's to pay. The transfer of 155.00 + 15.50 is paid out at second 60; the one of 330.00 +
+    33.00 is paid out at 61 and refunded at 70."""
+    spei = _closed(11, _pay(11, 15500, 1550, method="transfer", by=WAITER, t=30))
+    vale = _closed(12, _pay(12, 20000, 2000, method="other", by=WAITER, t=31))
+    voucher = _closed(13, _pay(13, 10000, 500, method="voucher", by=WAITER, t=32))
+    refunded = _closed(14, _pay(14, 33000, 3300, method="transfer", by=WAITER, t=33))
+    gone = refunded.payments[0].model_copy(update={"reversal": reversal(70)})
+    refunded = edit(refunded, 70, payments=[gone])
+    moves = [
+        _payout(11, WAITER, 1550, [spei.payments[0].id]),
+        _payout(14, WAITER, 3300, [gone.id], t=61),
+    ]
+    return [spei, vale, voucher, refunded], moves
 
 
 def _reversed_after_payouts(

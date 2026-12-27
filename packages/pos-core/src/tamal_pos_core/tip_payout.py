@@ -1,6 +1,8 @@
 """#1576 (proposed, recommended default "propina-tuya"): the cashier pays a waiter her card tips
 from the drawer when she hands in her cash ("Recibir"). #1632 (proposed, recommended default
-"como-tarjeta"): and the cash tips taken into a drawer on her table (`owed_by_drawer`).
+"como-tarjeta"): and the cash tips taken into a drawer on her table (`owed_by_drawer`). #1708
+(proposed, recommended default "spei-caja"): and her transfer, voucher and "Otro" tips, as card
+tips (`NOT_CASH_OWED`); "card tip" below means any of them.
 
 A payout is a `tip_payout` cash movement that names the waiter (`from_staff_id`) and the
 payments whose tips it pays (`covers_payment_ids`). It is a fact added by id and never changed:
@@ -37,6 +39,7 @@ a manager to decide. Pure.
 
 import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
+from typing import Final
 from uuid import UUID
 
 from tamal_contracts.permissions import Permission
@@ -76,16 +79,30 @@ def by_payment(orders: Iterable[Order]) -> dict[UUID, Order]:
     return {pay.id: order for order in orders for pay in order.payments}
 
 
+NOT_CASH_OWED: Final = frozenset(
+    {PaymentMethod.card, PaymentMethod.transfer, PaymentMethod.voucher, PaymentMethod.other}
+)
+"""#1708 (proposed, recommended default "spei-caja"): the methods whose tip the drawer owes like a
+card tip (#1576): the restaurant holds the money (in its bank, or with the voucher's issuer) and
+the drawer pays it to the waiter in cash. The app's `NOT_CASH_OWED`."""
+# TODO: #1711 list the payouts of voucher and "Otro" tips on the corte for review (no settlement
+# to check them against).
+# TODO: #871 decide whether a QR tip is owed by the drawer like a card tip before any location
+# turns QR on (a QR payment can wait in review, `device_qr_fact`).
+
+
 def owed_by_drawer(pay: Payment, order: Order) -> bool:
     """A tip the drawer owes the waiter who held the table when it was paid (`waiter_at`): a card
-    tip (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
-    drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A cash tip
-    she took at the table is in her hand (#1576), and so is one she rang into a drawer herself;
-    a counter or takeout sale's stays in the drawer (skeptic review round 1, proposed): owed by
-    nobody. Whether the payment stands is the caller's (a reversed one is owed by nobody)."""
+    tip (#1576), and (#1708, proposed, "spei-caja") a transfer, voucher or "Otro" one
+    (`NOT_CASH_OWED`), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken
+    into a drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A
+    cash tip she took at the table is in her hand (#1576), and so is one she rang into a drawer
+    herself; a counter or takeout sale's stays in the drawer (skeptic review round 1, proposed):
+    owed by nobody. Whether the payment stands is the caller's (a reversed one is owed by
+    nobody)."""
     if pay.tip <= 0:
         return False
-    if pay.method is PaymentMethod.card:
+    if pay.method in NOT_CASH_OWED:
         return True
     # #1693: the table the order had when it was paid, not now: a bar tab seated after its tip
     # (no PIN) must not turn the drawer's tip into a waiter's, nor "Deshacer" turn it back.
