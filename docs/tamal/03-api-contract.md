@@ -3592,7 +3592,8 @@ A waiter keeps a dish back from the send (the mains while the starters go): the 
    held ones; "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
    unsent dishes not on hold only, and that sheet's Enviar sends those. A changed dish (`replaces_line_id`)
    keeps the hold of the line it replaces; a tap of the same dish is a line of its own, never
-   joined to a held one. A join's copy keeps `held` and its clock.
+   joined to a held one. A join's copy keeps `held` and its clock (a hold the other tablet taps
+   after the joining tablet took its copy is not carried over yet, #1719).
 4. **The server** stores and merges it, and never refuses or flags a line for it; the hold says
    nothing about money, the corte or the kitchen.
 5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors

@@ -280,7 +280,7 @@ export interface OrderActions {
    */
   send: (out?: ReadonlySet<string>, which?: SendWhich) => void;
   /** #1714: a row not sent yet goes "En espera", or back to going with the next Enviar. */
-  hold: (rowKey: string, held: boolean) => void;
+  hold: (rowKey: string, held?: boolean) => void;
   /**
    * #1623 "Cambiar": the sold-out row not sent yet becomes `item`, keeping its count, note, seat
    * and the options that still apply (`input.options`).
@@ -544,14 +544,16 @@ export function useOrderActions(
   );
 
   // #1714: the hold is saved with the order at once, behind any change still being saved, so it
-  // is there when the table is opened again, on any tablet.
+  // is there when the table is opened again, on any tablet. With no `held`, a tap on the circle
+  // flips the dish as saved by then: two quick taps hold it and let it go, whatever the screen
+  // had drawn between them.
   const hold = useCallback<OrderActions['hold']>(
     (rowKey, held) => {
       queue(async (cmd, now) => {
         const row = rowOf(now, rowKey);
         if (now === null) return Promise.reject(new Error('no order'));
         if (row === undefined) return now;
-        return cmd.holdDishes(now.id, [row.line.id], held);
+        return cmd.holdDishes(now.id, [row.line.id], held ?? row.line.held !== true);
       });
     },
     [queue],
@@ -677,8 +679,14 @@ export function useOrderActions(
           // the order's own, `held`, never this screen's).
           const saved = known.current.order;
           const unsentNow = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
+          // #1714: "Enviar en espera" tapped just after a held dish was let go (the screen had not
+          // caught up) sends the dish let go, never the ones still held: a dish to go wins.
+          const anyReady = unsentNow.some(
+            (row) => row.line.held !== true && out?.has(row.key) !== true,
+          );
+          const pick: SendWhich = which === 'waiting' && anyReady ? 'ready' : which;
           const inSend = unsentNow.filter(
-            (row) => which === 'all' || (which === 'waiting') === (row.line.held === true),
+            (row) => pick === 'all' || (pick === 'waiting') === (row.line.held === true),
           );
           // #1623: a dish that ran out never goes, with or without a hold.
           const outNow = inSend.filter((row) => out?.has(row.key) === true);
@@ -689,6 +697,10 @@ export function useOrderActions(
                 tone: 'bad',
                 text: S.pos.ticket.soldOutNotSent(pieces(outNow)),
               });
+            } else if (pick === 'ready') {
+              // #1714: the last dish to go was just put "En espera": the held ones never go with
+              // a plain Enviar; the button now says "Enviar en espera".
+              setSendNote({ tone: 'warn', text: S.pos.ticket.allWaiting });
             }
             return;
           }
@@ -696,7 +708,7 @@ export function useOrderActions(
           // ticket on paper whose save failed, #1148, even with nothing to send).
           const only =
             going.length === unsentNow.length ? undefined : going.map((row) => row.line.id);
-          const result = await commands.sendOrder(orderId, only, setPrintingAt, which);
+          const result = await commands.sendOrder(orderId, only, setPrintingAt, pick);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');

@@ -89,6 +89,15 @@ describe('a dish held back stays held (#1714)', () => {
     expect(now === null ? [] : waitingLines(now)).toEqual([]);
   });
 
+  it('"all" (a bill paid and closed, "Enviar y cobrar") sends the held dish too', async () => {
+    const { db, commands, order, main } = await tableWithTwo();
+    await commands.holdDishes(order.id, [main.id], true);
+    await commands.sendOrder(order.id, undefined, undefined, 'all');
+    const now = await readOrder(db, order.id);
+    expect((now?.lines ?? []).every((l) => l.sent_at != null)).toBe(true);
+    expect(now === null ? [''] : waitingLines(now)).toEqual([]);
+  });
+
   it('lets it go with a later clock', async () => {
     const { commands, order, main } = await tableWithTwo();
     const on = await commands.holdDishes(order.id, [main.id], true);

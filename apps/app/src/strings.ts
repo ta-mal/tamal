@@ -990,6 +990,9 @@ export const S = {
       sendWaiting: (n: number) => `Enviar en espera (${n})`,
       // #1714: the chip of a held dish.
       waitingChip: 'En espera',
+      // #1714: Enviar tapped just after the last dish to go was put "En espera": nothing goes,
+      // the button now reads "Enviar en espera" and the waiter taps it if that is what she meant.
+      allWaiting: 'Todo quedó en espera: no se envió nada.',
       // DECISION (proposed, recommended default (waiter loop r15, design addition), #1623): an
       // unsent dish that ran out wears a red chip, waits by itself (Enviar leaves it out), and
       // "Cambiar" opens the menu to swap it.
