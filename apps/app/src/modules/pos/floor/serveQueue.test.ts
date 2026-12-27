@@ -45,12 +45,12 @@ describe('the served marks waiting out their Deshacer', () => {
     const ana = person();
     const queue = createServeQueue(() => undefined, 5_000);
     const first = await queue.hold(TARGETS, ana.commands);
-    expect(queue.undo(first)).toBe(true);
+    expect(await queue.undo(first)).toBe(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(ana.calls).toEqual([]);
     const second = await queue.hold(TARGETS, ana.commands);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(queue.undo(second)).toBe(false);
+    expect(await queue.undo(second)).toBe(false);
     expect(ana.calls).toHaveLength(1);
   });
 

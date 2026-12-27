@@ -50,8 +50,11 @@ export interface ServeQueue {
    * keeps no data) is still held, as before #1762.
    */
   hold(targets: readonly ServeTarget[], by: ServeCommands, who?: string): Promise<number>;
-  /** "Deshacer": false once the marks were saved (or were never held). */
-  undo(key: number): boolean;
+  /**
+   * "Deshacer": false once the marks were saved (or were never held). True only once the tap's
+   * written-down record is struck out (#1762); one that cannot be is saved now, and false.
+   */
+  undo(key: number): Promise<boolean>;
   /** The floor is leaving: saves every mark still waiting, each with its own tapper. */
   flush(): void;
 }
@@ -118,13 +121,21 @@ export function createServeQueue(
       waiting.set(key, { timer, save, record });
       return key;
     },
-    undo(key) {
+    async undo(key) {
       const held = waiting.get(key);
       if (held === undefined) return false;
       clearTimeout(held.timer);
       waiting.delete(key);
-      if (held.record !== null) void keep?.drop(held.record).catch(() => undefined);
-      return true;
+      if (held.record === null || keep === undefined) return true;
+      // Struck out before the chip comes back: else the next start would save a tap taken back.
+      try {
+        await keep.drop(held.record);
+        return true;
+      } catch {
+        // Still written down, so the next start would save it: saved now, "Deshacer" refused.
+        held.save();
+        return false;
+      }
     },
     flush() {
       for (const key of writing) leftWhileWriting.add(key);

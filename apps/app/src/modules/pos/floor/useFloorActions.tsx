@@ -13,7 +13,7 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { handOverAll as handAll, STALE, undoFailure } from './handAll';
 import { servedTargets } from './kitchenWait';
-import { createServeQueue } from './serveQueue';
+import { createServeQueue, type ServeTarget } from './serveQueue';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import { useJoinBills } from './useJoinBills';
@@ -23,6 +23,9 @@ import '../floorActions.css';
 export const UNDO_MS = 5_000;
 
 const D = S.pos.floor.done;
+
+/** A served mark's ids, its remakes' too: held (and taken) from the tap on. */
+const heldIds = (t: ServeTarget): string[] => [...t.lineIds, ...(t.remakeIds ?? [])];
 
 interface Toast {
   text: string;
@@ -109,30 +112,33 @@ export function useFloorActions({
   // floor saves what waits. A saved mark's ids stay held, so the chip does not flicker back
   // before the floor re-reads; a failed one's are let go and the error shows. #1762: each tap is
   // written down in the tablet's database before the chip goes, so a tablet that closes within
-  // the 5 s saves it when it opens again (`HeldServes`); a second tap meanwhile does nothing.
+  // the 5 s saves it when it opens again (`HeldServes`). `taken`: the same ids from the tap on,
+  // so a second tap before the chip goes (while written down, or before the redraw) does nothing.
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
-  const writing = useRef(new Set<string>());
+  const taken = useRef(new Set<string>());
   const release = useCallback((ids: readonly string[]) => {
     const gone = new Set(ids);
+    for (const id of ids) taken.current.delete(id);
     setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
   }, []);
-  const [queue] = useState(() => {
-    // The floor unmounts before the tablet is paired again: its device does not change.
-    const device = pos?.deviceId ?? '';
-    return createServeQueue(
+  // The device of the person at the tap, read when the tap is written down.
+  const device = useRef('');
+  device.current = pos?.deviceId ?? '';
+  const [queue] = useState(() =>
+    createServeQueue(
       (error, targets) => {
         setFailure(messageOf(error));
-        release(targets.flatMap((t) => t.lineIds));
+        release(targets.flatMap(heldIds));
       },
       UNDO_MS,
       Date.now,
       {
-        put: (mark) => putHeldServe(localDb, { ...mark, device }),
+        put: (mark) => putHeldServe(localDb, { ...mark, device: device.current }),
         drop: (id) => dropHeldServe(localDb, id),
       },
       PAGE,
-    );
-  });
+    ),
+  );
   useEffect(
     () => () => {
       queue.flush();
@@ -141,25 +147,20 @@ export function useFloorActions({
   );
   const serveNow = useCallback(
     async (each: FloorTable) => {
-      if (commands === null || pos === null || writing.current.has(each.table.id)) return;
+      if (commands === null || pos === null) return;
       const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
       if (targets.length === 0) return;
-      const ids = targets.flatMap((t) => t.lineIds);
-      // Written down before the chip goes (#1762).
-      writing.current.add(each.table.id);
-      let key: number;
-      try {
-        key = await queue.hold(targets, commands, pos.staffId);
-      } finally {
-        writing.current.delete(each.table.id);
-      }
+      const ids = targets.flatMap(heldIds);
+      if (ids.some((id) => taken.current.has(id))) return;
+      for (const id of ids) taken.current.add(id);
+      // Written down before the chip goes (#1762); `hold` never throws.
+      const key = await queue.hold(targets, commands, pos.staffId);
       setHeld((all) => new Set([...all, ...ids]));
       say({
         text: S.pos.kitchen.served(each.table.label),
-        undo: () => {
-          if (!queue.undo(key)) return Promise.reject(new Error(STALE));
+        undo: async () => {
+          if (!(await queue.undo(key))) throw new Error(STALE);
           release(ids);
-          return Promise.resolve();
         },
       });
     },

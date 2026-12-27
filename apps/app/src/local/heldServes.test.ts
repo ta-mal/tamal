@@ -11,6 +11,7 @@ import {
   PAGE,
   putHeldServe,
   readHeldServes,
+  saveLeftTaps,
 } from './heldServes';
 
 /** #1762: the served taps written down in the tablet's database until they are saved. */
@@ -67,6 +68,15 @@ describe('the served taps kept on the tablet', () => {
     expect(ids((await leftByClosedPages(db, 'd1', 10 ** 9)).due)).toEqual(['old', 'young']);
   });
 
+  it('a tap stamped well past now is saved at once, never waited on', async () => {
+    const db = await tablet();
+    await putHeldServe(db, { ...mark('ahead', 'p'), tappedAt: 1_000 + 61_000 });
+    await putHeldServe(db, { ...mark('near', 'p'), tappedAt: 1_000 + 30_000 });
+    const now = await leftByClosedPages(db, 'd1', 1_000);
+    expect(ids(now.due)).toEqual(['ahead']);
+    expect(now.next).toBe(1_000 + 30_000 + LEFT_AFTER_MS);
+  });
+
   it('a tap of another device is dropped, never saved; leaving the location empties them', async () => {
     const db = await tablet();
     await putHeldServe(db, mark('elsewhere', 'p', 'd0'));
@@ -74,6 +84,49 @@ describe('the served taps kept on the tablet', () => {
     expect(ids((await leftByClosedPages(db, 'd1', 10 ** 9)).due)).toEqual(['here']);
     expect(ids(await readHeldServes(db))).toEqual(['here']);
     await clearLocal(await db());
+    expect(await readHeldServes(db)).toEqual([]);
+  });
+
+  it('saves a closed page’s tap once past its Deshacer, once, then strikes it out', async () => {
+    const db = await tablet();
+    await putHeldServe(db, { ...mark('t', 'closed'), tappedAt: 10_000 });
+    const saved: string[] = [];
+    let finish: () => void = () => undefined;
+    const save = (m: HeldServe, target: { eventId: string }) => {
+      saved.push(`${m.id}:${target.eventId}`);
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    };
+    const inFlight = new Set<string>();
+    // 3 s old: not yet, looked at again when 8 s old.
+    const early = await saveLeftTaps(db, 'd1', 13_000, save, inFlight);
+    expect(saved).toEqual([]);
+    expect(early.next).toBe(10_000 + LEFT_AFTER_MS);
+    // Due: saved; a second look while it saves (React's second effect) does not save it again.
+    const first = await saveLeftTaps(db, 'd1', 10_000 + LEFT_AFTER_MS, save, inFlight);
+    const second = await saveLeftTaps(db, 'd1', 10_000 + LEFT_AFTER_MS, save, inFlight);
+    expect(saved).toEqual(['t:e-t']);
+    expect(ids(await readHeldServes(db))).toEqual(['t']);
+    finish();
+    await Promise.all([first.settled, second.settled]);
+    expect(await readHeldServes(db)).toEqual([]);
+    expect(inFlight.size).toBe(0);
+  });
+
+  it('a save that fails is struck out all the same, never tried at every start', async () => {
+    const db = await tablet();
+    await putHeldServe(db, mark('t', 'closed'));
+    const look = await saveLeftTaps(
+      db,
+      'd1',
+      10 ** 9,
+      () => {
+        throw new Error('sell_permission_missing');
+      },
+      new Set(),
+    );
+    await look.settled;
     expect(await readHeldServes(db)).toEqual([]);
   });
 

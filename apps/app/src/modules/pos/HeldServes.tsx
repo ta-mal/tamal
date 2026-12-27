@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { dropHeldServe, leftByClosedPages } from '../../local/heldServes';
+import { type HeldServe, type HeldTarget, saveLeftTaps } from '../../local/heldServes';
 import { useDeviceOrderCommands } from '../../local/orderStore';
 import { localDb, useSyncState } from '../../local/store';
+
+/** The longest wait before the taps are looked at again. */
+const MAX_WAIT_MS = 60_000;
 
 /**
  * #1762: saves the "Lista para servir" taps a closed page left (the tablet closed, reloaded or
@@ -26,28 +29,17 @@ export function HeldServes({ deviceId }: { deviceId: string }) {
     if (commands === null || hasSnapshot !== true) return;
     let timer: number | undefined;
     let gone = false;
-    void leftByClosedPages(localDb, deviceId, Date.now()).then(
-      ({ due, next }) => {
-        for (const mark of due) {
-          if (inFlight.current.has(mark.id)) continue;
-          inFlight.current.add(mark.id);
-          void Promise.allSettled(
-            mark.targets.map((target) =>
-              commands.saveHeldServedForDevice({ ...target, by: mark.by, tappedAt: mark.tappedAt }),
-            ),
-          )
-            .then(() => dropHeldServe(localDb, mark.id))
-            .catch(() => undefined)
-            .finally(() => {
-              inFlight.current.delete(mark.id);
-            });
-        }
+    const save = (mark: HeldServe, target: HeldTarget) =>
+      commands.saveHeldServedForDevice({ ...target, by: mark.by, tappedAt: mark.tappedAt });
+    void saveLeftTaps(localDb, deviceId, Date.now(), save, inFlight.current).then(
+      ({ next }) => {
         if (next === null || gone) return;
         timer = window.setTimeout(
           () => {
             setTick((n) => n + 1);
           },
-          Math.max(0, next - Date.now()),
+          // `next` is at most a minute and 8 s away (`leftByClosedPages`); capped all the same.
+          Math.min(Math.max(0, next - Date.now()), MAX_WAIT_MS),
         );
       },
       () => undefined, // the database would not open: the next start looks again

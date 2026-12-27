@@ -80,10 +80,45 @@ describe('the served taps written down (#1762)', () => {
     const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
     const key = await queue.hold(TARGETS, ana.commands, 'ana');
     expect(kept.size).toBe(1);
-    expect(queue.undo(key)).toBe(true);
+    expect(await queue.undo(key)).toBe(true);
     expect(kept.size).toBe(0);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(ana.calls).toEqual([]);
+  });
+
+  it('"Deshacer" is done only once the record is struck out (skeptic round 2)', async () => {
+    let struck: () => void = () => undefined;
+    const slow: ServeKeep = {
+      put: () => Promise.resolve(),
+      drop: () =>
+        new Promise<void>((resolve) => {
+          struck = resolve;
+        }),
+    };
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, slow, 'page-1');
+    const key = await queue.hold(TARGETS, person().commands, 'ana');
+    let done = false;
+    const undoing = Promise.resolve(queue.undo(key)).then((ok) => {
+      done = true;
+      return ok;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    struck();
+    expect(await undoing).toBe(true);
+  });
+
+  it('a record it cannot strike out is saved now and "Deshacer" refused', async () => {
+    const stuck: ServeKeep = {
+      put: () => Promise.resolve(),
+      drop: () => Promise.reject(new Error('disk')),
+    };
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, stuck, 'page-1');
+    const key = await queue.hold(TARGETS, ana.commands, 'ana');
+    expect(await queue.undo(key)).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ana.calls.map((c) => c.orderId)).toEqual(['o1', 'o2']);
   });
 
   it('a failed save drops the record too (the error shows), and so does leaving the floor', async () => {
@@ -123,7 +158,7 @@ describe('the served taps written down (#1762)', () => {
     const key = await queue.hold(TARGETS, ana.commands, 'ana');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(ana.calls.map((c) => c.orderId)).toEqual(['o1', 'o2']);
-    expect(queue.undo(key)).toBe(false);
+    expect(await queue.undo(key)).toBe(false);
   });
 
   it('the floor leaving while a tap is written down saves it once written', async () => {

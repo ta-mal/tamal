@@ -22,6 +22,9 @@ export const PAGE = uuidv7();
  */
 export const LEFT_AFTER_MS = 8_000;
 
+/** A tap stamped more than this after now is not waited on (`leftByClosedPages`). */
+const FUTURE_MS = 60_000;
+
 export interface HeldTarget {
   orderId: string;
   lineIds: string[];
@@ -131,8 +134,41 @@ export async function leftByClosedPages(
       continue;
     }
     const at = held.tappedAt + LEFT_AFTER_MS;
-    if (at <= now) due.push(held);
+    // A tap stamped well past now (a clock set back since, or a planted row) is saved at once,
+    // at now (`saveHeldServedForDevice` takes the earlier): never waited on for ever.
+    if (at <= now || held.tappedAt > now + FUTURE_MS) due.push(held);
     else next = next === null ? at : Math.min(next, at);
   }
   return { due, next };
+}
+
+/**
+ * One look of `HeldServes`: saves each due tap (`save`, once per order) unless a look before is
+ * still saving it (`inFlight`), and strikes it out once every save settled, saved or not (a tap
+ * whose order is gone, or whose tapper may no longer sell, is not tried at every start). `next`:
+ * when to look again; `settled`: every save this look started is done.
+ */
+export async function saveLeftTaps(
+  database: () => Promise<LocalDb>,
+  device: string,
+  now: number,
+  save: (mark: HeldServe, target: HeldTarget) => Promise<unknown>,
+  inFlight: Set<string>,
+): Promise<{ next: number | null; settled: Promise<void> }> {
+  const { due, next } = await leftByClosedPages(database, device, now);
+  const saving: Promise<void>[] = [];
+  for (const mark of due) {
+    if (inFlight.has(mark.id)) continue;
+    inFlight.add(mark.id);
+    saving.push(
+      // `async`: a save that throws at once is a rejection, so it cannot stop the others.
+      Promise.allSettled(mark.targets.map(async (target) => save(mark, target)))
+        .then(() => dropHeldServe(database, mark.id))
+        .catch(() => undefined) // still written down: the next start tries it again
+        .finally(() => {
+          inFlight.delete(mark.id);
+        }),
+    );
+  }
+  return { next, settled: Promise.all(saving).then(() => undefined) };
 }
