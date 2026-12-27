@@ -2,7 +2,7 @@
 database: a cash out's expense follows the drawer. A correction counts in a drawer only when its
 chain of corrections reaches a movement of that drawer, so only the corrections in the cash out's
 own shift, through corrections of that shift, change its expense (`app.sync_cash_out_expense`,
-migration `20261227170000_pos_expense_own_drawer.sql`). A correction filed in another drawer
+migration `20261227190000_pos_expense_own_drawer.sql`). A correction filed in another drawer
 changes neither the drawer nor the expense, whichever arrives first."""
 
 from uuid import uuid4

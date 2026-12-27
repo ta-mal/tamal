@@ -153,7 +153,10 @@ def _corte(orders: list[p.Order]) -> p.ShiftReport:
 
 
 def _case(case: dict[str, Any]) -> list[tuple[str, int, bool]]:
-    lines = {k: LineFact(D(v["qty"]), v["net"], v["live"]) for k, v in case["lines"].items()}
+    lines = {
+        k: LineFact(D(v["qty"]), v["net"], v["live"], v.get("free", 0))
+        for k, v in case["lines"].items()
+    }
     pays = {
         k: PaymentFact(v["amount"], v["tip"], v["reversed"]) for k, v in case["payments"].items()
     }

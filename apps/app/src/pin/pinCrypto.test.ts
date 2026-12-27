@@ -65,6 +65,7 @@ interface Case {
     subject_id: string;
     kind: 'percent' | 'amount' | 'courtesy';
     percent: string | null;
+    qty: number | null;
     value: string;
     reason_code: string;
     note: string | null;
@@ -256,7 +257,8 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
             ? { kind: 'percent', percent: a.percent ?? a.value, ...text }
             : a.kind === 'amount'
               ? { kind: 'amount', amount: Number(a.value), ...text }
-              : { kind: 'courtesy', ...text };
+              : // #1744: a courtesy on some of a line's units signs how many
+                { kind: 'courtesy', ...(a.qty == null ? {} : { qty: a.qty }), ...text };
         expect(
           discountAuthorizationMessage(
             a.staff_id,

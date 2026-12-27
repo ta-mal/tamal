@@ -63,7 +63,7 @@ select ok(not has_function_privilege('authenticated', 'app.pos_cash_movement_to_
           and not has_function_privilege('authenticated', 'app.seed_expense_categories(uuid)', 'execute')
           and not has_function_privilege('service_role', 'app.seed_expense_categories(uuid)', 'execute'),
           'a client cannot call the trigger or the seed');
--- #1760: replaced by `20261227170000_pos_expense_own_drawer.sql`, it keeps its revokes
+-- #1760: replaced by `20261227190000_pos_expense_own_drawer.sql`, it keeps its revokes
 select ok(not has_function_privilege('authenticated', 'app.sync_cash_out_expense(public.pos_cash_movement)', 'execute')
           and not has_function_privilege('anon', 'app.sync_cash_out_expense(public.pos_cash_movement)', 'execute')
           and not has_function_privilege('service_role', 'app.sync_cash_out_expense(public.pos_cash_movement)', 'execute'),

@@ -1,8 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.179.0** (`API_VERSION` 0.179.0; v0.179.0, 2026-12-27, #1760, proposed,
-recommended default "corrige-su-cajon": no model or route change; migration `20261227170000_pos_expense_own_drawer.sql`
-(a cash out's expense counts only the corrections of its own shift, as its drawer does); a correction of a movement the
+Date: 2026-12-02. Status: **proposed, v0.182.0** (`API_VERSION` 0.182.0; v0.182.0, 2026-12-27, #1760, proposed,
+recommended default "corrige-su-cajon": no model or route change; migration `20261227190000_pos_expense_own_drawer.sql`
+(a cash out's expense counts only the corrections of its own shift and location, as its drawer does); a correction of a movement the
 server holds in another shift is a manager's (`permission_missing` without `pos.reopen`); a correction counts in its drawer's
 expected cash only when its chain of corrections reaches a movement of that drawer other than a `tip_payout` (money rule
 14): one whose chain reaches a payout or a correction marked `tip_amount_mismatch`, leaves the drawer (a movement of
@@ -11,8 +11,14 @@ own movements alone, so it ends the same in any order of arrival (a correction o
 the payout included); `tip_amount_mismatch` marks a correction whose chain, as the server holds it when it arrives,
 reaches a payout or a marked correction (the push reads up to 16 links past its target); shared vectors
 `packages/pos-core/tests/vectors/uncounted_corrections.json`; minimum app 0.30.0 (an app before it adds such corrections
-to its "Efectivo en caja ahora" and its close's "Debía haber"; app 0.28.0 is #1728's, on main, and 0.29.0 is claimed by
-open PR #1752); 0.178.0 is #1728's, on main, and 0.177.0 is claimed by open PR #1763; v0.178.0, 2026-12-27, #1728, proposed, recommended default
+to its "Efectivo en caja ahora" and its close's "Debía haber"; app 0.29.0 is #1744's, on main); 0.181.0 is #1744's, on
+main, and 0.180.0 is claimed by open PR #1746, so this takes 0.182.0 (it was 0.179.0); v0.181.0, 2026-12-27, #1744, proposed, recommended
+default "cortesia-por-plato" (waiter loop r35): additive, `Discount.qty` (only on a courtesy): how many of the line's units
+are free, absent for the whole line; money rule 4; the discount PIN proof's value signs it (section 5.7); the corte's courtesy
+rows count the units freed; no migration; minimum app version 0.29.0 (an older tablet ignores `qty` and frees the whole
+line); 0.178.0 (#1735) is on main and 0.179.0 and 0.180.0 are named by open PRs #1772 and #1746, so this takes 0.181.0
+(it was 0.171.0, then 0.174.0, then 0.177.0; app 0.27.0 is #1725's, 0.28.0 is #1728's, 0.30.0 is named by #1772);
+v0.178.0, 2026-12-27, #1728, proposed, recommended default
 (waiter loop r32) "agotado-por-hoy": additive, `ItemAvailabilityRequest.until` (`day_end` "Por hoy", the default, or `removed`
 "Hasta que lo quite", whose manager proof signs `item_sold_out_kept`), `MenuItem.sold_out` and `ItemAvailability.sold_out`
 (`SoldOut`: `since`, `ends_at`, `by`); a mark "Por hoy" ends by itself at the start of the location's next business day (its
@@ -1140,10 +1146,10 @@ Each dish's `target_food_cost_pct` is its effective target and `target_source` s
 set, and the account that wrote it otherwise. A cash out of a POS drawer makes its expense by
 itself; a correction of that cash out (or of a correction of it) sets the expense to the cash
 out's amount minus every correction that points at it, and an amount of 0 or less removes the
-expense (a later correction can bring it back). Since v0.179.0 (#1760, proposed, "corrige-su-cajon")
+expense (a later correction can bring it back). Since v0.182.0 (#1760, proposed, "corrige-su-cajon")
 only the corrections in the cash out's own shift and location, through corrections of that shift,
 count: as in the drawer (money rule 14), one filed in another shift changes nothing (migration
-`20261227170000_pos_expense_own_drawer.sql`, which syncs again every expense a correction changed).
+`20261227190000_pos_expense_own_drawer.sql`, which syncs again every expense a correction changed).
 
 The income statement (v0.69.0, TM-1356; v0.71.0, TM-1375): `gross_profit` = `net_sales` -
 `cost_of_goods` - `waste_value` - `inventory_shortage`; `net_profit` = `gross_profit` - `expenses` - `payroll` - `card_fees`, and
@@ -1246,7 +1252,13 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    a decimal (items sold by weight). The price with its modifiers is itself an amount:
    within ±(2^53 - 1) centavos.
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
-   the gross), or a courtesy (all of it).
+   the gross), or a courtesy (all of it). Since v0.181.0 (#1744, proposed, recommended default
+   "cortesia-por-plato") a courtesy with `qty` frees only that many units when the line's
+   quantity is a whole number above it: their split-evenly share of the gross,
+   `qty x (gross div n)` plus one centavo for each of the first `gross mod n` units (n the
+   line's quantity), integers only; otherwise (a quantity that is not a whole number, or `qty`
+   as many as the line or more) all of it. A tablet never puts `qty` on a line sold by weight.
+   An order discount ignores `qty`.
 5. **Order discount** comes off the sum of what is left of the lines, and is then shared out to
    the lines in proportion with the largest-remainder method (ties go to the earlier line), so
    the lines still add up to the order. A discount for one check of a split is simply a line
@@ -1302,7 +1314,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
     the same one the close saves as "Debía haber". Since v0.176.0 (#1758, proposed) a
     correction of a tip payout (pointing at a `tip_payout` of the shift, directly or through
     other corrections, or marked `tip_amount_mismatch`) is not among the corrections: a payout
-    is never corrected, so its effect stays its own amount. Since v0.179.0 (#1760, proposed,
+    is never corrected, so its effect stays its own amount. Since v0.182.0 (#1760, proposed,
     "corrige-su-cajon") only a correction whose chain of corrections reaches a movement of this
     shift other than a `tip_payout` is among the corrections: one whose chain reaches a payout
     or a correction marked `tip_amount_mismatch` (an unmarked correction that points at a
@@ -1983,10 +1995,10 @@ Everything else is stored and flagged:
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
-| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. Since v0.99.0 (#1524) also a correction of a receipt of another open shift's cash (`from_shift_id` with `covers_payment_ids`) pushed once the server holds that shift closed, or a correction of a movement the server does not hold (sent before it), by someone without `pos.reopen`: it changes nothing in that closed corte while flagged. Since v0.179.0 (#1760, proposed) also a correction of a movement the server holds in another shift than the correction's, by someone without `pos.reopen`: it counts in no drawer nor expense (money rule 14). Since #1527 (a server rule, no wire change) also a correction of a receipt of the cash a closed shift left with a waiter (`from_shift_id` without `covers_payment_ids`) by someone without `pos.reopen`. Such a receipt, or a correction of one, flagged `permission_missing`, `unknown_staff` or `identity_unverified` receives nothing in that closed corte while flagged (`HandIn.received_after_close`, `pending`, `left_shifts`, and what `duplicate_hand_in` counts as received); it stays in its own drawer's expected cash (since v0.179.0, #1760, a correction only while its chain reaches a movement of that drawer: money rule 14). |
+| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. Since v0.92.0 (#1474, proposed) also a close that leaves a waiter's cash at the table (`ShiftClose.hand_ins_left`) by someone without `pos.reopen`. Since v0.99.0 (#1524) also a correction of a receipt of another open shift's cash (`from_shift_id` with `covers_payment_ids`) pushed once the server holds that shift closed, or a correction of a movement the server does not hold (sent before it), by someone without `pos.reopen`: it changes nothing in that closed corte while flagged. Since v0.182.0 (#1760, proposed) also a correction of a movement the server holds in another shift than the correction's, by someone without `pos.reopen`: it counts in no drawer nor expense (money rule 14). Since #1527 (a server rule, no wire change) also a correction of a receipt of the cash a closed shift left with a waiter (`from_shift_id` without `covers_payment_ids`) by someone without `pos.reopen`. Such a receipt, or a correction of one, flagged `permission_missing`, `unknown_staff` or `identity_unverified` receives nothing in that closed corte while flagged (`HandIn.received_after_close`, `pending`, `left_shifts`, and what `duplicate_hand_in` counts as received); it stays in its own drawer's expected cash (since v0.182.0, #1760, a correction only while its chain reaches a movement of that drawer: money rule 14). |
 | `duplicate_hand_in` | happened | Since v0.95.0 (#1496, proposed): a receipt of the cash a closed shift left with a waiter (`CashMovement.from_shift_id`) took what the receipts of that closed shift and waiter the server held (or earlier ones in the same push) received above what the close left with her (`ShiftClose.hand_ins_left`; nothing for a waiter it does not list, or a closed shift of another location): most often two drawers counting the same cash. Both are stored and stay in their drawer's expected cash; the drawer without the cash corrects its receipt (the tablets show it on each receipt). Set when it arrives; it holds nothing. Since v0.96.0 (#1502, proposed) a manager's write-off of that cash (`write_off`) counts as accounted for beside the receipts, so a write-off of cash already received, or a receipt of cash already written off, is flagged the same way. Since v0.99.0 (#1524) a receipt of another shift's cash flagged `permission_missing`, `unknown_staff` or `identity_unverified` covers no payment, so a redo of it is not flagged. Since v0.100.0 (#1521, proposed) what the close left with her is read as the corte reads it with the standing receipts of other open shifts that name the shift (`HandInLeft.payments`; `amount` for a close without them), and a receipt of another shift's cash, or a correction of one, that arrives once the server holds that shift closed and takes what its close left below what was already received or written off is flagged too (judged as if it stood). Since v0.120.0 (#1576, proposed) a payout of a waiter's card tips (`tip_payout`) that names a payment a stored receipt or payout already names is flagged the same way; its amount still left its drawer. A payout flagged `permission_missing`, `unknown_staff` or `identity_unverified` names no payment, so the cashier's payout after it is not flagged. |
 | `tip_not_theirs` | happened | Since v0.123.0 (#1591, proposed): a `tip_payout` names a payment the server holds as it arrives that is not a card tip of the waiter it pays (`from_staff_id`): another waiter's (who held the order when it was paid), another location's, not a card payment, or with no tip. Stored, never refused (its cash left the drawer); whatever the flag, that tip stays owed to its own waiter on every device. Since v0.133.0 (#1632, proposed) a cash payment taken into a drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter is paid like a card one: a cash payment at the table, one she rang in herself, or one of a sale with no table, is not hers to be paid; and a payout naming a payment the server holds as reversed when it arrives is flagged too (it reads what has arrived, not when each was made). Since v0.136.0 (#1592, proposed): whichever arrived first, a tip a standing payout paid whose payment was reversed stays paid and is listed on the corte (`ShiftReport.tips_paid_reversed_items`); the flag is only the arrival mark. |
-| `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. Since v0.176.0 (#1758, proposed): also a `correction` whose target, as the server holds it when the correction arrives, is a `tip_payout` or a correction so marked; stored, never refused, and in no drawer's expected cash (money rule 14). Since v0.179.0 (#1760, proposed): also one whose chain of corrections, as the server holds them when it arrives (up to 16 links past its target), reaches a payout or a marked correction, so a correction of a correction that arrived before its payout is marked. One that arrives before its payout is not marked (`permission_missing` without a manager, #1524); it counts in no drawer all the same (money rule 14). |
+| `tip_amount_mismatch` | happened | Since v0.123.0 (#1591, proposed): as a `tip_payout` arrives, its amount is below the tips of the payments it names that the server holds, or the server holds them all and its amount is not their sum. Holds nothing. Since v0.176.0 (#1758, proposed): also a `correction` whose target, as the server holds it when the correction arrives, is a `tip_payout` or a correction so marked; stored, never refused, and in no drawer's expected cash (money rule 14). Since v0.182.0 (#1760, proposed): also one whose chain of corrections, as the server holds them when it arrives (up to 16 links past its target), reaches a payout or a marked correction, so a correction of a correction that arrived before its payout is marked. One that arrives before its payout is not marked (`permission_missing` without a manager, #1524); it counts in no drawer all the same (money rule 14). |
 | `tip_paid_self` | happened | Since v0.123.0 (#1591, proposed): the person who wrote a `tip_payout` (`created_by`) is the waiter it pays, and no manager authorized it (`authorized_by` empty, herself, or someone without `pos.reopen`). Holds nothing: a manager looks at it. |
 | `sold_out_sent` | happened | Since v0.134.0 (#1626, proposed): a line reached the kitchen while its dish was agotado at the order's location: the server first learned it was sent (new with `sent_at`, or held unsent until this push) and its `sent_at` is at or after the instant of the mark the server holds as the push arrives (`menu_item_location.availability_changed_at`; any send when the mark has no instant). A tablet offline, or one whose menu had not caught up. Stored as sent, never refused; a void of the line changes nothing (the kitchen got it). A join's copies are not checked (the line they copy is, on its own order). Holds nothing. The Cocina screen marks the dish while the menu still holds it agotado. Accepted (proposed, #1639): two tablets sending the same line can end differently by arrival order (a later `sent_at` that arrives first flags the order; the earlier one arriving after it does not clear it). |
 | `hand_over_unverified` | describes | Since v0.127.0 (#1602, proposed): the order has a `waiter_changed` the server does not count toward who held it (marked `unproven`: no PIN session of its maker, or a maker who was neither its `from`, its `to` nor a manager with `pos.reopen`, and not vouched for; or its `from` did not hold the order by the hand-overs counted before it, chained from `opened_by`), or its `assigned_to` is not who the counted ones leave holding it (a reassign with no hand-over). Worked out on every push; it goes when a manager's `event_vouched` makes the history whole. Holds and refuses nothing: card tips follow the counted hand-overs only, and a payout of a tip they leave in doubt is flagged `tip_not_theirs` (`CashMovement.covers_payment_ids`). A `waiter_changed` dated later than the server's clock past the clock skew tolerance is marked `unproven` as it arrives. |
@@ -2779,6 +2791,11 @@ courtesy), with the dish, its `amount`, the `reason_code`, who gave it (`by`) an
 (the biggest `amount` kept, the earlier of equal ones), and `courtesy_items_omitted` counts the rest.
 `courtesies` still sums every one. A tablet works it out by the same rules
 (`vectors/shift_report.json`, case `courtesy_flood`); the paper prints a person the report cannot name as `?`.
+Since v0.181.0 (#1744, proposed) a courtesy on some of a line's units (`Discount.qty`) is a courtesy too:
+its row's `qty` is the units freed and its `amount` the courtesy's own money (without the line's share of
+an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
+on such a line takes the units paid for first and shares the line's net among them; the freed units give
+back nothing (`vectors/dish_refund.json`).
 
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`
@@ -3157,7 +3174,8 @@ note, so a courtesy's reason cannot be edited after the proof. The message is
 `tamal/pin-authorization/v3`, the staff id, the device id, the subject, the line's (or order's) id, the
 discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
 a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
-a courtesy; the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
+for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
