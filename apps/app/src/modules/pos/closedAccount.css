@@ -21,6 +21,18 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+/* #1784: the bill sheet's two columns (lines | closing block, from 761 px) are made for the
+   900 px sheet. A closed account sits in the order screen's ticket column, about 370 px wide on
+   a tablet, so the lines got 60 px and the closing block ran over them: it is one column at
+   every screen width, dishes first, then the sums and the payments. */
+.pos-closed-account .pos-bill {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.pos-closed-account .pos-bill-lines li > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
 /* The bill's closing block pins itself inside a sheet; on the page it just follows the lines. */
 .pos-closed-account .pos-bill-close {
   position: static;
