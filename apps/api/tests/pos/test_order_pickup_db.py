@@ -1,5 +1,5 @@
 """#1649 (proposed, recommended default "para-cuando"): a take-out for later on the server
-(migration 20261226230000). The document answers `pickup_at`, its clock `changed_at.pickup` and the
+(migration 20261227010000). The document answers `pickup_at`, its clock `changed_at.pickup` and the
 server's `pickup_due_at`, worked out from the push's clocks (a tablet ten minutes fast gets the same
 fire time); a "Mandar ya" (`kitchen_fired`) is stored like any event; two tablets that change the
 time end the same in either order of arrival. Every clock is fixed (`at(minutes)` from `T0`)."""

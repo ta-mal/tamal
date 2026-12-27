@@ -1,13 +1,21 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.144.0** (`API_VERSION` 0.144.0; v0.144.0, 2026-12-26, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.147.0** (`API_VERSION` 0.147.0; v0.147.0, 2026-12-26, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1658's `kitchen_recalled`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
-`20261226230000_pos_order_pickup.sql` (after #1665's `20261226200000` and open PR #1670's `20261226220000`); minimum app version
-0.12.0 (an older tablet's Cocina would show it at once); 0.143.0 went to #1668 and open PR #1670 claims 0.141.0, so this takes
-0.144.0;
+`20261227010000_pos_order_pickup.sql` (after #1670's `20261226235000` and open PR #1683's `20261227000000`); minimum app version
+0.12.0 (an older tablet's Cocina would show it at once); 0.145.0 went to #1670 and open PRs #1675, #1676 and #1683 claim 0.143.1,
+0.144.0 and 0.146.0, so this takes 0.147.0;
+v0.145.0, 2026-12-26, #1664, proposed, recommended
+default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
+waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
+place of a manager's `authorized_by` and proof, so a cook marks from Cocina with no manager's PIN (section 5.11); `authorized_by`
+and `authorization_proof` become optional (one way or the other, never both); a manager's PIN needs `pos.sold_out` in place of
+`pos.void`; migration `20261226235000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.143.0 (#1668) is on main
+and 0.143.1 and 0.144.0 are claimed by open PRs #1675, #1676 and #1650 (#1650 also takes migration 20261226230000), so this
+takes 0.145.0;
 v0.143.0, 2026-12-26, #1666, proposed, recommended
 default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
 hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
@@ -694,7 +702,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager marks a dish sold out, or back, from a device (v0.58.0, #1244) | `device token` and a manager's PIN proof |
+| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
@@ -1240,7 +1248,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.144.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.147.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -3361,9 +3369,24 @@ a manager's PIN every time, no new waiter permission.
 - **The proof** (section 5.7) signs `authorization_message(authorized_by, device, subject,
   menu_item_id, changed_at)` with the subject `item_sold_out` for `is_available: false` and
   `item_available` for `true`: a proof that marked a dish never puts it back, and no other proof
-  (a void's, a discount's) marks one. `authorized_by` needs `pos.void` at the device's location. A proof
+  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.145.0; `pos.void`
+  before, and every role that holds `pos.void` holds it) at the device's location. A proof
   that does not check, or a person who may not: `403 forbidden`, nothing changes. A dish that is not sold
   at the device's location: `404`.
+- **Or the cook's own PIN session** (v0.145.0, #1664, proposed, recommended default "cocina-agota"). The
+  cook knows first when a dish runs out, so a person who holds `pos.sold_out` (the kitchen role, and
+  owner, admin and manager) marks it from Cocina with no manager's PIN: the body carries `pin_session`,
+  the PIN session they typed their PIN in (section 5.7), in place of `authorized_by` and
+  `authorization_proof` (one way or the other, never both or neither: `422`). The server checks that
+  the session names this device, that its proof checks with this device's keys, that it holds no
+  different or `identity_unverified` session with that id, that `changed_at` is at or after
+  `started_at` and within `pin_session_max` (12 hours) of it, and that its own clock as the mark
+  arrives is still within those 12 hours plus the clock skew tolerance (a tablet cannot choose the
+  server's clock, so an old or stolen session stops marking when its window ends; the push's rule for
+  every act, #1098). Then the person needs `pos.sold_out` at the device's location. Any of these
+  failing: `403 forbidden`, nothing changes. The audit row names the session's person. The rule is
+  `tamal_pos_core.availability.kitchen_mark_in_window`, with the clock rule `mark_stands`, and the
+  shared vectors `packages/api-contracts/vectors/item_availability.json` hold the database to it.
 - **The clock decides.** `changed_at` is when the PIN was typed, by the device's clock, and it is this
   fact's own clock (like `changed_at` of an order's facts, section 5): the change with the latest one
   wins, whatever the order of arrival. A change with an older clock than the one that stands answers
@@ -3387,7 +3410,7 @@ a manager's PIN every time, no new waiter permission.
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
-### 5.12 A take-out for later (v0.144.0, #1649, proposed, recommended default "para-cuando")
+### 5.12 A take-out for later (v0.147.0, #1649, proposed, recommended default "para-cuando")
 
 A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
 The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes

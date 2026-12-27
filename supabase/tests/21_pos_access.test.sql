@@ -6,9 +6,11 @@ begin;
 select * from no_plan();
 
 -- app.role_permissions: the table of tamal_contracts.permissions -------------------------------
-select is(cardinality(app.role_permissions('owner')), 25, 'owner holds the 25 permissions');
+select is(cardinality(app.role_permissions('owner')), 26, 'owner holds the 26 permissions');
 select is((select array_agg(r::text order by r::text) from unnest(enum_range(null::app.member_role)) r where 'pos.kitchen' = any (app.role_permissions(r::text))),
           array['admin', 'cashier', 'kitchen', 'manager', 'owner', 'waiter'], 'pos.kitchen (TM-1441): the Cocina screen is for everyone but support');
+select is((select array_agg(r::text order by r::text) from unnest(enum_range(null::app.member_role)) r where 'pos.sold_out' = any (app.role_permissions(r::text))),
+          array['admin', 'kitchen', 'manager', 'owner'], 'pos.sold_out (#1664): the kitchen marks a dish agotado; waiters and cashiers still need a manager');
 select is((select array_agg(r::text order by r::text) from unnest(enum_range(null::app.member_role)) r where 'sales.review' = any (app.role_permissions(r::text))),
           array['admin', 'manager', 'owner'], 'sales.review (#344): owner, admin and manager hold it, support does not');
 select is(app.role_permissions('admin'), app.role_permissions('owner'), 'admin holds what the owner holds');
@@ -19,7 +21,7 @@ select is((select array_agg(p order by p) from unnest(app.role_permissions('cash
 select is((select array_agg(p order by p) from unnest(app.role_permissions('waiter')) p),
           array['catalog.read', 'pos.kitchen', 'pos.sell'], 'waiter');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('kitchen')) p),
-          array['catalog.read', 'inventory.count', 'inventory.read', 'inventory.waste', 'pos.kitchen'], 'kitchen');
+          array['catalog.read', 'inventory.count', 'inventory.read', 'inventory.waste', 'pos.kitchen', 'pos.sold_out'], 'kitchen');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('support')) p),
           array['alerts.read', 'catalog.read', 'costing.read', 'inventory.read', 'purchasing.read', 'reports.read'], 'support reads, never sells or approves');
 select is(app.role_permissions('chef'), '{}'::text[], 'an unknown role holds nothing');

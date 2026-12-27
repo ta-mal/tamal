@@ -187,6 +187,10 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        was_available INTEGER NOT NULL CHECK (was_available IN (0, 1)), queued_at INTEGER NOT NULL
      ) STRICT, WITHOUT ROWID`,
   ],
+  // 11. #1664: a mark the cook made from Cocina in her own PIN session, with no manager's PIN:
+  // the session (its JSON) goes to the server in place of a manager's proof (`proof` is empty).
+  // Null on a manager's mark, and on every mark written before this.
+  [`ALTER TABLE availability_pending ADD COLUMN pin_session TEXT`],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

@@ -11,14 +11,23 @@ the latest `changed_at` wins, whatever the order of arrival, so a tablet that wa
 send its mark hours later and a conflicting "hay de nuevo" from another tablet is settled by the
 clocks, not by who arrived last. The back office's own `PATCH` counts as a change at the
 server's clock.
+
+#1664 (proposed, v0.145.0, recommended default "cocina-agota"): the cook knows first, so a person
+who holds `pos.sold_out` (the kitchen role, and owner, admin and manager) marks a dish from Cocina
+with no manager's PIN: the request carries the PIN session they typed their PIN in
+(`pin_session`) in place of `authorized_by` and its proof. The server checks the session's proof
+with this device's keys and that its window still holds by the server's clock
+(`tamal_pos_core.availability.kitchen_mark_in_window`). A manager's PIN now needs `pos.sold_out`
+too (every role that held `pos.void` holds it).
 """
 
+from typing import Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, model_validator
 
 from tamal_contracts.common import Model
-from tamal_contracts.pos import Proof
+from tamal_contracts.pos import PinSession, Proof
 
 SOLD_OUT_PROOF_SUBJECT = "item_sold_out"
 """The manager's PIN proof of a mark signs `tamal_contracts.pin.authorization_message(manager,
@@ -36,10 +45,17 @@ def proof_subject(is_available: bool) -> str:
 
 
 class ItemAvailabilityRequest(Model):
-    """A manager's mark of one dish at the device's location. The manager types their PIN on the
-    tablet that asks: `authorization_proof` signs `authorization_message(authorized_by, device,
-    proof_subject(is_available), menu_item_id, changed_at)`. The person needs `pos.void`, as for
-    every other thing a manager's PIN allows."""
+    """A mark of one dish at the device's location, said by one of two ways, never both:
+
+    - a manager's PIN typed on the tablet that asks: `authorization_proof` signs
+      `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,
+      changed_at)`. The person needs `pos.sold_out` (since v0.145.0; `pos.void` before, and every
+      role that holds `pos.void` holds it);
+    - since v0.145.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
+      screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this
+      device's keys, it must name this device, `changed_at` must be at or after its `started_at`
+      and within the PIN session's 12 hours, and the server's clock as it arrives must still be
+      within them (plus the clock skew tolerance). Else `403`."""
 
     is_available: bool = Field(description="False: sold out ('agotado'). True: back ('hay').")
     changed_at: AwareDatetime = Field(
@@ -49,8 +65,24 @@ class ItemAvailabilityRequest(Model):
         "skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a "
         "dish for good."
     )
-    authorized_by: UUID
-    authorization_proof: Proof
+    authorized_by: UUID | None = Field(
+        default=None, description="The manager who typed their PIN; with `authorization_proof`."
+    )
+    authorization_proof: Proof | None = None
+    pin_session: PinSession | None = Field(
+        default=None,
+        description="Since v0.145.0 (#1664, proposed): the PIN session of the person who marks, "
+        "in place of a manager's `authorized_by` and proof. Its `flags` are ignored.",
+    )
+
+    @model_validator(mode="after")
+    def _one_way(self) -> Self:
+        manager = self.authorized_by is not None or self.authorization_proof is not None
+        if manager and (self.authorized_by is None or self.authorization_proof is None):
+            raise ValueError("authorized_by and authorization_proof go together")
+        if manager == (self.pin_session is not None):
+            raise ValueError("send either a manager's authorized_by and proof, or pin_session")
+        return self
 
 
 class ItemAvailability(Model):

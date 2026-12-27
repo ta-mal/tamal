@@ -1,0 +1,281 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { markAvailability, refusals } from '../../../local/availability';
+import { dishesMatching, soldOutDishes, useMarkMenu } from '../../../local/kitchenMarks';
+import type { MenuEntry } from '../../../local/queries';
+import { onServerClock } from '../../../local/serverClock';
+import { localDb } from '../../../local/store';
+import { S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
+import { Sheet } from '../floor/FloorSheet';
+import { usePosContext } from '../PosContext';
+import { KS } from './soldOutStrings';
+import '../orderSheet.css';
+import './kitchenSoldOut.css';
+
+/** "Deshacer" stays this long after a mark, like the one after "Listo". */
+const UNDO_MS = 5_000;
+
+interface Done {
+  item: MenuEntry;
+  available: boolean;
+}
+
+/**
+ * #1664 (proposed, recommended default "cocina-agota"): Cocina's "Agotar" and "Agotados" chips.
+ * The person at the screen holds `pos.sold_out` (a cook, a manager) and marks with the PIN session
+ * she typed her PIN in, so no manager's PIN: "Agotar", then the dish, is 2 taps; "Agotados", then
+ * "Hay de nuevo", is 2 taps. The mark is the same fact as the menu card's (its own clock, the same
+ * server rule), shown here at once and on every waiter's tablet at its next pull. Nothing shows
+ * for a person without the permission, or with no PIN session (a test's context).
+ */
+export function KitchenSoldOut() {
+  const pos = usePosContext();
+  const menu = useMarkMenu();
+  const [open, setOpen] = useState<'pick' | 'list' | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
+  useEffect(() => {
+    if (done === null) return;
+    const timer = window.setTimeout(() => {
+      setDone(null);
+    }, UNDO_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [done]);
+  const out = useMemo(() => soldOutDishes(menu ?? []), [menu]);
+
+  const session = pos?.pinSession;
+  if (pos === null || session === undefined || !pos.permissions.includes('pos.sold_out')) {
+    return null;
+  }
+
+  async function mark(item: MenuEntry, available: boolean): Promise<boolean> {
+    if (pos === null || session === undefined) return false;
+    setError(null);
+    try {
+      await markAvailability(await localDb(), {
+        itemId: item.id,
+        isAvailable: available,
+        deviceId: pos.deviceId,
+        session,
+        // The server's clock, as the menu card's marks (never before the PIN: markAvailability).
+        nowMs: onServerClock(Date.now()),
+      });
+    } catch {
+      setError(S.pos.menu.mark.failed);
+      return false;
+    }
+    setDone({ item, available });
+    return true;
+  }
+
+  return (
+    <>
+      <div className="cocina-sold-out" role="group" aria-label={KS.agotados}>
+        <button
+          type="button"
+          className="cocina-station cocina-agotar-chip"
+          aria-label={KS.agotarLabel}
+          data-testid="cocina-agotar-chip"
+          onClick={() => {
+            setOpen('pick');
+          }}
+        >
+          {KS.agotar}
+        </button>
+        {out.length > 0 && (
+          <button
+            type="button"
+            className="cocina-station cocina-agotados-chip"
+            aria-label={KS.agotadosLabel(out.length)}
+            data-testid="cocina-agotados-chip"
+            onClick={() => {
+              setOpen('list');
+            }}
+          >
+            {KS.agotados}
+            <b className="cocina-agotados-count">{out.length}</b>
+          </button>
+        )}
+      </div>
+      {done !== null && (
+        <p className="cocina-undo" role="status" data-testid="cocina-sold-out-done">
+          <span>
+            {done.available
+              ? S.pos.menu.mark.markedBack(done.item.name)
+              : S.pos.menu.mark.markedOut(done.item.name)}
+          </span>
+          <button
+            type="button"
+            className="cocina-undo-button"
+            onClick={() => {
+              const { item, available } = done;
+              setDone(null);
+              void mark(item, !available).then((ok) => {
+                if (ok) setDone(null);
+              });
+            }}
+          >
+            {KS.undo}
+          </button>
+        </p>
+      )}
+      {(error ?? refusal) !== null && (
+        <p className="notice notice-error cocina-sold-out-error" role="alert">
+          <span>{error ?? refusal}</span>
+          {error === null && (
+            <button
+              type="button"
+              className="pos-chip"
+              onClick={() => {
+                refusals.say(null);
+              }}
+            >
+              {S.pos.menu.mark.refusedOk}
+            </button>
+          )}
+        </p>
+      )}
+      {open === 'pick' && (
+        <PickSheet
+          menu={menu}
+          onPick={(item) => {
+            void mark(item, false).then((ok) => {
+              if (ok) setOpen(null);
+            });
+          }}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      )}
+      {open === 'list' && (
+        <Sheet
+          title={KS.listTitle}
+          subtitle={KS.listSub}
+          onClose={() => {
+            setOpen(null);
+          }}
+        >
+          <ul className="cocina-agotados" data-testid="cocina-agotados">
+            {out.map((item) => (
+              <li key={item.id} className="cocina-agotados-row">
+                <span className="cocina-agotados-name">{item.name}</span>
+                <button
+                  type="button"
+                  className="cocina-back"
+                  aria-label={KS.backFor(item.name)}
+                  onClick={() => {
+                    void mark(item, true).then((ok) => {
+                      if (ok && out.length === 1) setOpen(null);
+                    });
+                  }}
+                >
+                  {KS.back}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+interface PickProps {
+  menu: ReturnType<typeof useMarkMenu>;
+  onPick: (item: MenuEntry) => void;
+  onClose: () => void;
+}
+
+/** Today's menu: a category's dishes as big buttons, or what a search finds across them. */
+function PickSheet({ menu, onPick, onClose }: PickProps) {
+  const [query, setQuery] = useState('');
+  const [sectionId, setSectionId] = useState<string | null>(null);
+  const sections = menu ?? [];
+  const searching = query.trim() !== '';
+  const section = sections.find((s) => s.id === sectionId) ?? sections[0];
+  const shown = searching ? dishesMatching(sections, query) : (section?.items ?? []);
+
+  return (
+    <Sheet title={KS.pickTitle} subtitle={KS.pickSub} onClose={onClose}>
+      <div className="cocina-pick" data-testid="cocina-agotar-sheet">
+        {menu !== null && sections.length === 0 ? (
+          <p className="hint">{KS.noMenu}</p>
+        ) : (
+          <>
+            <div className="pos-search">
+              <Icon name="search" />
+              <input
+                type="search"
+                value={query}
+                placeholder={KS.search}
+                aria-label={KS.searchLabel}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                }}
+              />
+              {query !== '' && (
+                <button
+                  type="button"
+                  className="pos-search-clear"
+                  onClick={() => {
+                    setQuery('');
+                  }}
+                >
+                  <Icon name="close" />
+                  <span className="pos-sr">{KS.clearSearch}</span>
+                </button>
+              )}
+            </div>
+            {!searching && sections.length > 1 && (
+              <div className="cocina-pick-cats" role="group" aria-label={KS.categories}>
+                {sections.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="pos-chip"
+                    aria-pressed={s.id === section?.id}
+                    onClick={() => {
+                      setSectionId(s.id);
+                    }}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {searching && shown.length === 0 ? (
+              <p className="hint">{KS.noMatch(query.trim())}</p>
+            ) : (
+              <ul className="cocina-pick-dishes">
+                {shown.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="cocina-pick-dish"
+                      disabled={!item.available}
+                      aria-label={item.available ? KS.outFor(item.name) : undefined}
+                      onClick={() => {
+                        onPick(item);
+                      }}
+                    >
+                      <span>{item.name}</span>
+                      {!item.available && <small>{KS.isOut}</small>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

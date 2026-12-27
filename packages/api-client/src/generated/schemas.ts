@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.144.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.147.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -523,6 +523,7 @@ export type Permission =
   | 'pos.shift'
   | 'pos.cash_movement'
   | 'pos.kitchen'
+  | 'pos.sold_out'
   | 'catalog.read'
   | 'catalog.write'
   | 'staff.manage'
@@ -1771,24 +1772,50 @@ export interface ItemAvailability {
 }
 
 /**
- * A manager's mark of one dish at the device's location. The manager types their PIN on the
- * tablet that asks: `authorization_proof` signs `authorization_message(authorized_by, device,
- * proof_subject(is_available), menu_item_id, changed_at)`. The person needs `pos.void`, as for
- * every other thing a manager's PIN allows.
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
  */
-export interface ItemAvailabilityRequest {
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
   /**
-   * HMAC-SHA-256 in base64: proof that a PIN was typed.
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
    * @minLength 44
    * @maxLength 44
    * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
    */
-  authorization_proof: string;
-  authorized_by: string;
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
+}
+
+/**
+ * A mark of one dish at the device's location, said by one of two ways, never both:
+ *
+ * - a manager's PIN typed on the tablet that asks: `authorization_proof` signs
+ *   `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,
+ *   changed_at)`. The person needs `pos.sold_out` (since v0.145.0; `pos.void` before, and every
+ *   role that holds `pos.void` holds it);
+ * - since v0.145.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
+ *   screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this
+ *   device's keys, it must name this device, `changed_at` must be at or after its `started_at`
+ *   and within the PIN session's 12 hours, and the server's clock as it arrives must still be
+ *   within them (plus the clock skew tolerance). Else `403`.
+ */
+export interface ItemAvailabilityRequest {
+  authorization_proof?: string | null;
+  /** The manager who typed their PIN; with `authorization_proof`. */
+  authorized_by?: string | null;
   /** When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. At an equal clock, sold out wins. An instant ahead of the server's clock by more than the clock skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a dish for good. */
   changed_at: string;
   /** False: sold out ('agotado'). True: back ('hay'). */
   is_available: boolean;
+  /** Since v0.145.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
+  pin_session?: PinSession | null;
 }
 
 /**
@@ -2295,7 +2322,7 @@ export interface OrderChangedAt {
   name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
-  /** Since v0.144.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
+  /** Since v0.147.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
   pickup?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
   split?: string | null;
@@ -2511,9 +2538,9 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
-  /** Since v0.144.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  /** Since v0.147.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
   pickup_at?: string | null;
-  /** Since v0.144.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
+  /** Since v0.147.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
   pickup_due_at?: string | null;
   /**
    * @minimum 0
@@ -3312,28 +3339,6 @@ export interface PayrollEntryUpdate {
   period_end?: string | null;
   period_start?: string | null;
   version?: number | null;
-}
-
-/**
- * A person entered with their PIN on a device. The device writes one each time, also
- * with no network, and pushes it like any document: it is how the server can tell, when the
- * work arrives, that the person in `by` was really at that device. Append-only.
- */
-export interface PinSession {
-  device_id: string;
-  /** Set by the server; ignored on push. */
-  flags?: SyncFlag[];
-  id: string;
-  /**
-   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
-   * @minLength 44
-   * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
-   */
-  proof: string;
-  staff_id: string;
-  /** When the PIN was typed, by the device's clock. */
-  started_at: string;
 }
 
 export interface PinSet {

@@ -61,7 +61,7 @@ Proof = Annotated[
 MAX_SHARE_CHECKS = 20
 
 KITCHEN_LEAD_MINUTES = 15
-"""Since v0.144.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
+"""Since v0.147.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
 pickup its dishes reach the kitchen (`Order.pickup_due_at` less this). The one place it is set:
 the tablet reads the same number (`apps/app/src/local/pickup.ts`, held to it by the vectors)."""
 
@@ -599,7 +599,7 @@ class OrderEventKind(StrEnum):
     # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
     # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
     kitchen_recalled = "kitchen_recalled"
-    # Since v0.144.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
+    # Since v0.147.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
     # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
@@ -750,7 +750,7 @@ class OrderChangedAt(Model):
     )
     pickup: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.144.0 (#1649): clock of `pickup_at`. Set it too when going back to "
+        description="Since v0.147.0 (#1649): clock of `pickup_at`. Set it too when going back to "
         '"Ahora".',
     )
     split: AwareDatetime | None = Field(
@@ -796,7 +796,7 @@ class Order(Model):
     )
     pickup_at: AwareDatetime | None = Field(
         default=None,
-        description='Since v0.144.0 (#1649, proposed, recommended default "para-cuando"): when '
+        description='Since v0.147.0 (#1649, proposed, recommended default "para-cuando"): when '
         "the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set "
         "it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it "
         "has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out "
@@ -806,7 +806,7 @@ class Order(Model):
     )
     pickup_due_at: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.144.0 (#1649): the server's, ignored on push. `pickup_at` put on "
+        description="Since v0.147.0 (#1649): the server's, ignored on push. `pickup_at` put on "
         "the server's clock: moved by how far the clock of the device whose push brought that "
         "`pickup_at` was from the server's at that push (`PushRequest.sent_at` against the "
         "receive time), worked out once when the server first holds that change and kept while "

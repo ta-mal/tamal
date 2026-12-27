@@ -16,6 +16,7 @@ import { useKitchenOrders } from '../../../local/useKitchen';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { K } from './kitchenStrings';
+import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
@@ -293,6 +294,7 @@ export function CocinaScreen() {
           {K.listas}
           {listas.length > 0 && <b className="cocina-listas-count">{listas.length}</b>}
         </button>
+        <KitchenSoldOut />
         <span className="cocina-count" role="status">
           {K.count(shown.length)}
         </span>

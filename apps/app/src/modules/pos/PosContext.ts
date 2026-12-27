@@ -1,4 +1,4 @@
-import type { Permission } from '@tamal/api-client';
+import type { Permission, PinSession } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
 import type { PayLinkCall } from '../../local/payLink';
 import type { ReadRefundCall, RefundCall } from '../../local/qrRefund';
@@ -23,6 +23,11 @@ export interface PosContextValue {
    * hers to hand over to the cashier (`Payment.at_table`), not the drawer's until it is received.
    */
   collectsAtTable?: boolean;
+  /**
+   * #1664: the PIN session this person typed their PIN in. A cook (`pos.sold_out`) marks a dish
+   * agotado from Cocina with it, with no manager's PIN. Absent in tests that need none.
+   */
+  pinSession?: PinSession;
   /** Who may allow a void with their PIN, and how that PIN is checked (#168). */
   authority: Authority;
   /** #880: asks the server to refund a QR payment (online only); the tablet saves nothing. */
