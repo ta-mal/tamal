@@ -16,6 +16,7 @@ from tamal_contracts.money import expected_cash
 from tamal_contracts.pos import (
     CashMovement,
     CashMovementKind,
+    DishRefund,
     Order,
     OrderStatus,
     Payment,
@@ -26,6 +27,7 @@ from tamal_contracts.pos import (
 )
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
 from tamal_pos_core.corte_voids import kitchen_voids as kitchen_voids
+from tamal_pos_core.dish_refund import cash_out, drawer_refunds
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.refund_drawer import refund_shift
 from tamal_pos_core.table_cash import (
@@ -110,10 +112,26 @@ def in_drawer_reach(
 
 
 def _drawer(payment: Payment, known: dict[UUID, Shift], closed_weekdays: Collection[int]) -> UUID:
-    named = known.get(payment.shift_id)
-    when = payment.created_at
+    return _drawer_at(payment.shift_id, payment.created_at, known, closed_weekdays)
+
+
+def drawer_at(
+    shift_id: UUID,
+    when: dt.datetime,
+    shifts: Iterable[Shift],
+    *,
+    closed_weekdays: Collection[int] = (),
+) -> UUID:
+    """#1679: `drawer_of`'s rule for money that names `shift_id` at `when` (a dish refund)."""
+    return _drawer_at(shift_id, when, {s.id: s for s in shifts}, closed_weekdays)
+
+
+def _drawer_at(
+    shift_id: UUID, when: dt.datetime, known: dict[UUID, Shift], closed_weekdays: Collection[int]
+) -> UUID:
+    named = known.get(shift_id)
     if named is None or named.close is None or when <= named.close.at:
-        return payment.shift_id
+        return shift_id
     reach = [
         s
         for s in known.values()
@@ -278,6 +296,33 @@ def table_cash_of(
     return table_cash(shift, counted, out, cash_movements, _paid_elsewhere(shift, out, known))
 
 
+def dish_refunds_of(
+    shift: Shift,
+    orders: Iterable[Order],
+    *,
+    shifts: Iterable[Shift],
+    closed_weekdays: Collection[int] = (),
+) -> list[DishRefund]:
+    """#1679 (proposed): the dish refunds of the shift's location's `orders` whose drawer is
+    `shift`'s (`drawer_at` of the refund's `shift_id` and `at`)."""
+    known = {s.id: s for s in shifts} | {shift.id: shift}
+    ours = [o for o in orders if o.location_id == shift.location_id]
+    return drawer_refunds(
+        ours, shift.id, lambda named, when: _drawer_at(named, when, known, closed_weekdays)
+    )
+
+
+def dish_refund_cash(
+    shift: Shift,
+    orders: Iterable[Order],
+    *,
+    shifts: Iterable[Shift],
+    closed_weekdays: Collection[int] = (),
+) -> int:
+    """#1679: the cash (amount and tip) the shift's drawer gave back for refunded dishes."""
+    return cash_out(dish_refunds_of(shift, orders, shifts=shifts, closed_weekdays=closed_weekdays))
+
+
 def expected_cash_of(
     shift: Shift,
     orders: Iterable[Order],
@@ -316,6 +361,8 @@ def expected_cash_of(
         hand_in_worth(pay)
         for pay in refunds_paid_by(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     )
+    # #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back
+    back += dish_refund_cash(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     return expected_cash(
         standing_float(shift),
         cash,

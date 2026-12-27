@@ -38,6 +38,7 @@ from pos_documents import (
 )
 from shift_vectors_cap import ranking_at_the_cap, sums_past_the_cap
 from shift_vectors_carried import carried_take_offs
+from shift_vectors_dish_refunds import REFUND_COLLECTS, dish_refunds
 from shift_vectors_drawer_tips import COLLECTS, drawer_tips
 from shift_vectors_hand_ins import (
     hand_ins,
@@ -595,7 +596,7 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
     hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
-    safe_drops,
+    safe_drops, dish_refunds,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
@@ -700,7 +701,7 @@ def build() -> str:
     cases = []
     for name, why, under_test, shifts, each in _all_cases():
         _, _, _, _, orders, movements, weekdays = each
-        collects = name in COLLECTS
+        collects = name in COLLECTS | REFUND_COLLECTS
         report = _report(shifts, under_test, orders, movements, weekdays, collects)
         # #1632: `waiters_collect` only where it is on, so the older cases read as they did
         where = {"waiters_collect": True} if collects else {}

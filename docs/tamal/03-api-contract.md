@@ -3,12 +3,23 @@
 Date: 2026-12-02. Status: **proposed, v0.152.0** (`API_VERSION` 0.152.0; v0.152.0, 2026-12-26, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
-server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1658's `kitchen_recalled`); a take-out for
+server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
-`20261227010000_pos_order_pickup.sql` (after #1670's `20261226235000` and open PR #1683's `20261227000000`); minimum app version
-0.16.0 (an older tablet's Cocina would show it at once; 0.13.0 and 0.15.0 are #1673's and #1685's); 0.148.0 and 0.149.0 went
-to #1676 and #1690, and open PRs #1694 and #1684 name 0.150.0 and 0.151.0 (#1683 names 0.146.0), so this takes 0.152.0 (it
-held 0.147.0 until #1676 merged first; 0.150.0 and 0.151.0 were each named minutes earlier by #1694 and #1684);
+`20261227030000_pos_order_pickup.sql` (after #1684's `20261227020000` and open PR #1683's `20261227000000`); minimum app version
+0.18.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0 and 0.17.0 are #1673's, #1685's and #1684's); 0.148.0,
+0.149.0 and 0.151.0 went to #1676, #1690 and #1684, and open PR #1694 names 0.150.0 (#1683 names 0.146.0), so this takes
+0.152.0 (it held 0.147.0 until #1676 merged first; 0.150.0 and 0.151.0 were each named minutes earlier by #1694 and #1684);
+v0.151.0, 2026-12-26, #1679, proposed, recommended
+default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
+platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
+proof like a cancel's, `authorized_by` needs `pos.void`); the amount is each dish's `amounts.net` shared by unit with the leftover
+centavos to the first units, in the order of the line's refunds (`tamal_pos_core.dish_refund`, the app's `dishRefund.ts`, vectors
+`dish_refund.json`); a refund over what is left on its payment or of its dishes, or with another amount, is stored and flags
+`sync_conflict`, never refused; the bill and its payments are never rewritten; `ShiftReport.dish_refunds`, `dish_refund_tips`,
+`dish_refund_items` (`DishRefund`), `dish_refund_items_omitted`, by the drawer the refund names (`drawer_of`'s rule; a cash one
+leaves `expected_cash`); a tip given back is owed to nobody and one already paid out is listed in `tips_paid_reversed` (#1592);
+migration `20261227020000_pos_dish_refunded.sql` (the enum value); minimum app 0.17.0 (0.15.0 is on main, 0.16.0 is claimed by #1650); 0.149.0 (#1685) is on main and 0.146.0 and 0.150.0
+are claimed by open PRs #1683, #1694 and #1650, so this takes 0.151.0 (it was 0.147.0, then 0.150.0);
 v0.149.0, 2026-12-26, #1685, proposed (follow-up
 of #1673's "reemplazar"): additive, optional `served.data.remake_ids` (the REHACERs a "Lista para servir" served), and a counted
 `served` finishes what it served in the remake rule like a counted `kitchen_ready`, so a remake of a dish already served is a
@@ -2527,6 +2538,18 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
+- **A dish refunded on a closed bill** (since v0.151.0, #1679, proposed, recommended default
+  "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
+  lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
+  by unit (`money.split_evenly`, the leftover centavos to the first units), in the order of the
+  line's refunds by (`at`, id); a dish sold by weight is refunded whole. Read from the merged
+  document (`tamal_pos_core.dish_refund.standing_refunds`), a refund that names a dish voided or
+  not on the bill, more of a dish than its earlier refunds left, a reversed or unknown payment,
+  more than is left on its payment (amount and tip less its earlier refunds), part of the tip, or
+  an `amount` the rule does not give, is over: stored, counted as given, and the order is
+  `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
+  `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
+  the rule's amount, and give the tip back whole or not at all.
 
 ### 5.6 What a printed ticket needs
 

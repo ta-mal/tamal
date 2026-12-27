@@ -41,6 +41,7 @@ import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
 import { ReopenSheet } from './ReopenSheet';
+import { RefundSheet } from './RefundSheet';
 import { useNow } from '../floor/FloorScreen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
@@ -173,6 +174,8 @@ export function OrderScreen({
   // #169: the dish (or null: the whole order) the discount sheet is open on.
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
+  // #1679: "Devolver un platillo" open on a closed account
+  const [refundingDish, setRefundingDish] = useState(false);
   const [transferring, setTransferring] = useState(false);
   // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
   const [fromBand, setFromBand] = useState(false);
@@ -475,6 +478,7 @@ export function OrderScreen({
       voiding !== null ||
       discounting !== null ||
       reopening ||
+      refundingDish ||
       transferring ||
       naming ||
       cancelling ||
@@ -890,6 +894,9 @@ export function OrderScreen({
                 names={voidInfo.names}
                 weightItems={weightItems}
                 {...(canRemake ? { onRemake: setRemaking } : {})}
+                onRefund={() => {
+                  setRefundingDish(true);
+                }}
                 onReopen={() => {
                   setReopening(true);
                 }}
@@ -909,6 +916,19 @@ export function OrderScreen({
               </>
             )}
           </div>
+        )}
+        {refundingDish && order !== null && pos !== null && (
+          <RefundSheet
+            order={order}
+            authority={pos.authority}
+            onClose={() => {
+              setRefundingDish(false);
+            }}
+            onConfirm={async (input) => {
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+              await commands.refundDish(order.id, input);
+            }}
+          />
         )}
         {reopening && order !== null && pos !== null && (
           <ReopenSheet

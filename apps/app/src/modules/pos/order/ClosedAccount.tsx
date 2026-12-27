@@ -1,6 +1,7 @@
 import { hasPermission, type Order, type OrderLine } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
+import { paymentLeft, refundableLines } from '../../../local/dishRefund';
 import { useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
@@ -32,6 +33,7 @@ export function ClosedAccount({
   names,
   weightItems,
   onRemake,
+  onRefund,
   onReopen,
 }: {
   order: Order;
@@ -39,6 +41,8 @@ export function ClosedAccount({
   weightItems?: ReadonlySet<string> | undefined;
   /** #1597: "Rehacer" on a sent dish of this paid check (it stays closed). Left out: no button. */
   onRemake?: (line: OrderLine) => void;
+  /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
+  onRefund?: (() => void) | undefined;
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
@@ -56,6 +60,13 @@ export function ClosedAccount({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
+  // #1679: "Devolver un platillo" for a person who may take payments, while a dish and a payment
+  // with something left to give back remain
+  const mayRefund =
+    onRefund !== undefined &&
+    mayReprint &&
+    refundableLines(order).length > 0 &&
+    (order.payments ?? []).some((p) => p.reversal == null && paymentLeft(order, p.id) > 0);
   const closed = order.closed_at == null ? null : new Date(order.closed_at);
   const time =
     closed === null || Number.isNaN(closed.getTime())
@@ -180,6 +191,16 @@ export function ClosedAccount({
             onClick={reprint}
           >
             {S.pos.floor.reprint}
+          </button>
+        )}
+        {mayRefund && (
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            data-testid="refund-dish-button"
+            onClick={onRefund}
+          >
+            {S.pos.refund.button}
           </button>
         )}
         {pos !== null && (

@@ -115,12 +115,20 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.15.0')).toBe(true);
   });
 
-  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.16.0 does not read
+  // #1679 (proposed, recommended default "devolver-platillo"): an app from before 0.17.0 knows no
+  // `dish_refunded`: its corte would miss the cash a refund took from the drawer (the expected
+  // cash reads over) and its tips owed would count a tip given back. 0.17.0 is the first that
+  // knows (0.15.0 is #1685's on main; 0.16.0 is claimed by #1650).
+  it('is 0.17.0 or newer, so a tablet that misreads a dish refund’s cash is stopped', () => {
+    expect(atLeast(least ?? '0', '0.17.0')).toBe(true);
+  });
+
+  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.18.0 does not read
   // `pickup_at`: its Cocina shows a take-out for later the moment it is sent, so the kitchen cooks
-  // it at once, and it never prints its ticket at the fire time. 0.16.0 is the first that holds it
-  // (0.12.0 was this PR's until #1673's 0.13.0 merged first; 0.15.0 is #1685's).
-  it('is 0.16.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
-    expect(atLeast(least ?? '0', '0.16.0')).toBe(true);
+  // it at once, and it never prints its ticket at the fire time. 0.18.0 is the first that holds it
+  // (this PR held 0.12.0 and 0.16.0 until #1673's 0.13.0 and #1679's 0.17.0 merged first).
+  it('is 0.18.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
+    expect(atLeast(least ?? '0', '0.18.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

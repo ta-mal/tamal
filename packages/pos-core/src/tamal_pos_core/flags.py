@@ -33,6 +33,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
+from tamal_pos_core.dish_refund import refunds_off
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
@@ -211,9 +212,10 @@ def _order_has_permissions(
         for event in order.events
         if event.kind in KITCHEN_EVENTS and event.by in staff
     ]
-    # A manager's vouch for a marked event (#1580): its authorizer needs `pos.void`, always.
+    # A manager's vouch for a marked event (#1580), and a dish refunded on a closed bill (#1679,
+    # proposed): its authorizer needs `pos.void`, always.
     for event in order.events:
-        if event.kind is OrderEventKind.event_vouched:
+        if event.kind in (OrderEventKind.event_vouched, OrderEventKind.dish_refunded):
             if event.authorized_by is None:
                 return False
             needs.append((Permission.pos_void, event.authorized_by, None))
@@ -342,6 +344,8 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         or reversed_while_closed(order)
         # stored open with a close nobody reopened (#848)
         or open_after_closing(order, tolerance)
+        # #1679 (proposed): a dish refund that gave back more than was left, or another amount
+        or refunds_off(order)
     )
 
 

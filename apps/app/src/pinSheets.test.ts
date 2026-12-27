@@ -21,7 +21,8 @@ const asks: [string, (name: string) => string][] = [
 ];
 
 // The screens under modules/pos that call those words (raise it with a new PIN sheet).
-const FILES_THAT_ASK = 12; // #1580: Cocina's VouchSheet uses the sold-out words
+// #1580: Cocina's VouchSheet uses the sold-out words; #1679: the refund sheet asks too
+const FILES_THAT_ASK = 13;
 
 describe('PIN boxes name no one the waiter did not pick', () => {
   for (const [what, ask] of asks) {
