@@ -10,7 +10,7 @@ import {
   vouchedIds,
 } from '../modules/pos/order/allergy';
 import { remadeLine } from './corteRemakes';
-import { namedByRecalls, readyLineIds, readyRemakeIds } from './kitchenRecall';
+import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 import { type Replacements, replacementsOf } from './remakeReplaces';
 
@@ -20,8 +20,10 @@ import { type Replacements, replacementsOf } from './remakeReplaces';
  * A ticket is what the order's `sent` event of a station says (its `line_ids`). "Listo" adds a
  * `kitchen_ready` event naming those lines (contract 5.6), so it syncs like any fact and every
  * Cocina screen of the location agrees. A line is ready when some such event names it and no
- * "Volver a cocina" took that event back (#1658, `kitchenRecall.ts`). Nothing here reads a clock
- * but the one it is given.
+ * "Volver a cocina" took that event back (#1658, `kitchenRecall.ts`). #1712: a cook marks one
+ * dish done (a "Listo" naming only it) and takes one dish back (a recall with `line_ids`); the
+ * ticket stays while any of its dishes is not ready. Nothing here reads a clock but the one it is
+ * given.
  */
 
 /** How long a sent ticket stays on the screen with no "Listo": a shift's worth, never forever. */
@@ -164,6 +166,15 @@ export interface KitchenLineView {
    * "REEMPLAZADO · ver REHACER", and makes the REHACER instead.
    */
   replaced: boolean;
+  /**
+   * #1712: a counted "Listo" marks this dish ready (the cook tapped it done, or the ticket's
+   * "Listo"): checked and struck on Cocina, counted on the table's tile.
+   */
+  done: boolean;
+  /** #1712: the counted "Listo" events marking it: what taking only this dish back names. */
+  doneBy: string[];
+  /** #1712: how many plates the line is ("2 de 3 listos"): its whole quantity, 1 by weight. */
+  plates: number;
 }
 
 export interface KitchenTicketView {
@@ -174,7 +185,10 @@ export interface KitchenTicketView {
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;
-  /** The ids the "Listo" names: the lines as they were sent, but those replaced (#1673). */
+  /**
+   * The ids the "Listo" names: the lines as they were sent, but those replaced (#1673) and, #1712,
+   * those already done ("Listo lo que falta").
+   */
   lineIds: string[];
   lines: KitchenLineView[];
   /** The station already got a ticket of this order before this one. */
@@ -268,6 +282,7 @@ export function kitchenLineView(
   weightItems: ReadonlySet<string>,
 ): KitchenLineView {
   const sold = line.short_name?.trim();
+  const count = Number(line.qty);
   return {
     id: line.id,
     qty: formatLineQty(line, weightItems),
@@ -281,6 +296,15 @@ export function kitchenLineView(
     voided: line.void != null,
     soldOut: false,
     replaced: false,
+    done: false,
+    doneBy: [],
+    plates:
+      line.sold_by_weight === true ||
+      weightItems.has(line.menu_item_id) ||
+      !Number.isInteger(count) ||
+      count < 1
+        ? 1
+        : count,
   };
 }
 
@@ -371,8 +395,9 @@ export function kitchenTickets(
   for (const order of orders) {
     const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
-    // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket.
-    const ready = readyLineIds(order, kitchen);
+    // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket. #1712: nor
+    // the dish a recall of some dishes took back; each ready dish with the "Listo" marking it.
+    const cover = readyCoverOf(order, kitchen);
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
@@ -386,7 +411,7 @@ export function kitchenTickets(
         ? listed.filter((id): id is string => typeof id === 'string')
         : [];
       const open = ids.filter((id) => !replaced.firstTickets.has(id));
-      if (ids.length === 0 || open.every((id) => ready.has(id))) return;
+      if (ids.length === 0 || open.every((id) => cover.has(id))) return;
       const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
       const shown = [...liveLineIds(order, ids)]
         .map((id) => byId.get(id))
@@ -410,16 +435,21 @@ export function kitchenTickets(
         stationId,
         sentAt: event.at,
         // #1673: its "Listo" names only what is still cooked here, so it never reads as the
-        // replaced dish cooked (that would make the REHACER a dish of its own).
-        lineIds: open,
+        // replaced dish cooked (that would make the REHACER a dish of its own). #1712: nor what
+        // is done already: "Listo lo que falta".
+        lineIds: open.filter((id) => !cover.has(id)),
         lines: shown.map((line) => {
           const voided = cancelled || line.void != null;
+          const struck = replaced.firstTickets.has(line.id);
+          const doneBy = struck ? [] : (cover.get(line.id) ?? []);
           return {
             ...kitchenLineView(line, weightItems),
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: !voided && soldOutOf(line),
-            replaced: replaced.firstTickets.has(line.id),
+            replaced: struck,
+            done: doneBy.length > 0,
+            doneBy,
           };
         }),
         addition: index > 0,

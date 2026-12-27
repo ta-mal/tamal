@@ -3,6 +3,7 @@ import {
   KITCHEN_SLOW_MIN,
   kitchenTickets,
   minutesSince,
+  type KitchenLineView,
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
 import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas';
@@ -11,6 +12,7 @@ import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
+import { CocinaTicket, tappable } from './CocinaTicket';
 import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
@@ -37,6 +39,11 @@ interface Held {
   title: string;
   /** The "Listo" is written; the ticket stays hidden until the list drops it. */
   saved: boolean;
+}
+
+/** #1712: one dish of one ticket on this screen. */
+function dishKey(ticket: KitchenTicketView, line: KitchenLineView): string {
+  return `${ticket.key}:${line.id}`;
 }
 
 function remembered(): string | null {
@@ -83,6 +90,8 @@ export function CocinaScreen() {
   const [listasOpen, setListasOpen] = useState(false);
   const [recalling, setRecalling] = useState<ReadonlySet<string>>(() => new Set());
   const [recalled, setRecalled] = useState<string | null>(null);
+  // #1712: dishes tapped and still saving, by `dishKey`, with the state they were tapped to.
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const timers = useRef(new Map<string, { timer: number; ticket: KitchenTicketView }>());
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
@@ -156,6 +165,15 @@ export function CocinaScreen() {
       const keep = all.filter((h) => !h.saved || live.has(h.ticket.key));
       return keep.length === all.length ? all : keep;
     });
+    // #1712: a dish tap shows its new state until the list itself reads it (or the ticket left).
+    const shownNow = new Map<string, boolean>();
+    for (const ticket of tickets) {
+      for (const line of ticket.lines) shownNow.set(dishKey(ticket, line), line.done);
+    }
+    setToggled((all) => {
+      const keep = new Map([...all].filter(([key, done]) => shownNow.get(key) === !done));
+      return keep.size === all.size ? all : keep;
+    });
   }, [tickets]);
 
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
@@ -204,6 +222,58 @@ export function CocinaScreen() {
       // One saved and held hidden must not keep the ticket hidden now that it is back.
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
       setRecalled(K.recalled(orderTitle(row.order)));
+      setListasOpen(false);
+    } catch {
+      setError(K.recallFailed);
+    } finally {
+      setRecalling((all) => {
+        const next = new Set(all);
+        next.delete(row.key);
+        return next;
+      });
+    }
+  }
+
+  // #1712: one tap on a dish saves at once: done (a "Listo" naming that dish) or, on a done dish,
+  // taken back (a recall naming only it). It shows the new state while it saves. The last dish
+  // still to make is the ticket's "Listo" (5 s "Deshacer", then Listas).
+  async function dish(ticket: KitchenTicketView, line: KitchenLineView) {
+    const key = dishKey(ticket, line);
+    if (toggled.has(key) || commands === null) return;
+    const doneOf = (l: KitchenLineView) => toggled.get(dishKey(ticket, l)) ?? l.done;
+    const left = ticket.lines.filter((l) => tappable(l) && !doneOf(l));
+    if (!line.done && left.length === 1 && left[0]?.id === line.id) {
+      ready(ticket);
+      return;
+    }
+    setError(null);
+    setToggled((all) => new Map(all).set(key, !line.done));
+    try {
+      if (line.done) {
+        await commands.recallKitchenDish(ticket.orderId, ticket.stationId, line.id, line.doneBy);
+      } else {
+        await commands.markKitchenReady(ticket.orderId, ticket.stationId, [line.id]);
+      }
+    } catch {
+      setError(line.done ? K.dishUndoFailed : K.dishFailed);
+      setToggled((all) => {
+        const next = new Map(all);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
+  // #1712: "Volver" on one dish of a Listas row: only that dish goes back; the rest stays done.
+  async function recallDish(row: ReadyTicketView, line: KitchenLineView) {
+    setError(null);
+    setRecalling((all) => new Set(all).add(row.key));
+    undo(row.key);
+    try {
+      if (commands === null) throw new Error('no order commands');
+      await commands.recallKitchenDish(row.orderId, row.stationId, line.id, line.doneBy);
+      setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
+      setRecalled(K.dishRecalled(`${line.qty} ${line.name}`, orderTitle(row.order)));
       setListasOpen(false);
     } catch {
       setError(K.recallFailed);
@@ -304,6 +374,9 @@ export function CocinaScreen() {
           onRecall={(row) => {
             void recall(row);
           }}
+          onRecallDish={(row, line) => {
+            void recallDish(row, line);
+          }}
           onClose={() => {
             setListasOpen(false);
           }}
@@ -317,140 +390,30 @@ export function CocinaScreen() {
         <ol className="cocina-list">
           {shown.map((ticket) => {
             const minutes = minutesSince(ticket.sentAt, now);
-            const title = orderTitle(ticket.order);
             return (
-              <li
+              <CocinaTicket
                 key={ticket.key}
-                className="cocina-ticket"
-                data-testid="cocina-ticket"
-                data-order={ticket.orderId}
-                data-pace={minutes >= LATE_MIN ? 'late' : minutes >= SLOW_MIN ? 'slow' : 'ok'}
-              >
-                <header className="cocina-head">
-                  <strong className="cocina-title">{title}</strong>
-                  <span className="cocina-age">{K.ago(minutes)}</span>
-                  {ticket.remake !== null ? (
-                    <span className="cocina-tag is-remake" data-testid="cocina-remake-tag">
-                      {K.remakeTag}
-                    </span>
-                  ) : (
-                    ticket.addition && <span className="cocina-tag">{K.addition}</span>
-                  )}
-                  {ticket.allergyLineIds.length > 0 && (
-                    <span className="cocina-tag is-allergy" data-testid="cocina-allergy-tag">
-                      {K.allergyTag}
-                    </span>
-                  )}
-                </header>
-                {ticket.remake?.replaces === true && (
-                  <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
-                    {K.remakeReplaces}
-                  </p>
-                )}
-                <ul className="cocina-lines">
-                  {ticket.lines.map((line) => (
-                    <li
-                      key={line.id}
-                      className="cocina-line"
-                      data-voided={line.voided}
-                      data-replaced={line.replaced}
-                    >
-                      <span className="cocina-dish">
-                        <b>{line.qty}</b>{' '}
-                        {line.voided || line.replaced ? <s>{line.name}</s> : line.name}
-                      </span>
-                      {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
-                      {line.replaced && !line.voided && (
-                        <span className="cocina-replaced" data-testid="cocina-replaced">
-                          {K.replacedTag}
-                        </span>
-                      )}
-                      {line.soldOut && (
-                        <span className="cocina-void" data-testid="cocina-sold-out">
-                          {K.soldOut}
-                        </span>
-                      )}
-                      {line.modifiers.map((modifier) => (
-                        <span key={modifier} className="cocina-mod">
-                          + {modifier}
-                        </span>
-                      ))}
-                      {line.allergy !== null && !line.voided && (
-                        <span className="cocina-allergy" data-testid="cocina-allergy">
-                          {K.allergy(line.allergy)}
-                        </span>
-                      )}
-                      {line.note !== null && <span className="cocina-note">{line.note}</span>}
-                      {line.seat !== null && (
-                        <span className="cocina-seat">{K.seat(line.seat)}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {ticket.remake?.change != null && (
-                  <p className="cocina-remake-line" data-testid="cocina-remake-change">
-                    {K.remakeChange(ticket.remake.change)}
-                  </p>
-                )}
-                {ticket.remake?.reason != null && (
-                  <p className="cocina-remake-reason" data-testid="cocina-remake-reason">
-                    {K.remakeReason(ticket.remake.reason)}
-                  </p>
-                )}
-                {ticket.doubtful.map((doubt) => {
-                  const what = doubt.kind === 'kitchen_ready' ? K.ready : K.check;
-                  const who = names.get(doubt.by) ?? K.someone;
-                  return (
-                    <p key={doubt.eventId} className="cocina-doubt" data-testid="cocina-doubt">
-                      <span>{K.doubt(what, who)}</span>
-                      {pos !== null && (
-                        <button
-                          type="button"
-                          className="cocina-doubt-button"
-                          aria-label={K.vouchFor(what, who)}
-                          onClick={() => {
-                            setVouching({
-                              orderId: ticket.orderId,
-                              eventId: doubt.eventId,
-                              what,
-                              who,
-                            });
-                          }}
-                        >
-                          {K.vouch}
-                        </button>
-                      )}
-                    </p>
-                  );
-                })}
-                {ticket.allergyLineIds.length > 0 &&
-                  (ticket.allergyChecked || checking.has(ticket.key) ? (
-                    <p className="cocina-checked" role="status" data-testid="cocina-checked">
-                      {K.checked}
-                    </p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="cocina-check"
-                      aria-label={K.checkFor(title)}
-                      onClick={() => {
-                        void check(ticket);
-                      }}
-                    >
-                      {K.check}
-                    </button>
-                  ))}
-                <button
-                  type="button"
-                  className="cocina-ready"
-                  aria-label={K.readyFor(title)}
-                  onClick={() => {
-                    ready(ticket);
-                  }}
-                >
-                  {K.ready}
-                </button>
-              </li>
+                ticket={ticket}
+                title={orderTitle(ticket.order)}
+                minutes={minutes}
+                pace={minutes >= LATE_MIN ? 'late' : minutes >= SLOW_MIN ? 'slow' : 'ok'}
+                doneOf={(line) => toggled.get(dishKey(ticket, line)) ?? line.done}
+                nameOf={(staffId) => names.get(staffId) ?? K.someone}
+                canVouch={pos !== null}
+                checking={checking.has(ticket.key)}
+                onDish={(line) => {
+                  void dish(ticket, line);
+                }}
+                onReady={() => {
+                  ready(ticket);
+                }}
+                onCheck={() => {
+                  void check(ticket);
+                }}
+                onVouch={(ask) => {
+                  setVouching({ orderId: ticket.orderId, ...ask });
+                }}
+              />
             );
           })}
         </ol>

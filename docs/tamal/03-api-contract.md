@@ -1,6 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.158.0** (`API_VERSION` 0.158.0; v0.158.0, 2026-12-27, #1693, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.162.0** (`API_VERSION` 0.162.0; v0.162.0, 2026-12-27, #1712, proposed, recommended
+default (waiter loop r28, change to design 08 section 5.10) "listo-por-platillo": additive, a cook marks one dish of a Cocina
+ticket done (a `kitchen_ready` naming only its line) and takes one dish back with an optional `kitchen_recalled.data.line_ids`
+(only those dishes of the "Listo" events it names; the rest of each, and its `remake_ids`, still count; left out or null, the
+whole "Listo"); see "A 'Listo' taken back"; shared vectors `kitchen_recall.json` and `remake_replaces.json`; no migration;
+minimum app 0.22.0 (an app before it reads a dish taken back as its whole "Listo" taken back: its Cocina shows the ticket's
+other dishes as still to cook and its tile never says "Lista para servir" for it, and its Rehacer of a dish still done would
+replace instead of being a REHACER of its own; 0.19.0 is on main, 0.20.0 and 0.21.0 are claimed by #1703 and #1650);
+0.158.0 is on main and open PRs #1700, #1703, #1650 and #1710 claim up to 0.161.0, so this takes 0.162.0;
+v0.158.0, 2026-12-27, #1693, proposed, recommended
 default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
 no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
 with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
@@ -2708,6 +2717,19 @@ recall before the "Listo" included. Its `by` needs `pos.kitchen`, like "Listo" (
 stored and flagged `permission_missing`, never refused), and a recall counts by "Listo"'s own rule: not
 one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
 list shows without `pos.kitchen`; a person the list no longer has still counts.
+
+**One dish done, one dish taken back** (since v0.162.0, #1712, proposed, recommended default
+"listo-por-platillo", waiter loop r28). A cook taps one dish of a Cocina ticket to mark it done: a
+`kitchen_ready` naming only that line. The ticket leaves Cocina once a counted `kitchen_ready` names each
+of its dishes; the last dish's tap names everything left of the ticket. Tapping a done dish again, or
+"Volver a cocina" on one dish of a ticket on "Listas", adds a `kitchen_recalled` whose optional
+`data.line_ids` names that dish (canonical form): it takes back only those dishes of each `kitchen_ready`
+it names in `event_ids`, and the rest of each, its `remake_ids` included, still count. A `line_ids` left
+out or null takes the whole `kitchen_ready` back, as above; one that is not a list, or names none of its
+lines, takes nothing back. Each recall only subtracts from the events it names, so two screens taking
+back different dishes of one ticket both stay back, in any order of arrival; a later `kitchen_ready` of
+the dish counts again. A dish counts as "Listo" for the remake rule ("A remake replaces a ticket still
+open") exactly when it is ready here. Same permission and counting rule as any recall.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

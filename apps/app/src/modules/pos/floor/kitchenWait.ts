@@ -26,8 +26,12 @@ import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
 export { KITCHEN_SLOW_MIN };
 
 export type KitchenWait =
-  /** Food is in the kitchen: whole minutes since the oldest dish still waiting was sent. */
-  | { state: 'waiting'; minutes: number; slow: boolean }
+  /**
+   * Food is in the kitchen: whole minutes since the oldest dish still waiting was sent. #1712:
+   * `done`, only while some but not all of the dishes waiting to be served are marked done, in
+   * plates ("2 de 3 listos").
+   */
+  | { state: 'waiting'; minutes: number; slow: boolean; done?: { ready: number; total: number } }
   /** Every dish that was sent has its "Listo". */
   | { state: 'ready' };
 
@@ -79,6 +83,14 @@ interface Ticket {
   /** #1685: the REHACERs still standing of its unserved dishes a "Rehacer" replaced. */
   remakeIds: string[];
   ready: boolean;
+  /** #1712: plates of its unserved dishes, and how many of them are marked done. */
+  plates: { ready: number; total: number };
+}
+
+/** #1712: a line's plates: its whole quantity, else 1 (a dish by weight). */
+function platesOf(line: OrderLine): number {
+  const count = Number(line.qty);
+  return line.sold_by_weight !== true && Number.isInteger(count) && count >= 1 ? count : 1;
 }
 
 /**
@@ -130,6 +142,13 @@ function waitingTickets(
           replaced.ready.has(line.id) ? (replaced.standing.get(line.id) ?? []) : [],
         ),
         ready: ids.every((id) => ready.has(id)),
+        plates: unserved.reduce(
+          (sum, line) => ({
+            ready: sum.ready + (ready.has(line.id) ? platesOf(line) : 0),
+            total: sum.total + platesOf(line),
+          }),
+          { ready: 0, total: 0 },
+        ),
       });
     }
   }
@@ -159,7 +178,11 @@ export function kitchenWaitOf(
   }
   if (oldest === null) return { state: 'ready' };
   const minutes = minutesSince(new Date(oldest).toISOString(), nowMs);
-  return { state: 'waiting', minutes, slow: minutes >= KITCHEN_SLOW_MIN };
+  const waiting = { state: 'waiting', minutes, slow: minutes >= KITCHEN_SLOW_MIN } as const;
+  // #1712: "2 de 3 listos" while the cook has marked some dishes, not all.
+  const ready = tickets.reduce((sum, ticket) => sum + ticket.plates.ready, 0);
+  const total = tickets.reduce((sum, ticket) => sum + ticket.plates.total, 0);
+  return ready > 0 && ready < total ? { ...waiting, done: { ready, total } } : waiting;
 }
 
 /**

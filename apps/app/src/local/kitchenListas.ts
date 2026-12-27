@@ -8,7 +8,7 @@ import {
   replacementsAt,
   stationOf,
 } from './kitchenDocs';
-import { countedReady, idsOf } from './kitchenRecall';
+import { countedReady, countedReadyLines, idsOf } from './kitchenRecall';
 import { liveLineIds } from './orderDocs';
 
 /**
@@ -46,11 +46,14 @@ export interface ReadyTicketView {
   replaced: boolean;
 }
 
-/** Each id a counted "Listo" names (`line_ids` or `remake_ids`), with the events naming it. */
-function coverOf(events: readonly OrderEvent[], field: 'line_ids' | 'remake_ids') {
+/**
+ * Each id a counted "Listo" names, with the events naming it: its `remake_ids`, or (#1712) the
+ * `line_ids` it still marks ready (`countedReadyLines`: not a dish a recall took back from it).
+ */
+function coverOf(marks: readonly { event: OrderEvent; ids: readonly string[] }[]) {
   const cover = new Map<string, OrderEvent[]>();
-  for (const event of events) {
-    for (const id of idsOf(event.data?.[field])) {
+  for (const { event, ids } of marks) {
+    for (const id of ids) {
       const naming = cover.get(id);
       if (naming === undefined) cover.set(id, [event]);
       else naming.push(event);
@@ -96,8 +99,12 @@ export function readyTickets(
     // #1673: a ticket a "Rehacer" replaced is off the pending list too, so it is here, struck.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     if (counted.length === 0 && replaced.by.size === 0) continue;
-    const byLine = coverOf(counted, 'line_ids');
-    const byRemake = coverOf(counted, 'remake_ids');
+    const byLine = coverOf(
+      countedReadyLines(order, kitchen).map(({ event, lineIds }) => ({ event, ids: lineIds })),
+    );
+    const byRemake = coverOf(
+      counted.map((event) => ({ event, ids: idsOf(event.data?.remake_ids) })),
+    );
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
       if (Date.parse(event.at) < sentSince || stationOf(event, stations) !== stationId) continue;
@@ -110,10 +117,17 @@ export function readyTickets(
           .map((id) => byId.get(id))
           .filter((line): line is OrderLine => line !== undefined);
         if (shown.length === 0) continue;
-        const lines = shown.map((line) => ({
-          ...kitchenLineView(line, weightItems),
-          replaced: replaced.firstTickets.has(line.id),
-        }));
+        const lines = shown.map((line) => {
+          const struck = replaced.firstTickets.has(line.id);
+          // #1712: the "Listo" events marking each dish, which its own "Volver a cocina" names.
+          const doneBy = struck ? [] : [...new Set((byLine.get(line.id) ?? []).map((e) => e.id))];
+          return {
+            ...kitchenLineView(line, weightItems),
+            replaced: struck,
+            done: doneBy.length > 0,
+            doneBy,
+          };
+        });
         const covering = ids.flatMap((id) => byLine.get(id) ?? []);
         const replacing = ids.flatMap((id) => replaced.by.get(id) ?? []);
         const head = { ...base, sentAt: event.at, lines, remake: false };

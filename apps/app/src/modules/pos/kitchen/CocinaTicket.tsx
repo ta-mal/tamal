@@ -1,0 +1,214 @@
+import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
+import { K } from './kitchenStrings';
+
+/** #1580: the doubtful kitchen event a manager is asked to confirm. */
+export interface VouchAsk {
+  eventId: string;
+  what: string;
+  who: string;
+}
+
+interface CocinaTicketProps {
+  ticket: KitchenTicketView;
+  title: string;
+  minutes: number;
+  pace: 'ok' | 'slow' | 'late';
+  /** #1712: each dish as it shows now: done, with this screen's taps still saving counted. */
+  doneOf: (line: KitchenLineView) => boolean;
+  /** #1580: names of the staff, for "Listo de Chuy sin comprobar". */
+  nameOf: (staffId: string) => string;
+  /** #1580: a manager can confirm here (a PIN pad is reachable). */
+  canVouch: boolean;
+  checking: boolean;
+  onDish: (line: KitchenLineView) => void;
+  onReady: () => void;
+  onCheck: () => void;
+  onVouch: (ask: VouchAsk) => void;
+}
+
+/** #1712: a dish the cook can tap done or back: not cancelled, not replaced by a REHACER. */
+export function tappable(line: KitchenLineView): boolean {
+  return !line.voided && !line.replaced;
+}
+
+/**
+ * One Cocina ticket (TM-1407): the table or order, how long ago it was sent, its dishes and a big
+ * "Listo". #1712 (proposed, recommended default "listo-por-platillo"): each dish is a button;
+ * one tap marks it done (check, struck, grey, "Deshacer" on it) and one more takes it back. Once
+ * some are done the big button reads "Listo lo que falta (1)".
+ */
+export function CocinaTicket({
+  ticket,
+  title,
+  minutes,
+  pace,
+  doneOf,
+  nameOf,
+  canVouch,
+  checking,
+  onDish,
+  onReady,
+  onCheck,
+  onVouch,
+}: CocinaTicketProps) {
+  const live = ticket.lines.filter(tappable);
+  const anyDone = live.some(doneOf);
+  const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
+  return (
+    <li
+      className="cocina-ticket"
+      data-testid="cocina-ticket"
+      data-order={ticket.orderId}
+      data-pace={pace}
+    >
+      <header className="cocina-head">
+        <strong className="cocina-title">{title}</strong>
+        <span className="cocina-age">{K.ago(minutes)}</span>
+        {ticket.remake !== null ? (
+          <span className="cocina-tag is-remake" data-testid="cocina-remake-tag">
+            {K.remakeTag}
+          </span>
+        ) : (
+          ticket.addition && <span className="cocina-tag">{K.addition}</span>
+        )}
+        {ticket.allergyLineIds.length > 0 && (
+          <span className="cocina-tag is-allergy" data-testid="cocina-allergy-tag">
+            {K.allergyTag}
+          </span>
+        )}
+      </header>
+      {ticket.remake?.replaces === true && (
+        <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
+          {K.remakeReplaces}
+        </p>
+      )}
+      <ul className="cocina-lines">
+        {ticket.lines.map((line) => {
+          const done = tappable(line) && doneOf(line);
+          const dish = `${line.qty} ${line.name}`;
+          const body = <LineBody line={line} done={done} />;
+          return (
+            <li
+              key={line.id}
+              className="cocina-line"
+              data-voided={line.voided}
+              data-replaced={line.replaced}
+              data-done={done}
+              data-testid="cocina-line"
+            >
+              {tappable(line) ? (
+                <button
+                  type="button"
+                  className="cocina-line-tap"
+                  aria-pressed={done}
+                  aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
+                  onClick={() => {
+                    onDish(line);
+                  }}
+                >
+                  {body}
+                </button>
+              ) : (
+                body
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {ticket.remake?.change != null && (
+        <p className="cocina-remake-line" data-testid="cocina-remake-change">
+          {K.remakeChange(ticket.remake.change)}
+        </p>
+      )}
+      {ticket.remake?.reason != null && (
+        <p className="cocina-remake-reason" data-testid="cocina-remake-reason">
+          {K.remakeReason(ticket.remake.reason)}
+        </p>
+      )}
+      {ticket.doubtful.map((doubt) => {
+        const what = doubt.kind === 'kitchen_ready' ? K.ready : K.check;
+        const who = nameOf(doubt.by);
+        return (
+          <p key={doubt.eventId} className="cocina-doubt" data-testid="cocina-doubt">
+            <span>{K.doubt(what, who)}</span>
+            {canVouch && (
+              <button
+                type="button"
+                className="cocina-doubt-button"
+                aria-label={K.vouchFor(what, who)}
+                onClick={() => {
+                  onVouch({ eventId: doubt.eventId, what, who });
+                }}
+              >
+                {K.vouch}
+              </button>
+            )}
+          </p>
+        );
+      })}
+      {ticket.allergyLineIds.length > 0 &&
+        (ticket.allergyChecked || checking ? (
+          <p className="cocina-checked" role="status" data-testid="cocina-checked">
+            {K.checked}
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="cocina-check"
+            aria-label={K.checkFor(title)}
+            onClick={onCheck}
+          >
+            {K.check}
+          </button>
+        ))}
+      <button
+        type="button"
+        className="cocina-ready"
+        aria-label={K.readyFor(title)}
+        onClick={onReady}
+      >
+        {anyDone && rest > 0 ? K.readyRest(rest) : K.ready}
+      </button>
+    </li>
+  );
+}
+
+/** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */
+function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
+  return (
+    <>
+      <span className="cocina-dish">
+        {done && (
+          <span className="cocina-check-mark" aria-hidden="true">
+            ✓
+          </span>
+        )}
+        <b>{line.qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
+        {done && <span className="cocina-dish-undo">{K.undo}</span>}
+      </span>
+      {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
+      {line.replaced && !line.voided && (
+        <span className="cocina-replaced" data-testid="cocina-replaced">
+          {K.replacedTag}
+        </span>
+      )}
+      {line.soldOut && (
+        <span className="cocina-void" data-testid="cocina-sold-out">
+          {K.soldOut}
+        </span>
+      )}
+      {line.modifiers.map((modifier) => (
+        <span key={modifier} className="cocina-mod">
+          + {modifier}
+        </span>
+      ))}
+      {line.allergy !== null && !line.voided && (
+        <span className="cocina-allergy" data-testid="cocina-allergy">
+          {K.allergy(line.allergy)}
+        </span>
+      )}
+      {line.note !== null && <span className="cocina-note">{line.note}</span>}
+      {line.seat !== null && <span className="cocina-seat">{K.seat(line.seat)}</span>}
+    </>
+  );
+}

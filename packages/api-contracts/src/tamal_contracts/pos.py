@@ -557,6 +557,9 @@ class OrderEventKind(StrEnum):
     # proposed) its `by` needs `pos.kitchen`: stored and flagged `permission_missing` without.
     # Since v0.129.0 (#1597, proposed) `data.remake_ids` may list `line_remade` events of the
     # order: "Listo" on a REHACER ticket names the remake there, with `line_ids` empty.
+    # Since v0.162.0 (#1712, proposed, recommended default): a cook marks one dish of a ticket
+    # done with one tap; that `kitchen_ready` names only its line. The ticket leaves Cocina once
+    # every dish of it is named by a counted one; the last dish's tap names what is left.
     kitchen_ready = "kitchen_ready"
     # Since v0.103.0 (#1543, proposed): a waiter tapped "Lista para servir" on a table's tile and
     # the dishes went to the table. `data` is `{line_ids}`. Added like any event (union by id); a
@@ -611,6 +614,11 @@ class OrderEventKind(StrEnum):
     # `pos.kitchen`, like "Listo": stored and flagged `permission_missing` without it, never
     # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
     # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
+    # Since v0.162.0 (#1712, proposed, recommended default): an optional `data.line_ids` takes
+    # back only those dishes (each id in its canonical form) of the "Listo" events it names; the
+    # rest of each, and its `remake_ids`, still count. Left out or null: the whole "Listo", as
+    # before; not a list, or naming none of its lines: nothing. Each recall only subtracts, so
+    # two screens taking back different dishes both stay back, in any order of arrival.
     kitchen_recalled = "kitchen_recalled"
     # Since v0.151.0 (#1679, proposed, recommended default "devolver-platillo"): "Devolver un
     # platillo" on a closed bill: dishes given back to the guest after paying, the money returned

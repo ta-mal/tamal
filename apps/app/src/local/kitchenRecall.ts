@@ -19,18 +19,51 @@ import { type Actor, eventOf, instantOf, saved } from './orderDocs';
 /** An id in its canonical spelling (lowercase, hyphens), as the server compares it. */
 const CANONICAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Every event id a counted recall of the order names, whatever the event is. */
-export function namedByRecalls(order: Pick<Order, 'events'>, kitchen: KitchenStaff): Set<string> {
-  const vouched = vouchedIds(order);
-  const named = new Set<string>();
-  for (const event of order.events ?? []) {
-    if (event.kind !== 'kitchen_recalled' || !marksReady(event, kitchen, vouched)) continue;
-    for (const each of idsOf(event.data?.event_ids)) if (CANONICAL.test(each)) named.add(each);
-  }
-  return named;
+/** The canonical ids a list of `data` names; anything else is skipped. */
+function canonicalIdsOf(raw: unknown): string[] {
+  return idsOf(raw).filter((each) => CANONICAL.test(each));
 }
 
-/** The ids of the counted `kitchen_ready` events of the order a counted recall takes back. */
+/**
+ * What the counted recalls of the order take back: whole "Listo" events (`whole`), and, #1712,
+ * some lines of others (`lines`, by event id): a recall with `data.line_ids` takes back only
+ * those lines of each "Listo" it names (canonical spelling); null or left out, the whole "Listo";
+ * not a list, nothing.
+ */
+export function takenBackOf(
+  order: Pick<Order, 'events'>,
+  kitchen: KitchenStaff,
+): { whole: Set<string>; lines: Map<string, Set<string>> } {
+  const vouched = vouchedIds(order);
+  const whole = new Set<string>();
+  const lines = new Map<string, Set<string>>();
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'kitchen_recalled' || !marksReady(event, kitchen, vouched)) continue;
+    const named = canonicalIdsOf(event.data?.event_ids);
+    const only: unknown = event.data?.line_ids;
+    if (only == null) {
+      for (const each of named) whole.add(each);
+      continue;
+    }
+    const dishes = canonicalIdsOf(only);
+    for (const each of named) {
+      const taken = lines.get(each) ?? new Set<string>();
+      for (const dish of dishes) taken.add(dish);
+      lines.set(each, taken);
+    }
+  }
+  return { whole, lines };
+}
+
+/**
+ * Every event id a counted recall of the order takes back whole, whatever the event is (#1712: a
+ * recall of some dishes leaves the rest of its "Listo" counting).
+ */
+export function namedByRecalls(order: Pick<Order, 'events'>, kitchen: KitchenStaff): Set<string> {
+  return takenBackOf(order, kitchen).whole;
+}
+
+/** The ids of the counted `kitchen_ready` events of the order a counted recall takes back whole. */
 export function recalledReadyIds(order: Pick<Order, 'events'>, kitchen: KitchenStaff): Set<string> {
   const vouched = vouchedIds(order);
   const named = namedByRecalls(order, kitchen);
@@ -44,7 +77,8 @@ export function recalledReadyIds(order: Pick<Order, 'events'>, kitchen: KitchenS
 
 /**
  * The "Listo" events of the order that count (`marksReady`, #1571, #1575, #1580) and that no
- * counted recall took back: what every screen reads as ready.
+ * counted recall took back whole: what every screen reads as ready (#1712: but the lines
+ * `countedReadyLines` drops).
  */
 export function countedReady(order: Pick<Order, 'events'>, kitchen: KitchenStaff): OrderEvent[] {
   const vouched = vouchedIds(order);
@@ -57,6 +91,22 @@ export function countedReady(order: Pick<Order, 'events'>, kitchen: KitchenStaff
   );
 }
 
+/**
+ * #1712: each counted "Listo" not taken back whole, with the lines it still marks ready: its
+ * `line_ids` but those a recall of some dishes took back from it.
+ */
+export function countedReadyLines(
+  order: Pick<Order, 'events'>,
+  kitchen: KitchenStaff,
+): { event: OrderEvent; lineIds: string[] }[] {
+  const taken = takenBackOf(order, kitchen).lines;
+  return countedReady(order, kitchen).map((event) => {
+    const gone = taken.get(event.id);
+    const lineIds = idsOf(event.data?.line_ids);
+    return { event, lineIds: gone === undefined ? lineIds : lineIds.filter((id) => !gone.has(id)) };
+  });
+}
+
 /** The ids a list of `data` names (`line_ids`, `remake_ids`), strings only. */
 export function idsOf(raw: unknown): string[] {
   return Array.isArray(raw)
@@ -64,9 +114,24 @@ export function idsOf(raw: unknown): string[] {
     : [];
 }
 
-/** The lines a counted, not recalled "Listo" names. */
+/** The lines a counted, not recalled "Listo" names (#1712: and no recall took back from it). */
 export function readyLineIds(order: Pick<Order, 'events'>, kitchen: KitchenStaff): Set<string> {
-  return new Set(countedReady(order, kitchen).flatMap((event) => idsOf(event.data?.line_ids)));
+  return new Set(countedReadyLines(order, kitchen).flatMap(({ lineIds }) => lineIds));
+}
+
+/**
+ * #1712: each ready line with the counted "Listo" events that still mark it: what taking that one
+ * dish back names (`recordDishRecalled`).
+ */
+export function readyCoverOf(
+  order: Pick<Order, 'events'>,
+  kitchen: KitchenStaff,
+): Map<string, string[]> {
+  const cover = new Map<string, string[]>();
+  for (const { event, lineIds } of countedReadyLines(order, kitchen)) {
+    for (const id of lineIds) cover.set(id, [...(cover.get(id) ?? []), event.id]);
+  }
+  return cover;
 }
 
 /**
@@ -88,6 +153,27 @@ export function recordKitchenRecalled(
     eventOf('kitchen_recalled', actor, at, {
       station_id: recall.station_id,
       event_ids: [...recall.event_ids],
+    }),
+  ]);
+}
+
+/**
+ * #1712 (proposed, recommended default, waiter loop r28): one dish of a ticket taken back (its
+ * line tapped again on Cocina, or its "Volver a cocina" on Listas): one `kitchen_recalled` naming
+ * the "Listo" events that mark it and, in `line_ids`, only that dish. The rest of those "Listo"
+ * events still count.
+ */
+export function recordDishRecalled(
+  order: Order,
+  recall: { station_id: string; event_ids: readonly string[]; line_id: string },
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [
+    eventOf('kitchen_recalled', actor, at, {
+      station_id: recall.station_id,
+      event_ids: [...recall.event_ids],
+      line_ids: [recall.line_id],
     }),
   ]);
 }
