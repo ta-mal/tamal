@@ -108,7 +108,8 @@ describe('what each role sees', () => {
 describe('a cook (TM-1441)', () => {
   it('holds no permission that sells, takes money, voids or opens the drawer', () => {
     const held = ROLE_PERMISSIONS.kitchen.filter((p) => p.startsWith('pos.'));
-    expect(held).toEqual(['pos.kitchen']);
+    // #1664: and marks a dish agotado from Cocina (`pos.sold_out`), nothing that sells.
+    expect(held).toEqual(['pos.kitchen', 'pos.sold_out']);
   });
 
   it('lands on Cocina, the first place of the POS, not on the stock screens', () => {

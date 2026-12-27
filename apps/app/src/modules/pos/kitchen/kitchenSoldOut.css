@@ -1,0 +1,134 @@
+/* #1664: "Agotar" is a chip like the stations'. "Agotados" is the one loud thing: wine outline and
+   count, so the wall says at a glance that something is off the menu. */
+.cocina-sold-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.cocina-station.cocina-agotar-chip,
+.cocina-station.cocina-agotados-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+/* Doubled class: kitchen.css loads after this file and its `.cocina-station` would win. */
+.cocina-station.cocina-agotados-chip {
+  border-color: var(--destructive-line);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+.cocina-agotados-count {
+  min-inline-size: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--destructive);
+  color: var(--card);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.cocina-sold-out-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+/* The pick sheet: a search, the categories, then the dishes as big buttons, two or three a row. */
+.cocina-pick {
+  display: grid;
+  gap: 12px;
+}
+.cocina-pick-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cocina-pick-dishes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cocina-pick-dish {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 72px;
+  padding: 10px 14px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.cocina-pick-dish:hover:not(:disabled) {
+  border-color: var(--destructive-line);
+  background: var(--destructive-soft);
+}
+.cocina-pick-dish:disabled {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.cocina-pick-dish small {
+  color: var(--destructive);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* The Agotados list: each dish with a big "Hay de nuevo". */
+.cocina-agotados {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cocina-agotados-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--border);
+  border-inline-start: 8px solid var(--destructive);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.cocina-agotados-name {
+  font-size: 18px;
+  font-weight: 800;
+}
+.cocina-back {
+  min-block-size: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-back:hover {
+  background: var(--primary-hover);
+}
+.cocina-pick-dish:focus-visible,
+.cocina-back:focus-visible,
+.cocina-agotar-chip:focus-visible,
+.cocina-agotados-chip:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
