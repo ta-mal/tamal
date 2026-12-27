@@ -188,6 +188,11 @@ for (const [name, viewport] of [
             const tips = row.getByTestId('cash-handin-tips');
             await expect(tips).toContainText('propinas con tarjeta');
             expect(centavosOf(await tips.textContent())).toBe(after.cardOwed);
+            // #1632: and the cash tips taken at the register on her tables, as her Mi turno says
+            const atRegister = row.getByTestId('cash-handin-cash-tips');
+            expect(
+              (await atRegister.count()) === 0 ? 0 : centavosOf(await atRegister.textContent()),
+            ).toBe(after.drawerOwed);
             await row.screenshot({ path: info.outputPath('caja-row.png') });
             const pays = await tipsOnRow(row);
             await row.getByRole('button', { name: 'Recibir el efectivo de Ana' }).click();
