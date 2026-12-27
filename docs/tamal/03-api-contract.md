@@ -6,7 +6,8 @@ device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
 `20261227030000_pos_order_pickup.sql` (after #1684's `20261227020000` and open PR #1683's `20261227000000`); minimum app version
-0.18.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0 and 0.17.0 are #1673's, #1685's and #1684's); 0.148.0,
+0.20.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0 and 0.17.0 are #1673's, #1685's and #1684's, 0.18.0 and
+0.19.0 are named by open PRs #1700, #1703 and #1698); 0.148.0,
 0.149.0 and 0.151.0 went to #1676, #1690 and #1684, and open PR #1694 names 0.150.0 (#1683 names 0.146.0), so this takes
 0.152.0 (it held 0.147.0 until #1676 merged first; 0.150.0 and 0.151.0 were each named minutes earlier by #1694 and #1684);
 v0.151.0, 2026-12-26, #1679, proposed, recommended

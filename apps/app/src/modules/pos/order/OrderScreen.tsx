@@ -386,7 +386,11 @@ export function OrderScreen({
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
   // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
   // twice at the fire time. It comes back once the hold ends ("Mandar ya" or the time).
-  const canRemake = canSell && !(order !== null && heldFromKitchen(order, onServerClock(now)));
+  const heldNow = order !== null && heldFromKitchen(order, onServerClock(now));
+  const canRemake = canSell && !heldNow;
+  // #1649 with #1679: nor "Devolver un platillo" on a held take-out paid ahead: its dishes were
+  // never cooked, the held ticket would still print them, and a refund keeps the kitchen's cost.
+  // "Reabrir cuenta" then "Anular" takes an uncooked dish off.
   // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
   // seat of every dish added until another is tapped: no extra tap per dish.
   const [pickedSeat, setPickedSeat] = useState<number | null>(null);
@@ -894,9 +898,13 @@ export function OrderScreen({
                 names={voidInfo.names}
                 weightItems={weightItems}
                 {...(canRemake ? { onRemake: setRemaking } : {})}
-                onRefund={() => {
-                  setRefundingDish(true);
-                }}
+                {...(heldNow
+                  ? {}
+                  : {
+                      onRefund: () => {
+                        setRefundingDish(true);
+                      },
+                    })}
                 onReopen={() => {
                   setReopening(true);
                 }}

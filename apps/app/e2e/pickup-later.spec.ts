@@ -1,6 +1,15 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish, unfold } from './helpers';
+import {
+  backToTable,
+  enter,
+  keepSalesOnTablet,
+  leaveOrder,
+  openPay,
+  pairByLink,
+  tapDish,
+  unfold,
+} from './helpers';
 import { layoutProblems, shot } from './r7-helpers';
 import { navigation } from './shell-helpers';
 
@@ -286,6 +295,49 @@ test.describe('a take-out for later (TM-1649)', () => {
       await heldThenFired(page, size);
     });
   }
+});
+
+test.describe('a take-out for later paid ahead (TM-1649 with #1679)', () => {
+  test.setTimeout(150_000);
+
+  // A dish of a held take-out was never cooked: "Devolver un platillo" (the kitchen's cost stays)
+  // would give the money back while the held ticket still prints it at fire time. While held, the
+  // closed bill offers no refund; "Reabrir" and "Anular" take an uncooked dish off.
+  test('while it is held, its closed bill offers no "Devolver un platillo"', async ({ page }) => {
+    const dish = unique('Tamal');
+    const id = await makeDish(page, dish);
+    try {
+      await page.addInitScript(() => {
+        (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+          print: () => Promise.resolve({ ok: true }),
+        };
+      });
+      await tablet(page);
+      await startTakeout(page);
+      await addDish(page, dish);
+      await preset(page, '30 min');
+      await send(page);
+      await backToTable(page);
+      await expect(chip(page).getByText('Programado')).toBeVisible();
+
+      await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
+      const pay = page.getByRole('dialog', { name: 'Cobrar' });
+      await pay.getByRole('radio', { name: 'Efectivo' }).check();
+      await pay.getByLabel('Recibido').fill('35');
+      await pay.getByRole('button', { name: 'Cobrar $35.00' }).click();
+      const notice = page.getByTestId('closed-notice');
+      await expect(notice).toContainText('Cuenta cerrada');
+      await expect(notice).not.toContainText('Imprimiendo el recibo');
+      await page.getByRole('button', { name: 'Listo' }).click();
+      await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+      // The settled closed bill: its header and "Reabrir cuenta" in sight.
+      await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Reabrir/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Devolver un platillo' })).toHaveCount(0);
+    } finally {
+      await removeDish(page, id);
+    }
+  });
 });
 
 async function heldThenFired(page: Page, size: { width: number; height: number }): Promise<void> {

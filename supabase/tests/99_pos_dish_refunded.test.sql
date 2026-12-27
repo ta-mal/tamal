@@ -1,5 +1,5 @@
 -- #1679: "Devolver un platillo" (migrations/20261227020000_pos_dish_refunded.sql): `dish_refunded` is a
--- value of app.order_event_kind, last, right after kitchen_recalled, where tamal_contracts.pos.OrderEventKind
+-- value of app.order_event_kind, right after kitchen_recalled (then #1649's kitchen_fired), where tamal_contracts.pos.OrderEventKind
 -- has it. The push storing one is apps/api/tests/pos/test_dish_refund_db_1679.py. Rolled back.
 begin;
 select * from no_plan();
