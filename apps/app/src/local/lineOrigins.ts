@@ -129,6 +129,16 @@ function tableAt(bill: Order, at: number | null, moves: Move[] | null = null): O
   return table === null ? UNKNOWN : { table, label: textOf(bill.table_label) };
 }
 
+/**
+ * #1693 (#1643's first half): the table `bill` was on at instant `at` (ISO), from its
+ * `table_changed` events (a seated bar tab's has no `from_*` table, its "Deshacer" no `to_*`);
+ * null: no table then. With no move, the table it has. The server's `line_origins.table_when`.
+ */
+export function tableWhen(bill: Order, at: string): string | null {
+  const us = instantUs(at);
+  return tableAt(bill, Number.isFinite(us) ? us : null).table;
+}
+
 /** The bill each dish copied into `bill` came from: its oldest join that carries it. */
 function sourcesOf(bill: Order): Map<string, string> {
   const found = new Map<string, string>();

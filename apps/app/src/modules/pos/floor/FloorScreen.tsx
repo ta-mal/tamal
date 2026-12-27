@@ -413,6 +413,15 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           setPicked(null);
         }}
         onOrder={onOrder}
+        onSeat={
+          actions.seat === undefined
+            ? undefined
+            : (order) => {
+                setPicked(null);
+                actions.seat?.(order);
+              }
+        }
+        hasFreeTable={allTables.some((each) => each.orders.length === 0)}
       />
     </div>
   );
