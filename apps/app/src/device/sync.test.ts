@@ -84,7 +84,9 @@ describe('the staff refresh at the start of the app (#774)', () => {
   });
 
   it('React starting the effect twice (start, stop, start) downloads once, not twice', async () => {
-    const tablet = new Tablet(new MemoryKeyValue());
+    const kv = new MemoryKeyValue();
+    await kv.set('paired', PAIRED); // #1764: a list is saved only while the tablet is paired
+    const tablet = new Tablet(kv);
     const api = snapshotApi();
     const options = {
       api: api as unknown as ApiClient,

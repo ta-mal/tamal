@@ -1,4 +1,10 @@
-import { type ApiClient, isApiError, type PosSnapshot, type PullResponse } from '@tamal/api-client';
+import {
+  type ApiClient,
+  isApiError,
+  type PosSnapshot,
+  type PosStaff,
+  type PullResponse,
+} from '@tamal/api-client';
 import {
   type Connectivity,
   type ConnectivityState,
@@ -93,10 +99,21 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
 }
 
 /** Whose data to sync, and what to do when the server says the tablet is no longer paired. */
+/**
+ * #1764 ("personal-al-momento"): what a download (`all`) or a pull (by id) said about the staff,
+ * PIN verifiers included, with the server's time of the answer. The local database keeps the
+ * people without their verifiers (`apply.ts`); the tablet's own list, which the lock screen and
+ * the PIN sheets read, takes this.
+ */
+export type StaffChange =
+  { all: PosStaff[]; at: string } | { upserts: PosStaff[]; deletedIds: string[]; at: string };
+
 export interface SyncRun {
   api: SyncApi;
   locationId: string;
   onUnpaired: (reason: UnpairedReason) => void;
+  /** #1764: told each staff change as it is applied. A failure is not the sync's. */
+  onStaff?: (change: StaffChange) => Promise<void>;
 }
 
 export type SyncProblem =
@@ -198,6 +215,20 @@ interface StuckOrder {
 function retryAfterMs(error: unknown): number | null {
   if (!isApiError(error) || error.retryAfterSeconds === null) return null;
   return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, error.retryAfterSeconds * 1000));
+}
+
+/** #1764: the staff change goes to the run's tablet list; a list that fails to save waits. */
+async function tellStaff(
+  run: SyncRun,
+  change: StaffChange,
+  stillMine: () => boolean,
+): Promise<void> {
+  if (run.onStaff === undefined || !stillMine()) return;
+  try {
+    await run.onStaff(change);
+  } catch {
+    // The next download (every 5 minutes, or "Actualizar") brings the whole list again.
+  }
 }
 
 function problemOf(error: unknown): SyncProblem {
@@ -441,6 +472,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         // (display only)
         run.api.noteServerTime?.(snapshot.generated_at);
         await applySnapshot(db, snapshot);
+        await tellStaff(run, { all: snapshot.staff, at: snapshot.generated_at }, stillMine);
         changed();
         set({ hasSnapshot: true });
         return snapshot.cursor;
@@ -485,6 +517,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           continue;
         }
         await applyPull(db, page);
+        const staff = page.changes.staff;
+        if ((staff?.upserts?.length ?? 0) > 0 || (staff?.deleted_ids?.length ?? 0) > 0) {
+          const [upserts, deletedIds] = [staff?.upserts ?? [], staff?.deleted_ids ?? []];
+          await tellStaff(run, { upserts, deletedIds, at: page.server_time }, stillMine);
+        }
         if (Object.keys(page.changes).length > 0) changed();
         if (!page.has_more) break;
         if (page.cursor === cursor) {
