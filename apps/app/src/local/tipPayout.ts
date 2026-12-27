@@ -1,5 +1,6 @@
 import type { CashMovement, Centavos, Order, Payment, TipPaidReversed } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
+import { tipRefundedAt } from './dishRefund';
 import { waiterAt } from './handOvers';
 import { atTable, crossStands } from './handIn';
 import { tableWhen } from './lineOrigins';
@@ -88,6 +89,8 @@ export function tipsOwedOfPayments(
   for (const pay of payments) {
     const order = byPayment.get(pay.id);
     if (order === undefined || pay.reversal != null || paid.has(pay.id)) continue;
+    // #1679 (proposed): a tip a dish refund gave back to the guest is owed to nobody
+    if (tipRefundedAt(order, pay.id) !== null) continue;
     if (owedByDrawer(pay, order) && waiterAt(order, Date.parse(pay.created_at)) !== null) {
       owed.push(pay.tip ?? (0 as Centavos));
     }
@@ -117,9 +120,10 @@ export function paidThenReversed(
     const order = byPayment.get(pay.id);
     const payoutId = paid.get(pay.id);
     const staffId = payoutId === undefined ? null : (payouts.get(payoutId)?.from_staff_id ?? null);
-    if (order === undefined || payoutId === undefined || pay.reversal == null || staffId === null) {
-      continue;
-    }
+    if (order === undefined || payoutId === undefined || staffId === null) continue;
+    // #1679 (proposed): a tip a dish refund gave back, after (or before) its payout, too
+    const back = pay.reversal != null ? pay.reversal.at : tipRefundedAt(order, pay.id);
+    if (back === null) continue;
     rows.push({
       order_id: order.id,
       folio: order.folio,
@@ -128,7 +132,7 @@ export function paidThenReversed(
       tip: pay.tip ?? (0 as Centavos),
       staff_id: staffId,
       payout_id: payoutId,
-      reversed_at: pay.reversal.at,
+      reversed_at: back,
     });
   }
   return rows.sort(
@@ -260,8 +264,11 @@ export function waiterTipsOf(input: WaiterTipsInput): WaiterTips {
   const day = input.orders.filter(
     (o) => o.location_id === input.locationId && today !== null && o.business_date === today,
   );
+  // #1679 (proposed): a tip a dish refund gave back to the guest is hers no longer
   const tipped = (o: Order) =>
-    (o.payments ?? []).filter((p) => p.reversal == null && (p.tip ?? 0) > 0);
+    (o.payments ?? []).filter(
+      (p) => p.reversal == null && (p.tip ?? 0) > 0 && tipRefundedAt(o, p.id) === null,
+    );
   // the cash in her hand is what she took herself (her hand-in's rule: `created_by`)
   const kept = day.flatMap((o) => tipped(o).filter((p) => atTable(p) && p.created_by === staffId));
   const open = input.openShifts ?? new Set<string>();

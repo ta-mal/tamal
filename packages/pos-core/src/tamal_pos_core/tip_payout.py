@@ -51,6 +51,7 @@ from tamal_contracts.pos import (
     TipPaidReversed,
 )
 from tamal_pos_core.context import PushContext
+from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.hand_overs import canonical_staff as _staff
 from tamal_pos_core.hand_overs import tip_in_doubt
 from tamal_pos_core.hand_overs import waiter_at as waiter_at  # #1602: the rule is `hand_overs`
@@ -133,6 +134,9 @@ def tips_owed_of(
         order = by.get(pay.id)
         if order is None or pay.reversal is not None or pay.id in paid:
             continue
+        # #1679 (proposed): a tip a dish refund gave back to the guest is owed to nobody
+        if tip_refunded_at(order, pay.id) is not None:
+            continue
         if owed_by_drawer(pay, order) and waiter_at(order, pay.created_at) is not None:
             owed += pay.tip
     return owed
@@ -154,7 +158,11 @@ def paid_then_reversed(
     rows: list[TipPaidReversed] = []
     for pay in payments:
         order, payout_id = by.get(pay.id), paid.get(pay.id)
-        if order is None or payout_id is None or pay.reversal is None:
+        if order is None or payout_id is None:
+            continue
+        # #1679 (proposed): a tip a dish refund gave back after (or before) its payout too
+        back = pay.reversal.at if pay.reversal is not None else tip_refunded_at(order, pay.id)
+        if back is None:
             continue
         staff = moves[payout_id].from_staff_id
         if staff is None:  # the contract requires it on a payout
@@ -168,7 +176,7 @@ def paid_then_reversed(
                 tip=pay.tip,
                 staff_id=staff,
                 payout_id=payout_id,
-                reversed_at=pay.reversal.at,
+                reversed_at=back,
             )
         )
     # skeptic review round 1: to the millisecond, as the tablet reads an instant (`Date.parse`)

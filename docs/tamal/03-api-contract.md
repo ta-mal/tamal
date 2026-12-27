@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.151.0** (`API_VERSION` 0.151.0; v0.151.0, 2026-12-26, #1693, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.153.0** (`API_VERSION` 0.153.0; v0.153.0, 2026-12-27, #1693, proposed, recommended
 default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
 no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
 with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
@@ -9,8 +9,19 @@ missed a "Deshacer" cannot leave a take-out channel on a table; a `table_changed
 `permission_missing` without, section 5.2); a cash tip rung into a drawer is owed to the waiter only when the order had a table
 when it was paid (its `table_changed` events, `tamal_pos_core.line_origins.table_when`), not by the table it has now
 (#1643's first half; shared vector `drawer_tips_table_when_paid`); no migration;
-minimum app version unchanged (0.15.0: an older tablet reads a seated tab as any table order and never writes one); open PRs
-#1694 and #1650 claim 0.150.0, so this takes 0.151.0;
+minimum app version unchanged (0.17.0: an older tablet reads a seated tab as any table order and never writes one); 0.151.0
+(#1679) is on main and open PRs #1694 and #1650 claim 0.150.0 and 0.152.0, so this takes 0.153.0 (it was 0.151.0);
+v0.151.0, 2026-12-26, #1679, proposed, recommended
+default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
+platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
+proof like a cancel's, `authorized_by` needs `pos.void`); the amount is each dish's `amounts.net` shared by unit with the leftover
+centavos to the first units, in the order of the line's refunds (`tamal_pos_core.dish_refund`, the app's `dishRefund.ts`, vectors
+`dish_refund.json`); a refund over what is left on its payment or of its dishes, or with another amount, is stored and flags
+`sync_conflict`, never refused; the bill and its payments are never rewritten; `ShiftReport.dish_refunds`, `dish_refund_tips`,
+`dish_refund_items` (`DishRefund`), `dish_refund_items_omitted`, by the drawer the refund names (`drawer_of`'s rule; a cash one
+leaves `expected_cash`); a tip given back is owed to nobody and one already paid out is listed in `tips_paid_reversed` (#1592);
+migration `20261227020000_pos_dish_refunded.sql` (the enum value); minimum app 0.17.0 (0.15.0 is on main, 0.16.0 is claimed by #1650); 0.149.0 (#1685) is on main and 0.146.0 and 0.150.0
+are claimed by open PRs #1683, #1694 and #1650, so this takes 0.151.0 (it was 0.147.0, then 0.150.0);
 v0.149.0, 2026-12-26, #1685, proposed (follow-up
 of #1673's "reemplazar"): additive, optional `served.data.remake_ids` (the REHACERs a "Lista para servir" served), and a counted
 `served` finishes what it served in the remake rule like a counted `kitchen_ready`, so a remake of a dish already served is a
@@ -84,7 +95,7 @@ default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
 naming a payment the server holds as reversed); a cash tip she took at the table, rang into a drawer herself, or of a sale with no
-table (`Order.table_id` null; since v0.151.0, #1693, no table when it was paid, by its `table_changed` events), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
+table (`Order.table_id` null; since v0.153.0, #1693, no table when it was paid, by its `table_changed` events), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.11.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
 out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0 (TM-1618, #1628) merged
@@ -1895,7 +1906,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
-  (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.151.0, #1693, a
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.153.0, #1693, a
   `table_changed` too: a move needs `pos.sell`, never a PIN); selling has no authorizer,
   and a person the server does not know gets only `unknown_staff` for it. Since TM-850
   (proposed) the person an order is assigned to (`assigned_to`, a hand-over) needs `pos.sell` too.
@@ -2530,6 +2541,18 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
+- **A dish refunded on a closed bill** (since v0.151.0, #1679, proposed, recommended default
+  "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
+  lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
+  by unit (`money.split_evenly`, the leftover centavos to the first units), in the order of the
+  line's refunds by (`at`, id); a dish sold by weight is refunded whole. Read from the merged
+  document (`tamal_pos_core.dish_refund.standing_refunds`), a refund that names a dish voided or
+  not on the bill, more of a dish than its earlier refunds left, a reversed or unknown payment,
+  more than is left on its payment (amount and tip less its earlier refunds), part of the tip, or
+  an `amount` the rule does not give, is over: stored, counted as given, and the order is
+  `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
+  `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
+  the rule's amount, and give the tip back whole or not at all.
 
 ### 5.6 What a printed ticket needs
 

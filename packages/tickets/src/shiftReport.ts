@@ -338,6 +338,32 @@ function afterCloseBlocks(report: ShiftReport, context: TicketContext): TicketBl
   return blocks;
 }
 
+/**
+ * #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills: the
+ * total, then one line per refund (folio, method, amount, the tip given back, "revisar" when it
+ * went over); none on a corte with none (or from before v0.151.0).
+ */
+function refundBlocks(report: ShiftReport): TicketBlock[] {
+  const listed = report.dish_refund_items ?? [];
+  const omitted = report.dish_refund_items_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const blocks: TicketBlock[] = [
+    rule(),
+    row(paper.shift.refunds, formatCentavos(report.dish_refunds ?? centavos(0)), { bold: true }),
+  ];
+  const tips = report.dish_refund_tips ?? centavos(0);
+  if (tips > 0) blocks.push(row(`   ${paper.shift.refundTip}`, formatCentavos(tips)));
+  for (const entry of listed) {
+    blocks.push(
+      row(`${entry.folio} ${paper.bill.method[entry.method]}`, formatCentavos(entry.amount)),
+    );
+    if (entry.tip > 0) blocks.push(row(`   ${paper.shift.refundTip}`, formatCentavos(entry.tip)));
+    if (entry.over === true) blocks.push(text(`   ${paper.shift.refundReview}`));
+  }
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
+  return blocks;
+}
+
 function strayBlocks(report: ShiftReport): TicketBlock[] {
   const listed = report.stray_payments ?? [];
   const omitted = report.stray_payments_omitted ?? 0;
@@ -427,7 +453,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   if (report.sales_paid_elsewhere !== undefined && report.sales_paid_elsewhere > 0)
     blocks.push(row(paper.shift.salesPaidElsewhere, formatCentavos(report.sales_paid_elsewhere)));
 
-  blocks.push(...handInBlocks(report), ...qrInReviewBlocks(report));
+  blocks.push(...refundBlocks(report), ...handInBlocks(report), ...qrInReviewBlocks(report));
 
   // #1656 (proposed, "retiro-fuerte"): the drops to the safe (and their corrections) apart
   const drops = safeDropIds(report.cash_movements);
