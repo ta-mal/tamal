@@ -129,10 +129,10 @@ export type AuthorizedThing =
   | 'item_available';
 
 /**
- * The order events a manager's PIN can allow: a reopen, a cancel and (#1580) a vouch for an event
- * the server could not prove.
+ * The order events a manager's PIN can allow: a reopen, a cancel, (#1580) a vouch for an event
+ * the server could not prove and (#1679) a dish refunded on a closed check.
  */
-export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched' | 'dish_refunded';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;
@@ -375,7 +375,7 @@ export interface RecountSigned {
 }
 
 /**
- * What a manager's PIN allows for the closer's recount (#175, proposed, contract v0.149.0,
+ * What a manager's PIN allows for the closer's recount (#175, proposed, contract v0.155.0,
  * "recontar-pin"): the shift, the person who counts, the count in centavos and the reason (the
  * base64 of its UTF-8), the device that wrote it and the recount's `at`.
  */

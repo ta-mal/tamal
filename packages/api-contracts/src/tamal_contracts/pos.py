@@ -557,6 +557,11 @@ class OrderEventKind(StrEnum):
     # the dishes went to the table. `data` is `{line_ids}`. Added like any event (union by id); a
     # line is served from the earliest such event that names it (`tamal_pos_core.served_at`), and
     # nothing un-serves it. Its `by` needs `pos.sell`: stored and flagged `permission_missing`.
+    # Since v0.149.0 (#1685, proposed): an optional `data.remake_ids` names the `line_remade`
+    # events of the order whose REHACER it served (the REHACER still standing of a dish a remake
+    # replaced). For the remake rule (`tamal_pos_core.replacements`) a counted `served` finishes
+    # what it served like a counted `kitchen_ready`: each remake it names, and the first ticket
+    # of each dish in `line_ids` it names no remake of; so a later remake is a dish of its own.
     served = "served"
     # Since v0.109.0 (#1547, proposed): a Cocina screen tapped "Revisado" on a ticket with a dish
     # marked "Alergia": the kitchen saw the allergy. `data` is `{station_id, line_ids}` (the
@@ -602,12 +607,69 @@ class OrderEventKind(StrEnum):
     # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
     # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
     kitchen_recalled = "kitchen_recalled"
+    # Since v0.151.0 (#1679, proposed, recommended default "devolver-platillo"): "Devolver un
+    # platillo" on a closed bill: dishes given back to the guest after paying, the money returned
+    # on the payment's own method (a card on its terminal, cash from the drawer). `data` is
+    # `DishRefundData`. The bill stays closed and its payments are never rewritten: the refund is
+    # its own fact, added by id. Its `authorized_by` (a manager's PIN, proven like a cancel's with
+    # `data.cycle`, section 5.7) needs `pos.void`, every time. The server never refuses one: a
+    # refund that gives back more than is left on its payment or of its dishes, or whose `amount`
+    # is not the rule's (`tamal_pos_core.dish_refund`), is stored and flags the order
+    # `sync_conflict`. The kitchen's cost stays (no void); the corte lists it
+    # (`ShiftReport.dish_refunds`).
+    dish_refunded = "dish_refunded"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
 """Since v0.129.0 (#1597, proposed): the quick reasons the app offers for a remake
 (`OrderEvent.reason_code` of a `line_remade`): the guest asked for it another way, it came out
 wrong, it was dropped. Another code is stored as sent and printed as it is."""
+
+REFUND_REASONS = ("no_llego", "calidad", "cobro_de_mas", "otro")
+"""Since v0.151.0 (#1679, proposed): the reasons the app offers for a dish refund
+(`OrderEvent.reason_code` of a `dish_refunded`): it never came to the table, a quality problem,
+it was charged too much, another reason. Another code is stored as sent and printed as it is."""
+
+DISH_REFUND_ITEMS_MAX = 50
+"""#1679: the most dishes one refund names."""
+
+
+class RefundItem(Model):
+    """One dish of a refund: the line and how much of it."""
+
+    line_id: UUID
+    qty: Qty = Field(
+        gt=0,
+        description="Above 0: whole units of a line sold by the unit; the whole line's `qty` "
+        "for one sold by weight or with a fractional quantity.",
+    )
+
+
+class DishRefundData(Model):
+    """Since v0.151.0 (#1679, proposed): the `data` of a `dish_refunded` event."""
+
+    payment_id: UUID = Field(description="The order's payment the money goes back on.")
+    shift_id: UUID = Field(
+        description="The drawer the refund is paid from: the shift open on the refunding "
+        "register, as a payment names its shift (one dated after that shift's close moves to "
+        "the register's next drawer, `shifts.drawer_of`'s rule)."
+    )
+    items: list[RefundItem] = Field(min_length=1, max_length=DISH_REFUND_ITEMS_MAX)
+    amount: NonNegativeCents = Field(
+        description="The dishes' price with their IVA, less their share of every discount, as "
+        "the device worked it out (`tamal_pos_core.dish_refund.refund_amount`): each line's "
+        "`amounts.net` shared by unit with the leftover centavos to its first units "
+        "(`money.split_evenly`), in the order of the line's refunds by (`at`, id). What the "
+        "cashier gave back: the corte counts this one; one the rule does not give is flagged."
+    )
+    tip: NonNegativeCents = Field(
+        default=0,
+        description="The payment's tip given back too: 0 (the default, the tip stays) or all "
+        "of it. A tip a standing payout already paid stays paid (#1592's rule).",
+    )
+    cycle: CountOrZero = Field(
+        description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
 
 
 class OrderEvent(Model):
@@ -981,17 +1043,17 @@ class ShiftClose(Model):
     )
     authorized_by: UUID | None = Field(
         default=None,
-        description='Since v0.149.0 (#175, proposed, "recontar-pin"): on a recount by the '
+        description='Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the '
         "person who closed the shift (the kept close's `by`), the manager who allowed it: "
         "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
         "difference, so their recount stands only with it and its `authorization_proof`; one "
         "without, or allowed by the closer or by someone who may not reopen, is stored, held "
         "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
-        "a recount by a manager who did not close the shift, or one sent before v0.149.0.",
+        "a recount by a manager who did not close the shift, or one sent before v0.155.0.",
     )
     authorization_proof: Proof | None = Field(
         default=None,
-        description="Since v0.149.0 (#175): the proof that `authorized_by` typed their PIN for "
+        description="Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for "
         "this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, "
         "`counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One "
         "that does not check is stored, held and flagged `identity_unverified`.",
@@ -1433,7 +1495,33 @@ class TipPaidReversed(Model):
         "`ShiftReport.staff_names`."
     )
     payout_id: UUID = Field(description="The `tip_payout` movement that paid the tip.")
-    reversed_at: AwareDatetime = Field(description="The payment's `reversal.at`.")
+    reversed_at: AwareDatetime = Field(
+        description="The payment's `reversal.at`; since v0.151.0 (#1679), for a tip given back "
+        "by a dish refund, the earliest such refund's `at`."
+    )
+
+
+class DishRefund(Model):
+    """Since v0.151.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid."""
+
+    order_id: UUID
+    folio: str
+    event_id: UUID = Field(description="The `dish_refunded` event.")
+    payment_id: UUID
+    method: PaymentMethod = Field(
+        description="The payment's: a card is given back on its terminal."
+    )
+    amount: NonNegativeCents = Field(description="`DishRefundData.amount`, as given back.")
+    tip: NonNegativeCents
+    authorized_by: UUID | None = Field(
+        default=None, description="The manager whose PIN allowed it. Named in `staff_names`."
+    )
+    at: AwareDatetime
+    over: bool = Field(
+        default=False,
+        description="It gave back more than was left on its payment or of its dishes, or its "
+        "amount is not the rule's: stored, flagged `sync_conflict`, for a manager.",
+    )
 
 
 class MovedSale(Model):
@@ -1592,6 +1680,28 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.136.0 (#1592): how many tips beyond the 50 listed are left out of "
         "`tips_paid_reversed_items`. `tips_paid_reversed` still counts them.",
+    )
+    dish_refunds: NonNegativeCents = Field(
+        default=0,
+        description='Since v0.151.0 (#1679, proposed, recommended default "devolver-platillo"): '
+        "what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), "
+        "whose drawer is this shift's, by any method. The sale stays where it was "
+        "(`net_sales`); this says what of it went back. A cash one is out of `expected_cash` "
+        '(with its tip); a card one was given back on the terminal. Printed "Devoluciones".',
+    )
+    dish_refund_tips: NonNegativeCents = Field(
+        default=0, description="Since v0.151.0 (#1679): the tips those refunds gave back too."
+    )
+    dish_refund_items: list[DishRefund] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.151.0 (#1679): each refund in `dish_refunds`, by `at` (then the "
+        "event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; "
+        "`dish_refund_items_omitted` counts the rest.",
+    )
+    dish_refund_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.",
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]

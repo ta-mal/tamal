@@ -1,4 +1,4 @@
--- TM-175 (proposed, recommended default "recontar-pin"; contract v0.149.0): the person who closed a
+-- TM-175 (proposed, recommended default "recontar-pin"; contract v0.155.0): the person who closed a
 -- shift saw the expected cash and the difference, so their recount stands only when someone else
 -- who may reopen allowed it with their PIN (tamal_contracts.pos.ShiftClose.authorized_by and
 -- authorization_proof, checked by the push: tamal_pos_core.recount_pin, identity).

@@ -1,6 +1,7 @@
 import type {
   CashMovement,
   Centavos,
+  DishRefund,
   Order,
   OrderEvent,
   Payment,
@@ -8,6 +9,7 @@ import type {
   ShiftClose,
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
+import { standingRefunds } from './dishRefund';
 import { atTable, handInWorth, type TableCash, tableCash } from './handIn';
 
 /**
@@ -223,10 +225,20 @@ export function drawerOf(
   known: Shifts,
   closedWeekdays: readonly number[],
 ): string {
-  const named = known.get(payment.shift_id);
-  const when = ms(payment.created_at);
+  return drawerAt(payment.shift_id, payment.created_at, known, closedWeekdays);
+}
+
+/** #1679: `drawerOf`'s rule for money that names `shiftId` at `at` (a dish refund's). */
+export function drawerAt(
+  shiftId: string,
+  at: string,
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): string {
+  const named = known.get(shiftId);
+  const when = ms(at);
   if (named?.close == null || when <= closeMs(named.close.at)) {
-    return payment.shift_id;
+    return shiftId;
   }
   const reach = [...known.values()].filter(
     (s) =>
@@ -361,6 +373,57 @@ export function refundsPaidBy(
   );
 }
 
+/**
+ * #1679 (proposed): the dish refunds of the shift's location's `orders` whose drawer is `shift`'s
+ * (`drawerAt` of the refund's `shift_id` and `at`), by (`at`, event id). One whose payment is not
+ * on its order pays from no drawer. The server's `dish_refunds_of`.
+ */
+export function dishRefundsOf(
+  shift: Shift,
+  orders: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): DishRefund[] {
+  const all = new Map(known).set(shift.id, shift);
+  const rows: DishRefund[] = [];
+  for (const order of orders) {
+    if (order.location_id !== shift.location_id) continue;
+    const methods = new Map((order.payments ?? []).map((p) => [p.id, p.method]));
+    for (const r of standingRefunds(order)) {
+      const method = methods.get(r.data.payment_id);
+      if (method === undefined) continue;
+      if (drawerAt(r.data.shift_id, r.event.at, all, closedWeekdays) !== shift.id) continue;
+      rows.push({
+        order_id: order.id,
+        folio: order.folio,
+        event_id: r.event.id,
+        payment_id: r.data.payment_id,
+        method,
+        amount: r.data.amount as Centavos,
+        tip: r.data.tip as Centavos,
+        authorized_by: r.event.authorized_by ?? null,
+        at: r.event.at,
+        over: r.over,
+      });
+    }
+  }
+  return rows.sort(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.event_id < b.event_id ? -1 : 1),
+  );
+}
+
+/** #1679: the cash (amount and tip) the shift's drawer gave back for refunded dishes. */
+function dishRefundCash(
+  shift: Shift,
+  orders: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): Centavos[] {
+  return dishRefundsOf(shift, orders, known, closedWeekdays)
+    .filter((r) => r.method === 'cash')
+    .map((r) => (r.amount + r.tip) as Centavos);
+}
+
 /** `tableCash` of the shift from its orders (`inMoney`: when the caller leaves some out). */
 export function tableCashOf(
   shift: Shift,
@@ -437,6 +500,8 @@ export function expectedCashOf(
     ...refundsPaidBy(shift, taken, known, closedWeekdays).map((p) =>
       negateCentavos(handInWorth(p) as Centavos),
     ),
+    // #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back
+    ...dishRefundCash(shift, taken, known, closedWeekdays).map(negateCentavos),
   ]);
 }
 

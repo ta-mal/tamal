@@ -1,10 +1,28 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.149.0** (`API_VERSION` 0.149.0; v0.149.0, 2026-12-26, #175, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.155.0** (`API_VERSION` 0.155.0; v0.155.0, 2026-12-27, #175, proposed, recommended
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
-flagged `permission_missing` (section 5.1 rule 6); migration `20261227000000_pos_recount_approval.sql`; 0.148.0 (#1673) is on
-main and 0.147.0 is claimed by open PRs #1684 and #1650, so this takes 0.149.0 (it was 0.146.0);
+flagged `permission_missing` (section 5.1 rule 6); migration `20261227100000_pos_recount_approval.sql`; minimum app unchanged;
+0.151.0 (#1679) is on main and open PRs #1650, #1694, #1700, #1703 and #1698 claim up to 0.154.0, so this takes 0.155.0 (it
+was 0.146.0, then 0.149.0);
+v0.151.0, 2026-12-26, #1679, proposed, recommended
+default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
+platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
+proof like a cancel's, `authorized_by` needs `pos.void`); the amount is each dish's `amounts.net` shared by unit with the leftover
+centavos to the first units, in the order of the line's refunds (`tamal_pos_core.dish_refund`, the app's `dishRefund.ts`, vectors
+`dish_refund.json`); a refund over what is left on its payment or of its dishes, or with another amount, is stored and flags
+`sync_conflict`, never refused; the bill and its payments are never rewritten; `ShiftReport.dish_refunds`, `dish_refund_tips`,
+`dish_refund_items` (`DishRefund`), `dish_refund_items_omitted`, by the drawer the refund names (`drawer_of`'s rule; a cash one
+leaves `expected_cash`); a tip given back is owed to nobody and one already paid out is listed in `tips_paid_reversed` (#1592);
+migration `20261227020000_pos_dish_refunded.sql` (the enum value); minimum app 0.17.0 (0.15.0 is on main, 0.16.0 is claimed by #1650); 0.149.0 (#1685) is on main and 0.146.0 and 0.150.0
+are claimed by open PRs #1683, #1694 and #1650, so this takes 0.151.0 (it was 0.147.0, then 0.150.0);
+v0.149.0, 2026-12-26, #1685, proposed (follow-up
+of #1673's "reemplazar"): additive, optional `served.data.remake_ids` (the REHACERs a "Lista para servir" served), and a counted
+`served` finishes what it served in the remake rule like a counted `kitchen_ready`, so a remake of a dish already served is a
+dish of its own (section "A remake replaces a ticket still open"); no migration; minimum app version 0.15.0 (an older tablet's
+"Lista para servir" of a replaced dish names no REHACER and would bring the replaced ticket back on Cocina; 0.14.0 is claimed by
+#1684); open PRs #1683, #1684 and #1650 claim 0.146.0 and 0.147.0, below main's 0.148.0, so this takes 0.149.0;
 v0.148.0, 2026-12-26, #1673, proposed, recommended
 default (waiter loop r22, design addition to design 08 section 5.6) "reemplazar": additive, a `line_remade` replaces its dish's
 first ticket while no counted `kitchen_ready` names the dish, and the optional `line_remade.data.replaces` names the earlier remake
@@ -1655,7 +1673,7 @@ The details:
      the shift, and a person picks in the clearance (an unproven one also raises
      `identity_unverified`). The kept close never changes: the recount is in `received`, and
      the push's audit row shows it.
-   - **The closer's recount needs another manager's PIN** (since v0.149.0, #175, proposed,
+   - **The closer's recount needs another manager's PIN** (since v0.155.0, #175, proposed,
      recommended default "recontar-pin", keeps design 08 section 6.2's blind count): the person
      who closed the shift saw "Debía haber" and the difference, so their recount also stands
      only when `close.authorized_by` names someone else who holds `pos.reopen` and
@@ -2534,6 +2552,18 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
+- **A dish refunded on a closed bill** (since v0.151.0, #1679, proposed, recommended default
+  "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
+  lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
+  by unit (`money.split_evenly`, the leftover centavos to the first units), in the order of the
+  line's refunds by (`at`, id); a dish sold by weight is refunded whole. Read from the merged
+  document (`tamal_pos_core.dish_refund.standing_refunds`), a refund that names a dish voided or
+  not on the bill, more of a dish than its earlier refunds left, a reversed or unknown payment,
+  more than is left on its payment (amount and tip less its earlier refunds), part of the tip, or
+  an `amount` the rule does not give, is over: stored, counted as given, and the order is
+  `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
+  `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
+  the rule's amount, and give the tip back whole or not at all.
 
 ### 5.6 What a printed ticket needs
 
@@ -2663,7 +2693,10 @@ went to the table). It is added like any event (union by id), so every tablet en
 events in any order of arrival; a line is served from the earliest `served` event that names it
 (set once: `tamal_pos_core.served_at`) and nothing un-serves it. Its `by` needs `pos.sell`: without
 it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
-dishes not served, and only tickets of stations of kind `kitchen`.
+dishes not served, and only tickets of stations of kind `kitchen`. Since v0.149.0 (#1685, proposed)
+an optional `remake_ids` names the `line_remade` events whose REHACER it served: a tap on a dish a
+remake replaced names that dish's REHACERs still standing (section "A remake replaces a ticket
+still open").
 
 **A dish made again, "Rehacer"** (since v0.129.0, #1597, proposed, recommended default "rehacer-libre").
 A waiter's "Rehacer" on a sent dish adds an `OrderEvent` of kind `line_remade` with `by`, `at`, `note`
@@ -2705,6 +2738,12 @@ dish or a REHACER is struck only by a remake that shows where it shows (the same
 Cocina's 12-hour window), so one sent to another station or dated past the window hides nothing.
 The server stores `data.replaces` as sent and flags nothing for it. The shift report counts every remake
 once, replacing or not.
+Since v0.149.0 (#1685, proposed), a dish or REHACER that went to the table is finished like one marked
+"Listo", with or without a "Listo": a `served` that counts (not marked `unproven` unless vouched)
+finishes each remake it names in `remake_ids`, and the first ticket of each dish it names in
+`line_ids` and names no remake of in `remake_ids` (then it served that REHACER, not the first
+ticket). So a remake of a dish already served is a dish of its own. Ids count only in their
+canonical spelling. The server stores `remake_ids` as sent and flags nothing for it.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),

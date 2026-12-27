@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.149.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.155.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1083,6 +1083,29 @@ export interface DishCostDetail {
   target_source: DishCostDetailTargetSource;
 }
 
+export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr';
+/**
+ * Since v0.151.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid.
+ */
+export interface DishRefund {
+  /** `DishRefundData.amount`, as given back. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** The `dish_refunded` event. */
+  event_id: string;
+  folio: string;
+  /** The payment's: a card is given back on its terminal. */
+  method: PaymentMethod;
+  order_id: string;
+  /** It gave back more than was left on its payment or of its dishes, or its amount is not the rule's: stored, flagged `sync_conflict`, for a manager. */
+  over?: boolean;
+  payment_id: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
 /**
  * What went wrong, for the app to act on (contract section 2). `too_many_orders` is
  * deprecated since v0.11 (#395): no server answers it, since a move of the Tamal start date
@@ -1148,7 +1171,6 @@ export interface ErrorResponse {
   error: ErrorBody;
 }
 
-export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr';
 export interface Expense {
   /** Centavos, > 0. */
   amount: Centavos;
@@ -2353,7 +2375,8 @@ export type OrderEventKind =
   | 'allergy_checked'
   | 'event_vouched'
   | 'line_remade'
-  | 'kitchen_recalled';
+  | 'kitchen_recalled'
+  | 'dish_refunded';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2637,9 +2660,9 @@ export interface SalesReviewItem {
 export type ShiftReviewItemHeldBecause = 'sync_conflict' | 'totals_mismatch';
 export interface ShiftClose {
   at: string;
-  /** Since v0.149.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
+  /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
   authorization_proof?: string | null;
-  /** Since v0.149.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.149.0. */
+  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
   authorized_by?: string | null;
   by: string;
   counted?: DenominationCount[];
@@ -3942,7 +3965,7 @@ export interface TipPaidReversed {
   payment_id: string;
   /** The `tip_payout` movement that paid the tip. */
   payout_id: string;
-  /** The payment's `reversal.at`. */
+  /** The payment's `reversal.at`; since v0.151.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`. */
   reversed_at: string;
   /** The waiter the payout paid (`CashMovement.from_staff_id`). Named in `ShiftReport.staff_names`. */
   staff_id: string;
@@ -3999,6 +4022,20 @@ export interface ShiftReport {
   difference?: Centavos | null;
   /** Centavos, >= 0. */
   discounts: Centavos;
+  /**
+   * Since v0.151.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  dish_refund_items?: DishRefund[];
+  /**
+   * Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  dish_refund_items_omitted?: number;
+  /** Since v0.151.0 (#1679): the tips those refunds gave back too. */
+  dish_refund_tips?: Centavos;
+  /** Since v0.151.0 (#1679, proposed, recommended default "devolver-platillo"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed "Devoluciones". */
+  dish_refunds?: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
   /**
