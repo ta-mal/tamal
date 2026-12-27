@@ -236,7 +236,12 @@ _ORDER_CLOCK = {
     "split_mode": "split",
     "checks": "split",
 }
-_LINE_CLOCK = {"check_id": "check", "share_check_ids": "check", "discount": "discount"}
+_LINE_CLOCK = {
+    "check_id": "check",
+    "share_check_ids": "check",
+    "discount": "discount",
+    "held": "hold",  # #1714
+}
 
 
 def _moved(clocks: Any, names: set[str], t: float) -> Any:
@@ -471,6 +476,7 @@ OPS = (
     "void",
     "line_discount",
     "order_discount",
+    "hold",
     "move",
     "move",
     "pay",
@@ -581,6 +587,9 @@ def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p
             changes = {"lines": with_line(doc, some_line.id, t=t, discount=_some_discount(b, a, t))}
         elif name == "order_discount":
             changes = {"discount": _some_discount(a, b, t)}
+        elif name == "hold" and some_line is not None and some_line.sent_at is None:
+            # #1714: hold a dish nobody sent, or let it go ("En espera").
+            changes = {"lines": with_line(doc, some_line.id, t=t, held=b % 2 == 0)}
         elif name == "move" and some_line is not None:
             changes = {"lines": with_line(doc, some_line.id, t=t, check_id=some_check)}
         elif name == "pay":

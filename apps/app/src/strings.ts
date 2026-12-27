@@ -469,6 +469,9 @@ export const S = {
     guests: (n: number) => `${n} pers.`,
     guestsSpoken: (n: number) => (n === 1 ? '1 persona' : `${n} personas`),
     unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
+    // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
+    // back on purpose read apart from forgotten ones, in a calm colour.
+    waiting: (n: number) => `${n} en espera`,
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
@@ -1023,8 +1026,20 @@ export const S = {
         `${table}: la comanda de ${station} salió en ${printer}`,
       backToTable: 'Volver a la mesa',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): a circle holds a dish back from the
-      // send, and the button says how many stay.
-      sendSome: (sending: number, staying: number) => `Enviar ${sending} · ${staying} se quedan`,
+      // send, and the button says how many stay. #1714 (proposed, recommended default
+      // "en-espera"): the hold is kept with the order, so the button says it in the hold's word.
+      sendSome: (sending: number, staying: number) => `Enviar (${sending}) · ${staying} en espera`,
+      // #1714: with only dishes "En espera" left, the button sends them (2 taps from Mesas).
+      sendWaiting: (n: number) => `Enviar en espera (${n})`,
+      // #1714: the chip of a held dish.
+      waitingChip: 'En espera',
+      // #1714: Enviar tapped just after the last dish to go was put "En espera": nothing goes,
+      // the button now reads "Enviar en espera" and the waiter taps it if that is what she meant.
+      allWaiting: 'Todo quedó en espera: no se envió nada.',
+      // #1714: "Enviar en espera" tapped just after a dish was let go sends that one; the note
+      // after "Enviado a Cocina." says the held ones are still waiting.
+      stillWaiting: (n: number) =>
+        n === 1 ? '1 platillo sigue en espera.' : `${n} platillos siguen en espera.`,
       // DECISION (proposed, recommended default (waiter loop r15, design addition), #1623): an
       // unsent dish that ran out wears a red chip, waits by itself (Enviar leaves it out), and
       // "Cambiar" opens the menu to swap it.

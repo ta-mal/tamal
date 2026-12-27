@@ -6,6 +6,7 @@ import {
   PosError,
   type RemakeDishInput,
   type RerouteTarget,
+  type SendWhich,
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
@@ -278,10 +279,16 @@ export interface OrderActions {
   /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
   undoRows: (rowKeys: readonly string[]) => void;
   /**
-   * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
-   * keys of the rows kept back; the lines to send are worked out from the saved order.
+   * "Enviar": prints one ticket per station and marks what came out as sent. The lines to send
+   * are worked out from the saved order: #1714, the dishes not "En espera" (`ready`, the plain
+   * Enviar), only those on hold (`waiting`, "Enviar en espera") or both (`all`, "Enviar y
+   * cobrar"). `out` are the sold-out rows: they never go. `keep` (#1718): rows left out without a
+   * word, another waiter's draft on a table this person does not hold.
    */
-  send: (held?: ReadonlySet<string>, out?: ReadonlySet<string>) => void;
+  send: (out?: ReadonlySet<string>, which?: SendWhich, keep?: ReadonlySet<string>) => void;
+  /** #1714: a row not sent yet goes "En espera", or back to going with the next Enviar. */
+  /** #1714: a tap on a dish's circle; `shownHeld`: the circle showed the dish "En espera". */
+  hold: (rowKey: string, shownHeld: boolean) => void;
   /**
    * #1623 "Cambiar": the sold-out row not sent yet becomes `item`, keeping its count, note, seat
    * and the options that still apply (`input.options`).
@@ -548,6 +555,34 @@ export function useOrderActions(
     [queue],
   );
 
+  // #1714: the hold is saved with the order at once, behind any change still being saved, so it
+  // is there when the table is opened again, on any tablet. A tap on the circle asks for the
+  // opposite of what it showed; a tap while an earlier tap on the same dish is still being saved
+  // flips the dish as saved by then, so two quick taps hold it and let it go. (A flip of the saved
+  // value alone would let go a dish another tablet held a moment before this screen caught up.)
+  const holdsQueued = useRef(new Map<string, number>());
+  const hold = useCallback<OrderActions['hold']>(
+    (rowKey, shownHeld) => {
+      const queued = holdsQueued.current;
+      const first = (queued.get(rowKey) ?? 0) === 0;
+      queued.set(rowKey, (queued.get(rowKey) ?? 0) + 1);
+      queue(async (cmd, now) => {
+        try {
+          const row = rowOf(now, rowKey);
+          if (now === null) return await Promise.reject(new Error('no order'));
+          if (row === undefined) return now;
+          const held = first ? !shownHeld : row.line.held !== true;
+          return await cmd.holdDishes(now.id, [row.line.id], held);
+        } finally {
+          const left = (queued.get(rowKey) ?? 1) - 1;
+          if (left > 0) queued.set(rowKey, left);
+          else queued.delete(rowKey);
+        }
+      });
+    },
+    [queue],
+  );
+
   const remove = useCallback<OrderActions['remove']>(
     (rowKey) => {
       queue(async (cmd, now) => {
@@ -645,7 +680,7 @@ export function useOrderActions(
   onSentRef.current = onSent;
 
   const send = useCallback<OrderActions['send']>(
-    (held, out) => {
+    (out, which = 'ready', keep) => {
       if (commands === null || known.current.id === null) return;
       const tapped = known.current.id;
       setSending(true);
@@ -664,30 +699,45 @@ export function useOrderActions(
             return;
           }
           // The lines to send are worked out from the order as saved by now: a dish tapped just
-          // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
+          // before "Enviar" is in it, and so is a hold tapped just before (#1714: the holds are
+          // the order's own, `held`, never this screen's).
           const saved = known.current.order;
-          const unsentNow = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
-          // #1623: a dish that ran out never goes, with or without a hold.
-          const outNow = unsentNow.filter((row) => out?.has(row.key) === true);
-          const stays = unsentNow.filter(
-            (row) =>
-              out?.has(row.key) === true ||
-              (held !== undefined && unsentNow.length >= 2 && held.has(row.key)),
+          const allUnsent = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
+          // #1718: another waiter's draft is left out as if it were not there.
+          // TODO: #1722 work out `keep` from the saved order at send time, and leave the table
+          // when everything left is kept back.
+          const unsentNow = allUnsent.filter((row) => keep?.has(row.key) !== true);
+          if (allUnsent.length > 0 && unsentNow.length === 0) return;
+          // #1714: "Enviar en espera" tapped just after a held dish was let go (the screen had not
+          // caught up) sends the dish let go, never the ones still held: a dish to go wins.
+          const anyReady = unsentNow.some(
+            (row) => row.line.held !== true && out?.has(row.key) !== true,
           );
-          if (stays.length > 0 && stays.length === unsentNow.length) {
+          const pick: SendWhich = which === 'waiting' && anyReady ? 'ready' : which;
+          const inSend = unsentNow.filter(
+            (row) => pick === 'all' || (pick === 'waiting') === (row.line.held === true),
+          );
+          // #1623: a dish that ran out never goes, with or without a hold.
+          const outNow = inSend.filter((row) => out?.has(row.key) === true);
+          const going = inSend.filter((row) => out?.has(row.key) !== true);
+          if (unsentNow.length > 0 && going.length === 0) {
             if (outNow.length > 0) {
               setSendNote({
                 tone: 'bad',
                 text: S.pos.ticket.soldOutNotSent(pieces(outNow)),
               });
+            } else if (pick === 'ready') {
+              // #1714: the last dish to go was just put "En espera": the held ones never go with
+              // a plain Enviar; the button now says "Enviar en espera".
+              setSendNote({ tone: 'warn', text: S.pos.ticket.allWaiting });
             }
             return;
           }
+          // With nothing left out, the store takes every unsent dish of `which` (and saves a
+          // ticket on paper whose save failed, #1148, even with nothing to send).
           const only =
-            stays.length === 0
-              ? undefined
-              : unsentNow.filter((row) => !stays.includes(row)).map((row) => row.line.id);
-          const result = await commands.sendOrder(orderId, only, setPrintingAt);
+            going.length === allUnsent.length ? undefined : going.map((row) => row.line.id);
+          const result = await commands.sendOrder(orderId, only, setPrintingAt, pick);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');
@@ -714,6 +764,16 @@ export function useOrderActions(
               setSendNote({
                 tone: 'bad',
                 text: `${text} ${S.pos.ticket.soldOutNotSent(pieces(outNow))}`,
+              });
+              return;
+            }
+            // #1714: "Enviar en espera" that sent a dish let go (or just added) instead: the held
+            // dishes are still to send, so the waiter stays on the table and is told.
+            const stillHeld = unsentNow.filter((row) => row.line.held === true);
+            if (which === 'waiting' && pick === 'ready' && stillHeld.length > 0) {
+              setSendNote({
+                tone: 'warn',
+                text: `${text} ${S.pos.ticket.stillWaiting(pieces(stillHeld))}`,
               });
               return;
             }
@@ -1190,6 +1250,7 @@ export function useOrderActions(
     drop,
     remove,
     send,
+    hold,
     sending,
     saving: savingCount > 0,
     printingAt,

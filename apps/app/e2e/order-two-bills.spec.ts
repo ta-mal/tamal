@@ -173,7 +173,9 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
       .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
   });
 
-  test('a dish held back from the send pauses the join until it is released', async ({
+  // #1714: the hold is the line's own fact ("En espera") and the join's copy keeps it, so the join
+  // no longer waits for it (#1259 paused it while the hold lived only on the screen).
+  test('a dish held back from the send joins with its hold kept', async ({
     page,
     browser,
     baseURL,
@@ -205,20 +207,15 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await expect(hold).toHaveAttribute('aria-checked', 'false');
     await b.context().setOffline(false);
 
-    // B has pulled A's bill (A's band shows) and still has not joined: the held dish's line id
-    // would change in a join and the hold would drop without a sign.
-    const band = cell(a, own.label).getByTestId('two-bills');
-    await expect(band).toContainText(`Mesa ${own.label} tiene 2 cuentas`, { timeout: 40_000 });
-    await nextPull(b);
-    await expect(b.getByTestId('order-total')).toHaveText('$100.00');
-    expect((await billsOnServer(a, own.id)).open).toBe(2);
-    // The hold is released: the join goes through and the screen follows the dishes.
-    await hold.click();
-    await expect(hold).toHaveAttribute('aria-checked', 'true');
-    await expect(b.getByTestId('order-total')).toHaveText('$175.00', { timeout: 30_000 });
+    // B pulls A's bill and joins its own into it with the hold on: the screen follows the
+    // dishes, and the held dish is still "En espera" on the bill that stays.
+    await expect(b.getByTestId('order-total')).toHaveText('$175.00', { timeout: 40_000 });
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
       .toMatchObject({ open: 1, dishes: [gringa, mole, taco].sort(), total: 17500 });
+    await expect(b.getByTestId('line-waiting')).toHaveCount(1);
+    // A's taco and B's gringa go with Enviar; the held dish stays.
+    await expect(b.getByRole('button', { name: /Enviar \(2\) · 1 en espera/ })).toBeVisible();
   });
 
   // #1271: both tablets sent their dish before they knew of each other's bill. The newer bill

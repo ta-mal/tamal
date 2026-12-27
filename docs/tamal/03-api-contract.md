@@ -8,8 +8,15 @@ payment stands on the dish's checks nor on the one it goes to: the line's `check
 a device puts a new dish of a split by dish on the check the waiter picked (never one with a payment standing); shared vectors
 `packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
 merges a move as any change of that fact and flags a check paid more than it now owes (`sync_conflict`), never refusing; minimum
-app unchanged (an older tablet reads the moved dish where it is); 0.166.0 to 0.169.0 are claimed by open PRs #1717, #1729, #1735
-and #1739, so this takes 0.170.0;
+app unchanged (0.26.0, #1714's: an older tablet reads the moved dish where it is); 0.166.0 (#1717) is on main and 0.167.0 to
+0.169.0 are claimed by open PRs #1729, #1735 and #1739, so this takes 0.170.0;
+v0.166.0, 2026-12-27, #1714, proposed, recommended
+default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
+back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
+not voided and not replaced, so a send wins over a hold in any order of arrival; section 5.13; migration
+`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.26.0 (an older tablet ignores
+`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.24.0 is #1712's, app 0.25.0 is #1703's);
+0.165.0 (#1703) is on main, so this takes 0.166.0 (it was 0.162.0, then 0.163.0 and 0.164.0);
 v0.165.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
@@ -1360,7 +1367,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -3661,6 +3668,29 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
    flagged `permission_missing` without it, never refused).
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
+
+### 5.13 A dish kept back from Enviar, "En espera" (v0.166.0, #1714, proposed, recommended default "en-espera")
+
+A waiter keeps a dish back from the send (the mains while the starters go): the device writes
+`OrderLine.held: true` and moves `changed_at.hold`; letting it go writes `false` with a new clock.
+
+1. **On hold** (`tamal_pos_core.line_hold.on_hold`): `held` and no `sent_at`, no `void` and no
+   `superseded_by`. A send of the line ends its hold without touching `held`, so a tablet that
+   held the dish and one that sent it end the same in any order of arrival.
+2. **Merge**: a changeable fact (section 5.1): the later clock wins; no clock is older than any
+   change; equal clocks keep `true` (the value that sorts last as text, as every clocked fact).
+3. **What the device does**: Enviar sends the dishes not on hold; "Enviar en espera" sends the
+   held ones, worked out from the order as saved when the tap's turn comes (a dish let go or added
+   just before goes instead, and the note says the held ones are still waiting; Enviar just after
+   the last dish to go was held sends nothing and says so); "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
+   unsent dishes not on hold only, and that sheet's Enviar sends those. A changed dish (`replaces_line_id`)
+   keeps the hold of the line it replaces; a tap of the same dish is a line of its own, never
+   joined to a held one. A join's copy keeps `held` and its clock (a hold the other tablet taps
+   after the joining tablet took its copy is not carried over yet, #1719).
+4. **The server** stores and merges it, and never refuses or flags a line for it; the hold says
+   nothing about money, the corte or the kitchen.
+5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors
+   `packages/pos-core/tests/vectors/line_hold.json`).
 
 ## 6. Alert data
 

@@ -1,0 +1,60 @@
+{
+  "about": "#1714 (proposed, recommended default \"en-espera\"): a dish the waiter holds back stays \"En espera\" (`OrderLine.held`, with its clock `changed_at.hold`) until someone sends it. The server (`tamal_pos_core.line_hold`, `test_line_hold_1714.py`) and the tablet (`apps/app/src/local/lineHold.ts`, `lineHold.vectors.test.ts`) read these cases alike. `lines` gives each line's `held`, whether it was sent, voided or superseded (left out: false); `expect.on_hold` is `on_hold` for each line in order, `expect.waiting` is `waiting_lines` (the lines on hold) and `expect.ready` is `ready_lines` (the unsent lines that count and are not on hold, what a plain Enviar sends). `merges` are two devices' copies of one line's hold fact (`held`, clock in seconds after 2026-12-01T14:00:00-06:00, null: no clock); `expect` is what the server keeps whichever arrives first.",
+  "cases": [
+    {
+      "name": "nothing held: every unsent dish is ready",
+      "lines": [{ "held": false }, { "held": false }],
+      "expect": { "on_hold": [false, false], "waiting": 0, "ready": 2 }
+    },
+    {
+      "name": "two mains held after the starters went",
+      "lines": [
+        { "held": false, "sent": true },
+        { "held": false, "sent": true },
+        { "held": true },
+        { "held": true }
+      ],
+      "expect": { "on_hold": [false, false, true, true], "waiting": 2, "ready": 0 }
+    },
+    {
+      "name": "a single held dish is on hold",
+      "lines": [{ "held": false, "sent": true }, { "held": true }],
+      "expect": { "on_hold": [false, true], "waiting": 1, "ready": 0 }
+    },
+    {
+      "name": "a held dish that was sent holds nothing",
+      "lines": [{ "held": true, "sent": true }],
+      "expect": { "on_hold": [false], "waiting": 0, "ready": 0 }
+    },
+    {
+      "name": "a held dish taken off holds nothing",
+      "lines": [{ "held": true, "voided": true }, { "held": false }],
+      "expect": { "on_hold": [false, false], "waiting": 0, "ready": 1 }
+    },
+    {
+      "name": "a held dish changed counts by its newest version",
+      "lines": [{ "held": true, "superseded": true }, { "held": true }, { "held": false }],
+      "expect": { "on_hold": [false, true, false], "waiting": 1, "ready": 1 }
+    }
+  ],
+  "merges": [
+    {
+      "name": "the later hold wins",
+      "a": { "held": true, "clock": 10 },
+      "b": { "held": false, "clock": 20 },
+      "expect": { "held": false, "clock": 20 }
+    },
+    {
+      "name": "a device that never touched the hold cannot undo it",
+      "a": { "held": true, "clock": 10 },
+      "b": { "held": false, "clock": null },
+      "expect": { "held": true, "clock": 10 }
+    },
+    {
+      "name": "the same instant: the same answer every time",
+      "a": { "held": true, "clock": 10 },
+      "b": { "held": false, "clock": 10 },
+      "expect": { "held": true, "clock": 10 }
+    }
+  ]
+}
