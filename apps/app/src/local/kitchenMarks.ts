@@ -1,3 +1,4 @@
+import type { Location } from '@tamal/api-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wordsOf } from '../modules/pos/order/dishInfo';
 import { markWrites } from './availability';
@@ -30,6 +31,106 @@ export function dishesMatching(sections: readonly MenuSection[], query: string):
     else if (typed.every((part) => words.some((word) => word.includes(part)))) contains.push(item);
   }
   return [...starts, ...contains];
+}
+
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** The wall date (yyyy-mm-dd) and time (hh:mm, 24 h) of an instant in a time zone. */
+function wall(ms: number, timeZone: string): { date: string; time: string } {
+  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  for (const part of format.formatToParts(new Date(ms))) parts[part.type] = part.value;
+  return {
+    date: `${parts.year ?? ''}-${parts.month ?? ''}-${parts.day ?? ''}`,
+    time: `${parts.hour ?? ''}:${parts.minute ?? ''}`,
+  };
+}
+
+/** "05:00:00" or "05:00" as people read it: "5:00". */
+export function cutoffLabel(cutoff: string): string {
+  const [h = '5', m = '00'] = cutoff.split(':');
+  return `${String(Number(h))}:${m}`;
+}
+
+/** Where a sold-out line reads its names and clock: the staff's names and the location's zone. */
+export interface SoldOutPlace {
+  names: ReadonlyMap<string, string>;
+  timeZone: string;
+  cutoff: string;
+}
+
+/**
+ * #1728 (proposed, "agotado-por-hoy"): who marked a dish, when and for how long, as the "Agotados"
+ * list says it: "Toño · 21:04 · por hoy". A mark of another calendar day names it ("Toño · 24 dic
+ * 21:04 · hasta que lo quiten"); a person this tablet does not know, or the back office, is left
+ * out, and so is the time of a mark the server kept no clock for.
+ */
+export function soldOutMeta(
+  item: Pick<MenuEntry, 'soldOut'>,
+  place: SoldOutPlace,
+  serverNowMs: number,
+  words: { day: string; kept: string; join: (parts: readonly string[]) => string },
+): string {
+  const mark = item.soldOut;
+  const parts: string[] = [];
+  const who = mark?.by == null ? undefined : place.names.get(mark.by);
+  if (who !== undefined) parts.push(who);
+  const since = mark?.since == null ? Number.NaN : Date.parse(mark.since);
+  if (!Number.isNaN(since)) {
+    const at = wall(since, place.timeZone);
+    const today = wall(serverNowMs, place.timeZone).date;
+    const [, month = '01', day = '01'] = at.date.split('-');
+    parts.push(
+      at.date === today
+        ? at.time
+        : `${String(Number(day))} ${MONTHS[Number(month) - 1] ?? ''} ${at.time}`,
+    );
+  }
+  parts.push(mark?.ends_at != null ? words.day : words.kept);
+  return words.join(parts);
+}
+
+/** The staff's names and the location's zone and cutoff, read again after every sync. */
+export function useSoldOutPlace(): SoldOutPlace | null {
+  const { changes } = useSyncState();
+  const [place, setPlace] = useState<SoldOutPlace | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(async (db) => {
+        const staff = await db.query(`SELECT id, name FROM staff`);
+        const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
+        const location =
+          row === undefined
+            ? null
+            : (JSON.parse(String(row.value)) as Pick<Location, 'timezone' | 'business_day_cutoff'>);
+        return {
+          names: new Map(staff.map((s) => [String(s.id), String(s.name)])),
+          timeZone: location?.timezone ?? 'America/Mexico_City',
+          cutoff: location?.business_day_cutoff ?? '05:00',
+        };
+      })
+      .then(
+        (read) => {
+          if (!stopped) setPlace(read);
+        },
+        () => {
+          if (!stopped) setPlace(null);
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return place;
 }
 
 /** The menu, read again after every sync and every mark made on this tablet. Null until read. */
