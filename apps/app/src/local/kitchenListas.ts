@@ -1,5 +1,6 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
+import { partLine, partOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import {
   KITCHEN_HOURS,
@@ -105,8 +106,17 @@ export function readyTickets(
     // #1673: a ticket a "Rehacer" replaced is off the pending list too, so it is here, struck.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     if (counted.length === 0 && replaced.by.size === 0) continue;
+    // #1725: only the "Listo" of this station's part of a combo (Barra's drink is not Cocina's).
+    const parted = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+    const samePart = (id: string, station: unknown): boolean => {
+      const line = parted.get(id);
+      return line === undefined || partOf(line, station) === partOf(line, stationId);
+    };
     const byLine = coverOf(
-      countedReadyLines(order, kitchen).map(({ event, lineIds }) => ({ event, ids: lineIds })),
+      countedReadyLines(order, kitchen).map(({ event, lineIds }) => ({
+        event,
+        ids: lineIds.filter((id) => samePart(id, event.data?.station_id)),
+      })),
     );
     const byRemake = coverOf(
       counted.map((event) => ({ event, ids: idsOf(event.data?.remake_ids) })),
@@ -128,7 +138,7 @@ export function readyTickets(
           // #1712: the "Listo" events marking each dish, which its own "Volver a cocina" names.
           const doneBy = struck ? [] : [...new Set((byLine.get(line.id) ?? []).map((e) => e.id))];
           return {
-            ...kitchenLineView(line, weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
@@ -143,7 +153,12 @@ export function readyTickets(
         const line = remadeLine(order, event);
         if (line?.sent_at == null) continue;
         const struck = replaced.remakes.has(event.id);
-        const lines = [{ ...kitchenLineView(line, weightItems), replaced: struck }];
+        const lines = [
+          {
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            replaced: struck,
+          },
+        ];
         const covering = byRemake.get(event.id) ?? [];
         const replacing = struck ? (replaced.by.get(event.id) ?? []) : [];
         const head = { ...base, sentAt: event.at, lines, remake: true };

@@ -13,6 +13,7 @@ a device that starts in the middle of a shift has to add up to.
 """
 
 from tamal_pos_core.allergy import allergy_checked_at
+from tamal_pos_core.combo_parts import part_of, part_stations, parts_of
 from tamal_pos_core.context import (
     DEFAULT_CLOCK_SKEW_TOLERANCE,
     UNCHECKED,
@@ -23,6 +24,7 @@ from tamal_pos_core.context import (
 )
 from tamal_pos_core.kitchen_recall import (
     kitchen_ready_lines,
+    kitchen_ready_parts,
     kitchen_ready_remakes,
     recalled_ready_events,
 )
@@ -71,6 +73,7 @@ __all__ = [
     "drawer_of",
     "expected_cash_of",
     "kitchen_ready_lines",
+    "kitchen_ready_parts",
     "kitchen_ready_remakes",
     "kitchen_voids",
     "left_receipts",
@@ -84,6 +87,9 @@ __all__ = [
     "merge_shift",
     "orders_of_business_day",
     "orders_of_open_shifts",
+    "part_of",
+    "part_stations",
+    "parts_of",
     "payment_shifts",
     "qr_shift_for",
     "recalled_ready_events",

@@ -27,6 +27,7 @@ import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
+import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
 import { useJoinedBills } from '../../../local/useJoinedBills';
 import { lastTickets, lastVoidTickets } from './lastTickets';
@@ -58,7 +59,7 @@ import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
-import { othersDrafts } from './leaveUnsent';
+import { leaveAsks, othersDrafts } from './leaveUnsent';
 import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
@@ -323,15 +324,25 @@ export function OrderScreen({
   }, [rows, catalog]);
   // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
   // the leave question names it apart (`leaveSoldOut`).
+  // #1725: a sent combo whose part a station still owes (its drink's ticket timed out at Barra).
+  const owedParts = useMemo(() => owedPartsOf(order, stations), [order, stations]);
+  // Counted in plates, as the rest of Enviar's count (a combo of 3 is 3).
+  const owedCount = useMemo(
+    () => pieces(rows.filter((row) => owedParts.some((owed) => owed.line.id === row.line.id))),
+    [rows, owedParts],
+  );
   const unsentCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
-    [rows, soldOutKeys],
+    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))) + owedCount,
+    [rows, soldOutKeys, owedCount],
   );
   // #1714: the dishes a plain "Enviar" sends, nobody chose to hold them; with none, the button is
   // "Enviar en espera" (Cobrar and Cuenta still count the held ones: `unsentCount`).
+  // #1725: a combo part still owed goes with a plain Enviar too (its line was sent: no hold).
   const readyCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !held.has(row.key))),
-    [rows, soldOutKeys, held],
+    () =>
+      pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !held.has(row.key))) +
+      owedCount,
+    [rows, soldOutKeys, held, owedCount],
   );
   // #1718: leaving asks only about her own unsent dishes on a table she does not hold: another
   // waiter's draft (sold-out ones too) stays unsent for whoever holds it (Cobrar and Cuenta still
@@ -342,12 +353,17 @@ export function OrderScreen({
   );
   const leaveCount = useMemo(
     () =>
-      pieces(
-        unsentRows(rows).filter(
-          (row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key) && !held.has(row.key),
+      // #1725: a combo part still owed is asked about too, unless another waiter's draft is here.
+      leaveAsks({
+        mine: pieces(
+          unsentRows(rows).filter(
+            (row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key) && !held.has(row.key),
+          ),
         ),
-      ),
-    [rows, soldOutKeys, othersKeys, held],
+        owed: owedCount,
+        others: othersKeys.size,
+      }),
+    [rows, soldOutKeys, othersKeys, held, owedCount],
   );
   const leaveSoldOut = useMemo(
     () =>
@@ -415,11 +431,15 @@ export function OrderScreen({
     const ready = unsent.filter((row) => !held.has(row.key));
     const going = ready.length > 0 ? ready : unsent;
     return sendTargets(
-      going.map((row) => row.line),
+      [
+        ...going.map((row) => row.line),
+        // #1725: only the stations a sent combo still owes its part.
+        ...owedParts.flatMap((owed) => owed.stations.map((at) => ({ station_id: at }))),
+      ],
       stations,
       printsAt,
     );
-  }, [rows, held, soldOutKeys, stations, printsAt]);
+  }, [rows, held, soldOutKeys, stations, printsAt, owedParts]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
   // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
@@ -1177,6 +1197,7 @@ export function OrderScreen({
             />
           }
           onSend={sendNow}
+          owed={owedCount}
           held={held}
           onToggleHold={toggleHold}
           soldOut={soldOutKeys}
@@ -1437,6 +1458,7 @@ export function OrderScreen({
         <RemakeSheet
           line={remaking}
           quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
+          stations={stations}
           onClose={() => {
             setRemaking(null);
           }}

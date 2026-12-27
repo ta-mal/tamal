@@ -181,14 +181,16 @@
         "option_id": "00000000-0000-0000-0000-000000001388",
         "name": "Mod 0",
         "price_delta": 500,
-        "qty": 1
+        "qty": 1,
+        "station_id": null
        },
        {
         "group_id": "00000000-0000-0000-0000-000000000fa1",
         "option_id": "00000000-0000-0000-0000-000000001389",
         "name": "Mod 1",
         "price_delta": 1500,
-        "qty": 1
+        "qty": 1,
+        "station_id": null
        }
       ],
       "note": null,
