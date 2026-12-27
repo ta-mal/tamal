@@ -510,6 +510,55 @@
         { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L1"] } }
       ],
       "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1712 a dish the cook marked done on its own: its Rehacer is a ticket of its own, the other dish's replaces",
+      "events": [
+        { "id": "K1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1"] } },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        { "id": "M2", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L2" } }
+      ],
+      "expect": { "first": ["L2"], "remakes": [], "replacing": ["M2"], "count": 2 }
+    },
+    {
+      "name": "#1712 one dish taken back from the ticket's Listo: its Rehacer replaces, the other dish stays done",
+      "events": [
+        { "id": "K1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1", "L2"] } },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["K1"], "line_ids": ["L1"] }
+        },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        { "id": "M2", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L2" } }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "count": 2 }
+    },
+    {
+      "name": "#1712 a dish taken back never takes back a REHACER's Listo",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        {
+          "id": "K1",
+          "kind": "kitchen_ready",
+          "by": "cook",
+          "data": { "line_ids": [], "remake_ids": ["M1"] }
+        },
+        {
+          "id": "C1",
+          "kind": "kitchen_recalled",
+          "by": "cook",
+          "data": { "event_ids": ["K1"], "line_ids": ["L1"] }
+        },
+        {
+          "id": "M2",
+          "kind": "line_remade",
+          "by": "waiter",
+          "data": { "line_id": "L1", "replaces": "M1" }
+        }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "count": 2 }
     }
   ]
 }

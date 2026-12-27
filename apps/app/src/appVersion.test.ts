@@ -151,6 +151,16 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.23.0')).toBe(true);
   });
 
+  // #1712 (proposed, recommended default "listo-por-platillo"): an app from before 0.24.0 reads a
+  // dish taken back (`kitchen_recalled.data.line_ids`) as its whole "Listo" taken back: its Cocina
+  // shows the ticket's other dishes as still to cook, its tile never says "Lista para servir" for
+  // that ticket, and its Rehacer of a dish still done would replace it instead of being a REHACER
+  // of its own. 0.24.0 is the first that reads it (0.23.0 is #1695's; this PR held 0.22.0 until
+  // #1700 merged above it).
+  it('is 0.24.0 or newer, so a dish taken back never takes back the rest of its ticket', () => {
+    expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

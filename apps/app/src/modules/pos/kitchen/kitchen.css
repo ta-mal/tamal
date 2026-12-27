@@ -124,7 +124,8 @@
 }
 .cocina-age {
   margin-inline-start: auto;
-  color: var(--muted-foreground);
+  color: var(--foreground);
+  font-size: 18px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -158,11 +159,72 @@
 .cocina-dish b {
   font-variant-numeric: tabular-nums;
 }
+/* #1712: options and seat read at arm's length: 18 px in the ink colour, not mid-grey. */
 .cocina-mod,
 .cocina-seat {
   padding-inline-start: 18px;
+  color: var(--foreground);
+  font-size: 18px;
+}
+/* #1712: the whole dish is the button: one tap marks it done, one more takes it back. */
+.cocina-line-tap {
+  display: grid;
+  gap: 2px;
+  box-sizing: border-box;
+  inline-size: calc(100% + 16px);
+  min-block-size: 48px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cocina-line-tap:hover {
+  background: var(--muted);
+}
+/* #1712: a tap still waiting for the tablet to read it: same look, no second tap meanwhile. */
+.cocina-line-tap:disabled {
+  color: inherit;
+  cursor: progress;
+}
+.cocina-line-tap:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 0;
+}
+.cocina-line[data-done='true'] .cocina-line-tap {
+  background: var(--muted);
+}
+.cocina-line[data-done='true'] .cocina-dish,
+.cocina-line[data-done='true'] .cocina-mod,
+.cocina-line[data-done='true'] .cocina-seat {
   color: var(--muted-foreground);
+}
+.cocina-check-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  margin-inline-end: 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-size: 15px;
+  font-weight: 800;
+  vertical-align: 2px;
+}
+.cocina-dish-undo {
+  float: inline-end;
+  margin-inline-start: 8px;
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .cocina-note {
   padding-inline-start: 18px;
@@ -387,7 +449,39 @@
   color: var(--foreground);
 }
 .cocina-listas-dishes {
+  display: flex;
   flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* #1712: with two or more dishes done, each is a button that sends only that dish back. */
+.cocina-listas-dish {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cocina-listas-dish-back {
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 800;
+}
+.cocina-listas-dish:disabled {
+  opacity: 0.6;
+}
+.cocina-listas-dish:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
 }
 .cocina-recall {
   min-block-size: 56px;
