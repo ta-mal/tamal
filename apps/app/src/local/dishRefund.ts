@@ -35,14 +35,28 @@ const isWhole = (value: bigint): boolean => value % SCALE === 0n;
 const unitsOf = (value: bigint): number => Number(value / SCALE);
 
 /**
- * What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, and how many
- * of its units a courtesy freed (`Discount.qty`, #1744; none when absent or the whole line).
+ * What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, how many of
+ * its units a courtesy freed (`Discount.qty`, #1744; none when absent or the whole line), and
+ * whether a courtesy freed the whole line (`comped`, #1750).
  */
 export interface LineFact {
   qty: string;
   net: number;
   live: boolean;
   free?: number;
+  comped?: boolean;
+}
+
+/**
+ * #1750 (proposed, "devolver-sin-cortesia"): `qty` of the line, after `done` of it was refunded,
+ * names a unit a courtesy freed: any of a line made free whole, or one past the units paid for (a
+ * refund takes those first). It cost the guest nothing: never offered, and a refund that names it
+ * is over (stored and flagged, never refused). `tamal_pos_core.dish_refund.takes_free`'s twin.
+ */
+function takesFree(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): boolean {
+  if (line.comped === true) return true;
+  const free = BigInt(line.free ?? 0) * SCALE;
+  return free > 0n && done + qty > qtyLine - free;
 }
 
 /** What the rule reads of a payment: its amount and tip, and whether it was reversed. */
@@ -122,6 +136,10 @@ export function workOut(
         continue;
       }
       computed += share;
+      // #1750: the rule gives only what the units paid for are worth
+      if (line !== undefined && qtyLine !== null && takesFree(line, qtyLine, before, qty)) {
+        over = true;
+      }
       took.set(item.lineId, (took.get(item.lineId) ?? 0n) + qty);
     }
     const pay = payments.get(r.paymentId);
@@ -219,7 +237,13 @@ function factsOf(order: Order): {
     lines: new Map(
       (order.lines ?? []).map((l) => [
         l.id,
-        { qty: l.qty, net: l.amounts.net, live: counts(l), free: courtesyUnitsOf(l) ?? 0 },
+        {
+          qty: l.qty,
+          net: l.amounts.net,
+          live: counts(l),
+          free: courtesyUnitsOf(l) ?? 0,
+          comped: l.discount?.kind === 'courtesy' && courtesyUnitsOf(l) === null,
+        },
       ]),
     ),
     payments: new Map(
@@ -282,8 +306,11 @@ function qtyText(value: bigint): string {
   return decimals === '' ? whole.toString() : `${whole.toString()}.${decimals}`;
 }
 
-/** Each live dish of `order` with something left to refund, in the order's order. */
-// TODO: #1750 leave out the units a courtesy freed once the paid ones are refunded.
+/**
+ * Each live dish of `order` with something left to refund, in the order's order. #1750: never
+ * the units a courtesy freed (they cost nothing): a line made free whole is left out, and a line
+ * with some free offers only the units paid for that are not back yet.
+ */
 export function refundableLines(order: Order): RefundableLine[] {
   const taken = new Map<string, bigint>();
   for (const r of standingRefunds(order)) {
@@ -292,13 +319,16 @@ export function refundableLines(order: Order): RefundableLine[] {
       taken.set(item.line_id, (taken.get(item.line_id) ?? 0n) + (micro(item.qty) ?? 0n));
     }
   }
+  const { lines } = factsOf(order);
   const out: RefundableLine[] = [];
   for (const line of order.lines ?? []) {
     const qty = micro(line.qty);
-    if (!counts(line) || qty === null || qty <= 0n) continue;
+    const fact = lines.get(line.id);
+    if (!counts(line) || qty === null || qty <= 0n || fact === undefined) continue;
+    if (fact.comped === true) continue;
     const done = taken.get(line.id) ?? 0n;
     if (isWhole(qty)) {
-      const left = qty - done;
+      const left = qty - BigInt(fact.free ?? 0) * SCALE - done;
       if (left <= 0n || !isWhole(left)) continue;
       out.push({ lineId: line.id, unitsLeft: unitsOf(left), whole: false, qtyLeft: qtyText(left) });
     } else if (done === 0n) {
@@ -330,8 +360,9 @@ export function refundAmount(
     const qty = micro(item.qty);
     const qtyLine = line === undefined ? null : micro(line.qty);
     if (line === undefined || qty === null || qtyLine === null) return null;
-    const share = unitShare(line, qtyLine, done.get(item.lineId) ?? 0n, qty);
-    if (share === null) return null;
+    const before = done.get(item.lineId) ?? 0n;
+    const share = unitShare(line, qtyLine, before, qty);
+    if (share === null || takesFree(line, qtyLine, before, qty)) return null;
     total += share;
     done.set(item.lineId, (done.get(item.lineId) ?? 0n) + qty);
   }

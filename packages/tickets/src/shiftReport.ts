@@ -7,7 +7,7 @@ import {
 } from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
-import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
+import { formatCentavos, formatClock, formatDate, formatDateTime, formatQty } from './format';
 import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
 import { paper } from './strings';
@@ -185,12 +185,16 @@ function reversedTipBlocks(report: ShiftReport): TicketBlock[] {
   return blocks;
 }
 
-/** Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. */
-// TODO: #1751 say how many units a courtesy freed ("1 de 2") when it is not the whole line.
+/**
+ * Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. #1751
+ * (proposed, "cortesia-cuantas"): with the units it freed beside the dish, as a void's and a
+ * remake's ("A-0003 1 Gringa": one of two comped, #1744).
+ */
 function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const blocks: TicketBlock[] = [];
   for (const item of report.courtesy_items ?? []) {
-    blocks.push(row(`   ${item.folio} ${item.name}`, formatCentavos(item.amount)));
+    const dish = paper.shift.caseDish(item.folio, formatQty(item.qty), item.name);
+    blocks.push(row(`   ${dish}`, formatCentavos(item.amount)));
     blocks.push(
       text(`      ${paper.shift.courtesyReason(reasonLabel(context, item.reason_code))}`),
     );

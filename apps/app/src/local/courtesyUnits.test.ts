@@ -167,14 +167,15 @@ describe('a courtesy on some of a dish’s units (#1744)', () => {
     expect(refusal(() => discountLine(reopened, lineId, comp(1), ana(10)))).toBe('paid_over_total');
   });
 
-  it('a refund gives back the Gringa paid for at its whole price, the free one nothing', () => {
+  it('a refund gives back the Gringa paid for at its whole price; the free one is not offered', () => {
     const order = table();
     const lineId = gringaOf(order)?.id ?? '';
     const comped = discountLine(order, lineId, comp(1), ana(10));
     const paid = addPayment(comped, pay(comped, comped.totals.total), ana(11), SHIFT);
     const closed = closeIfPaid(paid, ana(12));
     expect(refundAmount(closed, [{ lineId, qty: '1' }])).toBe(6500);
-    expect(refundAmount(closed, [{ lineId, qty: '2' }])).toBe(6500);
+    // #1750: the free one cost nothing, so it cannot be given back
+    expect(refundAmount(closed, [{ lineId, qty: '2' }])).toBeNull();
   });
 
   it('taking it off leaves the trail with how many', () => {

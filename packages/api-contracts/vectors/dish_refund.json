@@ -1,5 +1,5 @@
 {
-  "about": "#1679 (proposed, recommended default \"devolver-platillo\"): a dish refunded on a closed bill. Each case gives the lines (qty, amounts.net, whether the line counts), the payments (amount, tip, reversed) and the refunds as devices wrote them; `expected` is each refund's amount by the rule and whether it went over, in the order of (at_ms, id). tamal_pos_core.dish_refund.work_out and apps/app/src/local/dishRefund.ts workOut must both give it.",
+  "about": "#1679 (proposed, recommended default \"devolver-platillo\"): a dish refunded on a closed bill. Each case gives the lines (qty, amounts.net, whether the line counts; #1744 `free`: how many of its units a courtesy freed; #1750 `comped`: a courtesy freed the whole line), the payments (amount, tip, reversed) and the refunds as devices wrote them; `expected` is each refund's amount by the rule and whether it went over, in the order of (at_ms, id). tamal_pos_core.dish_refund.work_out and apps/app/src/local/dishRefund.ts workOut must both give it.",
   "cases": [
     {
       "name": "one Coca-Cola of two, its 10% discount and IVA inside the line's net",
@@ -171,16 +171,64 @@
       ]
     },
     {
-      "name": "#1744: one of three Gringas free as a courtesy: the two paid for come first and share the net, the free one gives back nothing",
+      "name": "#1744: one of three Gringas free as a courtesy: the two paid for come first and share the net",
       "lines": { "gringa": { "qty": "3", "net": 10001, "live": true, "free": 1 } },
       "payments": { "cash": { "amount": 10001, "tip": 0, "reversed": false } },
       "refunds": [
         { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 5001, "tip": 0 },
-        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "2"]], "amount": 5000, "tip": 0 }
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 5000, "tip": 0 }
       ],
       "expected": [
         { "id": "r1", "computed": 5001, "over": false },
         { "id": "r2", "computed": 5000, "over": false }
+      ]
+    },
+    {
+      "name": "#1750: the free Gringa, once the paid ones are back, is over and the rule gives it nothing",
+      "lines": { "gringa": { "qty": "3", "net": 10001, "live": true, "free": 1 } },
+      "payments": { "cash": { "amount": 10001, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "2"]], "amount": 10001, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 0, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 10001, "over": false },
+        { "id": "r2", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "#1750: a paid Gringa and the free one at once is over; the rule gives only the one paid for, and a later honest refund still finds it",
+      "lines": {
+        "gringa": { "qty": "2", "net": 8500, "live": true, "free": 1 },
+        "cerveza": { "qty": "2", "net": 9000, "live": true }
+      },
+      "payments": { "cash": { "amount": 17500, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "2"]], "amount": 8500, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 8500, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 8500, "over": true },
+        { "id": "r2", "computed": 8500, "over": false }
+      ]
+    },
+    {
+      "name": "#1750: a dish free whole as a courtesy, by the unit or by weight, is over at $0.00",
+      "lines": {
+        "agua": { "qty": "2", "net": 0, "live": true, "comped": true },
+        "arrachera": { "qty": "0.75", "net": 0, "live": true, "comped": true },
+        "taco": { "qty": "1", "net": 3000, "live": true }
+      },
+      "payments": { "cash": { "amount": 3000, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["agua", "1"]], "amount": 0, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["arrachera", "0.75"]], "amount": 0, "tip": 0 },
+        { "id": "r3", "at_ms": 3000, "payment_id": "cash", "items": [["taco", "1"]], "amount": 3000, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 0, "over": true },
+        { "id": "r2", "computed": 0, "over": true },
+        { "id": "r3", "computed": 3000, "over": false }
       ]
     }
   ],

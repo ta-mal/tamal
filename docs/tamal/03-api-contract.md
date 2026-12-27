@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.181.0** (`API_VERSION` 0.181.0; v0.181.0, 2026-12-27, #1744, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.182.0** (`API_VERSION` 0.182.0; v0.182.0, 2026-12-27, #1750, proposed, recommended
+default "devolver-sin-cortesia": version only, no model or route; a dish refund that names a unit a courtesy freed is over
+(stored, flagged `sync_conflict`, its corte row `over`, worth nothing; section "Courtesies on the corte"), and the shared
+vectors `dish_refund.json` say so; no migration; minimum app unchanged (0.29.0); 0.181.0 (#1752) is on main and 0.179.0
+and 0.180.0 are named by open PRs #1772 and #1746, so this takes 0.182.0;
+v0.181.0, 2026-12-27, #1744, proposed, recommended
 default "cortesia-por-plato" (waiter loop r35): additive, `Discount.qty` (only on a courtesy): how many of the line's units
 are free, absent for the whole line; money rule 4; the discount PIN proof's value signs it (section 5.7); the corte's courtesy
 rows count the units freed; no migration; minimum app version 0.29.0 (an older tablet ignores `qty` and frees the whole
@@ -2772,7 +2777,10 @@ Since v0.181.0 (#1744, proposed) a courtesy on some of a line's units (`Discount
 its row's `qty` is the units freed and its `amount` the courtesy's own money (without the line's share of
 an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
-back nothing (`vectors/dish_refund.json`).
+back nothing (`vectors/dish_refund.json`). #1750 (proposed): a refund that names a freed unit (one past the
+units paid for, or any unit of a line freed whole) is over: stored, never refused, the order flagged
+`sync_conflict`, its corte row marked `over`, and the rule gives the freed unit nothing; a tablet never
+offers it.
 
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`

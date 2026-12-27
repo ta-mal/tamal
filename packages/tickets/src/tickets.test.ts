@@ -468,7 +468,7 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
   it('lists each courtesy with the dish, the reason in words, who gave it and who allowed it', () => {
     const printed = lines(SAMPLE_TICKETS.shiftReport());
     expect(printed).toMatch(/Cortesías +\$45\.00/);
-    expect(printed).toMatch(/A-0003 Tacos al pastor +\$45\.00/);
+    expect(printed).toMatch(/A-0003 1 Tacos al pastor +\$45\.00/); // #1751: with its units
     expect(printed).toMatch(/Motivo: Cumpleaños/);
     expect(printed).toMatch(/Dio Beto/);
     expect(printed).toMatch(/Autorizó Ana/);
