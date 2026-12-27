@@ -156,6 +156,42 @@
         { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["coca", "1"], ["quesadilla", "1"]], "amount": 7501, "tip": 0 }
       ],
       "expected": [{ "id": "r1", "computed": 7501, "over": false }]
+    },
+    {
+      "name": "a unit of a line of ten million units, worked out with no list of its units",
+      "lines": { "servilleta": { "qty": "10000000", "net": 30000002, "live": true } },
+      "payments": { "cash": { "amount": 30000002, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["servilleta", "1"]], "amount": 4, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["servilleta", "2"]], "amount": 7, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 4, "over": false },
+        { "id": "r2", "computed": 7, "over": false }
+      ]
     }
+  ],
+  "readers_about": "Skeptic review round 1: which `data` of a `dish_refunded` event both readers take (tamal_pos_core.dish_refund.refund_data, the app's refundData). `data` is `base` with `set` merged in (a key set to null is removed; `items_set` replaces the first item's keys the same way); `reads` says whether it is read. One not read counts in no corte and flags the order `sync_conflict`.",
+  "readers_base": {
+    "payment_id": "0b1f6c2e-5a4d-4c3b-9e8f-7a6b5c4d3e2f",
+    "shift_id": "1c2a7d3f-6b5e-4d4c-8f9a-8b7c6d5e4f3a",
+    "items": [{ "line_id": "2d3b8e4a-7c6f-4e5d-9a0b-9c8d7e6f5a4b", "qty": "1" }],
+    "amount": 2700,
+    "tip": 0,
+    "cycle": 0
+  },
+  "readers": [
+    { "name": "as a tablet writes it", "set": {}, "reads": true },
+    { "name": "no tip: it is 0", "set": { "tip": null }, "reads": true },
+    { "name": "a key the contract does not have", "set": { "note": "x" }, "reads": false },
+    { "name": "an item with a key the contract does not have", "set": {}, "items_set": { "note": "x" }, "reads": false },
+    { "name": "no dishes", "set": { "items": [] }, "reads": false },
+    { "name": "a quantity of 0", "set": {}, "items_set": { "qty": "0" }, "reads": false },
+    { "name": "a negative quantity", "set": {}, "items_set": { "qty": "-1" }, "reads": false },
+    { "name": "a payment id in capitals", "set": { "payment_id": "0B1F6C2E-5A4D-4C3B-9E8F-7A6B5C4D3E2F" }, "reads": false },
+    { "name": "a shift id in capitals", "set": { "shift_id": "1C2A7D3F-6B5E-4D4C-8F9A-8B7C6D5E4F3A" }, "reads": false },
+    { "name": "a line id in capitals", "set": {}, "items_set": { "line_id": "2D3B8E4A-7C6F-4E5D-9A0B-9C8D7E6F5A4B" }, "reads": false },
+    { "name": "a negative amount", "set": { "amount": -1 }, "reads": false },
+    { "name": "a cycle that is not a whole number", "set": { "cycle": 1.5 }, "reads": false }
   ]
 }

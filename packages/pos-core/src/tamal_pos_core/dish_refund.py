@@ -32,7 +32,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from tamal_contracts.money import counts, split_evenly
+from tamal_contracts.money import counts
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
     DishRefund,
@@ -101,8 +101,11 @@ def unit_share(line: LineFact, done: Decimal, qty: Decimal) -> int | None:
     if not line.live or qty <= 0 or done + qty > line.qty:
         return None
     if _whole(line.qty) and _whole(qty) and _whole(done):
-        parts = split_evenly(line.net, int(line.qty))
-        return sum(parts[int(done) : int(done + qty)])
+        # `money.split_evenly(net, n)[done : done + qty]` summed, with no list of n units (a
+        # line's quantity may be huge): each unit is `base`, the first `extra` take a centavo
+        base, extra = divmod(line.net, int(line.qty))
+        start, end = int(done), int(done + qty)
+        return base * (end - start) + max(0, min(end, extra) - start)
     if done == 0 and qty == line.qty:
         return line.net
     return None
@@ -153,13 +156,27 @@ def work_out(
 
 def refund_data(event: OrderEvent) -> DishRefundData | None:
     """The refund a `dish_refunded` event says, or None: another kind, or `data` the contract
-    does not read (stored as sent, and the order is `sync_conflict`)."""
+    does not read (stored as sent, and the order is `sync_conflict`). Skeptic review round 1:
+    every id in its canonical spelling (lowercase, hyphens), as the app's reader and the
+    server's corte query match them, so no reader counts a refund another skips."""
     if event.kind is not OrderEventKind.dish_refunded:
         return None
     try:
-        return DishRefundData.model_validate(event.data)
+        data = DishRefundData.model_validate(event.data)
     except ValidationError:
         return None
+    raw = event.data
+    items = raw.get("items")
+    spelled = (
+        raw.get("payment_id") == str(data.payment_id)
+        and raw.get("shift_id") == str(data.shift_id)
+        and isinstance(items, list)
+        and all(
+            isinstance(row, dict) and row.get("line_id") == str(item.line_id)
+            for row, item in zip(items, data.items, strict=True)
+        )
+    )
+    return data if spelled else None
 
 
 @dataclass(frozen=True)
@@ -208,6 +225,9 @@ def standing_refunds(order: Order) -> list[Refund]:
     return sorted(out, key=lambda r: (instant_ms(r.event.at), str(r.event.id)))
 
 
+# TODO: #1687 the ERP's daily sales and product mix should subtract these refunds.
+# TODO: #1689 flag an unknown or other-location `shift_id`, a recorder without `pos.pay`, a refund
+# on an order that is not closed; mark unproven rows in the corte; sign the money in the proof.
 def refunds_off(order: Order) -> bool:
     """A dish refund does not fit the bill: unreadable, or over (`standing_refunds`). The server
     stores it and flags the order `sync_conflict` (`flags.needs_a_person`)."""
@@ -242,9 +262,12 @@ def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | 
 
 
 def tip_refunded_at(order: Order, payment_id: UUID) -> dt.datetime | None:
-    """When the payment's tip was first given back by a dish refund (by `at`, then id), or None."""
+    """When the payment's tip was first given back by a dish refund (by `at`, then id), or None.
+    Only a refund that gave back the whole tip counts (security review round 1): a part of it is
+    over, flagged for a manager, and leaves the tip owed to its waiter."""
+    tip = next((pay.tip for pay in order.payments if pay.id == payment_id), 0)
     for r in standing_refunds(order):
-        if r.data.payment_id == payment_id and r.data.tip > 0:
+        if r.data.payment_id == payment_id and r.data.tip > 0 and r.data.tip == tip:
             return r.event.at
     return None
 

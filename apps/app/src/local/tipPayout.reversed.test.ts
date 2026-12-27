@@ -188,5 +188,11 @@ describe('a tip paid out and then refunded (#1592)', () => {
     const back = { ...kept, events: [refund] } as unknown as Order;
     expect(tipsOf([kept], []).cardOwedTotal).toBe(750);
     expect(tipsOf([back], []).cardOwedTotal).toBe(0);
+    // security review round 1: a part of the tip is over and leaves her tip owed
+    const part = {
+      ...kept,
+      events: [{ ...refund, data: { ...refund.data, tip: 1 } }],
+    } as unknown as Order;
+    expect(tipsOf([part], []).cardOwedTotal).toBe(750);
   });
 });

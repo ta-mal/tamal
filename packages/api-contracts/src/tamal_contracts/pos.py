@@ -626,8 +626,9 @@ class RefundItem(Model):
 
     line_id: UUID
     qty: Qty = Field(
-        description="Whole units of a line sold by the unit; the whole line's `qty` for one "
-        "sold by weight or with a fractional quantity."
+        gt=0,
+        description="Above 0: whole units of a line sold by the unit; the whole line's `qty` "
+        "for one sold by weight or with a fractional quantity.",
     )
 
 

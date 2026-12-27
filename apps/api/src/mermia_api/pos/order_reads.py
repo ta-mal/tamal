@@ -159,7 +159,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # #1679 (proposed): also the location's orders of a business date up to `REFUND_REACH_DAYS`
 # before the shift's (and a day after) with a dish refund (`dish_refunded`) whose `shift_id` is
 # this shift, or a closed shift of its register the refund came after (its drawer may be this
-# one, `shifts.drawer_at`): `tamal_pos_core.dish_refunds_of` decides.
+# one, `shifts.drawer_at`): `tamal_pos_core.dish_refunds_of` decides. `near` then holds the
+# shift each refund of those orders names, and (skeptic review round 1) for one made after that
+# shift's close the register's shifts that may be its drawer (`dish_refunds`, as `late` does for
+# payments), so this drawer and the named one agree on where the cash left.
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
                     where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""
@@ -276,6 +279,12 @@ with s as (
   select y.reversal_device_id as device_id, y.reversal_at as at
   from ours o join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id
   where y.at_table and y.reversal_device_id is not null
+), dish_refunds as materialized (
+  select n.id, n.device_id, n.business_date, e.at, n.closed_at
+  from ours o join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
+  join s on s.tenant_id = o.tenant_id
+  join public.pos_shift n on n.tenant_id = e.tenant_id and n.id::text = e.data ->> 'shift_id'
+  where e.kind = 'dish_refunded' and n.location_id = s.location_id
 ), near as materialized (
   select z.tenant_id, z.id, z.created_at from s join public.pos_shift z on z.tenant_id = s.tenant_id
   where z.location_id = s.location_id and z.id <> s.id
@@ -287,6 +296,12 @@ with s as (
          or exists (select 1 from refunds r
                     where r.device_id = z.device_id and z.opened_at <= r.at
                       and (z.closed_at is null or r.at <= z.closed_at))
+         or z.id in (select r.id from dish_refunds r)
+         or exists (select 1 from dish_refunds r
+                    where r.closed_at is not null and r.at > r.closed_at
+                      and r.device_id = z.device_id
+                      and {in_reach("r.business_date", "z.business_date", "s.week")}
+                      and {may_take("z", "r.at")})
          or exists (select 1 from late l
                     where l.device_id = z.device_id
                       and {in_reach("l.business_date", "z.business_date", "s.week")}

@@ -236,6 +236,42 @@ def test_a_refund_in_the_next_shift_for_a_bill_of_the_day_before_is_listed_there
     assert (there.dish_refunds, there.dish_refund_items) == (0, [])  # the old one did not
 
 
+def _closed(rig: Rig, device: UUID, by: UUID) -> p.Shift:
+    """A shift of the day before on `device`, closed with its float."""
+    return p.Shift(
+        id=uuid4(), location_id=rig.here, device_id=device, business_date=at(-960).date(),
+        opened_at=at(-1000), opened_by=by, opening_float=FLOAT, status=p.ShiftStatus.closed,
+        close=p.ShiftClose(at=at(-840), by=by, counted_cash=FLOAT, expected_cash=FLOAT,
+                           difference=0),
+        updated_at=at(-840),
+    )  # fmt: skip
+
+
+def test_a_refund_naming_a_closed_shift_of_the_register_is_paid_by_its_next_drawer(
+    day: Day,
+) -> None:
+    """Skeptic review round 1: the register's tablet still names yesterday's shift, closed, for
+    a bill paid on another register; the register's open drawer paid it and both cortes agree."""
+    rig, here, cashier, manager = day.rig, day.centro, day.cashier, day.rig.person("manager")
+    bar = rig.device()
+    paid_at_bar = _closed(rig, bar, cashier)
+    stale = _closed(rig, here, cashier)
+    bill = _bill(rig, bar, cashier, paid_at_bar.id, -930, opened_at=at(-930),
+                 business_date=paid_at_bar.business_date)  # fmt: skip
+    _push(day, bar, bill, cashier, manager, shifts=(paid_at_bar,), start=-960, sent=at(-800))
+    new = _open(day)
+    refund = _refund(rig, bill, here, stale.id, cashier, manager, [(0, "1")], pay=1)
+
+    result = _push(day, here, edited(bill, events=[refund], updated_at=at(60)), cashier, manager,
+                   shifts=(stale, new))  # fmt: skip
+
+    assert _flags(result) & {"sync_conflict", "permission_missing", "identity_unverified"} == set()
+    now, then = _report(day, new), _report(day, stale)
+    assert [(r.order_id, r.amount) for r in now.dish_refund_items] == [(bill.id, 3000)]
+    assert now.expected_cash == FLOAT - 3000  # the open drawer paid it
+    assert (then.dish_refunds, then.dish_refund_items) == (0, [])  # yesterday's did not
+
+
 @pytest.mark.parametrize("first", ["a", "b"])
 def test_two_devices_pushing_their_refunds_end_the_same_in_either_order(
     day: Day, first: str

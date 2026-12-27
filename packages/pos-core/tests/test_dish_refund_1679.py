@@ -7,6 +7,7 @@ own method. Fixed clocks: `at(seconds)`.
 """
 
 import json
+import tracemalloc
 from dataclasses import replace
 from decimal import Decimal as D
 from itertools import permutations
@@ -48,9 +49,11 @@ from tamal_pos_core.dish_refund import (
     LineFact,
     PaymentFact,
     refund_amount,
+    refund_data,
     refunds_off,
     standing_refunds,
     tip_refunded_at,
+    unit_share,
     work_out,
 )
 from tamal_pos_core.shift_report import shift_report
@@ -171,6 +174,29 @@ def test_the_shared_vectors(case: dict[str, Any]) -> None:
     assert _case({**case, "refunds": list(reversed(case["refunds"]))}) == want
 
 
+_READERS = json.loads(VECTORS.read_text())
+
+
+def _reader_data(case: dict[str, Any]) -> dict[str, Any]:
+    def merged(base: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+        out = {**base, **changes}
+        return {k: v for k, v in out.items() if v is not None}
+
+    data = merged(_READERS["readers_base"], case["set"])
+    if "items_set" in case:
+        data["items"] = [merged(data["items"][0], case["items_set"]), *data["items"][1:]]
+    return data
+
+
+@pytest.mark.parametrize("case", _READERS["readers"], ids=lambda c: c["name"])
+def test_the_server_reads_the_refund_data_the_tablet_reads(case: dict[str, Any]) -> None:
+    """Skeptic review round 1: the shared reader vectors (`readers` of dish_refund.json)."""
+    ev = event(150, "dish_refunded", t=60, by=CASHIER).model_copy(
+        update={"data": _reader_data(case)}
+    )
+    assert (refund_data(ev) is not None) is case["reads"]
+
+
 # --- the amount ---------------------------------------------------------------------------------
 
 
@@ -196,6 +222,30 @@ def test_the_leftover_centavo_goes_to_the_first_unit_and_the_units_add_up_to_the
     one = _refund(1, paid, [(uid(2, 3), "1")])
     rest = refund_amount(_with(paid, one), [(uid(2, 3), D(2))])
     assert rest == 1888 and first + rest == 2833
+
+
+def test_a_unit_of_a_huge_line_is_worked_out_without_a_list_of_its_units() -> None:
+    """Skeptic and security review round 1: a pushed line of 10 million units (the contract
+    allows 12 digits) must not build a list per unit on the server; the shares still equal an
+    even split (the first units take the leftover centavos)."""
+    n = 10_000_000
+    huge = LineFact(D(n), 3 * n + 2, True)
+    tracemalloc.start()
+    try:
+        worth = [unit_share(huge, D(done), D(1)) for done in (0, 1, 2)]
+        rest = unit_share(huge, D(3), D(n - 3))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert worth == [4, 4, 3] and rest == 3 * (n - 3)
+    assert peak < 1_000_000  # bytes: no list of n units
+    # the same as an even split, on lines small enough to list
+    for net, qty in ((1000, 3), (2833, 3), (7, 5), (0, 4), (5401, 2)):
+        parts = split_evenly(net, qty)
+        small = LineFact(D(qty), net, True)
+        for done in range(qty):
+            for take in range(1, qty - done + 1):
+                assert unit_share(small, D(done), D(take)) == sum(parts[done : done + take])
 
 
 def test_more_of_a_dish_than_is_left_or_a_part_of_a_unit_is_not_offered() -> None:
@@ -276,6 +326,14 @@ def test_the_tip_stays_unless_the_cashier_gives_it_back_too() -> None:
     assert tip_refunded_at(back, CARD.payments[0].id) == at(60)
     assert tips_owed_of(back.payments, [back], []) == 0  # given to the guest, owed to nobody
     assert _corte_collects([back], []).dish_refund_tips == 3683
+
+
+def test_a_part_of_the_tip_is_over_and_leaves_the_tip_owed_to_its_waiter() -> None:
+    """Security review round 1: a 1-centavo tip refund is flagged, never the whole tip erased."""
+    part = _with(CARD, _refund(1, CARD, [(CARD.lines[0].id, "1")], tip=1))
+    assert refunds_off(part)
+    assert tip_refunded_at(part, CARD.payments[0].id) is None
+    assert tips_owed_of(part.payments, [part], []) == tips_owed_of(CARD.payments, [CARD], []) > 0
 
 
 def test_a_tip_already_paid_out_stays_paid_and_the_corte_lists_it_for_the_manager() -> None:

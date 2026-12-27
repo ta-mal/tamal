@@ -16,7 +16,8 @@ export const REFUND_REASON_CODES = ['no_llego', 'calidad', 'cobro_de_mas', 'otro
 
 const SCALE = 1_000_000n;
 const PLAIN = /^([0-9]+)(?:\.([0-9]+))?$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// lowercase only: the server's reader and its corte query read only the canonical spelling
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_COUNT = 9999;
 const MAX_ITEMS = 50;
 
@@ -150,9 +151,20 @@ const isCents = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 /** The refund a `dish_refunded` event says, or null: another kind, or `data` the contract does not read. */
+const DATA_KEYS: ReadonlySet<string> = new Set([
+  'payment_id',
+  'shift_id',
+  'items',
+  'amount',
+  'tip',
+  'cycle',
+]);
+
 export function refundData(event: OrderEvent): RefundData | null {
   if (event.kind !== 'dish_refunded') return null;
   const d = (event.data ?? {}) as Partial<Record<keyof RefundData, unknown>>;
+  // skeptic review round 1: the contract's model refuses any other key, as the server does
+  if (Object.keys(d).some((key) => !DATA_KEYS.has(key))) return null;
   const { payment_id, shift_id, items, amount, cycle } = d;
   const tip = d.tip ?? 0;
   if (
@@ -174,7 +186,8 @@ export function refundData(event: OrderEvent): RefundData | null {
   }
   const rows: RefundData['items'] = [];
   for (const raw of items as (Partial<Record<'line_id' | 'qty', unknown>> | null)[]) {
-    if (raw === null) return null;
+    if (raw === null || typeof raw !== 'object') return null;
+    if (Object.keys(raw).some((key) => key !== 'line_id' && key !== 'qty')) return null;
     const qty = micro(raw.qty);
     if (typeof raw.line_id !== 'string' || !UUID.test(raw.line_id)) return null;
     if (typeof raw.qty !== 'string' || qty === null || qty <= 0n) return null;
@@ -316,8 +329,12 @@ export function refundAmount(
 
 /** When the payment's tip was first given back by a dish refund (by `at`, then id), or null. */
 export function tipRefundedAt(order: Order, paymentId: string): string | null {
+  // security review round 1: only the whole tip counts; a part is over and stays owed
+  const tip = (order.payments ?? []).find((p) => p.id === paymentId)?.tip ?? 0;
   for (const r of standingRefunds(order)) {
-    if (r.data.payment_id === paymentId && r.data.tip > 0) return r.event.at;
+    if (r.data.payment_id === paymentId && r.data.tip > 0 && r.data.tip === tip) {
+      return r.event.at;
+    }
   }
   return null;
 }
