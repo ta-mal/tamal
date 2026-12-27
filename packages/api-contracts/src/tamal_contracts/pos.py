@@ -759,7 +759,8 @@ class SyncFlag(StrEnum):
     # Since v0.123.0 (#1591, proposed): three marks on a `tip_payout` (the drawer paying a waiter
     # her card tips), each set when it arrives and kept; none holds or refuses it (its cash
     # left). `tip_not_theirs`: it names a payment the server holds that is not a card tip of the
-    # waiter it pays (another waiter's, another location's, not a card payment, no tip); that
+    # waiter it pays (another waiter's, another location's, not a card payment, no tip; since
+    # v0.157.0, #1708, a transfer, voucher or `other` payment counts as a card one); that
     # tip stays owed to its own waiter whatever the flag (`CashMovement.covers_payment_ids`).
     # `tip_amount_mismatch`: its amount is below the tips of the payments it names that the
     # server holds, or, holding them all, is not their sum. `tip_paid_self`: the person who wrote
@@ -1175,7 +1176,8 @@ class CashMovementKind(StrEnum):
     # Since v0.120.0 (#1576, proposed, "propina-tuya"): the cashier pays a waiter
     # (`from_staff_id`) her card tips from the drawer when she hands in her cash
     # ("Recibir"), naming the card payments whose tips it pays (`covers_payment_ids`). It leaves
-    # the drawer like a `cash_out`, whatever its flags.
+    # the drawer like a `cash_out`, whatever its flags. Since v0.157.0 (#1708, proposed,
+    # "spei-caja"): her transfer, voucher and `other` tips are paid as card tips.
     tip_payout = "tip_payout"
 
 
@@ -1247,7 +1249,9 @@ class CashMovement(Model):
         "payment as it arrives. Only payouts are matched against payouts (`duplicate_hand_in`), "
         "and receipts against receipts: a payout of a tip is a duplicate when another stored "
         "payout pays it, or names it and goes to a waiter who ever held the order (assigned, "
-        "handed, opened it or rang a line on it).",
+        "handed, opened it or rang a line on it). Since v0.157.0 (#1708, proposed, "
+        '"spei-caja"): a transfer, voucher or `other` payment\'s tip is paid as a card tip; a '
+        "`qr` one is not such a tip.",
     )
     from_shift_id: UUID | None = Field(
         default=None,
@@ -1784,7 +1788,10 @@ class ShiftReport(Model):
         "(not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the "
         "waiter who held the table when it "
         'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
-        "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
+        "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). "
+        'Since v0.157.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher '
+        "and `other` tips too, as card tips (the restaurant holds that money; the drawer pays "
+        "the waiter in cash); a `qr` tip is not owed.",
     )
     tips_paid_reversed: NonNegativeCents = Field(
         default=0,

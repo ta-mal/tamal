@@ -150,12 +150,16 @@ export interface DeskHandIn extends PendingHandIn {
 export interface DeskTipsOwed {
   staffId: string;
   name: string | null;
-  /** `card` + `cash`. */
+  /** `card` + `cash` + `transfer` + `other`. */
   amount: Centavos;
   /** #1632: of `amount`, her card tips. */
   card: Centavos;
   /** #1632: of `amount`, the cash tips taken into a drawer on her tables. */
   cash: Centavos;
+  /** #1708 (proposed, "spei-caja"): of `amount`, her transfer tips. */
+  transfer: Centavos;
+  /** #1708: of `amount`, her voucher and "Otro" tips. */
+  other: Centavos;
   /** The payments whose tips are owed, by id, with each tip: what the payout names. */
   owed: { id: string; tip: Centavos }[];
 }
@@ -483,7 +487,8 @@ async function tipsReversedOf(
 /**
  * #1576 (proposed, recommended default "propina-tuya"): the card tips the cashier pays each waiter
  * at her "Recibir" (#1632, proposed, "como-tarjeta": and the cash tips taken into a drawer on her
- * tables, `owedByDrawer`), from the orders this tablet holds of the location's business today
+ * tables, `owedByDrawer`; #1708, "spei-caja": and her transfer, voucher and "Otro" tips), from
+ * the orders this tablet holds of the location's business today
  * (`waiterTipsOf`, as her Mi turno counts them), less what a payout already paid. Only where the
  * location's waiters collect at the table: elsewhere nothing changes. `nowMs` is the tablet's
  * clock, put on the server's (#1513) for the business day. `ownOnly` (the close's check, skeptic
@@ -533,10 +538,17 @@ async function tipsOwedOf(
       return {
         staffId,
         name: names.get(staffId) ?? null,
-        amount: cappedSum([tips.cardOwedTotal, tips.drawerCashOwedTotal]),
+        amount: cappedSum([
+          tips.cardOwedTotal,
+          tips.drawerCashOwedTotal,
+          tips.transferOwedTotal,
+          tips.otherOwedTotal,
+        ]),
         card: tips.cardOwedTotal,
         cash: tips.drawerCashOwedTotal,
-        owed: [...tips.cardOwed, ...tips.drawerCashOwed],
+        transfer: tips.transferOwedTotal,
+        other: tips.otherOwedTotal,
+        owed: [...tips.cardOwed, ...tips.drawerCashOwed, ...tips.transferOwed, ...tips.otherOwed],
       };
     })
     .filter((t) => t.amount > 0);

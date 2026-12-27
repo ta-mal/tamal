@@ -399,3 +399,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "The corte says who did what, corte-con-detalle" (#1686).
 - What it means: additive, no migration, no route changes. `ShiftReport` gains `void_items` (`VoidItem`), `remake_items` (`RemakeItem`), `reversed_payments` (`ReversedPayment`), each at most 50 with `void_items_omitted`, `remake_items_omitted`, `reversed_payments_omitted`, and `reversed_payments_count` and `reversed_payments_amount` (centavos, without tips). `staff_names` now also names who voided, remade or reversed and who allowed it. Who gets the report is unchanged (section 5.5, the blind count). The tablet's twin and the server agree through the shared vector case `corte_detail` in `packages/api-contracts/vectors/shift_report.json`. Minimum app unchanged. HEADS-UP: 0.151.0 is on main, 0.152.0 is claimed by open PR #1650 and 0.146.0 by #1683 (#1698 also names 0.151.0), so this takes 0.153.0 (it was 0.149.0, then 0.150.0).
 - Links: issue #1686, `docs/tamal/03-api-contract.md` (header).
+
+### 2026-12-27 · Contract v0.157.0: a tip paid by transfer, voucher or Otro is owed like a card tip (#1708, proposed, recommended default)
+
+- Status: proposed, recommended default "spei-caja" (waiter loop r27; ERMO did not answer within 15 minutes). Nobody decided it. Contract PRs do not wait for Arturo.
+- Recorded by: the TM-1708 PR, author Guillermo's build lane.
+- Why: see the `pos-sync.md` entry "A tip paid by transfer is owed to the waiter like a card tip, spei-caja" (#1708).
+- What it means: rule text only, no field, route or migration change. `tip_payout.owed_by_drawer` is true for `transfer`, `voucher` and `other` tips as for `card`, so a `tip_payout` pays them, `ShiftReport.tips_owed_to_waiters` counts them, `tips_paid_reversed` lists them, and a payout naming one is no longer flagged `tip_not_theirs` for its method; a `qr` tip is not owed. Shared corte vector `drawer_tips_not_cash`. Minimum app unchanged. 0.155.0 is on main and open PR #1650 claims 0.156.0, so this takes 0.157.0.
+- Links: issue #1708, `docs/tamal/03-api-contract.md` (header).

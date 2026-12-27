@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.155.0** (`API_VERSION` 0.155.0; v0.155.0, 2026-12-27, #175, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.157.0** (`API_VERSION` 0.157.0; v0.157.0, 2026-12-27, #1708, proposed, recommended
+default "spei-caja" (waiter loop r27, extends #1576 and #1632): rule text only, no field or route change: a tip paid by
+`transfer`, `voucher` or `other` is owed to the waiter like a card tip (`tip_payout.owed_by_drawer`), so a `tip_payout` pays
+it, `ShiftReport.tips_owed_to_waiters` counts it and a payout naming it is no longer `tip_not_theirs`; a `qr` tip is not
+(yet); shared corte vector `drawer_tips_not_cash`; no migration; minimum app unchanged; 0.155.0 is on main and open PR
+#1650 claims 0.156.0, so this takes 0.157.0;
+v0.155.0, 2026-12-27, #175, proposed, recommended
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
 flagged `permission_missing` (section 5.1 rule 6); migration `20261227100000_pos_recount_approval.sql`; minimum app unchanged;
