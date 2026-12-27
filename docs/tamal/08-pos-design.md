@@ -421,6 +421,18 @@ From Mesas, long press (or **⋯**) on the table:
 - Undo is a new fact (another move or hand-over with its own `changed_at`), so it works offline
   and merges like any other change. A join is undone only by a manager (it voids and copies
   lines, contract 5.3.17), so a join has no Deshacer and says so in its toast.
+- **Pasar todas sus mesas** (design addition, #1718, waiter loop r30, proposed, recommended
+  default "pasar-todas"; not in the approved design, ERMO to accept or reject): at shift change
+  a table's actions offer **Pasar todas sus mesas a…** ("Pasar todas mis mesas a…" to the
+  waiter herself) to a manager or the waiter herself when that waiter holds two or more open
+  orders; the row names them ("Ana: Mesa 1, Mesa 2 y Mesa 4"). Its tap shows the names; **tapping
+  a name hands every one over**, toast "3 mesas pasaron a Beto." with Deshacer. 3 taps for any
+  number of tables (Toast and PoloTab move all of one server's checks at once). Each order gets
+  its own hand-over, so the server's check of each (#1602) is unchanged. Inside the order,
+  "Cambiar mesero" hands over at the tap on the name, as this section says (no "Pasar a …"
+  button). Leaving a table whose only unsent dishes another waiter added, on a table one does not
+  hold, asks nothing (5.3): they stay for whoever holds the table. Entry in
+  `docs/decisions/pos-sync.md`.
 
 ### 5.8 Reprint (rows 24, 25)
 
