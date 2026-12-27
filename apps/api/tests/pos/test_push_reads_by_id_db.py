@@ -2,15 +2,17 @@
 
 `app.pos_push_order_ids_free` (an id of the document already belongs to another one) and
 `app.pos_push_folio_twins` (another order of the location has the folio on the same business
-date) answer as before: these tests pin the answers, edge cases included. The last one guards the
-reads: flagging the twins of a few pushed orders reads a handful of blocks however full the day
-is, where the old query read the location's orders once for each order.
+date) answer as before: these tests pin the answers, edge cases included. The last ones guard the
+reads: flagging the twins of a few pushed orders, or checking one order's ids, reads a handful of
+blocks however full the day is, where the old queries read the location's orders once for each
+order, or whole tables by a plan kept from when they were small.
 """
 
 import datetime as dt
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from push_rig import T0, Rig, at
 from sales_rig import edited, paid_order
@@ -24,6 +26,8 @@ DUPLICATE = p.SyncFlag.duplicate_folio
 DAY_SIZE = 300  # orders on the day before the guarded push
 # About 15 now; the old query read 1,100 to 88,000 for the same push, by its cached plan.
 MOST_BLOCKS = 200
+# One order's 3 ids and the order's own: 13 now (a primary key probe each).
+MOST_ID_BLOCKS = 30  # the old query read 67, by a plan with seq scans
 
 
 def flagged(rig: Rig, order_id: UUID) -> bool:
@@ -177,3 +181,43 @@ def test_flagging_the_twins_of_a_push_reads_a_handful_of_blocks_on_a_full_day(ri
     reads = [blocks_read(rig, other, ids) for _ in range(6)]
 
     assert max(reads[1:]) < MOST_BLOCKS, reads
+
+
+def test_checking_an_orders_ids_reads_a_handful_of_blocks_on_a_full_day(rig: Rig) -> None:
+    tablet = rig.device()
+    waiter = rig.person("waiter")
+    day = [paid_order(rig, tablet, waiter, T0, 1500) for _ in range(DAY_SIZE)]
+    for start in range(0, DAY_SIZE, 100):
+        rig.push(tablet, orders=day[start : start + 100])
+    explain = (
+        "explain (analyze, buffers, format json)"
+        " select app.pos_push_order_ids_free(%s, %s, %s::jsonb)"
+    )
+    # Its owner runs it, as the push's definers do; each document is stored, so its ids are free.
+    with psycopg.connect(rig.db_url) as owner:
+        reads = []
+        for order in day[-6:]:
+            doc = owner.execute(
+                "select app.pos_order_document(%s, %s)::text", (rig.tenant, order.id)
+            ).fetchone()
+            assert doc is not None
+            row = owner.execute(explain, (rig.tenant, rig.here, doc[0])).fetchone()
+            assert row is not None
+            plan: dict[str, Any] = row[0][0]["Plan"]
+            reads.append(int(plan["Shared Hit Blocks"]) + int(plan["Shared Read Blocks"]))
+
+    assert max(reads[1:]) < MOST_ID_BLOCKS, reads
+
+
+def test_both_statements_are_planned_on_each_call(rig: Rig) -> None:
+    """A plan kept for the connection from when the tables were small reads them whole once they
+    grew; both functions plan their statements with the real ids and sizes on every call."""
+    rows = rig.conn.execute(
+        "select p.proname, p.proconfig from pg_proc p where p.pronamespace = 'app'::regnamespace"
+        " and p.proname in ('pos_push_order_ids_free', 'pos_push_folio_twins') order by 1"
+    ).fetchall()
+    rig.conn.commit()
+    assert [(name, "plan_cache_mode=force_custom_plan" in config) for name, config in rows] == [
+        ("pos_push_folio_twins", True),
+        ("pos_push_order_ids_free", True),
+    ]
