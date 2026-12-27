@@ -8,9 +8,18 @@
 --    each one (a nested loop whose join keys became filters): about 380,000 blocks for a push of
 --    100 orders onto a day of 1,000. Now it reads the pushed orders by primary key alone (a
 --    materialized step, so no location index can be used for them), keeps each distinct
---    (business date, folio) once, and reads only the orders with that exact key, by
---    pos_order_folio_idx (all four columns). A key held by more than one order has twins, the
---    same as "another order with the pushed one's key exists" before.
+--    (business date, folio) once, and reads only the orders with that exact key. A key held by
+--    more than one order has twins, the same as "another order with the pushed one's key exists"
+--    before.
+--
+--    The orders with a key are read by location, business date and folio only: every other index
+--    of pos_order starts with tenant_id, so none of them can serve that lookup, and the planner
+--    cannot pick one that reads the tenant's or the location's orders when it misjudges their
+--    number (it did, with pos_order_table_idx, on (tenant_id) alone). location_id is a location's
+--    primary key, so it names one tenant's location (the tenant is still checked). The new index
+--    replaces pos_order_folio_idx (tenant_id, location_id, business_date, folio), whose only
+--    reader was this function (pos_order_day_id_idx serves the same day prefix), so a write
+--    keeps one folio index entry, 16 bytes narrower.
 --
 -- 2. app.pos_push_order_ids_free (twice an order) probes the document's check, line, payment and
 --    event ids by primary key (20261212230000_pos_push_per_order_work.sql), but its plan is kept
@@ -19,6 +28,9 @@
 --    statements on each call (plan_cache_mode = force_custom_plan), with the real ids and the
 --    tables' real size, so a large table is read by its primary key. The check that the order is
 --    not another location's still runs first.
+drop index public.pos_order_folio_idx;
+create index pos_order_location_folio_idx on public.pos_order (location_id, business_date, folio);
+
 create or replace function app.pos_push_order_ids_free(p_tenant_id uuid, p_location_id uuid, p_doc jsonb)
 returns void
 language plpgsql stable set search_path = '' set plan_cache_mode = force_custom_plan
@@ -83,12 +95,13 @@ begin
     select s.id
     from pushed_key k
     cross join lateral (
-      select o.id, o.flags, count(*) over () as orders
+      -- by pos_order_location_folio_idx only; the tenant is checked outside (a window function
+      -- keeps that filter out of this scan)
+      select o.id, o.tenant_id, o.flags, count(*) over () as orders
       from public.pos_order o
-      where o.tenant_id = t and o.location_id = loc
-        and o.business_date = k.business_date and o.folio = k.folio
+      where o.location_id = loc and o.business_date = k.business_date and o.folio = k.folio
     ) s
-    where s.orders > 1 and not ('duplicate_folio' = any (s.flags))
+    where s.tenant_id = t and s.orders > 1 and not ('duplicate_folio' = any (s.flags))
     order by s.id
   loop
     before := app.pos_order_document(t, twin);
