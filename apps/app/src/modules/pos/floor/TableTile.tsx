@@ -5,7 +5,7 @@ import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { KitchenStaff } from '../order/allergy';
-import { minutesOpen, unsentLines } from '../orders';
+import { minutesOpen, platesIn, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
@@ -54,8 +54,11 @@ export function OrderFacts({
   waiting?: { minutes: number; slow: boolean };
 }) {
   // #1714: dishes held on purpose ("2 en espera", calm) read apart from forgotten ones (red).
-  const held = waitingLines(order).length;
-  const unsent = unsentLines(order).length - held;
+  // #1726: counted in plates (3 × Taco is 3), like the Enviar button and "listos".
+  const heldLines = waitingLines(order);
+  const held = platesIn(heldLines);
+  const heldIds = new Set(heldLines.map((l) => l.id));
+  const unsent = platesIn(unsentLines(order).filter((l) => !heldIds.has(l.id)));
   const facts: ReactNode[] = [];
   // #1693: a bar tab moved to a table keeps its name ("Don Memo" on Mesa 5).
   const name = order.table_id != null ? (order.name?.trim() ?? '') : '';

@@ -307,7 +307,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   held lines; with only held lines left it reads "Enviar en espera (2)" and sends them (from
   Mesas: the table, then that button, 2 taps). Leaving asks only about lines not on hold, so a
   table with only held lines asks nothing. The tile says "2 en espera" in the warning colour
-  beside any "sin enviar"; the kitchen's "2 de 3 listos" (#1712) counts only dishes already
+  beside any "sin enviar". Every count on the tile and on the buttons counts plates, the sum of
+  quantities, never lines ("3 × Taco" is 3 in "sin enviar", "en espera", "listos" and
+  "Enviar (N)", #1726, proposed, recommended default "contar-platos"); a dish by weight, or a
+  quantity with decimals such as 0.5 kg, is one plate. The kitchen's "2 de 3 listos" (#1712) counts only dishes already
   sent, so a held main is in neither of its numbers. "Enviar y cobrar" and closing a paid bill still send everything. A
   take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
   dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.

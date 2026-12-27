@@ -6,6 +6,7 @@ import {
   replacementsAt,
   stationOf,
 } from '../../../local/kitchenDocs';
+import { platesOf } from '../orders';
 import { readyLineIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { heldFromKitchen } from '../../../local/pickup';
@@ -94,12 +95,6 @@ interface Ticket {
   since: number | null;
   /** #1712: plates of its unserved dishes, and how many of them are marked done. */
   plates: { ready: number; total: number };
-}
-
-/** #1712: a line's plates: its whole quantity, else 1 (a dish by weight). */
-function platesOf(line: OrderLine): number {
-  const count = Number(line.qty);
-  return line.sold_by_weight !== true && Number.isInteger(count) && count >= 1 ? count : 1;
 }
 
 /**
