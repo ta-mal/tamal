@@ -508,6 +508,13 @@ says "Ya viste lo que debía haber…", has no save button, and the manager's la
 the new one with who allowed it and when. A manager counting another person's shift needs no PIN.
 Entry in `docs/decisions/pos-sync.md` ("The closer's recount needs another manager's PIN").
 
+Note, proposed (#1669 "retiro-contado", 2026-12-26, recommended default that keeps the blind count
+above): a cashier's drop sheet has no **Todo menos fondo**: "Cuenta lo que sacas y elige o escribe
+esa cantidad.", then a chip or Otro monto and **Confirmar** (3 taps), so the drop is what reached
+the safe and a shortage shows at the close. A drop someone else made in her drawer shows her no
+amount ("El monto se ve en el corte.") until the count. A manager keeps the chip and every amount.
+Entry in `docs/decisions/pos-sync.md` ("A cashier drops what she counts").
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |
