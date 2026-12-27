@@ -76,6 +76,7 @@ export const holderOf = (floorTable: FloorTable): string | undefined =>
 /**
  * One chip per waiter holding a table, the longest wait first (those with none last, by name).
  * Counts every table of the floor, whatever area is chosen.
+ * TODO: #1816 count within the chosen area, or say so when the filter shows none.
  */
 export function waiterChips(
   floor: Floor,
