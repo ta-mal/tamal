@@ -88,7 +88,12 @@ describe('the cook marks a dish from Cocina with her own PIN session', () => {
     const answers = server();
     await pushMarks(db, answers.call);
     expect(answers.asked).toEqual([
-      { is_available: false, changed_at: new Date(T).toISOString(), pin_session: SESSION },
+      {
+        is_available: false,
+        changed_at: new Date(T).toISOString(),
+        until: 'day_end',
+        pin_session: SESSION,
+      },
     ]);
     expect(await marksWaiting(db)).toBe(0);
     expect(await looks(db)).toBe(false);
@@ -198,6 +203,7 @@ describe('the cook marks a dish from Cocina with her own PIN session', () => {
       {
         is_available: false,
         changed_at: new Date(T + 1_000).toISOString(),
+        until: 'day_end',
         authorized_by: id(5),
         authorization_proof: expected,
       },
@@ -238,7 +244,10 @@ describe('the cook marks a dish from Cocina with her own PIN session', () => {
   });
 
   it('a mark that waited across the app update keeps its manager proof', async () => {
-    const db = await fresh(10);
+    // The old app wrote the mark; the menu arrives once the database is migrated (#1728: a
+    // snapshot's `keepMarks` reads the columns of the newest schema).
+    const db = openTestDb();
+    await migrate(db, 10);
     await db.batch([
       {
         sql: `INSERT INTO availability_pending
@@ -248,12 +257,14 @@ describe('the cook marks a dish from Cocina with her own PIN session', () => {
       },
     ]);
     await migrate(db);
+    await applySnapshot(db, snapshotOf({ menu_items: [PASTOR] }));
     const answers = server();
     await pushMarks(db, answers.call);
     expect(answers.asked).toEqual([
       {
         is_available: false,
         changed_at: new Date(T).toISOString(),
+        until: 'day_end', // a mark kept from before #1728 means "Por hoy"
         authorized_by: id(5),
         authorization_proof: 'C'.repeat(43) + '=',
       },

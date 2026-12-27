@@ -19,7 +19,8 @@ import { cashPushOnItsWay } from './cashOutbox';
 import { localWrites } from './writes';
 import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
-import { noteServerTime, resetServerClock } from './serverClock';
+import { expireMarks } from './availability';
+import { noteServerTime, onServerClock, resetServerClock } from './serverClock';
 
 /**
  * Keeps the local database in step with the server (contract section 5, #142, #143): every
@@ -434,6 +435,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       const held = await readHeld(db);
       const hasSnapshot = held !== null && held.locationId === run.locationId;
       set({ hasSnapshot });
+      // #1728: a mark "Por hoy" ends at the business day's start on the server's clock, with or
+      // without network (a failure here never stops the cycle).
+      if (hasSnapshot) await expireMarks(db, onServerClock(now())).catch(() => 0);
       if (offline(connectivity.getState())) {
         // The device says there is no network: do not ask. What is on the device is enough.
         // TM-1568: an app too old, or a session the server ended, keeps its own word, as the
@@ -514,6 +518,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         cursor = page.cursor;
       }
       if (!stillMine()) return;
+      // #1728: what the pull just wrote (or a mark that waits) may already have ended.
+      await expireMarks(db, onServerClock(now())).catch(() => 0);
       failures = 0;
       notBefore = 0;
       // TM-1563: the network went while the last answer was on its way. No cycle runs offline,

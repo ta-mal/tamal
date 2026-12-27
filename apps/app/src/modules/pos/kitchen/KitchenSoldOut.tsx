@@ -1,6 +1,14 @@
+import type { SoldOutUntil } from '@tamal/api-client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { markAvailability, refusals } from '../../../local/availability';
-import { dishesMatching, soldOutDishes, useMarkMenu } from '../../../local/kitchenMarks';
+import {
+  cutoffLabel,
+  dishesMatching,
+  soldOutDishes,
+  soldOutMeta,
+  useMarkMenu,
+  useSoldOutPlace,
+} from '../../../local/kitchenMarks';
 import type { MenuEntry } from '../../../local/queries';
 import { onServerClock } from '../../../local/serverClock';
 import { localDb } from '../../../local/store';
@@ -18,7 +26,13 @@ const UNDO_MS = 5_000;
 interface Done {
   item: MenuEntry;
   available: boolean;
+  /** #1728: how long the sold-out mark lasts (or lasted, for a dish put back), for "Deshacer". */
+  until: SoldOutUntil;
 }
+
+/** How long a dish's mark lasts, as the list shows it: no end is "Hasta que lo quite". */
+const untilOf = (item: MenuEntry): SoldOutUntil =>
+  item.soldOut?.ends_at === null ? 'removed' : 'day_end';
 
 /**
  * #1664 (proposed, recommended default "cocina-agota"): Cocina's "Agotar" and "Agotados" chips.
@@ -27,10 +41,15 @@ interface Done {
  * "Hay de nuevo", is 2 taps. The mark is the same fact as the menu card's (its own clock, the same
  * server rule), shown here at once and on every waiter's tablet at its next pull. Nothing shows
  * for a person without the permission, or with no PIN session (a test's context).
+ *
+ * #1728 (proposed, "agotado-por-hoy"): the sheet asks "¿Hasta cuándo?" with "Por hoy" chosen, so
+ * the dish is still 2 taps; "Hasta que lo quite" is one more. Each "Agotados" row says who marked
+ * it, when and for how long ("Toño · 21:04 · por hoy").
  */
 export function KitchenSoldOut() {
   const pos = usePosContext();
   const menu = useMarkMenu();
+  const place = useSoldOutPlace();
   const [open, setOpen] = useState<'pick' | 'list' | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +70,13 @@ export function KitchenSoldOut() {
     return null;
   }
 
-  async function mark(item: MenuEntry, available: boolean): Promise<boolean> {
+  const cutoff = cutoffLabel(place?.cutoff ?? '05:00');
+
+  async function mark(
+    item: MenuEntry,
+    available: boolean,
+    until: SoldOutUntil = 'day_end',
+  ): Promise<boolean> {
     if (pos === null || session === undefined) return false;
     setError(null);
     try {
@@ -60,6 +85,7 @@ export function KitchenSoldOut() {
         isAvailable: available,
         deviceId: pos.deviceId,
         session,
+        until,
         // The server's clock, as the menu card's marks (never before the PIN: markAvailability).
         nowMs: onServerClock(Date.now()),
       });
@@ -67,7 +93,7 @@ export function KitchenSoldOut() {
       setError(S.pos.menu.mark.failed);
       return false;
     }
-    setDone({ item, available });
+    setDone({ item, available, until });
     return true;
   }
 
@@ -113,7 +139,7 @@ export function KitchenSoldOut() {
             onClick={() => {
               const { item, available } = done;
               setDone(null);
-              void mark(item, !available).then((ok) => {
+              void mark(item, !available, done.until).then((ok) => {
                 if (ok) setDone(null);
               });
             }}
@@ -141,8 +167,9 @@ export function KitchenSoldOut() {
       {open === 'pick' && (
         <PickSheet
           menu={menu}
-          onPick={(item) => {
-            void mark(item, false).then((ok) => {
+          cutoff={cutoff}
+          onPick={(item, until) => {
+            void mark(item, false, until).then((ok) => {
               if (ok) setOpen(null);
             });
           }}
@@ -151,10 +178,11 @@ export function KitchenSoldOut() {
           }}
         />
       )}
+      {/* TODO: #1740 tell the morning manager on Mesas which "por hoy" dishes came back. */}
       {open === 'list' && (
         <Sheet
           title={KS.listTitle}
-          subtitle={KS.listSub}
+          subtitle={KS.listSub(cutoff)}
           onClose={() => {
             setOpen(null);
           }}
@@ -162,13 +190,24 @@ export function KitchenSoldOut() {
           <ul className="cocina-agotados" data-testid="cocina-agotados">
             {out.map((item) => (
               <li key={item.id} className="cocina-agotados-row">
-                <span className="cocina-agotados-name">{item.name}</span>
+                <span className="cocina-agotados-dish">
+                  <span className="cocina-agotados-name">{item.name}</span>
+                  {place !== null && (
+                    <small className="cocina-agotados-meta" data-testid="cocina-agotados-meta">
+                      {soldOutMeta(item, place, onServerClock(Date.now()), {
+                        day: KS.metaDay,
+                        kept: KS.metaKept,
+                        join: KS.meta,
+                      })}
+                    </small>
+                  )}
+                </span>
                 <button
                   type="button"
                   className="cocina-back"
                   aria-label={KS.backFor(item.name)}
                   onClick={() => {
-                    void mark(item, true).then((ok) => {
+                    void mark(item, true, untilOf(item)).then((ok) => {
                       if (ok && out.length === 1) setOpen(null);
                     });
                   }}
@@ -186,26 +225,58 @@ export function KitchenSoldOut() {
 
 interface PickProps {
   menu: ReturnType<typeof useMarkMenu>;
-  onPick: (item: MenuEntry) => void;
+  /** When "Por hoy" ends, as people read it ("5:00"). */
+  cutoff: string;
+  onPick: (item: MenuEntry, until: SoldOutUntil) => void;
   onClose: () => void;
 }
 
-/** Today's menu: a category's dishes as big buttons, or what a search finds across them. */
-function PickSheet({ menu, onPick, onClose }: PickProps) {
+const UNTIL: readonly { value: SoldOutUntil; label: string }[] = [
+  { value: 'day_end', label: KS.untilDay },
+  { value: 'removed', label: KS.untilKept },
+];
+
+/**
+ * Today's menu: "¿Hasta cuándo?" ("Por hoy" chosen), then a category's dishes as big buttons, or
+ * what a search finds across them.
+ */
+function PickSheet({ menu, cutoff, onPick, onClose }: PickProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
+  const [until, setUntil] = useState<SoldOutUntil>('day_end');
   const sections = menu ?? [];
   const searching = query.trim() !== '';
   const section = sections.find((s) => s.id === sectionId) ?? sections[0];
   const shown = searching ? dishesMatching(sections, query) : (section?.items ?? []);
 
   return (
-    <Sheet title={KS.pickTitle} subtitle={KS.pickSub} onClose={onClose}>
+    <Sheet title={KS.pickTitle} subtitle={KS.pickSub(cutoff)} onClose={onClose}>
       <div className="cocina-pick" data-testid="cocina-agotar-sheet">
         {menu !== null && sections.length === 0 ? (
           <p className="hint">{KS.noMenu}</p>
         ) : (
           <>
+            <div className="pos-group" role="radiogroup" aria-labelledby="cocina-until">
+              <span className="pos-label" id="cocina-until">
+                {KS.untilLabel}
+              </span>
+              <div className="pos-quick cocina-until">
+                {UNTIL.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={until === option.value}
+                    className="pos-chip"
+                    onClick={() => {
+                      setUntil(option.value);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="pos-search">
               <Icon name="search" />
               <input
@@ -263,7 +334,7 @@ function PickSheet({ menu, onPick, onClose }: PickProps) {
                       disabled={!item.available}
                       aria-label={item.available ? KS.outFor(item.name) : undefined}
                       onClick={() => {
-                        onPick(item);
+                        onPick(item, until);
                       }}
                     >
                       <span>{item.name}</span>
