@@ -111,4 +111,35 @@ describe('Caja’s list of movements (#1513)', () => {
     );
     expect(html).toContain(S.pos.cash.fromWaiter('Ana'));
   });
+
+  it('says a correction of a tip payout does not count, and only on it (#1758)', () => {
+    const payout = { ...receipt(1), kind: 'tip_payout' as const, reason_code: 'waiter_card_tips' };
+    const fix = (n: number, aim: string): CashMovement => ({
+      ...receipt(n),
+      kind: 'correction',
+      amount: centavos(8000),
+      corrects_id: aim,
+    });
+    const other = receipt(4);
+    const html = renderToStaticMarkup(
+      <Ledger
+        desk={{
+          movements: [payout, fix(2, payout.id), other, fix(3, other.id)],
+          receivedTwice: new Set(),
+          refused: new Set(),
+          staffNames: new Map(),
+        }}
+        labelOf={(code) => code}
+        onCorrect={() => undefined}
+        onRemoveTwice={() => Promise.resolve()}
+      />,
+    );
+    const rows = html.split('data-testid="cash-row"').slice(1);
+    expect(rows.map((r) => r.includes(S.pos.cash.payoutFixIgnored))).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
 });
