@@ -52,6 +52,22 @@ async function measure(
   return { rows: await dishRows(page), head, title, menu };
 }
 
+interface Measure {
+  rows: number;
+  head: number;
+  title: number;
+  menu: number;
+}
+
+/**
+ * The control cost no row of dishes: as many whole rows as the other order, or a menu box as tall.
+ * The menu is shared with the run's other tests, which add dishes between two measures; a long
+ * name wraps to a taller tile, so the same box can then hold a row fewer of other dishes.
+ */
+function noRowLost(mine: Measure, other: Measure): boolean {
+  return mine.rows >= other.rows || mine.menu >= other.menu - 1;
+}
+
 /** One order with no table, empty: its measure unnamed, then named. */
 async function open(page: Page, kind: 'Venta rápida' | 'Para llevar', who: string) {
   await noTable(page).getByRole('button', { name: kind }).click();
@@ -83,8 +99,8 @@ for (const size of SIZES) {
     await shot(page, `pickup-rows-${size.name}`);
 
     const seen = JSON.stringify({ quick, takeout });
-    expect(takeout.bare.rows, `rows unnamed: ${seen}`).toBeGreaterThanOrEqual(quick.bare.rows);
-    expect(takeout.named.rows, `rows named: ${seen}`).toBeGreaterThanOrEqual(quick.named.rows);
+    expect(noRowLost(takeout.bare, quick.bare), `rows unnamed: ${seen}`).toBe(true);
+    expect(noRowLost(takeout.named, quick.named), `rows named: ${seen}`).toBe(true);
     // The menu is shown at all (how many rows fit depends on the run's shared dishes, above).
     expect(takeout.bare.rows, seen).toBeGreaterThanOrEqual(1);
     expect(takeout.named.rows, seen).toBeGreaterThanOrEqual(1);
@@ -137,7 +153,7 @@ for (const size of SIZES) {
       quick.bare.head + 4,
     );
     const both = JSON.stringify({ quickFull, full });
-    expect(full.rows, `rows with a dish: ${both}`).toBeGreaterThanOrEqual(quickFull.rows);
+    expect(noRowLost(full, quickFull), `rows with a dish: ${both}`).toBe(true);
     expect(full.menu, `menu with a dish: ${both}`).toBeGreaterThanOrEqual(quickFull.menu - 1);
     expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
     await leaveOrder(page);
