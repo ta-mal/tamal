@@ -18,6 +18,7 @@ export {
   lineGross,
   type LineShare,
   lineShares,
+  shareParts,
   roundHalfUp,
   splitEvenly,
   taxIncluded,

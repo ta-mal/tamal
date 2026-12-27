@@ -296,7 +296,10 @@ class OrderLine(Model):
         description="Since v0.131.0 (#1618, proposed): the checks that share this dish in equal "
         "parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of "
         "the dish's total, IVA and discount, the checks taken by `seq` and the first taking the "
-        "leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every "
+        "leftover centavos (money rule 9). Since v0.153.0 (#1695, proposed): the dishes that "
+        "exactly the same checks share are one pool, divided once (seats grouped by 'Juntar "
+        "cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read "
+        "in every "
         "split but an equal one (where every check shares everything). Part of the line's "
         "`check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id "
         "once; the server keeps them in id order.",

@@ -1,4 +1,10 @@
-import { type Centavos, hasPermission, type Order, type Payment } from '@tamal/api-client';
+import {
+  type Centavos,
+  type Check,
+  hasPermission,
+  type Order,
+  type Payment,
+} from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -23,9 +29,8 @@ import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
-import { seatCheckName } from '../order/seatChecks';
 import type { Origins } from '../../../local/lineOrigins';
-import { originCheckName } from '../order/origins';
+import { CheckChips } from './CheckChips';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -329,9 +334,16 @@ interface PayFormProps {
   origins: Origins | null;
 }
 
-function PayForm({ order, origins, commands, sendNote, onClose, onDone }: PayFormProps) {
+function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }: PayFormProps) {
   const formId = useId();
+  // #1695: the order "Juntar cuentas" saved, until the screen's own read catches up with it.
+  const [joined, setJoined] = useState<Order | null>(null);
+  const order =
+    joined !== null && Date.parse(joined.updated_at) > Date.parse(given.updated_at)
+      ? joined
+      : given;
   const checks = useMemo(() => payableChecks(order), [order]);
+  const [joining, setJoining] = useState<ReadonlySet<string> | null>(null);
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
   const check = checks.find((each) => each.id === checkId) ?? checks[0];
   const [presets, setPresets] = useState<string[]>([]);
@@ -494,6 +506,40 @@ function PayForm({ order, origins, commands, sendNote, onClose, onDone }: PayFor
     void pay(undefined, taken, true);
   };
 
+  const pick = (each: Check) => {
+    setCheckId(each.id);
+    set({
+      amountText: pesosText(each.totals.due),
+      tip: 'none',
+      tipText: '',
+      tipsByMethod: {},
+      tenderedText: '',
+    });
+  };
+
+  // #1695 "Juntar cuentas": the picked checks split what they owe equally; the sheet then charges
+  // the first of them, its part in the amount.
+  const join = (ids: readonly string[]) => {
+    if (commands === null || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    void commands.groupChecks(order.id, ids).then(
+      (next) => {
+        setJoined(next);
+        setJoining(null);
+        const first = payableChecks(next).find((each) => ids.includes(each.id));
+        if (first !== undefined) pick(first);
+        inFlight.current = false;
+        setBusy(false);
+      },
+      (failure: unknown) => {
+        setError(messageOf(failure));
+        inFlight.current = false;
+        setBusy(false);
+      },
+    );
+  };
+
   if (asking && pos !== null) {
     return (
       <BigTipSheet
@@ -567,38 +613,17 @@ function PayForm({ order, origins, commands, sendNote, onClose, onDone }: PayFor
           </div>
         )}
         {checks.length > 1 && (
-          <div className="pos-group pos-pay-checks pos-pay-lean" role="group" aria-label={T.check}>
-            <div className="pos-label">
-              <span>{T.check}</span>
-            </div>
-            <div className="pos-quick">
-              {checks.map((each) => (
-                <button
-                  key={each.id}
-                  type="button"
-                  className="pos-chip"
-                  aria-pressed={each.id === check.id}
-                  onClick={() => {
-                    setCheckId(each.id);
-                    set({
-                      amountText: pesosText(each.totals.due),
-                      tip: 'none',
-                      tipText: '',
-                      tipsByMethod: {},
-                      tenderedText: '',
-                    });
-                  }}
-                >
-                  {each.in_split === false
-                    ? T.previousCheck
-                    : (seatCheckName(order, each) ??
-                      originCheckName(order, origins, each) ??
-                      T.checkName(each.seq))}
-                  <small>{formatCentavos(each.totals.due)}</small>
-                </button>
-              ))}
-            </div>
-          </div>
+          <CheckChips
+            order={order}
+            origins={origins}
+            checks={checks}
+            current={check.id}
+            onPick={pick}
+            joining={joining}
+            onJoining={setJoining}
+            busy={busy}
+            onJoin={join}
+          />
         )}
 
         <div className="pos-group pos-pay-lean" role="radiogroup" aria-label={T.method}>

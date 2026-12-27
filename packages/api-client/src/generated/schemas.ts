@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.149.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.153.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2414,7 +2414,7 @@ export interface OrderLine {
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
   /**
-   * Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
+   * Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Since v0.153.0 (#1695, proposed): the dishes that exactly the same checks share are one pool, divided once (seats grouped by 'Juntar cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
    * @maxItems 20
    */
   share_check_ids?: string[];

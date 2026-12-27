@@ -17,13 +17,15 @@ export function seatCheckName(order: Order, check: Check): string | null {
   const taken = new Set<number>();
   for (const each of inSplit) {
     const seats = new Set<number>();
+    const held = new Set<number>();
     for (const line of order.lines ?? []) {
-      // #1618: a dish some checks share is no one seat's.
-      const alone = (line.share_check_ids ?? []).length === 0;
-      if (line.check_id === each.id && counts(line) && line.seat != null && alone) {
-        seats.add(line.seat);
-      }
+      if (line.check_id !== each.id || !counts(line) || line.seat == null) continue;
+      // #1618: a dish some checks share is no one seat's. #1695: but a check whose every dish is
+      // shared (seats grouped by "Juntar asientos") keeps the seat of the dishes it holds.
+      if ((line.share_check_ids ?? []).length === 0) seats.add(line.seat);
+      else held.add(line.seat);
     }
+    if (seats.size === 0) for (const seat of held) seats.add(seat);
     const [seat] = [...seats];
     if (seats.size !== 1 || seat === undefined || taken.has(seat)) return null;
     taken.add(seat);

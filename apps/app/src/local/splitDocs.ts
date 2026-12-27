@@ -10,6 +10,7 @@ import {
   saved,
   uuidv7,
 } from './orderDocs';
+import { groupChecks } from './seatGroups';
 
 /**
  * Splitting a table's bill into checks (#172), as pure functions like `orderDocs.ts`.
@@ -359,6 +360,50 @@ export function splitBySeat(order: Order, actor: Actor): Order {
     (line) => idOf(counts(line) ? (found.placement[line.id] ?? 1) : 1),
     actor,
   );
+}
+
+/**
+ * #1695 (proposed, recommended default, waiter loop r26) "Juntar cuentas": the chosen checks split
+ * what they owe in equal parts, also after other checks were paid. Every dish that belongs only to
+ * them becomes shared by all of them (`groupChecks` in `seatGroups.ts`, the server's twin), so the
+ * split itself, every payment and every paid check stay as they are; the money rules divide the
+ * group's dishes once. Refused (`group_<reason>`) when a chosen check has a payment standing, the
+ * split is equal or single, or the checks hold no dish of their own. A group already made is the
+ * order unchanged.
+ */
+export function groupBills(order: Order, checkIds: readonly string[], actor: Actor): Order {
+  requireOpen(order);
+  const found = groupChecks(order, checkIds);
+  if (found.refused !== null) {
+    throw new PosError(
+      `group_${found.refused}`,
+      `these checks cannot be grouped: ${found.refused}`,
+    );
+  }
+  if (found.shares.size === 0) return order;
+  const at = instantOf(actor.now);
+  const lines = (order.lines ?? []).map((line) => {
+    const shares = found.shares.get(line.id);
+    return shares === undefined
+      ? line
+      : {
+          ...line,
+          share_check_ids: shares,
+          changed_at: { ...line.changed_at, check: later(line.changed_at?.check, actor.now) },
+        };
+  });
+  const chosen = new Set(checkIds.map((id) => id.toLowerCase()));
+  const grouped = seqOrdered(order)
+    .filter((check) => chosen.has(check.id.toLowerCase()))
+    .map((check) => check.seq);
+  const inSplit = order.checks.filter((check) => check.in_split !== false).length;
+  return saved(order, at, { lines }, [
+    eventOf('split_changed', actor, at, {
+      split_mode: order.split_mode ?? 'none',
+      checks: inSplit,
+      grouped,
+    }),
+  ]);
 }
 
 /** Back to one check with every dish on it. Needs no payment yet. */
