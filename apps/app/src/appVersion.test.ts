@@ -132,14 +132,23 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.19.0')).toBe(true);
   });
 
-  // #1695 (proposed, recommended default): an app from before 0.22.0 divides every shared dish on
+  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.21.0 does not read
+  // `pickup_at`: its Cocina shows a take-out for later the moment it is sent, so the kitchen cooks
+  // it at once, and it never prints its ticket at the fire time. 0.21.0 is the first that holds it
+  // (this PR held 0.12.0 and 0.16.0 until #1673's 0.13.0 and #1679's 0.17.0 merged first; 0.18.0
+  // and 0.20.0 are named by open PRs #1700 and #1703, 0.19.0 is #1693's).
+  it('is 0.21.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
+    expect(atLeast(least ?? '0', '0.21.0')).toBe(true);
+  });
+
+  // #1695 (proposed, recommended default): an app from before 0.23.0 divides every shared dish on
   // its own, so seats grouped by "Juntar cuentas" whose dishes leave odd centavos owe it other
   // amounts than on the server ($85.02 / $84.99 / $84.99 for three $85.00 dishes, not $85.00
-  // each): it would charge the wrong part and push totals the server flags. 0.22.0 is the first
-  // that divides them as one pool (0.19.0 is #1693's on main; 0.20.0 and 0.21.0 are claimed by
-  // #1703 and #1650).
-  it('is 0.22.0 or newer, so seats grouped to split equally owe the same on every tablet', () => {
-    expect(atLeast(least ?? '0', '0.22.0')).toBe(true);
+  // each): it would charge the wrong part and push totals the server flags. 0.23.0 is the first
+  // that divides them as one pool (0.21.0 is #1649's on main; 0.20.0 and 0.22.0 are claimed by
+  // #1703 and #1715).
+  it('is 0.23.0 or newer, so seats grouped to split equally owe the same on every tablet', () => {
+    expect(atLeast(least ?? '0', '0.23.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

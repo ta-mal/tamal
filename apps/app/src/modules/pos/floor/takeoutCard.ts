@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
+import { pickupMs } from '../../../local/pickup';
 import { counts, isWeightLine, wholeQty } from '../order/lines';
 import { stageOf } from '../orders';
 import { byAttention } from './floor';
@@ -72,5 +73,17 @@ export function takeoutsReadyFirst(
   const ordered = byAttention(orders);
   const first = ordered.filter((order) => ready.has(order.id));
   const rest = ordered.filter((order) => !ready.has(order.id));
-  return { ordered: [...first, ...rest], shown: Math.max(FIRST_SHOWN, first.length) };
+  // #1649: a bag for later (soonest pickup first) and a named bag are told apart by that, so
+  // neither hides behind "Ver todos".
+  const later = rest
+    .filter((order) => order.pickup_at != null)
+    .sort((a, b) => (pickupMs(a) ?? 0) - (pickupMs(b) ?? 0));
+  const named = rest.filter((order) => order.pickup_at == null && (order.name ?? '').trim() !== '');
+  const others = rest.filter(
+    (order) => order.pickup_at == null && (order.name ?? '').trim() === '',
+  );
+  return {
+    ordered: [...first, ...later, ...named, ...others],
+    shown: Math.max(FIRST_SHOWN, first.length + later.length + named.length),
+  };
 }

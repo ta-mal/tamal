@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { noteServerTime, onServerClock, resetServerClock } from './serverClock';
+import { noteServerTime, onServerClock, resetServerClock, toTabletClock } from './serverClock';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
 const HOUR = 3_600_000;
@@ -10,6 +10,12 @@ describe('the server clock (#908, #935)', () => {
   it('puts the tablet’s reading on the server’s clock by the last offset', () => {
     noteServerTime('2026-12-15T12:00:30Z', NOW);
     expect(onServerClock(NOW)).toBe(NOW + 30_000);
+  });
+
+  it('puts a time the cashier read on the real clock back on the tablet’s own (#1649)', () => {
+    noteServerTime('2026-12-15T12:00:30Z', NOW);
+    expect(toTabletClock(NOW + 30_000 + 600_000)).toBe(NOW + 600_000);
+    expect(toTabletClock(onServerClock(NOW))).toBe(NOW);
   });
 
   it('ignores a server_time hours away: a wrong answer must not move every hold', () => {

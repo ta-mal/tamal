@@ -320,6 +320,7 @@ def test_the_clocks_of_an_order_start_empty() -> None:
         "name",
         "channel",
         "discount",
+        "pickup",
         "split",
     }
     assert set(p.LineChangedAt.model_fields) == {"check", "discount"}

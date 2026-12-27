@@ -364,7 +364,7 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
     ),
     (
         "shared_pool_grouped_seats",
-        "#1695 (v0.161.0): seats 1 and 2 paid their own; seats 3 to 6 grouped share $45.01 x 3 "
+        "#1695 (v0.163.0): seats 1 and 2 paid their own; seats 3 to 6 grouped share $45.01 x 3 "
         "+ $85.00 = $220.03, one pool divided once: 55.01, 55.01, 55.01, 55.00 (dish by dish it "
         "would be 55.03, 55.00, 55.00, 55.00). Its IVA 30.35 is 7.59 + 7.59 + 7.59 + 7.58.",
         order(

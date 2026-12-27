@@ -21,7 +21,9 @@ import {
   useOrderCommands,
   useVoidInfo,
 } from '../../../local/orderStore';
+import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
+import { onServerClock } from '../../../local/serverClock';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lineOrigins } from '../../../local/lineOrigins';
@@ -78,6 +80,8 @@ import { joinMarksOf } from '../floor/otherJoins';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
+import { PickupBar } from './PickupBar';
+import { usePickup } from './usePickup';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
 import { droppableSoldOut } from './soldOutDrop';
@@ -109,6 +113,8 @@ interface OrderScreenProps {
     stations: string[];
     /** Tickets that came out at another printer: the toast names it (#1070). */
     rerouted: SentReroute[];
+    /** #1649: a take-out for later: what the toast says in place of "enviado a ..." (scheduled). */
+    scheduled?: string;
   }) => void;
   /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
   onOpenAnother?: (target: OrderTarget) => void;
@@ -241,6 +247,8 @@ export function OrderScreen({
   // #1246: the optional name of an order with no table.
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
+  // #1649: "¿Para cuándo?" of a take-out.
+  const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
   const payAfterSend = useRef(false);
   const actions = useOrderActions(
@@ -248,10 +256,16 @@ export function OrderScreen({
     order,
     setOrderId,
     weightItems,
-    (names, rerouted) => {
+    (names, rerouted, scheduled) => {
       if (payAfterSend.current) return;
       if (onSent === undefined || orderIdRef.current === null) return;
-      onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names, rerouted });
+      onSent({
+        orderId: orderIdRef.current,
+        title: titleRef.current,
+        stations: names,
+        rerouted,
+        ...(scheduled === undefined ? {} : { scheduled }),
+      });
     },
   );
   const stations = useStations();
@@ -369,6 +383,14 @@ export function OrderScreen({
   }, [rows, held, soldOutKeys, stations, printsAt]);
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
+  // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
+  // twice at the fire time. It comes back once the hold ends ("Mandar ya" or the time).
+  const heldNow = order !== null && heldFromKitchen(order, onServerClock(now));
+  const canRemake = canSell && !heldNow;
+  // #1649 with #1679: nor "Devolver un platillo" on a held take-out paid ahead: its dishes were
+  // never cooked, the held ticket would still print them, and a refund keeps the kitchen's cost.
+  // "Reabrir cuenta" then "Anular" takes an uncooked dish off.
   // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
   // seat of every dish added until another is tapped: no extra tap per dish.
   const [pickedSeat, setPickedSeat] = useState<number | null>(null);
@@ -685,6 +707,13 @@ export function OrderScreen({
       ? nameState.offered
       : provisional.table_id == null && provisional.status === 'open';
   const chipName = provisional === null ? nameState.name : (provisional.name ?? null);
+  // #1649: the pickup chip too is in its place from the first frame (not pressable until read).
+  const pickupOffered =
+    provisional === null
+      ? pickupState.offered
+      : provisional.table_id == null &&
+        provisional.channel === 'takeout' &&
+        provisional.status === 'open';
   const header = (
     <OrderHeader
       order={shown}
@@ -702,6 +731,25 @@ export function OrderScreen({
               },
             }
           : undefined
+      }
+      pickup={
+        // #1649: in the bar, so the menu under it keeps its rows of dishes.
+        canSell && pickupOffered ? (
+          <PickupBar
+            pickupAt={provisional === null ? pickupState.pickupAt : (provisional.pickup_at ?? null)}
+            order={shown}
+            timeZone={voidInfo.timeZone}
+            pending={provisional !== null}
+            onChoose={pickupState.choose}
+            onFire={
+              order === null
+                ? undefined
+                : () => {
+                    commands?.fireKitchen(order.id).catch(() => undefined);
+                  }
+            }
+          />
+        ) : undefined
       }
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
@@ -849,10 +897,14 @@ export function OrderScreen({
                 order={order}
                 names={voidInfo.names}
                 weightItems={weightItems}
-                {...(canSell ? { onRemake: setRemaking } : {})}
-                onRefund={() => {
-                  setRefundingDish(true);
-                }}
+                {...(canRemake ? { onRemake: setRemaking } : {})}
+                {...(heldNow
+                  ? {}
+                  : {
+                      onRefund: () => {
+                        setRefundingDish(true);
+                      },
+                    })}
                 onReopen={() => {
                   setReopening(true);
                 }}
@@ -967,9 +1019,9 @@ export function OrderScreen({
           onJoined={setOrderId}
         />
       )}
-      {(guestState.error ?? nameState.error) !== null && (
+      {(guestState.error ?? nameState.error ?? pickupState.error) !== null && (
         <p role="alert" className="pos-detail-empty">
-          {guestState.error ?? nameState.error}
+          {guestState.error ?? nameState.error ?? pickupState.error}
         </p>
       )}
       {naming && (
@@ -1103,7 +1155,7 @@ export function OrderScreen({
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
-          {...(canSell ? { onRemake: setRemaking } : {})}
+          {...(canRemake ? { onRemake: setRemaking } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
