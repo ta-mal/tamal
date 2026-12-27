@@ -8,12 +8,19 @@ import { describe, expect, it } from 'vitest';
  * minutes), so a test that waits for what the tablet pushes next waits on a pause that depends
  * on how many pushes failed before, that is on how fast the runner is: it fails at random on a
  * slow one. `keepSalesOnTablet` in `e2e/helpers.ts` is the shared fake; a spec with its own does
- * the same. A 429 fake already sends its own `retry-after`, and is held to it too.
+ * the same. A 429 fake sends its own `retry-after`, and is held to it too.
+ *
+ * The header counts only with the contract's error body (`{ error: { code, message, message_es,
+ * details } }`): with any other body the client throws `bad_response` and never reads it.
  */
 const E2E_DIR = join(__dirname, '..', 'e2e');
 const PUSH = '/v1/pos/sync/push';
 /** How many lines after the status the fake's headers may start. */
 const HEADER_WITHIN = 3;
+/** How far around the status the error body may be built: just before it, or just after. */
+const BODY_BEFORE = 3;
+const BODY_AFTER = 6;
+const ERROR_BODY = /\{\s*error\b|\berror:\s*\{/;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -25,7 +32,7 @@ function sourceFiles(dir: string): string[] {
 
 /**
  * The 1-based lines of a source that faces the push and answers a 5xx or a 429 with no
- * `Retry-After` in the lines that follow it.
+ * `Retry-After` in the lines that follow it, or with no contract error body around it.
  */
 export function failuresWithoutRetryAfter(source: string): number[] {
   if (!source.includes(PUSH)) return [];
@@ -34,7 +41,8 @@ export function failuresWithoutRetryAfter(source: string): number[] {
   lines.forEach((line, index) => {
     if (!/\bstatus:\s*(5\d\d|429)\b/.test(line)) return;
     const after = lines.slice(index, index + 1 + HEADER_WITHIN).join('\n');
-    if (!/retry-after/i.test(after)) found.push(index + 1);
+    const around = lines.slice(Math.max(0, index - BODY_BEFORE), index + 1 + BODY_AFTER).join('\n');
+    if (!/retry-after/i.test(after) || !ERROR_BODY.test(around)) found.push(index + 1);
   });
   return found;
 }
@@ -52,10 +60,10 @@ describe('e2e push failures are tried again at the next poll (#1724)', () => {
     expect(failuresWithoutRetryAfter(fake)).toEqual([3]);
   });
 
-  it('takes one that says Retry-After, in either spelling', () => {
+  it('takes one that says Retry-After, in either spelling, with the error body', () => {
     const fake = [
       `if (path === '${PUSH}') {`,
-      '  return new Response(body, {',
+      '  return new Response(JSON.stringify({ error }), {',
       '    status: 500,',
       "    headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },",
       '  });',
@@ -63,9 +71,23 @@ describe('e2e push failures are tried again at the next poll (#1724)', () => {
       'route.fulfill({',
       '  status: 429,',
       "  headers: { 'retry-after': '3' },",
+      "  contentType: 'application/json',",
+      "  body: JSON.stringify({ error: { code: 'rate_limited', message: 'wait' } }),",
       '});',
     ].join('\n');
     expect(failuresWithoutRetryAfter(fake)).toEqual([]);
+  });
+
+  it('flags a Retry-After whose body is not the contract error (the client never reads it)', () => {
+    const fake = [
+      `route.fulfill({ url: '${PUSH}',`,
+      '  status: 429,',
+      "  headers: { 'retry-after': '3' },",
+      "  contentType: 'application/json',",
+      "  body: JSON.stringify({ code: 'rate_limited', message: 'wait' }),",
+      '});',
+    ].join('\n');
+    expect(failuresWithoutRetryAfter(fake)).toEqual([2]);
   });
 
   it('leaves alone a file that never faces the push', () => {

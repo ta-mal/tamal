@@ -102,17 +102,24 @@ async function payingByCard(page: Page, terminals: Terminal[]): Promise<void> {
   await sheet(page).getByRole('radio', { name: 'Tarjeta' }).check();
 }
 
-/** The `terminal_id` of every card payment the tablet tried to push, in the order pushed. */
+/**
+ * The `terminal_id` of every card payment the tablet tried to push, in the order first pushed.
+ * The push fails, so the same order goes again at every poll (#1724): each payment counts once,
+ * by its id.
+ */
 async function pushedTerminals(page: Page): Promise<(string | undefined)[]> {
   return page.evaluate(() => {
     const w = window as unknown as { pushed: string[] };
-    const found: (string | undefined)[] = [];
+    const found = new Map<string, string | undefined>();
     for (const text of w.pushed) {
       const walk = (value: unknown): void => {
         if (Array.isArray(value)) value.forEach(walk);
         else if (value !== null && typeof value === 'object') {
           const o = value as Record<string, unknown>;
-          if (o.method === 'card' && 'amount' in o) found.push(o.terminal_id as string | undefined);
+          if (o.method === 'card' && 'amount' in o) {
+            const id = typeof o.id === 'string' ? o.id : `no id ${String(found.size)}`;
+            if (!found.has(id)) found.set(id, o.terminal_id as string | undefined);
+          }
           Object.values(o).forEach(walk);
         }
       };
@@ -122,7 +129,7 @@ async function pushedTerminals(page: Page): Promise<(string | undefined)[]> {
         /* not JSON */
       }
     }
-    return found;
+    return [...found.values()];
   });
 }
 
