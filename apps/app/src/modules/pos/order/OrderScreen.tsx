@@ -58,6 +58,7 @@ import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { othersDrafts } from './leaveUnsent';
 import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
@@ -309,16 +310,33 @@ export function OrderScreen({
     );
   }, [rows, catalog]);
   // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
-  // the leave question and Cobrar's question name it apart (`soldOutCount`).
+  // the leave question names it apart (`leaveSoldOut`).
   // #1725: a sent combo whose part a station still owes (its drink's ticket timed out at Barra).
   const owedParts = useMemo(() => owedPartsOf(order, stations), [order, stations]);
   const unsentCount = useMemo(
     () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))) + owedParts.length,
     [rows, soldOutKeys, owedParts],
   );
-  const soldOutCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
-    [rows, soldOutKeys],
+  // #1718: leaving asks only about her own unsent dishes on a table she does not hold: another
+  // waiter's draft (sold-out ones too) stays unsent for whoever holds it (Cobrar and Cuenta still
+  // count it).
+  const othersKeys = useMemo(
+    () => othersDrafts(unsentRows(rows), order, pos?.staffId ?? null),
+    [rows, order, pos?.staffId],
+  );
+  const leaveCount = useMemo(
+    () =>
+      pieces(
+        unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
+      ) + owedParts.length,
+    [rows, soldOutKeys, othersKeys, owedParts],
+  );
+  const leaveSoldOut = useMemo(
+    () =>
+      pieces(
+        unsentRows(rows).filter((row) => soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
+      ),
+    [rows, soldOutKeys, othersKeys],
   );
   // #1626: what Cobrar and Cuenta take off: each sold-out dish whose removal a payment does not
   // refuse (`droppableSoldOut`); the others stay, as charged, so the cashier is never kept on the
@@ -356,19 +374,19 @@ export function OrderScreen({
   useEffect(() => {
     if (backWhenRead && !opening) {
       setBackWhenRead(false);
-      if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
+      if (order?.status === 'open' && canSell && leaveCount > 0) setLeaving(true);
       else leave.current();
       return;
     }
-    if (leaving && unsentCount === 0) {
+    if (leaving && leaveCount === 0) {
       setLeaving(false);
       leave.current();
     } else if (leaveAfter && !actions.sending) {
       setLeaveAfter(false);
-      if (unsentCount === 0) leave.current();
+      if (leaveCount === 0) leave.current();
       else setLeaving(true);
     }
-  }, [leaving, leaveAfter, unsentCount, actions.sending, backWhenRead, opening]);
+  }, [leaving, leaveAfter, leaveCount, actions.sending, backWhenRead, opening]);
   // A dish held back from the send goes by its line's id: a join copies it with a new id and the
   // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
   // TM-1451: where "Enviar" goes: the unsent dishes not held back (holds count with 2 or more).
@@ -762,7 +780,7 @@ export function OrderScreen({
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
         // #1330: a send still in flight settles first; the question comes only if dishes remain.
         if (opening) setBackWhenRead(true);
-        else if (order?.status === 'open' && canSell && unsentCount > 0) {
+        else if (order?.status === 'open' && canSell && leaveCount > 0) {
           if (actions.sending) setLeaveAfter(true);
           else setLeaving(true);
         } else onLeave();
@@ -1210,15 +1228,20 @@ export function OrderScreen({
       )}
       {leaving && (
         <LeaveSheet
-          unsent={unsentCount}
-          soldOut={soldOutCount}
+          unsent={leaveCount}
+          soldOut={leaveSoldOut}
           onClose={() => {
             setLeaving(false);
           }}
           onLeave={onLeave}
           onSend={() => {
             setLeaving(false);
-            sendNow();
+            // #1718: "Enviar" here sends her own dishes; another waiter's draft stays unsent.
+            if (othersKeys.size === 0) sendNow();
+            else {
+              disarm();
+              actions.send(new Set([...held, ...othersKeys]), soldOutKeys);
+            }
           }}
         />
       )}
