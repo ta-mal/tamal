@@ -232,6 +232,7 @@ _ORDER_CLOCK = {
     "name": "name",
     "channel": "channel",
     "discount": "discount",
+    "pickup_at": "pickup",
     "split_mode": "split",
     "checks": "split",
 }

@@ -107,11 +107,11 @@ test.describe('a take-out card says it is ready and what is in the bag (#1600)',
       const [waiting, named, bare] = [unique('Sopa'), unique('Gringa'), unique('Quesadilla')];
       made.push(...(await makeDishes(apiPage, [waiting, named, bare], { station_id: kitchen.id })));
       const who = unique('Luis');
-      const slow = unique('Pedro');
 
       const page = await tabletOf(browser, size);
       // The oldest bag is still in the kitchen: under the old fold it was one of the first two.
-      await takeout(page, waiting, slow);
+      // #1649: a named take-out is never behind "Ver todos": the one that folds has no name.
+      await takeout(page, waiting, '');
       await takeout(page, named, who);
       await takeout(page, bare, '');
       await navigation(page).getByRole('button', { name: 'Cocina', exact: true }).click();
@@ -123,7 +123,7 @@ test.describe('a take-out card says it is ready and what is in the bag (#1600)',
       const cardOf = (text: string | RegExp) => strip.locator('[data-order-id]', { hasText: text });
       const named1 = cardOf(who);
       const bare1 = cardOf(bare);
-      const slow1 = cardOf(slow);
+      const slow1 = cardOf(waiting);
 
       // The two ready bags are on the floor with no "Ver todos"; the one in the kitchen is behind it.
       await expect(named1.getByTestId('card-kitchen-ready')).toHaveText('Lista para entregar', {
@@ -142,7 +142,7 @@ test.describe('a take-out card says it is ready and what is in the bag (#1600)',
       const ids = await strip
         .locator('[data-order-id]')
         .evaluateAll((els) => els.map((el) => el.textContent));
-      expect(ids.findIndex((t) => t.includes(slow))).toBeGreaterThan(
+      expect(ids.findIndex((t) => t.includes(waiting))).toBeGreaterThan(
         Math.max(
           ids.findIndex((t) => t.includes(who)),
           ids.findIndex((t) => t.includes(bare)),

@@ -16,24 +16,21 @@ test('six takeouts: two cards, "Ver todos" opens all, "Ver menos" folds, on ever
   page,
 }) => {
   test.setTimeout(240_000);
-  const dish = unique('Agua');
-  await makeDishes(page, [dish]);
+  // #1649: a named or timed takeout is never behind "Ver todos", so the six that fold are
+  // unnamed and untimed, and each is told apart by its own dish (the card names its dishes).
+  const names = Array.from({ length: 6 }, (_, i) => unique(`Agua${String(i)}`));
+  await makeDishes(page, names);
   await page.setViewportSize({ width: 1280, height: 800 });
   await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
-  const names = Array.from({ length: 6 }, (_, i) => unique(`Cli${String(i)}`));
-  for (const who of names) {
+  for (const dish of names) {
     await page
       .getByRole('group', { name: 'Pedido sin mesa' })
       .getByRole('button', { name: 'Para llevar' })
       .click();
-    await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
-    await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
-    await page.keyboard.type(who);
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Para llevar/ })).toBeVisible();
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
     await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
@@ -57,7 +54,21 @@ test('six takeouts: two cards, "Ver todos" opens all, "Ver menos" folds, on ever
     const folded = await cards.evaluateAll(
       (els) => els.filter((el) => el.getBoundingClientRect().width > 0).length,
     );
-    expect(folded, `${size.name}: cards when folded`).toBe(2);
+    // Named or timed takeouts other tests left are never folded (#1649): they only add cards.
+    // Mine are unnamed, so at most the first two of the whole strip can be mine.
+    expect(folded, `${size.name}: cards when folded`).toBeGreaterThanOrEqual(2);
+    expect(folded, `${size.name}: something is folded`).toBeLessThan(total);
+    if (total === names.length) expect(folded, `${size.name}: alone, two cards`).toBe(2);
+    const mine = await cards.evaluateAll(
+      (els, dishes) =>
+        els.filter(
+          (el) =>
+            el.getBoundingClientRect().width > 0 &&
+            dishes.some((dish) => el.textContent.includes(dish)),
+        ).length,
+      names,
+    );
+    expect(mine, `${size.name}: my unnamed takeouts shown when folded`).toBeLessThanOrEqual(2);
     const firstTable = await page.locator('.pos-table').first().boundingBox();
     expect(firstTable?.y ?? 9999, `${size.name}: first table in the first screen`).toBeLessThan(
       size.height - 60,

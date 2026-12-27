@@ -12,6 +12,8 @@ import {
 import { remadeLine } from './corteRemakes';
 import { namedByRecalls, readyLineIds, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
+import { heldFromKitchen, pickupMs } from './pickup';
+import { waitingSince } from './pickupView';
 import { type Replacements, replacementsOf } from './remakeReplaces';
 
 /**
@@ -195,6 +197,12 @@ export interface KitchenTicketView {
    * `replaces`, it replaces a ticket of the dish that was still open ("REEMPLAZA al anterior").
    */
   remake: { change: string | null; reason: string | null; replaces: boolean } | null;
+  /**
+   * #1649: when the guest comes for a take-out for later (ms); null for any other order. The
+   * screen reads "Recoge 13:40" in place of the time since it was sent, and `sentAt` is when the
+   * ticket left the hold, so its minutes start there.
+   */
+  pickupMs: number | null;
 }
 
 /**
@@ -340,6 +348,7 @@ function remakeTickets(
         // TODO: #1608 "sin comprobar" and Confirmar for a marked REHACER "Listo".
         doubtful: [],
         remakeIds: [event.id],
+        pickupMs: null,
         remake: {
           change: event.note ?? null,
           reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
@@ -348,6 +357,18 @@ function remakeTickets(
       },
     ];
   });
+}
+
+/**
+ * #1649: a take-out cancelled while it was still held (before its fire time, with no "Mandar ya"
+ * before the cancel) was never cooked: its tickets never reach a screen at the fire time.
+ */
+function cancelledWhileHeld(order: Order): boolean {
+  if (order.status !== 'cancelled' || order.cancelled_at == null) return false;
+  const at = Date.parse(order.cancelled_at);
+  if (Number.isNaN(at)) return false;
+  const before = (order.events ?? []).filter((event) => Date.parse(event.at) <= at);
+  return heldFromKitchen({ ...order, events: before }, at);
 }
 
 /**
@@ -365,10 +386,15 @@ export function kitchenTickets(
   weightItems: ReadonlySet<string> = new Set(),
   /** #1626: the dishes agotado on this tablet's menu now. */
   soldOutItems: ReadonlySet<string> = new Set(),
+  /** #1649: now on the server's clock (`onServerClock(now)`), which a hold on the kitchen reads. */
+  serverNowMs: number = nowMs,
 ): KitchenTicketView[] {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   const found: KitchenTicketView[] = [];
   for (const order of orders) {
+    // #1649: a take-out for later is listed under "Programados" until it is time.
+    if (heldFromKitchen(order, serverNowMs)) continue;
+    if (cancelledWhileHeld(order)) continue;
     const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket.
@@ -408,7 +434,7 @@ export function kitchenTickets(
         orderId: order.id,
         order,
         stationId,
-        sentAt: event.at,
+        sentAt: waitingSince(order, event.at),
         // #1673: its "Listo" names only what is still cooked here, so it never reads as the
         // replaced dish cooked (that would make the REHACER a dish of its own).
         lineIds: open,
@@ -427,6 +453,7 @@ export function kitchenTickets(
         doubtful,
         remakeIds: [],
         remake: null,
+        pickupMs: order.pickup_at == null ? null : pickupMs(order),
       });
     });
     found.push(
