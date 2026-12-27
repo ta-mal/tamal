@@ -273,6 +273,16 @@ class IngredientEffect(Model):
     qty_delta: Qty = Field(description="In the ingredient's base unit; negative removes.")
 
 
+_OPTION_STATION = (
+    'Since v0.167.0 (#1725, proposed, recommended default "combo-por-estacion"): where this '
+    "option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its "
+    "own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own "
+    "station, as before. A station belongs to one location: the POS snapshot sends it only to "
+    "the devices of that location (null to the others, so the option goes with the item there). "
+    "The price is the item's and the option's as before: a part has no price of its own."
+)
+
+
 class ModifierOption(Model):
     id: UUID
     name: Name
@@ -286,6 +296,7 @@ class ModifierOption(Model):
             "(user-token reads; the POS snapshot is a separate question)."
         ),
     )
+    station_id: UUID | None = Field(default=None, description=_OPTION_STATION)
 
 
 class ModifierOptionInput(Model):
@@ -295,6 +306,11 @@ class ModifierOptionInput(Model):
     sort_order: int = 0
     is_active: bool = True
     ingredient_effects: list[IngredientEffect] = []
+    station_id: UUID | None = Field(
+        default=None,
+        description=f"{_OPTION_STATION} One of the tenant's stations, else `422 options`; "
+        "null or left out: the item's station.",
+    )
 
 
 class ModifierGroup(Model):

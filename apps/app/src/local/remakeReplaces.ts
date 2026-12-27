@@ -1,5 +1,6 @@
 import type { Order, OrderEvent } from '@tamal/api-client';
 import { isProven, type KitchenStaff, vouchedIds } from '../modules/pos/order/allergy';
+import { partStationsOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import { readyLineIds, readyRemakeIds } from './kitchenRecall';
 
@@ -148,6 +149,7 @@ export function replacementsOf(
   const targets = targetsOf(remakes);
   const loops = onLoops(targets);
   const vouched = vouchedIds(order);
+  const lines = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
   const readyLines = readyLineIds(order, kitchen);
   const readyRemakes = readyRemakeIds(order, kitchen);
   // #1685: a dish or REHACER that went to the table is done, Listo or not (a bar's drinks).
@@ -166,6 +168,11 @@ export function replacementsOf(
     const target = targets.get(id) ?? null;
     // TODO: #1681 a remake by someone the staff list shows without pos.sell replaces nothing.
     if (target === null || !isProven(event, vouched) || loops.has(id)) continue;
+    // #1725: a remake of one part of a combo (the drink at Barra) replaces nothing: its REHACER is
+    // a ticket of its own at that part's station, the safe side.
+    // TODO: #1725 follow-up: replace the open ticket of that part only.
+    const line = lines.get(lineId);
+    if (line !== undefined && partStationsOf(line).size > 0) continue;
     const first = 'first' in target;
     const replaced = first ? lineId : target.remake;
     if ((first ? doneLines : doneRemakes).has(replaced)) continue;

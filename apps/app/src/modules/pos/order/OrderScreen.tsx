@@ -1391,6 +1391,7 @@ export function OrderScreen({
         <RemakeSheet
           line={remaking}
           quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
+          stations={stations}
           onClose={() => {
             setRemaking(null);
           }}

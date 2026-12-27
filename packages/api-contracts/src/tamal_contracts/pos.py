@@ -173,6 +173,19 @@ class LineModifier(Model):
     name: Text
     price_delta: Cents = 0
     qty: Count = Field(default=1, description="How many times the option was taken.")
+    station_id: UUID | None = Field(
+        default=None,
+        description="Since v0.167.0 (#1725, proposed, recommended default "
+        '"combo-por-estacion"): the station this part of the dish goes to, copied from '
+        "`ModifierOption.station_id` when the line was sold, only when it is another than the "
+        "line's own station. Null: the part goes with the line, as before. Each station a line's "
+        "options name gets its own `sent` event naming the line, and its ticket shows the line's "
+        "name with only those options (the line's own station shows the rest). A `kitchen_ready` "
+        "or `line_remade` whose `data.station_id` is one of these stations is about that part "
+        "only; one with any other station is about the line's own part. The line is ready once "
+        "every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed. "
+        "The price, IVA and money of the line do not change.",
+    )
 
 
 class LineVoid(Model):
