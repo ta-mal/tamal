@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
 import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
 
@@ -89,10 +90,44 @@ async function paidWithTips(page: Page): Promise<{ beer: string; folio: string }
   return { beer, folio };
 }
 
+// The sizes of #1784's layout spec: the new lines stay inside the one-column closed bill.
 const SIZES = [
   { name: 'phone 390x844', width: 390, height: 844 },
   { name: 'tablet 1024x768', width: 1024, height: 768 },
+  { name: 'tablet 1280x800', width: 1280, height: 800 },
+  { name: 'tablet 1366x1024', width: 1366, height: 1024 },
 ];
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+async function box(target: Locator): Promise<Box> {
+  await expect(target).toBeVisible();
+  const found = await target.boundingBox();
+  if (found === null) throw new Error('An element of the closed bill has no box.');
+  return found;
+}
+
+/** True when the two boxes share more than a 1 px sliver. */
+function overlaps(a: Box, b: Box): boolean {
+  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return across > 1 && down > 1;
+}
+
+/** `inner` sits inside `outer`, give or take a pixel. */
+function inside(inner: Box, outer: Box): boolean {
+  return (
+    inner.x >= outer.x - 1 &&
+    inner.y >= outer.y - 1 &&
+    inner.x + inner.width <= outer.x + outer.width + 1 &&
+    inner.y + inner.height <= outer.y + outer.height + 1
+  );
+}
 
 test.describe('a closed account shows the tips and what a refund left (#1787)', () => {
   for (const size of SIZES) {
@@ -148,6 +183,35 @@ test.describe('a closed account shows the tips and what a refund left (#1787)', 
       await expect(account.getByText('Total actual', { exact: true })).toBeVisible();
       // the payment still says what the card was charged
       await expect(lines.first()).toHaveText('Tarjeta $85.00 + propina $8.50 = $93.50 cobrados');
+
+      // #1784's one-column layout holds with the new lines: nothing over anything else
+      const whole = await box(account);
+      const dishes = await box(account.getByTestId('closed-lines'));
+      const total = await box(account.locator('.pos-bill-total'));
+      const refunded = await box(account.getByTestId('closed-refunded').locator('..'));
+      const now = await box(account.getByTestId('closed-total-now').locator('..'));
+      const payments = await box(account.locator('.pos-payments'));
+      const rows = [total, refunded, now, payments];
+      for (const [at, each] of rows.entries()) {
+        expect(inside(each, whole), `row ${String(at)} inside the closed bill`).toBe(true);
+        expect(overlaps(each, dishes), `row ${String(at)} over the dishes`).toBe(false);
+        for (const other of rows.slice(at + 1)) {
+          expect(overlaps(each, other), `row ${String(at)} over a later row`).toBe(false);
+        }
+      }
+      expect(dishes.y + dishes.height, 'dishes end before the total').toBeLessThanOrEqual(
+        total.y + 1,
+      );
+      expect(total.y + total.height, 'Devuelto under the total').toBeLessThanOrEqual(
+        refunded.y + 1,
+      );
+      expect(refunded.y + refunded.height, 'Total actual under Devuelto').toBeLessThanOrEqual(
+        now.y + 1,
+      );
+      for (let at = 0; at < 2; at += 1) {
+        const line = await box(lines.nth(at));
+        expect(inside(line, payments), `payment ${String(at)} inside its list`).toBe(true);
+      }
 
       // the receipt reprinted now prints the same figures
       const before = (await receipts(page)).length;
