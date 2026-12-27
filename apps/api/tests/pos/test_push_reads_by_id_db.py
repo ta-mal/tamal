@@ -200,7 +200,7 @@ def test_checking_an_orders_ids_reads_a_handful_of_blocks_on_a_full_day(rig: Rig
             doc = owner.execute(
                 "select app.pos_order_document(%s, %s)::text", (rig.tenant, order.id)
             ).fetchone()
-            assert doc is not None
+            assert doc is not None and doc[0] is not None
             row = owner.execute(explain, (rig.tenant, rig.here, doc[0])).fetchone()
             assert row is not None
             plan: dict[str, Any] = row[0][0]["Plan"]
