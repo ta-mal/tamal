@@ -469,6 +469,9 @@ export const S = {
     guests: (n: number) => `${n} pers.`,
     guestsSpoken: (n: number) => (n === 1 ? '1 persona' : `${n} personas`),
     unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
+    // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
+    // back on purpose read apart from forgotten ones, in a calm colour.
+    waiting: (n: number) => `${n} en espera`,
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
@@ -606,6 +609,23 @@ export const S = {
         waiterPick: 'Toca el nombre de quien la atiende.',
         noWaiters: 'No hay otras personas que puedan tomar cuentas.',
         back: 'Volver',
+        // DECISION (proposed, recommended default, 2026-12-27, #1718 "pasar-todas"): at shift
+        // change a manager (or the waiter herself) hands every open table of a waiter to another
+        // in 3 taps from Mesas: the table's actions, this row, the name.
+        handAll: 'Pasar todas sus mesas a…',
+        handAllMine: 'Pasar todas mis mesas a…',
+        handAllWhich: (name: string, tables: string) => `${name}: ${tables}`,
+        handAllTitle: (name: string) => `Mesas de ${name}`,
+        handAllPick: 'Toca el nombre de quien las atiende.',
+        // "Mesa 1, Mesa 2 y Mesa 4"; past four, "Mesa 1, Mesa 2, Mesa 4 y 3 más".
+        tableList: (titles: readonly string[]) => {
+          const shown = titles.length > 4 ? titles.slice(0, 3) : titles;
+          const rest = titles.length - shown.length;
+          if (rest > 0) return `${shown.join(', ')} y ${rest} más`;
+          return shown.length < 2
+            ? shown.join('')
+            : `${shown.slice(0, -1).join(', ')} y ${shown.at(-1) ?? ''}`;
+        },
         // DECISION (proposed, recommended default, 2026-12-20, #1242): with dishes nobody sent the
         // bill shows on the screen and no paper comes out until the waiter asks for it.
         unsentHeld:
@@ -632,6 +652,19 @@ export const S = {
       done: {
         moved: (from: string, to: string) => `Mesa ${from} pasó a Mesa ${to}.`,
         handed: (label: string, name: string) => `Mesa ${label} ahora la atiende ${name}.`,
+        // #1718: every table of a waiter at once.
+        handedAll: (n: number, name: string) =>
+          n === 1 ? `1 mesa pasó a ${name}.` : `${n} mesas pasaron a ${name}.`,
+        // Some did not move: how many, and why (the save's own words).
+        handedSome: (n: number, why: string) =>
+          n === 1 ? `1 mesa no se pasó: ${why}` : `${n} mesas no se pasaron: ${why}`,
+        // Another tablet took every one of them from the waiter first: none moved.
+        handedNone: 'Otra tablet ya las cambió: no se pasó ninguna.',
+        // A Deshacer that gave back some, not all.
+        undonePart: (back: number, left: number) =>
+          `${back === 1 ? 'Se regresó 1 mesa' : `Se regresaron ${back} mesas`}; ${
+            left === 1 ? '1 no se pudo regresar' : `${left} no se pudieron regresar`
+          }.`,
         undo: 'Deshacer',
         undone: 'Listo, quedó como estaba.',
         changedMeanwhile: 'Otra tablet la cambió antes: no se deshizo.',
@@ -985,8 +1018,20 @@ export const S = {
         `${table}: la comanda de ${station} salió en ${printer}`,
       backToTable: 'Volver a la mesa',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): a circle holds a dish back from the
-      // send, and the button says how many stay.
-      sendSome: (sending: number, staying: number) => `Enviar ${sending} · ${staying} se quedan`,
+      // send, and the button says how many stay. #1714 (proposed, recommended default
+      // "en-espera"): the hold is kept with the order, so the button says it in the hold's word.
+      sendSome: (sending: number, staying: number) => `Enviar (${sending}) · ${staying} en espera`,
+      // #1714: with only dishes "En espera" left, the button sends them (2 taps from Mesas).
+      sendWaiting: (n: number) => `Enviar en espera (${n})`,
+      // #1714: the chip of a held dish.
+      waitingChip: 'En espera',
+      // #1714: Enviar tapped just after the last dish to go was put "En espera": nothing goes,
+      // the button now reads "Enviar en espera" and the waiter taps it if that is what she meant.
+      allWaiting: 'Todo quedó en espera: no se envió nada.',
+      // #1714: "Enviar en espera" tapped just after a dish was let go sends that one; the note
+      // after "Enviado a Cocina." says the held ones are still waiting.
+      stillWaiting: (n: number) =>
+        n === 1 ? '1 platillo sigue en espera.' : `${n} platillos siguen en espera.`,
       // DECISION (proposed, recommended default (waiter loop r15, design addition), #1623): an
       // unsent dish that ran out wears a red chip, waits by itself (Enviar leaves it out), and
       // "Cambiar" opens the menu to swap it.
@@ -1459,7 +1504,6 @@ export const S = {
       waiterHint: 'Elige quién atiende esta cuenta.',
       waiterNow: (name: string) => `Ahora la atiende ${name}.`,
       noWaiters: 'No hay otras personas que puedan tomar cuentas.',
-      waiterConfirm: (name: string) => `Pasar a ${name}`,
     },
     // DECISION (proposed, 2026-12-14, #169): discounts and courtesies. Anyone selling may ask;
     // a person who may discount (`pos.discount`) gives it, anyone else needs a manager's PIN.

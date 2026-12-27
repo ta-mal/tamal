@@ -225,6 +225,10 @@ class LineChangedAt(Model):
     discount: AwareDatetime | None = Field(
         default=None, description="Clock of `discount`. Set it too when removing the discount."
     )
+    hold: AwareDatetime | None = Field(
+        default=None,
+        description="Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold.",
+    )
 
 
 class LineAllergy(Model):
@@ -315,6 +319,16 @@ class OrderLine(Model):
     device_id: UUID
     sent_at: AwareDatetime | None = Field(
         default=None, description="When it was sent to its station. The earliest one stands."
+    )
+    held: bool = Field(
+        default=False,
+        description='Since v0.166.0 (#1714, proposed, recommended default "en-espera"): the '
+        'waiter holds this dish back to send it later ("En espera": the main course after the '
+        "starters). It can change: it has its own clock, `changed_at.hold`, the later change "
+        "wins. It means something only while the line is unsent and counts (not voided, not "
+        "superseded): once `sent_at` is set it holds nothing (`tamal_pos_core.line_hold`). The "
+        "kitchen never sees a held dish until it is sent. A device's plain Enviar leaves it out; "
+        '"Enviar en espera" sends it. False (or absent, from an older device): not held.',
     )
     round_id: UUID | None = Field(
         default=None,

@@ -299,6 +299,18 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   is therefore visible on the button the waiter is about to press. The held lines stay unsent and
   the table tile says "2 sin enviar". No contract change: `sent_at` is per line. The phone shows
   the same circles in its order sheet.
+- **Design addition, "En espera"** (#1714, 2026-12-27, proposed, recommended default, waiter loop
+  r29; replaces the two sentences above on the held lines): a held line is saved with the order
+  (`OrderLine.held`, a synced fact), so it stays held when the waiter leaves and reopens the
+  table, on another tablet and after a restart. Each held line shows an "En espera" chip and its
+  unticked box, a single one too. The button reads "Enviar (2) · 2 en espera" and never sends the
+  held lines; with only held lines left it reads "Enviar en espera (2)" and sends them (from
+  Mesas: the table, then that button, 2 taps). Leaving asks only about lines not on hold, so a
+  table with only held lines asks nothing. The tile says "2 en espera" in the warning colour
+  beside any "sin enviar"; the kitchen's "2 de 3 listos" (#1712) counts only dishes already
+  sent, so a held main is in neither of its numbers. "Enviar y cobrar" and closing a paid bill still send everything. A
+  take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
+  dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.
 - **Leaving with unsent lines** (back, or tapping Mesas in the rail) asks once, in a small sheet:
   "Hay 3 platillos sin enviar" — **Enviar** / **Dejar sin enviar**. This replaces a forgotten
   comanda with one tap.
@@ -421,6 +433,18 @@ From Mesas, long press (or **⋯**) on the table:
 - Undo is a new fact (another move or hand-over with its own `changed_at`), so it works offline
   and merges like any other change. A join is undone only by a manager (it voids and copies
   lines, contract 5.3.17), so a join has no Deshacer and says so in its toast.
+- **Pasar todas sus mesas** (design addition, #1718, waiter loop r30, proposed, recommended
+  default "pasar-todas"; not in the approved design, ERMO to accept or reject): at shift change
+  a table's actions offer **Pasar todas sus mesas a…** ("Pasar todas mis mesas a…" to the
+  waiter herself) to a manager or the waiter herself when that waiter holds two or more open
+  orders; the row names them ("Ana: Mesa 1, Mesa 2 y Mesa 4"). Its tap shows the names; **tapping
+  a name hands every one over**, toast "3 mesas pasaron a Beto." with Deshacer. 3 taps for any
+  number of tables (Toast and PoloTab move all of one server's checks at once). Each order gets
+  its own hand-over, so the server's check of each (#1602) is unchanged. Inside the order,
+  "Cambiar mesero" hands over at the tap on the name, as this section says (no "Pasar a …"
+  button). Leaving a table whose only unsent dishes another waiter added, on a table one does not
+  hold, asks nothing (5.3): they stay for whoever holds the table. Entry in
+  `docs/decisions/pos-sync.md`.
 
 ### 5.8 Reprint (rows 24, 25)
 
