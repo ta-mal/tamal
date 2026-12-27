@@ -31,18 +31,25 @@ async function rename(page: Page, who: string): Promise<void> {
   await expect(page.getByRole('heading', { name: new RegExp(who) })).toBeVisible();
 }
 
-/** The bar's height and the menu's whole rows, once the menu has settled. */
-async function measure(page: Page): Promise<{ rows: number; head: number; menu: number }> {
+/** The bar's height (and its title's), and the menu's whole rows, once the menu has settled. */
+async function measure(
+  page: Page,
+): Promise<{ rows: number; head: number; title: number; menu: number }> {
   await clearSearch(page);
   const head = await page
     .locator('.pos-order-head')
+    .evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  const title = await page
+    .locator('.pos-order-head')
+    .getByRole('heading')
+    .first()
     .evaluate((el) => Math.round(el.getBoundingClientRect().height));
   // The menu's box, top to bottom: on a tablet an empty order's rows can round alike either way.
   const menu = await page.locator('.pos-order .pos-menu').evaluate((el) => {
     const r = el.getBoundingClientRect();
     return Math.round(Math.min(r.bottom, window.innerHeight) - r.top);
   });
-  return { rows: await dishRows(page), head, menu };
+  return { rows: await dishRows(page), head, title, menu };
 }
 
 /** One order with no table, empty: its measure unnamed, then named. */
@@ -67,6 +74,7 @@ for (const size of SIZES) {
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     const tag = Math.random().toString(36).slice(2, 5);
+    // A random tag: a name like "Guadalupe Hernandez wmw" fills the title at 1280 px.
     const who = `Guadalupe Hernandez ${tag}`;
 
     const quick = await open(page, 'Venta rápida', who);
@@ -80,9 +88,18 @@ for (const size of SIZES) {
     expect(takeout.bare.rows, seen).toBeGreaterThanOrEqual(2);
     expect(takeout.named.rows, seen).toBeGreaterThanOrEqual(2);
     expect(takeout.bare.menu, `menu unnamed: ${seen}`).toBeGreaterThanOrEqual(quick.bare.menu - 1);
-    expect(takeout.named.menu, `menu named: ${seen}`).toBeGreaterThanOrEqual(quick.named.menu - 1);
     expect(takeout.bare.head, `bar unnamed: ${seen}`).toBeLessThanOrEqual(quick.bare.head + 1);
-    expect(takeout.named.head, `bar named: ${seen}`).toBeLessThanOrEqual(quick.named.head + 1);
+    // Named: the name is shown whole, in as many lines as it needs (#1306), so a name that just
+    // fits beside a quick sale's buttons can take a second line beside the chip. That line is the
+    // name's, not the control's: the bar grows by no more than the title did, and the menu loses
+    // no more than that line (never a row of dishes, checked above).
+    const longer = Math.max(0, takeout.named.title - quick.named.title);
+    expect(takeout.named.menu, `menu named: ${seen}`).toBeGreaterThanOrEqual(
+      quick.named.menu - 1 - longer,
+    );
+    expect(takeout.named.head, `bar named: ${seen}`).toBeLessThanOrEqual(
+      quick.named.head + 1 + longer,
+    );
 
     // One line, inside the order's bar: nothing in it wraps or is cut, and the name is whole.
     const fits = await page.evaluate(() => {
