@@ -189,10 +189,13 @@ describe('a hold and Enviar tapped one after the other (#1714)', () => {
   });
 
   it("with only another waiter's draft and held dishes left, nothing goes", async () => {
+    // The screen's own call: her last dish to go was held before the tap reached the store.
     const order = bill([line('X', true, 1), line('Y', false, 2)]);
     store.state.order = order;
-    screen(order).send(new Set(), 'waiting', new Set(['X', 'Y']));
+    const actions = screen(order);
+    actions.send(new Set(), 'ready', new Set(['Y']));
     await settle();
     expect(store.state.sends).toEqual([]);
+    expect(screen(order).sendNote).toEqual({ tone: 'warn', text: S.pos.ticket.allWaiting });
   });
 });

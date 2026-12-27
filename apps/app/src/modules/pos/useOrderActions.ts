@@ -694,6 +694,8 @@ export function useOrderActions(
           const saved = known.current.order;
           const allUnsent = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
           // #1718: another waiter's draft is left out as if it were not there.
+          // TODO: #1722 work out `keep` from the saved order at send time, and leave the table
+          // when everything left is kept back.
           const unsentNow = allUnsent.filter((row) => keep?.has(row.key) !== true);
           if (allUnsent.length > 0 && unsentNow.length === 0) return;
           // #1714: "Enviar en espera" tapped just after a held dish was let go (the screen had not
