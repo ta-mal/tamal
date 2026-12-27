@@ -7,7 +7,14 @@
 }
 .pos-group {
   display: grid;
+  /* TM-1793: a text field's own width (about 20 characters) must not set the column's minimum:
+     the sheet was 416 px wide on a 390 px phone and opened shifted left. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+.pos-group > .pos-input {
+  min-width: 0;
+  max-width: 100%;
 }
 .pos-label {
   display: flex;
@@ -190,8 +197,14 @@
   min-width: 6ch;
   white-space: nowrap;
 }
+/* TM-1793: "Quitar del pedido" and the save button never fit one row on a 320 to 390 px phone, and
+   the no-wrap foot made the whole sheet wider than the window. The save button keeps the rest of
+   the row; when there is no room it drops to its own row. */
+.pos-sheet-foot:has(> .pos-submit) {
+  flex-wrap: wrap;
+}
 .pos-submit {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   justify-content: space-between;
   gap: 12px;
