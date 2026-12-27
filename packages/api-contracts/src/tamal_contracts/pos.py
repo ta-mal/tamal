@@ -557,6 +557,11 @@ class OrderEventKind(StrEnum):
     # the dishes went to the table. `data` is `{line_ids}`. Added like any event (union by id); a
     # line is served from the earliest such event that names it (`tamal_pos_core.served_at`), and
     # nothing un-serves it. Its `by` needs `pos.sell`: stored and flagged `permission_missing`.
+    # Since v0.149.0 (#1685, proposed): an optional `data.remake_ids` names the `line_remade`
+    # events of the order whose REHACER it served (the REHACER still standing of a dish a remake
+    # replaced). For the remake rule (`tamal_pos_core.replacements`) a counted `served` finishes
+    # what it served like a counted `kitchen_ready`: each remake it names, and the first ticket
+    # of each dish in `line_ids` it names no remake of; so a later remake is a dish of its own.
     served = "served"
     # Since v0.109.0 (#1547, proposed): a Cocina screen tapped "Revisado" on a ticket with a dish
     # marked "Alergia": the kitchen saw the allergy. `data` is `{station_id, line_ids}` (the

@@ -176,4 +176,58 @@ test.describe('Rehacer replaces a ticket still open in Cocina (#1673)', () => {
     await expect(row.getByTestId('cocina-listas-replaced')).toHaveCount(0);
     await expect(row.getByRole('button', { name: /^Volver a cocina/ })).toBeVisible();
   });
+
+  test('#1685: a dish already served, its Listo taken back, gets a REHACER of its own', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const { label, dish } = await sentDish(page);
+    await leaveOrder(page);
+    await floorDrawn(page);
+    await openCocina(page);
+    await ticketsOf(page, dish)
+      .getByRole('button', { name: /^Listo/ })
+      .click();
+    await expect(ticketsOf(page, dish)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    // The waiter takes it to the table: "Lista para servir", saved once its "Deshacer" is gone.
+    await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
+    await floorDrawn(page);
+    const chip = page.getByRole('button', {
+      name: `Mesa ${label}, Lista para servir. Toca cuando la sirvas.`,
+    });
+    await expect(chip).toBeEnabled();
+    await chip.click();
+    await expect(chip).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    // The cook takes the Listo back: the dish has no Listo, but it went to the table.
+    await openCocina(page);
+    await page.getByTestId('cocina-listas-chip').click();
+    const row = page.getByTestId('cocina-listas-row').filter({ hasText: dish });
+    const recall = row.getByRole('button', { name: `Volver a cocina: Mesa ${label}` });
+    await expect(recall).toBeEnabled();
+    await recall.click();
+    await expect(page.getByTestId('cocina-listas')).toHaveCount(0);
+    await expect(ticketsOf(page, dish)).toHaveCount(1);
+
+    await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
+    await floorDrawn(page);
+    await tile(page, label).click();
+    await expect(page.getByText(/^Enviado \d/).last()).toBeVisible();
+    expect(await remake(page, dish)).toBe(3);
+
+    // Cocina: the REHACER is a ticket of its own, no "REEMPLAZA"; the first ticket stays.
+    await openCocina(page);
+    const pending = ticketsOf(page, dish);
+    await expect(pending).toHaveCount(2);
+    await expect(pending.getByTestId('cocina-remake-tag')).toHaveCount(1);
+    await expect(pending.getByTestId('cocina-remake-change')).toHaveText('Cambio: Sin cebolla');
+    await expect(pending.getByTestId('cocina-remake-replaces')).toHaveCount(0);
+  });
 });

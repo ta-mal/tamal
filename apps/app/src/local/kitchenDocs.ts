@@ -199,11 +199,22 @@ export interface KitchenTicketView {
 
 /**
  * #1543: "Lista para servir" tapped on a table's tile: adds `served` naming the dishes that went to
- * the table. Set once like `kitchen_ready`: the earliest event naming a line stands.
+ * the table. Set once like `kitchen_ready`: the earliest event naming a line stands. #1685:
+ * `remakeIds`, the REHACERs it served of a dish a "Rehacer" replaced (`remake_ids`, only when there
+ * are some), so the first ticket they replaced stays replaced.
  */
-export function recordServed(order: Order, lineIds: readonly string[], actor: Actor): Order {
+export function recordServed(
+  order: Order,
+  lineIds: readonly string[],
+  actor: Actor,
+  remakeIds: readonly string[] = [],
+): Order {
   const at = instantOf(actor.now);
-  return saved(order, at, {}, [eventOf('served', actor, at, { line_ids: [...lineIds] })]);
+  const data =
+    remakeIds.length === 0
+      ? { line_ids: [...lineIds] }
+      : { line_ids: [...lineIds], remake_ids: [...remakeIds] };
+  return saved(order, at, {}, [eventOf('served', actor, at, data)]);
 }
 
 /** The station a `sent` event is for: a dish with no station goes where "Enviar" sends it. */
