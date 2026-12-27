@@ -96,6 +96,7 @@ export function ReceiptSheet({
         T.avisos.llegadaDeshecha,
         () => api.call('reversePurchase', { path: { id: made.id } }),
         onSaved,
+        made.id,
       );
       onSaved();
       onClose();

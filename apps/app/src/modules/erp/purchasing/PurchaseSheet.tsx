@@ -75,7 +75,7 @@ export function PurchaseSheet({
           if (fresh === null) return;
           save(async () => {
             await api.call('reversePurchase', { path: { id } });
-            toast.dismiss(); // the Deshacer of saving it would undo it twice
+            toast.dismiss(id); // the Deshacer of saving it would undo it twice
             toast.success(K.hecha);
             onChanged();
             onClose();

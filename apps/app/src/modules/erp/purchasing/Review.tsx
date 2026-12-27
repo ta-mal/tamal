@@ -102,22 +102,7 @@ export function Review({
   const near = useServerData(readNear, purchase.id, onExpired, INVENTORY_ES.errores.cargar);
   /** Somebody typed the same goods while this was open. */
   const [late, setLate] = useState(false);
-  /** The invoice is saved and what was typed by hand is not cancelled yet: only that is left. */
-  const [invoiceSaved, setInvoiceSaved] = useState(false);
-  /** What the person still has to do by hand, said when they leave, however they leave. */
-  const owed = useRef({ cancel: false, recount: new Set<string>() });
-  useEffect(() => {
-    const left = owed.current;
-    const say = (text: string) =>
-      toast.warning(text, {
-        duration: Infinity,
-        action: { label: M.entendido, onClick: () => undefined },
-      });
-    return () => {
-      if (left.cancel) say(M.pendiente);
-      if (left.recount.size > 0) say(M.contar([...left.recount]));
-    };
-  }, []);
+  const recount = useRef(new Set<string>());
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
@@ -171,13 +156,6 @@ export function Review({
       to?.focus();
     });
   };
-  const cancelTyped = async ({ purchase: { id } }: Came) => {
-    const now = await api.call('getPurchase', { path: { id } });
-    if (now.status !== 'confirmed') return; // by an earlier try, or by someone else
-    // a count since then already has these goods, and the invoice adds them to it
-    for (const name of now.cancel?.stock_stays ?? []) owed.current.recount.add(name);
-    await api.call('reversePurchase', { path: { id } });
-  };
   const submit = () => {
     if (near.data === null) return;
     if (open.length > 0 || unpaid) {
@@ -190,13 +168,17 @@ export function Review({
     setLate(false);
     save(async () => {
       const { id } = purchase;
-      if (!invoiceSaved) {
-        const now = await readNear();
-        if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
-          near.change(() => now);
-          setLate(true);
-          throw new Error('the same goods were typed by hand while this was open');
-        }
+      const now = await readNear();
+      if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
+        near.change(() => now);
+        setLate(true);
+        throw new Error('the same goods were typed by hand while this was open');
+      }
+      // What was counted since already has these goods, and the invoice adds them to it. Kept for
+      // a second try: by then the entry may be cancelled and no longer say it.
+      for (const t of repeated) {
+        const typed = await api.call('getPurchase', { path: { id: t.purchase.id } });
+        for (const name of typed.cancel?.stock_stays ?? []) recount.current.add(name);
       }
       await api.call('confirmPurchase', {
         path: { id },
@@ -204,24 +186,24 @@ export function Review({
           lines: rows.map(({ line, a, i }) => decision(line, a, i)),
           payment_method: spends ? method : null,
           location_id: draft.place,
+          same_goods: repeated.map((t) => t.purchase.id),
         },
       });
-      if (repeated.length > 0) {
-        // The invoice first: if this stops here nothing is missing, and saving again goes on
-        // (confirming twice does nothing).
-        unfinished.delete(draft.place);
-        setInvoiceSaved(true);
-        owed.current.cancel = true;
-        for (const t of repeated) await cancelTyped(t);
-        owed.current.cancel = false;
-        toast.success(T.guardada);
-      } else {
+      if (repeated.length > 0) toast.success(T.guardada);
+      else {
         sayWithUndo(
           T.guardada,
           T.deshecha,
           () => api.call('reversePurchase', { path: { id } }),
           onSaved,
+          id,
         );
+      }
+      if (recount.current.size > 0) {
+        toast.warning(M.contar([...recount.current]), {
+          duration: Infinity,
+          action: { label: M.entendido, onClick: () => undefined },
+        });
       }
       onSaved();
       leave();
@@ -236,7 +218,6 @@ export function Review({
           className="buy-back"
           disabled={saving}
           onClick={() => {
-            if (invoiceSaved) onSaved();
             if (unfinished.has(draft.place)) setLeaving(true);
             else leave();
           }}
@@ -252,7 +233,7 @@ export function Review({
         </p>
       </header>
       {/* what is being saved cannot change under it */}
-      <fieldset className="buy-review" disabled={saving || invoiceSaved}>
+      <fieldset className="buy-review" disabled={saving}>
         {draft.warnings.length > 0 && (
           <div className="inv-note buy-note">
             {draft.warnings.map((w) => (
@@ -376,7 +357,6 @@ export function Review({
       <footer className="inv-bottom">
         {failure !== null && (
           <p className="field-error" role="alert">
-            {invoiceSaved && `${M.falto} `}
             {late ? M.nueva : failure}
           </p>
         )}

@@ -29,11 +29,12 @@ Status (2026-12-26): goods typed by hand and then invoiced come in once (#1469);
 - Why: people note what arrived and get the invoice later; saving both doubled the stock.
 - What it means:
   - While an invoice is reviewed, what was typed by hand at that location, of the same ingredient and dated up to 3 days before or after the invoice, is asked about, whatever its quantity. It cannot be saved without an answer.
-  - "The same": the invoice stays and the entry typed by hand is cancelled, with no undo. "Came apart": both stay.
+  - "The same": the invoice stays and the entry typed by hand is cancelled in the same transaction (`PurchaseConfirm.same_goods`: all or nothing), with no undo. "Came apart": both stay.
   - Only an entry with one ingredient is asked about: cancelling one with more would take out what the invoice does not have.
   - The other way around, "Llegó mercancía" says when an invoice of the last 3 days brought that ingredient. It does not block.
   - Known limit: if the ingredient was counted between the two, the invoice adds to that count. The app asks for a new count.
-  - An invoice uploaded again at another location moves its draft there; confirming it from the first one answers `409` and saves nothing.
+  - An invoice uploaded again at another location moves its draft there; confirming it from the first one answers `409` (`404` to a person who does not see the other location) and saves nothing.
+  - If somebody else saved the invoice first, nothing typed by hand is cancelled: `409`.
 - Links: issue #1469; contract v0.139.0 in `contracts-api.md`.
 
 ### 2026-12-26 · Suggested order: what to ask for and from whom

@@ -3551,6 +3551,11 @@ export interface PurchaseConfirm {
   location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
+  /**
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.
+   * @maxItems 100
+   */
+  same_goods?: string[];
 }
 
 export interface PurchaseLineInput {

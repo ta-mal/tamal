@@ -43,6 +43,12 @@ MAX_NAME = 120  # a supplier's
 NOT_AN_INVOICE_ES = "Ese archivo no es una factura XML. Pídele el XML a tu proveedor."
 TOO_BIG_ES = "Ese archivo es demasiado grande para una factura. Pídele el XML a tu proveedor."
 MOVED_ES = "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla."
+GONE_ES = "Esta factura ya no está en esta sucursal. Quizá se subió después en otra sucursal."
+SAVED_ES = (
+    "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
+    "Revisa las dos en Compras."
+)
+NOT_SAME_ES = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
 OTHER_BUYER_ES = "Esta factura no está a nombre de tu restaurante: trae el RFC de otro."
 
 # Newest first; the cursor is the last purchase of the page before.
@@ -82,6 +88,19 @@ _VISIBLE = """
 select d.status::text from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 where d.tenant_id = %s and d.id = %s
+"""
+# What was typed by hand and still stands: can this confirmation cancel it, and is it this one that
+# saved the invoice (`now()` is the start of the transaction)?
+_SAME = """
+select t.id, t.status = 'reversed', d.confirmed_at = now(),
+  t.kind::text = 'manual' and t.status = 'confirmed' and t.location_id = d.location_id
+  and not exists (select 1 from public.purchase_line x
+    where x.tenant_id = t.tenant_id and x.purchase_doc_id = t.id
+      and not exists (select 1 from public.purchase_line l where l.tenant_id = d.tenant_id
+        and l.purchase_doc_id = d.id and l.ingredient_id = x.ingredient_id))
+from public.purchase_doc d join public.purchase_doc t on t.tenant_id = d.tenant_id
+where d.tenant_id = %s and d.id = %s and t.id = any(%s)
+order by t.id
 """
 _COUNTED = """
 select i.name from public.purchase_doc d
@@ -312,25 +331,45 @@ def _read(s: Session, data: bytes) -> tuple[dict[str, object], list[str]]:
     summary="Confirm a purchase",
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
     "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
-    "that is an expense makes one, without IVA. Confirming twice does nothing.",
+    "that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in "
+    "`same_goods` are cancelled with it: all of it is saved, or nothing.",
     responses=_RESPONSES,
     **perm(P.purchasing_write),
 )
 def confirm_purchase(
     id: UUID, s: UserSession, body: pu.PurchaseConfirm | None = None
 ) -> pu.Purchase:
-    doc = None if body is None else Jsonb(body.model_dump(mode="json", exclude={"location_id"}))
-    _ask(
-        s,
-        P.purchasing_write,
-        NOUN,
-        "select app.confirm_purchase(%s, %s, %s)",
-        (id, doc, s.request_id),
-        id,
-    )
+    own = {"location_id", "same_goods"}
+    doc = None if body is None else Jsonb(body.model_dump(mode="json", exclude=own))
+    call = "select app.confirm_purchase(%s, %s, %s)"
+    try:
+        _ask(s, P.purchasing_write, NOUN, call, (id, doc, s.request_id), id)
+    except ApiError as exc:
+        if exc.status != 404 or body is None or body.location_id is None:
+            raise
+        # it may have moved to a location this person does not see
+        raise ApiError(404, ErrorCode.not_found, exc.body.message, GONE_ES) from None
     saved = _purchase(s, id)
-    # After the write, which holds the draft's lock: nobody can move it in between, and the error
+    # After the write, which holds the draft's lock: nobody can move it in between, and an error
     # takes the whole write back.
     if body is not None and body.location_id not in (None, saved.location_id):
         raise ApiError(409, ErrorCode.conflict, "The draft moved to another location.", MOVED_ES)
+    if body is not None and body.same_goods:
+        _cancel_same(s, id, body.same_goods)
     return saved
+
+
+def _cancel_same(s: Session, id: UUID, typed: list[UUID]) -> None:
+    """All of it with the save, or nothing. What is already cancelled stays so."""
+    rows = s.conn.execute(_SAME, (s.caller.tenant_id, id, typed)).fetchall()
+    if len(rows) != len(set(typed)):
+        raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+    for hand, cancelled, saved_now, same in rows:
+        if cancelled:
+            continue
+        if not saved_now:
+            raise ApiError(409, ErrorCode.conflict, "The invoice was already saved.", SAVED_ES)
+        if not same:
+            raise ApiError(422, ErrorCode.validation_error, "Not the same goods.", NOT_SAME_ES)
+        call = "select app.reverse_purchase(%s, %s)"
+        _ask(s, P.purchasing_write, NOUN, call, (hand, s.request_id), hand)

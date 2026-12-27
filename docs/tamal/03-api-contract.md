@@ -2,7 +2,7 @@
 
 Date: 2026-12-02. Status: **proposed, v0.139.0** (`API_VERSION` 0.139.0; v0.139.0, 2026-12-26, #1469, proposed:
 additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
-`PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
+`PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
 `CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
 HEADS-UP: open PRs claim 0.135.0, 0.137.0 and 0.138.0 (#1650, #1661, #1662);
 v0.136.0, 2026-12-26, #1592, proposed, recommended

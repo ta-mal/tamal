@@ -520,11 +520,13 @@ test('what was typed by hand is asked, and the same goods come in once', async (
   await click(page, 'Sí, es lo mismo');
   await look(page, 'mismo-2listo');
 
-  // the invoice is saved and the rest fails: nothing is lost, and saving again only goes on
-  await page.route(`**/v1/purchases/${typed.id}/reverse`, (route) => route.abort());
+  // the answer is lost: saving again ends the same
+  await page.route('**/v1/purchases/*/confirm', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
   await click(page, 'Guardar compra');
-  await expect(page.getByRole('alert').getByText(/^La factura ya se guardó/)).toBeVisible();
-  await look(page, 'mismo-3falla');
+  await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
   await page.unrouteAll();
   await click(page, 'Guardar compra');
   await expect(page.getByText('Compra guardada')).toBeVisible();
@@ -573,6 +575,12 @@ test('goods counted since are said, as the invoice adds them to the count', asyn
   await click(page, 'Sí, es lo mismo');
   await click(page, 'Guardar compra');
   await expect(page.getByText(/^Vuelve a contar Jitomate, porque la factura/)).toBeVisible();
+  // cancelling something else does not take it away
+  await row(page, 'A-1042').click();
+  await click(page, 'Cancelar compra');
+  await click(page, 'Sí, cancelar compra');
+  await expect(page.getByText('Compra cancelada')).toBeVisible();
+  await expect(page.getByText(/^Vuelve a contar Jitomate, porque la factura/)).toBeVisible();
 });
 
 test('goods typed while the review is open are asked too', async ({ page }) => {
@@ -589,16 +597,44 @@ test('goods typed while the review is open are asked too', async ({ page }) => {
   await expect(page.getByText('Compra guardada')).toBeVisible();
 });
 
-test('leaving before the entry typed by hand is cancelled says what is left', async ({ page }) => {
+test('leaving while it is saved ends the same, and says nothing false', async ({ page }) => {
   await openPurchases(page);
   const typed = await typeJitomate(page);
-  await page.route(`**/v1/purchases/${typed.id}/reverse`, (route) => route.abort());
+  const had = await onHand(page, typed);
   await upload(page, dated(typed.day));
   await answerAll(page);
   await click(page, 'Sí, es lo mismo');
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/v1/purchases/*/confirm', async (route) => {
+    await wait;
+    await route.continue();
+  });
   await click(page, 'Guardar compra');
-  await expect(page.getByRole('alert').getByText(/^La factura ya se guardó/)).toBeVisible();
-  await page.locator('.buy-back').click();
-  await expect(page.getByText(/lo que anotaste a mano sigue sumado/)).toBeVisible();
-  await expect(row(page, 'A-1042')).toBeVisible();
+  await go(page, 'Inventario');
+  release();
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+  expect(await onHand(page, typed)).toBe(had);
+});
+
+test('an invoice somebody else saved first does not take out what was typed', async ({ page }) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  const had = await onHand(page, typed);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  const headers = { Authorization: 'Bearer mock-owner' };
+  await page.route('**/v1/purchases/*/confirm', async (route) => {
+    const body = route.request().postDataJSON() as { lines: { line_id: string }[] };
+    const left = body.lines.map((l) => ({ line_id: l.line_id }));
+    await page.request.post(route.request().url(), { headers, data: { lines: left } });
+    await route.continue();
+  });
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/ya se había guardado/)).toBeVisible();
+  expect(await onHand(page, typed)).toBe(had);
 });

@@ -11523,6 +11523,17 @@
               }
             ],
             "description": "How it was paid. Needed when a line is an expense."
+          },
+          "same_goods": {
+            "default": [],
+            "description": "Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Same Goods",
+            "type": "array"
           }
         },
         "required": [
@@ -37864,7 +37875,7 @@
     },
     "/v1/purchases/{id}/confirm": {
       "post": {
-        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing.",
+        "description": "Adds stock, records the new ingredient prices and recosts the affected dishes. `body` says what each line is; without it every line must be matched (409 otherwise). A line that is an expense makes one, without IVA. Confirming twice does nothing. The purchases in `same_goods` are cancelled with it: all of it is saved, or nothing.",
         "operationId": "confirm_purchase",
         "parameters": [
           {

@@ -225,7 +225,16 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             409, ErrorCode.conflict, "moved to another location",
             "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla.",
         )  # fmt: skip
+    said = body.same_goods if body else []
+    hand = [find(list(held.purchases.values()), x, "purchase") for x in said]
+    hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
+        if hand:
+            raise ApiError(
+                409, ErrorCode.conflict, "already saved",
+                "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
+                "Revisa las dos en Compras.",
+            )  # fmt: skip
         return draft
     if draft.status is pu.PurchaseStatus.reversed:
         raise ApiError(409, ErrorCode.conflict, "reversed", "Esa compra ya se canceló.")
@@ -240,6 +249,17 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
         lines = [_decided(held, x, says[x.id]) for x in lines]
     if any(x.ingredient_id is not None and not (x.qty_base or 0) > 0 for x in lines):
         raise _bad("qty_per_unit is needed", "Escribe cuánto trae cada unidad.")
+    brings = {x.ingredient_id for x in lines}
+    for typed in hand:
+        here = (typed.capture, typed.status, typed.location_id)
+        if (
+            here != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
+            or not {x.ingredient_id for x in typed.lines} <= brings
+        ):
+            raise _bad(
+                "not the same goods",
+                "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez.",
+            )
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
     if spent and method is None:
@@ -287,6 +307,8 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             held.learned.setdefault((held.issuers[id], words), []).append(
                 (id, first if clear else None)
             )
+    for typed in hand:
+        held.reverse(typed.id)
     return made
 
 

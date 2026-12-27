@@ -110,9 +110,6 @@ export const PURCHASING_ES = {
     no: 'No, llegó aparte',
     seCancela: 'Se cancela lo que anotaste a mano',
     seSuma: 'Se suma a lo que anotaste a mano',
-    falto: 'La factura ya se guardó, pero falta cancelar lo que anotaste a mano.',
-    pendiente:
-      'La factura se guardó, pero lo que anotaste a mano sigue sumado. Búscalo en Compras y cancélalo.',
     nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
     entendido: 'Entendido',
     contar: (names: readonly string[]) =>

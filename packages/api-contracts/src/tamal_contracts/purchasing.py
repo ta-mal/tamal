@@ -271,6 +271,12 @@ class PurchaseConfirm(Model):
         description="Where the person reviewed it. A draft uploaded again at another location "
         "moves there; then this answers 409 and saves nothing.",
     )
+    same_goods: list[UUID] = Field(
+        default=[],
+        max_length=100,
+        description="Purchases typed by hand that brought these same goods: cancelled in the same "
+        "step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
+    )
 
 
 class CaptureUsage(Model):

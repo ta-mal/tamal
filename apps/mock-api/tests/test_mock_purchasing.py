@@ -33,9 +33,15 @@ class Shop:
         form = {"data": {"location_id": LOC}, "files": {"file": ("f.xml", data, "text/xml")}}
         return self.call("POST", "/purchases/import/cfdi", status, **form)
 
-    def confirm(self, purchase: Any, says: list[dict[str, Any]], status: int = 200) -> Any:
+    def confirm(
+        self,
+        purchase: Any,
+        says: list[dict[str, Any]],
+        status: int = 200,
+        same: tuple[str, ...] = (),
+    ) -> Any:
         lines = [{"line_id": x["id"], **d} for x, d in zip(purchase["lines"], says, strict=True)]
-        body = {"lines": lines, "payment_method": "cash"}
+        body = {"lines": lines, "payment_method": "cash", "same_goods": same}
         return self.call("POST", f"/purchases/{purchase['id']}/confirm", status, json=body)
 
     def expenses(self) -> list[Any]:
@@ -253,3 +259,26 @@ def test_the_list_names_a_purchase_with_no_supplier(shop: Shop) -> None:
     demo_one = next(x for x in rows if x["status"] == "confirmed")
     cancel = shop.call("GET", f"/purchases/{demo_one['id']}")["cancel"]
     assert [c["name"] for c in cancel["costs"]] == ["Suadero"]
+
+
+def test_the_same_goods_are_cancelled_with_the_save_or_nothing_is(shop: Shop) -> None:
+    typed = {
+        "location_id": LOC, "ingredient_id": ID["Jitomate"], "qty": "20", "unit": "kg",
+        "paid": 62000, "includes_iva": False,
+    }  # fmt: skip
+    had = shop.stock("Jitomate")
+    hand = shop.call("POST", "/inventory/receipts", 201, json=typed)["id"]
+    draft = shop.upload("1042")["purchase"]
+    wrong = shop.call("GET", "/purchases")["items"][-1]["id"]
+    shop.confirm(draft, SAYS, 422, (wrong,))
+    shop.confirm(draft, SAYS, same=(hand,))
+    assert shop.stock("Jitomate") == had + 20000
+    assert shop.call("GET", f"/purchases/{hand}")["status"] == "reversed"
+    shop.confirm(draft, SAYS, same=(hand,))  # the first answer was lost
+    again = shop.call("POST", "/inventory/receipts", 201, json=typed)["id"]
+    shop.confirm(draft, SAYS, 409, (again,))
+
+
+def test_the_list_is_of_one_location(shop: Shop) -> None:
+    assert shop.call("GET", f"/purchases?location_id={LOC}")["items"]
+    assert shop.call("GET", f"/purchases?location_id={uuid4()}")["items"] == []
