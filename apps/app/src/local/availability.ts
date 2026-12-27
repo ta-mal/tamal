@@ -77,6 +77,9 @@ export type MarkInput = MarkBase &
       }
   );
 
+/** The clock of the last mark this tablet stamped on each dish since the app started, per database. */
+const stamped = new WeakMap<LocalDb, Map<string, number>>();
+
 /** What the dish is as this device shows it; null when it is not on the menu. */
 async function shown(db: LocalDb, itemId: string): Promise<boolean | null> {
   const [row] = await db.query(
@@ -97,9 +100,24 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
   let session: string | null = null;
   let changedMs = Math.floor(input.nowMs);
   if (input.session !== undefined) {
+    changedMs = Math.max(changedMs, Date.parse(input.session.started_at));
+  }
+  // Never at or before this tablet's last mark of the dish: a mark clamped to the PIN above (a
+  // tablet running ahead) would tie with the next one, and sold out wins a tie, so "Deshacer"
+  // would quietly keep it agotado.
+  const mine = stamped.get(db) ?? new Map<string, number>();
+  const [waiting] = await db.query(
+    `SELECT changed_ms FROM availability_pending WHERE item_id = ?`,
+    [input.itemId],
+  );
+  const last = Math.max(
+    mine.get(input.itemId) ?? -Infinity,
+    Number(waiting?.changed_ms ?? -Infinity),
+  );
+  if (changedMs <= last) changedMs = last + 1;
+  if (input.session !== undefined) {
     staffId = input.session.staff_id;
     session = JSON.stringify(input.session);
-    changedMs = Math.max(changedMs, Date.parse(input.session.started_at));
   } else {
     const { keys } = input.authorizer;
     staffId = input.authorizer.staffId;
@@ -110,7 +128,7 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
         input.deviceId,
         input.isAvailable ? 'item_available' : 'item_sold_out',
         input.itemId,
-        input.nowMs,
+        changedMs,
       );
     } finally {
       keys.proofKey.fill(0);
@@ -141,6 +159,8 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
     },
     showAs(input.itemId, input.isAvailable),
   ]);
+  mine.set(input.itemId, changedMs);
+  stamped.set(db, mine);
   markWrites.bump();
 }
 

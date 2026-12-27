@@ -110,11 +110,42 @@ def test_another_tablets_session_a_forged_proof_or_one_out_of_its_window_is_refu
 
 
 def test_a_session_the_server_holds_flagged_or_different_stands_behind_nothing(pins: Pins) -> None:
+    flagged = cook_session(pins)
+    pins.store(flagged, flags=("identity_unverified",))
+    assert put(pins, False, now(), flagged).status_code == 403
+    # The same id stored with other contents (another start): the one sent is not the one held.
+    other = cook_session(pins)
+    pins.store(other.model_copy(update={"started_at": other.started_at - dt.timedelta(minutes=1)}))
+    assert put(pins, False, now(), other).status_code == 403
+    assert available(pins) == ORIGINAL[pins.rig.item] and audits(pins) == 0
+
+
+def test_a_session_the_push_already_stored_as_it_is_stands_behind_the_mark(pins: Pins) -> None:
+    # The usual case on a tablet that has synced since the PIN: the server holds the same session.
     s = cook_session(pins)
-    pins.store(s, flags=("identity_unverified",))
-    answer = put(pins, False, now(), s)
+    pins.store(s)
+    answer = put(pins, False, now() - dt.timedelta(minutes=1), s)
+    assert answer.status_code == 200, answer.text
+    assert available(pins) is False and audits(pins) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "update public.staff set pos_role = 'waiter' where id = %s",
+        "update public.staff set is_active = false where id = %s",
+        "delete from public.staff_location where staff_id = %s",
+    ],
+    ids=["now a waiter", "deactivated", "moved off the location"],
+)
+def test_a_cook_who_lost_the_right_after_the_pin_may_not_mark(pins: Pins, change: str) -> None:
+    # The session's proof still checks: the database looks at the person as they are now.
+    s = cook_session(pins)
+    pins.rig.conn.execute(change, (s.staff_id,))
+    pins.rig.conn.commit()
+    answer = put(pins, False, now() - dt.timedelta(minutes=1), s)
     assert answer.status_code == 403, answer.text
-    assert available(pins) == ORIGINAL[pins.rig.item]
+    assert available(pins) == ORIGINAL[pins.rig.item] and audits(pins) == 0
 
 
 # The database's clock rule, run over the contract's vectors -----------------------------------

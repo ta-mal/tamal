@@ -119,6 +119,30 @@ describe('the cook marks a dish from Cocina with her own PIN session', () => {
     expect(answers.asked[0]?.changed_at).toBe(SESSION.started_at);
   });
 
+  it('"Deshacer" right after the PIN on a tablet running ahead still comes after the mark', async () => {
+    const db = await fresh();
+    // The PIN was typed on a clock 2 minutes ahead of the server's: both marks would clamp to it.
+    const ahead = { ...SESSION, started_at: new Date(T + 120_000).toISOString() };
+    const answers = server();
+    for (const [isAvailable, at] of [
+      [false, T],
+      [true, T + 3_000],
+    ] as const) {
+      await markAvailability(db, {
+        itemId: PASTOR.id,
+        isAvailable,
+        deviceId: DEVICE,
+        session: ahead,
+        nowMs: at,
+      });
+      await pushMarks(db, answers.call);
+    }
+    const [out, back] = answers.asked.map((b) => Date.parse(b.changed_at));
+    expect(out).toBe(T + 120_000);
+    // A tie would keep it agotado (sold out wins an equal clock): the undo must be later.
+    expect(back).toBeGreaterThan(out ?? Infinity);
+  });
+
   it('a mark that waited across the app update keeps its manager proof', async () => {
     const db = await fresh(10);
     await db.batch([

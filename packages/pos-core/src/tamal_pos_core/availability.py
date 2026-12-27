@@ -61,8 +61,10 @@ def kitchen_mark_in_window(
 ) -> bool:
     """Whether the PIN session that started at `session_started_at` (the device's clock, signed by
     its proof) stands behind a mark stamped `changed_at` (the device's clock) that the server
-    receives at `received_at` (the server's clock). Both device instants come from the same
-    clock, so the mark is never before the PIN; the server's clock must still be inside the
-    window, give or take the tolerance."""
+    receives at `received_at` (the server's clock). The session starts on the tablet's own clock
+    and the mark on its estimate of the server's clock, so the app stamps a mark no earlier than
+    the PIN; on a tablet whose clock runs behind, a mark in the session's last minutes can fall
+    past `end` and is refused (the tablet puts the dish back and says so: it fails safe). The
+    server's clock must still be inside the window, give or take the tolerance."""
     end = session_started_at + session_max
     return session_started_at <= changed_at <= end and received_at <= end + clock_skew_tolerance

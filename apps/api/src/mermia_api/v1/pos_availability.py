@@ -159,6 +159,7 @@ def set_item_availability(
             sealed = push_store.sealed_pin_keys(conn, device.id)
             keys = secrets.proof_keys(known, sealed)
             who = _who(conn, known.tenant_id, device.id, menu_item_id, body, keys, received_at)
+            # TODO: #1671 the audit row says which way (a manager's PIN or the cook's session).
             row = conn.execute(
                 "select * from app.pos_set_item_availability(%s, %s, %s, %s, %s)",
                 (device.id, menu_item_id, body.is_available, body.changed_at, who),
