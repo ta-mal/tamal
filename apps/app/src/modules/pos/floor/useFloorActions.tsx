@@ -114,7 +114,7 @@ export function useFloorActions({
   const [queue] = useState(() =>
     createServeQueue((error, targets) => {
       setFailure(messageOf(error));
-      release(targets.flatMap((t) => t.lineIds));
+      release(targets.flatMap((t) => [...t.lineIds, ...(t.remakeIds ?? [])]));
     }, UNDO_MS),
   );
   useEffect(
@@ -128,7 +128,8 @@ export function useFloorActions({
       if (commands === null) return;
       const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
       if (targets.length === 0) return;
-      const ids = targets.flatMap((t) => t.lineIds);
+      // #1605: with the REHACERs it serves, so a Rehacer made after this tap still counts.
+      const ids = targets.flatMap((t) => [...t.lineIds, ...(t.remakeIds ?? [])]);
       setHeld((all) => new Set([...all, ...ids]));
       const key = queue.hold(targets, commands);
       say({

@@ -102,8 +102,25 @@ describe('a Rehacer after the Listo brings "En cocina" back on the tile (#1605)'
 
   it('this tablet’s own "Lista para servir" not saved yet clears the REHACER too', () => {
     const done = orderOf([sent, readyAll, servedAll, remake, readyOf(remake)]);
-    const held = kitchenWaitOf([done], now, { ...options, served: new Set([line(1)]) });
-    expect(held).toBeNull();
+    const [target] = servedTargets([done], now, STATIONS, STAFF);
+    // What the floor holds after the tap: the tap's dishes and REHACERs.
+    const held = new Set([...(target?.lineIds ?? []), ...(target?.remakeIds ?? [])]);
+    expect(kitchenWaitOf([done], now, { ...options, served: held })).toBeNull();
+  });
+
+  it('a Rehacer after this tablet’s tap was saved still waits (the tap’s ids stay held)', () => {
+    // The floor keeps a saved tap's ids held until it is left: the Gringa's line among them.
+    const held = new Set([line(1), line(2)]);
+    const order = orderOf([sent, readyAll, servedAll, remake]);
+    expect(kitchenWaitOf([order], now, { ...options, served: held })).toEqual(cooking);
+  });
+
+  it('a dish sent more than a shift ago, replaced while open, waits for its REHACER', () => {
+    // Cocina no longer lists the first ticket, but lists the REHACER that replaced it (#1673).
+    const old = ev('sent', -13 * 60, { station_id: KITCHEN, line_ids: [line(1)] });
+    const lines = [lineOf(1, 'Gringa', 6500, { sent_at: at(-13 * 60) })];
+    expect(tile(orderOf([old, remake], lines))).toEqual(cooking);
+    expect(tile(orderOf([old, remake, readyOf(remake)], lines))).toEqual({ state: 'ready' });
   });
 
   it('a REHACER at the bar never holds the tile up', () => {

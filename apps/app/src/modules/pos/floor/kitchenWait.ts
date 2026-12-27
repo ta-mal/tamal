@@ -51,7 +51,10 @@ export type KitchenWait =
 export interface KitchenWaitOptions {
   /** The location's stations; none known: every ticket counts, as before #1543. */
   stations?: readonly Station[] | undefined;
-  /** Lines this tablet marked served and has not saved yet (the "Deshacer" window). */
+  /**
+   * Lines this tablet marked served and has not saved yet (the "Deshacer" window), with the
+   * REHACERs (remake ids, #1605) that tap served; a saved tap's ids stay until the floor re-reads.
+   */
   served?: ReadonlySet<string> | undefined;
   /**
    * #1573: the staff list with who holds `pos.kitchen`, as Cocina reads it. A "Listo" counts as
@@ -133,7 +136,8 @@ function chainedRemakes(replaced: Replacements): Set<string> {
  * (#1685: the dish was Listo or served first, or the remake is of a combo's part) and still stand:
  * no later remake replaced them and no counted `served` names them. Each is "En cocina" until its
  * "Listo", as Cocina lists it. A remake in a chain that replaced a first ticket (#1673) is read
- * through that ticket instead.
+ * through that ticket instead, while the ticket is inside the shift window (Cocina then lists only
+ * the REHACER).
  */
 function remadeDishes(
   order: Order,
@@ -144,12 +148,20 @@ function remadeDishes(
 ): Remade[] {
   const served = servedRemakeIds(order);
   const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  // The dishes a ticket of the window names: a chained REHACER of one is read through it.
+  const recent = new Set<string>();
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'sent' || Date.parse(event.at) < since) continue;
+    const ids = event.data?.line_ids;
+    if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') recent.add(id);
+  }
   return (order.events ?? []).flatMap((event) => {
     if (event.kind !== 'line_remade' || Date.parse(event.at) < since) return [];
-    if (chained.has(event.id) || replaced.remakes.has(event.id) || served.has(event.id)) return [];
+    if (replaced.remakes.has(event.id) || served.has(event.id)) return [];
     const remade = remadeLine(order, event);
     // A dish nobody sent has nothing to remake (only a modified tablet pushes one).
     if (remade?.sent_at == null) return [];
+    if (chained.has(event.id) && recent.has(remade.id)) return [];
     const station = stationOf(event, stations);
     if (station !== null && stations.find((s) => s.id === station)?.kind !== 'kitchen') return [];
     const [liveId] = liveLineIds(order, [remade.id]);
@@ -190,9 +202,10 @@ function waitingTickets(
       return heads.length > 0 && heads.every((remakeId) => readyRemakes.has(remakeId));
     };
     const served = namedIds(order, 'served');
-    // #1605: this tablet's own "Lista para servir" not saved yet serves the REHACER too.
+    // #1605: this tablet's own "Lista para servir" not saved yet serves the REHACERs it names (by
+    // remake id: a Rehacer made after that tap is not served by it).
     const remade = remadeDishes(order, stations, since, replaced, chained).filter(
-      ({ line }) => held?.has(line.id) !== true,
+      ({ event }) => held?.has(event.id) !== true,
     );
     const remadeKeys = new Set(remade.map(({ key }) => key));
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
