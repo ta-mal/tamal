@@ -337,6 +337,34 @@ class PosStaff(Model):
     pin: PinVerifier | None
 
 
+STAFF_TODAY_MAX = 500
+"""`StaffTodayList.items` holds at most this many people: more than a location's staff."""
+
+
+class StaffToday(Model):
+    """Since v0.169.0 (#1736, proposed, recommended default "caja-con-fondo"): a person who
+    typed their PIN on a device of the location during its business day (a PIN session, the
+    POS's sign-in). Names a person, never money."""
+
+    staff_id: UUID
+    display_name: Name
+    role: Role
+    since: AwareDatetime = Field(
+        description="Their first PIN session of the business day, by the device's clock."
+    )
+
+
+class StaffTodayList(Model):
+    """Since v0.169.0 (#1736, proposed, "caja-con-fondo"): who works today at a location (a
+    manager's "Hoy trabajan" on Caja), the first in first; a tie by name, then id."""
+
+    location_id: UUID
+    business_date: dt.date = Field(
+        description="The location's business day now (its time zone and `business_day_cutoff`)."
+    )
+    items: list[StaffToday] = Field(max_length=STAFF_TODAY_MAX)
+
+
 class DevicePlatform(StrEnum):
     ios = "ios"
     android = "android"

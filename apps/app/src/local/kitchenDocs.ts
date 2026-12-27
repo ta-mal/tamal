@@ -9,6 +9,7 @@ import {
   marksReady,
   vouchedIds,
 } from '../modules/pos/order/allergy';
+import { partLine } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
@@ -357,7 +358,8 @@ function remakeTickets(
         lineIds: [],
         lines: [
           {
-            ...kitchenLineView(line, weightItems),
+            // #1725: remaking a combo's drink shows only the drink, at Barra.
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
             voided,
             // #1673: a REHACER that replaces carries the "Agotado" of the dish it replaces, which
             // is no longer what the cook reads.
@@ -423,7 +425,8 @@ export function kitchenTickets(
     const checked = checkedAllergies(order, kitchen);
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket. #1712: nor
     // the dish a recall of some dishes took back; each ready dish with the "Listo" marking it.
-    const cover = readyCoverOf(order, kitchen);
+    // #1725: only the "Listo" of this station's part of a combo (Barra's drink is not Cocina's).
+    const cover = readyCoverOf(order, kitchen, stationId);
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
@@ -469,7 +472,8 @@ export function kitchenTickets(
           const struck = replaced.firstTickets.has(line.id);
           const doneBy = struck ? [] : (cover.get(line.id) ?? []);
           return {
-            ...kitchenLineView(line, weightItems),
+            // #1725: a combo shows here with only this station's part ("INFANTIL" + its drink).
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: !voided && soldOutOf(line),

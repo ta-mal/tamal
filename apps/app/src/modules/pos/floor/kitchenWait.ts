@@ -6,13 +6,14 @@ import {
   replacementsAt,
   stationOf,
 } from '../../../local/kitchenDocs';
-import { platesOf } from '../order/lines';
-import { readyLineIds } from '../../../local/kitchenRecall';
+import { partKey, partOf } from '../../../local/comboParts';
+import { readyLineIds, readyPartKeys } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { heldFromKitchen } from '../../../local/pickup';
 import { waitingSince } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
 import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
+import { platesOf } from '../order/lines';
 
 /**
  * #1541: what a table's tile says about its food. The clock of a table with food in the kitchen
@@ -112,11 +113,11 @@ function waitingTickets(
   for (const order of orders) {
     // #1649: held dishes are not in the kitchen yet (the tile says "Programado").
     if (heldFromKitchen(order, serverNowMs ?? onServerClock(nowMs))) continue;
-    const ready = namedIds(order, 'kitchen_ready', kitchen);
+    // #1725: each station's part of a combo is ready on its own (Cocina's dish, not Barra's drink).
+    const parts = readyPartKeys(order, kitchen ?? NOBODY);
     // #1673: a dish a "Rehacer" replaced is never in a "Listo" `line_ids`: it is ready once the
     // REHACER that replaced it (the last of its chain) is, as Cocina shows it.
     const replaced = replacementsAt(order, kitchen ?? NOBODY, stations, nowMs);
-    for (const lineId of replaced.ready) ready.add(lineId);
     const served = namedIds(order, 'served');
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
@@ -130,6 +131,12 @@ function waitingTickets(
         ? listed.filter((id): id is string => typeof id === 'string')
         : [];
       if (ids.length === 0) continue;
+      const readyHere = (id: string): boolean => {
+        if (replaced.ready.has(id)) return true;
+        const line = byId.get(id);
+        return parts.has(partKey(id, line === undefined ? null : partOf(line, station)));
+      };
+      const ready = { has: readyHere };
       const live = [...liveLineIds(order, ids)]
         .map((id) => byId.get(id))
         .filter((line): line is OrderLine => line !== undefined && line.void == null);

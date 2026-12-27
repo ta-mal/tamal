@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.166.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.171.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -211,6 +211,7 @@ import type {
   Staff,
   StaffCreate,
   StaffSession,
+  StaffTodayList,
   StaffUpdate,
   StartCountHeaders,
   Station,
@@ -2293,6 +2294,32 @@ export const operations = {
     path: '/v1/staff/{id}',
     url: '/v1/staff/{id}',
     route: 'GET /v1/staff/:id',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getStaffToday: {
+    operationId: 'get_staff_today',
+    operationName: 'getStaffToday',
+    method: 'GET',
+    path: '/v1/locations/{id}/staff-today',
+    url: '/v1/locations/{id}/staff-today',
+    route: 'GET /v1/locations/:id/staff-today',
     tag: 'staff-and-devices',
     tags: ['Staff and devices'],
     pathParams: [
@@ -5010,6 +5037,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Staff;
+    error: ErrorResponse;
+  };
+  getStaffToday: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: StaffTodayList;
     error: ErrorResponse;
   };
   getStation: {

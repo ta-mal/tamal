@@ -20,6 +20,44 @@ const line = (id: string, name: string, sentAt: string | null): OrderLine =>
 
 const row = (l: OrderLine): TicketRow => ({ key: l.id, line: l, weight: false });
 
+// #1725 (skeptic review round 2): a combo sent to Cocina whose drink's ticket at Barra timed out
+// is sent (`sent_at`) but still owes Barra its part: Enviar stays, naming 1 dish.
+describe('Ticket with a combo part still owed (#1725)', () => {
+  it('keeps "Enviar (1)" and never says everything was sent', () => {
+    const markup = renderToStaticMarkup(
+      <Ticket
+        order={
+          {
+            id: 'o1',
+            status: 'open',
+            lines: [],
+            totals: { discount: 0, total: 11900, paid: 0, due: 11900, tax: 0, subtotal: 11900 },
+          } as unknown as Order
+        }
+        rows={[row(line('a', 'Menú infantil', '2026-12-26T12:01:00Z'))]}
+        owed={1}
+        error={null}
+        onDismissError={() => undefined}
+        sending={false}
+        sendNote={null}
+        onSend={() => undefined}
+        onVoid={() => undefined}
+        voided={[]}
+        names={{}}
+        reasons={{}}
+        discountReasons={{}}
+        onDiscount={() => undefined}
+        onRemoveDiscount={() => undefined}
+        onStep={() => undefined}
+        onEdit={() => undefined}
+        onRemove={() => undefined}
+      />,
+    );
+    expect(markup).toContain('Enviar (1)');
+    expect(markup).not.toContain('Todo enviado');
+  });
+});
+
 const html = (onRemake: ((l: OrderLine) => void) | undefined) =>
   renderToStaticMarkup(
     <Ticket

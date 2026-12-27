@@ -16,3 +16,21 @@ export function othersDrafts(
   if (order === null || me === null || order.assigned_to === me) return new Set();
   return new Set(rows.filter((row) => row.line.created_by !== me).map((row) => row.key));
 }
+
+/**
+ * #1725: how many plates the leave question asks about: her own unsent dishes (`mine`), plus the
+ * combo parts a station still owes (`owed`, a ticket that timed out) unless another waiter's draft
+ * is on the table (`others`): holds count only with two or more unsent dishes, so the question's
+ * Enviar would send that draft with them.
+ */
+export function leaveAsks({
+  mine,
+  owed,
+  others,
+}: {
+  mine: number;
+  owed: number;
+  others: number;
+}): number {
+  return mine + (others === 0 ? owed : 0);
+}
