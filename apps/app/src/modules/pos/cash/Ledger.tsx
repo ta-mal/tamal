@@ -1,5 +1,6 @@
 import type { CashMovement } from '@tamal/api-client';
 import { useRef, useState } from 'react';
+import { isSafeDrop } from '../../../local/safeDrop';
 import type { CashDesk } from '../../../local/shiftStore';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
@@ -59,7 +60,14 @@ export function Ledger(props: {
             <li key={m.id} className={`cash-row cash-${m.kind}`} data-testid="cash-row">
               <span className="cash-time">{time(m.created_at)}</span>
               <span className="cash-what">
-                <b>{KIND_WORD[m.kind]}</b> {props.labelOf(m.reason_code)}
+                {/* #1656: a drop to the safe reads "Retiro a caja fuerte", its word once */}
+                {isSafeDrop(m) ? (
+                  <b>{props.labelOf(m.reason_code)}</b>
+                ) : (
+                  <>
+                    <b>{KIND_WORD[m.kind]}</b> {props.labelOf(m.reason_code)}
+                  </>
+                )}
                 {m.from_staff_id != null && staffNames.has(m.from_staff_id) && (
                   // #1510: whose cash it was
                   <i> {T.fromWaiter(staffNames.get(m.from_staff_id) ?? '')}</i>
