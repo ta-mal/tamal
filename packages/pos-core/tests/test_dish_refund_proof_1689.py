@@ -218,11 +218,13 @@ def test_the_message_signs_each_part() -> None:
 
 
 def test_the_list_cap_keeps_a_flagged_refund_before_a_bigger_clean_one() -> None:
-    """51 cash refunds: 50 clean quesadillas and a smaller Coca-Cola marked unproven. The corte
-    lists 50: the flagged one stays, a clean quesadilla is left out (security review, #1689)."""
+    """52 cash refunds: 50 clean quesadillas, a smaller Coca-Cola marked unproven and a $1.00 one
+    that went over. The corte lists 50: both flagged rows stay, two clean quesadillas are left out
+    (security review, #1689)."""
     _, _, under_test, shifts, orders, movements, _ = _refunds_at_the_cap()
     (shift,) = [s for s in shifts if s.id == under_test]
     report = shift_report(shift, orders, movements, location_name="Centro", names={}, shifts=shifts)
     assert len(report.dish_refund_items) == 50
-    assert report.dish_refund_items_omitted == 1
+    assert report.dish_refund_items_omitted == 2
     assert [r.amount for r in report.dish_refund_items if r.unverified] == [3000]
+    assert [r.amount for r in report.dish_refund_items if r.over] == [100]

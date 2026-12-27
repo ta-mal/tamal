@@ -94,9 +94,10 @@ def dish_refunds() -> list[tuple[Any, ...]]:
 
 
 def _refunds_at_the_cap() -> tuple[Any, ...]:
-    """#1689: 51 cash refunds, one more than a corte lists. 50 give a quesadilla back ($48.00);
-    the smallest, a Coca-Cola ($30.00), was marked `unproven`. A flagged row is listed first, so
-    the cap leaves out a clean quesadilla, never the one a manager must check."""
+    """#1689: 52 cash refunds, two more than a corte lists. 50 give a quesadilla back ($48.00);
+    a Coca-Cola ($30.00) was marked `unproven`, and one wrote $1.00, not what the rule gives
+    (over). A flagged row is listed first, so the cap leaves out two clean quesadillas, never a
+    row a manager must check."""
     bills = []
     for n in range(10, 60):
         bills.append(_refund(n, _mesa(n, [("cash", 15600, 0)]), [(1, "1")], 0, t=80))
@@ -106,10 +107,11 @@ def _refunds_at_the_cap() -> tuple[Any, ...]:
         else e.model_copy(update={"unproven": True})
         for e in marked.events
     ])  # fmt: skip
+    over = _refund(61, _mesa(61, [("cash", 15600, 0)]), [(0, "1")], 0, t=82, amount=100)
     return (
         "dish_refunds_at_the_cap",
-        "Dish refunds past the corte's list cap (#1689): 50 clean quesadillas back in cash and a "
-        "smaller Coca-Cola back the server marked unproven. The flagged row is kept; one "
-        "quesadilla is left out.",
-        S1, [shift(1)], [*bills, marked], [], [],
+        "Dish refunds past the corte's list cap (#1689): 50 clean quesadillas back in cash, a "
+        "smaller Coca-Cola back the server marked unproven, and one of $1.00 that is not what the "
+        "rule gives (over). Both flagged rows are kept; two quesadillas are left out.",
+        S1, [shift(1)], [*bills, marked, over], [], [],
     )  # fmt: skip
