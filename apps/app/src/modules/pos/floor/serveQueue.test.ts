@@ -136,4 +136,18 @@ describe('the served marks waiting out their Deshacer', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(at).toEqual([Date.parse('2026-12-26T20:00:00Z'), Date.parse('2026-12-26T20:01:00Z')]);
   });
+
+  it('#1685: the mark names the REHACERs the tap served', async () => {
+    const named: (readonly string[] | undefined)[] = [];
+    const commands: ServeCommands = {
+      markServed: (_orderId, _lineIds, _tappedAt, remakeIds) => {
+        named.push(remakeIds);
+        return Promise.resolve();
+      },
+    };
+    const queue = createServeQueue(() => undefined, 5_000);
+    queue.hold([{ orderId: 'o1', lineIds: ['l1'], remakeIds: ['r1'] }, ...TARGETS], commands);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(named).toEqual([['r1'], undefined]);
+  });
 });
