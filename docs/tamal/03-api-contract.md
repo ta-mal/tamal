@@ -9,6 +9,12 @@ it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; m
 minimum app 0.31.0 (an older Cocina would show a marked table's dishes with no allergy; 0.29.0 is #1752's, 0.30.0 is open PR
 #1772's); 0.181.0 (#1752) is on main and 0.179.0, 0.180.0 and 0.182.0 are claimed by open PRs #1772, #1746 and #1763, so this
 takes 0.183.0 (it was 0.182.0);
+v0.181.0, 2026-12-27, #1744, proposed, recommended
+default "cortesia-por-plato" (waiter loop r35): additive, `Discount.qty` (only on a courtesy): how many of the line's units
+are free, absent for the whole line; money rule 4; the discount PIN proof's value signs it (section 5.7); the corte's courtesy
+rows count the units freed; no migration; minimum app version 0.29.0 (an older tablet ignores `qty` and frees the whole
+line); 0.178.0 (#1735) is on main and 0.179.0 and 0.180.0 are named by open PRs #1772 and #1746, so this takes 0.181.0
+(it was 0.171.0, then 0.174.0, then 0.177.0; app 0.27.0 is #1725's, 0.28.0 is #1728's, 0.30.0 is named by #1772);
 v0.178.0, 2026-12-27, #1728, proposed, recommended default
 (waiter loop r32) "agotado-por-hoy": additive, `ItemAvailabilityRequest.until` (`day_end` "Por hoy", the default, or `removed`
 "Hasta que lo quite", whose manager proof signs `item_sold_out_kept`), `MenuItem.sold_out` and `ItemAvailability.sold_out`
@@ -1240,7 +1246,13 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    a decimal (items sold by weight). The price with its modifiers is itself an amount:
    within ±(2^53 - 1) centavos.
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
-   the gross), or a courtesy (all of it).
+   the gross), or a courtesy (all of it). Since v0.181.0 (#1744, proposed, recommended default
+   "cortesia-por-plato") a courtesy with `qty` frees only that many units when the line's
+   quantity is a whole number above it: their split-evenly share of the gross,
+   `qty x (gross div n)` plus one centavo for each of the first `gross mod n` units (n the
+   line's quantity), integers only; otherwise (a quantity that is not a whole number, or `qty`
+   as many as the line or more) all of it. A tablet never puts `qty` on a line sold by weight.
+   An order discount ignores `qty`.
 5. **Order discount** comes off the sum of what is left of the lines, and is then shared out to
    the lines in proportion with the largest-remainder method (ties go to the earlier line), so
    the lines still add up to the order. A discount for one check of a split is simply a line
@@ -2765,6 +2777,11 @@ courtesy), with the dish, its `amount`, the `reason_code`, who gave it (`by`) an
 (the biggest `amount` kept, the earlier of equal ones), and `courtesy_items_omitted` counts the rest.
 `courtesies` still sums every one. A tablet works it out by the same rules
 (`vectors/shift_report.json`, case `courtesy_flood`); the paper prints a person the report cannot name as `?`.
+Since v0.181.0 (#1744, proposed) a courtesy on some of a line's units (`Discount.qty`) is a courtesy too:
+its row's `qty` is the units freed and its `amount` the courtesy's own money (without the line's share of
+an order discount), and `courtesies` sums those (case `courtesy_units`). A dish refund (`dish_refunded`)
+on such a line takes the units paid for first and shares the line's net among them; the freed units give
+back nothing (`vectors/dish_refund.json`).
 
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`
@@ -3159,7 +3176,8 @@ note, so a courtesy's reason cannot be edited after the proof. The message is
 `tamal/pin-authorization/v3`, the staff id, the device id, the subject, the line's (or order's) id, the
 discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
 a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
-a courtesy; the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+a courtesy (since v0.181.0, #1744, a courtesy with `qty` signs its `qty` as a whole number, `1`, so a proof
+for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_units`); the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged

@@ -149,6 +149,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.26.0')).toBe(true);
   });
 
+  // #1744 (proposed, recommended default "cortesia-por-plato"): an app from before 0.29.0 does
+  // not read `Discount.qty`: a courtesy on 1 of 2 Gringas reads as both free there, so its bill,
+  // its "Cobrar" and the totals it pushes are short one dish and the server flags them. 0.29.0 is
+  // the first that frees only the units comped (0.27.0 is #1725's, 0.28.0 is #1728's).
+  it('is 0.29.0 or newer, so a courtesy on some of a dish’s units is not read as all', () => {
+    expect(atLeast(least ?? '0', '0.29.0')).toBe(true);
+  });
+
   // #1695 (proposed, recommended default): an app from before 0.23.0 divides every shared dish on
   // its own, so seats grouped by "Juntar cuentas" whose dishes leave odd centavos owe it other
   // amounts than on the server ($85.02 / $84.99 / $84.99 for three $85.00 dishes, not $85.00
@@ -190,7 +198,7 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.31.0 ignores a
   // table's allergy (`table_allergy`): its Cocina and its kitchen paper show the table's dishes
   // with no allergy at all, and its "Revisado" names no table marks. 0.31.0 is the first that
-  // shows it on every dish (0.29.0 is open PR #1752's, 0.30.0 open PR #1772's).
+  // shows it on every dish (0.29.0 is #1752's, 0.30.0 open PR #1772's).
   it('is 0.31.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
     expect(atLeast(least ?? '0', '0.31.0')).toBe(true);
   });

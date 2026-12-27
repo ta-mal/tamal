@@ -2620,6 +2620,20 @@
             "description": "Only for kind = percent. 0 < percent <= 100.",
             "title": "Percent"
           },
+          "qty": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.181.0 (#1744, proposed, recommended default \"cortesia-por-plato\"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7).",
+            "title": "Qty"
+          },
           "reason_code": {
             "maxLength": 60,
             "minLength": 1,

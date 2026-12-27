@@ -110,6 +110,9 @@ export const paper = {
       amount: 'Descuento',
       courtesy: 'Cortesía',
     } satisfies Record<DiscountKind, string>,
+    // DECISION (proposed, recommended default "cortesia-por-plato", #1744): a courtesy on some of
+    // a dish's units, under "2 Gringa de pastor": "Cortesía 1 de 2".
+    courtesyOf: (units: number, of: number) => `Cortesía ${units} de ${of}`,
     total: 'TOTAL',
     tableTotal: 'Total de la mesa',
     // DECISION (proposed, recommended default, #1289, named in #1429): on a check split by seat,

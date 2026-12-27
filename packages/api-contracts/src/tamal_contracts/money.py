@@ -95,11 +95,30 @@ def line_gross(line: OrderLine) -> int:
     return max(0, round_half_up(line.qty * unit))
 
 
-def discount_amount(base: int, discount: Discount | None) -> int:
+def courtesy_units(discount: Discount | None, qty: Decimal | None) -> int | None:
+    """#1744 (proposed, "cortesia-por-plato"): how many of a line of `qty` units a courtesy makes
+    free, when it is fewer than all of them; None when it is the whole line (no `qty` on it, the
+    line has no more units than that, or it is sold by weight: its quantity is no whole number)."""
+    if discount is None or discount.kind is not DiscountKind.courtesy or discount.qty is None:
+        return None
+    if qty is None or qty != qty.to_integral_value() or discount.qty >= qty:
+        return None
+    return discount.qty
+
+
+def discount_amount(base: int, discount: Discount | None, *, qty: Decimal | None = None) -> int:
+    """What a discount takes off `base`. `qty` is the line's quantity, for a courtesy on some of
+    its units (#1744): those units' even share of `base`, the first units taking the leftover
+    centavos (`split_evenly`'s rule, worked out with no list per unit). None: the order's."""
     if discount is None or base <= 0:
         return 0
     if discount.kind is DiscountKind.courtesy:
-        return base
+        units = courtesy_units(discount, qty)
+        if units is None:
+            return base
+        assert qty is not None
+        each, left = divmod(base, int(qty))
+        return min(base, units * each + min(units, left))
     if discount.kind is DiscountKind.percent:
         assert discount.percent is not None
         return min(base, round_half_up(Decimal(base) * discount.percent / 100))
@@ -254,7 +273,9 @@ def compute_order(order: Order) -> Order:
     from its facts."""
     live = [line for line in order.lines if counts(line)]
     gross = {line.id: line_gross(line) for line in order.lines}
-    own_discount = {line.id: discount_amount(gross[line.id], line.discount) for line in live}
+    own_discount = {
+        line.id: discount_amount(gross[line.id], line.discount, qty=line.qty) for line in live
+    }
     after_own = [gross[line.id] - own_discount[line.id] for line in live]
     order_discount = discount_amount(sum(after_own), order.discount)
     shared = dict(zip((line.id for line in live), allocate(order_discount, after_own), strict=True))

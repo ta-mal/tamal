@@ -143,6 +143,17 @@ class Discount(Model):
         default=None, description="Only for kind = percent. 0 < percent <= 100."
     )
     amount: PositiveCents | None = Field(default=None, description="Only for kind = amount.")
+    qty: Count | None = Field(
+        default=None,
+        description='Since v0.181.0 (#1744, proposed, recommended default "cortesia-por-plato"): '
+        "only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 "
+        "Gringas sent back cold). Null (or left out, from an older device): all of them, as "
+        "before. It takes `qty` units' even share of the line's gross (money rule 4: "
+        "`split_evenly`, the first units take the leftover centavo); a line with no more units "
+        "than that, or whose quantity is not a whole number, is made free whole. A tablet "
+        "never puts it on a line sold by weight. It means nothing on the order's discount. The "
+        "manager's proof signs it (section 5.7).",
+    )
     reason_code: Code
     note: Note | None = None
     at: AwareDatetime
@@ -162,6 +173,8 @@ class Discount(Model):
                 raise ValueError("an amount discount needs `amount` and no `percent`")
         elif self.percent is not None or self.amount is not None:
             raise ValueError("a courtesy carries neither `percent` nor `amount`")
+        if self.qty is not None and self.kind is not DiscountKind.courtesy:
+            raise ValueError("only a courtesy carries `qty`")
         return self
 
 
@@ -582,6 +595,7 @@ class OrderEventKind(StrEnum):
     # order. `by` and `at` say who and when (`at` is the removal's own clock, `changed_at`);
     # `data` is `{line_id, kind, percent, amount, reason_code}` of what was taken off: `line_id`
     # is the line's (left out: the order's), `percent` or `amount` only the one the discount had.
+    # Since v0.181.0 (#1744): `qty` too, for a courtesy on some of the line's units.
     # A device writes it; the server stores it like any event.
     discount_removed = "discount_removed"
     # Since v0.47.0 (#870, proposed): a guest's QR checkout of a check started and ended. Only the

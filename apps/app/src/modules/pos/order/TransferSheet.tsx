@@ -1,4 +1,5 @@
 import type { Order } from '@tamal/api-client';
+import { courtesyUnitsOf } from '@tamal/money';
 import { useCallback, useMemo, useState } from 'react';
 import type { Floor } from '../../../local/queries';
 import { discountedToCopy, mergeNeedsManager } from '../../../local/transferDocs';
@@ -295,8 +296,10 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
                             percent: S.pos.discount.percentTag,
                             amount: S.pos.discount.amountTag,
                             courtesy: S.pos.discount.courtesyTag,
+                            courtesyUnits: S.pos.discount.courtesyUnitsTag,
                           },
                           formatCentavos,
+                          courtesyUnitsOf(line),
                         ),
                   )}
                 </li>

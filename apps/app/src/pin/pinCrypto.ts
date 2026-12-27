@@ -1,4 +1,4 @@
-import type { PinVerifier } from '@tamal/api-client';
+import type { Discount, PinVerifier } from '@tamal/api-client';
 import { concat, constantTimeEqual, fromBase64, toBase64, utf8 } from '../lib/bytes';
 
 /**
@@ -426,10 +426,21 @@ export async function proveRecountAuthorization(
 
 /** A discount's kind and value (the contract's `Discount`, #847). */
 export type DiscountValue =
-  { kind: 'percent'; percent: string } | { kind: 'amount'; amount: number } | { kind: 'courtesy' };
+  | { kind: 'percent'; percent: string }
+  | { kind: 'amount'; amount: number }
+  // #1744: `qty` for a courtesy on some of a line's units (how many it makes free)
+  | { kind: 'courtesy'; qty?: number };
 
 /** What a discount proof signs (#847, #920): kind, value, reason and note. */
 export type DiscountSigned = DiscountValue & { reasonCode: string; note: string | null };
+
+/** What the proof of `given` signs: its kind and value (#847), reason and note (#920). */
+export function discountSignedOf(given: Discount): DiscountSigned {
+  const text = { reasonCode: given.reason_code, note: given.note ?? null };
+  if (given.kind === 'percent') return { kind: 'percent', percent: String(given.percent), ...text };
+  if (given.kind === 'amount') return { kind: 'amount', amount: Number(given.amount), ...text };
+  return { kind: 'courtesy', ...(given.qty == null ? {} : { qty: given.qty }), ...text };
+}
 
 /** A plain decimal string in its shortest form (`5.0000` → `5`, `012.50` → `12.5`). */
 export function shortDecimal(text: string): string {
@@ -439,9 +450,12 @@ export function shortDecimal(text: string): string {
   return decimals === '' ? digits : `${digits}.${decimals}`;
 }
 
-/** The value a discount proof signs: a percent in its shortest form, centavos, or `-`. */
+/**
+ * The value a discount proof signs: a percent in its shortest form, centavos, `-` for a courtesy,
+ * or how many units a courtesy on some of a line's units makes free (#1744, `1`).
+ */
 export function discountValue(discount: DiscountValue): string {
-  if (discount.kind === 'courtesy') return '-';
+  if (discount.kind === 'courtesy') return discount.qty == null ? '-' : String(discount.qty);
   if (discount.kind === 'amount') return String(discount.amount);
   return shortDecimal(discount.percent);
 }

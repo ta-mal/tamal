@@ -1,4 +1,5 @@
 import type { Order, OrderLine } from '@tamal/api-client';
+import { courtesyUnitsOf } from '@tamal/money';
 import {
   Fragment,
   memo,
@@ -68,12 +69,20 @@ function discountWords(
   discount: NonNullable<OrderLine['discount']>,
   names: Readonly<Record<string, string>>,
   reasons: Readonly<Record<string, string>>,
+  /** #1744: a courtesy on this many of the dish's units ("1 cortesía"); null for all of it. */
+  units: number | null = null,
 ): string {
   const D = S.pos.discount;
   const tag = tagOf(
     discount,
-    { percent: D.percentTag, amount: D.amountTag, courtesy: D.courtesyTag },
+    {
+      percent: D.percentTag,
+      amount: D.amountTag,
+      courtesy: D.courtesyTag,
+      courtesyUnits: D.courtesyUnitsTag,
+    },
     formatCentavos,
+    units,
   );
   return D.orderTrail(
     tag,
@@ -606,7 +615,9 @@ export function Ticket({
           onSwap(rowKey);
         };
   const noteOf = (line: OrderLine): string | null =>
-    line.discount == null ? null : discountWords(line.discount, names, discountReasons);
+    line.discount == null
+      ? null
+      : discountWords(line.discount, names, discountReasons, courtesyUnitsOf(line));
   // #1547: the sent dishes whose allergy the kitchen checked ("Revisado por cocina").
   const allergyChecked =
     order === null ? new Map<string, string>() : checkedAllergies(order, kitchen);
