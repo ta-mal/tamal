@@ -386,6 +386,12 @@ export const S = {
     offline: 'Sin internet: puedes entrar con tu PIN.',
     checking: 'Revisando…',
     cantCheck: 'Esta tablet no puede revisar tu PIN. Pide al gerente que lo cambie.',
+    // DECISION (proposed, recommended default, 2026-12-27, #1764 "personal-al-momento"): a
+    // person just added in Personal shows within seconds; this link asks at once.
+    refresh: '¿No apareces? Actualizar',
+    refreshing: 'Buscando…',
+    refreshed: 'Lista al día.',
+    refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
   },
   home: {
     hello: (name: string) => `Hola, ${name}`,
@@ -1272,7 +1278,8 @@ export const S = {
         cash: '',
         // Optional since D21 (decided 2026-12-15); the corte lists a card payment with none.
         card: 'Últimos 4 dígitos o código de aprobación (opcional)',
-        transfer: 'Clave de rastreo de la transferencia',
+        // #1770 (waiter loop r38 nit): required, and the label says so from the start
+        transfer: 'Clave de rastreo de la transferencia (obligatoria)',
         other: 'Qué es (por ejemplo, Vale 123)',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
       referenceBad: {
@@ -1972,6 +1979,28 @@ export const S = {
       openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
       staffToday: (names: string, count: number) =>
         count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1770 "caja-de-ayer", waiter loop
+      // r38): a drawer opened on another date names it ("el sáb 26 dic"); one of an earlier
+      // business day (the corte's cutoff, on the server's clock) is a warning with "Cerrar caja"
+      openedOn: {
+        withFloat: (amount: string, name: string, date: string, time: string) =>
+          `Fondo inicial ${amount} · abrió ${name} el ${date}, ${time}`,
+        withFloatNoName: (amount: string, date: string, time: string) =>
+          `Fondo inicial ${amount} · turno abierto el ${date} a las ${time}`,
+        by: (name: string, date: string, time: string) => `Abrió ${name} el ${date} a las ${time}`,
+        at: (date: string, time: string) => `Turno abierto el ${date} a las ${time}`,
+      },
+      // "ayer" and "hace N días" count calendar days, as the date beside them; a drawer of the
+      // day before opened after midnight (before the cutoff) has today's date
+      stale: (calendarDays: number, date: string, time: string) =>
+        `${
+          calendarDays > 1
+            ? `Esta caja se abrió hace ${calendarDays} días (${date}, ${time}).`
+            : calendarDays === 1
+              ? `Esta caja se abrió ayer (${date}, ${time}).`
+              : `Esta caja es del día anterior (se abrió el ${date} a las ${time}).`
+        } Ciérrala antes de empezar el día.`,
+      staleClose: 'Cerrar caja',
       inDrawer: 'Movimientos de efectivo',
       noMovements: 'Todavía no hay entradas ni salidas.',
       cashIn: 'Entrada',
