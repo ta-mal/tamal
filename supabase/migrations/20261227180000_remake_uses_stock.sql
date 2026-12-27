@@ -245,9 +245,12 @@ begin
           set reason = excluded.reason, attempts = f.attempts + 1, failed_at = now(), updated_at = now();
       end;
     end loop;
-    -- a marker of a line that left the window is forgotten; `parked` counts those now waiting out their hour
+    -- a marker of a line that left the window, with no remake in it, is forgotten; `parked` counts those now waiting out their hour
     delete from public.sale_depletion_failure f using public.pos_order_line p
-    where f.tenant_id = t and p.tenant_id = f.tenant_id and p.id = f.line_id and p.updated_at < cutoff;
+    where f.tenant_id = t and p.tenant_id = f.tenant_id and p.id = f.line_id and p.updated_at < cutoff
+      and not exists (select 1 from public.pos_order_event e
+                      where e.tenant_id = t and e.order_id = p.order_id and e.kind = 'line_remade' and e.created_at >= cutoff
+                        and lower(e.data ->> 'line_id') = p.id::text);
     select parked + count(*) into parked
     from public.sale_depletion_failure f
     join public.pos_order_line p on p.tenant_id = f.tenant_id and p.id = f.line_id

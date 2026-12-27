@@ -118,6 +118,17 @@ def b(kitchen: Kitchen) -> Iterator[Books]:  # noqa: F811
         yield Books(kitchen, office)
 
 
+def _age_line(b: Books, order: p.Order) -> None:
+    """The server has not touched the order's first dish for a month."""
+    with psycopg.connect(b.k.rig.db_url, autocommit=True) as a:
+        a.execute("set session_replication_role = replica")
+        a.execute(
+            "update public.pos_order_line set updated_at = now() - interval '30 days'"
+            " where id = %s",
+            (order.lines[0].id,),
+        )
+
+
 def _voided(
     order: p.Order, by: UUID, *, prepared: bool, reason: str = "equivocado"
 ) -> list[p.OrderLine]:
@@ -309,18 +320,28 @@ def test_a_recipe_that_cannot_be_worked_out_parks_the_remake(b: Books) -> None:
     )
 
 
+def test_a_remake_of_an_old_sale_that_fails_waits_its_hour_too(b: Books) -> None:
+    """The line left the window, its remake did not: the marker stays, or the job would try again
+    on every run."""
+    order = b.k.sold()
+    b.k.run()
+    b.k.admin(
+        "update public.recipe_line set yield_override_pct = 0 where ingredient_id = %s", b.k.a
+    )
+    b.remake(order)
+    _age_line(b, order)
+    line = str(order.lines[0].id)
+    out = b.k.run()
+    assert (out["failed_ids"], out["parked"]) == ([line], 1)
+    assert b.k.run()["failed_ids"] == []
+
+
 def test_the_job_looks_at_when_the_remake_was_stored(b: Books) -> None:
     """A remake stored before the window (the 7 days before the migration's first run) is left as
     it is; one stored now counts, even on a dish the server has not touched for a month."""
     order = b.k.sold()
     b.k.run()
-    with psycopg.connect(b.k.rig.db_url, autocommit=True) as a:
-        a.execute("set session_replication_role = replica")
-        a.execute(
-            "update public.pos_order_line set updated_at = now() - interval '30 days'"
-            " where id = %s",
-            (order.lines[0].id,),
-        )
+    _age_line(b, order)
     b.remake(order)
     assert b.k.run(since=b.k.since + dt.timedelta(hours=1))["remade"] == 0
     out = depletion.run_job(b.k.rig.db_url, tenant=b.k.rig.tenant, since=b.k.since)

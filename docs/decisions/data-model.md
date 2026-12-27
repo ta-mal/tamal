@@ -54,7 +54,8 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
 - What it means:
   - The remakes that count are the corte's (`tamal_pos_core.remakes.remake_totals`): the event names a sent line of its order that is still on it. Replacing a ticket the kitchen had not started counts too, until #1682 changes both.
   - The depletion job takes what the sale of the whole line takes (recipe, preparations, yields, modifiers), on the remake's own business day: one `waste_entry` with the event's id and source `pos`, and its `waste` movements.
-  - A dish taken off after its remake counts as its void only: the remake's waste is undone. A table merge voids the dish too, so its remake stops counting, as on the corte.
+  - A dish taken off after its remake counts as its void only: the remake's waste is undone. A table merge voids the dish too, so its remake stops counting, as on the corte. So does a dish of which only some units are taken off, whose line is voided whole and written again for the rest.
+  - Making again one station's part of a combo takes the whole line, as the corte costs the whole dish.
   - Money: the remake is in `waste_value` and "Dinero perdido" once, never in `cost_of_goods`. `OrderEvent.waste_cost` stays the corte's figure and enters no statement; the two can differ, as it leaves out the modifiers and uses the order's business date.
   - The job looks at the remakes stored in the last 7 days, so its first run takes those of the week before the migration, as it did with sales. Older ones are not corrected: a new count is.
 - Links: #1605, #1597, #1682, #1463, `supabase/migrations/20261227180000_remake_uses_stock.sql`, `apps/api/tests/pos/test_remake_stock_db_1605.py`, `supabase/tests/99_sales_before_a_count.test.sql`.
