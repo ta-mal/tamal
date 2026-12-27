@@ -187,14 +187,16 @@ def kitchen(rig: Rig) -> Iterator[Kitchen]:
             rids = [sub, dish, later]
             a.execute("set session_replication_role = replica")
             lines = "select id from public.pos_order_line where device_id = %s"
-            a.execute(
-                "delete from public.waste_entry_cost where waste_entry_id in (select id from"
-                f" public.waste_entry where order_line_id in ({lines}))",
-                (k.tablet,),
+            wasted = (  # a void's entry names its line, a remake's has the event's id
+                f"select id from public.waste_entry where order_line_id in ({lines}) or id in"
+                " (select id from public.pos_order_event where kind = 'line_remade'"
+                " and device_id = any(%s))"
             )
+            ids = (k.tablet, rig.devices)
             a.execute(
-                f"delete from public.waste_entry where order_line_id in ({lines})", (k.tablet,)
+                f"delete from public.waste_entry_cost where waste_entry_id in ({wasted})", ids
             )
+            a.execute(f"delete from public.waste_entry where id in ({wasted})", ids)
             a.execute("delete from public.stock_movement where ingredient_id = any(%s)", (ings,))
             a.execute("delete from public.stock_level where ingredient_id = any(%s)", (ings,))
             a.execute("delete from public.recipe_line where recipe_id = any(%s)", (rids,))

@@ -229,6 +229,31 @@ select set_config('t.p', pg_temp.buy(15)::text, true);
 select app.reverse_purchase(current_setting('t.p')::uuid);
 select is(pg_temp.books(15), '970 / 30 / 0 / 0', 'a purchase of after the count goes whole');
 
+-- A dish made again (TM-1605, 20261227180000_remake_uses_stock.sql) left the shelf when it was remade, not when it was first sent --------
+create function pg_temp.remake(n int, ago interval) returns void language sql as $$
+  insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id, data)
+  values ('aaaaaaaa-0000-7000-8000-000000001463', 'a1a1a1a1-0000-7000-8000-000000001463', '0e0e0e0e-0000-7000-8000-000000001463',
+          'line_remade', now() - ago, '11111111-1111-4111-8111-111111111463', gen_random_uuid(),
+          jsonb_build_object('line_id', pg_temp.id('line', n)))
+$$;
+
+select pg_temp.shop(16);
+select pg_temp.sell(16, '2 hours');
+select pg_temp.remake(16, '1 hour');
+select pg_temp.count(16, 955);
+select is(pg_temp.job() ->> 'remade', '1', 'the remake arrives after the count that missed it');
+select is(pg_temp.books(16), '955 / 5 / 20 / 20', 'the stock stays as counted: 40 of the 45 g missing are the dish and its remake');
+select pg_temp.void(16, false);
+select is(pg_temp.job() ->> 'unwasted', '1', 'then the dish is taken off');
+select is(pg_temp.books(16), '955 / 45 / 0 / 0', 'the stock still stays as counted');
+
+select pg_temp.shop(17);
+select pg_temp.sell(17, '2 hours');
+select pg_temp.count(17, 980, '1 hour');
+select pg_temp.remake(17, '30 minutes');
+select pg_temp.job();
+select is(pg_temp.books(17), '960 / 0 / 20 / 20', 'a dish sent before the count and made again after it: only the remake lowers the stock');
+
 select is((select count(*) from public.stock_level s where s.tenant_id = :TA and s.on_hand <> (select sum(m.qty_delta) from public.stock_movement m
            where m.tenant_id = s.tenant_id and m.location_id = s.location_id and m.ingredient_id = s.ingredient_id)), 0::bigint, 'every stock is its ledger');
 select ok(not has_function_privilege('authenticated', 'app.keep_counted_stock()', 'execute')
