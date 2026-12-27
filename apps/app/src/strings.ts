@@ -1260,7 +1260,8 @@ export const S = {
         cash: '',
         // Optional since D21 (decided 2026-12-15); the corte lists a card payment with none.
         card: 'Últimos 4 dígitos o código de aprobación (opcional)',
-        transfer: 'Clave de rastreo de la transferencia',
+        // #1770 (waiter loop r38 nit): required, and the label says so from the start
+        transfer: 'Clave de rastreo de la transferencia (obligatoria)',
         other: 'Qué es (por ejemplo, Vale 123)',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
       referenceBad: {
@@ -1915,6 +1916,26 @@ export const S = {
       openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
       staffToday: (names: string, count: number) =>
         count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1770 "caja-de-ayer", waiter loop
+      // r38): a drawer opened on another date names it ("el sáb 26 dic"); one of an earlier
+      // business day (the corte's cutoff, on the server's clock) is a warning with "Cerrar caja"
+      openedOn: {
+        withFloat: (amount: string, name: string, date: string, time: string) =>
+          `Fondo inicial ${amount} · abrió ${name} el ${date}, ${time}`,
+        withFloatNoName: (amount: string, date: string, time: string) =>
+          `Fondo inicial ${amount} · turno abierto el ${date} a las ${time}`,
+        by: (name: string, date: string, time: string) => `Abrió ${name} el ${date} a las ${time}`,
+        at: (date: string, time: string) => `Turno abierto el ${date} a las ${time}`,
+      },
+      stale: (daysBehind: number, otherDate: boolean, when: string) =>
+        `${
+          daysBehind > 1
+            ? `Esta caja se abrió hace ${daysBehind} días (${when}).`
+            : otherDate
+              ? `Esta caja se abrió ayer (${when}).`
+              : `Esta caja es del día anterior (abrió ${when}).`
+        } Ciérrala antes de empezar el día.`,
+      staleClose: 'Cerrar caja',
       inDrawer: 'Movimientos de efectivo',
       noMovements: 'Todavía no hay entradas ni salidas.',
       cashIn: 'Entrada',

@@ -12,7 +12,7 @@ import {
 } from '@tamal/api-client';
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
-import { readTopSellers } from './topSellers';
+import { readTopSellersOfDay } from './topSellers';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -123,7 +123,8 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
       .filter((c) => c.items.length > 0),
     groups,
     weightItems: await readWeightItems(db),
-    topSellers: await readTopSellers(db, Date.now()),
+    // #1770: one order for the whole business day
+    topSellers: await readTopSellersOfDay(db, Date.now()),
   };
 }
 

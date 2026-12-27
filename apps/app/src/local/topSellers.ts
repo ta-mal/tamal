@@ -1,4 +1,7 @@
+import type { Location } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { onServerClock } from './serverClock';
+import { businessDayStartMs } from './shiftDay';
 
 /**
  * "Lo más pedido" (#1243, design 08 section 5.2, decision 11): the dishes this location sold
@@ -19,23 +22,58 @@ export const TOP_SELLERS_DAYS = 14;
 /** Shown on the tab. The reader returns more, so a sold-out or archived dish leaves room. */
 export const TOP_SELLERS_SHOWN = 12;
 const TOP_SELLERS_READ = 40;
+/** No upper bound: later than any `sent_at` the calendar allows (2199-12-31, contract 5.1). */
+const NO_END = '9999-12-31T23:59:59Z';
 
 /**
  * The ids of the dishes sold in the last 14 days before `nowMs`, most pieces first; a tie goes to
  * the dish that comes first on the menu. Sent lines that still stand, of this location only.
  */
 export async function readTopSellers(db: LocalDb, nowMs: number): Promise<string[]> {
-  const since = new Date(nowMs - TOP_SELLERS_DAYS * 86_400_000).toISOString();
+  return rankSold(db, nowMs - TOP_SELLERS_DAYS * 86_400_000, null);
+}
+
+/**
+ * #1770 (waiter loop r38 nit, proposed with "caja-de-ayer"): the ranking of the business day,
+ * which stays the same all day: the 14 days before the day began (the location's cutoff, on the
+ * server's clock as the last pulls told it), so a sale today never moves a tile. A location with
+ * no sale before today (its first day), or a tablet with no location yet, ranks as before.
+ */
+export async function readTopSellersOfDay(db: LocalDb, tabletNowMs: number): Promise<string[]> {
+  const nowMs = onServerClock(tabletNowMs);
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
+  const location =
+    row === undefined ? null : (JSON.parse(String(row.value)) as Partial<Location> | null);
+  const start =
+    location?.timezone == null || location.business_day_cutoff == null
+      ? null
+      : businessDayStartMs(
+          { timezone: location.timezone, business_day_cutoff: location.business_day_cutoff },
+          nowMs,
+        );
+  if (start !== null) {
+    const ranked = await rankSold(db, start - TOP_SELLERS_DAYS * 86_400_000, start);
+    if (ranked.length > 0) return ranked;
+  }
+  return readTopSellers(db, nowMs);
+}
+
+async function rankSold(db: LocalDb, sinceMs: number, beforeMs: number | null): Promise<string[]> {
   const rows = await db.query(
     `SELECT s.menu_item_id AS id
        FROM sold_line s LEFT JOIN menu_item m ON m.id = s.menu_item_id
       WHERE s.live = 1
         AND s.location_id = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(s.sent_at) >= julianday(?)
+        AND julianday(s.sent_at) < julianday(?)
       GROUP BY s.menu_item_id
       ORDER BY SUM(CASE WHEN json_extract(m.doc, '$.sold_by_weight') = 1 THEN 1.0 ELSE s.qty END) DESC, COALESCE(MIN(m.sort_order), 1e9), MIN(m.name), s.menu_item_id
       LIMIT ?`,
-    [since, TOP_SELLERS_READ],
+    [
+      new Date(sinceMs).toISOString(),
+      beforeMs === null ? NO_END : new Date(beforeMs).toISOString(),
+      TOP_SELLERS_READ,
+    ],
   );
   return rows.map((row) => String(row.id));
 }
