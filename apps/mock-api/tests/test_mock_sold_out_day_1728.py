@@ -122,6 +122,20 @@ def test_a_late_por_hoy_of_an_earlier_day_is_kept_and_reads_for_sale() -> None:
         _restore()
 
 
+def test_the_back_office_agotado_over_an_ended_por_hoy_marks_it_again() -> None:
+    """Last night's "Por hoy" ended (the stored value is still false): the back office's
+    "agotado" is a mark of its own that lasts until put back, never lost as false over false."""
+    try:
+        assert _put(_tablet(), dt.datetime.now(dt.UTC) - dt.timedelta(hours=25)).status_code == 200
+        changed = client.patch(f"/v1/menu/items/{DISH}", json={"is_available": False})
+        assert changed.status_code == 200, changed.text
+        held = _held()
+        assert held.is_available is False and held.sold_out is not None
+        assert (held.sold_out.ends_at, held.sold_out.by) == (None, None)
+    finally:
+        _restore()
+
+
 def test_two_tablets_at_one_instant_end_the_same_in_either_order() -> None:
     """A cook's "Por hoy" and a manager's "Hasta que lo quite" stamped at one instant."""
     now = dt.datetime.now(dt.UTC).replace(microsecond=0)

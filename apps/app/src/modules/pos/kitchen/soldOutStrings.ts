@@ -12,6 +12,12 @@
  * (the location's cutoff, 5:00 in the demo). Each "Agotados" row says who marked it, when and for
  * how long: "Toño · 21:04 · por hoy".
  */
+
+/** "a la 1:30", "a las 5:00": the hour as Mexican Spanish says it. */
+export function atHour(label: string): string {
+  return label.startsWith('1:') ? `a la ${label}` : `a las ${label}`;
+}
+
 export const KS = {
   agotar: 'Agotar',
   agotarLabel: 'Agotar un platillo',
@@ -20,7 +26,7 @@ export const KS = {
     n === 1 ? 'Agotados: 1 platillo agotado' : `Agotados: ${String(n)} platillos agotados`,
   pickTitle: 'Agotar un platillo',
   pickSub: (cutoff: string) =>
-    `Toca el platillo que se acabó. Con “Por hoy” vuelve a estar a la venta solo a las ${cutoff}.`,
+    `Toca el platillo que se acabó. Con “Por hoy” vuelve a la venta en automático ${atHour(cutoff)}.`,
   untilLabel: '¿Hasta cuándo?',
   untilDay: 'Por hoy',
   untilKept: 'Hasta que lo quite',
@@ -37,7 +43,7 @@ export const KS = {
   isOut: 'Agotado',
   listTitle: 'Agotados',
   listSub: (cutoff: string) =>
-    `Los de “por hoy” vuelven a la venta solos a las ${cutoff}. Toca “Hay de nuevo” si vuelve a haber antes.`,
+    `Los de “por hoy” vuelven a la venta en automático ${atHour(cutoff)}. Toca “Hay de nuevo” si vuelve a haber antes.`,
   back: 'Hay de nuevo',
   backFor: (name: string) => `Hay de nuevo: ${name}`,
   undo: 'Deshacer',

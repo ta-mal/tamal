@@ -17,9 +17,14 @@
 --    answers `sold_out_until` and `sold_out_by` too. At an equal clock sold out still wins, then
 --    "Hasta que lo quite" over "Por hoy", then the greater person, so any order of arrival ends the same
 --    (tamal_pos_core.availability.mark_stands). The audit row now says which way the mark came, `until`
---    and `ends_at`, and a change of `until` alone writes one. The old five-argument function is dropped
---    (the new one answers more columns); its five-argument calls resolve to the new one's defaults.
--- 5. app.pos_push_context also answers, of the dishes held agotado, those whose mark ends by itself with
+--    and `ends_at`, and a change of `until` alone, or a new mark "Por hoy" with another end, writes one.
+--    The old five-argument function is dropped (the new one answers more columns); its five-argument
+--    calls resolve to the new one's defaults. An API still running the old code during the deploy
+--    answers a mark with a 500 (it reads three columns of five); the tablet keeps it and sends it again.
+-- 5. app.menu_set_place (as 20261212180000_menu_overnight_cut_day_row.sql) reads a dish whose mark
+--    "Por hoy" ended as for sale, and its own "agotado" over a mark "Por hoy" (running or ended) clears
+--    the end and the person and stamps the clock, so the back office's mark lasts until put back.
+-- 6. app.pos_push_context also answers, of the dishes held agotado, those whose mark ends by itself with
 --    that instant (rows of kind 'sold_out_until'), so a dish sent once the mark ended raises no
 --    sold_out_sent. An API that does not know the kind yet skips it (TM-922).
 
@@ -29,13 +34,35 @@ alter table public.menu_item_location
   add constraint menu_item_location_sold_out_by_fkey
     foreign key (tenant_id, sold_out_by) references public.staff (tenant_id, id) on delete restrict;
 
+-- The next business day's cutoff as an instant. A wall time the clocks skip (spring forward) or
+-- show twice (fall back) takes the UTC offset in effect before the change, as Python's fold=0 and
+-- the tablet's soldOutDay.ts do (Postgres's own `at time zone` takes the later one on fall back).
 create function app.sold_out_ends_at(p_at timestamptz, p_timezone text, p_cutoff time)
 returns timestamptz
-language sql immutable set search_path = ''
+language plpgsql immutable set search_path = ''
 as $$
-  select ((case when (p_at at time zone p_timezone)::time < p_cutoff
-                then (p_at at time zone p_timezone)::date
-                else (p_at at time zone p_timezone)::date + 1 end) + p_cutoff) at time zone p_timezone
+declare
+  here timestamp := p_at at time zone p_timezone;
+  wall timestamptz := ((case when here::time < p_cutoff then here::date else here::date + 1 end)
+                       + p_cutoff) at time zone 'UTC';
+  before_ interval;
+  guess timestamptz;
+  after_ interval;
+  other timestamptz;
+begin
+  before_ := ((wall - interval '1 day') at time zone p_timezone)
+             - ((wall - interval '1 day') at time zone 'UTC');
+  guess := wall - before_;
+  after_ := (guess at time zone p_timezone) - (guess at time zone 'UTC');
+  if after_ = before_ then
+    return guess;
+  end if;
+  other := wall - after_;
+  if (other at time zone p_timezone) - (other at time zone 'UTC') = after_ then
+    return other;
+  end if;
+  return guess; -- a skipped wall time
+end
 $$;
 
 revoke all on function app.sold_out_ends_at(timestamptz, text, time) from public;
@@ -168,7 +195,9 @@ begin
   set availability_changed_at = at_, sold_out_until = ends, sold_out_by = by_
   where l.tenant_id = t and l.menu_item_id = p_item_id and l.location_id = loc;
 
-  if was is distinct from p_available or held_kind is distinct from in_kind then
+  -- A new mark "Por hoy" of another day (the held one ended) is a mark of its own: audited too.
+  if was is distinct from p_available or held_kind is distinct from in_kind
+     or ends is distinct from (case when was then null else held.sold_out_until end) then
     insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, before, after)
     values (t, 'system', 'pos', 'menu_item.availability_set', 'menu_item', p_item_id,
             jsonb_build_object('location_id', loc, 'is_available', was,
@@ -247,5 +276,203 @@ begin
     from public.menu_item_location ml
     where ml.tenant_id = t and ml.location_id = loc and ml.menu_item_id = any (p_menu_items)
       and not ml.is_available and ml.sold_out_until is not null;
+end
+$$;
+
+-- As 20261212180000_menu_overnight_cut_day_row.sql, plus (marked #1728): a dish whose mark "Por hoy"
+-- ended reads as for sale, and the back office's "agotado" over a mark "Por hoy" (running or ended)
+-- clears its end and person and stamps the clock, so it lasts until someone puts the dish back.
+create or replace function app.menu_set_place(
+  p_tenant uuid, p_item uuid, p_place uuid, p_changes jsonb, out was jsonb, out now_is jsonb
+)
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  today date := app.menu_business_day(p_tenant, p_place);
+  calendar date := app.menu_calendar_day(p_tenant, p_place);
+  cur record;
+  day_id uuid;
+  day_price bigint;
+  day_rate numeric;
+  has_price boolean;
+  overnight boolean := false;
+  priced boolean := false;
+  dropped jsonb;
+  cut_before jsonb;
+  cut_after jsonb;
+  station uuid;
+  available boolean;
+  ends_held timestamptz;
+  kept boolean;
+  new_price bigint;
+  new_rate numeric;
+  key text;
+begin
+  -- the current row: the latest one that has started, the calendar day's own included
+  select p.id, p.price_gross, p.tax_rate, p.effective_from, p.effective_to into cur
+  from public.menu_item_price p
+  where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
+    and p.effective_from <= calendar and (p.effective_to is null or p.effective_to >= today)
+  order by p.effective_from desc, p.id desc limit 1
+  for update;
+  has_price := found;
+  if has_price and cur.effective_from > today then
+    -- overnight: the row starts on the calendar day; the business day is priced on the row in effect on it
+    overnight := true;
+    -- (none: both stay null)
+    select p.id, p.price_gross, p.tax_rate into day_id, day_price, day_rate
+    from public.menu_item_price p
+    where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
+      and p.effective_from <= today and (p.effective_to is null or p.effective_to >= today)
+    order by p.effective_from desc, p.id desc limit 1
+    for update;
+  end if;
+  -- #1728: a mark "Por hoy" that ended reads as for sale (the sync documents' clock: app.now, else now())
+  select ml.station_id,
+         ml.is_available or coalesce(
+           ml.sold_out_until <= coalesce(nullif(current_setting('app.now', true), '')::timestamptz, now()),
+           false),
+         case when not ml.is_available then ml.sold_out_until end
+    into station, available, ends_held
+  from public.menu_item_location ml
+  where ml.tenant_id = p_tenant and ml.location_id = p_place and ml.menu_item_id = p_item;
+  available := coalesce(available, true);
+
+  new_price := coalesce((p_changes ->> 'price')::bigint, case when has_price then cur.price_gross end);
+  new_rate := case when p_changes ? 'tax_rate' then (p_changes ->> 'tax_rate')::numeric
+                   when has_price then cur.tax_rate end;
+  -- overnight, the edit changes the prices only when a value it names differs from the business day's row or
+  -- the calendar day's (a client that echoes an unchanged price or rate changes nothing)
+  priced := overnight and (
+    (p_changes ? 'price' and (new_price is distinct from day_price or new_price is distinct from cur.price_gross))
+    or (p_changes ? 'tax_rate' and (new_rate is distinct from day_rate or new_rate is distinct from cur.tax_rate)));
+  was := jsonb_build_object(
+    'price', case when overnight then day_price when has_price then cur.price_gross end,
+    'tax_rate', case when overnight then day_rate when has_price then cur.tax_rate end,
+    'station_id', station, 'is_available', available);
+  now_is := was;
+  foreach key in array array['price', 'tax_rate', 'station_id', 'is_available'] loop
+    if p_changes ? key then
+      now_is := jsonb_set(now_is, array[key], case when key = 'tax_rate' and p_changes ->> key is not null
+                                                   then to_jsonb((p_changes ->> key)::numeric)
+                                                   else p_changes -> key end);
+    end if;
+  end loop;
+  if priced then
+    -- the business day ends up with the edit over the calendar day's row (a rate-only edit brings that row's
+    -- price with it, as since #496)
+    now_is := now_is || jsonb_build_object('price', new_price, 'tax_rate', new_rate);
+  end if;
+  -- keep only what changes
+  was := (select coalesce(jsonb_object_agg(k, was -> k), '{}') from jsonb_object_keys(was) k
+          where (was -> k) is distinct from (now_is -> k));
+  now_is := (select coalesce(jsonb_object_agg(k, now_is -> k), '{}') from jsonb_object_keys(now_is) k
+             where was ? k);
+  if priced then
+    -- the calendar day's row is replaced from the business day on: record it
+    was := was || jsonb_build_object('upcoming', jsonb_build_object(
+      'price', cur.price_gross, 'tax_rate', cur.tax_rate, 'from', cur.effective_from));
+    now_is := now_is || jsonb_build_object('upcoming', null);
+    -- every other row the delete below removes goes with it, except the business day's own row (its price is
+    -- the audit's "before"): record them, with where each one ended
+    select coalesce(jsonb_agg(jsonb_build_object('price', p.price_gross, 'tax_rate', p.tax_rate,
+                                                 'from', p.effective_from, 'to', p.effective_to)
+                              order by p.effective_from, p.id), '[]') into dropped
+    from public.menu_item_price p
+    where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
+      and p.id <> cur.id and p.id is distinct from day_id
+      and p.effective_from >= today and p.effective_from <= cur.effective_from;
+    if dropped <> '[]' then
+      was := was || jsonb_build_object('dropped', dropped);
+      now_is := now_is || jsonb_build_object('dropped', null);
+    end if;
+    -- a row that runs past the calendar day's row loses the days after it: an older row is cut to the day before
+    -- the business day (see the update below); the business day's own row, when it starts on the business day,
+    -- is deleted (the delete below) and so shows `null` after. Record both.
+    if cur.effective_to is not null then
+      select coalesce(jsonb_agg(jsonb_build_object('price', p.price_gross, 'tax_rate', p.tax_rate,
+                                                   'from', p.effective_from, 'to', p.effective_to)
+                                order by p.effective_from, p.id), '[]'),
+             coalesce(jsonb_agg(case when p.effective_from < today
+                                     then jsonb_build_object('from', p.effective_from, 'to', today - 1) end
+                                order by p.effective_from, p.id), '[]')
+        into cut_before, cut_after
+      from public.menu_item_price p
+      where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
+        and p.id <> cur.id
+        and ((p.effective_from < today and p.effective_to > cur.effective_to)
+             -- the business day's own row, deleted by the edit: no end date runs past too
+             or (p.id is not distinct from day_id and p.effective_from >= today
+                 and (p.effective_to is null or p.effective_to > cur.effective_to)));
+      if cut_before <> '[]' then
+        was := was || jsonb_build_object('cut', cut_before);
+        now_is := now_is || jsonb_build_object('cut', cut_after);
+      end if;
+    end if;
+  end if;
+  -- #1728: "agotado" over a mark "Por hoy" makes it the back office's own, until put back; over a
+  -- running one the value does not change, so the end that goes is what the audit shows
+  kept := p_changes ? 'is_available' and (p_changes ->> 'is_available')::boolean is false
+          and ends_held is not null;
+  if kept and not now_is ? 'is_available' then
+    was := was || jsonb_build_object('sold_out_until', ends_held);
+    now_is := now_is || jsonb_build_object('sold_out_until', null);
+  end if;
+  if now_is = '{}' then
+    return;
+  end if;
+
+  if now_is ? 'price' or now_is ? 'tax_rate' or now_is ? 'upcoming' then
+    if new_price is null then
+      raise exception 'menu item % has no price at location % to keep', p_item, p_place
+        using errcode = '22023', detail = 'price';
+    end if;
+    if overnight then
+      -- starts on the calendar day, past the business day the push prices on: the edit takes its place
+      -- from the business day on (another row that starts on the same calendar day goes too, or it would come
+      -- back at the cutoff unrecorded)
+      delete from public.menu_item_price p
+      where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
+        and p.id <> cur.id and p.effective_from >= today and p.effective_from <= cur.effective_from;
+      update public.menu_item_price p set effective_to = today - 1
+      where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
+        and p.id <> cur.id and p.effective_from < today and p.effective_to >= today;
+      update public.menu_item_price p
+      set price_gross = new_price, tax_rate = new_rate, effective_from = today
+      where p.tenant_id = p_tenant and p.id = cur.id;
+    elsif has_price and cur.effective_from = today then
+      update public.menu_item_price p set price_gross = new_price, tax_rate = new_rate
+      where p.tenant_id = p_tenant and p.id = cur.id;
+    else
+      if has_price then
+        update public.menu_item_price p set effective_to = today - 1
+        where p.tenant_id = p_tenant and p.id = cur.id;
+      end if;
+      insert into public.menu_item_price
+        (tenant_id, location_id, menu_item_id, price_gross, tax_rate, effective_from, effective_to)
+      values (p_tenant, p_place, p_item, new_price, new_rate, today,
+              case when has_price then cur.effective_to end);
+    end if;
+  end if;
+  if now_is ? 'station_id' or now_is ? 'is_available' or kept then
+    if now_is ? 'station_id' then
+      station := (now_is ->> 'station_id')::uuid;
+    end if;
+    if now_is ? 'is_available' then
+      available := (now_is ->> 'is_available')::boolean;
+    end if;
+    insert into public.menu_item_location (tenant_id, location_id, menu_item_id, station_id, is_available)
+    values (p_tenant, p_place, p_item, station, available)
+    on conflict (tenant_id, menu_item_id, location_id)
+      do update set station_id = excluded.station_id, is_available = excluded.is_available;
+    if kept then
+      -- the value stayed false, so the trigger did not stamp it: after the clock that stands, as it would
+      update public.menu_item_location l
+      set sold_out_until = null, sold_out_by = null,
+          availability_changed_at = greatest(
+            now(), coalesce(l.availability_changed_at + interval '1 microsecond', now()))
+      where l.tenant_id = p_tenant and l.location_id = p_place and l.menu_item_id = p_item;
+    end if;
+  end if;
 end
 $$;

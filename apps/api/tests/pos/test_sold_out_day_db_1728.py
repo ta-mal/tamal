@@ -193,6 +193,58 @@ def test_the_back_office_keeps_a_mark_until_put_back(pins: Pins) -> None:
     assert row == (None, None)
 
 
+def _back_office_sold_out(pins: Pins) -> tuple[Any, ...]:
+    """The back office marks the dish agotado (its PATCH writes through app.menu_set_place)."""
+    where = (pins.rig.item, pins.rig.here)
+    with psycopg.connect(pins.rig.db_url, autocommit=True) as admin:
+        admin.execute(
+            "select app.menu_set_place(%s, %s, %s, '{\"is_available\": false}'::jsonb)",
+            (pins.rig.tenant, pins.rig.item, pins.rig.here),
+        )
+        row = admin.execute(
+            "select is_available, sold_out_until, sold_out_by, availability_changed_at"
+            " from public.menu_item_location where menu_item_id = %s and location_id = %s",
+            where,
+        ).fetchone()
+    assert row is not None
+    return tuple(row)
+
+
+def test_the_back_office_agotado_over_a_running_por_hoy_lasts_until_put_back(
+    pins: Pins, db_url: str
+) -> None:
+    at = now() - dt.timedelta(minutes=2)
+    assert by_manager(pins, at, SoldOutUntil.day_end).status_code == 200
+    held, until, by, clock = _back_office_sold_out(pins)
+    assert (held, until, by) == (False, None, None)
+    assert clock > at
+    far = document_at(db_url, pins, now() + dt.timedelta(days=3))
+    assert far.is_available is False
+
+
+def test_the_back_office_agotado_over_an_ended_por_hoy_marks_it_again(
+    pins: Pins, db_url: str
+) -> None:
+    """Last night's "Por hoy" ended (the dish reads for sale, the stored value is still false):
+    the back office's "agotado" must not be lost writing false over false."""
+    assert by_manager(pins, now() - dt.timedelta(hours=25), SoldOutUntil.day_end).status_code == 200
+    assert document_at(db_url, pins, now()).is_available is True
+    held, until, by, _ = _back_office_sold_out(pins)
+    assert (held, until, by) == (False, None, None)
+    assert document_at(db_url, pins, now() + dt.timedelta(days=3)).is_available is False
+
+
+def test_a_new_por_hoy_after_the_last_one_ended_is_audited(pins: Pins) -> None:
+    assert by_manager(pins, now() - dt.timedelta(hours=25), SoldOutUntil.day_end).status_code == 200
+    first = last_audit(pins)
+    assert (
+        by_manager(pins, now() - dt.timedelta(minutes=1), SoldOutUntil.day_end).status_code == 200
+    )
+    second = last_audit(pins)
+    assert second["ends_at"] != first["ends_at"]
+    assert (second["via"], second["until"]) == ("manager_pin", "day_end")
+
+
 def test_the_push_reads_when_a_por_hoy_mark_ends(pins: Pins, db_url: str) -> None:
     at = now() - dt.timedelta(minutes=2)
     assert by_manager(pins, at, SoldOutUntil.day_end).status_code == 200

@@ -30,15 +30,22 @@ function offsetMs(ms: number, timeZone: string): number {
   return wall - (ms - (((ms % 1000) + 1000) % 1000));
 }
 
-/** The instant a wall time `date` + `hh:mm` reads in `timeZone` (the first one, if it reads twice). */
+/**
+ * The instant a wall time `date` + `hh:mm` reads in `timeZone`. A wall time the clocks skip
+ * (spring forward) or show twice (fall back) takes the offset in effect before the change, as
+ * Python's fold=0 and the server's `app.sold_out_ends_at` do.
+ */
 function wallToInstant(date: string, hhmm: string, timeZone: string): number {
   const [y = 0, mo = 1, d = 1] = date.split('-').map(Number);
   const [h = 0, mi = 0] = hhmm.split(':').map(Number);
   const wall = Date.UTC(y, mo - 1, d, h, mi);
-  // Two passes: the offset at the guess, then at the instant it gives (a change of offset
-  // between the two, such as daylight saving, is then read at the right side).
-  const first = wall - offsetMs(wall, timeZone);
-  return wall - offsetMs(first, timeZone);
+  const before = offsetMs(wall - 86_400_000, timeZone); // a day earlier: before any change
+  const guess = wall - before;
+  const after = offsetMs(guess, timeZone);
+  if (after === before) return guess;
+  const other = wall - after;
+  if (offsetMs(other, timeZone) === after) return other;
+  return guess; // a skipped wall time
 }
 
 /** When a mark "Por hoy" stamped at `changedAt` (ISO 8601) ends by itself, as ISO 8601 in UTC. */

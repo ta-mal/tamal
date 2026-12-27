@@ -36,6 +36,7 @@ from tamal_mock_api.kit import (
 )
 from tamal_mock_api.sales_review_rules import UNLINKED_TOKEN
 from tamal_mock_api.state import STATE
+from tamal_pos_core.availability import shown_available
 
 
 def _now() -> dt.datetime:
@@ -428,10 +429,15 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
         body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
     before = find(STATE.full_menu(), id, "menu item")
     item = patched(before, body)
-    if "is_available" in body.model_fields_set and item.is_available != before.is_available:
+    now = dt.datetime.now(dt.UTC)
+    ends = before.sold_out.ends_at if before.sold_out is not None else None
+    if "is_available" in body.model_fields_set and (
+        item.is_available != shown_available(before.is_available, ends, now)
+        or (not item.is_available and ends is not None)
+    ):
         # #1244: the back office's change counts at the server's clock, as the database does;
-        # #1728: its mark lasts until someone puts the dish back, and names nobody.
-        now = dt.datetime.now(dt.UTC)
+        # #1728: its mark lasts until someone puts the dish back, and names nobody, also over a
+        # mark "Por hoy" (running, or ended: the dish reads for sale, its stored value is false).
         STATE.availability_clock[item.id] = now
         sold_out = None if item.is_available else c.SoldOut(since=now, ends_at=None, by=None)
         item = item.model_copy(update={"sold_out": sold_out})
