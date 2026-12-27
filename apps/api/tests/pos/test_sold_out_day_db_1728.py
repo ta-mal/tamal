@@ -90,7 +90,7 @@ def by_manager(
 def last_audit(pins: Pins) -> dict[str, Any]:
     after: dict[str, Any] = pins.one(
         "select after from public.audit_log where entity_id = %s"
-        " and action = 'menu_item.availability_set' order by created_at desc, id desc limit 1",
+        " and action = 'menu_item.availability_set' order by id desc limit 1",  # uuid v7: by time
         (pins.rig.item,),
     )
     return after
