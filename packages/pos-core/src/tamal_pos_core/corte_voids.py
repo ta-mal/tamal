@@ -284,14 +284,24 @@ def kitchen_voids(orders: Iterable[Order], known: Iterable[Order] = ()) -> tuple
     with a sale shift, `shift_report`; a bill no corte sells would back a carry while its own
     take-off shows nowhere), so a take-off sold in another shift counts there. A void counted
     twice is better than a cooked dish hidden."""
-    listed = list(orders)
-    once = carried_once([*known, *listed])
     count = 0
     amount = 0
-    for order in listed:
-        for line in order.lines:
-            out = (order.id, line.id) in once
-            if line.void is not None and line.sent_at is not None and not out:
-                count += 1
-                amount += voided_gross(order.lines, line)
+    for order, line in counted_voids(orders, known):
+        count += 1
+        amount += voided_gross(order.lines, line)
     return count, amount
+
+
+def counted_voids(
+    orders: Iterable[Order], known: Iterable[Order] = ()
+) -> list[tuple[Order, OrderLine]]:
+    """#1686: each void `kitchen_voids` counts, with its bill, in the bills' and lines' order, so
+    the corte's list (`ShiftReport.void_items`) holds exactly the voids its count does."""
+    listed = list(orders)
+    once = carried_once([*known, *listed])
+    return [
+        (order, line)
+        for order in listed
+        for line in order.lines
+        if line.void is not None and line.sent_at is not None and (order.id, line.id) not in once
+    ]

@@ -176,6 +176,28 @@ export const paper = {
     remakes: (count: number) => `Rehechos (${count}), costo`,
     remakesWithoutCost: (count: number) =>
       count === 1 ? '  1 sin costo registrado' : `  ${count} sin costo registrado`,
+    // DECISION (proposed, recommended default "corte-con-detalle", 2026-12-26, #1686): each void,
+    // remake and reversed payment under its total, with who did it, who allowed it and when.
+    caseDish: (folio: string, qty: string, name: string) => `${folio} ${qty} ${name}`,
+    wasPrepared: 'Ya se preparó (merma)',
+    voidedBy: (name: string, time: string) => `Canceló ${name} ${time}`,
+    remakeBy: (name: string, time: string) => `Pidió ${name} ${time}`,
+    remakeChange: (what: string) => `Cambio: ${what}`,
+    remakeNoCost: 'sin costo',
+    reversed: (count: number) => `Cobros revertidos (${count})`,
+    reversedBy: (name: string, time: string) => `Revirtió ${name} ${time}`,
+    chargedBy: (name: string) => `Cobró ${name}`,
+    noManagerPin: 'Sin PIN de gerente',
+    reversedTipPaid: (name: string) => `Su propina ya se pagó a ${name}`,
+    /** A reversal's reason (the app's "Revertir cobro" list, and "Deshacer cobro"). */
+    reversalReasons: {
+      charged_wrong: 'Se cobró mal',
+      wrong_method: 'Método de pago equivocado',
+      customer_changed: 'El cliente cambió de forma de pago',
+      card_failed: 'El pago con tarjeta no pasó',
+      other: 'Otro motivo',
+      undo_charge: 'Cobro deshecho al momento',
+    } as Readonly<Record<string, string>>,
     tips: 'Propinas',
     // DECISION (proposed, recommended default "como-tarjeta", 2026-12-26, #1632): what the
     // drawer paid out to waiters of their tips, and what it still owes them.
@@ -234,6 +256,11 @@ export const paper = {
     drawerHere: 'Entró a esta caja',
     drawerElsewhere: 'Entró a otra caja',
     drawerNone: 'No entró a ninguna caja',
+    // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): the dishes
+    // refunded on closed bills, one line each; "revisar" when the refund gave back more than was left.
+    refunds: 'Devoluciones',
+    refundTip: 'Propina devuelta',
+    refundReview: 'revisar',
     strays: 'PAGOS SIN TURNO DE ESTA SUCURSAL',
     strayTip: 'Propina',
     omitted: (count: number) => `Y ${count} más sin listar`,

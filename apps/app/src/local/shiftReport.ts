@@ -15,6 +15,7 @@ import { cappedSum, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { withKeptOrders } from './corteKept';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
@@ -22,8 +23,10 @@ import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } fro
 import { readState } from './orderStore';
 import { safeDropsOf, safeDropsOver } from './safeDrop';
 import { readTicketContext } from './queries';
+import { tipRefundedAt } from './dishRefund';
 import {
   countedAgainst,
+  dishRefundsOf,
   countedPayments,
   countsAsTicket,
   drawerOf,
@@ -159,7 +162,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   // payout of any drawer paid their tip: paid, no longer earned, listed for a manager
   const reversedHere = taken.flatMap((o) =>
     (o.payments ?? []).filter(
-      (p) => p.reversal != null && drawerOf(p, known, weekdays) === shift.id,
+      // #1679 (proposed): or whose tip a dish refund gave back
+      (p) =>
+        (p.reversal != null || tipRefundedAt(o, p.id) !== null) &&
+        drawerOf(p, known, weekdays) === shift.id,
     ),
   );
   const unearned = paidThenReversed(reversedHere, ours, [
@@ -168,12 +174,28 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   ]);
   const unearnedKept = keepBiggest(unearned, (r) => BigInt(r.tip));
   for (const r of unearnedKept) people.add(r.staff_id);
+  // #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
+  const refunds = dishRefundsOf(shift, ours, known, weekdays);
+  const refundsKept = keepBiggest(refunds, (r) => BigInt(r.amount) + BigInt(r.tip));
+  for (const r of refundsKept) if (r.authorized_by != null) people.add(r.authorized_by);
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
     people.add(c.by);
     if (c.authorized_by != null) people.add(c.authorized_by);
   }
+  // #1686 (proposed, "corte-con-detalle"): each void, remake and reversed payment, one row each
+  const voidsAll = voidItems(
+    sold,
+    ours.filter((_, i) => sales[i] != null),
+  );
+  const voidsKept = keepBiggest(voidsAll, (v) => BigInt(v.amount));
+  const remakesAll = remakeItems(sold);
+  const remakesKept = keepBiggest(remakesAll, (m) => BigInt(m.waste_cost ?? 0));
+  const tipPaidTo = new Map(unearned.map((r) => [r.payment_id, r.staff_id]));
+  const reversals = reversedPayments(reversedHere, taken, tipPaidTo);
+  const reversalsKept = keepBiggest(reversals, (r) => BigInt(r.amount) + BigInt(r.tip));
+  for (const who of peopleOf(voidsKept, remakesKept, reversalsKept)) people.add(who);
   const staff_names: Record<string, string> = {};
   for (const id of people) {
     const name = input.names[id];
@@ -199,6 +221,14 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     remakes_count: remakes.count,
     remakes_cost: remakes.cost,
     remakes_without_cost: remakes.withoutCost,
+    void_items: voidsKept,
+    void_items_omitted: omittedOf(voidsAll),
+    remake_items: remakesKept,
+    remake_items_omitted: omittedOf(remakesAll),
+    reversed_payments_count: reversals.length,
+    reversed_payments_amount: cappedSum(reversals.map((r) => r.amount)),
+    reversed_payments: reversalsKept,
+    reversed_payments_omitted: omittedOf(reversals),
     // #1632 (proposed): what this drawer paid out to waiters, and what of its tips is owed
     tips_paid_to_waiters: cappedSum(
       movements.filter((m) => m.kind === 'tip_payout').map((m) => m.amount),
@@ -210,6 +240,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
     tips_paid_reversed_items: unearnedKept,
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,
+    dish_refunds: cappedSum(refunds.map((r) => r.amount)),
+    dish_refund_tips: cappedSum(refunds.map((r) => r.tip)),
+    dish_refund_items: refundsKept,
+    dish_refund_items_omitted: refunds.length - refundsKept.length,
     by_method: byMethod,
     cash_movements: movements,
     safe_drops: drops,
@@ -410,9 +444,17 @@ export function courtesyItems(closed: readonly Order[]): {
   return { all, kept: all.filter((_, i) => keep.has(i)) };
 }
 
-/** The corte as the lines of a 58 mm ticket, for reading on the screen (the paper is the same). */
-export function shiftReportLines(report: ShiftReport, context: TicketContext, nowIso: string) {
-  const ticket = shiftReportTicket({ report, printedAt: nowIso, context });
+/**
+ * The corte as the lines of a 58 mm ticket, for reading on the screen (the paper is the same).
+ * `detail` false (#1686): each case's total without its rows, which the screen lists in groups.
+ */
+export function shiftReportLines(
+  report: ShiftReport,
+  context: TicketContext,
+  nowIso: string,
+  detail = true,
+) {
+  const ticket = shiftReportTicket({ report, printedAt: nowIso, context, detail });
   return ticketToText(composeTicket(ticket, previewProfile(58)));
 }
 

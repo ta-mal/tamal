@@ -105,6 +105,7 @@ def _own_location(device: PosDevice, location_id: UUID) -> None:
         raise not_found("location")
 
 
+# TODO: #1688 include bills another device refunded a dish of into this register's shift.
 def _snapshot(reader: Reader, scope: SnapshotScope, clock: PosClock) -> PosSnapshot:
     catalog, docs = scope.catalog, scope.documents
     return PosSnapshot(
