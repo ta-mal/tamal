@@ -18,7 +18,8 @@ export async function refreshStaff(
     const snapshot = await api.call('getPosSnapshot', {
       query: { location_id: paired.location.id },
     });
-    await tablet.saveStaff(snapshot.staff, snapshot.generated_at);
+    // #1764: never over a newer list a pull merged while this download was on its way
+    await tablet.replaceStaff(snapshot.staff, snapshot.generated_at);
     return 'ok';
   } catch (error) {
     const reason = unpairedBy(error);

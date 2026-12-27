@@ -8,6 +8,8 @@ import { messageOf } from '../useOrderActions';
 
 const T = S.pos.cash;
 
+// TODO: #1776 read on the server's clock (onServerClock) in the location's time zone, as the
+// opening line does
 export const time = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 

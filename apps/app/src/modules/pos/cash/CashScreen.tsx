@@ -27,7 +27,7 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
-import { OpenedLine, StaffTodayRow } from './ShiftHead';
+import { OpenedLine, StaffTodayRow, StaleShiftNotice, useShiftDay } from './ShiftHead';
 import { Ledger } from './Ledger';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
@@ -137,6 +137,9 @@ export function CashScreen() {
       stopped = true;
     };
   }, [finished, changes, outbox, writes]);
+  // #1770 (proposed, "caja-de-ayer"): the open drawer's business day against today's, on the
+  // server's clock; read here, before any early return, and again every minute
+  const day = useShiftDay(desk?.shift ?? null, desk?.location ?? null);
   const recountable = (shift: Shift | null) =>
     shift !== null &&
     pos !== null &&
@@ -252,6 +255,7 @@ export function CashScreen() {
             shift={desk.shift}
             staffNames={desk.staffNames}
             permissions={pos?.permissions ?? []}
+            day={day}
           />
           <StaffTodayRow />
         </div>
@@ -266,6 +270,16 @@ export function CashScreen() {
           {T.close}
         </button>
       </header>
+      {/* #1770 (proposed, "caja-de-ayer"): yesterday's drawer says so, and closes from here */}
+      {panel?.kind !== 'close' && (
+        <StaleShiftNotice
+          day={day}
+          disabled={desk.expected === null}
+          onClose={() => {
+            setPanel({ kind: 'close' });
+          }}
+        />
+      )}
       {desk.expected === null && (
         <p className="alert alert-error" role="alert" data-testid="cash-too-big">
           {T.tooBig}
