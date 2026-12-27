@@ -73,7 +73,12 @@ def _tax_included(request: dict[str, Any]) -> dict[str, Any]:
 def _discount_amount(request: dict[str, Any]) -> dict[str, Any]:
     raw = request["discount"]
     discount = None if raw is None else Discount.model_validate(raw)
-    return {"result": str(money.discount_amount(int(request["base"]), discount))}
+    # #1744: the line's quantity, for a courtesy on some of its units (left out: the order's)
+    qty = request.get("qty")
+    amount = money.discount_amount(
+        int(request["base"]), discount, qty=None if qty is None else Decimal(qty)
+    )
+    return {"result": str(amount)}
 
 
 def _round_half_up(request: dict[str, Any]) -> dict[str, Any]:

@@ -21,7 +21,7 @@ import {
   totalsMatch,
 } from './index';
 import { anOrder, fromUnits } from './testing/arbitraries';
-import { check, line, modifier, order as anOrderOf } from './testing/build';
+import { check, line, modifier, order as anOrderOf, STAFF, T0 } from './testing/build';
 import {
   aBrokenDiscount,
   aDiscountAtALimit,
@@ -289,6 +289,33 @@ describe.skipIf(!canAskPython)('against the Python reference', () => {
         expect((await ask(base, discount)).ok).toBe(false);
         expect(() => discountAmount(base as Centavos, discount as Discount)).toThrow(MoneyError);
       }),
+      runs(10),
+    );
+  }, 120_000);
+
+  it('takes a courtesy on some of a line units like the server (#1744)', async () => {
+    const lineQty = fc.oneof(
+      fc.integer({ min: 1, max: 9999 }).map(String),
+      fc.constantFrom('1.5', '2.000', '0.25', '999999999999', '3.000001'),
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        anyCentavos,
+        fc.integer({ min: 1, max: 9999 }),
+        lineQty,
+        async (base, qty, of) => {
+          const discount = { kind: 'courtesy', qty, reason_code: 'promo', at: T0, by: STAFF };
+          const answer = await python.ask('discount_amount', {
+            base: String(base),
+            discount,
+            qty: of,
+          });
+          expect(answer.ok).toBe(true);
+          agreeOnResult(answer, () =>
+            discountAmount(base as Centavos, discount as Discount, decimal(of)),
+          );
+        },
+      ),
       runs(10),
     );
   }, 120_000);
