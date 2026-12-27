@@ -2097,6 +2097,9 @@ export const S = {
       // propinas is never corrected; a correction another tablet wrote of one counts nowhere.
       payoutFixIgnored:
         'No cuenta en el cajón: un pago de propinas no se corrige. Si se pagó de más o de menos, se verá al contar.',
+      // DECISION (proposed, recommended default, 2026-12-27, #1760 "corrige-su-cajon"): a
+      // correction counts only when it corrects a movement of this drawer the server stored.
+      fixElsewhere: 'No cuenta en el cajón: corrige un movimiento que este cajón no tiene.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474): the close sheet receives it
       // too; a close that leaves some is a manager's.
       handInsCloseBlocked:
