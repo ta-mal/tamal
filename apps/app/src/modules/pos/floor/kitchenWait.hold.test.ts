@@ -8,8 +8,9 @@ import { kitchenWaitOf } from './kitchenWait';
 /**
  * #1714 with #1712: the tile's two counts never overlap. "2 de 3 listos" counts the plates the
  * kitchen has (sent); the mains held "En espera" are not in the kitchen, so they are in neither
- * number, and the tile's facts say "2 en espera" for them. Once every sent dish is done the tile
- * says "Lista para servir" while the mains still wait to be fired.
+ * number, and the tile's facts say "1 en espera" for them (the tile counts lines: #1726). Once
+ * every sent dish is done the tile says "Lista para servir" while the mains still wait to be
+ * fired.
  */
 const at = (minutes: number) => new Date(T0_MS + minutes * MINUTE).toISOString();
 const KITCHEN = id(700);
