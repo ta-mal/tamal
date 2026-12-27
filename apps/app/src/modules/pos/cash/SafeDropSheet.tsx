@@ -58,6 +58,7 @@ export function SafeDropSheet({
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const otherId = useId();
+  // TODO: #1669 "Todo menos fondo" records expected less float, so a shortage moves to the safe
   const choices = dropChoices(cashNow, float).map((c) => ({
     ...c,
     key: c.rest ? 'rest' : String(c.amount),
