@@ -103,26 +103,28 @@ def test_a_correction_of_such_a_correction_changes_nothing_either() -> None:
     held = _arrive([CARD], payout, first, second)
     assert held[second.id].flags == [SyncFlag.tip_amount_mismatch]
     assert _expected([CARD], list(held.values())) == PAID
-    # a loop of forged corrections reaches no payout and still counts (a cashier's corrections)
+    # #1760 (proposed, "corrige-su-cajon"): a loop of forged corrections corrects nothing in the
+    # drawer, so it counts nowhere either (it counted until #1760)
     a = _fix(3, 700, uid(4, 4))
     b = _fix(4, 300, a.id)
-    assert _expected([CARD], [payout, a, b]) == PAID + 1000
+    assert _expected([CARD], [payout, a, b]) == PAID
 
 
 def test_a_correction_in_another_drawer_of_a_payout_changes_nothing_once_marked() -> None:
     # the payout is the other register's; a forged correction names this drawer. Each corte and
-    # tablet holds only its own drawer's movements, so the mark it got on arrival decides
+    # tablet holds only its own drawer's movements; #1760: its target is not one of them, so it
+    # counts nowhere, marked or not
     payout = _to(WAITER, into=OTHER)
     fix = _fix(1, TIP + 5000, payout.id)
     held = _arrive([CARD], payout, fix)
     assert held[fix.id].flags == [SyncFlag.tip_amount_mismatch]
     assert _expected([CARD], [held[fix.id]]) == 150000
     assert _expected([CARD], list(held.values())) == 150000
-    # arriving ahead of the payout it has no target the server holds: a manager's, and it counts
-    # (TODO #1760 in tip_payout.py)
+    # arriving ahead of the payout it has no target the server holds: a manager's; #1760: and
+    # it counts nowhere, its target not in this drawer (it counted until #1760)
     early = _arrive([CARD], fix)
     assert early[fix.id].flags == [SyncFlag.permission_missing]
-    assert _expected([CARD], [early[fix.id]]) == 150000 + TIP + 5000
+    assert _expected([CARD], [early[fix.id]]) == 150000
 
 
 def test_a_correction_of_another_movement_still_counts() -> None:

@@ -207,7 +207,10 @@ class PushContext:
     """#1524: the stored movements the push's corrections point at (`corrects_id`), by id, as the
     server holds them (with their flags): a correction of a receipt of another open shift's cash
     (`table_cash.is_cross_receipt`) that names a shift the server holds closed is a manager's.
-    `merge_push` also looks among the stored and pushed movements it is given."""
+    #1760: and, when a target is itself a correction, the movements its chain points at in turn
+    (the real API loads `CHAIN_HOPS` links), so a correction of a payout through a chain is
+    flagged `tip_amount_mismatch`. `merge_push` also looks among the stored and pushed
+    movements it is given."""
 
     refused_cash: frozenset[UUID] = frozenset()
     """#1524: the push's cash movements the server refuses before writing (another location's,

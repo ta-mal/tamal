@@ -303,6 +303,8 @@ export const paper = {
     authorizedBy: (name: string) => `Autorizó ${name}`,
     // #1758 (proposed, "pago-sin-corregir"): a correction of a tip payout counts nowhere
     payoutFixIgnored: 'No cuenta: un pago de propinas no se corrige',
+    // #1760 (proposed, "corrige-su-cajon"): nor one that corrects no movement of this drawer
+    fixElsewhere: 'No cuenta: corrige un movimiento que este cajón no tiene',
     paidIntoClosed: 'COBROS A TURNOS CERRADOS',
     movedSales: 'VENTAS MOVIDAS DESPUÉS DEL CIERRE',
     // Wording proposed in contract 03 section 5.5 rule 8, not yet approved.

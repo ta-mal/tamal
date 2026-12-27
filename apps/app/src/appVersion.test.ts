@@ -178,6 +178,16 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.27.0')).toBe(true);
   });
 
+  // #1760 (proposed, recommended default "corrige-su-cajon"): an app from before 0.30.0 adds to
+  // its drawer a correction that corrects nothing in it: one of a tip payout (#1758), of another
+  // drawer's movement, of one it never got or the server refused, or a forged loop. Its "Efectivo
+  // en caja ahora" and the "Debía haber" its close shows and prints would differ from the
+  // server's corte, so the cashier counts against another number. 0.30.0 is the first that reads
+  // them as the server does (0.28.0 is open PR #1735's, 0.29.0 open PR #1752's).
+  it('is 0.30.0 or newer, so a correction that corrects nothing in a drawer never counts in it', () => {
+    expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

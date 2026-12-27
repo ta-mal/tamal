@@ -356,6 +356,32 @@ def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> di
     return {payment_id: movement_id for payment_id, movement_id in rows}
 
 
+CHAIN_HOPS = 16
+"""#1760: how many links of a chain of corrections a push reads past each correction's own
+target (one query per link, for every correction of the push at once). A tablet corrects no
+correction, so an honest push reads none; past the limit a forged chain is only left unflagged
+(it still counts in no drawer: `correction_chain.uncounted_corrections`)."""
+
+
+def load_corrected(conn: Conn, device_id: UUID, aims: Iterable[UUID]) -> dict[UUID, CashMovement]:
+    """#1524: the stored movements a push's corrections point at (`aims`), by id, with their
+    flags; #1760: and, for each that is itself a correction, the movements its chain points at
+    in turn, up to `CHAIN_HOPS` links, so a correction of a payout through a chain is flagged
+    (`PushContext.corrected`)."""
+    found: dict[UUID, CashMovement] = {}
+    wanted = sorted(set(aims), key=str)
+    for _ in range(CHAIN_HOPS + 1):
+        if not wanted:
+            break
+        got = load_documents(
+            conn, device_id, orders=(), shifts=(), cash_movements=wanted, pin_sessions=()
+        ).cash_movements
+        found |= got
+        nexts = {m.corrects_id for m in got.values() if m.corrects_id is not None}
+        wanted = sorted(nexts - found.keys(), key=str)
+    return found
+
+
 MAX_TIP_PAYMENTS = 2000
 MAX_TIP_ORDERS = 1000
 MAX_TIP_PAYOUTS = 500

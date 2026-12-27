@@ -1,0 +1,105 @@
+{
+  "about": "#1760 (proposed, recommended default \"corrige-su-cajon\", follow-up of #1758 \"pago-sin-corregir\"): which corrections count in a drawer's expected cash. A correction counts only when, through its chain of corrections, it corrects a movement of its own drawer that is not a tip payout (the tablet writes a correction in its movement's shift and never of a payout). One that reaches a payout, or that the server marked `tip_amount_mismatch`, is \"payout\"; one whose chain leaves the drawer (a movement of another drawer, one not held yet, never sent or refused) or loops is \"elsewhere\". Neither counts. Read from the drawer's own movements alone, so any arrival order and any number of devices end the same. Read by packages/pos-core/tests/test_payout_correction_followups_1760.py (server: `uncounted_corrections`, `expected_cash_of`), apps/app/src/local/uncountedCorrections.vectors.test.ts (tablet: `uncountedCorrections`, `expectedCashOf`, `expectedCash`) and packages/tickets/src/uncounted.vectors.test.ts (the paper corte). A movement's id is n written as 00000000-0000-4000-8000-<n, 12 digits>. Drawer A opens with `float`; `drawer` is A's expected cash with no sales, `uncounted` A's corrections that do not count, by n. `arrivals`: the drawer read with only the movements listed (what a reader holds before the rest arrives): a correction the whole case leaves out counts nowhere there either, so no order of arrival ever counts it.",
+  "float": 150000,
+  "cases": [
+    {
+      "name": "a correction of a payout of the drawer does not count",
+      "movements": [
+        { "n": 801, "kind": "tip_payout", "amount": 3683, "drawer": "A" },
+        { "n": 802, "kind": "correction", "amount": 8683, "corrects": 801, "drawer": "A" }
+      ],
+      "uncounted": { "802": "payout" },
+      "drawer": 146317
+    },
+    {
+      "name": "a correction of a cash out counts",
+      "movements": [
+        { "n": 803, "kind": "cash_out", "amount": 2000, "drawer": "A" },
+        { "n": 804, "kind": "correction", "amount": 500, "corrects": 803, "drawer": "A" }
+      ],
+      "uncounted": {},
+      "drawer": 148500
+    },
+    {
+      "name": "a correction of a correction of a cash out counts too",
+      "movements": [
+        { "n": 803, "kind": "cash_out", "amount": 2000, "drawer": "A" },
+        { "n": 804, "kind": "correction", "amount": 500, "corrects": 803, "drawer": "A" },
+        { "n": 805, "kind": "correction", "amount": -200, "corrects": 804, "drawer": "A" }
+      ],
+      "uncounted": {},
+      "drawer": 148300
+    },
+    {
+      "name": "a chain of corrections that reaches the payout does not count",
+      "movements": [
+        { "n": 801, "kind": "tip_payout", "amount": 3683, "drawer": "A" },
+        { "n": 802, "kind": "correction", "amount": 8683, "corrects": 801, "drawer": "A" },
+        { "n": 806, "kind": "correction", "amount": -20000, "corrects": 802, "drawer": "A" }
+      ],
+      "uncounted": { "802": "payout", "806": "payout" },
+      "drawer": 146317,
+      "arrivals": [[806, 801], [806, 802], [806]]
+    },
+    {
+      "name": "a correction in this drawer of another drawer's payout does not count, before or after the payout arrives",
+      "movements": [
+        { "n": 811, "kind": "tip_payout", "amount": 3683, "drawer": "B" },
+        { "n": 812, "kind": "correction", "amount": 8683, "corrects": 811, "drawer": "A" }
+      ],
+      "uncounted": { "812": "elsewhere" },
+      "drawer": 150000,
+      "arrivals": [[812]]
+    },
+    {
+      "name": "a chain whose middle link is in another drawer does not count",
+      "movements": [
+        { "n": 801, "kind": "tip_payout", "amount": 3683, "drawer": "A" },
+        { "n": 813, "kind": "correction", "amount": 8683, "corrects": 801, "drawer": "B" },
+        { "n": 814, "kind": "correction", "amount": -20000, "corrects": 813, "drawer": "A" }
+      ],
+      "uncounted": { "814": "elsewhere" },
+      "drawer": 146317,
+      "arrivals": [[814], [814, 801]]
+    },
+    {
+      "name": "a correction of a movement nobody holds (never sent, or refused) does not count",
+      "movements": [
+        { "n": 803, "kind": "cash_out", "amount": 2000, "drawer": "A" },
+        { "n": 815, "kind": "correction", "amount": 5000, "corrects": 899, "drawer": "A" }
+      ],
+      "uncounted": { "815": "elsewhere" },
+      "drawer": 148000
+    },
+    {
+      "name": "a forged loop of corrections corrects nothing and does not count",
+      "movements": [
+        { "n": 801, "kind": "tip_payout", "amount": 3683, "drawer": "A" },
+        { "n": 816, "kind": "correction", "amount": 700, "corrects": 817, "drawer": "A" },
+        { "n": 817, "kind": "correction", "amount": 300, "corrects": 816, "drawer": "A" },
+        { "n": 818, "kind": "correction", "amount": 900, "corrects": 818, "drawer": "A" }
+      ],
+      "uncounted": { "816": "elsewhere", "817": "elsewhere", "818": "elsewhere" },
+      "drawer": 146317
+    },
+    {
+      "name": "a correction the server marked tip_amount_mismatch does not count",
+      "movements": [
+        { "n": 819, "kind": "correction", "amount": 8683, "corrects": 811, "drawer": "A", "marked": true }
+      ],
+      "uncounted": { "819": "payout" },
+      "drawer": 150000
+    },
+    {
+      "name": "a correction of a correction the server marked does not count",
+      "movements": [
+        { "n": 811, "kind": "tip_payout", "amount": 3683, "drawer": "B" },
+        { "n": 822, "kind": "correction", "amount": 500, "corrects": 811, "drawer": "A", "marked": true },
+        { "n": 823, "kind": "correction", "amount": 900, "corrects": 822, "drawer": "A" }
+      ],
+      "uncounted": { "822": "payout", "823": "payout" },
+      "drawer": 150000,
+      "arrivals": [[823]]
+    }
+  ]
+}

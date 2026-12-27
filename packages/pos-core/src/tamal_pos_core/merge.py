@@ -987,12 +987,14 @@ def merge_cash_movement(
     shift: Shift | None = None,
     signed: CashMovement | None = None,
     target: CashMovement | None = None,
+    held: Callable[[UUID], CashMovement | None] | None = None,
 ) -> Merged[CashMovement]:
     """Append-only: the first version of an id wins, and so do the flags it got when it
     arrived. `signed` (#1023): `pushed` before its far-off instants were held at the edge; the
     manager's proof signs the time as the device wrote it. `shift` is the movement's shift when
     the server has it; it is how a movement of another location is recognized. `target` (#1524):
-    the movement a correction points at, when the server holds it."""
+    the movement a correction points at, when the server holds it; `held` (#1760): the others
+    it holds, by id, to follow a chain of corrections."""
     _same_id(stored, pushed)
     entity = PushEntity.cash_movement
     if shift is not None and shift.location_id != ctx.location_id:
@@ -1002,7 +1004,7 @@ def merge_cash_movement(
             entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
         )
         return Merged(document=stored, result=result)
-    raised = flags_of_cash_movement(pushed, ctx, target)
+    raised = flags_of_cash_movement(pushed, ctx, target, held)
     sent_times = signed_times(acts_of_cash_movement(signed)) if signed is not None else None
     if _unproven(acts_of_cash_movement(pushed), ctx, sent_times):
         raised.add(SyncFlag.identity_unverified)
