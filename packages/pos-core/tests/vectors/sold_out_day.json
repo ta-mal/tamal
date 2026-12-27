@@ -1,0 +1,56 @@
+{
+  "about": "#1728 (proposed, recommended default \"agotado-por-hoy\", waiter loop r32): a dish marked agotado \"Por hoy\" (`until: day_end`, the default) is sold out until the start of the location's next business day, the boundary the corte uses (`business_day_cutoff` in the location's time zone), never the tablet's midnight; \"Hasta que lo quite\" (`until: removed`) stays until someone puts it back. `ends`: the instant a mark stamped `changed_at` ends by itself (`tamal_pos_core.availability.sold_out_ends_at`, `app.sold_out_ends_at`, the tablet's `soldOutEndsAt`). `shown`: whether a dish is for sale at `now` (the server's clock) when its mark says `available` and ends at `ends_at` (null: until removed). `stands` and `orders`: which of two marks of one dish stands: the latest clock; at an equal clock sold out over back and \"Hasta que lo quite\" over \"Por hoy\"; then the greater `by` (who marked); every order of arrival ends with `ends`. The server (pos-core, the mock, the database) and the tablet (`soldOutDay.vectors.test.ts`) read these cases alike.",
+  "ends": [
+    { "name": "a night mark ends at the next morning's cutoff", "changed_at": "2026-12-26T21:04:00-06:00", "timezone": "America/Mexico_City", "cutoff": "05:00", "ends_at": "2026-12-27T11:00:00Z" },
+    { "name": "after midnight, before the cutoff, it is still last night's day", "changed_at": "2026-12-27T02:30:00-06:00", "timezone": "America/Mexico_City", "cutoff": "05:00", "ends_at": "2026-12-27T11:00:00Z" },
+    { "name": "at the cutoff a new day starts", "changed_at": "2026-12-27T05:00:00-06:00", "timezone": "America/Mexico_City", "cutoff": "05:00", "ends_at": "2026-12-28T11:00:00Z" },
+    { "name": "a cutoff at midnight", "changed_at": "2026-12-26T23:59:00-06:00", "timezone": "America/Mexico_City", "cutoff": "00:00", "ends_at": "2026-12-27T06:00:00Z" },
+    { "name": "another zone (Cancun, UTC-5)", "changed_at": "2026-12-26T23:00:00-05:00", "timezone": "America/Cancun", "cutoff": "05:00", "ends_at": "2026-12-27T10:00:00Z" },
+    { "name": "the night daylight saving starts (Tijuana)", "changed_at": "2026-03-07T21:00:00-08:00", "timezone": "America/Tijuana", "cutoff": "05:00", "ends_at": "2026-03-08T12:00:00Z" },
+    { "name": "a cutoff with minutes", "changed_at": "2026-12-26T21:04:00-06:00", "timezone": "America/Mexico_City", "cutoff": "04:30", "ends_at": "2026-12-27T10:30:00Z" }
+  ],
+  "shown": [
+    { "name": "por hoy, a second before the cutoff", "available": false, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T10:59:59Z", "shown": false },
+    { "name": "por hoy, at the cutoff", "available": false, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T11:00:00Z", "shown": true },
+    { "name": "por hoy, past the tablet's midnight but before the cutoff", "available": false, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T06:30:00Z", "shown": false },
+    { "name": "hasta que lo quite, two days later", "available": false, "ends_at": null, "now": "2026-12-29T18:00:00Z", "shown": false },
+    { "name": "a dish for sale", "available": true, "ends_at": null, "now": "2026-12-27T11:00:00Z", "shown": true }
+  ],
+  "stands": [
+    { "name": "equal clock, hasta que lo quite over por hoy", "held": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "stands": true },
+    { "name": "equal clock, por hoy under hasta que lo quite", "held": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "stands": false },
+    { "name": "equal clock and kind, the greater person stands", "held": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:00:00Z" }, "stands": true },
+    { "name": "equal clock and kind, the lesser person does not", "held": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "stands": false },
+    { "name": "a later por hoy over an older hasta que lo quite", "held": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:01:00Z" }, "stands": true },
+    { "name": "back at an equal clock never beats either kind", "held": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": true, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:00:00Z" }, "stands": false },
+    { "name": "the same mark twice", "held": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "incoming": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }, "stands": true }
+  ],
+  "orders": [
+    {
+      "name": "two cooks and a manager at one instant",
+      "marks": [
+        { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:00:00Z" },
+        { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" },
+        { "available": true, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000c", "at": "2026-12-26T21:00:00Z" }
+      ],
+      "ends": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" }
+    },
+    {
+      "name": "out for tonight, back, out until removed",
+      "marks": [
+        { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" },
+        { "available": true, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:10:00Z" },
+        { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:20:00Z" }
+      ],
+      "ends": { "available": false, "until": "removed", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:20:00Z" }
+    },
+    {
+      "name": "two cooks mark por hoy at one instant",
+      "marks": [
+        { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000a", "at": "2026-12-26T21:00:00Z" },
+        { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:00:00Z" }
+      ],
+      "ends": { "available": false, "until": "day_end", "by": "00000000-0000-0000-0000-00000000000b", "at": "2026-12-26T21:00:00Z" }
+    }
+  ]
+}

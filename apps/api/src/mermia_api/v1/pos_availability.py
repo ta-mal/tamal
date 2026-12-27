@@ -19,6 +19,11 @@
   `changed_at` wins in any order of arrival; an older one is answered `applied: false` with what
   stands. So the route is safe to send twice and a tablet that was offline sends its marks later.
 - Like the push it never answers `426`: a mark made offline with an old app must still arrive.
+- **#1728 (v0.168.0, proposed, "agotado-por-hoy"): "Por hoy" or "Hasta que lo quite".** `until`
+  (default `day_end`) goes to the database, which writes when a mark "Por hoy" ends (the start of
+  the location's next business day); the answer's `is_available` is as of the server's clock and
+  `sold_out` says who, since when and until when. A manager's proof of "Hasta que lo quite" signs
+  `item_sold_out_kept`. The audit row says which way the mark came (#1671).
 """
 
 import datetime as dt
@@ -33,10 +38,15 @@ from fastapi import APIRouter, Depends
 from mermia_api.pos import push_store
 from mermia_api.server_secret import UnknownSecretVersion
 from tamal_contracts import pin
-from tamal_contracts.availability import ItemAvailability, ItemAvailabilityRequest, proof_subject
+from tamal_contracts.availability import (
+    ItemAvailability,
+    ItemAvailabilityRequest,
+    SoldOut,
+    proof_subject,
+)
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.pos import PinSession, SyncFlag
-from tamal_pos_core.availability import kitchen_mark_in_window
+from tamal_pos_core.availability import kitchen_mark_in_window, shown_available
 from tamal_pos_core.identity import session_is_proven
 
 from .errors import ApiError, forbidden, not_found, unauthenticated, unavailable
@@ -125,7 +135,7 @@ def _who(
     message = pin.authorization_message(
         body.authorized_by,
         device_id,
-        proof_subject(body.is_available),
+        proof_subject(body.is_available, body.until),
         menu_item_id,
         body.changed_at,
     )
@@ -159,10 +169,21 @@ def set_item_availability(
             sealed = push_store.sealed_pin_keys(conn, device.id)
             keys = secrets.proof_keys(known, sealed)
             who = _who(conn, known.tenant_id, device.id, menu_item_id, body, keys, received_at)
-            # TODO: #1671 the audit row says which way (a manager's PIN or the cook's session).
+            # #1671: the audit row says which way the mark came, and which PIN session.
+            session = body.pin_session
             row = conn.execute(
-                "select * from app.pos_set_item_availability(%s, %s, %s, %s, %s)",
-                (device.id, menu_item_id, body.is_available, body.changed_at, who),
+                """select is_available, changed_at, applied, sold_out_until, sold_out_by
+                   from app.pos_set_item_availability(%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (
+                    device.id,
+                    menu_item_id,
+                    body.is_available,
+                    body.changed_at,
+                    who,
+                    body.until.value,
+                    "manager_pin" if session is None else "pin_session",
+                    None if session is None else session.id,
+                ),
             ).fetchone()
     except push_store.UnknownDevice:  # its token gone between the lookup and the write
         raise unauthenticated() from None
@@ -180,9 +201,15 @@ def set_item_availability(
         log.warning("pos availability: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
     assert row is not None
-    is_available, changed_at, applied = row
+    held, changed_at, applied, ends_at, by = row
+    # #1728: as of the server's clock: a mark "Por hoy" of an earlier business day reads for sale.
+    is_available = shown_available(held, ends_at, dt.datetime.now(dt.UTC))
     return ItemAvailability(
-        menu_item_id=menu_item_id, is_available=is_available, changed_at=changed_at, applied=applied
+        menu_item_id=menu_item_id,
+        is_available=is_available,
+        changed_at=changed_at,
+        applied=applied,
+        sold_out=None if is_available else SoldOut(since=changed_at, ends_at=ends_at, by=by),
     )
 
 

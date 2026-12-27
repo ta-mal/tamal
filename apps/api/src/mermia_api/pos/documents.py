@@ -10,7 +10,9 @@ What a device at the location sees of each thing:
 
 - `MenuItem.price` and `tax_rate`: the location's price in effect today (the latest
   `effective_from` that applies); the tax rate is the price's, else the tenant's default.
-  `station_id` and `is_available` are the location's (`menu_item_location`), and the station only
+  `station_id` and `is_available` are the location's (`menu_item_location`); since #1728 a mark
+  "Por hoy" whose `sold_out_until` has passed on the server's clock (`app.now`, else `now()`)
+  reads available, and `sold_out` says who marked it, when, and when it ends; the station only
   when it is an active station of this location; `modifier_group_ids` only the active groups, in
   the order they are asked (TM-289: what a fresh snapshot leaves out, a pull leaves out too).
   `has_recipe`: a confirmed recipe in effect today. `description` and `allergens` (#1544): the
@@ -65,7 +67,8 @@ TODO: #305 onboarding saves the tenant's POS settings before any device pairs.""
 _MENU_ITEM = f"""
 select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
        coalesce(pr.tax_rate, (t.settings ->> 'default_tax_rate')::numeric, 0.16),
-       st.id, i.sku, i.sort_order, i.is_active, coalesce(ml.is_available, true),
+       st.id, i.sku, i.sort_order, i.is_active,
+       coalesce(ml.is_available, true) or coalesce(ml.sold_out_until <= h.now_, false),
        exists (select 1 from public.recipe r
                where r.tenant_id = i.tenant_id and r.menu_item_id = i.id
                  and r.status = 'confirmed'
@@ -77,11 +80,15 @@ select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
              where mg.tenant_id = i.tenant_id and mg.menu_item_id = i.id and g.is_active
              order by mg.sort_order, g.id),
        i.open_price, i.sold_by_weight, i.min_weight_kg, i.min_price,
-       i.description, i.allergens
+       i.description, i.allergens,
+       ml.availability_changed_at, ml.sold_out_until, ml.sold_out_by
 from {_IDS}
 join public.menu_item i on i.tenant_id = %(tenant)s and i.id = x.id
 join public.tenant t on t.id = i.tenant_id
-cross join (select app.business_today(%(location)s) as today) h
+cross join (
+  select app.business_today(%(location)s) as today,
+         coalesce(nullif(current_setting('app.now', true), '')::timestamptz, now()) as now_
+) h
 left join lateral (
   select p.price_gross, p.tax_rate from public.menu_item_price p
   where p.tenant_id = i.tenant_id and p.location_id = %(location)s and p.menu_item_id = i.id
@@ -124,6 +131,7 @@ def menu_items(
             version=r[13], modifier_group_ids=list(r[14]), open_price=r[15],
             sold_by_weight=r[16], min_weight_kg=r[17], min_price=r[18],
             description=r[19], allergens=list(r[20]),
+            sold_out=None if r[11] else c.SoldOut(since=r[21], ends_at=r[22], by=r[23]),
         )
         for r in rows
     ]  # fmt: skip

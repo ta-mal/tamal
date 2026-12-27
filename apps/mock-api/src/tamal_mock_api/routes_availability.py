@@ -5,6 +5,10 @@ arrival. The dish row changes like a back-office edit, so every device sees it i
 
 #1664 (contract v0.145.0, proposed, "cocina-agota"): a cook marks it from Cocina with their own PIN
 session and no manager's PIN; the person needs `pos.sold_out` either way.
+
+#1728 (contract v0.168.0, proposed, "agotado-por-hoy"): a mark "Por hoy" (`until: day_end`, the
+default) ends at the start of the demo location's next business day; the dish's document carries
+`sold_out` (who, since, until when) and the answer reads `is_available` on the server's clock.
 """
 
 import datetime as dt
@@ -17,15 +21,24 @@ from tamal_contracts import pin
 from tamal_contracts.availability import (
     ItemAvailability,
     ItemAvailabilityRequest,
+    SoldOut,
+    SoldOutUntil,
     proof_subject,
 )
+from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import demo
 from tamal_mock_api.devices import DEVICES, Caller, proof_keys
 from tamal_mock_api.kit import ApiError, DeviceAuth, device_bearer, forbidden, not_found
 from tamal_mock_api.state import STATE
-from tamal_pos_core.availability import Mark, kitchen_mark_in_window, mark_stands
+from tamal_pos_core.availability import (
+    Mark,
+    kitchen_mark_in_window,
+    mark_stands,
+    shown_available,
+    sold_out_ends_at,
+)
 from tamal_pos_core.identity import session_is_proven
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
@@ -55,7 +68,7 @@ def _who(menu_item_id: UUID, body: ItemAvailabilityRequest, caller: Caller) -> U
         message = pin.authorization_message(
             body.authorized_by,
             caller.device.id,
-            proof_subject(body.is_available),
+            proof_subject(body.is_available, body.until),
             menu_item_id,
             body.changed_at,
         )
@@ -107,19 +120,50 @@ def set_item_availability(
         )
     at = body.changed_at
     held = STATE.availability_clock.get(menu_item_id)
-    # The latest clock stands; an equal clock with another value: sold out wins, whatever
-    # arrived first (the rule of `tamal_pos_core.availability`, the database's too).
-    standing = None if held is None else Mark(item.is_available, held)
-    if held is not None and not mark_stands(standing, Mark(body.is_available, at)):
-        return ItemAvailability(
-            menu_item_id=menu_item_id,
-            is_available=item.is_available,
-            changed_at=held,
-            applied=False,
-        )
-    if item.is_available != body.is_available:
-        STATE.change_menu_item(item.model_copy(update={"is_available": body.is_available}))
+    # The latest clock stands; an equal clock: sold out wins, then (#1728) "Hasta que lo quite"
+    # over "Por hoy", then the greater person, whatever arrived first (the rule of
+    # `tamal_pos_core.availability`, the database's too).
+    mark = Mark(body.is_available, at, body.until, None if body.is_available else who)
+    standing = None if held is None else _held(item, held)
+    if held is not None and standing is not None and not mark_stands(standing, mark):
+        return _answer(item, held, applied=False, now=now)
+    # The same mark again (each stands over the other) changes nothing, so no new version.
+    if standing is None or not mark_stands(mark, standing):
+        sold_out = None
+        if not body.is_available:
+            here = STATE.location[1]
+            ends = (
+                sold_out_ends_at(at, here.timezone, here.business_day_cutoff)
+                if body.until is SoldOutUntil.day_end
+                else None
+            )
+            sold_out = SoldOut(since=at, ends_at=ends, by=who)
+        item = item.model_copy(update={"is_available": body.is_available, "sold_out": sold_out})
+        STATE.change_menu_item(item)
     STATE.availability_clock[menu_item_id] = at
+    return _answer(item, at, applied=True, now=now)
+
+
+def _held(item: MenuItem, clock: dt.datetime) -> Mark:
+    """The mark that stands for the dish, from its document (a back office mark, or one with no
+    `sold_out`, lasts until put back)."""
+    out = item.sold_out
+    if item.is_available or out is None:
+        return Mark(item.is_available, clock, SoldOutUntil.removed, None)
+    until = SoldOutUntil.removed if out.ends_at is None else SoldOutUntil.day_end
+    return Mark(False, clock, until, out.by)
+
+
+def _answer(
+    item: MenuItem, clock: dt.datetime, *, applied: bool, now: dt.datetime
+) -> ItemAvailability:
+    """What stands, as of the server's clock (#1728: a mark "Por hoy" that ended reads true)."""
+    ends = None if item.sold_out is None else item.sold_out.ends_at
+    available = shown_available(item.is_available, ends, now)
     return ItemAvailability(
-        menu_item_id=menu_item_id, is_available=body.is_available, changed_at=at, applied=True
+        menu_item_id=item.id,
+        is_available=available,
+        changed_at=clock,
+        applied=applied,
+        sold_out=None if available else item.sold_out,
     )

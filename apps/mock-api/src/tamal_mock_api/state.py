@@ -231,6 +231,7 @@ class PosState:
             menu_prices=self.menu_prices() if check_prices else None,
             # #1626: a dish sent while it was agotado is stored and flagged `sold_out_sent`
             sold_out=self.sold_out(),
+            sold_out_ends=self.sold_out_ends(),  # #1728: a mark "Por hoy" that ended
             # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`
@@ -395,6 +396,14 @@ class PosState:
         agotado in the demo from the start, with no mark)."""
         return {
             m.id: self.availability_clock.get(m.id) for m in self.full_menu() if not m.is_available
+        }
+
+    def sold_out_ends(self) -> dict[UUID, dt.datetime]:
+        """#1728: of the dishes marked agotado, those whose mark "Por hoy" ends by itself."""
+        return {
+            m.id: m.sold_out.ends_at
+            for m in self.full_menu()
+            if not m.is_available and m.sold_out is not None and m.sold_out.ends_at is not None
         }
 
     def menu_prices(self) -> MenuPrices:

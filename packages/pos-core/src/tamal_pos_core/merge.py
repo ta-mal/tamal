@@ -775,7 +775,9 @@ def merge_order(
         backed_by = frozenset(source.id for source in merged_in)
     # #1626 (proposed): a dish sent while the location held it agotado; a join's copies were
     # sent with the line they copy, which is checked on its own order.
-    if ctx.sold_out is not None and sold_out_sent(stored, rung, ctx.sold_out):
+    if ctx.sold_out is not None and sold_out_sent(
+        stored, rung, ctx.sold_out, ctx.sold_out_ends or {}
+    ):
         flags.add(SyncFlag.sold_out_sent)
     # A reopening nobody is named for stays held through the sticky `identity_unverified` (where
     # proofs are checked); `permission_missing` alone clears once later events cover the count

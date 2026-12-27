@@ -426,11 +426,16 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     if "tax_rate" in body.model_fields_set and body.tax_rate is None:
         # As the real API: a null puts the rate back to the tenant's default.
         body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
-    item = patched(find(STATE.full_menu(), id, "menu item"), body)
+    before = find(STATE.full_menu(), id, "menu item")
+    item = patched(before, body)
+    if "is_available" in body.model_fields_set and item.is_available != before.is_available:
+        # #1244: the back office's change counts at the server's clock, as the database does;
+        # #1728: its mark lasts until someone puts the dish back, and names nobody.
+        now = dt.datetime.now(dt.UTC)
+        STATE.availability_clock[item.id] = now
+        sold_out = None if item.is_available else c.SoldOut(since=now, ends_at=None, by=None)
+        item = item.model_copy(update={"sold_out": sold_out})
     STATE.change_menu_item(item)
-    if "is_available" in body.model_fields_set:
-        # #1244: the back office's change counts at the server's clock, as the database does.
-        STATE.availability_clock[item.id] = dt.datetime.now(dt.UTC)
     return item
 
 

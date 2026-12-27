@@ -161,6 +161,15 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
   });
 
+  // #1728 (proposed, recommended default "agotado-por-hoy"): the server ends a mark "Por hoy" at
+  // the start of the next business day without rewriting the dish, so no pull carries the change;
+  // an app from before 0.28.0 keeps showing such a dish "Agotado" (grey tile, refused additions)
+  // the whole next day until someone marks it again. 0.28.0 is the first that ends it on the
+  // server's clock (0.26.0 and 0.27.0 are claimed by #1717 and #1729).
+  it('is 0.28.0 or newer, so a dish agotado "por hoy" is for sale again the next day', () => {
+    expect(atLeast(least ?? '0', '0.28.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });
