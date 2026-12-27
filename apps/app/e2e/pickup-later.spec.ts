@@ -297,6 +297,48 @@ test.describe('a take-out for later (TM-1649)', () => {
   }
 });
 
+// #1775: a take-out with no name and its hour set holds the most buttons a bar has on a phone;
+// with "Alergia" they still stay inside the bar, every one a whole tap target (44x40 at least).
+test.describe('an unnamed take-out with its hour on a phone (#1775)', () => {
+  test.setTimeout(120_000);
+  for (const size of [
+    { width: 360, height: 640 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the bar's buttons stay inside it, ${String(size.width)}x${String(size.height)}`, async ({
+      page,
+    }) => {
+      const dish = unique('Molote');
+      const id = await makeDish(page, dish);
+      try {
+        await page.setViewportSize(size);
+        await tablet(page);
+        await startTakeout(page);
+        await addDish(page, dish);
+        await preset(page, '30 min');
+        await expect(chip(page)).toHaveAccessibleName(/Recoge \d{1,2}:\d{2}/);
+        await expect(page.locator('.pos-order-head > .pos-table-allergy')).toBeVisible();
+        const wrong = await page.locator('.pos-order-head').evaluate((head) => {
+          const bar = head.getBoundingClientRect();
+          const out: string[] = [];
+          for (const button of head.querySelectorAll(':scope > button')) {
+            const r = button.getBoundingClientRect();
+            const what = `${button.className} ${String(Math.round(r.width))}x${String(Math.round(r.height))}`;
+            if (r.right > bar.right + 1 || r.left < bar.left - 1) out.push(`${what} outside`);
+            if (r.width < 44 || r.height < 40) out.push(`${what} too small`);
+          }
+          if (head.scrollWidth > head.clientWidth + 1) out.push('the bar scrolls sideways');
+          return out;
+        });
+        expect(wrong).toEqual([]);
+        expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+      } finally {
+        await removeDish(page, id);
+      }
+    });
+  }
+});
+
 test.describe('a take-out for later paid ahead (TM-1649 with #1679)', () => {
   test.setTimeout(150_000);
 
