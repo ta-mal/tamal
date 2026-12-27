@@ -13,6 +13,8 @@ interface Shown {
   /** When the tablet got the answer on screen (only to say how fresh it is). */
   at: string | null;
   failed: boolean;
+  /** The server said no (`403`): asking again will not change it. */
+  refused: boolean;
 }
 
 /**
@@ -29,7 +31,12 @@ export function TodayScreen() {
   const allowed = pos !== null && maySeeTodaySales(pos.permissions);
   const api = erp?.api ?? null;
   const locationId = erp?.location.id ?? null;
-  const [shown, setShown] = useState<Shown>({ view: null, at: null, failed: false });
+  const [shown, setShown] = useState<Shown>({
+    view: null,
+    at: null,
+    failed: false,
+    refused: false,
+  });
 
   useEffect(() => {
     if (!allowed || api === null || locationId === null) return;
@@ -48,6 +55,7 @@ export function TodayScreen() {
             view: todayView(byHour, byStaff),
             at: new Date().toISOString(),
             failed: false,
+            refused: false,
           });
         },
         (failure: unknown) => {
@@ -57,6 +65,7 @@ export function TodayScreen() {
           setShown((before) => ({
             ...(refused ? { view: null, at: null } : before),
             failed: true,
+            refused,
           }));
         },
       );
@@ -70,7 +79,7 @@ export function TodayScreen() {
   }, [allowed, api, locationId]);
 
   if (!allowed) return null;
-  const { view, at, failed } = shown;
+  const { view, at, failed, refused } = shown;
   return (
     // the module's own heading already says "Ventas de hoy" (one section, `ModulePlaceholder`)
     <section className="today" data-testid="today" aria-label={T.title}>
@@ -82,7 +91,7 @@ export function TodayScreen() {
 
       {failed && (
         <p className="today-note is-error" role="alert" data-testid="today-failed">
-          {at === null ? T.failed : T.failedStale(time(at))}
+          {refused ? T.refused : at === null ? T.failed : T.failedStale(time(at))}
         </p>
       )}
       {view === null ? (

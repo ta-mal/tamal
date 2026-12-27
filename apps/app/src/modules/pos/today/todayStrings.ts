@@ -23,6 +23,10 @@ export const TODAY_ES = {
   updated: (time: string) => `Actualizado ${time}`,
   loading: 'Leyendo las ventas…',
   failed: 'No se pudieron leer las ventas. Se vuelve a intentar cada minuto.',
+  // not "Sin conexión": a server error while online lands here too
   failedStale: (time: string) =>
-    `Sin conexión: estas son las ventas de las ${time}. Se vuelve a intentar cada minuto.`,
+    `No se pudieron leer las ventas; estas son las de las ${time}. Se vuelve a intentar cada minuto.`,
+  // a 403: retrying will not help, so it does not promise to
+  refused:
+    'Tu PIN no tiene permiso para ver las ventas. Pídeselo a quien administra el restaurante.',
 };

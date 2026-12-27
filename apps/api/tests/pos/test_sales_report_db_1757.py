@@ -36,22 +36,22 @@ def pins(rig: Rig, db_url: str) -> Iterator[Pins]:
         yield made
 
 
-def _day(pins: Pins) -> dt.date:
+def _day(rig: Rig) -> dt.date:
     """The business day of `T0` at the rig's location (its time zone and cutoff)."""
-    row = pins.rig.conn.execute(
+    row = rig.conn.execute(
         "select timezone, business_day_cutoff from public.location where id = %s",
-        (pins.rig.here,),
+        (rig.here,),
     ).fetchone()
-    pins.rig.conn.commit()
+    rig.conn.commit()
     assert row is not None
     return business_date(T0, str(row[0]), row[1])
 
 
-def _sold(pins: Pins, waiter: UUID, cashier: UUID, shift: UUID, price: int, *, minute: float,
-          tip: int = 0, dated: dt.date | None = None) -> p.Order:  # fmt: skip
-    """`waiter`'s table opened at `at(minute)`, paid by `cashier` into `shift` 20 minutes later
-    with `tip` and closed then; the tablet dates it `dated` (else the day of `T0`)."""
-    rig, device, check = pins.rig, pins.tablet, uuid4()
+def _sold(rig: Rig, device: UUID, waiter: UUID, cashier: UUID, shift: UUID, price: int, *,
+          minute: float, tip: int = 0, dated: dt.date | None = None) -> p.Order:  # fmt: skip
+    """`waiter`'s table opened at `at(minute)` on `device`, paid by `cashier` into `shift` 20
+    minutes later with `tip` and closed then; the tablet dates it `dated` (else `T0`'s day)."""
+    check = uuid4()
     one = rig.line(device, check, waiter, price=price, t=minute)
     header: dict[str, Any] = {"opened_at": at(minute), "business_date": dated or T0.date()}
     order = rig.order(device, waiter, [one], check=check, t=minute, **header)
@@ -69,9 +69,11 @@ def _sold(pins: Pins, waiter: UUID, cashier: UUID, shift: UUID, price: int, *, m
     )
 
 
-def _push(pins: Pins, orders: list[p.Order], shifts: list[p.Shift]) -> None:
+def _push(rig: Rig, device: UUID, orders: list[p.Order], shifts: list[p.Shift]) -> None:
+    """The rig's own push, before `pin_rig` seals the PIN keys the way the routes read them (the
+    rig's push opens them its own way). No PIN sessions: the sale is stored all the same."""
     sent = max(o.updated_at for o in orders) + dt.timedelta(minutes=1)
-    answer = pins.rig.push(pins.tablet, orders=orders, shifts=shifts, sent=sent)
+    answer = rig.push(device, orders=orders, shifts=shifts, sent=sent)
     assert all(r.outcome is not PushOutcome.rejected for r in answer.results), answer
 
 
@@ -82,18 +84,24 @@ def _report(pins: Pins, token: str, **query: str) -> SalesReport:
 
 
 def test_a_manager_sees_the_day_by_hour_and_by_waiter_and_it_is_the_corte(
-    pins: Pins, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    day = _day(pins)
+    day = _day(rig)
     monkeypatch.setattr(route, "_now", lambda: T0 + dt.timedelta(hours=9))  # 11 p.m.
-    ana, beto, cashier = (pins.rig.person(r) for r in ("waiter", "waiter", "cashier"))
-    seal_pins(pins.rig)
-    shift = a_shift(pins.tablet, pins.rig.here, cashier, closed=True)
-    a = _sold(pins, ana, cashier, shift.id, 11600, minute=0, tip=1000)  # paid 14:20
-    b = _sold(pins, beto, cashier, shift.id, 5800, minute=50)  # paid 15:10
-    _push(pins, [a, b], [shift])
-    token = pins.staff_token(pins.session())  # the manager's PIN session
+    ana, beto, cashier = (rig.person(r) for r in ("waiter", "waiter", "cashier"))
+    till = rig.device()
+    shift = a_shift(till, rig.here, cashier, closed=True)
+    a = _sold(rig, till, ana, cashier, shift.id, 11600, minute=0, tip=1000)  # paid 14:20
+    b = _sold(rig, till, beto, cashier, shift.id, 5800, minute=50)  # paid 15:10
+    _push(rig, till, [a, b], [shift])
+    with pin_rig(rig, db_url) as pins:
+        _the_day_is_the_corte(pins, day, shift.id, a, b, ana, beto)
 
+
+def _the_day_is_the_corte(
+    pins: Pins, day: dt.date, shift: UUID, a: p.Order, b: p.Order, ana: UUID, beto: UUID
+) -> None:
+    token = pins.staff_token(pins.session())  # the manager's PIN session
     by_hour = _report(pins, token, group_by="hour")
     assert (by_hour.location_id, by_hour.start, by_hour.end) == (pins.rig.here, day, day)
     assert [(r.key, r.label, r.net_sales, r.tickets) for r in by_hour.rows] == [
@@ -107,7 +115,7 @@ def test_a_manager_sees_the_day_by_hour_and_by_waiter_and_it_is_the_corte(
     ]
     assert all(r.label for r in by_staff.rows)
 
-    corte = pins.api.get(f"/v1/shifts/{shift.id}", headers=auth(token))
+    corte = pins.api.get(f"/v1/shifts/{shift}", headers=auth(token))
     assert corte.status_code == 200, corte.text
     report = p.ShiftReport.model_validate(corte.json())
     total = by_staff.total
@@ -122,27 +130,27 @@ def test_a_manager_sees_the_day_by_hour_and_by_waiter_and_it_is_the_corte(
 
 
 def test_today_is_the_server_s_business_day_not_the_tablet_s_date(
-    pins: Pins, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """At 2 a.m. it is still the evening's day. A bill opened at 4:30 a.m. that the tablet dated
     the next day is the evening's (the server re-dates it by the 05:00 cutoff); one opened at
     5:30 a.m. that the tablet dated the evening is the next day's."""
-    day = _day(pins)
+    day = _day(rig)
     monkeypatch.setattr(route, "_now", lambda: T0 + dt.timedelta(hours=12))  # 2 a.m.
-    ana, cashier = pins.rig.person("waiter"), pins.rig.person("cashier")
-    seal_pins(pins.rig)
-    shift = a_shift(pins.tablet, pins.rig.here, cashier, closed=False)
+    ana, cashier = rig.person("waiter"), rig.person("cashier")
+    till = rig.device()
+    shift = a_shift(till, rig.here, cashier, closed=False)
     next_day = day + dt.timedelta(days=1)
-    late = _sold(pins, ana, cashier, shift.id, 9000, minute=14.5 * 60, dated=next_day)
-    morning = _sold(pins, ana, cashier, shift.id, 4000, minute=15.5 * 60, dated=day)
-    _push(pins, [late, morning], [shift])
-    token = pins.staff_token(pins.session())
-
-    today = _report(pins, token, group_by="hour")
-    assert (today.start, today.end) == (day, day)
-    assert [(r.key, r.net_sales) for r in today.rows] == [(f"{next_day}T04:00", 9000)]
-    asked = _report(pins, token, group_by="hour", start=str(next_day), end=str(next_day))
-    assert [(r.key, r.net_sales) for r in asked.rows] == [(f"{next_day}T05:00", 4000)]
+    late = _sold(rig, till, ana, cashier, shift.id, 9000, minute=14.5 * 60, dated=next_day)
+    morning = _sold(rig, till, ana, cashier, shift.id, 4000, minute=15.5 * 60, dated=day)
+    _push(rig, till, [late, morning], [shift])
+    with pin_rig(rig, db_url) as pins:
+        token = pins.staff_token(pins.session())
+        today = _report(pins, token, group_by="hour")
+        assert (today.start, today.end) == (day, day)
+        assert [(r.key, r.net_sales) for r in today.rows] == [(f"{next_day}T04:00", 9000)]
+        asked = _report(pins, token, group_by="hour", start=str(next_day), end=str(next_day))
+        assert [(r.key, r.net_sales) for r in asked.rows] == [(f"{next_day}T05:00", 4000)]
 
 
 def test_a_cashier_or_a_waiter_is_refused_and_reads_no_figure(pins: Pins) -> None:

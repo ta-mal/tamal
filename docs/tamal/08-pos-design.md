@@ -521,7 +521,7 @@ bar list "Por hora" (each hour's amount, the bar as long as its share of the bes
 with no dates, so the server picks the business day by its corte boundary, never the tablet's
 clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
 so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
-says so ("Sin conexión: estas son las ventas de las 14:05."). It is not the ERP's Reportes: no
+says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
 ranges, no export, no other grouping.
 
 ## 6. Cashier flows
