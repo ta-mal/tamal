@@ -399,6 +399,11 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
             params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(),
                     "location_id": loc["id"]},
         )  # fmt: skip
+    for group_by in ("hour", "staff"):  # #1757: the branch's business day so far, the server's
+        w.call(
+            "GET", "/v1/reports/sales", 200, who,
+            params={"group_by": group_by, "location_id": loc["id"]},
+        )  # fmt: skip
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
     w.call(  # TM-1357: the branch's week of sales goals, then read back
         "PUT", "/v1/finance/sales-goals/{location_id}", 200, who, location_id=loc["id"],

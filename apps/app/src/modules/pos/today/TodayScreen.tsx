@@ -1,0 +1,166 @@
+import { isApiError } from '@tamal/api-client';
+import { useEffect, useState } from 'react';
+import { useTabletErp } from '../../../shell/tabletErp';
+import { formatCentavos } from '../../../strings';
+import { time } from '../cash/Ledger';
+import { usePosContext } from '../PosContext';
+import { TODAY_ES as T } from './todayStrings';
+import { maySeeTodaySales, TODAY_EVERY_MS, type TodayView, todayView } from './todaySales';
+import './today.css';
+
+interface Shown {
+  view: TodayView | null;
+  /** When the tablet got the answer on screen (only to say how fresh it is). */
+  at: string | null;
+  failed: boolean;
+  /** The server said no (`403`): asking again will not change it. */
+  refused: boolean;
+}
+
+/**
+ * #1757 (proposed, recommended default "ventas-hoy"; waiter loop r36; design 08 section 5.12): a
+ * manager's sales of the business day so far, on its own entry of the rail: 1 tap from anywhere,
+ * 0 to read. The total, each hour as a bar and each waiter with her bills and tips, all from the
+ * server (`GET /v1/reports/sales`), which decides the day and tells only who holds
+ * `reports.read`; asked again every minute while the screen is open. Offline it keeps the last
+ * answer and says when it is from.
+ */
+export function TodayScreen() {
+  const pos = usePosContext();
+  const erp = useTabletErp();
+  const allowed = pos !== null && maySeeTodaySales(pos.permissions);
+  const api = erp?.api ?? null;
+  const locationId = erp?.location.id ?? null;
+  const [shown, setShown] = useState<Shown>({
+    view: null,
+    at: null,
+    failed: false,
+    refused: false,
+  });
+
+  useEffect(() => {
+    if (!allowed || api === null || locationId === null) return;
+    let stopped = false;
+    const ask = () => {
+      const query = (group_by: 'hour' | 'staff') => ({
+        query: { group_by, location_id: locationId },
+      });
+      Promise.all([
+        api.call('getSalesReport', query('hour')),
+        api.call('getSalesReport', query('staff')),
+      ]).then(
+        ([byHour, byStaff]) => {
+          if (stopped) return;
+          setShown({
+            view: todayView(byHour, byStaff),
+            at: new Date().toISOString(),
+            failed: false,
+            refused: false,
+          });
+        },
+        (failure: unknown) => {
+          if (stopped) return;
+          // a refusal shows no figure at all; anything else keeps the last answer, marked old
+          const refused = isApiError(failure) && failure.status === 403;
+          setShown((before) => ({
+            ...(refused ? { view: null, at: null } : before),
+            failed: true,
+            refused,
+          }));
+        },
+      );
+    };
+    ask();
+    const every = window.setInterval(ask, TODAY_EVERY_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(every);
+    };
+  }, [allowed, api, locationId]);
+
+  if (!allowed) return null;
+  const { view, at, failed, refused } = shown;
+  return (
+    // the module's own heading already says "Ventas de hoy" (one section, `ModulePlaceholder`)
+    <section className="today" data-testid="today" aria-label={T.title}>
+      {view !== null && (
+        <p className="today-sub" data-testid="today-day">
+          {T.day(view.day)}
+        </p>
+      )}
+
+      {failed && (
+        <p className="today-note is-error" role="alert" data-testid="today-failed">
+          {refused ? T.refused : at === null ? T.failed : T.failedStale(time(at))}
+        </p>
+      )}
+      {view === null ? (
+        !failed && (
+          <p className="today-note" role="status">
+            {T.loading}
+          </p>
+        )
+      ) : (
+        <>
+          <div className="today-total" data-testid="today-total-card">
+            <p className="today-label">{T.sold}</p>
+            <p className="today-big" data-testid="today-total">
+              {formatCentavos(view.total)}
+            </p>
+            <p className="today-meta">
+              <span data-testid="today-bills">{T.bills(view.bills)}</span>
+              <span data-testid="today-tips">{T.tips(formatCentavos(view.tips))}</span>
+            </p>
+            {at !== null && !failed && (
+              <p className="today-fresh" data-testid="today-updated">
+                {T.updated(time(at))}
+              </p>
+            )}
+          </div>
+
+          <div className="today-columns">
+            <section className="today-block" aria-labelledby="today-hours">
+              <h3 id="today-hours">{T.byHour}</h3>
+              {view.hours.length === 0 ? (
+                <p className="today-note" data-testid="today-none">
+                  {T.none}
+                </p>
+              ) : (
+                <ol className="today-hours" data-testid="today-hours">
+                  {view.hours.map((h) => (
+                    <li key={h.key} data-hour={h.key}>
+                      <span className="today-hour">{h.label}</span>
+                      <span className="today-bar" aria-hidden="true">
+                        <span style={{ inlineSize: `${String(h.share)}%` }} />
+                      </span>
+                      <span className="today-amount">{formatCentavos(h.amount)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="today-block" aria-labelledby="today-waiters">
+              <h3 id="today-waiters">{T.byWaiter}</h3>
+              {view.waiters.length === 0 ? (
+                <p className="today-note">{T.noneByWaiter}</p>
+              ) : (
+                <ul className="today-waiters" data-testid="today-waiters">
+                  {view.waiters.map((w) => (
+                    <li key={w.id} data-staff-id={w.id}>
+                      <span className="today-name">{w.name}</span>
+                      <span className="today-amount">{formatCentavos(w.amount)}</span>
+                      <span className="today-waiter-line">
+                        {T.waiterLine(w.bills, formatCentavos(w.tips))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
