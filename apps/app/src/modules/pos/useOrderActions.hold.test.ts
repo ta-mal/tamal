@@ -178,4 +178,21 @@ describe('a hold and Enviar tapped one after the other (#1714)', () => {
     await settle();
     expect(store.state.sends).toEqual([{ only: ['Y'], which: 'waiting' }]);
   });
+
+  it("the leave question's Enviar (#1718) sends her dish, not another waiter's draft or the held one", async () => {
+    // X: "En espera"; Y: another waiter's draft on a table she does not hold; Z: hers.
+    const order = bill([line('X', true, 1), line('Y', false, 2), line('Z', false, 3)]);
+    store.state.order = order;
+    screen(order).send(new Set(), 'ready', new Set(['Y']));
+    await settle();
+    expect(store.state.sends).toEqual([{ only: ['Z'], which: 'ready' }]);
+  });
+
+  it("with only another waiter's draft and held dishes left, nothing goes", async () => {
+    const order = bill([line('X', true, 1), line('Y', false, 2)]);
+    store.state.order = order;
+    screen(order).send(new Set(), 'waiting', new Set(['X', 'Y']));
+    await settle();
+    expect(store.state.sends).toEqual([]);
+  });
 });

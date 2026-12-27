@@ -152,8 +152,11 @@ function MovePanel({ order, floor, onMove, onClose }: Props) {
   );
 }
 
+/**
+ * #1718 (design 5.7, principles 2 and 3): the tap on a name hands the order over, with no
+ * "Pasar a …" after it: a hand-over is undone by handing it back.
+ */
 function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
-  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
   const { busy, error, run } = useSaving(onClose);
   const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
   const now = floor.names[order.assigned_to];
@@ -167,11 +170,10 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
             key={person.id}
             type="button"
             className="pos-chip"
-            aria-pressed={picked?.id === person.id}
             data-staff-id={person.id}
             disabled={busy}
             onClick={() => {
-              setPicked(person);
+              void run(() => onWaiter(person.id, person.name));
             }}
           >
             {person.name}
@@ -179,16 +181,6 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
         ))}
       </div>
       <Failure error={error} />
-      <button
-        type="button"
-        className="btn btn-primary btn-pos btn-block"
-        disabled={picked === null || busy}
-        onClick={() => {
-          if (picked !== null) void run(() => onWaiter(picked.id, picked.name));
-        }}
-      >
-        {picked === null ? T.modes.waiter : T.waiterConfirm(picked.name)}
-      </button>
     </>
   );
 }

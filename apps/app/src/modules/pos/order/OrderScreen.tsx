@@ -58,6 +58,7 @@ import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { othersDrafts } from './leaveUnsent';
 import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
@@ -321,20 +322,39 @@ export function OrderScreen({
     );
   }, [rows, catalog]);
   // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
-  // the leave question and Cobrar's question name it apart (`soldOutCount`).
+  // the leave question names it apart (`leaveSoldOut`).
   const unsentCount = useMemo(
     () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
     [rows, soldOutKeys],
   );
-  // #1714: leaving asks only about dishes nobody chose to hold: a table whose only unsent dishes
-  // are "En espera" leaves with no question (Cobrar and Cuenta still count them: `unsentCount`).
-  const leaveCount = useMemo(
+  // #1714: the dishes a plain "Enviar" sends, nobody chose to hold them; with none, the button is
+  // "Enviar en espera" (Cobrar and Cuenta still count the held ones: `unsentCount`).
+  const readyCount = useMemo(
     () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !held.has(row.key))),
     [rows, soldOutKeys, held],
   );
-  const soldOutCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
-    [rows, soldOutKeys],
+  // #1718: leaving asks only about her own unsent dishes on a table she does not hold: another
+  // waiter's draft (sold-out ones too) stays unsent for whoever holds it (Cobrar and Cuenta still
+  // count it). #1714: dishes "En espera" were held on purpose and never ask either.
+  const othersKeys = useMemo(
+    () => othersDrafts(unsentRows(rows), order, pos?.staffId ?? null),
+    [rows, order, pos?.staffId],
+  );
+  const leaveCount = useMemo(
+    () =>
+      pieces(
+        unsentRows(rows).filter(
+          (row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key) && !held.has(row.key),
+        ),
+      ),
+    [rows, soldOutKeys, othersKeys, held],
+  );
+  const leaveSoldOut = useMemo(
+    () =>
+      pieces(
+        unsentRows(rows).filter((row) => soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
+      ),
+    [rows, soldOutKeys, othersKeys],
   );
   // #1626: what Cobrar and Cuenta take off: each sold-out dish whose removal a payment does not
   // refuse (`droppableSoldOut`); the others stay, as charged, so the cashier is never kept on the
@@ -518,8 +538,8 @@ export function OrderScreen({
   // waiting (#1194).
   const sendNow = useCallback(() => {
     disarm();
-    actions.send(soldOutKeys, leaveCount > 0 ? 'ready' : 'waiting');
-  }, [leaveCount, soldOutKeys, actions, disarm]);
+    actions.send(soldOutKeys, readyCount > 0 ? 'ready' : 'waiting');
+  }, [readyCount, soldOutKeys, actions, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -1223,14 +1243,20 @@ export function OrderScreen({
       {leaving && (
         <LeaveSheet
           unsent={leaveCount}
-          soldOut={soldOutCount}
+          soldOut={leaveSoldOut}
           onClose={() => {
             setLeaving(false);
           }}
           onLeave={onLeave}
           onSend={() => {
             setLeaving(false);
-            sendNow();
+            // #1718: "Enviar" here sends her own dishes; another waiter's draft stays unsent.
+            // #1714: the question comes only with dishes to go, so "En espera" ones stay.
+            if (othersKeys.size === 0) sendNow();
+            else {
+              disarm();
+              actions.send(soldOutKeys, 'ready', othersKeys);
+            }
           }}
         />
       )}

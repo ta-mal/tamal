@@ -147,3 +147,35 @@ describe('a bar tab moves to a free table (#1693)', () => {
     expect(markup).not.toContain(T.mergeManager);
   });
 });
+
+describe('"Cambiar mesero": the tap on a name hands it over (#1718, design 5.7)', () => {
+  it('shows the names and no confirm button after them', () => {
+    const order = check(false);
+    const staffed: Floor = {
+      ...floor,
+      names: { [order.assigned_to]: 'Ana', [id(316)]: 'Beto' },
+      waiters: [
+        { id: order.assigned_to, name: 'Ana' },
+        { id: id(316), name: 'Beto' },
+      ],
+    };
+    const markup = renderToStaticMarkup(
+      <TransferSheet
+        order={order}
+        floor={staffed}
+        authority={authority}
+        canVoid={false}
+        canDiscount
+        initialMode="waiter"
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+    expect(markup).toContain(`data-staff-id="${id(316)}"`);
+    // the sheet's close, the three modes and Beto's name: nothing to confirm after the name
+    expect(markup.match(/<button/g)?.length).toBe(5);
+    expect(markup).not.toContain('btn-primary');
+  });
+});

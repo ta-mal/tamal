@@ -105,8 +105,8 @@ test.describe('move, join and hand over (#170)', () => {
     await sell(page, labels[0] ?? '', dish);
     await openSheet(page);
     await sheet(page).getByRole('button', { name: 'Cambiar mesero' }).click();
+    // #1718 (design 5.7): the tap on the name hands it over; nothing to confirm after it.
     await sheet(page).getByRole('button', { name: 'Beto', exact: true }).click();
-    await sheet(page).getByRole('button', { name: 'Pasar a Beto' }).click();
     await expect(sheet(page)).toHaveCount(0);
     await openSheet(page);
     await sheet(page).getByRole('button', { name: 'Cambiar mesero' }).click();

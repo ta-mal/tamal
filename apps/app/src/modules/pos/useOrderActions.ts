@@ -276,9 +276,10 @@ export interface OrderActions {
    * "Enviar": prints one ticket per station and marks what came out as sent. The lines to send
    * are worked out from the saved order: #1714, the dishes not "En espera" (`ready`, the plain
    * Enviar), only those on hold (`waiting`, "Enviar en espera") or both (`all`, "Enviar y
-   * cobrar"). `out` are the sold-out rows: they never go.
+   * cobrar"). `out` are the sold-out rows: they never go. `keep` (#1718): rows left out without a
+   * word, another waiter's draft on a table this person does not hold.
    */
-  send: (out?: ReadonlySet<string>, which?: SendWhich) => void;
+  send: (out?: ReadonlySet<string>, which?: SendWhich, keep?: ReadonlySet<string>) => void;
   /** #1714: a row not sent yet goes "En espera", or back to going with the next Enviar. */
   /** #1714: a tap on a dish's circle; `shownHeld`: the circle showed the dish "En espera". */
   hold: (rowKey: string, shownHeld: boolean) => void;
@@ -669,7 +670,7 @@ export function useOrderActions(
   onSentRef.current = onSent;
 
   const send = useCallback<OrderActions['send']>(
-    (out, which = 'ready') => {
+    (out, which = 'ready', keep) => {
       if (commands === null || known.current.id === null) return;
       const tapped = known.current.id;
       setSending(true);
@@ -691,7 +692,10 @@ export function useOrderActions(
           // before "Enviar" is in it, and so is a hold tapped just before (#1714: the holds are
           // the order's own, `held`, never this screen's).
           const saved = known.current.order;
-          const unsentNow = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
+          const allUnsent = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
+          // #1718: another waiter's draft is left out as if it were not there.
+          const unsentNow = allUnsent.filter((row) => keep?.has(row.key) !== true);
+          if (allUnsent.length > 0 && unsentNow.length === 0) return;
           // #1714: "Enviar en espera" tapped just after a held dish was let go (the screen had not
           // caught up) sends the dish let go, never the ones still held: a dish to go wins.
           const anyReady = unsentNow.some(
@@ -720,7 +724,7 @@ export function useOrderActions(
           // With nothing left out, the store takes every unsent dish of `which` (and saves a
           // ticket on paper whose save failed, #1148, even with nothing to send).
           const only =
-            going.length === unsentNow.length ? undefined : going.map((row) => row.line.id);
+            going.length === allUnsent.length ? undefined : going.map((row) => row.line.id);
           const result = await commands.sendOrder(orderId, only, setPrintingAt, pick);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
