@@ -27,6 +27,7 @@ from pos_documents import (
 )
 
 from tamal_contracts import pos as p
+from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.pos import SyncFlag
 from tamal_pos_core import merge_cash_movement, merge_order, merge_shift
 
@@ -64,12 +65,18 @@ def test_a_close_that_leaves_cash_with_someone_the_server_does_not_know_is_flagg
     assert SyncFlag.unknown_staff in _shift_flags(_closed(MANAGER, left))
 
 
+OTHER_MANAGER = UUID(int=17)
+WITH_TWO_MANAGERS = replace(KNOWS, staff={**STAFF, OTHER_MANAGER: ROLE_PERMISSIONS[Role.manager]})
+
+
 def _recount(left: list[p.HandInLeft]) -> p.Shift:
     close = shift_close(20, 160000, by=MANAGER).model_copy(
         update={
             "recount_reason": "Faltó un billete",
             "opening_float": 150000,
             "hand_ins_left": left,
+            # #175: the manager closed it, so another manager allows the recount
+            "authorized_by": OTHER_MANAGER,
         }
     )
     return shift(close=close, t=20)
@@ -77,10 +84,10 @@ def _recount(left: list[p.HandInLeft]) -> p.Shift:
 
 def test_a_recount_keeps_what_the_first_close_left_whatever_it_carries() -> None:
     left = [p.HandInLeft(staff_id=WAITER, amount=13000)]
-    stored = merge_shift(None, _closed(MANAGER, left), KNOWS).document
+    stored = merge_shift(None, _closed(MANAGER, left), WITH_TWO_MANAGERS).document
     assert stored is not None
     for carried in (left, []):  # the tablet's own recount, then one that dropped it
-        answer = merge_shift(stored, _recount(carried), KNOWS)
+        answer = merge_shift(stored, _recount(carried), WITH_TWO_MANAGERS)
         assert answer.document is not None and answer.document.close is not None
         assert answer.document.recount is not None  # the recount stands apart
         assert answer.document.close.hand_ins_left == left

@@ -11,7 +11,12 @@ import { cappedSum, MoneyError } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
-import { type PinKeys, proveCashMovementAuthorization } from '../pin/pinCrypto';
+import {
+  type PinKeys,
+  proveCashMovementAuthorization,
+  proveRecountAuthorization,
+} from '../pin/pinCrypto';
+import { closerOf, recountNeedsManager } from './recountPin';
 import { type Actor, PosError } from './orderDocs';
 import { readState, serially, writable } from './orderStore';
 import {
@@ -212,11 +217,12 @@ export interface ShiftCommands {
   close(input: { counted: readonly DenominationCount[]; note: string | null }): Promise<Shift>;
   /**
    * Counts a closed shift of this tablet again, with why: the closer or a person who may reopen.
-   * The server decides whether it stands (contract 03 section 5.1 rule 6).
+   * The server decides whether it stands (contract 03 section 5.1 rule 6). #175: the closer's
+   * recount needs another manager's PIN (`approval`); the key is zeroed whatever happens.
    */
   recount(
     shiftId: string,
-    input: { counted: readonly DenominationCount[]; reason: string },
+    input: { counted: readonly DenominationCount[]; reason: string; approval?: CashApproval },
   ): Promise<Shift>;
 }
 
@@ -749,6 +755,128 @@ export function createShiftCommands(
     );
   }
 
+  /**
+   * #175 (proposed, "recontar-pin"): the closer saw "Debía haber" and the difference, so their
+   * recount carries another manager's PIN (`approval`, someone else who may reopen) and its proof
+   * of this very recount; without it nothing is saved (the server would hold it). A manager
+   * counting another person's shift needs none. The caller zeroes the key.
+   */
+  async function recountWith(
+    shiftId: string,
+    input: { counted: readonly DenominationCount[]; reason: string },
+    approval: CashApproval | undefined,
+  ): Promise<Shift> {
+    const db = await writable(database);
+    const [row] = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]);
+    const shift = row === undefined ? null : (JSON.parse(String(row.doc)) as Shift);
+    const here = await readState<Location>(db, 'location');
+    if (shift?.device_id !== who.deviceId || shift.location_id !== here?.id) {
+      throw new PosError('not_found', `shift ${shiftId} is not a closed shift of this tablet`);
+    }
+    const [person] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [who.staffId]);
+    const staff = person === undefined ? null : (JSON.parse(String(person.doc)) as PosStaff);
+    // A shift with no close is refused by `recountShift` in its own words.
+    const may =
+      staff !== null &&
+      staff.is_active &&
+      (shift.close == null || mayRecount(shift, staff.id, staff.permissions));
+    // After another person's recount replaced `close` here, the tablet no longer knows who
+    // closed the shift: a person who could close says what happened, not "no permission" (#1019).
+    const countedByOther = shift.close?.recount_reason != null && shift.close.by !== staff?.id;
+    if (
+      !may &&
+      staff?.is_active === true &&
+      countedByOther &&
+      staff.permissions.includes('pos.shift')
+    ) {
+      throw new PosError('recount_by_other', 'another person counted this drawer again already');
+    }
+    if (!may) {
+      throw new PosError('permission_missing', 'only the closer or a manager counts again');
+    }
+    // #175: the closer's recount needs someone else who may reopen; asked before anything else
+    const closer = closerOf(shift);
+    const approver = closer !== null && recountNeedsManager(staff.id, closer) ? approval : null;
+    if (approver === undefined) {
+      throw new PosError('recount_needs_manager', "the closer's recount needs a manager's PIN");
+    }
+    if (approver !== null) {
+      try {
+        await can(db, approver.staffId, 'pos.reopen');
+      } catch {
+        throw new PosError('approver_not_allowed', 'that person may not allow this');
+      }
+      if (approver.staffId === closer) {
+        throw new PosError('approver_not_allowed', 'the closer does not allow their own recount');
+      }
+    }
+    const now = clock();
+    // The cash taken into its drawer after the close that stands is in the sum, as the
+    // server's is (#1028); the tablet drops a closed shift's own orders, so it adds what it holds
+    const known = shiftsById([...(await heldShifts(db)), shift]);
+    const weekdays = here.closed_weekdays ?? [];
+    const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+    const late = cashAfterClose(shift, ordersTaken(shift, ours, known, weekdays), known, weekdays);
+    let counted: Shift;
+    try {
+      counted = recountShift(
+        shift,
+        { ...input, lateCash: late.cash, lateUntil: late.until },
+        actorAt(now),
+      );
+    } catch (error) {
+      // #1085: these refusals say "a manager must review"; a person who may reopen is that
+      // manager, so they get the code whose text says what to do themselves.
+      if (
+        error instanceof PosError &&
+        staff.permissions.includes('pos.reopen') &&
+        (error.code === 'shift_held' ||
+          error.code === 'shift_resolved' ||
+          error.code === 'recount_by_other')
+      ) {
+        throw new PosError(`${error.code}_manager`, error.message);
+      }
+      throw error;
+    }
+    // The server must hold the close this one follows first: a recount that reached it alone
+    // would be its first close and hide the count before it (contract 5.1 rule 6).
+    const blocked = await readRecountBlock(db, shiftId);
+    // #1105: these two texts also say "ask a manager"; a person who may reopen gets their own.
+    const suffix = staff.permissions.includes('pos.reopen') ? '_manager' : '';
+    if (blocked === 'shift_refused') {
+      // A refused row is never sent again: waiting would not help.
+      throw new PosError(`shift_refused${suffix}`, 'the server refused this shift');
+    }
+    if (blocked === 'shift_misplaced') {
+      throw new PosError(
+        `shift_misplaced${suffix}`,
+        'the server says this tablet is not paired here',
+      );
+    }
+    if (blocked !== null) {
+      throw new PosError('shift_unsent', 'the shift has not reached the server yet');
+    }
+    const close = counted.close;
+    if (approver !== null && close != null) {
+      // the proof signs the recount as saved: its instant, person, count and reason
+      const proof = await proveRecountAuthorization(
+        approver.keys,
+        approver.staffId,
+        who.deviceId,
+        counted.id,
+        Date.parse(close.at),
+        { by: close.by, countedCash: close.counted_cash, reason: close.recount_reason ?? '' },
+      );
+      counted = {
+        ...counted,
+        close: { ...close, authorized_by: approver.staffId, authorization_proof: proof },
+      };
+    }
+    await db.batch(saveShift(counted, now));
+    notifyWrite();
+    return counted;
+  }
+
   return {
     open: (openingFloat) =>
       serially(async () => {
@@ -843,93 +971,14 @@ export function createShiftCommands(
         approval,
       ),
 
-    recount: (shiftId, input) =>
+    recount: (shiftId, { approval, ...input }) =>
       serially(async () => {
-        const db = await writable(database);
-        const [row] = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]);
-        const shift = row === undefined ? null : (JSON.parse(String(row.doc)) as Shift);
-        const here = await readState<Location>(db, 'location');
-        if (shift?.device_id !== who.deviceId || shift.location_id !== here?.id) {
-          throw new PosError('not_found', `shift ${shiftId} is not a closed shift of this tablet`);
-        }
-        const [person] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [who.staffId]);
-        const staff = person === undefined ? null : (JSON.parse(String(person.doc)) as PosStaff);
-        // A shift with no close is refused by `recountShift` in its own words.
-        const may =
-          staff !== null &&
-          staff.is_active &&
-          (shift.close == null || mayRecount(shift, staff.id, staff.permissions));
-        // After another person's recount replaced `close` here, the tablet no longer knows who
-        // closed the shift: a person who could close says what happened, not "no permission" (#1019).
-        const countedByOther = shift.close?.recount_reason != null && shift.close.by !== staff?.id;
-        if (
-          !may &&
-          staff?.is_active === true &&
-          countedByOther &&
-          staff.permissions.includes('pos.shift')
-        ) {
-          throw new PosError(
-            'recount_by_other',
-            'another person counted this drawer again already',
-          );
-        }
-        if (!may) {
-          throw new PosError('permission_missing', 'only the closer or a manager counts again');
-        }
-        const now = clock();
-        // The cash taken into its drawer after the close that stands is in the sum, as the
-        // server's is (#1028); the tablet drops a closed shift's own orders, so it adds what it holds
-        const known = shiftsById([...(await heldShifts(db)), shift]);
-        const weekdays = here.closed_weekdays ?? [];
-        const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
-        const late = cashAfterClose(
-          shift,
-          ordersTaken(shift, ours, known, weekdays),
-          known,
-          weekdays,
-        );
-        let counted: Shift;
         try {
-          counted = recountShift(
-            shift,
-            { ...input, lateCash: late.cash, lateUntil: late.until },
-            actorAt(now),
-          );
-        } catch (error) {
-          // #1085: these refusals say "a manager must review"; a person who may reopen is that
-          // manager, so they get the code whose text says what to do themselves.
-          if (
-            error instanceof PosError &&
-            staff.permissions.includes('pos.reopen') &&
-            (error.code === 'shift_held' ||
-              error.code === 'shift_resolved' ||
-              error.code === 'recount_by_other')
-          ) {
-            throw new PosError(`${error.code}_manager`, error.message);
-          }
-          throw error;
+          return await recountWith(shiftId, input, approval);
+        } finally {
+          // A proof key is for one proof: whatever happened, it ends here.
+          approval?.keys.proofKey.fill(0);
         }
-        // The server must hold the close this one follows first: a recount that reached it alone
-        // would be its first close and hide the count before it (contract 5.1 rule 6).
-        const blocked = await readRecountBlock(db, shiftId);
-        // #1105: these two texts also say "ask a manager"; a person who may reopen gets their own.
-        const suffix = staff.permissions.includes('pos.reopen') ? '_manager' : '';
-        if (blocked === 'shift_refused') {
-          // A refused row is never sent again: waiting would not help.
-          throw new PosError(`shift_refused${suffix}`, 'the server refused this shift');
-        }
-        if (blocked === 'shift_misplaced') {
-          throw new PosError(
-            `shift_misplaced${suffix}`,
-            'the server says this tablet is not paired here',
-          );
-        }
-        if (blocked !== null) {
-          throw new PosError('shift_unsent', 'the shift has not reached the server yet');
-        }
-        await db.batch(saveShift(counted, now));
-        notifyWrite();
-        return counted;
       }),
 
     close: (input) =>

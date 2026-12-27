@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.153.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.155.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2660,6 +2660,10 @@ export interface SalesReviewItem {
 export type ShiftReviewItemHeldBecause = 'sync_conflict' | 'totals_mismatch';
 export interface ShiftClose {
   at: string;
+  /** Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`. */
+  authorization_proof?: string | null;
+  /** Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0. */
+  authorized_by?: string | null;
   by: string;
   counted?: DenominationCount[];
   /** Centavos, >= 0. */

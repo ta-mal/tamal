@@ -73,6 +73,8 @@ def test_the_closers_recount_in_the_tablets_shape_stands_without_a_flag() -> Non
             "difference": 0,
             "opening_float": 100000,
             "recount_reason": "Faltó un billete de $500",
+            # #175: the closer saw the result, so a manager allows the recount (proofs unchecked)
+            "authorized_by": str(MANAGER),
         },
         "2026-12-15T22:05:00.001Z",
     )

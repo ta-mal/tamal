@@ -271,6 +271,18 @@ export const paper = {
     safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
     safeDropsOver: (amount: string) =>
       `El efectivo esperado quedó ${amount} bajo cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
+    // #175 (proposed, "recontar-pin"): the first count beside every recount of the drawer
+    counts: 'CONTEOS DEL CAJÓN',
+    firstCount: (time: string) => `Primer conteo ${time}`,
+    recount: (time: string) => `Nuevo conteo ${time}`,
+    countedBy: (name: string) => `Contó ${name}`,
+    recountApproved: (name: string, time: string) => `Autorizó ${name} a las ${time}`,
+    recountNoPin: 'Sin PIN de gerente',
+    // review of #175: a recount that does not stand names its manager without vouching for them
+    recountUnconfirmed: (name: string) => `PIN de ${name} sin confirmar`,
+    recountReason: (reason: string) => `Por qué: ${reason}`,
+    recountNotCounted: 'No cuenta: en revisión',
+    recountSet: 'No cuenta',
     movements: 'MOVIMIENTOS DE EFECTIVO',
     noMovements: 'Sin movimientos.',
     movement: {
