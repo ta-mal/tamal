@@ -21,6 +21,7 @@ import {
   useOrderCommands,
   useVoidInfo,
 } from '../../../local/orderStore';
+import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
@@ -97,6 +98,7 @@ import '../orderName.css';
 import '../orderStrip.css';
 import '../orderShort.css';
 import './orderSoldOut.css';
+import './lineHold.css';
 import '../orderSheetLines.css';
 
 interface OrderScreenProps {
@@ -270,15 +272,9 @@ export function OrderScreen({
     },
   );
   const stations = useStations();
-  // Send only some (design 5.3): the dishes the waiter holds back stay unsent.
-  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
-  const toggleHold = useCallback((rowKey: string) => {
-    setHeld((before) => {
-      const next = new Set(before);
-      if (!next.delete(rowKey)) next.add(rowKey);
-      return next;
-    });
-  }, []);
+  // Send only some (design 5.3): the dishes the waiter holds back stay unsent. #1714: the hold is
+  // the line's own (`held`), saved with the order, so it is there when the table is opened again.
+  const { hold } = actions;
   // Leaving with dishes unsent asks once (design 5.3).
   const [leaving, setLeaving] = useState(false);
   // #1131: "Cuenta" opens the bill on screen (the whole order, or one check of a split) and
@@ -294,6 +290,23 @@ export function OrderScreen({
   );
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
+  // #1714: the unsent rows "En espera": Enviar leaves them, "Enviar en espera" sends them.
+  const held = useMemo(
+    () =>
+      new Set(
+        unsentRows(rows)
+          .filter((row) => onHold(row.line))
+          .map((row) => row.key),
+      ),
+    [rows],
+  );
+  // #1714: the opposite of what the circle showed; a quick second tap flips the first (the hook).
+  const toggleHold = useCallback(
+    (rowKey: string) => {
+      hold(rowKey, held.has(rowKey));
+    },
+    [hold, held],
+  );
   // #1623: the unsent rows whose dish ran out (live: the menu follows the availability pushes).
   const soldOutKeys = useMemo(() => {
     const byId = new Map(
@@ -314,9 +327,15 @@ export function OrderScreen({
     () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
     [rows, soldOutKeys],
   );
+  // #1714: the dishes a plain "Enviar" sends, nobody chose to hold them; with none, the button is
+  // "Enviar en espera" (Cobrar and Cuenta still count the held ones: `unsentCount`).
+  const readyCount = useMemo(
+    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !held.has(row.key))),
+    [rows, soldOutKeys, held],
+  );
   // #1718: leaving asks only about her own unsent dishes on a table she does not hold: another
   // waiter's draft (sold-out ones too) stays unsent for whoever holds it (Cobrar and Cuenta still
-  // count it).
+  // count it). #1714: dishes "En espera" were held on purpose and never ask either.
   const othersKeys = useMemo(
     () => othersDrafts(unsentRows(rows), order, pos?.staffId ?? null),
     [rows, order, pos?.staffId],
@@ -324,9 +343,11 @@ export function OrderScreen({
   const leaveCount = useMemo(
     () =>
       pieces(
-        unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
+        unsentRows(rows).filter(
+          (row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key) && !held.has(row.key),
+        ),
       ),
-    [rows, soldOutKeys, othersKeys],
+    [rows, soldOutKeys, othersKeys, held],
   );
   const leaveSoldOut = useMemo(
     () =>
@@ -384,22 +405,21 @@ export function OrderScreen({
       else setLeaving(true);
     }
   }, [leaving, leaveAfter, leaveCount, actions.sending, backWhenRead, opening]);
-  // A dish held back from the send goes by its line's id: a join copies it with a new id and the
-  // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
-  // TM-1451: where "Enviar" goes: the unsent dishes not held back (holds count with 2 or more).
+  // #1714: a hold is the line's own fact and a join's copy keeps it, so a join no longer waits
+  // while a dish is held (#1259 paused it while the hold lived only on this screen).
+  // TM-1451: where "Enviar" goes: the unsent dishes not held back; with only dishes "En espera"
+  // left, the button is "Enviar en espera" and they go.
   const printsAt = useStationPrints();
   const sendTo = useMemo(() => {
-    const unsent = unsentRows(rows);
-    const going = unsent.filter(
-      (row) => !soldOutKeys.has(row.key) && (unsent.length < 2 || !held.has(row.key)),
-    );
+    const unsent = unsentRows(rows).filter((row) => !soldOutKeys.has(row.key));
+    const ready = unsent.filter((row) => !held.has(row.key));
+    const going = ready.length > 0 ? ready : unsent;
     return sendTargets(
       going.map((row) => row.line),
       stations,
       printsAt,
     );
   }, [rows, held, soldOutKeys, stations, printsAt]);
-  const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
   // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
@@ -417,10 +437,11 @@ export function OrderScreen({
   const seatStrip =
     voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
   const seatNow = seatStrip ? pickedSeat : null;
-  // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all. #1626: a
-  // sold-out one never goes and comes off the bill before the pay sheet (`dropSoldOut`).
+  // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all, those "En
+  // espera" too (#1714: the bill is being paid). #1626: a sold-out one never goes and comes off
+  // the bill before the pay sheet (`dropSoldOut`).
   const sendAll = useCallback(() => {
-    actions.send(undefined, soldOutKeys);
+    actions.send(soldOutKeys, 'all');
   }, [actions, soldOutKeys]);
   const { drop } = actions;
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
@@ -493,7 +514,6 @@ export function OrderScreen({
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
     paused:
-      holding ||
       sheet !== null ||
       paying ||
       splitting ||
@@ -513,12 +533,13 @@ export function OrderScreen({
       setOrderId((current) => (current === null || current === stays ? current : stays));
     },
   });
-  // The lines this "Enviar" sends: all of them, or all but the ones held back. A plain Enviar
-  // ends any "Enviar y cobrar" still waiting (#1194).
+  // The lines this "Enviar" sends: all but the ones "En espera"; with only those left, the button
+  // is "Enviar en espera" and sends them (#1714). A plain Enviar ends any "Enviar y cobrar" still
+  // waiting (#1194).
   const sendNow = useCallback(() => {
     disarm();
-    actions.send(held, soldOutKeys);
-  }, [held, soldOutKeys, actions, disarm]);
+    actions.send(soldOutKeys, readyCount > 0 ? 'ready' : 'waiting');
+  }, [readyCount, soldOutKeys, actions, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -774,6 +795,7 @@ export function OrderScreen({
         // #1330: a send still in flight settles first; the question comes only if dishes remain.
         if (opening) setBackWhenRead(true);
         else if (order?.status === 'open' && canSell && leaveCount > 0) {
+          // #1714: dishes "En espera" were held on purpose: they never ask.
           if (actions.sending) setLeaveAfter(true);
           else setLeaving(true);
         } else onLeave();
@@ -1229,10 +1251,11 @@ export function OrderScreen({
           onSend={() => {
             setLeaving(false);
             // #1718: "Enviar" here sends her own dishes; another waiter's draft stays unsent.
+            // #1714: the question comes only with dishes to go, so "En espera" ones stay.
             if (othersKeys.size === 0) sendNow();
             else {
               disarm();
-              actions.send(new Set([...held, ...othersKeys]), soldOutKeys);
+              actions.send(soldOutKeys, 'ready', othersKeys);
             }
           }}
         />

@@ -1,0 +1,8 @@
+/* #1714: a dish held back wears a calm amber chip "En espera" under its name: waiting on
+   purpose, never the red of a dish nobody sent. */
+.pos-pill.is-waiting {
+  justify-self: start;
+  grid-column: -2 / -1;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}

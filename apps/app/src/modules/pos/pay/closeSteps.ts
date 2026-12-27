@@ -43,7 +43,8 @@ export async function closeSteps(
   if (!done.kitchen) {
     try {
       // TODO: #1639 hold a dish that ran out while the pay sheet was open (it is still charged).
-      const sent = await run.sendOrder(orderId);
+      // #1714: a bill paid and closed leaves no dish "En espera": the kitchen gets them all.
+      const sent = await run.sendOrder(orderId, undefined, undefined, 'all');
       const [bad] = sent.failed;
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
       // station, to tell the kitchen by hand.
