@@ -79,5 +79,9 @@ export function reasonLabel(context: TicketContext, code: string): string {
   if ((WRITE_OFF_REASONS as readonly string[]).includes(code)) {
     return context.reasons?.[code] ?? paper.shift.writeOffReason[code as WriteOffReason];
   }
-  return context.reasons?.[code] ?? code;
+  // #1686: a code a device sent ("constructor") is never read off the object's prototype
+  const reasons = context.reasons;
+  return (
+    (reasons !== undefined && Object.hasOwn(reasons, code) ? reasons[code] : undefined) ?? code
+  );
 }

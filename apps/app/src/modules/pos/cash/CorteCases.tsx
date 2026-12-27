@@ -1,5 +1,13 @@
 import { centavos, type ShiftReport } from '@tamal/api-client';
-import { formatClock, formatQty, paper, reasonLabel, type TicketContext } from '@tamal/tickets';
+import {
+  formatClock,
+  formatQty,
+  oneLine,
+  paper,
+  reasonLabel,
+  reversalReason,
+  type TicketContext,
+} from '@tamal/tickets';
 import type { ReactNode } from 'react';
 import { formatCentavos, S } from '../../../strings';
 
@@ -47,7 +55,7 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
             lines={[
               [
                 P.courtesyReason(reasonLabel(context, v.reason_code)),
-                v.note?.trim() ?? null,
+                oneLine(v.note),
                 v.was_prepared ? P.wasPrepared : null,
               ],
               [
@@ -75,7 +83,7 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
                 m.reason_code == null
                   ? null
                   : P.courtesyReason(paper.kitchen.remakeReasonOf(m.reason_code)),
-                m.note?.trim() ? P.remakeChange(m.note.trim()) : null,
+                oneLine(m.note) === '' ? null : P.remakeChange(oneLine(m.note)),
               ],
               [
                 P.remakeBy(who(m.by), time(m.at)),
@@ -99,10 +107,8 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
             amount={formatCentavos(r.amount)}
             lines={[
               [
-                P.courtesyReason(
-                  P.reversalReasons[r.reason_code] ?? reasonLabel(context, r.reason_code),
-                ),
-                r.note?.trim() ?? null,
+                P.courtesyReason(reversalReason(context, r.reason_code)),
+                oneLine(r.note),
                 r.tip > 0 ? T.casesTip(formatCentavos(r.tip)) : null,
               ],
               [

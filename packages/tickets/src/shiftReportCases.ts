@@ -19,6 +19,18 @@ function nameOf(report: ShiftReport, id: string | null | undefined): string {
   return id == null ? UNKNOWN : (report.staff_names[id] ?? UNKNOWN);
 }
 
+/** A note as one line: a device could send line breaks that print a line of their own. */
+export function oneLine(note: string | null | undefined): string {
+  return (note ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/** A reversal's reason in words: ours, else the restaurant's, never an inherited property. */
+export function reversalReason(context: TicketContext, code: string): string {
+  return Object.hasOwn(S.reversalReasons, code)
+    ? (S.reversalReasons[code] ?? code)
+    : reasonLabel(context, code);
+}
+
 function omittedLine(left: number | undefined): TicketBlock[] {
   return (left ?? 0) > 0 ? [text(`   ${S.omitted(left ?? 0)}`)] : [];
 }
@@ -32,8 +44,8 @@ export function voidCaseBlocks(report: ShiftReport, context: TicketContext): Tic
       row(`   ${S.caseDish(v.folio, formatQty(v.qty), v.name)}`, formatCentavos(v.amount)),
     );
     blocks.push(text(`      ${S.courtesyReason(reasonLabel(context, v.reason_code))}`));
-    const note = v.note?.trim();
-    if (note !== undefined && note !== '') blocks.push(text(`      ${S.note(note)}`));
+    const note = oneLine(v.note);
+    if (note !== '') blocks.push(text(`      ${S.note(note)}`));
     if (v.was_prepared) blocks.push(text(`      ${S.wasPrepared}`));
     blocks.push(text(`      ${S.voidedBy(nameOf(report, v.by), formatClock(v.at, zone))}`));
     if (v.authorized_by != null) {
@@ -53,8 +65,8 @@ export function remakeCaseBlocks(report: ShiftReport, context: TicketContext): T
     if (m.reason_code != null) {
       blocks.push(text(`      ${S.courtesyReason(paper.kitchen.remakeReasonOf(m.reason_code))}`));
     }
-    const note = m.note?.trim();
-    if (note !== undefined && note !== '') blocks.push(text(`      ${S.remakeChange(note)}`));
+    const note = oneLine(m.note);
+    if (note !== '') blocks.push(text(`      ${S.remakeChange(note)}`));
     blocks.push(text(`      ${S.remakeBy(nameOf(report, m.by), formatClock(m.at, zone))}`));
     if (m.authorized_by != null) {
       blocks.push(text(`      ${S.authorizedBy(nameOf(report, m.authorized_by))}`));
@@ -83,10 +95,9 @@ export function reversedBlocks(
     const label = `   ${r.folio} ${paper.bill.method[r.method]}`;
     blocks.push(row(label, formatCentavos(r.amount)));
     if (r.tip > 0) blocks.push(row(`      ${S.methodTips}`, formatCentavos(r.tip)));
-    const reason = S.reversalReasons[r.reason_code] ?? reasonLabel(context, r.reason_code);
-    blocks.push(text(`      ${S.courtesyReason(reason)}`));
-    const note = r.note?.trim();
-    if (note !== undefined && note !== '') blocks.push(text(`      ${S.note(note)}`));
+    blocks.push(text(`      ${S.courtesyReason(reversalReason(context, r.reason_code))}`));
+    const note = oneLine(r.note);
+    if (note !== '') blocks.push(text(`      ${S.note(note)}`));
     blocks.push(text(`      ${S.reversedBy(nameOf(report, r.by), formatClock(r.at, zone))}`));
     if (r.charged_by !== r.by)
       blocks.push(text(`      ${S.chargedBy(nameOf(report, r.charged_by))}`));

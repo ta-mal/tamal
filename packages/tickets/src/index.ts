@@ -35,5 +35,6 @@ export {
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
+export { oneLine, reversalReason } from './shiftReportCases';
 export { paper } from './strings';
 export { type TestTicketInput, testTicket } from './testPage';

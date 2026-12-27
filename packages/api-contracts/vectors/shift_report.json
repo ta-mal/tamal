@@ -131681,7 +131681,7 @@
   },
   {
    "name": "corte_detail",
-   "why": "Each void, remake and reversed payment the corte counts, one row each with who did it and who allowed it: a void after the bar made it, a partial void, a remake with its cost and one with none, a card reverted with a manager's PIN and a cash payment undone with none.",
+   "why": "Each void, remake and reversed payment the corte counts, one row each with who did it and who allowed it: a void after the bar made it, a partial void at the same instant (the line's id breaks the tie), a remake with its cost and one with none, a card reverted with a manager's PIN and a cash payment undone with none.",
    "shift_id": "00000000-0000-0000-0000-0000007a1201",
    "shifts": [
     {
@@ -131868,7 +131868,7 @@
        "sent_at": "2026-12-01T14:00:06-06:00",
        "round_id": null,
        "void": {
-        "at": "2026-12-01T14:00:22-06:00",
+        "at": "2026-12-01T14:00:20-06:00",
         "by": "00000000-0000-0000-0000-00000000000b",
         "authorized_by": "00000000-0000-0000-0000-00000000000d",
         "authorization_proof": null,
@@ -131907,7 +131907,7 @@
        "check_id": "00000000-0000-0000-0000-0000000f4241",
        "share_check_ids": [],
        "station_id": null,
-       "created_at": "2026-12-01T14:00:22-06:00",
+       "created_at": "2026-12-01T14:00:20-06:00",
        "created_by": "00000000-0000-0000-0000-00000000000b",
        "device_id": "00000000-0000-0000-0000-000000000014",
        "sent_at": "2026-12-01T14:00:06-06:00",
@@ -132295,7 +132295,7 @@
       "was_prepared": false,
       "by": "00000000-0000-0000-0000-00000000000b",
       "authorized_by": "00000000-0000-0000-0000-00000000000d",
-      "at": "2026-12-01T14:00:22-06:00"
+      "at": "2026-12-01T14:00:20-06:00"
      }
     ],
     "void_items_omitted": 0,

@@ -51,10 +51,11 @@ def corte_detail() -> list[tuple[Any, ...]]:
         }
     )
     tacos = _sent(line(3, 2000, "3", item=3), 6).model_copy(
-        update={"void": void(22, by=WAITER, authorized_by=MANAGER)}
+        # the same instant as the Coca-Cola's: the line's id breaks the tie, on both sides
+        update={"void": void(20, by=WAITER, authorized_by=MANAGER)}
     )
     kept = _sent(line(4, 2000, "1", item=3), 6).model_copy(
-        update={"created_at": at(22), "created_by": WAITER, "round_id": tacos.round_id}
+        update={"created_at": at(20), "created_by": WAITER, "round_id": tacos.round_id}
     )
     remakes = [
         event(1, "line_remade", t=25, by=WAITER).model_copy(
@@ -93,7 +94,8 @@ def corte_detail() -> list[tuple[Any, ...]]:
         (
             "corte_detail",
             "Each void, remake and reversed payment the corte counts, one row each with who did "
-            "it and who allowed it: a void after the bar made it, a partial void, a remake with "
+            "it and who allowed it: a void after the bar made it, a partial void at the same "
+            "instant (the line's id breaks the tie), a remake with "
             "its cost and one with none, a card reverted with a manager's PIN and a cash payment "
             "undone with none.",
             closed.id,

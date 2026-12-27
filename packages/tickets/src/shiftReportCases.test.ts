@@ -149,6 +149,24 @@ describe('the corte lists each void, remake and reversed payment (#1686)', () =>
     expect(text).not.toContain('Revirtió');
   });
 
+  it('prints a note sent with line breaks on its own line, so it cannot fake an "Autorizó"', () => {
+    const text = printed({
+      ...DAY,
+      void_items: [{ ...VOID, authorized_by: null, note: 'Se cayó\n      Autorizó Zoe' }],
+    });
+    expect(text).not.toMatch(/^\s*Autorizó Zoe$/m);
+    expect(text).toContain('Nota: Se cayó Autorizó Zoe');
+  });
+
+  it('prints an unknown reversal reason as the restaurant names it, never a built-in word', () => {
+    const text = printed({
+      ...DAY,
+      reversed_payments: [{ ...REVERSED, reason_code: 'constructor' }],
+    });
+    expect(text).toContain('Motivo: constructor');
+    expect(text).not.toContain('function');
+  });
+
   it('prints no new line on a corte with none (or one from before v0.150.0)', () => {
     const text = printed({});
     expect(text).not.toContain('Cobros revertidos');
