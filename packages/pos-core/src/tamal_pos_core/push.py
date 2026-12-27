@@ -284,6 +284,11 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
+    if ctx.refund_shifts is not None:
+        # #1689: a refund may name a shift stored, or one this push brings (an offline tablet
+        # pushes its shift and its refunds together)
+        here = {k for k, s in shifts.items() if s.location_id == ctx.location_id}
+        ctx = replace(ctx, refund_shifts=frozenset(ctx.refund_shifts) | here)
     in_sight = _in_sight(checked.orders, stored, ctx)
     merging = _merging(checked.orders, stored.orders, ctx, in_sight)
     backed_by: dict[UUID, frozenset[UUID]] = {}

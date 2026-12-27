@@ -25,7 +25,7 @@ shared vectors in `packages/api-contracts/vectors/dish_refund.json`.
 """
 
 import datetime as dt
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
@@ -225,9 +225,30 @@ def standing_refunds(order: Order) -> list[Refund]:
     return sorted(out, key=lambda r: (instant_ms(r.event.at), str(r.event.id)))
 
 
+def unknown_refund_shift(order: Order, shifts: Collection[UUID]) -> bool:
+    """#1689 (proposed): a dish refund the contract reads names a drawer (`data.shift_id`) that
+    is not among `shifts` (the shifts of the order's location the server holds or the push
+    brings): it pays from no drawer the server knows, so no corte lists it. The server stores it
+    and flags the order `sync_conflict`, worked out again on every push of the order."""
+    return any(
+        (data := refund_data(event)) is not None and data.shift_id not in shifts
+        for event in order.events
+        if event.kind is OrderEventKind.dish_refunded
+    )
+
+
+def refund_shift_ids(orders: Iterable[Order]) -> set[UUID]:
+    """The drawers (`data.shift_id`) the readable dish refunds of `orders` name."""
+    return {
+        data.shift_id
+        for order in orders
+        for event in order.events
+        if (data := refund_data(event)) is not None
+    }
+
+
 # TODO: #1687 the ERP's daily sales and product mix should subtract these refunds.
-# TODO: #1689 flag an unknown or other-location `shift_id`, a recorder without `pos.pay`, a refund
-# on an order that is not closed; mark unproven rows in the corte; sign the money in the proof.
+# TODO: #1699 flag a recorder without `pos.pay` and a refund on an order that is not closed.
 def refunds_off(order: Order) -> bool:
     """A dish refund does not fit the bill: unreadable, or over (`standing_refunds`). The server
     stores it and flags the order `sync_conflict` (`flags.needs_a_person`)."""
@@ -261,7 +282,7 @@ def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | 
     return total
 
 
-# TODO: #1689 work out an order's refunds once per corte, not again for each of its payments.
+# TODO: #1699 work out an order's refunds once per corte, not again for each of its payments.
 def tip_refunded_at(order: Order, payment_id: UUID) -> dt.datetime | None:
     """When the payment's tip was first given back by a dish refund (by `at`, then id), or None.
     Only a refund that gave back the whole tip counts (security review round 1): a part of it is
@@ -298,6 +319,8 @@ def drawer_refunds(
                     authorized_by=r.event.authorized_by,
                     at=r.event.at,
                     over=r.over,
+                    # #1689: the server's mark: no proof of this refund's money, or no manager
+                    unverified=r.event.unproven,
                 )
             )
     return sorted(rows, key=lambda d: (instant_ms(d.at), str(d.event_id)))

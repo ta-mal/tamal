@@ -144,7 +144,7 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1714 (proposed, recommended default "en-espera"): an app from before 0.26.0 does not read
   // `OrderLine.held`: it shows the mains another tablet held "En espera" as plain unsent dishes,
   // "Enviar (4)", and one tap sends them to the kitchen early. 0.26.0 is the first that keeps
-  // them out of Enviar (0.23.0 is #1695's, 0.24.0 #1712's, 0.25.0 is claimed by open PR #1703).
+  // them out of Enviar (0.23.0 is #1695's, 0.24.0 #1712's, app 0.25.0 #1703's).
   it('is 0.26.0 or newer, so a tablet that sends held mains with Enviar is stopped', () => {
     expect(atLeast(least ?? '0', '0.26.0')).toBe(true);
   });
