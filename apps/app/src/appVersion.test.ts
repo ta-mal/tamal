@@ -161,6 +161,15 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
   });
 
+  // #1725 (proposed, recommended default "combo-por-estacion"): an app from before 0.27.0 ignores
+  // the station of a combo's option (`LineModifier.station_id`): it sends the whole combo to the
+  // dish's station, so Barra never hears about the drink; its Barra screen shows the whole combo,
+  // and its Cocina screen and tile read the combo ready once Barra marks only the drink. 0.27.0 is
+  // the first that sends and reads each part (0.25.0 is #1689's; 0.26.0 is open PR #1717's).
+  it('is 0.27.0 or newer, so a combo’s drink always reaches Barra', () => {
+    expect(atLeast(least ?? '0', '0.27.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

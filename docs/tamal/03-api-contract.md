@@ -1,6 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.165.0** (`API_VERSION` 0.165.0; v0.165.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.167.0** (`API_VERSION` 0.167.0; v0.167.0, 2026-12-27, #1725, proposed, recommended
+default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
+(`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
+dish's station) and a line's modifier carries it when it differs from the line's (`LineModifier.station_id`); each station
+gets its part of a combo, and a "Listo", a Rehacer and a cancellation are per part; see section 5.13; shared vectors
+`combo_parts.json`; migration `20261227130000_modifier_option_station.sql`; minimum app 0.27.0 (an app before it sends the
+whole combo to the dish's station, so Barra never hears about the drink, shows the whole combo on Barra's screen, and its
+Cocina screen and tile read the combo ready once Barra marks only the drink; 0.25.0 is #1689's on main and open PR #1717 names 0.166.0 and app 0.26.0, so this
+takes 0.167.0 and app 0.27.0);
+v0.165.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -3639,6 +3648,38 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
    flagged `permission_missing` without it, never refused).
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
+
+### 5.13 A combo's parts at their own stations (v0.167.0, #1725, proposed, recommended default "combo-por-estacion")
+
+A combo is a dish with modifier groups (a kids' menu: Platillo, Bebida, Postre). Its drink is made
+at Barra, its dish at Cocina.
+
+1. **Where an option goes.** `ModifierOption.station_id` names the station of that option's part;
+   null means the dish's station. The menu API refuses a station that is not the tenant's
+   (`422`, `details[0].field` `options`). The snapshot gives it only to a device at that station's
+   location (a chain's other locations read null: the option goes with the dish there; a station
+   per location for an option is a follow-up).
+2. **The sale.** The device copies it onto `LineModifier.station_id` only when it differs from the
+   line's `station_id`; null otherwise. One line, one price: the money rules are unchanged.
+3. **Parts.** A line's parts are its own (the dish's station) and one per other station its
+   modifiers name. A line with no such modifier has one part and reads exactly as before.
+   `tamal_pos_core.combo_parts` (`part_stations`, `part_of`, `parts_of`) and the tablet's
+   `apps/app/src/local/comboParts.ts` read the same rule (vectors
+   `packages/pos-core/tests/vectors/combo_parts.json`). A station id that is not in canonical
+   form, or not one of the line's parts, is the line's own part.
+4. **Enviar.** The device sends each station its part: one `sent` event per station naming the
+   line, and the line's `sent_at` set once. Each ticket shows the combo's name, the table and only
+   the options of its part.
+5. **Listo.** A `kitchen_ready` at a station marks that station's part. The line is ready
+   (`kitchen_ready_lines`) when every part is marked by a counted "Listo" not taken back;
+   `kitchen_ready_parts` gives the parts. A tile counts a combo once, at the kitchen station.
+6. **Rehacer.** `line_remade.data.station_id` names the part made again (the drink: Barra). A
+   remake of a line with more than one part replaces nothing: it is a REHACER of its own (replacing
+   only the open ticket of that part is a follow-up).
+7. **Cancelled.** Each station that got a part gets the cancellation with only its part.
+
+Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
+ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
 ## 6. Alert data
 

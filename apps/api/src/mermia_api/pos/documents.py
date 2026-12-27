@@ -217,6 +217,8 @@ class Reader:
         return menu_items(self.conn, self.tenant_id, self.location_id, ids)
 
     def modifier_groups(self, ids: Sequence[UUID]) -> list[c.ModifierGroup]:
+        # TODO: #1725 follow-up: a station per location for an option (a chain's other locations
+        # read null today, so the option goes with the dish there).
         rows = self._rows(
             f"""select g.id, g.name, g.min_select, g.max_select, g.is_active, g.version,
                        coalesce((select jsonb_agg(jsonb_build_object(
