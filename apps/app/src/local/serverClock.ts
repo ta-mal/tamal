@@ -9,6 +9,8 @@ let offsetMs = 0;
 const MAX_OFFSET_MS = 3 * 3_600_000;
 /** The last offset over the limit that no answer has confirmed yet. */
 let doubtful: number | null = null;
+/** Whether an answer of the server has set the offset since the app started (or a reset). */
+let known = false;
 
 /** Remembers the server's time from an answer that just arrived. */
 export function noteServerTime(serverTime: string, tabletNowMs: number = Date.now()): void {
@@ -25,7 +27,46 @@ export function noteServerTime(serverTime: string, tabletNowMs: number = Date.no
   }
   doubtful = null;
   offsetMs = offset;
+  const first = !known;
+  known = true;
+  moved(first);
 }
+
+/**
+ * #1770 (skeptic review r2): whether `onServerClock` is the server's clock yet. Until then it is
+ * the tablet's own (after a reload, or offline since), so a screen that compares it with an
+ * instant the server stamped (`received_at`) would mix two clocks.
+ */
+export const serverClockKnown = (): boolean => known;
+
+/**
+ * #1770: screens that show a day on the server's clock (Caja's "Esta caja se abrió ayer") read it
+ * again when the offset moved by at least `MOVED_MS`; the few milliseconds every answer differs
+ * by wake nobody.
+ */
+const MOVED_MS = 30_000;
+let notifiedMs = 0;
+let version = 0;
+const listeners = new Set<() => void>();
+
+/** `force`: tell listeners whatever the size of the move (the clock became known, or reset). */
+function moved(force = false): void {
+  if (!force && Math.abs(offsetMs - notifiedMs) < MOVED_MS) return;
+  notifiedMs = offsetMs;
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+/** For `useSyncExternalStore`: a number that changes when the offset moved. */
+export const serverClockMoves = {
+  subscribe: (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+  getVersion: (): number => version,
+};
 
 /** The tablet's reading of the clock, put on the server's clock. */
 export function onServerClock(tabletMs: number): number {
@@ -43,4 +84,6 @@ export function toTabletClock(serverMs: number): number {
 export function resetServerClock(): void {
   offsetMs = 0;
   doubtful = null;
+  known = false;
+  moved(true);
 }

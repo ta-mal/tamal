@@ -151,6 +151,7 @@ async function localSoldOut(
   if (until === 'day_end') {
     const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
     if (row !== undefined) {
+      // TODO: #1776 an unreadable location row should read as none, not throw
       const place = JSON.parse(String(row.value)) as Pick<
         Location,
         'timezone' | 'business_day_cutoff'

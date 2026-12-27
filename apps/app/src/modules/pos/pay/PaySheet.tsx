@@ -869,6 +869,8 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               type="text"
               autoComplete="off"
               maxLength={form.method === 'card' ? 20 : 30}
+              // #1770: a transfer or other payment needs its reference (D21: a card's is optional)
+              aria-required={form.method !== 'card'}
               value={form.reference}
               onChange={(event) => {
                 set({ reference: event.target.value });
