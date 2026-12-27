@@ -20,7 +20,7 @@ from tamal_mock_api.devices import (
     UNSAVED_MANAGER_TOKEN,
     UNSAVED_SETTINGS_TOKEN,
 )
-from tamal_mock_api.inventory import in_scope
+from tamal_mock_api.inventory import SCOPE, in_scope
 from tamal_mock_api.kit import (
     ApiError,
     CursorParam,
@@ -175,22 +175,17 @@ crud(
     resource=i.Staff,
     create=i.StaffCreate,
     update=i.StaffUpdate,
-    items=lambda: demo.STAFF,
+    # #1764: the team is kept (`roster.py`): a person added, changed or given up here reaches the
+    # tablets of the caller's scope with their next pull; the demo's four are echoed, never kept
+    items=lambda: STATE.roster.rows(SCOPE.get()),
     read=P.staff_manage,
     write=P.staff_manage,
     what_es="staff member",
-    build=lambda b: i.Staff(
-        id=uuid4(),
-        display_name=b.display_name,
-        role=b.role,
-        location_ids=b.location_ids,
-        is_active=True,
-        has_pin=b.pin is not None,
-        version=1,
-        editable=True,
-    ),
+    build=lambda b: STATE.roster.add(SCOPE.get(), b),
     shown=_staff_for,
     settle=_staff_pin_after,
+    changed=lambda row: STATE.roster.change(SCOPE.get(), row),
+    archive=lambda row: STATE.roster.give_up(SCOPE.get(), row),
 )
 
 
@@ -203,7 +198,8 @@ crud(
     **perm(P.staff_manage),
 )
 def set_staff_pin(id: UUID, body: i.PinSet) -> Response:
-    find(demo.STAFF, id, "staff member")
+    find(STATE.roster.rows(SCOPE.get()), id, "staff member")
+    STATE.roster.set_pin(SCOPE.get(), id, body.pin)
     return Response(status_code=204)
 
 

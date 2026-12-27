@@ -10,9 +10,16 @@ import {
   type Tries,
 } from '../pin/throttle';
 import type { PairingAttempt } from './pairing';
+import { mergeStaff } from './staffList';
 import { type KeyValue, Vault } from './store';
 
 const SAVE_ATTEMPTS = 3;
+
+/** One server time before another; a time that does not read is never older. */
+function isOlder(at: string, than: string): boolean {
+  const [a, b] = [Date.parse(at), Date.parse(than)];
+  return Number.isFinite(a) && Number.isFinite(b) && a < b;
+}
 
 /** What the tablet knows about its own pairing (not secret). */
 export interface Paired {
@@ -135,6 +142,36 @@ export class Tablet {
   async loadStaff(): Promise<StaffList | null> {
     const s = (await this.kv.get('staff')) as StaffList | undefined;
     return s !== undefined && Array.isArray(s.staff) ? s : null;
+  }
+
+  /**
+   * #1764: a download's whole list, taken at `at` by the server's clock, unless the list kept
+   * is newer (a pull merged after that download was made). True when the list changed. Under
+   * one lock every tab shares, as `mergeStaff`.
+   */
+  async replaceStaff(staff: PosStaff[], at: string): Promise<boolean> {
+    return exclusive('staff', async () => {
+      const kept = await this.loadStaff();
+      if (kept !== null && isOlder(at, kept.savedAt)) return false;
+      await this.saveStaff(staff, at);
+      return kept === null || JSON.stringify(kept.staff) !== JSON.stringify(staff);
+    });
+  }
+
+  /**
+   * #1764: what a pull answered at `at` (the server's clock) about the staff, merged into the
+   * list kept, by id (`mergeStaff`). Nothing when the tablet has no list yet (its download
+   * brings the whole of it) or the list kept is newer. True when the list changed.
+   */
+  async mergeStaff(upserts: PosStaff[], deletedIds: string[], at: string): Promise<boolean> {
+    return exclusive('staff', async () => {
+      const kept = await this.loadStaff();
+      if (kept === null || isOlder(at, kept.savedAt)) return false;
+      const staff = mergeStaff(kept.staff, upserts, deletedIds);
+      const changed = JSON.stringify(kept.staff) !== JSON.stringify(staff);
+      if (changed || at !== kept.savedAt) await this.saveStaff(staff, at);
+      return changed;
+    });
   }
 
   /** The stored count, or the one kept in memory when the store refused to save a newer one. */
