@@ -37,6 +37,7 @@ def void_items(orders: Iterable[Order], known: Iterable[Order] = ()) -> list[Voi
         if gone is None:  # counted_voids keeps voided lines only
             continue
         taken = voided_qty(order.lines, line)
+        # TODO: #1692 mark a void whose manager proof the merge flagged, not only its name
         rows.append(
             VoidItem(
                 order_id=order.id, folio=order.folio, line_id=line.id, name=line.name,

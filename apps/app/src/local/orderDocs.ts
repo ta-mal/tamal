@@ -740,7 +740,13 @@ const NOTE_MAX = 500;
 export function recordRemake(
   order: Order,
   lineId: string,
-  input: { note: string | null; reasonCode: string | null; stationId: string | null },
+  input: {
+    note: string | null;
+    reasonCode: string | null;
+    stationId: string | null;
+    /** #1673: the earlier remake of the dish this one comes after (`replacesFor`); null: none. */
+    replaces?: string | null;
+  },
   actor: Actor,
 ): Order {
   if (order.status === 'cancelled') {
@@ -762,6 +768,7 @@ export function recordRemake(
   const data = {
     line_id: line.id,
     ...(input.stationId === null ? {} : { station_id: input.stationId }),
+    ...(input.replaces == null ? {} : { replaces: input.replaces }),
   };
   const event: OrderEvent = {
     ...eventOf('line_remade', actor, at, data),

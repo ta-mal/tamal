@@ -583,6 +583,14 @@ class OrderEventKind(StrEnum):
     # remake. The corte counts it (`ShiftReport.remakes_count`) at the dish's recipe cost the
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
+    # Since v0.148.0 (#1673, proposed, recommended default): it replaces its dish's first ticket
+    # while no counted `kitchen_ready` names the dish (struck on Cocina, not cooked). An optional
+    # `data.replaces` names an earlier `line_remade` of the same dish (the newest REHACER the
+    # device saw): then it replaces that REHACER instead, while no counted `kitchen_ready` names
+    # it in `remake_ids`. Only a remake that counts (`unproven` unless vouched) replaces; a
+    # pointer at anything else, or in a loop, replaces nothing. Nothing is rewritten and no clock
+    # decides (`tamal_pos_core.replacements`, vectors `remake_replaces.json`); the corte counts
+    # every remake once either way.
     line_remade = "line_remade"
     # Since v0.138.0 (#1658, proposed, recommended default): "Volver a cocina" on a ticket of
     # Cocina's "Listas": a "Listo" taken back. `data` is `{station_id, event_ids}`: the station
@@ -1412,7 +1420,7 @@ class TipPaidReversed(Model):
 
 
 class VoidItem(Model):
-    """One void the corte counts (since v0.149.0, #1686, proposed, recommended default
+    """One void the corte counts (since v0.150.0, #1686, proposed, recommended default
     "corte-con-detalle"): a dish taken off after a station got it, on an order of the shift's
     sales, with who took it off, who allowed it and why, so a manager can ask about each one and
     not only their sum (`ShiftReport.voids_count`, `voids_amount` count the same rows)."""
@@ -1438,7 +1446,7 @@ class VoidItem(Model):
 
 
 class RemakeItem(Model):
-    """One remake the corte counts (since v0.149.0, #1686, proposed): a `line_remade` event that
+    """One remake the corte counts (since v0.150.0, #1686, proposed): a `line_remade` event that
     `ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open
     in Cocina (#1673)."""
 
@@ -1463,7 +1471,7 @@ class RemakeItem(Model):
 
 
 class ReversedPayment(Model):
-    """One payment of the shift's drawer that was reversed (since v0.149.0, #1686, proposed): a
+    """One payment of the shift's drawer that was reversed (since v0.150.0, #1686, proposed): a
     "Revertir cobro" with a manager's PIN, or a "Deshacer cobro" (`reason_code` `undo_charge`, no
     PIN, #1287). A reversal before the close leaves the payment out of the money; one after it
     keeps it there and `after_close` lists it too. Read from the documents alone."""
@@ -1613,47 +1621,47 @@ class ShiftReport(Model):
     void_items: list[VoidItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.149.0 (#1686, proposed): each void `voids_count` counts, with the "
+        description="Since v0.150.0 (#1686, proposed): each void `voids_count` counts, with the "
         "dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At "
         "most 50: the biggest `amount` first, then the earliest, listed in `at` order; "
         "`void_items_omitted` counts the rest.",
     )
     void_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.149.0 (#1686): how many voids beyond the 50 listed are left out.",
+        description="Since v0.150.0 (#1686): how many voids beyond the 50 listed are left out.",
     )
     remake_items: list[RemakeItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.149.0 (#1686, proposed): each remake `remakes_count` counts, by "
+        description="Since v0.150.0 (#1686, proposed): each remake `remakes_count` counts, by "
         "`at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), "
         "then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.",
     )
     remake_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.149.0 (#1686): how many remakes beyond the 50 listed are left out.",
+        description="Since v0.150.0 (#1686): how many remakes beyond the 50 listed are left out.",
     )
     reversed_payments_count: int = Field(
         default=0,
         ge=0,
-        description="Since v0.149.0 (#1686, proposed): the payments of this shift's drawer that "
+        description="Since v0.150.0 (#1686, proposed): the payments of this shift's drawer that "
         "were reversed, whenever (before the close they are in no money; after it they stay in "
         'it). Printed "Cobros revertidos" with their sum.',
     )
     reversed_payments_amount: NonNegativeCents = Field(
         default=0,
-        description="Since v0.149.0 (#1686): their `amount` (without tips), every one.",
+        description="Since v0.150.0 (#1686): their `amount` (without tips), every one.",
     )
     reversed_payments: list[ReversedPayment] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.149.0 (#1686, proposed): each of them, by `at` (then the payment's "
+        description="Since v0.150.0 (#1686, proposed): each of them, by `at` (then the payment's "
         "id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` "
         "order; `reversed_payments_omitted` counts the rest.",
     )
     reversed_payments_omitted: Omitted = Field(
         default=0,
-        description="Since v0.149.0 (#1686): how many beyond the 50 listed are left out.",
+        description="Since v0.150.0 (#1686): how many beyond the 50 listed are left out.",
     )
     tips_paid_to_waiters: NonNegativeCents = Field(
         default=0,

@@ -366,3 +366,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "A cashier drops what she counts, retiro-contado" (#1669).
 - What it means: no field changes, no migration, no route changes. A new shared vector, `packages/api-contracts/vectors/blind_drop.json` (every role, own drop or not, open and counted): while a shift is open the amount of a drop to the safe someone else made in the drawer is only for a holder of `pos.reopen`; her own drop she always sees; once counted everyone does. The rule is `tamal_pos_core.blind_count.may_see_drop_amount`, the tablet's `blindCount.ts` is the same rule. No server route lists cash movements to a POS person today, so only the tablet applies it. Minimum app unchanged (0.11.0).
 - Links: issue #1669, `docs/tamal/03-api-contract.md` (header).
+
+### 2026-12-26 · Contract v0.150.0: the corte lists each void, remake and reversed payment (#1686, proposed, recommended default)
+
+- Status: proposed, recommended default "corte-con-detalle". Nobody decided it. Contract PRs do not wait for Arturo.
+- Recorded by: the TM-1686 PR, author Guillermo's build lane.
+- Why: see the `pos-sync.md` entry "The corte says who did what, corte-con-detalle" (#1686).
+- What it means: additive, no migration, no route changes. `ShiftReport` gains `void_items` (`VoidItem`), `remake_items` (`RemakeItem`), `reversed_payments` (`ReversedPayment`), each at most 50 with `void_items_omitted`, `remake_items_omitted`, `reversed_payments_omitted`, and `reversed_payments_count` and `reversed_payments_amount` (centavos, without tips). `staff_names` now also names who voided, remade or reversed and who allowed it. Who gets the report is unchanged (section 5.5, the blind count). The tablet's twin and the server agree through the shared vector case `corte_detail` in `packages/api-contracts/vectors/shift_report.json`. Minimum app unchanged. HEADS-UP: 0.148.0 is on main and 0.146.0, 0.147.0 and 0.149.0 are claimed by open PRs #1683, #1684, #1650 and #1690.
+- Links: issue #1686, `docs/tamal/03-api-contract.md` (header).

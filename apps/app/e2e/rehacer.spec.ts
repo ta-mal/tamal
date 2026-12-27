@@ -90,8 +90,9 @@ test.describe('Rehacer (#1597)', () => {
     await expect(remake).toHaveCount(1);
     await expect(remake.getByTestId('cocina-remake-tag')).toHaveText('REHACER');
     await expect(remake).toContainText('Cambio: Sin cebolla');
-    // The dish's first ticket is still there, and is not a remake.
-    await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(2);
+    // #1673: the dish's first ticket was still open, so the REHACER replaced it: one ticket.
+    await expect(remake.getByTestId('cocina-remake-replaces')).toHaveText('REEMPLAZA al anterior');
+    await expect(page.getByTestId('cocina-ticket').filter({ hasText: dish })).toHaveCount(1);
   });
 
   test('a sent dish shows three buttons that fit a phone row', async ({ page }) => {

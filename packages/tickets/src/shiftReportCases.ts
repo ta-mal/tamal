@@ -9,7 +9,7 @@ import { paper } from './strings';
  * payment under its total on the corte, in the courtesies' style (#847): the dish or payment and
  * its amount, the reason, who did it and when, who allowed it. A person the report cannot name
  * prints `?`, never a missing line (an audit gap nobody would see). Nothing on a report from
- * before v0.149.0 (no lists).
+ * before v0.150.0 (no lists).
  */
 
 const UNKNOWN = '?';

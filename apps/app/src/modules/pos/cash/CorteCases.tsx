@@ -27,6 +27,7 @@ export function CorteCases(props: { report: ShiftReport; context: TicketContext 
   const reversals = report.reversed_payments ?? [];
   const reversedCount = report.reversed_payments_count ?? 0;
   const remakesCount = report.remakes_count ?? 0;
+  // TODO: #1691 a fourth group, "Cuentas reabiertas": folio, reason, who and who allowed it
   if (report.voids_count === 0 && remakesCount === 0 && reversedCount === 0) return null;
   return (
     <section className="corte-cases" aria-labelledby="corte-cases-title" data-testid="corte-cases">
