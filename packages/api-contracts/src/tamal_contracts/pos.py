@@ -61,7 +61,7 @@ Proof = Annotated[
 MAX_SHARE_CHECKS = 20
 
 KITCHEN_LEAD_MINUTES = 15
-"""Since v0.156.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
+"""Since v0.160.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
 pickup its dishes reach the kitchen (`Order.pickup_due_at` less this). The one place it is set:
 the tablet reads the same number (`apps/app/src/local/pickup.ts`, held to it by the vectors)."""
 
@@ -517,6 +517,11 @@ class Payment(Model):
 class OrderEventKind(StrEnum):
     opened = "opened"
     sent = "sent"
+    # `data`: `from_table_id`, `from_table_label`, `to_table_id`, `to_table_label`. Since v0.158.0
+    # (#1693, proposed): an order with no table moved to one (a bar tab seated) has no `from_*`
+    # table and `data.from_channel` (the channel it had); every move to a table writes `channel`
+    # `dine_in` with a new `changed_at.channel`. "Deshacer" of a seat has no `to_*` table and
+    # `data.to_channel`. Its `by` needs `pos.sell`, no authorizer.
     table_changed = "table_changed"
     waiter_changed = "waiter_changed"
     split_changed = "split_changed"
@@ -623,7 +628,7 @@ class OrderEventKind(StrEnum):
     # `sync_conflict`. The kitchen's cost stays (no void); the corte lists it
     # (`ShiftReport.dish_refunds`).
     dish_refunded = "dish_refunded"
-    # Since v0.156.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
+    # Since v0.160.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
     # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
@@ -820,7 +825,7 @@ class OrderChangedAt(Model):
     )
     pickup: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.156.0 (#1649): clock of `pickup_at`. Set it too when going back to "
+        description="Since v0.160.0 (#1649): clock of `pickup_at`. Set it too when going back to "
         '"Ahora".',
     )
     split: AwareDatetime | None = Field(
@@ -866,7 +871,7 @@ class Order(Model):
     )
     pickup_at: AwareDatetime | None = Field(
         default=None,
-        description='Since v0.156.0 (#1649, proposed, recommended default "para-cuando"): when '
+        description='Since v0.160.0 (#1649, proposed, recommended default "para-cuando"): when '
         "the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set "
         "it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it "
         "has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out "
@@ -876,7 +881,7 @@ class Order(Model):
     )
     pickup_due_at: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.156.0 (#1649): the server's, ignored on push. `pickup_at` put on "
+        description="Since v0.160.0 (#1649): the server's, ignored on push. `pickup_at` put on "
         "the server's clock: moved by how far the clock of the device whose push brought that "
         "`pickup_at` was from the server's at that push (`PushRequest.sent_at` against the "
         "receive time), worked out once when the server first holds that change and kept while "
@@ -1816,9 +1821,10 @@ class ShiftReport(Model):
         "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
         "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
         "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
-        "(not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the "
-        "waiter who held the table when it "
-        'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
+        "(not `Payment.at_table`) on a table by someone other than the waiter who held the "
+        "table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table "
+        "the order had when it was paid, by its `table_changed` events, not `Order.table_id`). "
+        'Printed "Por pagar a meseros" under the tips. A '
         "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
     )
     tips_paid_reversed: NonNegativeCents = Field(

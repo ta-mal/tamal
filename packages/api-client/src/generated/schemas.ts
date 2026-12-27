@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.156.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.160.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2344,7 +2344,7 @@ export interface OrderChangedAt {
   name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
-  /** Since v0.156.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
+  /** Since v0.160.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
   pickup?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
   split?: string | null;
@@ -2561,9 +2561,9 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
-  /** Since v0.156.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  /** Since v0.160.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
   pickup_at?: string | null;
-  /** Since v0.156.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
+  /** Since v0.160.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
   pickup_due_at?: string | null;
   /**
    * @minimum 0
@@ -4265,7 +4265,7 @@ export interface ShiftReport {
   tax: Centavos;
   /** Centavos, >= 0. */
   tips: Centavos;
-  /** Since v0.133.0 (#1632, proposed, recommended default "como-tarjeta"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). */
+  /** Since v0.133.0 (#1632, proposed, recommended default "como-tarjeta"): where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer (not `Payment.at_table`) on a table by someone other than the waiter who held the table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table the order had when it was paid, by its `table_changed` events, not `Order.table_id`). Printed "Por pagar a meseros" under the tips. A cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). */
   tips_owed_to_waiters?: Centavos;
   /** Since v0.136.0 (#1592, proposed, recommended default "pagada-sin-ganar"): the tips of this shift's payments (those whose drawer is this shift's) that a standing payout of any drawer paid to the waiter and that were reversed or refunded since, whichever arrived first: paid, but no longer earned. Never owed again and never taken back by itself; a manager decides. Every one, not only those the list below keeps. Printed "Pagadas y revertidas" under the tips, each by waiter and folio. */
   tips_paid_reversed?: Centavos;

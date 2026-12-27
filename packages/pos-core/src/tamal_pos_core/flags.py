@@ -76,12 +76,15 @@ STICKY = frozenset(
 
 
 # #1597 (proposed): "Rehacer" sends a dish to the kitchen again, a waiter's act like sending.
+# #1693 (proposed): a move of the order to a table (a bar tab seated, or "Deshacer" of it)
+# needs `pos.sell` as on the tablet (#170 rule 5), with no PIN.
 # #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
         OrderEventKind.split_changed,
         OrderEventKind.line_remade,
+        OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
     }
 )

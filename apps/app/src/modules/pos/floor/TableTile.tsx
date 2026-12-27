@@ -54,6 +54,9 @@ export function OrderFacts({
 }) {
   const unsent = unsentLines(order).length;
   const facts: ReactNode[] = [];
+  // #1693: a bar tab moved to a table keeps its name ("Don Memo" on Mesa 5).
+  const name = order.table_id != null ? (order.name?.trim() ?? '') : '';
+  if (name !== '') facts.push(name);
   if (who !== null) facts.push(who);
   if (order.guests != null) {
     facts.push(

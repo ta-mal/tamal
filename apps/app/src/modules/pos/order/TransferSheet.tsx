@@ -42,8 +42,9 @@ interface Props {
 export function TransferSheet(props: Props) {
   const { order, onClose } = props;
   const [mode, setMode] = useState<Mode>(props.initialMode ?? 'move');
-  const modes: Mode[] = order.table_id == null ? ['merge', 'waiter'] : ['move', 'merge', 'waiter'];
-  const active = modes.includes(mode) ? mode : (modes[0] ?? 'waiter');
+  // #1693: an order with no table (a bar tab) moves to a free table too: a move, not a join.
+  const modes: Mode[] = ['move', 'merge', 'waiter'];
+  const active = mode;
   return (
     <Sheet onClose={onClose} title={orderTitle(order)} subtitle={T.subtitle}>
       <div className="pos-item-form pos-transfer">

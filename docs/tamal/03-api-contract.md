@@ -1,15 +1,28 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.156.0** (`API_VERSION` 0.156.0; v0.156.0, 2026-12-27, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.160.0** (`API_VERSION` 0.160.0; v0.160.0, 2026-12-27, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
 `20261227110000_pos_order_pickup.sql` (after #1683's `20261227100000`); minimum app version
-0.21.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0 and 0.17.0 are #1673's, #1685's and #1684's, 0.18.0 to
-0.20.0 are named by open PRs #1700, #1698 and #1703); 0.148.0, 0.149.0, 0.151.0, 0.153.0 and 0.155.0 went to #1676, #1690,
-#1684, #1694 and #1683, and open PRs #1698, #1700 and #1703 name 0.154.0 and 0.155.0, so this takes 0.156.0 (it held
-0.147.0 until #1676 merged first, then 0.152.0 until #1694 merged 0.153.0 above it);
+0.21.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0, 0.17.0 and 0.19.0 are #1673's, #1685's, #1684's and
+#1698's, 0.18.0 and 0.20.0 are named by open PRs #1700 and #1703); 0.148.0, 0.149.0, 0.151.0, 0.153.0, 0.155.0 and 0.158.0
+went to #1676, #1690, #1684, #1694, #1683 and #1698, and open PRs #1700, #1710 and #1703 name 0.157.0 and 0.159.0, so this
+takes 0.160.0 (it held 0.147.0 until #1676 merged first, then 0.152.0 and 0.156.0 until #1694 and #1698 merged above them);
+v0.158.0, 2026-12-27, #1693, proposed, recommended
+default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
+no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
+with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
+every move to a table writes `channel` `dine_in` with a new `changed_at.channel` (also when it already says so), so a tablet that
+missed a "Deshacer" cannot leave a take-out channel on a table; a `table_changed`'s `by` now needs `pos.sell` (stored and flagged
+`permission_missing` without, section 5.2); a cash tip rung into a drawer is owed to the waiter only when the order had a table
+when it was paid (its `table_changed` events, `tamal_pos_core.line_origins.table_when`), not by the table it has now
+(#1643's first half; shared vector `drawer_tips_table_when_paid`); no migration;
+minimum app 0.19.0 (an app before it reads a drawer tip by the table the order has now, so its "Por pagar a meseros"
+would list the tip of a tab seated after it was paid; 0.17.0 is on main, 0.18.0 and 0.21.0 are claimed by #1700 and #1650);
+0.155.0 (#175) is on main and open PRs #1650 and #1700 claim 0.156.0 and 0.157.0, so this takes 0.158.0 (it was 0.151.0,
+then 0.153.0, then 0.154.0);
 v0.155.0, 2026-12-27, #175, proposed, recommended
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
@@ -108,7 +121,7 @@ default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
 naming a payment the server holds as reversed); a cash tip she took at the table, rang into a drawer herself, or of a sale with no
-table (`Order.table_id` null), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
+table (`Order.table_id` null; since v0.158.0, #1693, no table when it was paid, by its `table_changed` events), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.11.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
 out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0 (TM-1618, #1628) merged
@@ -1294,7 +1307,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.156.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -1936,7 +1949,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
-  (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.158.0, #1693, a
+  `table_changed` too: a move needs `pos.sell`, never a PIN); selling has no authorizer,
   and a person the server does not know gets only `unknown_staff` for it. Since TM-850
   (proposed) the person an order is assigned to (`assigned_to`, a hand-over) needs `pos.sell` too.
   `sync_conflict` is also raised when the order's `table_id` is not a table of the device's
@@ -3523,7 +3537,7 @@ a manager's PIN every time, no new waiter permission.
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
-### 5.12 A take-out for later (v0.156.0, #1649, proposed, recommended default "para-cuando")
+### 5.12 A take-out for later (v0.160.0, #1649, proposed, recommended default "para-cuando")
 
 A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
 The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes
