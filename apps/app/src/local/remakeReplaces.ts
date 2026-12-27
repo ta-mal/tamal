@@ -11,7 +11,10 @@ import { readyLineIds, readyRemakeIds } from './kitchenRecall';
  * REHACER of that dish already, that earlier remake (`data.replaces`). It replaces its dish's first
  * ticket (no pointer) while no counted "Listo" names the dish, or the earlier remake it names (same
  * dish, not itself, no loop of pointers) while no counted "Listo" names it in `remake_ids`. Only a
- * remake that counts replaces (not one the server marked `unproven`, unless vouched). Nothing is
+ * remake that counts replaces (not one the server marked `unproven`, unless vouched). #1685: a dish
+ * or REHACER that went to the table is finished like one marked Listo: a counted `served` names the
+ * REHACER it served in `remake_ids`, and the first ticket of each dish in `line_ids` it names no
+ * remake of (a bar's drinks are served with no Listo). Nothing is
  * rewritten and nothing reads a clock: a "Listo" naming the dish was tapped on a Cocina that had
  * not seen the remake, so the dish was cooked first and the remake is a dish of its own. The
  * server's twin is `tamal_pos_core.remake_replaces`, held to this by
@@ -33,8 +36,47 @@ export interface Replacements {
    * the floor's tile reads it (their first ticket's "Listo" never names them).
    */
   ready: Set<string>;
+  /**
+   * #1685: for each dish of `firstTickets`, its REHACERs still standing (not replaced themselves):
+   * what a "Lista para servir" of that dish names in its `served` event's `remake_ids`.
+   */
+  standing: Map<string, string[]>;
   /** The screens' own: the remakes that replace each dish's first ticket or each remake, by id. */
   by: Map<string, OrderEvent[]>;
+}
+
+/** The ids a list names, each only in its canonical spelling; anything else is skipped. */
+function canonicalIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === 'string' && CANONICAL.test(id));
+}
+
+/**
+ * #1685: what counted `served` events finished, as a counted "Listo" does: the dishes whose first
+ * ticket went to the table, and the remakes whose REHACER did. A dish named in `line_ids` counts as
+ * its first ticket served only when the event names no remake of that dish in `remake_ids`, so
+ * serving a REHACER never brings back the ticket it replaced.
+ */
+function servedOf(
+  order: Order,
+  remakes: ReturnType<typeof remakesOf>,
+  vouched: ReturnType<typeof vouchedIds>,
+): { lines: Set<string>; remakes: Set<string> } {
+  const found = { lines: new Set<string>(), remakes: new Set<string>() };
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'served' || !isProven(event, vouched)) continue;
+    const named = canonicalIds(event.data?.remake_ids);
+    const ofRemakes = new Set<string>();
+    for (const id of named) {
+      found.remakes.add(id);
+      const lineId = remakes.get(id)?.lineId;
+      if (lineId !== undefined) ofRemakes.add(lineId);
+    }
+    for (const id of canonicalIds(event.data?.line_ids)) {
+      if (!ofRemakes.has(id)) found.lines.add(id);
+    }
+  }
+  return found;
 }
 
 /** A remake's target: its dish's first ticket, an earlier remake's id, or nothing valid. */
@@ -108,11 +150,16 @@ export function replacementsOf(
   const vouched = vouchedIds(order);
   const readyLines = readyLineIds(order, kitchen);
   const readyRemakes = readyRemakeIds(order, kitchen);
+  // #1685: a dish or REHACER that went to the table is done, Listo or not (a bar's drinks).
+  const served = servedOf(order, remakes, vouched);
+  const doneLines = new Set([...readyLines, ...served.lines]);
+  const doneRemakes = new Set([...readyRemakes, ...served.remakes]);
   const found: Replacements = {
     firstTickets: new Set(),
     remakes: new Set(),
     replacing: new Set(),
     ready: new Set(),
+    standing: new Map(),
     by: new Map(),
   };
   for (const [id, { event, lineId }] of remakes) {
@@ -121,7 +168,7 @@ export function replacementsOf(
     if (target === null || !isProven(event, vouched) || loops.has(id)) continue;
     const first = 'first' in target;
     const replaced = first ? lineId : target.remake;
-    if ((first ? readyLines : readyRemakes).has(replaced)) continue;
+    if ((first ? doneLines : doneRemakes).has(replaced)) continue;
     if (shows !== undefined && !shows(replaced, event, first)) continue;
     (first ? found.firstTickets : found.remakes).add(replaced);
     found.replacing.add(id);
@@ -135,6 +182,7 @@ export function replacementsOf(
   for (const [id, { lineId }] of remakes) {
     if (!found.firstTickets.has(lineId) || found.remakes.has(id)) continue;
     standing.set(lineId, (standing.get(lineId) ?? true) && readyRemakes.has(id));
+    found.standing.set(lineId, [...(found.standing.get(lineId) ?? []), id]);
   }
   for (const [lineId, ready] of standing) if (ready) found.ready.add(lineId);
   return found;

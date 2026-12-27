@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.148.0** (`API_VERSION` 0.148.0; v0.148.0, 2026-12-26, #1673, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.149.0** (`API_VERSION` 0.149.0; v0.149.0, 2026-12-26, #1685, proposed (follow-up
+of #1673's "reemplazar"): additive, optional `served.data.remake_ids` (the REHACERs a "Lista para servir" served), and a counted
+`served` finishes what it served in the remake rule like a counted `kitchen_ready`, so a remake of a dish already served is a
+dish of its own (section "A remake replaces a ticket still open"); no migration; minimum app version 0.15.0 (an older tablet's
+"Lista para servir" of a replaced dish names no REHACER and would bring the replaced ticket back on Cocina; 0.14.0 is claimed by
+#1684); open PRs #1683, #1684 and #1650 claim 0.146.0 and 0.147.0, below main's 0.148.0, so this takes 0.149.0;
+v0.148.0, 2026-12-26, #1673, proposed, recommended
 default (waiter loop r22, design addition to design 08 section 5.6) "reemplazar": additive, a `line_remade` replaces its dish's
 first ticket while no counted `kitchen_ready` names the dish, and the optional `line_remade.data.replaces` names the earlier remake
 of the same dish it replaces while no counted `kitchen_ready` names that one in `remake_ids` (`tamal_pos_core.replacements`, shared
@@ -2641,7 +2647,10 @@ went to the table). It is added like any event (union by id), so every tablet en
 events in any order of arrival; a line is served from the earliest `served` event that names it
 (set once: `tamal_pos_core.served_at`) and nothing un-serves it. Its `by` needs `pos.sell`: without
 it the order is stored and flagged `permission_missing`, never refused. The tile's wait counts only
-dishes not served, and only tickets of stations of kind `kitchen`.
+dishes not served, and only tickets of stations of kind `kitchen`. Since v0.149.0 (#1685, proposed)
+an optional `remake_ids` names the `line_remade` events whose REHACER it served: a tap on a dish a
+remake replaced names that dish's REHACERs still standing (section "A remake replaces a ticket
+still open").
 
 **A dish made again, "Rehacer"** (since v0.129.0, #1597, proposed, recommended default "rehacer-libre").
 A waiter's "Rehacer" on a sent dish adds an `OrderEvent` of kind `line_remade` with `by`, `at`, `note`
@@ -2683,6 +2692,12 @@ dish or a REHACER is struck only by a remake that shows where it shows (the same
 Cocina's 12-hour window), so one sent to another station or dated past the window hides nothing.
 The server stores `data.replaces` as sent and flags nothing for it. The shift report counts every remake
 once, replacing or not.
+Since v0.149.0 (#1685, proposed), a dish or REHACER that went to the table is finished like one marked
+"Listo", with or without a "Listo": a `served` that counts (not marked `unproven` unless vouched)
+finishes each remake it names in `remake_ids`, and the first ticket of each dish it names in
+`line_ids` and names no remake of in `remake_ids` (then it served that REHACER, not the first
+ticket). So a remake of a dish already served is a dish of its own. Ids count only in their
+canonical spelling. The server stores `remake_ids` as sent and flags nothing for it.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
