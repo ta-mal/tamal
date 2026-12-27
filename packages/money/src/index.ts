@@ -12,6 +12,7 @@ export {
   checkStatus,
   computeOrder,
   counts,
+  courtesyUnitsOf,
   discountAmount,
   type ExpectedCash,
   expectedCash,

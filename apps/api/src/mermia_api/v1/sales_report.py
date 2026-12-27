@@ -1,4 +1,4 @@
-"""#1757 (v0.181.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
+"""#1757 (v0.182.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
 /v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
 (docs/tamal/03-api-contract.md, "Today's sales"). Signature copied from apps/mock-api
 `routes_erp.py`.
