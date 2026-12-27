@@ -27,7 +27,8 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
-import { Ledger, time } from './Ledger';
+import { OpenedLine, StaffTodayRow } from './ShiftHead';
+import { Ledger } from './Ledger';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
 import { CashApproval } from './CashApproval';
@@ -246,7 +247,13 @@ export function CashScreen() {
       <header className="cash-head">
         <div>
           <h2 id="cash-title">{T.title}</h2>
-          <p className="cash-sub">{T.openedAt(time(desk.shift.opened_at))}</p>
+          {/* #1736 (proposed, "caja-con-fondo"): who opened it and when; the float to a manager */}
+          <OpenedLine
+            shift={desk.shift}
+            staffNames={desk.staffNames}
+            permissions={pos?.permissions ?? []}
+          />
+          <StaffTodayRow />
         </div>
         <button
           type="button"
@@ -453,6 +460,7 @@ function OpenForm({
     <section className="cash cash-open" aria-labelledby="cash-title">
       <h2 id="cash-title">{T.noShiftTitle}</h2>
       <p className="cash-sub">{T.noShiftBody}</p>
+      <StaffTodayRow />
       <label htmlFor={id} className="cash-label">
         {T.floatLabel}
       </label>

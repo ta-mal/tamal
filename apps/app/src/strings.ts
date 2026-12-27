@@ -1913,6 +1913,16 @@ export const S = {
       floatLabel: 'Fondo de caja',
       open: 'Abrir turno',
       openedAt: (time: string) => `Turno abierto a las ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1736 "caja-con-fondo", waiter loop
+      // r33): the drawer says who opened it and when; the float only to who may reopen (a
+      // cashier's count stays blind, design 08 section 6.2), and who works today to a manager
+      openedWithFloat: (amount: string, name: string, time: string) =>
+        `Fondo inicial ${amount} · abrió ${name} ${time}`,
+      openedWithFloatNoName: (amount: string, time: string) =>
+        `Fondo inicial ${amount} · turno abierto a las ${time}`,
+      openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
+      staffToday: (names: string, count: number) =>
+        count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
       inDrawer: 'Movimientos de efectivo',
       noMovements: 'Todavía no hay entradas ni salidas.',
       cashIn: 'Entrada',
