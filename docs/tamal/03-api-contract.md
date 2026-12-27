@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.182.0** (`API_VERSION` 0.182.0; v0.182.0, 2026-12-27, #1757, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.188.0** (`API_VERSION` 0.188.0; v0.188.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.29.0); 0.182.0 (#1757) is on main and open PRs #1783, #1782, #1772, #1746 and #1803 claim 0.183.0 to 0.187.0, so this
+takes 0.188.0; v0.182.0, 2026-12-27, #1757, proposed, recommended
 default (waiter loop r36) "ventas-hoy": additive, `GET /v1/reports/sales` takes `start` and `end` together or neither (then the
 location's business day now, by the server's clock and the corte's cutoff), and `group_by` `hour` and `staff` are worked out
 from the POS bills (a manager's "Ventas de hoy" on the tablet), see "Today's sales"; no migration; minimum app unchanged
@@ -710,7 +715,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.188.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
