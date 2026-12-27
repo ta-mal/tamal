@@ -762,6 +762,11 @@ All 12 decided: ERMO, 2026-12-15, each as recommended below. (The sections above
     from the drawer, her card says "Propinas en efectivo en caja: $X, te las paga el cajero" ("ya te
     las pagó" once paid), the close waits for it, and the corte prints "Pagadas a meseros" and "Por
     pagar a meseros" under Propinas.
+    Addition, proposed (#1708 "spei-caja", 2026-12-27, waiter loop r27, ERMO to confirm): a tip paid
+    by transfer is hers like a card tip: Caja says "Al recibir, págale $X de propinas por
+    transferencia del cajón.", the same one tap pays it, her card says "Propinas por transferencia:
+    $X, te las paga el cajero al recibir". A voucher or "Otro" (vale) tip the same way, as "Propinas
+    con otra forma de pago".
 
 ## 12. What a build agent must not do
 
