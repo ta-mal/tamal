@@ -5142,20 +5142,35 @@
       },
       "ItemAvailabilityRequest": {
         "additionalProperties": false,
-        "description": "A manager's mark of one dish at the device's location. The manager types their PIN on the\ntablet that asks: `authorization_proof` signs `authorization_message(authorized_by, device,\nproof_subject(is_available), menu_item_id, changed_at)`. The person needs `pos.void`, as for\nevery other thing a manager's PIN allows.",
+        "description": "A mark of one dish at the device's location, said by one of two ways, never both:\n\n- a manager's PIN typed on the tablet that asks: `authorization_proof` signs\n  `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,\n  changed_at)`. The person needs `pos.sold_out` (since v0.140.0; `pos.void` before, and every\n  role that holds `pos.void` holds it);\n- since v0.140.0 (#1664, proposed): `pin_session`, the PIN session of the person at the\n  screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this\n  device's keys, it must name this device, `changed_at` must be at or after its `started_at`\n  and within the PIN session's 12 hours, and the server's clock as it arrives must still be\n  within them (plus the clock skew tolerance). Else `403`.",
         "properties": {
           "authorization_proof": {
-            "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
-            "maxLength": 44,
-            "minLength": 44,
-            "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
-            "title": "Authorization Proof",
-            "type": "string"
+            "anyOf": [
+              {
+                "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization Proof"
           },
           "authorized_by": {
-            "format": "uuid",
-            "title": "Authorized By",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager who typed their PIN; with `authorization_proof`.",
+            "title": "Authorized By"
           },
           "changed_at": {
             "description": "When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. At an equal clock, sold out wins. An instant ahead of the server's clock by more than the clock skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a dish for good.",
@@ -5167,13 +5182,22 @@
             "description": "False: sold out ('agotado'). True: back ('hay').",
             "title": "Is Available",
             "type": "boolean"
+          },
+          "pin_session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PinSession"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.140.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored."
           }
         },
         "required": [
           "is_available",
-          "changed_at",
-          "authorized_by",
-          "authorization_proof"
+          "changed_at"
         ],
         "title": "ItemAvailabilityRequest",
         "type": "object"
@@ -10358,6 +10382,7 @@
           "pos.shift",
           "pos.cash_movement",
           "pos.kitchen",
+          "pos.sold_out",
           "catalog.read",
           "catalog.write",
           "staff.manage",
@@ -17776,7 +17801,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.137.0"
+    "version": "0.140.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -35380,7 +35405,7 @@
     },
     "/v1/pos/menu-items/{menu_item_id}/availability": {
       "put": {
-        "description": "The person in `authorized_by` needs `pos.void` and a proof for this dish, this value and\n`changed_at`. The latest `changed_at` wins, whatever the order of arrival: an older one\nanswers `applied: false` with what stands. Safe to send twice. A `changed_at` ahead of the\nserver's clock by more than 5 minutes is refused (`422`).",
+        "description": "The person in `authorized_by` needs `pos.sold_out` and a proof for this dish, this value\nand `changed_at`; #1664: or the person of `pin_session` needs `pos.sold_out` and a session of\nthis device whose window holds. The latest `changed_at` wins, whatever the order of arrival:\nan older one answers `applied: false` with what stands. Safe to send twice. A `changed_at`\nahead of the server's clock by more than 5 minutes is refused (`422`).",
         "operationId": "set_item_availability",
         "parameters": [
           {
@@ -35527,7 +35552,7 @@
             "deviceAuth": []
           }
         ],
-        "summary": "A manager marks a dish sold out, or back, from a POS device",
+        "summary": "A manager, or the cook, marks a dish sold out, or back, from a POS device",
         "tags": [
           "POS sync"
         ]
@@ -44759,6 +44784,7 @@
       "pos.reopen",
       "pos.sell",
       "pos.shift",
+      "pos.sold_out",
       "pos.void",
       "purchasing.read",
       "purchasing.write",
@@ -44781,7 +44807,8 @@
       "inventory.count",
       "inventory.read",
       "inventory.waste",
-      "pos.kitchen"
+      "pos.kitchen",
+      "pos.sold_out"
     ],
     "manager": [
       "alerts.read",
@@ -44800,6 +44827,7 @@
       "pos.reopen",
       "pos.sell",
       "pos.shift",
+      "pos.sold_out",
       "pos.void",
       "purchasing.read",
       "purchasing.write",
@@ -44826,6 +44854,7 @@
       "pos.reopen",
       "pos.sell",
       "pos.shift",
+      "pos.sold_out",
       "pos.void",
       "purchasing.read",
       "purchasing.write",

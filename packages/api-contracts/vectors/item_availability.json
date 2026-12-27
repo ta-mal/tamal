@@ -1,0 +1,50 @@
+{
+ "about": "Contract 03 section 5.11 (#1244, #1664). `stands`: whether a mark of a dish (false: sold out, true: back) with its own clock becomes the mark that stands over the one held (null: none with a clock yet): the latest clock wins, at an equal clock sold out wins. `orders`: marks of one dish from several devices; every order of arrival ends with `ends`. `window`: whether a cook's PIN session that started at `started` (device clock) stands behind a mark stamped `changed` (device clock) that the server receives at `received` (server clock), with a 12-hour session and 5 minutes of clock skew. The pure rules (`tamal_pos_core.availability`), the mock and the database (`app.pos_set_item_availability`) test themselves against these.",
+ "stands": [
+  { "name": "nothing held", "held": null, "incoming": { "available": false, "at": "2026-12-26T14:00:00Z" }, "stands": true },
+  { "name": "later sold out", "held": { "available": true, "at": "2026-12-26T14:00:00Z" }, "incoming": { "available": false, "at": "2026-12-26T14:01:00Z" }, "stands": true },
+  { "name": "later back", "held": { "available": false, "at": "2026-12-26T14:00:00Z" }, "incoming": { "available": true, "at": "2026-12-26T14:01:00Z" }, "stands": true },
+  { "name": "older back", "held": { "available": false, "at": "2026-12-26T14:01:00Z" }, "incoming": { "available": true, "at": "2026-12-26T14:00:00Z" }, "stands": false },
+  { "name": "older sold out", "held": { "available": true, "at": "2026-12-26T14:01:00Z" }, "incoming": { "available": false, "at": "2026-12-26T14:00:00Z" }, "stands": false },
+  { "name": "equal clock, back over sold out", "held": { "available": false, "at": "2026-12-26T14:00:00Z" }, "incoming": { "available": true, "at": "2026-12-26T14:00:00Z" }, "stands": false },
+  { "name": "equal clock, sold out over back", "held": { "available": true, "at": "2026-12-26T14:00:00Z" }, "incoming": { "available": false, "at": "2026-12-26T14:00:00Z" }, "stands": true },
+  { "name": "the same mark twice", "held": { "available": false, "at": "2026-12-26T14:00:00Z" }, "incoming": { "available": false, "at": "2026-12-26T14:00:00Z" }, "stands": true }
+ ],
+ "orders": [
+  {
+   "name": "the cook marks it out, a manager puts it back later",
+   "marks": [
+    { "available": false, "at": "2026-12-26T14:00:00Z" },
+    { "available": true, "at": "2026-12-26T14:20:00Z" }
+   ],
+   "ends": { "available": true, "at": "2026-12-26T14:20:00Z" }
+  },
+  {
+   "name": "two kitchens and a waiter's manager, the last one out",
+   "marks": [
+    { "available": false, "at": "2026-12-26T14:00:00Z" },
+    { "available": true, "at": "2026-12-26T14:05:00Z" },
+    { "available": false, "at": "2026-12-26T14:09:00Z" }
+   ],
+   "ends": { "available": false, "at": "2026-12-26T14:09:00Z" }
+  },
+  {
+   "name": "out and back at the same instant",
+   "marks": [
+    { "available": true, "at": "2026-12-26T14:00:00Z" },
+    { "available": false, "at": "2026-12-26T14:00:00Z" }
+   ],
+   "ends": { "available": false, "at": "2026-12-26T14:00:00Z" }
+  }
+ ],
+ "window": [
+  { "name": "a minute after the PIN", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T08:01:00Z", "received": "2026-12-26T08:01:01Z", "in": true },
+  { "name": "at the PIN", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T08:00:00Z", "received": "2026-12-26T08:00:00Z", "in": true },
+  { "name": "stamped before the PIN", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T07:59:59Z", "received": "2026-12-26T08:00:00Z", "in": false },
+  { "name": "stamped at the end of the session", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T20:00:00Z", "received": "2026-12-26T20:04:00Z", "in": true },
+  { "name": "stamped after the session", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T20:00:01Z", "received": "2026-12-26T20:00:02Z", "in": false },
+  { "name": "made offline in the session, arrives within the tolerance", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T19:59:00Z", "received": "2026-12-26T20:05:00Z", "in": true },
+  { "name": "made in the session, arrives after it ended (the server's clock)", "started": "2026-12-26T08:00:00Z", "changed": "2026-12-26T19:59:00Z", "received": "2026-12-26T20:05:01Z", "in": false },
+  { "name": "an old session with a mark dated inside it", "started": "2026-12-25T08:00:00Z", "changed": "2026-12-25T09:00:00Z", "received": "2026-12-26T08:00:00Z", "in": false }
+ ]
+}

@@ -29,6 +29,10 @@ class Permission(StrEnum):
     # Since v0.80.0 (TM-1441, proposed): see the Cocina screen and tap "Listo" / "Deshacer" on a
     # ticket (a `kitchen_ready` event). Nothing else: no orders, payments, voids or drawer.
     pos_kitchen = "pos.kitchen"
+    # Since v0.140.0 (#1664, proposed, recommended default "cocina-agota"): mark a dish sold out
+    # ("agotado") and back at the device's location with no manager's PIN, in one's own PIN
+    # session (Cocina's "Agotar"); and the permission a manager's PIN needs for the same mark.
+    pos_sold_out = "pos.sold_out"
     # Back office
     catalog_read = "catalog.read"
     catalog_write = "catalog.write"  # menu, modifiers, floor, stations
@@ -72,10 +76,13 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     ),
     Role.waiter: frozenset({_P.pos_sell, _P.pos_kitchen, _P.catalog_read}),
     # A cook signs in with their own PIN and sees the Cocina screen (TM-1441): `pos.kitchen`,
-    # and no `pos.sell`, so a cook's PIN never takes an order.
+    # and no `pos.sell`, so a cook's PIN never takes an order. #1664: the cook knows first when a
+    # dish runs out, so `pos.sold_out` marks it from Cocina. Waiters and cashiers still need a
+    # manager's PIN for that (decision D4).
     Role.kitchen: frozenset(
         {
             _P.pos_kitchen,
+            _P.pos_sold_out,
             _P.catalog_read,
             _P.inventory_read,
             _P.inventory_count,
