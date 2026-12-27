@@ -10,19 +10,16 @@ import {
 } from './helpers';
 
 /**
- * Waiter loop r36 (#1757's nit): "Listo" on Cocina hides the ticket at once but saves only after
- * its 5 s "Deshacer" (#1425); leaving the screen saves it, closing the tablet does not. A cook who
- * taps "Listo" and the tablet closes (reload, app killed, battery) within those seconds finds the
- * ticket back on the wall. Marked `test.fail()`: it passes while the bug is there and fails once
- * it is fixed, so the fix removes the mark.
- * TODO: #1762 save the held "Listo" on `pagehide`, or write it at once with "Deshacer" undoing it.
+ * #1762 (waiter loop r36): a "Listo" on Cocina used to be saved only after its 5 s "Deshacer"
+ * (#1425), so a tablet that closed (reload, app killed, battery) within those seconds lost it and
+ * the ticket came back on the wall. Now it is written on the tablet at the tap, before the ticket
+ * hides; the reload here comes well within a second of the tap.
  */
 
 const DISH = 'Gringa de pastor';
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 
 test('a "Listo" tapped just before the tablet closes stays done', async ({ page }) => {
-  test.fail(); // #1762
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   const label = await giveOwnTable(page);
