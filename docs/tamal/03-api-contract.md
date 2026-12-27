@@ -1,13 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.141.0** (`API_VERSION` 0.141.0; v0.141.0, 2026-12-26, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.142.0** (`API_VERSION` 0.142.0; v0.142.0, 2026-12-26, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1658's `kitchen_recalled`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
-`20261226220000_pos_order_pickup.sql` (after #1662's `20261226180000` and open PRs #1665's `20261226200000` and #1670's
-`20261226210000`); minimum app version 0.12.0 (an older tablet's Cocina would show it at once); 0.139.0 went to #1667 and open PRs
-#1668 and #1670 claim 0.140.0, so this takes 0.141.0;
+`20261226230000_pos_order_pickup.sql` (after #1662's `20261226180000` and open PRs #1665's `20261226200000` and #1670's
+`20261226220000`); minimum app version 0.12.0 (an older tablet's Cocina would show it at once); 0.139.0 went to #1667 and open PRs
+#1668 and #1670 claim 0.140.0 and 0.141.0, so this takes 0.142.0;
 v0.139.0, 2026-12-26, #1469, proposed:
 additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
 `PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
@@ -1233,7 +1233,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.141.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.142.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -3370,7 +3370,7 @@ a manager's PIN every time, no new waiter permission.
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
-### 5.12 A take-out for later (v0.141.0, #1649, proposed, recommended default "para-cuando")
+### 5.12 A take-out for later (v0.142.0, #1649, proposed, recommended default "para-cuando")
 
 A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
 The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes
