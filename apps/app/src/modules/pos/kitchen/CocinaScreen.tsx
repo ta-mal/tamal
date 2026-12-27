@@ -165,8 +165,8 @@ export function CocinaScreen() {
     () =>
       station === undefined || orders === null
         ? []
-        : readyTickets(orders, stations, station.id, now, kitchen, weightItems),
-    [orders, stations, station, now, kitchen, weightItems],
+        : readyTickets(orders, stations, station.id, now, kitchen, weightItems, serverNow),
+    [orders, stations, station, now, kitchen, weightItems, serverNow],
   );
   // The toast "Mesa 2: vuelve a cocina." goes after UNDO_MS, like the "Listo" one.
   useEffect(() => {

@@ -21,7 +21,9 @@ import {
   useOrderCommands,
   useVoidInfo,
 } from '../../../local/orderStore';
+import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
+import { onServerClock } from '../../../local/serverClock';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lineOrigins } from '../../../local/lineOrigins';
@@ -378,6 +380,10 @@ export function OrderScreen({
   }, [rows, held, soldOutKeys, stations, printsAt]);
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
+  // of the dish is there yet, so a REHACER would "replace" nothing and the dish would be cooked
+  // twice at the fire time. It comes back once the hold ends ("Mandar ya" or the time).
+  const canRemake = canSell && !(order !== null && heldFromKitchen(order, onServerClock(now)));
   // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
   // seat of every dish added until another is tapped: no extra tap per dish.
   const [pickedSeat, setPickedSeat] = useState<number | null>(null);
@@ -883,7 +889,7 @@ export function OrderScreen({
                 order={order}
                 names={voidInfo.names}
                 weightItems={weightItems}
-                {...(canSell ? { onRemake: setRemaking } : {})}
+                {...(canRemake ? { onRemake: setRemaking } : {})}
                 onReopen={() => {
                   setReopening(true);
                 }}
@@ -1121,7 +1127,7 @@ export function OrderScreen({
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
-          {...(canSell ? { onRemake: setRemaking } : {})}
+          {...(canRemake ? { onRemake: setRemaking } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}

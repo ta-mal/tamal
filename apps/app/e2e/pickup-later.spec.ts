@@ -332,6 +332,16 @@ async function heldThenFired(page: Page, size: { width: number; height: number }
     // One line of text: the chip is as tall as the bar's other buttons, never two lines.
     const chipHeight = await chip(page).evaluate((el) => el.getBoundingClientRect().height);
     expect(chipHeight).toBeLessThanOrEqual(48);
+    // #1673 with the hold: no "Rehacer" while the kitchen has no ticket of the dish yet (it would
+    // print a REHACER that "replaces" nothing and the dish would be cooked twice at fire time).
+    // On a tablet the ticket is a column beside the menu, its sent dish's buttons in sight.
+    const tabletSize = size.width >= 1000;
+    if (tabletSize) {
+      await expect(page.getByRole('button', { name: `Anular ${dish}`, exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: `Rehacer ${dish}`, exact: true })).toHaveCount(
+        0,
+      );
+    }
 
     // Its sheet: what is held and "Mandar ya"; one tap sends it and the chip is not held.
     await chip(page).click();
@@ -340,6 +350,11 @@ async function heldThenFired(page: Page, size: { width: number; height: number }
     await sheet.getByRole('button', { name: 'Mandar ya', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(chip(page)).toHaveAccessibleName(/^¿Para cuándo\? Recoge \d{1,2}:\d{2}$/);
+    if (tabletSize) {
+      await expect(
+        page.getByRole('button', { name: `Rehacer ${dish}`, exact: true }),
+      ).toBeVisible();
+    }
 
     // Cocina: a live ticket, not a "Programados" row.
     await leaveOrder(page);
