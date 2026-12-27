@@ -13,28 +13,51 @@ import { navigation } from './shell-helpers';
 const HOUR = 3_600_000;
 const DAY = String.raw`(lun|mar|mié|jue|vie|sáb|dom) \d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)`;
 
-/** Beto signs in; `before` runs then (a clock moved), and he opens a $500.00 drawer. */
-async function openShift(page: Page, before?: () => Promise<void>): Promise<void> {
-  await keepSalesOnTablet(page);
+/**
+ * From now on the server's answers say it is 30 hours later (`server_time` of every pull): the
+ * next morning or the one after, while the tablet's own clock stays on today. The drawer the
+ * server received earlier is then from an earlier business day by the server's clock alone.
+ */
+async function serverMovesOn(page: Page): Promise<void> {
+  await page.route('**/v1/pos/sync/pull**', async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) {
+      await route.fulfill({ response });
+      return;
+    }
+    const body = (await response.json()) as { server_time: string };
+    body.server_time = new Date(Date.parse(body.server_time) + 30 * HOUR).toISOString();
+    await route.fulfill({ response, json: body });
+  });
+}
+
+/**
+ * Beto signs in and opens a $500.00 drawer. `pushed`: the server receives it (its `received`
+ * comes back with its own clock); otherwise it stays on the tablet (`keepSalesOnTablet`).
+ */
+async function openShift(page: Page, { pushed = false } = {}): Promise<void> {
+  if (!pushed) await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
-  await before?.();
   await navigation(page).getByRole('button', { name: 'Caja' }).click();
   await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
   await page.getByLabel('Fondo de caja').fill('500');
   await page.getByRole('button', { name: 'Abrir turno' }).click();
   await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+  // pushed: "Al día" only once nothing is left to send (TM-1563)
+  if (pushed) await expect(page.getByText('Al día', { exact: true })).toBeVisible();
 }
 
 test.describe('Caja tells a drawer of an earlier business day (#1770)', () => {
   test("yesterday's drawer warns cashier and manager, with its day; Cerrar caja opens the count", async ({
     page,
   }) => {
-    // Once Beto is in, the tablet's clock goes 30 hours behind the server's: on its own clock the
-    // drawer he opens now is today's. The server's answers (`server_time`) put it a day or two
-    // back. (A PIN typed on a clock that far behind is refused, so he signs in first.)
-    await openShift(page, () => page.clock.install({ time: new Date(Date.now() - 30 * HOUR) }));
+    // Beto opens a drawer on today's clocks; then the server says it is 30 hours later. On the
+    // tablet's own clock the drawer is still today's.
+    await openShift(page, { pushed: true });
+    await expect(page.getByTestId('cash-stale')).toHaveCount(0);
+    await serverMovesOn(page);
 
     // Beto, the cashier: the warning and the date, never an amount (the blind count, #1666)
     const stale = page.getByTestId('cash-stale');
@@ -50,8 +73,7 @@ test.describe('Caja tells a drawer of an earlier business day (#1770)', () => {
     await expect(caja).not.toContainText('$500.00');
     await expect(caja).not.toContainText('Fondo inicial');
 
-    // Marisol, the manager, on a tablet whose clock is right again: the float, the day, the warning
-    await page.clock.setSystemTime(new Date());
+    // Marisol, the manager: the float, the day, the warning
     await lockTablet(page);
     await enter(page, 'Marisol', '1111');
     await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();

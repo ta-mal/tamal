@@ -1,7 +1,7 @@
 import type { Shift } from '@tamal/api-client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { maySeeDrawerCash } from '../../../local/blindCount';
-import { onServerClock } from '../../../local/serverClock';
+import { onServerClock, serverClockMoves } from '../../../local/serverClock';
 import { type ShiftDay, shiftDayOf } from '../../../local/shiftDay';
 import { standingFloat } from '../../../local/shiftRules';
 import { maySeeStaffToday, staffTodayText } from '../../../local/staffToday';
@@ -38,7 +38,7 @@ export function OpenedLine({
   const float = formatCentavos(standingFloat(shift));
   const manager = maySeeDrawerCash(permissions, false);
   let text: string;
-  if (day !== null && (day.otherDate || day.daysBehind > 0)) {
+  if (day !== null && (day.calendarDays > 0 || day.daysBehind > 0)) {
     const on = T.openedOn;
     text = manager
       ? name === null
@@ -82,7 +82,7 @@ export function StaleShiftNotice({
   if (day === null || day.daysBehind < 1) return null;
   return (
     <div className="cash-stale" role="status" data-testid="cash-stale">
-      <p>{T.stale(day.daysBehind, day.otherDate, `${day.date}, ${day.time}`)}</p>
+      <p>{T.stale(day.calendarDays, day.date, day.time)}</p>
       <button
         type="button"
         className="btn btn-outline btn-pos"
@@ -100,10 +100,12 @@ export const SHIFT_DAY_EVERY_MS = 60_000;
 
 /** #1770: the open drawer's day, on the server's clock, read again every minute. */
 export function useShiftDay(
-  shift: Pick<Shift, 'opened_at' | 'business_date'> | null,
+  shift: Pick<Shift, 'opened_at' | 'received'> | null,
   location: Parameters<typeof shiftDayOf>[1],
 ): ShiftDay | null {
   const [now, setNow] = useState(() => Date.now());
+  // read again as soon as the pulls move the tablet onto the server's clock
+  useSyncExternalStore(serverClockMoves.subscribe, serverClockMoves.getVersion);
   useEffect(() => {
     const every = window.setInterval(() => {
       setNow(Date.now());
@@ -112,7 +114,9 @@ export function useShiftDay(
       window.clearInterval(every);
     };
   }, []);
-  return shift === null ? null : shiftDayOf(shift, location, onServerClock(now));
+  // Caja shows this tablet's own drawer: an opening the server has not received yet was stamped
+  // on this tablet's clock, which `onServerClock` puts on the server's
+  return shift === null ? null : shiftDayOf(shift, location, onServerClock(now), onServerClock);
 }
 
 /**

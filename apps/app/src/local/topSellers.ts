@@ -42,8 +42,12 @@ export async function readTopSellers(db: LocalDb, nowMs: number): Promise<string
 export async function readTopSellersOfDay(db: LocalDb, tabletNowMs: number): Promise<string[]> {
   const nowMs = onServerClock(tabletNowMs);
   const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
-  const location =
-    row === undefined ? null : (JSON.parse(String(row.value)) as Partial<Location> | null);
+  let location: Partial<Location> | null = null;
+  try {
+    location = row === undefined ? null : (JSON.parse(String(row.value)) as Partial<Location>);
+  } catch {
+    // a row it cannot read ranks as before, never fails the menu
+  }
   const start =
     location?.timezone == null || location.business_day_cutoff == null
       ? null

@@ -25,7 +25,36 @@ export function noteServerTime(serverTime: string, tabletNowMs: number = Date.no
   }
   doubtful = null;
   offsetMs = offset;
+  moved();
 }
+
+/**
+ * #1770: screens that show a day on the server's clock (Caja's "Esta caja se abrió ayer") read it
+ * again when the offset moved by at least `MOVED_MS`; the few milliseconds every answer differs
+ * by wake nobody.
+ */
+const MOVED_MS = 30_000;
+let notifiedMs = 0;
+let version = 0;
+const listeners = new Set<() => void>();
+
+function moved(): void {
+  if (Math.abs(offsetMs - notifiedMs) < MOVED_MS) return;
+  notifiedMs = offsetMs;
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+/** For `useSyncExternalStore`: a number that changes when the offset moved. */
+export const serverClockMoves = {
+  subscribe: (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+  getVersion: (): number => version,
+};
 
 /** The tablet's reading of the clock, put on the server's clock. */
 export function onServerClock(tabletMs: number): number {
@@ -43,4 +72,5 @@ export function toTabletClock(serverMs: number): number {
 export function resetServerClock(): void {
   offsetMs = 0;
   doubtful = null;
+  moved();
 }

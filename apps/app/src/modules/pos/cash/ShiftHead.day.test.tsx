@@ -85,8 +85,17 @@ describe("yesterday's drawer on Caja (#1770)", () => {
   it('opened after midnight but before the cutoff, it is the day before, not "ayer"', () => {
     const late = shift({ business_date: '2026-12-26', opened_at: '2026-12-27T09:00:00Z' });
     const html = notice(late);
-    expect(html).toContain('Esta caja es del día anterior (abrió dom 27 dic, ');
+    expect(html).toMatch(
+      /Esta caja es del día anterior \(se abrió el dom 27 dic a las 03:00\s?a\.\s?m\.\)\. Ciérrala/,
+    );
     expect(html).not.toContain('ayer');
+  });
+
+  it('opened Saturday 03:00 and read Sunday: "ayer" by its date, not "hace 2 días"', () => {
+    const early = shift({ business_date: '2026-12-25', opened_at: '2026-12-26T09:00:00Z' });
+    const html = notice(early);
+    expect(html).toContain('Esta caja se abrió ayer (sáb 26 dic, 03:00');
+    expect(html).not.toContain('hace');
   });
 
   it('a cashier reads the warning and the date, never an amount', () => {

@@ -1927,13 +1927,15 @@ export const S = {
         by: (name: string, date: string, time: string) => `Abrió ${name} el ${date} a las ${time}`,
         at: (date: string, time: string) => `Turno abierto el ${date} a las ${time}`,
       },
-      stale: (daysBehind: number, otherDate: boolean, when: string) =>
+      // "ayer" and "hace N días" count calendar days, as the date beside them; a drawer of the
+      // day before opened after midnight (before the cutoff) has today's date
+      stale: (calendarDays: number, date: string, time: string) =>
         `${
-          daysBehind > 1
-            ? `Esta caja se abrió hace ${daysBehind} días (${when}).`
-            : otherDate
-              ? `Esta caja se abrió ayer (${when}).`
-              : `Esta caja es del día anterior (abrió ${when}).`
+          calendarDays > 1
+            ? `Esta caja se abrió hace ${calendarDays} días (${date}, ${time}).`
+            : calendarDays === 1
+              ? `Esta caja se abrió ayer (${date}, ${time}).`
+              : `Esta caja es del día anterior (se abrió el ${date} a las ${time}).`
         } Ciérrala antes de empezar el día.`,
       staleClose: 'Cerrar caja',
       inDrawer: 'Movimientos de efectivo',

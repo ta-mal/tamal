@@ -4,18 +4,22 @@ import { businessToday } from './orderDocs';
 /**
  * #1770 (proposed, recommended default "caja-de-ayer", waiter loop r38): which business day an
  * open drawer belongs to, against the location's business today. The day is the corte's: the
- * location's time zone and `business_day_cutoff` (contract section 1, rule 4), read on the
- * server's clock (`onServerClock`, the caller's `serverNowMs`), never the tablet's own. The
- * shift's `business_date` is the one the server set from its `opened_at` on the first push.
+ * location's time zone and `business_day_cutoff` (contract section 1, rule 4), and both instants
+ * are on the server's clock, never the tablet's own:
+ * - now: the caller's `serverNowMs` (`onServerClock`, as the last pulls told it);
+ * - the opening: `opened_at` put on the server's clock (`toServerClock`), or when the server
+ *   received it (`Shift.received`, its own clock) if that is earlier. `opened_at` and the
+ *   `business_date` the server works out from it are the tablet's clock at the opening, so a
+ *   tablet hours slow would call a drawer opened a minute ago "yesterday's" (skeptic review r1).
  */
 
 type DayRule = Pick<Location, 'timezone' | 'business_day_cutoff'>;
 
 export interface ShiftDay {
-  /** Business days from the shift's to the location's today; 0 today, never negative. */
+  /** Business days from the opening's to the location's today; 0 today, never negative. */
   daysBehind: number;
-  /** `opened_at` falls on another calendar date than now, both in the location's time zone. */
-  otherDate: boolean;
+  /** Calendar days from the opening's date to today's, in the location's time zone; >= 0. */
+  calendarDays: number;
   /** The calendar date it was opened, in the location's time zone: "sáb 26 dic". */
   date: string;
   /** The time it was opened, in the location's time zone: "11:21 a. m.". */
@@ -52,22 +56,58 @@ function dayLabel(date: string): string {
 const calendarDate = (instant: string, timezone: string): string | null =>
   businessToday({ timezone, business_day_cutoff: '00:00' }, instant);
 
-/** The open drawer's day against today's; null without a location or one it cannot read. */
+/** An instant that a Date can hold, else null. */
+const finite = (ms: number): number | null => (Number.isFinite(new Date(ms).getTime()) ? ms : null);
+
+/**
+ * When the drawer was opened, on the server's clock: the earlier of `opened_at` put on the
+ * server's clock by `toServerClock` and the first opening the server received (`received_at`,
+ * its own clock). The opening cannot be later than its arrival, so a drawer opened offline last
+ * night and pushed this morning is still last night's; and a tablet whose clock was slow at the
+ * opening and still is gets its stamp put right.
+ */
+export function openedOnServerMs(
+  shift: Pick<Shift, 'opened_at' | 'received'>,
+  toServerClock: (tabletMs: number) => number,
+): number | null {
+  const stamped = finite(Date.parse(shift.opened_at));
+  let earliest = stamped === null ? null : finite(toServerClock(stamped));
+  for (const one of shift.received ?? []) {
+    if (one.opening == null) continue;
+    const at = finite(Date.parse(one.received_at));
+    if (at !== null && (earliest === null || at < earliest)) earliest = at;
+  }
+  return earliest;
+}
+
+const daysBetween = (from: string, to: string): number => {
+  const days = Math.round((dateMs(to) - dateMs(from)) / DAY_MS);
+  return Number.isFinite(days) ? Math.max(0, days) : 0;
+};
+
+/**
+ * The open drawer's day against today's; null without a location, one it cannot read, or a
+ * clock past the calendar (a hostile `server_time`: nothing shown, never a crash).
+ */
 export function shiftDayOf(
-  shift: Pick<Shift, 'opened_at' | 'business_date'>,
+  shift: Pick<Shift, 'opened_at' | 'received'>,
   location: DayRule | null | undefined,
   serverNowMs: number,
+  toServerClock: (tabletMs: number) => number = (ms) => ms,
 ): ShiftDay | null {
-  if (location == null) return null;
+  if (location == null || finite(serverNowMs) === null) return null;
+  const openedMs = openedOnServerMs(shift, toServerClock);
+  if (openedMs === null) return null;
   const now = new Date(serverNowMs).toISOString();
+  const opened = new Date(openedMs).toISOString();
   const today = businessToday(location, now);
-  const opened = calendarDate(shift.opened_at, location.timezone);
+  const openedDay = businessToday(location, opened);
+  const openedDate = calendarDate(opened, location.timezone);
   const nowDate = calendarDate(now, location.timezone);
-  if (today === null || opened === null || nowDate === null) return null;
-  const behind = Math.round((dateMs(today) - dateMs(shift.business_date)) / DAY_MS);
+  if (today === null || openedDay === null || openedDate === null || nowDate === null) return null;
   let time: string;
   try {
-    time = new Date(shift.opened_at).toLocaleTimeString('es-MX', {
+    time = new Date(openedMs).toLocaleTimeString('es-MX', {
       hour: '2-digit',
       minute: '2-digit',
       timeZone: location.timezone,
@@ -76,9 +116,9 @@ export function shiftDayOf(
     return null;
   }
   return {
-    daysBehind: Number.isFinite(behind) ? Math.max(0, behind) : 0,
-    otherDate: opened !== nowDate,
-    date: dayLabel(opened),
+    daysBehind: daysBetween(openedDay, today),
+    calendarDays: daysBetween(openedDate, nowDate),
+    date: dayLabel(openedDate),
     time,
   };
 }
@@ -89,6 +129,8 @@ export function shiftDayOf(
  * search over the 48 hours before, since a business day never lasts longer than 25.
  */
 export function businessDayStartMs(location: DayRule, serverNowMs: number): number | null {
+  // a clock estimate past the calendar (a hostile `server_time`) gives nothing, never a crash
+  if (finite(serverNowMs - 2 * DAY_MS) === null || finite(serverNowMs) === null) return null;
   const dayAt = (ms: number) => businessToday(location, new Date(ms).toISOString());
   const today = dayAt(serverNowMs);
   if (today === null) return null;
