@@ -2256,7 +2256,14 @@ the count. A device token names nobody, so this route answers an open shift `403
 `GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
 reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
 ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
-`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). The tablet still
+`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). **A drop's amount**
+(since v0.143.1, #1669, proposed, recommended default "retiro-contado"): "Todo menos fondo" is
+offered only to who may see the drawer, and while the shift is open the amount of a drop to the
+safe someone else made in a drawer (and of each correction of it) is only for a holder of
+`pos.reopen`; her own drop she always sees (`tamal_pos_core.blind_count.may_see_drop_amount` and
+`hidden_drop_amounts`, the app's `maySeeDropAmount` and `hiddenDropAmounts`, vectors
+`blind_drop.json`). No route lists cash movements to a POS person today; one that does applies
+it. The tablet still
 holds every document the figure is summed from (the snapshot and pulls send them so it can
 work offline), so the rule hides the figure from a cashier's screen, not from someone who
 reads the tablet's own storage. Without a network the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and

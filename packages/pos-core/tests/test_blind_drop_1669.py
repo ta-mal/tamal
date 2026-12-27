@@ -8,9 +8,11 @@ which the tablet's test reads too."""
 
 import json
 from pathlib import Path
+from uuid import UUID
 
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, pin_session_permissions
-from tamal_pos_core.blind_count import may_see_drawer_cash, may_see_drop_amount
+from tamal_contracts.pos import CashMovement
+from tamal_pos_core.blind_count import hidden_drop_amounts, may_see_drawer_cash, may_see_drop_amount
 
 VECTORS = Path(__file__).parents[3] / "packages/api-contracts/vectors/blind_drop.json"
 
@@ -56,3 +58,29 @@ def test_someone_elses_drop_is_hidden_exactly_from_who_may_not_see_the_drawer() 
         assert may_see_drop_amount(held, counted=False, own=False) is may_see_drawer_cash(
             held, counted=False
         ), role
+
+
+def _movement(fields: dict[str, object]) -> CashMovement:
+    """A movement of the vectors, with the fields the rule does not read filled in."""
+    return CashMovement.model_validate(
+        {
+            "shift_id": "00000000-0000-4000-8000-000000000701",
+            "amount": 75000,
+            "created_at": "2026-12-26T18:00:00Z",
+            "device_id": "00000000-0000-4000-8000-000000000900",
+            **fields,
+        }
+    )
+
+
+def test_the_hidden_ids_of_each_ledger_are_the_vectors() -> None:
+    ledgers: list[dict[str, object]] = json.loads(VECTORS.read_text())["ledgers"]
+    assert len(ledgers) == 3
+    for ledger in ledgers:
+        raw = ledger["movements"]
+        held = ledger["permissions"]
+        want = ledger["hidden"]
+        assert isinstance(raw, list) and isinstance(held, list) and isinstance(want, list)
+        viewer = None if ledger["viewer"] is None else UUID(str(ledger["viewer"]))
+        got = hidden_drop_amounts([_movement(m) for m in raw], viewer, [str(p) for p in held])
+        assert sorted(str(i) for i in got) == sorted(str(i) for i in want), ledger["name"]

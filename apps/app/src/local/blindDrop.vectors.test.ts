@@ -16,6 +16,13 @@ const VECTORS = JSON.parse(
   ),
 ) as {
   cases: { role: string; own: boolean; counted: boolean; sees: boolean; permissions: string[] }[];
+  ledgers: {
+    name: string;
+    viewer: string | null;
+    permissions: string[];
+    movements: Pick<CashMovement, 'id' | 'kind' | 'reason_code' | 'created_by' | 'corrects_id'>[];
+    hidden: string[];
+  }[];
 };
 
 const BETO = '00000000-0000-4000-8000-000000000302';
@@ -53,6 +60,17 @@ describe('who sees a drop’s amount is the contract vectors (#1669)', () => {
         counted: c.counted,
         sees: maySeeDropAmount(c.permissions, c.counted, c.own),
       }).toEqual({ role: c.role, own: c.own, counted: c.counted, sees: c.sees });
+    }
+  });
+
+  it('hides the ids of each ledger the server’s `hidden_drop_amounts` hides', () => {
+    expect(VECTORS.ledgers.length).toBe(3);
+    for (const l of VECTORS.ledgers) {
+      const movements = l.movements.map((m, n) => move(n, m));
+      expect({
+        name: l.name,
+        hidden: [...hiddenDropAmounts(movements, l.viewer, l.permissions)].sort(),
+      }).toEqual({ name: l.name, hidden: [...l.hidden].sort() });
     }
   });
 });

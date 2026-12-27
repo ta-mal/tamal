@@ -62,7 +62,12 @@ describe('Caja’s list of movements (#1513)', () => {
   });
 
   it('shows no amount and no correction on a drop it is told to hide (#1669)', () => {
-    const drop = { ...receipt(1), kind: 'withdrawal' as const, amount: centavos(75000) };
+    const drop = {
+      ...receipt(1),
+      kind: 'withdrawal' as const,
+      amount: centavos(75000),
+      note: 'eran 750',
+    };
     const mine = { ...receipt(2), kind: 'withdrawal' as const, amount: centavos(50000) };
     const html = renderToStaticMarkup(
       <Ledger
@@ -80,6 +85,7 @@ describe('Caja’s list of movements (#1513)', () => {
     );
     const rows = html.split('data-testid="cash-row"').slice(1);
     expect(rows[0]).not.toContain('$750.00');
+    expect(rows[0]).not.toContain('eran 750');
     expect(rows[0]).toContain(S.pos.cash.dropAmountLater);
     expect(rows[0]).toContain('data-testid="cash-amount-hidden"');
     expect(rows[0]).not.toContain(S.pos.cash.correct);

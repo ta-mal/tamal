@@ -78,7 +78,8 @@ export function Ledger(props: {
                   // #1510: whose cash it was
                   <i> {T.fromWaiter(staffNames.get(m.from_staff_id) ?? '')}</i>
                 )}
-                {m.note != null && <i> {m.note}</i>}
+                {/* #1669: a hidden drop's note could say its amount ("eran 750"): not shown */}
+                {m.note != null && !hidden.has(m.id) && <i> {m.note}</i>}
                 {hidden.has(m.id) && <i> {T.dropAmountLater}</i>}
                 {receivedTwice.has(m.id) && (
                   // #1496: another drawer received the same cash of a closed corte

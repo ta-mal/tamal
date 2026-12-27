@@ -149,6 +149,7 @@ test.describe('a cashier counts blind (#1666)', () => {
     // once he has counted it is no secret: the close shows what there should have been
     await page.getByRole('button', { name: 'Cerrar turno' }).click();
     const counting = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await expect(counting).toBeVisible();
     await expect(counting).not.toContainText('$750.00');
     await counting.getByLabel('Cuántos $500.00').fill('2');
     await counting.getByRole('button', { name: 'Cerrar y ver el corte' }).click();

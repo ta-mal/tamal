@@ -359,6 +359,7 @@ export function CashScreen() {
             commands.record({ kind: 'withdrawal', reasonCode: SAFE_DROP_REASON, ...input })
           }
           onSavedOver={() => {
+            // TODO: #1677 a drop and its correction can probe the drawer through this notice
             setDropOver(desk.shift.id);
           }}
           onClose={close}
