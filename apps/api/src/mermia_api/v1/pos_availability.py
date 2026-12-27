@@ -192,6 +192,7 @@ def set_item_availability(
     except UnknownSecretVersion:
         raise secret_version_missing(device) from None
     except psycopg.errors.InvalidParameterValue:  # a clock ahead of the server's
+        # TODO: #1742 its own SQLSTATE: a location's broken time zone is answered as a clock ahead.
         raise _clock_ahead() from None
     except psycopg.errors.InsufficientPrivilege:  # a person who may not, or not at this place
         raise forbidden() from None

@@ -136,6 +136,23 @@ def test_the_back_office_agotado_over_an_ended_por_hoy_marks_it_again() -> None:
         _restore()
 
 
+def test_reads_show_an_ended_por_hoy_for_sale_and_putting_it_back_forgets_it() -> None:
+    """The menu read, the snapshot and the back office read the ended mark as the API's documents
+    do; the back office's "hay" over it leaves no stale mark."""
+    try:
+        assert _put(_tablet(), dt.datetime.now(dt.UTC) - dt.timedelta(hours=25)).status_code == 200
+        read = client.get(f"/v1/menu/items/{DISH}").json()
+        assert (read["is_available"], read["sold_out"]) == (True, None)
+        device = next(m for m in STATE.menu_items() if m.id == DISH)
+        assert (device.is_available, device.sold_out) == (True, None)
+        changed = client.patch(f"/v1/menu/items/{DISH}", json={"is_available": True})
+        assert changed.status_code == 200, changed.text
+        stored = next(m for m in STATE.full_menu() if m.id == DISH)
+        assert (stored.is_available, stored.sold_out) == (True, None)
+    finally:
+        _restore()
+
+
 def test_two_tablets_at_one_instant_end_the_same_in_either_order() -> None:
     """A cook's "Por hoy" and a manager's "Hasta que lo quite" stamped at one instant."""
     now = dt.datetime.now(dt.UTC).replace(microsecond=0)

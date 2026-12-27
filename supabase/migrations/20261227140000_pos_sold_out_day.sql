@@ -302,6 +302,7 @@ declare
   cut_after jsonb;
   station uuid;
   available boolean;
+  stored boolean;
   ends_held timestamptz;
   kept boolean;
   new_price bigint;
@@ -332,10 +333,12 @@ begin
          ml.is_available or coalesce(
            ml.sold_out_until <= coalesce(nullif(current_setting('app.now', true), '')::timestamptz, now()),
            false),
+         ml.is_available,
          case when not ml.is_available then ml.sold_out_until end
-    into station, available, ends_held
+    into station, available, stored, ends_held
   from public.menu_item_location ml
-  where ml.tenant_id = p_tenant and ml.location_id = p_place and ml.menu_item_id = p_item;
+  where ml.tenant_id = p_tenant and ml.location_id = p_place and ml.menu_item_id = p_item
+  for update; -- #1728: a device's mark waits, so the end read here is the one cleared below
   available := coalesce(available, true);
 
   new_price := coalesce((p_changes ->> 'price')::bigint, case when has_price then cur.price_gross end);
@@ -458,9 +461,10 @@ begin
     if now_is ? 'station_id' then
       station := (now_is ->> 'station_id')::uuid;
     end if;
-    if now_is ? 'is_available' then
-      available := (now_is ->> 'is_available')::boolean;
-    end if;
+    -- #1728: an edit that does not change the value writes the stored one back (an ended mark
+    -- "Por hoy" stays as it is: read as for sale, its clock and end untouched)
+    available := case when now_is ? 'is_available' then (now_is ->> 'is_available')::boolean
+                      else coalesce(stored, true) end;
     insert into public.menu_item_location (tenant_id, location_id, menu_item_id, station_id, is_available)
     values (p_tenant, p_place, p_item, station, available)
     on conflict (tenant_id, menu_item_id, location_id)

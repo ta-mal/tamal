@@ -61,6 +61,7 @@ from tamal_pos_core import (
     orders_of_open_shifts,
     payment_shifts,
 )
+from tamal_pos_core.availability import shown_available
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.table_cash import covered_payments_of, is_cross_receipt, left_received_of
@@ -77,6 +78,20 @@ END_HISTORY_MAX = 32
 # `pos.pay`.
 QR_ACTOR = demo.uid("staff:qr-system")
 QR_DEVICE = demo.uid("device:qr-system")
+
+
+def shown_menu(items: Iterable[MenuItem]) -> list[MenuItem]:
+    """#1728: the menu as read now: a dish whose mark "Por hoy" ended is for sale, as the API's
+    documents read it (the stored mark stays, as the database keeps it)."""
+    now = dt.datetime.now(dt.UTC)
+    return [
+        m.model_copy(update={"is_available": True, "sold_out": None})
+        if not m.is_available
+        and m.sold_out is not None
+        and shown_available(False, m.sold_out.ends_at, now)
+        else m
+        for m in items
+    ]
 
 
 def _remake_cost_on(item: UUID, day: object) -> int | None:
@@ -371,7 +386,7 @@ class PosState:
 
     def menu_items(self) -> list[MenuItem]:
         """The menu as a device gets it."""
-        return demo.for_device(self.full_menu())
+        return demo.for_device(shown_menu(self.full_menu()))
 
     def full_menu(self) -> list[MenuItem]:
         """The demo's menu, with the items changed or created since the mock started."""
@@ -590,7 +605,7 @@ class PosState:
             if any(isinstance(x, TenantSettings) for x in sent)
             else None,
             menu_items=Changes[MenuItem](
-                upserts=demo.for_device(x for x in sent if isinstance(x, MenuItem))
+                upserts=demo.for_device(shown_menu(x for x in sent if isinstance(x, MenuItem)))
             ),
             modifier_groups=Changes[ModifierGroup](
                 upserts=[x for x in sent if isinstance(x, ModifierGroup)]

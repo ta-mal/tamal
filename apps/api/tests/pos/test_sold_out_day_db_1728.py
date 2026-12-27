@@ -234,6 +234,49 @@ def test_the_back_office_agotado_over_an_ended_por_hoy_marks_it_again(
     assert document_at(db_url, pins, now() + dt.timedelta(days=3)).is_available is False
 
 
+def test_a_station_edit_leaves_an_ended_por_hoy_as_it_is(pins: Pins) -> None:
+    """Only the station changes: the ended mark's stored value, clock and end stay, so a device's
+    later mark of that dish is never beaten by a clock the back office did not mean to set."""
+    assert by_manager(pins, now() - dt.timedelta(hours=25), SoldOutUntil.day_end).status_code == 200
+    where = (pins.rig.item, pins.rig.here)
+    with psycopg.connect(pins.rig.db_url, autocommit=True) as admin:
+
+        def held() -> tuple[Any, ...]:
+            row = admin.execute(
+                "select station_id, is_available, availability_changed_at, sold_out_until"
+                " from public.menu_item_location where menu_item_id = %s and location_id = %s",
+                where,
+            ).fetchone()
+            assert row is not None
+            return tuple(row)
+
+        station, *mark = held()
+        other = admin.execute(
+            "select id from public.prep_station where tenant_id = %s and location_id = %s"
+            " and id is distinct from %s limit 1",
+            (pins.rig.tenant, pins.rig.here, station),
+        ).fetchone()
+        moved = None if other is None else str(other[0])
+        try:
+            admin.execute(
+                "select app.menu_set_place(%s, %s, %s, jsonb_build_object('station_id', %s::text))",
+                (pins.rig.tenant, pins.rig.item, pins.rig.here, moved),
+            )
+            after, *kept = held()
+            assert after != station
+            assert kept == mark
+        finally:
+            admin.execute(
+                "select app.menu_set_place(%s, %s, %s, jsonb_build_object('station_id', %s::text))",
+                (
+                    pins.rig.tenant,
+                    pins.rig.item,
+                    pins.rig.here,
+                    None if station is None else str(station),
+                ),
+            )
+
+
 def test_a_new_por_hoy_after_the_last_one_ended_is_audited(pins: Pins) -> None:
     assert by_manager(pins, now() - dt.timedelta(hours=25), SoldOutUntil.day_end).status_code == 200
     first = last_audit(pins)

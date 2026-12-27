@@ -35,8 +35,7 @@ from tamal_mock_api.kit import (
     user_bearer,
 )
 from tamal_mock_api.sales_review_rules import UNLINKED_TOKEN
-from tamal_mock_api.state import STATE
-from tamal_pos_core.availability import shown_available
+from tamal_mock_api.state import STATE, shown_menu
 
 
 def _now() -> dt.datetime:
@@ -384,7 +383,11 @@ def list_menu_items(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[c.MenuItem]:
-    rows = [m for m in STATE.full_menu() if category_id is None or m.category_id == category_id]
+    rows = [
+        m
+        for m in shown_menu(STATE.full_menu())
+        if category_id is None or m.category_id == category_id
+    ]
     if not include_inactive:
         rows = [m for m in rows if m.is_active]
     if q:
@@ -412,7 +415,7 @@ def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = N
 
 @router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
 def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None) -> c.MenuItem:
-    return find(STATE.full_menu(), id, "menu item")
+    return find(shown_menu(STATE.full_menu()), id, "menu item")
 
 
 @router.patch(
@@ -429,15 +432,16 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
         body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
     before = find(STATE.full_menu(), id, "menu item")
     item = patched(before, body)
-    now = dt.datetime.now(dt.UTC)
     ends = before.sold_out.ends_at if before.sold_out is not None else None
     if "is_available" in body.model_fields_set and (
-        item.is_available != shown_available(before.is_available, ends, now)
-        or (not item.is_available and ends is not None)
+        item.is_available != before.is_available or (not item.is_available and ends is not None)
     ):
-        # #1244: the back office's change counts at the server's clock, as the database does;
-        # #1728: its mark lasts until someone puts the dish back, and names nobody, also over a
-        # mark "Por hoy" (running, or ended: the dish reads for sale, its stored value is false).
+        # #1244: the back office's change of the stored value counts at the server's clock, as
+        # the database does; #1728: its mark lasts until someone puts the dish back, and names
+        # nobody, also over a mark "Por hoy" (running, or ended: the dish reads for sale, its
+        # stored value is false).
+        now = dt.datetime.now(dt.UTC)
+        # TODO: #1741 let the back office choose "Por hoy" or "Hasta que lo quite" too.
         STATE.availability_clock[item.id] = now
         sold_out = None if item.is_available else c.SoldOut(since=now, ends_at=None, by=None)
         item = item.model_copy(update={"sold_out": sold_out})

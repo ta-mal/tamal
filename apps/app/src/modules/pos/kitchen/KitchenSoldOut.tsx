@@ -178,6 +178,7 @@ export function KitchenSoldOut() {
           }}
         />
       )}
+      {/* TODO: #1740 tell the morning manager on Mesas which "por hoy" dishes came back. */}
       {open === 'list' && (
         <Sheet
           title={KS.listTitle}
