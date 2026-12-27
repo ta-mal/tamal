@@ -41,7 +41,7 @@ def _push_off(day: Day, off: p.CashMovement, proven: bool = True) -> PushResult:
 
 
 def _report(day: Day, shift: p.Shift) -> p.ShiftReport:
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
+    seen = day.report_get(day.centro, shift.id)
     return p.ShiftReport.model_validate(seen.json())
 
 

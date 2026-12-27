@@ -1,4 +1,4 @@
--- #1664 (proposed, recommended default "cocina-agota", contract v0.141.0): the cook marks a dish
+-- #1664 (proposed, recommended default "cocina-agota", contract v0.145.0): the cook marks a dish
 -- sold out ("agotado") from Cocina, and back, with no manager's PIN.
 --
 -- 1. A `pos.sold_out` permission: mark a dish sold out and back at the device's location. Held by

@@ -12,7 +12,8 @@
 - `GET /v1/shifts/{id}/stray-payments` (v0.26, #416): every stray payment of the shift report,
   a page at a time, the biggest first, so one the report's 50 left out can be found.
 
-Every route needs `reports.read`; the stray payments also `sales.review` (an owner, admin or
+Every route needs `reports.read`; an open shift's report also `pos.reopen` (#1666, the blind
+count: `tamal_pos_core.blind_count`); the stray payments also `sales.review` (an owner, admin or
 manager with their own account: a PIN session never has it). The caller's locations are read
 as the person, so row-level security decides them (as `GET /v1/me` lists them); then the
 documents are read as the backend, filtered by them: a `location_id`, an order or a shift of any
@@ -38,6 +39,7 @@ from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission as P
+from tamal_pos_core.blind_count import may_see_drawer_cash
 from tamal_pos_core.strays import StrayKey, decode_stray_cursor, encode_stray_cursor
 
 from .core import perm
@@ -141,12 +143,18 @@ def list_shifts(
 
 @router.get("/shifts/{id}", summary="Read a shift report", **perm(P.reports_read))
 def get_shift_report(id: UUID, s: UserSession) -> p.ShiftReport:
-    """The same numbers the device prints at the end of a shift, computed by the server."""
+    """The same numbers the device prints at the end of a shift, computed by the server.
+
+    #1666 (proposed, "conteo-ciego"): an open shift's report holds what its drawer should hold,
+    so it is answered only to someone who may reopen (`blind_count.may_see_drawer_cash`); a
+    counted one to any reader."""
     locations = _locations(s, None)
     with _backend(s):
         report = order_reads.read_shift_report(s.conn, s.caller.tenant_id, id, locations)
     if report is None:
         raise not_found("shift")
+    if not may_see_drawer_cash(s.caller.permissions, counted=report.shift.close is not None):
+        raise forbidden()
     return report
 
 

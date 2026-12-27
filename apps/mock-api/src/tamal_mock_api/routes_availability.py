@@ -3,7 +3,7 @@
 One fact with its own clock: the change with the latest `changed_at` wins, in any order of
 arrival. The dish row changes like a back-office edit, so every device sees it in its next pull.
 
-#1664 (contract v0.141.0, proposed, "cocina-agota"): a cook marks it from Cocina with their own PIN
+#1664 (contract v0.145.0, proposed, "cocina-agota"): a cook marks it from Cocina with their own PIN
 session and no manager's PIN; the person needs `pos.sold_out` either way.
 """
 

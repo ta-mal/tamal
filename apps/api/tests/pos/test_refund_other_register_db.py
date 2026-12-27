@@ -31,7 +31,7 @@ def _open_shift(device: UUID, by: UUID, minute: int, float_: int) -> p.Shift:
 
 
 def _report(day: Day, shift: p.Shift) -> p.ShiftReport:
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
+    seen = day.report_get(day.centro, shift.id)
     assert seen.status_code == 200, seen.text
     return p.ShiftReport.model_validate(seen.json())
 

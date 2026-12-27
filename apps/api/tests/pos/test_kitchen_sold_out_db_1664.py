@@ -1,4 +1,4 @@
-"""#1664 (contract v0.141.0, proposed, recommended default "cocina-agota") against the database.
+"""#1664 (contract v0.145.0, proposed, recommended default "cocina-agota") against the database.
 
 The cook marks a dish agotado from Cocina, and back, with their own PIN session and no manager's
 PIN: `200`, the dish changes at the tablet's location and the audit row names the cook, the tablet

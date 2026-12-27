@@ -112,7 +112,7 @@ def _snapshot(day: Day) -> PosSnapshot:
 
 
 def _hand_in(day: Day, shift: p.Shift, waiter: UUID) -> p.HandIn:
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
+    seen = day.report_get(day.centro, shift.id)
     assert seen.status_code == 200, seen.text
     report = p.ShiftReport.model_validate(seen.json())
     (mine,) = [h for h in report.hand_ins if h.staff_id == waiter]
@@ -145,9 +145,7 @@ def test_the_next_shift_receives_what_a_closed_one_left(day: Day) -> None:
     kept = {m.id: m for m in snap.cash_movements}
     assert kept[receipt.id].from_shift_id == closed.id
     # and the open shift counts it as its own drawer's cash, not as her table cash of today
-    report = p.ShiftReport.model_validate(
-        day.device_get(day.centro, f"/v1/pos/shifts/{following.id}/report").json()
-    )
+    report = p.ShiftReport.model_validate(day.report_get(day.centro, following.id).json())
     assert report.expected_cash == following.opening_float + LEFT
     assert [h for h in report.hand_ins if h.staff_id == waiter] == []
 

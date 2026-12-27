@@ -19,6 +19,7 @@ import {
   useShiftCommands,
 } from '../../../local/shiftStore';
 import { isHeld, mayRecount, standingFloat } from '../../../local/shiftRules';
+import { maySeeDrawerCash } from '../../../local/blindCount';
 import { HAND_IN_REASON, SAFE_DROP_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
 import { owedOf } from './owed';
@@ -85,6 +86,9 @@ export function CashScreen() {
   const commands = useShiftCommands();
   const { desk, ready } = useCashDesk();
   const [panel, setPanel] = useState<Panel>(null);
+  // #1666: the shift whose drawer a cashier's drop overdrew, said on that shift's Caja after
+  // the save (a later shift, on this tablet or after a close elsewhere, does not show it)
+  const [dropOver, setDropOver] = useState<string | null>(null);
   const [finished, setFinished] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Reason[]>([]);
   const { changes, hasSnapshot } = useSyncState();
@@ -211,6 +215,8 @@ export function CashScreen() {
   // A person without the cash permission has a manager's PIN allow each movement (#1028)
   const askManager =
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
+  // #1666 (proposed, "conteo-ciego"): the open drawer's figure, by the server's rule
+  const seesCash = maySeeDrawerCash(pos?.permissions ?? [], false);
   // #1530: and a correction of a closed corte's receipt asks one who may reopen, before it saves
   const askToCorrect = (movement: CashMovement) =>
     pos === null
@@ -249,9 +255,10 @@ export function CashScreen() {
         </p>
       )}
       {/* #1656 (proposed, "retiro-fuerte"): the drawer's cash now, the very sum the close saves
-          as "Debía haber"; out of view while counting, so the count itself stays blind */}
+          as "Debía haber"; out of view while counting. #1666 (proposed, "conteo-ciego"): shown
+          only to one who may reopen, so a cashier's count stays blind (design 08 section 6.2) */}
       <div className="cash-now">
-        {desk.expected !== null && panel?.kind !== 'close' && (
+        {seesCash && desk.expected !== null && panel?.kind !== 'close' && (
           <p className="cash-now-figure" data-testid="cash-now">
             <span>{T.cashNow}</span>
             <strong>{formatCentavos(desk.expected)}</strong>
@@ -261,12 +268,18 @@ export function CashScreen() {
           type="button"
           className="btn btn-outline btn-pos"
           onClick={() => {
+            setDropOver(null);
             setPanel({ kind: 'drop' });
           }}
         >
           {T.safeDrop}
         </button>
       </div>
+      {dropOver === desk.shift.id && (
+        <p className="alert alert-warning" role="status" data-testid="safe-drop-over-saved">
+          {T.safeDropOverSaved}
+        </p>
+      )}
       <div className="cash-actions">
         <button
           type="button"
@@ -339,10 +352,14 @@ export function CashScreen() {
         <SafeDropSheet
           cashNow={desk.expected}
           float={standingFloat(desk.shift)}
+          seesCash={seesCash}
           authority={askManager}
           onSave={(input) =>
             commands.record({ kind: 'withdrawal', reasonCode: SAFE_DROP_REASON, ...input })
           }
+          onSavedOver={() => {
+            setDropOver(desk.shift.id);
+          }}
           onClose={close}
         />
       )}

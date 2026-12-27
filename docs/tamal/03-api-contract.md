@@ -1,13 +1,21 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.141.0** (`API_VERSION` 0.141.0; v0.141.0, 2026-12-26, #1664, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.145.0** (`API_VERSION` 0.145.0; v0.145.0, 2026-12-26, #1664, proposed, recommended
 default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
 waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
 place of a manager's `authorized_by` and proof, so a cook marks from Cocina with no manager's PIN (section 5.11); `authorized_by`
 and `authorization_proof` become optional (one way or the other, never both); a manager's PIN needs `pos.sold_out` in place of
-`pos.void`; migration `20261226220000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.139.0 (#1469) is on main
-and 0.140.0 is claimed by open PRs #1650 and #1668 (#1650 also takes migration 20261226210000), so this takes 0.141.0;
-v0.139.0, 2026-12-26, #1469, proposed:
+`pos.void`; migration `20261226235000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.143.0 (#1668) is on main
+and 0.143.1 and 0.144.0 are claimed by open PRs #1675, #1676 and #1650 (#1650 also takes migration 20261226230000), so this
+takes 0.145.0;
+v0.143.0, 2026-12-26, #1666, proposed, recommended
+default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
+hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
+`GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
+counted shift is answered as before; the rule is `tamal_pos_core.blind_count.may_see_drawer_cash`, and the tablet shows the
+drawer's figure by the same rule (vectors `blind_count.json`); no schema change, no migration; minimum app unchanged (no app
+reads the device route); HEADS-UP: 0.138.0 (#1662) and 0.139.0 (#1667) are on main and 0.141.0 and 0.142.0 are claimed by open
+PRs #1670 and #1650, so this takes 0.143.0; v0.139.0, 2026-12-26, #1469, proposed:
 additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
 `PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
 `CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
@@ -686,7 +694,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.141.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
+| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
@@ -700,7 +708,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders` | List orders | `reports.read` |
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
-| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` |
+| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.143.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
@@ -2244,8 +2252,18 @@ whose shifts are all closed, does not get that order, so the device's expected c
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
-location. It is what a cashier prints at the end of a shift when there is a network; without
-one the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
+location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.143.0, #1666, proposed,
+recommended default "conteo-ciego"; design 08 section 6.2): while a shift is open, what its
+drawer should hold (`expected_cash`, and the report it can be worked out from) is only for
+someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
+the count. A device token names nobody, so this route answers an open shift `403` `forbidden`;
+`GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
+reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
+ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
+`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). The tablet still
+holds every document the figure is summed from (the snapshot and pulls send them so it can
+work offline), so the rule hides the figure from a cashier's screen, not from someone who
+reads the tablet's own storage. Without a network the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
 `payment_shifts` as its `shifts`), which the fields above make the same for every order with a
 payment into a shift of the location. An order with none, closed or cancelled on another device
 before this one's snapshot, is not in it (see below), so the device's own sum can lack it and
@@ -3343,11 +3361,11 @@ a manager's PIN every time, no new waiter permission.
 - **The proof** (section 5.7) signs `authorization_message(authorized_by, device, subject,
   menu_item_id, changed_at)` with the subject `item_sold_out` for `is_available: false` and
   `item_available` for `true`: a proof that marked a dish never puts it back, and no other proof
-  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.141.0; `pos.void`
+  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.145.0; `pos.void`
   before, and every role that holds `pos.void` holds it) at the device's location. A proof
   that does not check, or a person who may not: `403 forbidden`, nothing changes. A dish that is not sold
   at the device's location: `404`.
-- **Or the cook's own PIN session** (v0.141.0, #1664, proposed, recommended default "cocina-agota"). The
+- **Or the cook's own PIN session** (v0.145.0, #1664, proposed, recommended default "cocina-agota"). The
   cook knows first when a dish runs out, so a person who holds `pos.sold_out` (the kitchen role, and
   owner, admin and manager) marks it from Cocina with no manager's PIN: the body carries `pin_session`,
   the PIN session they typed their PIN in (section 5.7), in place of `authorized_by` and

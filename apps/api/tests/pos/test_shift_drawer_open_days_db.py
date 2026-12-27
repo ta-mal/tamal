@@ -51,7 +51,7 @@ def world(conn: Any, db_url: str) -> Iterator[tuple[Rig, Pairing]]:
 
 
 def _report(day: Day, device: Any, shift: Any) -> p.ShiftReport:
-    answer = day.device_get(device, f"/v1/pos/shifts/{shift}/report")
+    answer = day.report_get(device, shift)
     assert answer.status_code == 200, answer.text
     return p.ShiftReport.model_validate(answer.json())
 

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.141.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.145.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1798,9 +1798,9 @@ export interface PinSession {
  *
  * - a manager's PIN typed on the tablet that asks: `authorization_proof` signs
  *   `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,
- *   changed_at)`. The person needs `pos.sold_out` (since v0.141.0; `pos.void` before, and every
+ *   changed_at)`. The person needs `pos.sold_out` (since v0.145.0; `pos.void` before, and every
  *   role that holds `pos.void` holds it);
- * - since v0.141.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
+ * - since v0.145.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
  *   screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this
  *   device's keys, it must name this device, `changed_at` must be at or after its `started_at`
  *   and within the PIN session's 12 hours, and the server's clock as it arrives must still be
@@ -1814,7 +1814,7 @@ export interface ItemAvailabilityRequest {
   changed_at: string;
   /** False: sold out ('agotado'). True: back ('hay'). */
   is_available: boolean;
-  /** Since v0.141.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
+  /** Since v0.145.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
   pin_session?: PinSession | null;
 }
 
