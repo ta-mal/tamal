@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.174.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.177.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1014,7 +1014,7 @@ export interface Discount {
   note?: string | null;
   /** Only for kind = percent. 0 < percent <= 100. */
   percent?: DecimalString | null;
-  /** Since v0.174.0 (#1744, proposed, recommended default "cortesia-por-plato"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7). */
+  /** Since v0.177.0 (#1744, proposed, recommended default "cortesia-por-plato"): only for kind = courtesy on a line: how many of the line's units it makes free (1 of 2 Gringas sent back cold). Null (or left out, from an older device): all of them, as before. It takes `qty` units' even share of the line's gross (money rule 4: `split_evenly`, the first units take the leftover centavo); a line with no more units than that, or whose quantity is not a whole number, is made free whole. A tablet never puts it on a line sold by weight. It means nothing on the order's discount. The manager's proof signs it (section 5.7). */
   qty?: number | null;
   /**
    * @minLength 1

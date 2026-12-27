@@ -304,6 +304,8 @@ export const paper = {
     } satisfies Record<CashMovementKind, string>,
     by: (name: string) => `Registró ${name}`,
     authorizedBy: (name: string) => `Autorizó ${name}`,
+    // #1758 (proposed, "pago-sin-corregir"): a correction of a tip payout counts nowhere
+    payoutFixIgnored: 'No cuenta: un pago de propinas no se corrige',
     paidIntoClosed: 'COBROS A TURNOS CERRADOS',
     movedSales: 'VENTAS MOVIDAS DESPUÉS DEL CIERRE',
     // Wording proposed in contract 03 section 5.5 rule 8, not yet approved.

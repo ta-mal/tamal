@@ -391,7 +391,7 @@ def discount_value(
 ) -> str:
     """#847 (proposed, v0.49.0): the value a discount proof signs. A percent in its shortest
     form (`5.0000` and `5` are one value), an amount in whole centavos, a courtesy `-`. #1744
-    (proposed, v0.174.0): a courtesy on some of a line's units signs how many (`1`), so a proof
+    (proposed, v0.177.0): a courtesy on some of a line's units signs how many (`1`), so a proof
     for one Gringa of two is no proof for both; a whole courtesy still signs `-`."""
     if qty is not None and kind != "courtesy":
         raise ValueError(f"only a courtesy carries qty, not a {kind} discount")
