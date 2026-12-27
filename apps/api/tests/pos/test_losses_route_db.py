@@ -150,7 +150,7 @@ def test_undone_waste_and_an_undone_count_are_out(b: Lost) -> None:
 def test_the_counts_are_what_conteos_says_also_after_a_late_sale(b: Lost) -> None:
     beef, rice = b.stocked("Res"), b.stocked("Arroz", "1000", "0.0333")
     salt = b.ingredient("Sal", None, "100")
-    before = dt.datetime.now(dt.UTC)
+    before = b.w.one("select clock_timestamp()")  # the clock that stamps the counts (#1701)
     ids = [b.count((beef, "1900"), (rice, "900"), (salt, "40")), b.count((beef, "1800"))]
     b.move(beef, "sale", "-60", before)
     found = [b.variance(id) for id in ids]

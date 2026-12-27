@@ -41,7 +41,10 @@ def test_a_fresh_pin_session_gets_a_token_of_minutes_with_the_pin_permissions(pi
     assert Permission.staff_manage not in got.permissions
     assert Permission.reports_read in got.permissions
     assert got.token.startswith("tamal_pin_") and len(got.token) == len("tamal_pin_") + 43
-    assert 9 * MINUTE < got.expires_at - now() <= 10 * MINUTE
+    # on the database's clock, which set the expiry: this Mac's runs milliseconds apart from it
+    # (#1653, #1701)
+    db_now = pins.one("select clock_timestamp()")
+    assert 9 * MINUTE < got.expires_at - db_now <= 10 * MINUTE
     # stored as the push stores it, unflagged; the token only as its hash
     assert pins.one("select flags from public.pos_pin_session where id = %s", (s.id,)) == []
     stored = pins.one(

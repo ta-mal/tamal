@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { useLocalCatalog } from '../../../local/orderStore';
+import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
+import { pickupClock } from '../../../local/pickupView';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
@@ -145,6 +146,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     () => (listAll ? summary : summarize(floor, staffId)),
     [listAll, summary, floor, staffId],
   );
+  const { timeZone } = useVoidInfo();
   // #1600: ready bags first and always shown; each card's kitchen state is the tile's rule.
   const kitchenOptions = useMemo(
     () => ({ stations: floor.stations, kitchen: floor.kitchen, served: actions.held }),
@@ -389,6 +391,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
                     who={who}
                     wait={takeoutKitchen(order, now, kitchenOptions)}
                     summary={dishSummary(order, catalog?.weightItems)}
+                    pickup={pickupClock(order, timeZone)}
                     onOpen={(chosen) => {
                       setPicked({ kind: 'order', orderId: chosen.id });
                     }}

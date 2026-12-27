@@ -22,6 +22,8 @@ interface OrderCardProps {
   wait?: KitchenWait | null | undefined;
   /** #1600: the one-line summary of the dishes; left out or empty: no line. */
   summary?: string | undefined;
+  /** #1649: "13:40", when the guest comes for a take-out for later; left out: none. */
+  pickup?: string | null | undefined;
 }
 
 /**
@@ -36,6 +38,7 @@ export const OrderCard = memo(function OrderCard({
   onOpen,
   wait,
   summary,
+  pickup,
 }: OrderCardProps) {
   const stage = stageOf(order, now);
   const minutes = minutesOpen(order, now);
@@ -62,6 +65,7 @@ export const OrderCard = memo(function OrderCard({
             order={order}
             who={who(order.assigned_to)}
             minutes={minutes}
+            pickup={pickup}
             {...(wait?.state === 'waiting'
               ? { waiting: { minutes: wait.minutes, slow: wait.slow } }
               : {})}
@@ -71,6 +75,12 @@ export const OrderCard = memo(function OrderCard({
           <small className="pos-card-dishes" data-testid="card-dishes">
             {summary}
           </small>
+        )}
+        {wait?.state === 'held' && (
+          <span className="pos-pill pos-card-held" data-testid="card-kitchen-held">
+            <Icon name="clock" />
+            {S.pos.kitchen.held}
+          </span>
         )}
         {wait?.state === 'ready' && (
           <span className="pos-pill is-ready pos-card-ready" data-testid="card-kitchen-ready">

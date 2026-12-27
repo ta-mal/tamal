@@ -16,13 +16,13 @@ from uuid import UUID
 import psycopg
 import pytest
 from push_rig import Rig
+from reproject_rig import by_count
 from sales_rig import OWNER, gap, ticket
 from test_cutover_batches_db import FIRST, _fails_once_at, _pending, _sell
 from test_reproject_job_polish_db import _drop_tenant, _second_tenant
 
 from mermia_api.pos import reproject_job, sales_approvals
 from mermia_api.pos.cutover_drain import Drained
-from mermia_api.pos.reproject_job import Chunk
 
 pytestmark = pytest.mark.db
 
@@ -72,7 +72,7 @@ def test_a_large_pending_move_does_not_hold_up_the_next_tenant(
         result = reproject_job.heal(
             rig.conn,
             only=[rig.tenant, other],
-            chunk=Chunk(orders=3),
+            chunk=by_count(3),
             max_move_chunks=2,
             move_budget_s=0,  # the cap alone (#399 has its own tests)
         )
@@ -91,7 +91,7 @@ def test_a_large_pending_move_does_not_hold_up_the_next_tenant(
     monkeypatch.setattr(reproject_job, "_heal_tenant", real)
     for _ in range(2):  # the next runs carry on where this one stopped
         reproject_job.heal(
-            rig.conn, only=[rig.tenant], chunk=Chunk(orders=3), max_move_chunks=2, move_budget_s=0
+            rig.conn, only=[rig.tenant], chunk=by_count(3), max_move_chunks=2, move_budget_s=0
         )
     assert _pending(rig) is None
     assert all(ticket(rig, o.id) is not None for o in orders)
@@ -101,7 +101,7 @@ def test_the_cap_does_not_cut_a_move_that_fits(rig: Rig, monkeypatch: pytest.Mon
     orders = _left_pending(rig, monkeypatch, per_day=2)  # 6 orders: 2 chunks of 3
 
     result = reproject_job.heal(
-        rig.conn, only=[rig.tenant], chunk=Chunk(orders=3), max_move_chunks=2, move_budget_s=0
+        rig.conn, only=[rig.tenant], chunk=by_count(3), max_move_chunks=2, move_budget_s=0
     )
 
     assert (result.tenants[rig.tenant].moves_done, result.tenants[rig.tenant].moves_left) == (1, 0)

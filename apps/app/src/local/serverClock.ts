@@ -32,6 +32,14 @@ export function onServerClock(tabletMs: number): number {
   return tabletMs + offsetMs;
 }
 
+/**
+ * #1649: a time the cashier read off the real clock (the server's), as this tablet's own clock
+ * reads it: what `pickup_at` carries (the server puts it back on its own from the push's clocks).
+ */
+export function toTabletClock(serverMs: number): number {
+  return serverMs - (onServerClock(0) - 0);
+}
+
 export function resetServerClock(): void {
   offsetMs = 0;
   doubtful = null;
