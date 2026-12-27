@@ -19,6 +19,10 @@ which devices pushed it, the same merged order gives the same facts.
   never count a void line as a sale.
 - A reversed payment is no payment.
 - A cancelled ticket is worth what was cancelled: the sum of its lines as projected.
+- A dish refund of a closed bill (#1687) is a ticket of its own with negative amounts, on the
+  business date it was refunded (the database works it out from `at`), tied to the bill's
+  (`sale_ticket.refund_of`), so the readers' sums are net of it and the bill's day never changes.
+  Its money is what the corte counts (`standing_refunds`). A tip given back is no sale.
 """
 
 import datetime as dt
@@ -29,8 +33,15 @@ from typing import Any, Literal
 from uuid import UUID
 
 from tamal_contracts.common import MAX_CENTS
-from tamal_contracts.money import compute_order, discount_amount, line_gross, tax_included
+from tamal_contracts.money import (
+    compute_order,
+    discount_amount,
+    line_gross,
+    round_half_up,
+    tax_included,
+)
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
+from tamal_pos_core.dish_refund import standing_refunds
 from tamal_pos_core.references import redact_note, redact_reference
 from tamal_pos_core.voided_qty import voided_qty
 
@@ -66,6 +77,31 @@ class PaymentFact:
 
 
 @dataclass(frozen=True, slots=True)
+class RefundLineFact:
+    """A dish given back; its quantity and amounts are negative."""
+
+    id: UUID
+    menu_item_id: UUID
+    qty: Decimal
+    unit_price: int
+    tax: int
+    net: int
+
+
+@dataclass(frozen=True, slots=True)
+class RefundFact:
+    """A dish refund; its amounts are negative. `id` is its event's."""
+
+    id: UUID
+    at: dt.datetime
+    payment_id: UUID
+    method: str
+    tax: int
+    total: int
+    lines: tuple[RefundLineFact, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class TicketFacts:
     status: Literal["paid", "cancelled"]
     opened_at: dt.datetime
@@ -82,6 +118,7 @@ class TicketFacts:
     fiscal_status: str
     lines: tuple[LineFact, ...]
     payments: tuple[PaymentFact, ...]
+    refunds: tuple[RefundFact, ...]
 
     def as_json(self) -> dict[str, Any]:
         """What `app.pos_project_order` reads: ids and instants as text, decimals as text."""
@@ -124,6 +161,28 @@ class TicketFacts:
                 }
                 for x in self.payments
             ],
+            "refunds": [
+                {
+                    "id": str(x.id),
+                    "at": x.at.isoformat(),
+                    "payment_id": str(x.payment_id),
+                    "method": x.method,
+                    "tax": x.tax,
+                    "total": x.total,
+                    "lines": [
+                        {
+                            "id": str(y.id),
+                            "menu_item_id": str(y.menu_item_id),
+                            "qty": str(y.qty),
+                            "unit_price": y.unit_price,
+                            "tax": y.tax,
+                            "net": y.net,
+                        }
+                        for y in x.lines
+                    ],
+                }
+                for x in self.refunds
+            ],
         }
 
 
@@ -152,6 +211,53 @@ def _line_fact(line: OrderLine, lines: Sequence[OrderLine]) -> LineFact:
         void_reason=line.void.reason_code if line.void else None,
         voided_by=line.void.by if line.void else None,
     )
+
+
+def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
+    """The dish refunds of a closed bill the corte counts (one of a payment the bill does not have
+    is paid from no drawer, `dish_refund.drawer_refunds`). The dishes are named only when their
+    parts add up to what was given back: money the rule does not give has no dish."""
+    lines = {str(x.id): x for x in order.lines}
+    methods = {x.id: x.method.value for x in order.payments}
+    given: dict[str, int] = {}  # what each line gave back so far, with its IVA
+    facts = []
+    for r in standing_refunds(order):
+        method = methods.get(r.data.payment_id)
+        if method is None:
+            continue
+        rows: dict[str, RefundLineFact] = {}
+        for line_id, qty, share in r.shares if r.computed == r.data.amount else ():
+            line, before = lines[line_id], given.get(line_id, 0)
+            given[line_id] = before + share
+            # the IVA of what is given back so far less what the earlier ones took, so a line
+            # given back unit by unit gives back exactly its own IVA
+            tax = tax_included(before + share, line.tax_rate) - tax_included(before, line.tax_rate)
+            same = rows.get(line_id)  # a refund may name a line twice
+            rows[line_id] = RefundLineFact(
+                id=line.id,
+                menu_item_id=line.menu_item_id,
+                qty=(same.qty if same else Decimal(0)) - qty,
+                unit_price=line.price,
+                tax=(same.tax if same else 0) - tax,
+                net=(same.net if same else 0) - share,
+            )
+        if r.computed == r.data.amount:
+            tax = sum(x.tax for x in rows.values())
+        else:  # no dish to take a rate from: the bill's own share of IVA
+            total = order.totals.total
+            tax = -round_half_up(Decimal(r.data.amount * order.totals.tax) / total) if total else 0
+        facts.append(
+            RefundFact(
+                id=r.event.id,
+                at=r.event.at,
+                payment_id=r.data.payment_id,
+                method=method,
+                tax=tax,
+                total=-r.data.amount,
+                lines=tuple(rows.values()),
+            )
+        )
+    return tuple(facts)
 
 
 def project(order: Order) -> TicketFacts | None:
@@ -211,4 +317,5 @@ def project(order: Order) -> TicketFacts | None:
         fiscal_status=fiscal.value,
         lines=lines,
         payments=payments,
+        refunds=_refund_facts(computed) if status == "paid" else (),
     )

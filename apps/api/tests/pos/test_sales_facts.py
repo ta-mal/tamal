@@ -158,6 +158,34 @@ def test_the_ticket_takes_the_furthest_fiscal_status_of_its_checks() -> None:
     assert facts(closed(order([line(1, 2800)]))).fiscal_status == "none"
 
 
+def test_a_line_refunded_unit_by_unit_gives_back_exactly_its_own_iva() -> None:
+    """#1687. Three at $10.03: $30.09, of which $4.15 is IVA (30.09 - 25.94). Each unit alone would
+    give $1.38, $4.14 in all: the second takes the centavo."""
+    sold = line(1, 1003, qty="3")
+    paid = payment(1, 3009)
+    document = edit(closed(order([sold])), 61, payments=[paid])
+    refunds = [
+        p.OrderEvent(
+            id=uid(8, n), kind=p.OrderEventKind.dish_refunded, at=at(70 + n), by=WAITER,
+            device_id=document.device_id, authorized_by=MANAGER,
+            data=p.DishRefundData(
+                payment_id=paid.id, shift_id=paid.shift_id, amount=1003, cycle=0,
+                items=[p.RefundItem(line_id=sold.id, qty=D(1))],
+            ).model_dump(mode="json"),
+        )
+        for n in (3, 1, 2)
+    ]  # fmt: skip
+    got = facts(document.model_copy(update={"events": [*document.events, *refunds]}))
+    assert [(x.id, x.total, x.tax) for x in got.refunds] == [
+        (uid(8, 1), -1003, -138), (uid(8, 2), -1003, -139), (uid(8, 3), -1003, -138),
+    ]  # fmt: skip
+    assert got.tax == 415 and [y.qty for x in got.refunds for y in x.lines] == [D(-1)] * 3
+    # the bill's own facts do not change, and a cancelled one is no sale to take a refund from
+    assert (got.total, got.lines[0].qty) == (3009, D(3))
+    gone = document.model_copy(update={"status": p.OrderStatus.cancelled, "events": refunds})
+    assert facts(gone).refunds == ()
+
+
 def test_the_facts_do_not_depend_on_the_order_of_lines_and_payments() -> None:
     lines = [line(1, 2800), line(2, 4500, t=1), line(3, 1000, t=2)]
     pays = [payment(1, 5000), payment(2, 3300, t=1, method="cash")]
@@ -180,6 +208,7 @@ def test_the_json_for_the_database_carries_every_column() -> None:
     assert set(data) == {
         "status", "opened_at", "closed_at", "channel", "table_label", "guests", "staff_id",
         "subtotal", "discount", "tax", "tip", "total", "fiscal_status", "lines", "payments",
+        "refunds",
     }  # fmt: skip
     assert UUID(data["lines"][0]["id"]) == document.lines[0].id
     assert UUID(data["payments"][0]["id"]) == document.payments[0].id

@@ -340,6 +340,13 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   breakdowns); a cancelled one still counts in the cancellations. The ticket's
   `business_date` is the order's, so a late fact changes the ticket on the day the order was
   opened, never on the day the fact arrived.
+- A dish refund of a closed bill (`dish_refunded`; TM-1687) is a `sale_ticket` of its own with
+  negative amounts, its lines and a negative payment, tied to the bill's by `refund_of` and dated
+  on the business date it was refunded (never before the bill's). Every sum of tickets or lines is
+  net of it; it is no ticket, its tip is no sale, and `app.v_item_sales_daily.refunded_units` says
+  what to add back to work out a cost (the food was used). It is held, removed and re-projected
+  with its bill, and one dated past tomorrow holds the bill as `out_of_window`. The money is
+  `tamal_pos_core.dish_refund`'s, never worked out in SQL.
 - The discount is on the lines (their own plus their share of the order's), and the ticket's
   `discount` is 0: the readers add the two, so a ticket day's line nets add up to its sales.
 - A superseded line is no fact. A voided line is `is_void`, worth its gross less its own

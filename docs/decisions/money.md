@@ -4,8 +4,9 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+Status (2026-12-27): the back office's sales are net of dish refunds, on the day of the refund (TM-1687); card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-27: #1687 (in progress, branch `TM-1687-refunds-in-sales`, no contract change, migration `20261227170000_sales_dish_refunds.sql`): daily sales, product mix, the income statement and the dashboard subtract dish refunds on the day they were refunded (entry below, proposed). Waits on the open question "A period that refunded more than it sold".
 - 2026-12-24: #210 (in progress, branch `TM-210-money-lost`, contract v0.91.0, no migration): "Dinero perdido" in Finanzas, each peso once (entry below, proposed).
 - 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.90.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
 - 2026-12-24: #208 (in progress, branch `TM-208-count-differences`, no contract change, no migration): what each count found missing, in units and pesos (entry below, proposed).
@@ -29,12 +30,33 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 
 ## Open questions
 
+### 2026-12-27 · A period that refunded more than it sold
+
+- A day with only a refund has negative sales, and the contract cannot say it: `StatementLines.net_sales` is `NonNegativeCents`. Today the income statement and the dashboard show such a period as $0 with the sentence "Se devolvió $25.86 sin IVA más de lo que se vendió: las ventas se muestran en $0"; the facts, and any longer period, are right. Options: (a) `net_sales` becomes `Cents` and the statement shows the negative figure, so its days always add up to its total (recommended; the $0 and its sentence go away in `app.read_income_statement`); (b) keep $0 and the sentence. Decides: both founders (a contract change). Discussed: #1687.
+
 ### 2026-12-07 · Confirm the plausibility bounds on POS sales facts
 
 - The bounds in the entry "Plausibility bounds on POS sales facts" are the agent's, provisional: a line's quantity at most 9999, a unit price at most 100,000.00 pesos, a line and a ticket at most 1,000,000.00 pesos, and a location-day's POS sales at most 10,000,000.00 pesos. An order past one is stored but its facts are held (gap `out_of_bounds`). Options: confirm them, or give other values (each is one line in `app.pos_sales_bounds`). Decides: ERMO. Discussed: TM-291 (#291), `handoffs/issue291-security.md` F4.
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-27 · A dish refund is subtracted from the sales on the day it was refunded: TM-1687
+
+- Status: proposed (Arturo decided it; ERMO has not confirmed)
+- Decided by: Arturo (in chat, 2026-12-27, recorded by his agent): option A, by the date of the refund and not of the sale. How each case below behaves was filled in by his agent.
+- Why: since #1679 the corte lists refunds, but the back office still counted the dish as sold. Subtracting on the sale's day would change reports the owner already saw.
+- What it means:
+  - A dish sold on Saturday and refunded on Monday lowers Monday, in money and in units; Saturday does not change. The date is the business date of the refund's own time (the 05:00 cutoff), at the bill's location.
+  - The money is what the corte counts (`tamal_pos_core.dish_refund.standing_refunds`), so both agree to the centavo. The IVA goes back with it: a line refunded unit by unit gives back exactly its own IVA.
+  - The number of tickets does not change, a tip given back is no sale, and the discounts given stay as given.
+  - The food was used: the recipe's cost, the stock and the food cost percent keep the refunded dish. A dish refunded as many times as it was sold stays in the ranking with its cost as its loss.
+  - The card fee stays: the statement does not guess that the terminal gives it back.
+  - A bill held for review keeps its last clean figures, so a refund with no proven manager, or one over the rule, is subtracted when a person clears it: until then the corte lists it and the back office does not. Reopening the bill takes its sale and its refunds out together.
+  - A refund the rule does not give (over, once cleared) takes off the money that was given back; its dishes only when their parts add up to that money, so the product mix may then subtract less than the daily sales.
+  - A bill merged into another keeps its own refunds, once.
+  - Refunds stored before this change are picked up by the hourly job, on the day they were made.
+- Links: #1687, #1679 (`pos-sync.md`, "A dish refunded on a closed bill"), `supabase/migrations/20261227170000_sales_dish_refunds.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/tests/pos/test_sales_facts_refund_db.py`, `supabase/tests/99_sales_dish_refunds.test.sql`.
 
 ### 2026-12-24 · What counts as money lost, each peso once: TM-210
 
