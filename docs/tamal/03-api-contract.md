@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.163.0** (`API_VERSION` 0.163.0; v0.163.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.165.0** (`API_VERSION` 0.165.0; v0.165.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -8,9 +8,18 @@ its shortest form, the reason or `-`; vectors `dish_refund_pin.json`); a proof t
 marks the event `unproven` and flags `identity_unverified`, never refused; a new `dish_refunded` whose `authorized_by` is missing
 or lacked `pos.void` is marked `unproven` too; `DishRefund.unverified` (additive) is that mark on the corte row, printed
 "revisar"; a refund whose `shift_id` is no shift of the order's location the server holds or the push brings flags
-`sync_conflict`; no migration; app 0.23.0, minimum app unchanged by this (0.21.0, #1649; a tablet before 0.23.0 still signs a
-refund with the v3 event message, so its refunds are stored, marked and flagged); 0.161.0 is on main (#1710) and 0.157.0
-and 0.162.0 are claimed by open PRs #1700 and #1715, so this takes 0.163.0 (it was 0.153.0, 0.155.0, then 0.159.0);
+`sync_conflict`; no migration; app 0.25.0, minimum app unchanged by this (0.23.0, #1695; a tablet before 0.25.0 still signs a
+refund with the v3 event message, so its refunds are stored, marked and flagged); 0.163.0 is on main (#1700) and 0.164.0
+is claimed by open PRs #1715 and #1717, so this takes 0.165.0 (it was 0.153.0, 0.155.0, 0.159.0, then 0.163.0);
+v0.163.0, 2026-12-27, #1695, proposed, recommended
+default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
+same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
+grouped by "Juntar cuentas" (every dish only theirs shared by all of them, `tamal_pos_core.seat_groups`, shared vectors
+`seat_groups.json`) pay equal parts to the centavo; a pool of one dish divides as before; client rule 5.3.5 lets a device group
+checks with no payment standing after another check was paid; no migration; minimum app version 0.23.0 (an older tablet divides
+each shared dish alone, so grouped seats would owe it other centavos than the server; 0.21.0 is #1649's on main, 0.20.0 and
+0.22.0 are claimed by #1703 and #1715); 0.161.0 (#1708) is on main, 0.162.0 is claimed by open PR #1715, so this takes
+0.163.0 (it was 0.153.0, then 0.155.0, 0.157.0 and 0.161.0);
 v0.161.0, 2026-12-27, #1708, proposed, recommended
 default "spei-caja" (waiter loop r27, extends #1576 and #1632): rule text only, no field or route change: a tip paid by
 `transfer`, `voucher` or `other` is owed to the waiter like a card tip (`tip_payout.owed_by_drawer`), so a `tip_payout` pays
@@ -1187,6 +1196,14 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    by item and in a split by seat (where such a dish is never among the shared dishes with no
    seat), and for a check left out of the split too; an equal split ignores it (every check
    already shares every line). The order's totals and the line's own amounts do not change.
+   **Since v0.163.0 (#1695, proposed, recommended default): the dishes that exactly the same
+   checks share are one pool.** Add up their `net`, `tax` and `discount` and divide each once,
+   as above, so three $85.00 dishes shared by three checks are $85.00 each (not $85.02, $84.99,
+   $84.99). What each dish shows on a check is its own even split, its leftover centavos handed
+   to the checks in turn (by `seq`), dish by dish in id order, each dish starting at the check
+   where the one before stopped; a check's dish parts then add up to its part of the pool
+   (`share_parts` in `money.py`, `shareParts` in `@tamal/money`, shared vectors `shared_pool_*`).
+   A pool of one dish is the rule above.
 10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N, the
     number of checks; the leftover centavos go to the first checks in `seq` order. $1,000.00
     in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
@@ -2170,7 +2187,17 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    of them by `seq`) and `changed_at.check`; a split that is not by dish leaves no dish shared
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
    is fixed); a share changed on another device after a check was paid is stored, and the
-   check paid more than it now owes raises `sync_conflict` (section 5.3).
+   check paid more than it now owes raises `sync_conflict` (section 5.3). One exception since
+   v0.163.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
+   dish or by seat with no payment standing may be grouped after another check was paid. Each
+   counting dish whose `check_id` and `share_check_ids` are all among the chosen checks (in a
+   split by seat, not a dish with no seat and no share) gets `share_check_ids` = the chosen
+   checks in id order and a new `changed_at.check`; nothing else changes (not `split_mode`, the
+   checks, `changed_at.split` nor any payment). The device adds a `split_changed` event with
+   `data.grouped` (the chosen checks' `seq`). Refused on the device for a check with a payment
+   standing (`tamal_pos_core.seat_groups.group_checks`, the tablet's `seatGroups.ts`, shared
+   vectors `packages/pos-core/tests/vectors/seat_groups.json`); the server merges it as any
+   share, so a group that lands on a check another device paid is stored and flagged as above.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -2613,7 +2640,7 @@ say the same thing.
   `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
   `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
   the rule's amount, and give the tip back whole or not at all.
-  Since v0.163.0 (#1689, proposed) the proof is its own message,
+  Since v0.165.0 (#1689, proposed) the proof is its own message,
   `pin.dish_refund_authorization_message` (v4: the event, its `at`, the order, `data.cycle`, the
   payment, the drawer, the amount, the tip, the dishes as `line_id:qty` with each quantity in its
   shortest form, and the `reason_code` or `-`), so a proof made for one refund never passes for

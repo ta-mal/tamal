@@ -1,5 +1,5 @@
 {
- "about": "#1689 (proposed, v0.163.0): the manager's PIN proof of a dish refunded on a closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each `line_id:qty` with the quantity in its shortest form, joined by commas, in the event's order) and the reason (`-` for none), joined by line feeds. proof = HMAC-SHA-256(proof_key, message), base64.",
+ "about": "#1689 (proposed, v0.165.0): the manager's PIN proof of a dish refunded on a closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each `line_id:qty` with the quantity in its shortest form, joined by commas, in the event's order) and the reason (`-` for none), joined by line feeds. proof = HMAC-SHA-256(proof_key, message), base64.",
  "cases": [
   {
    "pin": "4821",

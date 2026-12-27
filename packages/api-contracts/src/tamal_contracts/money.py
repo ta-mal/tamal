@@ -24,7 +24,8 @@ Rules:
 12. A dish some checks share (`share_check_ids`, #1618; contract section 4 rule 9) is divided
     evenly between them, its net, IVA and discount each, the checks by `seq` and the first
     taking the leftover centavos (`line_shares`). An equal split ignores it: there every check
-    shares everything.
+    shares everything. Since #1695 the dishes that exactly the same checks share are one pool,
+    divided once (`share_parts`), so grouped seats pay equal parts to the centavo.
 
 The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
 the centavos the contract carries. A document that never went through the models gets the
@@ -187,6 +188,62 @@ def line_shares(line: OrderLine, checks: Sequence[Check]) -> list[LineShare]:
     ]
 
 
+def _handed_round(amounts: Sequence[int], n: int) -> list[list[int]]:
+    """Each amount in `n` even parts, its leftover centavos handed to the parts in turn, amount by
+    amount, each starting where the one before stopped: the parts of every position then add up
+    to `split_evenly(sum(amounts), n)` at that position."""
+    start = 0
+    out: list[list[int]] = []
+    for amount in amounts:
+        base, rest = divmod(amount, n)
+        parts = [base] * n
+        for k in range(rest):
+            parts[(start + k) % n] += 1
+        start = (start + rest) % n
+        out.append(parts)
+    return out
+
+
+def share_parts(lines: Sequence[OrderLine], checks: Sequence[Check]) -> dict[UUID, list[LineShare]]:
+    """#1695 (proposed, recommended default, waiter loop r26): what each check pays of every
+    counting dish that checks share (money rule 9). The dishes that exactly the same checks share
+    are one pool: its net, IVA and discount are each divided once, the checks by `seq` (then id)
+    and the first taking the leftover centavos, so seats grouped to split equally pay equal parts
+    to the centavo. Each dish's part on a check (what the bill shows) is its own even split, its
+    leftover centavos handed round the checks dish by dish in id order, so a check's dish parts
+    add up to its part of the pool. A pool of one dish is `line_shares` (#1618). The lines have
+    their amounts computed; keyed by line id, empty for an order with no shared dish."""
+    seq = {c.id: c.seq for c in checks}
+    pools: dict[tuple[UUID, ...], list[OrderLine]] = {}
+    for line in lines:
+        if not counts(line) or not line.share_check_ids:
+            continue
+        if any(c not in seq for c in line.share_check_ids):
+            raise ValueError(f"line {line.id}: a check that shares it is not in the order")
+        ids = tuple(sorted(line.share_check_ids, key=lambda c: (seq[c], c)))
+        pools.setdefault(ids, []).append(line)
+    out: dict[UUID, list[LineShare]] = {}
+    for ids, pooled in pools.items():
+        n = len(ids)
+        members = sorted(pooled, key=lambda x: str(x.id))
+        nets = _handed_round([x.amounts.net for x in members], n)
+        taxes = _handed_round([x.amounts.tax for x in members], n)
+        discounts = _handed_round([x.amounts.discount for x in members], n)
+        for x, net, tax, discount in zip(members, nets, taxes, discounts, strict=True):
+            out[x.id] = [
+                LineShare(
+                    check_id=c,
+                    part=i,
+                    parts=n,
+                    total=net[i - 1],
+                    tax=tax[i - 1],
+                    discount=discount[i - 1],
+                )
+                for i, c in enumerate(ids, 1)
+            ]
+    return out
+
+
 def check_status(totals: Totals) -> CheckStatus:
     """Paid: it has a live payment and nothing is due. A reversal makes it open again."""
     return CheckStatus.paid if totals.paid > 0 and totals.due <= 0 else CheckStatus.open
@@ -247,10 +304,10 @@ def compute_order(order: Order) -> Order:
         )
         share = {c.id: (0, 0, 0) for c in ordered}
         shared_parts: dict[UUID, list[LineShare]] = {c.id: [] for c in ordered}
-        for x in lines:
-            if counts(x):
-                for part in line_shares(x, ordered):
-                    shared_parts[part.check_id].append(part)
+        # #1695: the dishes the same checks share are one pool, divided once.
+        for dish_parts in share_parts(lines, ordered).values():
+            for part in dish_parts:
+                shared_parts[part.check_id].append(part)
         if unseated:
             s_total, s_tax, s_discount = _line_sums(unseated)
             n = len(members)

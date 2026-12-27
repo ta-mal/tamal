@@ -364,6 +364,137 @@ export function lineShares(line: OrderLine, checks: readonly Check[]): LineShare
   }));
 }
 
+/**
+ * Each amount in `n` even parts, its leftover centavos handed to the parts in turn, amount by
+ * amount, each starting where the one before stopped (`_handed_round` in money.py).
+ */
+function handedRound(amounts: readonly bigint[], n: bigint): bigint[][] {
+  let start = 0n;
+  return amounts.map((amount) => {
+    const base = amount / n;
+    const rest = amount - base * n;
+    const parts = Array.from({ length: Number(n) }, () => base);
+    for (let k = 0n; k < rest; k += 1n) {
+      const at = Number((start + k) % n);
+      parts[at] = (parts[at] ?? 0n) + 1n;
+    }
+    start = (start + rest) % n;
+    return parts;
+  });
+}
+
+/** The ids of a pool's checks, by `seq` then id, and their key. */
+function shareOrder(sharers: readonly string[], seqOf: ReadonlyMap<string, number>): string[] {
+  return [...sharers].sort(
+    (a, b) => (seqOf.get(a) ?? 0) - (seqOf.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0),
+  );
+}
+
+interface SharedRow {
+  line: OrderLine;
+  amounts: Amounts;
+}
+interface PooledLine {
+  line: OrderLine;
+  parts: { checkId: string; amounts: Amounts }[];
+}
+
+/** #1695: the pools of the counting dishes that exactly the same checks share. */
+function sharePools(
+  lines: readonly SharedRow[],
+  seqOf: ReadonlyMap<string, number>,
+): Map<string, PooledLine> {
+  const pools = new Map<string, { ids: string[]; members: SharedRow[] }>();
+  for (const each of lines) {
+    const sharers = each.line.share_check_ids ?? [];
+    if (sharers.length === 0) continue;
+    const ids = shareOrder(sharers, seqOf);
+    const key = ids.join(' ');
+    const pool = pools.get(key);
+    if (pool) pool.members.push(each);
+    else pools.set(key, { ids, members: [each] });
+  }
+  const out = new Map<string, PooledLine>();
+  for (const { ids, members } of pools.values()) {
+    const n = BigInt(ids.length);
+    const sorted = [...members].sort((a, b) => {
+      const [x, y] = [a.line.id.toLowerCase(), b.line.id.toLowerCase()];
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+    const nets = handedRound(
+      sorted.map((m) => m.amounts.net),
+      n,
+    );
+    const taxes = handedRound(
+      sorted.map((m) => m.amounts.tax),
+      n,
+    );
+    const discounts = handedRound(
+      sorted.map((m) => m.amounts.discount),
+      n,
+    );
+    sorted.forEach((member, i) => {
+      out.set(member.line.id, {
+        line: member.line,
+        parts: ids.map((checkId, k) => ({
+          checkId,
+          amounts: {
+            gross: 0n,
+            net: nets[i]?.[k] ?? 0n,
+            tax: taxes[i]?.[k] ?? 0n,
+            discount: discounts[i]?.[k] ?? 0n,
+          },
+        })),
+      });
+    });
+  }
+  return out;
+}
+
+/**
+ * #1695 (proposed, recommended default, waiter loop r26): what each check pays of every counting
+ * dish that checks share (money rule 9, `share_parts` in money.py). The dishes that exactly the
+ * same checks share are one pool, divided once (the first check by `seq` takes the leftover
+ * centavos), so seats grouped to split equally pay equal parts to the centavo; each dish's part
+ * on a check adds up to that check's part of the pool. A pool of one dish is `lineShares`. The
+ * lines have their amounts computed (`computeOrder`); keyed by line id.
+ */
+export function shareParts(
+  lines: readonly OrderLine[],
+  checks: readonly Check[],
+): Map<string, LineShare[]> {
+  const seqOf = new Map(checks.map((check) => [check.id, check.seq]));
+  const counting = lines
+    .filter((line) => counts(line) && (line.share_check_ids ?? []).length > 0)
+    .map((line) => {
+      const a = line.amounts;
+      return {
+        line,
+        amounts: {
+          gross: 0n,
+          net: integer(a.net, 'net', 0n),
+          tax: integer(a.tax, 'tax', 0n),
+          discount: integer(a.discount, 'discount', 0n),
+        },
+      };
+    });
+  const out = new Map<string, LineShare[]>();
+  for (const [id, { parts }] of sharePools(counting, seqOf)) {
+    out.set(
+      id,
+      parts.map(({ checkId, amounts }, i) => ({
+        checkId,
+        part: i + 1,
+        parts: parts.length,
+        total: carried(amounts.net, 'total', 0n) as Centavos,
+        tax: carried(amounts.tax, 'tax', 0n) as Centavos,
+        discount: carried(amounts.discount, 'discount', 0n) as Centavos,
+      })),
+    );
+  }
+  return out;
+}
+
 // The public functions, with the names of money.py ---------------------------------------------
 
 /** A decimal string to the nearest integer, a half away from zero: "2.5" is 3, "-2.5" is -3. */
@@ -485,6 +616,7 @@ export function computeOrder(order: Order): Order {
   // #1289: in a split by seat a dish with no seat is shared by the checks of the split.
   const bySeat = order.split_mode === 'by_seat';
   const sharedByAll: Amounts[] = [];
+  const sharedRows: SharedRow[] = [];
   live.forEach(({ row, ownDiscount }, position) => {
     const discount = ownDiscount + (shared[position] ?? 0n);
     const net = row.gross - discount;
@@ -493,16 +625,20 @@ export function computeOrder(order: Order): Order {
     const sameCheck = ofCheck.get(row.line.check_id);
     const sharers = row.line.share_check_ids ?? [];
     if (sharedApart && sharers.length > 0) {
-      // #1618: each check that shares the dish takes its part, the first by seq the leftover.
-      for (const part of sharesExact(sharers, seqOf, amounts)) {
-        const list = ofCheck.get(part.checkId);
-        if (list) list.push(part.amounts);
-        else ofCheck.set(part.checkId, [part.amounts]);
-      }
+      // #1618: each check that shares the dish takes its part; #1695: as one pool with the
+      // dishes the same checks share, divided once below.
+      sharedRows.push({ line: row.line, amounts });
     } else if (bySeat && row.line.seat == null) sharedByAll.push(amounts);
     else if (sameCheck) sameCheck.push(amounts);
     else ofCheck.set(row.line.check_id, [amounts]);
   });
+  for (const { parts } of sharePools(sharedRows, seqOf).values()) {
+    for (const part of parts) {
+      const list = ofCheck.get(part.checkId);
+      if (list) list.push(part.amounts);
+      else ofCheck.set(part.checkId, [part.amounts]);
+    }
+  }
   const lines: OrderLine[] = rows.map(({ line, gross }) => ({
     ...line,
     // A line that does not count (voided, or superseded) has no entry: it keeps its gross

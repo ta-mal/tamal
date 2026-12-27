@@ -1,4 +1,4 @@
-"""#1689 (proposed, v0.163.0): the manager's PIN proof of a dish refund signs its money
+"""#1689 (proposed, v0.165.0): the manager's PIN proof of a dish refund signs its money
 (`pin.dish_refund_authorization_message`), and the shared vectors the tablet checks against."""
 
 import datetime as dt

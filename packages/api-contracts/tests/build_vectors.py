@@ -363,6 +363,47 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         },
     ),
     (
+        "shared_pool_grouped_seats",
+        "#1695 (v0.163.0): seats 1 and 2 paid their own; seats 3 to 6 grouped share $45.01 x 3 "
+        "+ $85.00 = $220.03, one pool divided once: 55.01, 55.01, 55.01, 55.00 (dish by dish it "
+        "would be 55.03, 55.00, 55.00, 55.00). Its IVA 30.35 is 7.59 + 7.59 + 7.59 + 7.58.",
+        order(
+            [
+                line(1, 4500, seat=1, check_n=1),
+                line(2, 8500, seat=2, check_n=2),
+                line(3, 4501, seat=3, check_n=3, shares=(3, 4, 5, 6)),
+                line(4, 4501, seat=4, check_n=4, shares=(3, 4, 5, 6)),
+                line(5, 4501, seat=5, check_n=5, shares=(3, 4, 5, 6)),
+                line(6, 8500, seat=6, check_n=6, shares=(3, 4, 5, 6)),
+            ],
+            checks=[check(n) for n in range(1, 7)],
+            split="by_seat",
+            payments=[pay(1, 1, "cash", 4500), pay(2, 2, "cash", 8500)],
+        ),
+        {
+            "total": 35003,
+            "paid": 13000,
+            "check_totals": [4500, 8500, 5501, 5501, 5501, 5500],
+        },
+    ),
+    (
+        "shared_pool_two_sets",
+        "#1695: two pools in one order, three $85.00 dishes by checks 1 to 3 (85.00 each, where "
+        "dish by dish it would be 85.02, 84.99, 84.99) and a $10.01 botana by checks 2 and 3 "
+        "alone (5.01 + 5.00, as in #1618).",
+        order(
+            [
+                line(1, 8500, rate="0", check_n=1, shares=(1, 2, 3)),
+                line(2, 8500, rate="0", check_n=2, shares=(1, 2, 3)),
+                line(3, 8500, rate="0", check_n=3, shares=(1, 2, 3)),
+                line(4, 1001, rate="0", check_n=2, shares=(2, 3)),
+            ],
+            checks=[check(1), check(2), check(3)],
+            split="by_item",
+        ),
+        {"total": 26501, "check_totals": [8500, 9001, 9000]},
+    ),
+    (
         "mixed_payment_with_tip",
         "$580.00 paid $300 cash + $280 card with a $58 tip on the card. Nothing due; tip apart.",
         order(
@@ -768,7 +809,7 @@ REFUND_PIN_TARGET = TARGET.with_name("dish_refund_pin.json")
 
 
 def build_refund_pin() -> str:
-    """#1689 (proposed, v0.163.0): worked cases of `pin.dish_refund_authorization_message`, for
+    """#1689 (proposed, v0.165.0): worked cases of `pin.dish_refund_authorization_message`, for
     the tablet's `dishRefundAuthorizationMessage`: the quantities as a device writes them in
     `data.items` (`1.000`, `0.250`), which the message signs in their shortest form."""
     cases = []
@@ -821,7 +862,7 @@ def build_refund_pin() -> str:
             }
         )
     doc = {
-        "about": "#1689 (proposed, v0.163.0): the manager's PIN proof of a dish refunded on a "
+        "about": "#1689 (proposed, v0.165.0): the manager's PIN proof of a dish refunded on a "
         "closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the "
         "manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, "
         "the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each "
