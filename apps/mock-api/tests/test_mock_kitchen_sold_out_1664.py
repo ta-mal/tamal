@@ -78,7 +78,7 @@ def _restore() -> None:
     STATE.availability_clock.pop(LAST, None)
     held = next(m for m in STATE.menu_items() if m.id == LAST)
     if not held.is_available:
-        STATE.change_menu_item(held.model_copy(update={"is_available": True}))
+        STATE.change_menu_item(held.model_copy(update={"is_available": True, "sold_out": None}))
 
 
 def test_the_cook_marks_a_dish_agotado_and_back_with_their_own_pin_session() -> None:

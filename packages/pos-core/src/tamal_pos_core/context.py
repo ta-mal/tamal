@@ -135,6 +135,11 @@ class PushContext:
     push names), each with the instant it was marked (`availability_changed_at`; None: marked
     before that instant was kept). None: `sold_out_sent` is never raised."""
 
+    sold_out_ends: Mapping[UUID, dt.datetime] | None = None
+    """#1728 (proposed): of the dishes in `sold_out`, those whose mark "Por hoy" ends by itself,
+    with the instant (the start of the next business day): a dish sent from then on was for sale
+    again. None, or a dish not in it: the mark holds until someone puts it back."""
+
     remake_cost_on: Callable[[UUID, dt.date], int | None] | None = None
     """#1597 (proposed): a dish's recipe cost per portion (per kilo when sold by weight) at the
     location on a business date, in centavos; None: it has none. What a new `line_remade` event

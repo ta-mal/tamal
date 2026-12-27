@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import AwareDatetime, Field, field_validator
 
 from tamal_contracts.common import (
     Cents,
@@ -175,6 +175,38 @@ def _allergens(value: list[Allergen] | None) -> list[Allergen] | None:
     return [a for a in Allergen if a in chosen]
 
 
+class SoldOutUntil(StrEnum):
+    """#1728 (proposed, v0.178.0, recommended default "agotado-por-hoy"): how long a mark
+    "agotado" lasts."""
+
+    day_end = "day_end"
+    """"Por hoy", the default: until the start of the location's next business day (its
+    `business_day_cutoff` in its time zone, the boundary the corte uses), then for sale again by
+    itself, with no tap and no night job."""
+    removed = "removed"
+    """"Hasta que lo quite": until someone puts it back ("Hay de nuevo")."""
+
+
+class SoldOut(Model):
+    """#1728 (proposed, v0.178.0): the mark that keeps a dish sold out, for the "Agotados" list
+    ("Toño · 21:04 · por hoy")."""
+
+    since: AwareDatetime | None = Field(
+        description="The mark's own clock (`changed_at`); null for a mark the back office made "
+        "before the server kept one."
+    )
+    ends_at: AwareDatetime | None = Field(
+        description="When it ends by itself, decided by the server: the start of the location's "
+        'next business day after `since` ("Por hoy"). Null: until someone puts it back '
+        '("Hasta que lo quite", and every mark of the back office). A device shows the dish for '
+        "sale from this instant on its estimate of the server's clock, never its own midnight."
+    )
+    by: UUID | None = Field(
+        description="The person who marked it (the cook of the PIN session or the manager who "
+        "typed their PIN); null from the back office."
+    )
+
+
 class MenuItem(Model):
     id: UUID
     name: Name
@@ -192,7 +224,16 @@ class MenuItem(Model):
     sku: str | None = None
     sort_order: int = 0
     is_active: bool = Field(default=True, description="False = archived: hidden, kept for reports.")
-    is_available: bool = Field(default=True, description="False = sold out today ('86').")
+    is_available: bool = Field(
+        default=True,
+        description="False = sold out ('86'). Since v0.178.0 (#1728) as of the server's clock "
+        'when read: a mark "Por hoy" whose `sold_out.ends_at` has passed reads true.',
+    )
+    sold_out: SoldOut | None = Field(
+        default=None,
+        description="Since v0.178.0 (#1728, proposed): who marked it, when, and when it ends by "
+        "itself; null while the dish is for sale.",
+    )
     has_recipe: bool = Field(
         default=False, description="Without a recipe a sale cannot discount stock."
     )

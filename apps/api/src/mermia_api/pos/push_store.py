@@ -111,6 +111,9 @@ class Known:
     sold_out: dict[UUID, dt.datetime | None] = field(default_factory=dict)
     """#1626: the dishes asked for that the location holds agotado, each with the instant of
     its mark (`PushContext.sold_out`)."""
+    sold_out_ends: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1728: of those, the ones whose mark "Por hoy" ends by itself, with the instant
+    (`PushContext.sold_out_ends`)."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -475,6 +478,7 @@ def load_known(
         "table": {},
         "former_staff": {},  # #1485: deactivated, with their POS role
         "sold_out": {},  # #1626: agotado at the location, with the instant of the mark
+        "sold_out_until": {},  # #1728: when a mark "Por hoy" of those ends by itself
     }
     unknown: set[str] = set()
     for kind, row_id, value in rows:
@@ -510,6 +514,7 @@ def load_known(
             k: dt.datetime.fromisoformat(v) if v else None
             for k, v in found["sold_out"].items()
         },
+        sold_out_ends={k: dt.datetime.fromisoformat(v) for k, v in found["sold_out_until"].items()},
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
     )

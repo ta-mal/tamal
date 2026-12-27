@@ -10,6 +10,7 @@ from tamal_contracts import pin
 from tamal_contracts.availability import (
     AVAILABILITY_PROOF_SUBJECTS,
     ItemAvailabilityRequest,
+    SoldOutUntil,
     proof_subject,
 )
 
@@ -23,7 +24,28 @@ PROOF = "A" * 43 + "="
 
 def test_the_subject_says_which_way_the_mark_goes() -> None:
     assert proof_subject(False) == "item_sold_out" and proof_subject(True) == "item_available"
-    assert set(AVAILABILITY_PROOF_SUBJECTS) == {"item_sold_out", "item_available"}
+    assert set(AVAILABILITY_PROOF_SUBJECTS) == {
+        "item_sold_out",
+        "item_available",
+        "item_sold_out_kept",
+    }
+
+
+def test_por_hoy_is_the_default_and_a_kept_mark_signs_its_own_subject_1728() -> None:
+    """#1728: an older app's mark (no `until`) means "Por hoy"; a proof of "Por hoy" cannot be
+    sent again as "Hasta que lo quite"."""
+    body = ItemAvailabilityRequest(
+        is_available=False, changed_at=AT, authorized_by=STAFF, authorization_proof=PROOF
+    )
+    assert body.until is SoldOutUntil.day_end
+    assert proof_subject(False, SoldOutUntil.day_end) == "item_sold_out"
+    assert proof_subject(False, SoldOutUntil.removed) == "item_sold_out_kept"
+    assert proof_subject(True, SoldOutUntil.removed) == "item_available"
+    day = pin.authorization_message(STAFF, DEVICE, proof_subject(False), ITEM, AT)
+    kept = pin.authorization_message(
+        STAFF, DEVICE, proof_subject(False, SoldOutUntil.removed), ITEM, AT
+    )
+    assert not pin.verify(KEY, kept, pin.prove(KEY, day))
 
 
 def test_a_proof_of_one_mark_checks_for_nothing_else() -> None:

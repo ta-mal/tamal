@@ -21,6 +21,14 @@ def test_a_correction_in_another_drawer_leaves_the_expense(w: World) -> None:
     assert w.expense_of(out)[3] == 700  # type: ignore[index]
 
 
+def test_a_correction_of_another_location_naming_the_drawer_leaves_the_expense(w: World) -> None:
+    # security review round 2: a shift is one location's, so a correction of another location
+    # that names the cash out's shift (one the server does not hold yet) is not that drawer's
+    out = w.cash("cash_out", 1000)
+    w.cash("correction", 300, corrects=out, loc=w.loc2)
+    assert w.expense_of(out)[3] == 1000  # type: ignore[index]
+
+
 def test_a_chain_through_another_drawer_leaves_the_expense(w: World) -> None:
     out = w.cash("cash_out", 1000)
     away = w.cash("correction", 200, corrects=out, shift=uuid4())

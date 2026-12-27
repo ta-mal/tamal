@@ -399,6 +399,7 @@ def _merge_and_write(
         ),
         # #1626: a dish sent while the location held it agotado is flagged `sold_out_sent`
         sold_out=known.sold_out,
+        sold_out_ends=known.sold_out_ends,  # #1728: a mark "Por hoy" that ended raises nothing
         # #1597: the recipe cost of the dishes the push's new remakes throw away
         remake_cost_on=remake_costs.load(conn, device.device_id, orders, stored.orders, day_of),
         staff=known.staff,
