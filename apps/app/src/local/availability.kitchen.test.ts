@@ -1,10 +1,22 @@
-import type { ItemAvailability, ItemAvailabilityRequest, PinSession } from '@tamal/api-client';
+import {
+  ApiError,
+  type ItemAvailability,
+  type ItemAvailabilityRequest,
+  type PinSession,
+} from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { LocalDb } from '../db/types';
+import { proveAuthorization } from '../pin/pinCrypto';
 import { applySnapshot } from './apply';
-import { type AvailabilityCall, markAvailability, marksWaiting, pushMarks } from './availability';
+import {
+  type AvailabilityCall,
+  markAvailability,
+  marksWaiting,
+  pushMarks,
+  refusals,
+} from './availability';
 import { id, PASTOR, snapshotOf } from './fixtures.testing';
 import { readMenu } from './queries';
 
@@ -141,6 +153,88 @@ describe('the cook marks a dish from Cocina with her own PIN session', () => {
     expect(out).toBe(T + 120_000);
     // A tie would keep it agotado (sold out wins an equal clock): the undo must be later.
     expect(back).toBeGreaterThan(out ?? Infinity);
+  });
+
+  it('a refused mark does not push the next one: a manager after it signs and sends her own instant', async () => {
+    const db = await fresh();
+    // The tablet runs 10 minutes ahead: the session's start is past the server's tolerance.
+    const ahead = { ...SESSION, started_at: new Date(T + 600_000).toISOString() };
+    await markAvailability(db, {
+      itemId: PASTOR.id,
+      isAvailable: false,
+      deviceId: DEVICE,
+      session: ahead,
+      nowMs: T,
+    });
+    const tooEarly = new ApiError({
+      operation: 'setItemAvailability',
+      code: 'validation_error',
+      status: 422,
+      message: 'validation_error',
+      messageEs: 'La hora de la tablet va adelantada.',
+    });
+    await pushMarks(db, () => Promise.reject(tooEarly));
+    refusals.say(null);
+    expect(await marksWaiting(db)).toBe(0);
+    // A manager marks it from the menu card with the server's clock.
+    await markAvailability(db, {
+      itemId: PASTOR.id,
+      isAvailable: false,
+      deviceId: DEVICE,
+      authorizer: { staffId: id(5), keys: { proofKey: new Uint8Array(32).fill(7) } },
+      nowMs: T + 1_000,
+    });
+    const answers = server();
+    await pushMarks(db, answers.call);
+    const expected = await proveAuthorization(
+      { proofKey: new Uint8Array(32).fill(7) },
+      id(5),
+      DEVICE,
+      'item_sold_out',
+      PASTOR.id,
+      T + 1_000,
+    );
+    expect(answers.asked).toEqual([
+      {
+        is_available: false,
+        changed_at: new Date(T + 1_000).toISOString(),
+        authorized_by: id(5),
+        authorization_proof: expected,
+      },
+    ]);
+  });
+
+  it("a manager mark moved after the cook's signs the very instant it sends", async () => {
+    const db = await fresh();
+    const ahead = { ...SESSION, started_at: new Date(T + 120_000).toISOString() };
+    await markAvailability(db, {
+      itemId: PASTOR.id,
+      isAvailable: false,
+      deviceId: DEVICE,
+      session: ahead,
+      nowMs: T,
+    });
+    await markAvailability(db, {
+      itemId: PASTOR.id,
+      isAvailable: true,
+      deviceId: DEVICE,
+      authorizer: { staffId: id(5), keys: { proofKey: new Uint8Array(32).fill(7) } },
+      nowMs: T + 1_000,
+    });
+    const answers = server();
+    await pushMarks(db, answers.call);
+    const [sent] = answers.asked;
+    expect(Date.parse(sent?.changed_at ?? '')).toBe(T + 120_001);
+    expect(sent?.authorization_proof).toBe(
+      await proveAuthorization(
+        { proofKey: new Uint8Array(32).fill(7) },
+        id(5),
+        DEVICE,
+        'item_available',
+        PASTOR.id,
+        T + 120_001,
+      ),
+    );
   });
 
   it('a mark that waited across the app update keeps its manager proof', async () => {

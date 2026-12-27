@@ -139,12 +139,39 @@ def test_a_session_the_push_already_stored_as_it_is_stands_behind_the_mark(pins:
     ids=["now a waiter", "deactivated", "moved off the location"],
 )
 def test_a_cook_who_lost_the_right_after_the_pin_may_not_mark(pins: Pins, change: str) -> None:
-    # The session's proof still checks: the database looks at the person as they are now.
+    # Made a waiter: the proof still checks and the database refuses (it reads the role as it is
+    # now). Deactivated or moved off: the tablet's location holds no key for them any more, so
+    # the proof is refused first; the database's own check is the test below.
     s = cook_session(pins)
     pins.rig.conn.execute(change, (s.staff_id,))
     pins.rig.conn.commit()
     answer = put(pins, False, now() - dt.timedelta(minutes=1), s)
     assert answer.status_code == 403, answer.text
+    assert available(pins) == ORIGINAL[pins.rig.item] and audits(pins) == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "update public.staff set is_active = false where id = %s",
+        "delete from public.staff_location where staff_id = %s",
+    ],
+    ids=["deactivated", "moved off the location"],
+)
+def test_the_database_refuses_a_cook_deactivated_or_moved_off(
+    pins: Pins, db_url: str, change: str
+) -> None:
+    cook = pins.rig.person("kitchen")
+    pins.rig.conn.execute(change, (cook,))
+    pins.rig.conn.commit()
+    with (
+        psycopg.connect(db_url, autocommit=True) as admin,
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+    ):
+        admin.execute(
+            "select * from app.pos_set_item_availability(%s, %s, false, %s, %s)",
+            (pins.tablet, pins.rig.item, now() - dt.timedelta(minutes=1), cook),
+        )
     assert available(pins) == ORIGINAL[pins.rig.item] and audits(pins) == 0
 
 
