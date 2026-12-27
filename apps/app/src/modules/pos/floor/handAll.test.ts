@@ -86,6 +86,27 @@ describe('"Pasar todas sus mesas a…" on the floor (#1718)', () => {
     expect(undoFailure(error)).toBe(D.undonePart(2, 1));
   });
 
+  it('names only the saves that failed, not a table another tablet took', async () => {
+    const taken = { ...order(3), assigned_to: id(317) };
+    const f = floor([order(1), order(2), taken], new Set([id(902)]));
+    await handOverAll(f.deps, [order(1), order(2), order(3)], BETO, 'Beto');
+    expect(f.toast()?.text).toBe(D.handedAll(1, 'Beto'));
+    expect(f.failure()).toMatch(/^1 mesa no se pasó: /);
+  });
+
+  it('with every table taken by another tablet first, the floor says none moved', async () => {
+    const f = floor([{ ...order(1), assigned_to: id(317) }]);
+    await handOverAll(f.deps, [order(1)], BETO, 'Beto');
+    expect(f.toast()).toBeNull();
+    expect(f.closed()).toBe(true);
+    expect(f.failure()).toBe(D.handedNone);
+  });
+
+  it('a Deshacer that gave back some says how many in plain words', () => {
+    expect(D.undonePart(2, 1)).toBe('Se regresaron 2 mesas; 1 no se pudo regresar.');
+    expect(D.undonePart(1, 2)).toBe('Se regresó 1 mesa; 2 no se pudieron regresar.');
+  });
+
   it('with nothing moved because the save failed, the sheet gets the save’s error', async () => {
     const f = floor([order(1)], new Set([id(901)]));
     await expect(handOverAll(f.deps, [order(1)], BETO, 'Beto')).rejects.toBeInstanceOf(PosError);

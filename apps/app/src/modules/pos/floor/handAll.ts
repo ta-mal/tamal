@@ -45,6 +45,7 @@ export async function handOverAll(
 ): Promise<void> {
   const handed: { id: string; before: string }[] = [];
   let failed: unknown = null;
+  let failures = 0;
   for (const order of orders) {
     const now = deps.current().find((each) => each.id === order.id);
     if (now?.assigned_to !== order.assigned_to) continue;
@@ -52,6 +53,7 @@ export async function handOverAll(
       await deps.changeWaiter(order.id, staffId);
       handed.push({ id: order.id, before: order.assigned_to });
     } catch (error: unknown) {
+      failures += 1;
       failed ??= error;
     }
   }
@@ -60,7 +62,7 @@ export async function handOverAll(
   }
   deps.close();
   if (handed.length === 0) {
-    deps.setFailure(D.changedMeanwhile);
+    deps.setFailure(D.handedNone);
     return;
   }
   deps.say({
@@ -92,6 +94,6 @@ export async function handOverAll(
   // Review round 1: after the toast, whose `say` clears the error line, so a table that did not
   // move is said.
   if (failed !== null) {
-    deps.setFailure(D.handedSome(orders.length - handed.length, messageOf(failed)));
+    deps.setFailure(D.handedSome(failures, messageOf(failed)));
   }
 }

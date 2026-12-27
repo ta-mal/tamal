@@ -309,7 +309,7 @@ export function OrderScreen({
     );
   }, [rows, catalog]);
   // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
-  // the leave question and Cobrar's question name it apart (`leaveSoldOut`).
+  // the leave question names it apart (`leaveSoldOut`).
   const unsentCount = useMemo(
     () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
     [rows, soldOutKeys],
