@@ -1,4 +1,4 @@
--- #1714 (proposed, recommended default "en-espera", waiter loop r29; contract v0.162.0): a dish the
+-- #1714 (proposed, recommended default "en-espera", waiter loop r29; contract v0.164.0): a dish the
 -- waiter holds back ("En espera": the mains after the starters) stays held until someone sends it,
 -- across leaving the table, another tablet and a restart. The rules are tamal_pos_core.line_hold
 -- (a hold means something only while the line is unsent and counts); the database only keeps the
