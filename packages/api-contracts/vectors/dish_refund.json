@@ -171,7 +171,7 @@
       ]
     }
   ],
-  "readers_about": "Skeptic review round 1: which `data` of a `dish_refunded` event both readers take (tamal_pos_core.dish_refund.refund_data, the app's refundData). `data` is `base` with `set` merged in (a key set to null is removed; `items_set` replaces the first item's keys the same way); `reads` says whether it is read. One not read counts in no corte and flags the order `sync_conflict`.",
+  "readers_about": "Skeptic review round 1: which `data` of a `dish_refunded` event both readers take (tamal_pos_core.dish_refund.refund_data, the app's refundData). `data` is `base` with `set` merged in (a key set to null is removed; `items_set` replaces the first item's keys the same way; each key in `null` is then set to a real null); `reads` says whether it is read. One not read counts in no corte and flags the order `sync_conflict`.",
   "readers_base": {
     "payment_id": "0b1f6c2e-5a4d-4c3b-9e8f-7a6b5c4d3e2f",
     "shift_id": "1c2a7d3f-6b5e-4d4c-8f9a-8b7c6d5e4f3a",
@@ -183,6 +183,7 @@
   "readers": [
     { "name": "as a tablet writes it", "set": {}, "reads": true },
     { "name": "no tip: it is 0", "set": { "tip": null }, "reads": true },
+    { "name": "a tip of null", "set": {}, "null": ["tip"], "reads": false },
     { "name": "a key the contract does not have", "set": { "note": "x" }, "reads": false },
     { "name": "an item with a key the contract does not have", "set": {}, "items_set": { "note": "x" }, "reads": false },
     { "name": "no dishes", "set": { "items": [] }, "reads": false },

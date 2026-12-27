@@ -166,7 +166,8 @@ export function refundData(event: OrderEvent): RefundData | null {
   // skeptic review round 1: the contract's model refuses any other key, as the server does
   if (Object.keys(d).some((key) => !DATA_KEYS.has(key))) return null;
   const { payment_id, shift_id, items, amount, cycle } = d;
-  const tip = d.tip ?? 0;
+  // review round 2: a missing tip is 0; a null one is unreadable, as on the server
+  const tip = d.tip === undefined ? 0 : d.tip;
   if (
     typeof payment_id !== 'string' ||
     !UUID.test(payment_id) ||

@@ -261,6 +261,7 @@ def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | 
     return total
 
 
+# TODO: #1689 work out an order's refunds once per corte, not again for each of its payments.
 def tip_refunded_at(order: Order, payment_id: UUID) -> dt.datetime | None:
     """When the payment's tip was first given back by a dish refund (by `at`, then id), or None.
     Only a refund that gave back the whole tip counts (security review round 1): a part of it is

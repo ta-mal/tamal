@@ -185,7 +185,7 @@ def _reader_data(case: dict[str, Any]) -> dict[str, Any]:
     data = merged(_READERS["readers_base"], case["set"])
     if "items_set" in case:
         data["items"] = [merged(data["items"][0], case["items_set"]), *data["items"][1:]]
-    return data
+    return data | dict.fromkeys(case.get("null", []))
 
 
 @pytest.mark.parametrize("case", _READERS["readers"], ids=lambda c: c["name"])

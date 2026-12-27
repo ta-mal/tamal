@@ -34,6 +34,7 @@ interface Reader {
   name: string;
   set: Data;
   items_set?: Data;
+  null?: string[];
   reads: boolean;
 }
 
@@ -58,6 +59,7 @@ function readerData(each: Reader): Data {
     const [first, ...rest] = data.items as Data[];
     data.items = [merged(first ?? {}, each.items_set), ...rest];
   }
+  for (const key of each.null ?? []) data[key] = null;
   return data;
 }
 
