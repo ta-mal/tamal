@@ -1,5 +1,13 @@
 import { expect, type Page, test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
+import {
+  addedNoticeGone,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * Splitting the bill (#172), against the mock API: a $1,000.00 table in 3 equal parts
@@ -41,6 +49,12 @@ async function orderOf(page: Page, dishes: { name: string; price: number }[]): P
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
     await tapDish(menu(page).getByRole('button', { name: new RegExp(dish.name) }));
   }
+  // TM-1708: "Dividir cuenta" sits below the ticket's lines, so a dish that lands, or its notice
+  // that comes and goes (it takes a band at the top of the lines), moves the button. A tap whose
+  // press and release fall on either side of that move opens nothing (main CI run 52090308880,
+  // Firefox). The last dish's notice shows only once every dish landed: wait for it to go.
+  const last = dishes.at(-1);
+  if (last !== undefined) await addedNoticeGone(page, last.name);
   return label;
 }
 
