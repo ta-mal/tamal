@@ -1,4 +1,5 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
+import { chargedOf } from '@tamal/money';
 import { formatCentavos, S } from '../../../strings';
 import { fixable, standingFixOf } from '../../../local/changeFix';
 import { standingRefunds } from '../../../local/dishRefund';
@@ -32,24 +33,43 @@ interface Props {
   onFixChange?: ((payment: Payment) => void) | undefined;
   /** How the server says each QR payment's refund stands (a payment with none is absent). */
   refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
-  /** #1326: a closed account's read-only list also says who charged, when, and the change given. */
+  /**
+   * #1326: a closed account's read-only list also says who charged and when; #1787: each
+   * payment's line then carries its tip, what it charged, and cash what was handed over.
+   */
   detail?: boolean | undefined;
 }
 
-/** "Cobró Beto · 11:10 · Cambio $345.00": who took the payment, when, and the change given. */
+/**
+ * #1787: a payment of a closed account with its tip, so its figures add up on screen: "Efectivo
+ * $85.00 + propina $8.50 · recibido $200.00 · cambio $106.50" (received = amount + tip + change,
+ * the contract's rule) or "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados". Every figure is
+ * the payment's own; what it charged is `@tamal/money`'s. The receipt prints the same figures
+ * (`receiptTicket`: "Recibido" when cash was handed over, else "Cobrado" with a tip). A QR payment
+ * keeps its own words.
+ */
+export function closedPaymentText(payment: Payment): string {
+  const tip = payment.tip ?? 0;
+  const charged = tip > 0 ? formatCentavos(chargedOf(payment)) : null;
+  if (payment.method === 'qr') return T.closedQr(paymentText(payment), charged);
+  const change = payment.change ?? 0;
+  return T.closedPayment(
+    paymentLabel(payment),
+    tip > 0 ? formatCentavos(tip) : null,
+    charged,
+    payment.tendered == null ? null : formatCentavos(payment.tendered),
+    change > 0 ? formatCentavos(change) : null,
+  );
+}
+
+/** "Cobró Beto · 11:10": who took the payment and when (the change is on the payment's line). */
 function detailText(payment: Payment, names: Readonly<Record<string, string>>): string {
   const when = new Date(payment.created_at);
   const time = Number.isNaN(when.getTime())
     ? ''
     : when.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
   const who = names[payment.created_by];
-  return [
-    who === undefined ? null : T.chargedBy(who),
-    time === '' ? null : time,
-    payment.method === 'cash' && (payment.change ?? 0) > 0
-      ? T.changeGiven(formatCentavos(payment.change ?? 0))
-      : null,
-  ]
+  return [who === undefined ? null : T.chargedBy(who), time === '' ? null : time]
     .filter((part): part is string => part !== null)
     .join(' · ');
 }
@@ -89,8 +109,11 @@ export function PaymentsStrip({
           const reversal = payment.reversal ?? null;
           return (
             <li key={payment.id} data-reversed={reversal !== null}>
-              <span className={reversal === null ? undefined : 'pos-payment-struck'}>
-                {paymentText(payment)}
+              <span
+                className={reversal === null ? undefined : 'pos-payment-struck'}
+                data-testid={detail === true ? 'payment-line' : undefined}
+              >
+                {detail === true ? closedPaymentText(payment) : paymentText(payment)}
               </span>
               {detail === true && (
                 <span className="pos-void-trail" data-testid="payment-detail">

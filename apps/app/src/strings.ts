@@ -1630,7 +1630,29 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1326): a closed account shows what was paid and how:
       // "Cobró Beto · 11:10 · Cambio $345.00".
       chargedBy: (who: string) => `Cobró ${who}`,
-      changeGiven: (amount: string) => `Cambio ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787 "propina-en-cuenta-cerrada"):
+      // a closed account's payment says its tip and what it charged, and cash what was handed over
+      // and the change, so the figures add up: "Efectivo $85.00 + propina $8.50 · recibido
+      // $200.00 · cambio $106.50", "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados".
+      // Cash handed over says "recibido" (and "cambio" when there was some) in place of what it
+      // charged; a payment with nothing handed over says what it charged when it has a tip.
+      closedPayment: (
+        label: string,
+        tip: string | null,
+        charged: string | null,
+        received: string | null,
+        change: string | null,
+      ) =>
+        `${label}${tip === null ? '' : ` + propina ${tip}`}${
+          received !== null
+            ? ` · recibido ${received}`
+            : charged === null
+              ? ''
+              : ` = ${charged} cobrados`
+        }${change === null ? '' : ` · cambio ${change}`}`,
+      // #1787: a QR payment's own words, with what it charged when it has a tip
+      closedQr: (text: string, charged: string | null) =>
+        charged === null ? text : `${text} = ${charged} cobrados`,
       undoneReason: 'Cobro deshecho',
       undone: 'Cobro deshecho.',
       otherReason: 'Otro motivo',
@@ -1713,6 +1735,12 @@ export const S = {
       // the closed bill, under the payment: "Devuelto $30.00 de Tarjeta · 1 Coca-Cola"
       returned: (amount: string, method: string, dishes: string, tip: string | null) =>
         `Devuelto ${amount} de ${method} · ${dishes}${tip === null ? '' : ` · propina ${tip}`}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787): under a refunded bill's
+      // total, what the refunds gave back and what the bill is worth now.
+      billRefunded: 'Devuelto',
+      // a refund that does not fit the bill (over): the server flags it, a manager checks it
+      billRefundedReview: 'Devuelto · revisar',
+      billNow: 'Total actual',
     },
     // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): "Corregir
     // cambio" on a paid cash sale: the change the guest really got. The person who took the

@@ -97,6 +97,7 @@ import {
 } from './kitchenDocs';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, refundSigned } from './refundDocs';
+import { billNow } from './dishRefund';
 import {
   type Catalog,
   readCatalog,
@@ -1533,7 +1534,14 @@ export function createOrderCommands(
                 ...(checkId === undefined ? {} : { checkId }),
                 ...pay,
               })
-            : receiptTicket({ order: first, printedAt, context, openDrawer });
+            : // #1787: after a dish refund the receipt says what was given back, as the screen does
+              receiptTicket({
+                order: first,
+                printedAt,
+                context,
+                openDrawer,
+                refunds: billNow(first),
+              });
         const job: PrintJob = {
           id: jobId,
           stationId: 'cashier',
