@@ -31,6 +31,7 @@ from tamal_contracts.pos import (
     CashMovement,
     DiscountKind,
     Order,
+    OrderEventKind,
     OrderStatus,
     OrderSummary,
     PaymentMethod,
@@ -430,6 +431,13 @@ def read_shift_report(
         if SyncFlag.device_qr_fact in o.flags
         for pay in o.payments
         if pay.method is PaymentMethod.qr
+    }
+    # #1679: the manager who allowed each dish refund the corte lists
+    people |= {
+        e.authorized_by
+        for o in orders
+        for e in o.events
+        if e.kind is OrderEventKind.dish_refunded and e.authorized_by is not None
     }
     if shift.close is not None:
         people.add(shift.close.by)
