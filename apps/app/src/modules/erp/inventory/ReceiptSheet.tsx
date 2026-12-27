@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { newIdempotencyKey } from '@tamal/api-client';
+import { useServerData } from '../../admin/kit';
+import { useBusinessDate } from '../finance/businessDay';
+import { NEAR_DAYS, originOf, withInvoice } from '../purchasing/purchases';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import {
+  before,
   Amount,
   Choose,
+  dayText,
   Field,
   FormSheet,
   type InventoryAccess,
@@ -50,7 +55,22 @@ export function ReceiptSheet({
   const [key] = useState(newIdempotencyKey);
   const { saving, failure, save } = useSave(onExpired);
 
+  // Only a hint: while it loads, or if it fails, the goods can be typed all the same.
+  const today = useBusinessDate();
+  const { data: invoiced } = useServerData(
+    async () =>
+      withInvoice(
+        await api.listAll('listPurchases', {
+          query: { location_id: place, status: 'confirmed', start: before(today, NEAR_DAYS) },
+        }),
+      ),
+    place,
+    onExpired,
+    T.errores.cargar,
+  );
+
   const item = items.find((i) => i.id === id) ?? null;
+  const already = invoiced?.filter((c) => c.ingredientId === id);
   const iva = box ?? item?.ingredient.buys_with_iva ?? false;
   const base = item === null ? null : toBase(item.ingredient, qty, unit);
   const cents = typedCents(paid);
@@ -76,6 +96,7 @@ export function ReceiptSheet({
         T.avisos.llegadaDeshecha,
         () => api.call('reversePurchase', { path: { id: made.id } }),
         onSaved,
+        made.id,
       );
       onSaved();
       onClose();
@@ -108,6 +129,18 @@ export function ReceiptSheet({
       />
       {item !== null && (
         <>
+          {already?.map((came) => (
+            <div key={came.purchase.id} className="inv-note" role="status">
+              <b>{T.llego.yaEntro(qtyText(came.qty, item.unit))}</b>
+              <p>
+                {T.llego.yaEntroTexto(
+                  originOf(came.purchase),
+                  came.purchase.supplier_name ?? null,
+                  dayText(came.purchase.document_date, today).toLowerCase(),
+                )}
+              </p>
+            </div>
+          ))}
           <Field label={T.llego.cantidad} error={tried && !some ? T.errores.cantidad : undefined}>
             <Amount
               label={T.llego.cantidad}

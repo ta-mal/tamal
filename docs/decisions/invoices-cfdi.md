@@ -4,8 +4,9 @@ Owners: Arturo for ERP purchasing, including the CFDI XML import into a draft pu
 
 ## Now
 
-Status (2026-12-26): the suggested order per supplier is built (#204); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
+Status (2026-12-26): goods typed by hand and then invoiced come in once (#1469); the suggested order per supplier is built (#204); supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
 
+- 2026-12-26: #1469: the review of an invoice asks whether goods typed by hand are the same (entry below); a draft uploaded again at another location is not saved from the first one; cancelling says which stock stays because it was counted since. Open in #1469: itemized IEPS, undoing a count that is not the last, the purchases list by dates.
 - 2026-12-26: #204: the suggested order, per supplier, from Inventario (`GET /v1/purchasing/reorder-suggestions`), shared by WhatsApp or copy.
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0): in Compras an uploaded XML becomes a draft purchase; confirming it adds stock, costs and expenses, and cancelling takes them back (`money.md`, "An invoice line can be saved as an expense"). The XML is not kept.
 - 2026-12-07: on main: the CFDI 4.0 supplier invoice parser (#108, 2026-11-07), tolerance wording (#111), and CFDI lines turned into price proposals (#110, merged 2026-12-04). Nothing writes a price until an approver confirms.
@@ -20,6 +21,21 @@ Status (2026-12-26): the suggested order per supplier is built (#204); supplier 
 - Options: defer, or fix now. The fix needs invoice times stored, which ties to #201 (formerly #112). Arturo's review of #110 said "Open edge cases moved to #285, fine as follow-up". No recommendation or decider is recorded in #285. Discussed: issue #285.
 
 ## Decisions
+
+### 2026-12-26 · The same goods, typed by hand and in an invoice, come in once
+
+- Status: active
+- Decided by: Arturo, 2026-12-26, in the TM-1469 work session: option A of the sketch (one question per entry typed by hand), the notice in "Llegó mercancía" and the 3 days.
+- Why: people note what arrived and get the invoice later; saving both doubled the stock.
+- What it means:
+  - While an invoice is reviewed, what was typed by hand at that location, of the same ingredient and dated up to 3 days before or after the invoice, is asked about, whatever its quantity. It cannot be saved without an answer.
+  - "The same": the invoice stays and the entry typed by hand is cancelled in the same transaction (`PurchaseConfirm.same_goods`: all or nothing), with no undo. "Came apart": both stay.
+  - Only an entry with one ingredient is asked about: cancelling one with more would take out what the invoice does not have.
+  - The other way around, "Llegó mercancía" says when an invoice of the last 3 days brought that ingredient. It does not block.
+  - Known limit: if the ingredient was counted between the two, the invoice adds to that count. The app asks for a new count.
+  - An invoice uploaded again at another location moves its draft there; confirming it from the first one answers `409` (`404` to a person who does not see the other location) and saves nothing.
+  - If somebody else saved the invoice first, nothing typed by hand is cancelled: `409`.
+- Links: issue #1469; contract v0.139.0 in `contracts-api.md`.
 
 ### 2026-12-26 · Suggested order: what to ask for and from whom
 
