@@ -14,6 +14,7 @@ import { CLOCK_SKEW_MS } from './copyOf';
 import { atTable, COVERS_MAX, type PendingHandIn, tableCash } from './handIn';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
+import { payoutCorrections } from './tipPayout';
 
 /**
  * The cash shift of a drawer as pure functions (contract 03 section 5.1 rules 6 and 7, money
@@ -268,10 +269,12 @@ export function expectedCash(
   const back = payments.filter((p) => p.shift_id === shift.id && (p.reversal ?? null) !== null);
   // #1449: a waiter's cash counts once the cashier receives it
   const cash = live.filter((p) => p.method === 'cash' && !atTable(p));
+  const own = movements.filter((m) => m.shift_id === shift.id);
+  const fixes = payoutCorrections(own); // #1758: a payout's correction changes nothing
   return sumCentavos([
     shift.opening_float,
     ...cash.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]),
-    ...movements.filter((m) => m.shift_id === shift.id).map((m) => signedEffect(m) as Centavos),
+    ...own.filter((m) => !fixes.has(m.id)).map((m) => signedEffect(m) as Centavos),
     tableCash(shift, live, back, movements).takenBack,
   ]);
 }
