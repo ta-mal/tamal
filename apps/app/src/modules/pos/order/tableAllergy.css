@@ -74,6 +74,7 @@
 @media (max-width: 720px) and (max-height: 760px) {
   .pos-order-head .pos-table-allergy:not(.is-marked) {
     width: 44px;
+    min-width: 0;
     min-height: 40px;
   }
   .pos-order-head .pos-table-allergy.is-marked {
@@ -105,6 +106,7 @@
 /* A take-out's bar already holds its hour chip: with "Alergia" its buttons would not keep one row
    on a phone or a 1024 px tablet, so "Alergia" goes last, at the end of the name's row when the
    name has a row of its own (the name gives it its width). */
+/* TODO: #1805 on a phone an unnamed take-out's title gives way to the bar's buttons. */
 .pos-order-head.has-pickup .pos-table-allergy {
   order: 10;
 }
