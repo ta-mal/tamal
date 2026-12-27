@@ -116,7 +116,7 @@ def test_the_differences_are_the_ledgers_and_the_income_statements(b: Books) -> 
 
 def test_a_sale_or_waste_that_arrives_late_shrinks_it_everywhere(b: Books) -> None:
     beef = b.ingredient("Res", "0.10", "1000")
-    before = _now()
+    before = b.w.one("select clock_timestamp()")  # the clock that stamps the count (#1701)
     id = b.count((beef, "900"))
     assert (b.line(id, beef)["difference_qty"], b.shortage()) == ("-100", 1000)
     b.move(beef, "sale", "-60", before)

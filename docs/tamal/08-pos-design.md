@@ -234,6 +234,18 @@ agent knows the contract part). "Today" names the file it changes.
   orders and for orders with no table); `order/GuestChips.tsx`.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
+- **Para cuándo (design addition, #1649, proposed, recommended default "para-cuando"; waiter
+  loop r18):** a take-out order's bar has one chip beside the name's pencil, **Ahora** by default
+  (0 extra taps; on a phone its clock alone), which opens the sheet "¿Para cuándo?" with
+  **Ahora**, **15 min**, **30 min**, **45 min** (2 taps with the chip) and **Otra hora** (a time
+  field). The chip then reads "Recoge 13:40" ("13:40" on a phone). It is a chip and not a row
+  of its own so the menu keeps its rows of dishes (proposed, recommended default
+  "chip-en-la-barra"). A later order is sent as usual but held from Cocina until 15 minutes
+  before pickup on the server's clock (Cocina lists it under "Programados"; **Mandar ya**, one
+  tap there or in the chip's sheet, sends it now); the kitchen ticket prints then with
+  "RECOGE 13:40", the floor card says "Recoge 13:40" ("Programado" while held), and named or
+  timed take-outs are never behind "Ver todos". Rules: `docs/decisions/pos-sync.md` entry "A
+  take-out for later", contract section 5.12.
 
 ### 5.2 Add dishes (rows 3 to 8)
 

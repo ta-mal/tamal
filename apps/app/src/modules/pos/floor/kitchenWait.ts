@@ -8,6 +8,9 @@ import {
 } from '../../../local/kitchenDocs';
 import { readyLineIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
+import { heldFromKitchen } from '../../../local/pickup';
+import { waitingSince } from '../../../local/pickupView';
+import { onServerClock } from '../../../local/serverClock';
 import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
 
 /**
@@ -33,7 +36,9 @@ export type KitchenWait =
    */
   | { state: 'waiting'; minutes: number; slow: boolean; done?: { ready: number; total: number } }
   /** Every dish that was sent has its "Listo". */
-  | { state: 'ready' };
+  | { state: 'ready' }
+  /** #1649: a take-out for later: sent, held from the kitchen until 15 minutes before pickup. */
+  | { state: 'held' };
 
 export interface KitchenWaitOptions {
   /** The location's stations; none known: every ticket counts, as before #1543. */
@@ -45,6 +50,8 @@ export interface KitchenWaitOptions {
    * Cocina counts it (`marksReady`); none known: only the server's `unproven` mark is read.
    */
   kitchen?: KitchenStaff | undefined;
+  /** #1649: now on the server's clock, which a take-out's hold is read on; left out: converted. */
+  serverNowMs?: number | undefined;
 }
 
 const NOBODY: KitchenStaff = new Map();
@@ -83,6 +90,8 @@ interface Ticket {
   /** #1685: the REHACERs still standing of its unserved dishes a "Rehacer" replaced. */
   remakeIds: string[];
   ready: boolean;
+  /** #1649: when it left the hold of a take-out for later (ms); the wait starts no earlier. */
+  since: number | null;
   /** #1712: plates of its unserved dishes, and how many of them are marked done. */
   plates: { ready: number; total: number };
 }
@@ -100,12 +109,14 @@ function platesOf(line: OrderLine): number {
 function waitingTickets(
   orders: readonly Order[],
   nowMs: number,
-  { stations: known, served: held, kitchen }: KitchenWaitOptions,
+  { stations: known, served: held, kitchen, serverNowMs }: KitchenWaitOptions,
 ): Ticket[] {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
   const stations = known ?? [];
   const found: Ticket[] = [];
   for (const order of orders) {
+    // #1649: held dishes are not in the kitchen yet (the tile says "Programado").
+    if (heldFromKitchen(order, serverNowMs ?? onServerClock(nowMs))) continue;
     const ready = namedIds(order, 'kitchen_ready', kitchen);
     // #1673: a dish a "Rehacer" replaced is never in a "Listo" `line_ids`: it is ready once the
     // REHACER that replaced it (the last of its chain) is, as Cocina shows it.
@@ -142,6 +153,7 @@ function waitingTickets(
           replaced.ready.has(line.id) ? (replaced.standing.get(line.id) ?? []) : [],
         ),
         ready: ids.every((id) => ready.has(id)),
+        since: order.pickup_at == null ? null : Date.parse(waitingSince(order, event.at)),
         plates: unserved.reduce(
           (sum, line) => ({
             ready: sum.ready + (ready.has(line.id) ? platesOf(line) : 0),
@@ -165,7 +177,15 @@ export function kitchenWaitOf(
   options: KitchenWaitOptions = {},
 ): KitchenWait | null {
   const tickets = waitingTickets(orders, nowMs, options);
-  if (tickets.length === 0) return null;
+  if (tickets.length === 0) {
+    // #1649: nothing in the kitchen, but dishes held for later: "Programado".
+    const serverNow = options.serverNowMs ?? onServerClock(nowMs);
+    const held = orders.some(
+      (order) =>
+        heldFromKitchen(order, serverNow) && (order.lines ?? []).some((l) => l.sent_at != null),
+    );
+    return held ? { state: 'held' } : null;
+  }
   let oldest: number | null = null;
   for (const ticket of tickets) {
     if (ticket.ready) continue;
@@ -174,6 +194,11 @@ export function kitchenWaitOf(
       (least, line) => Math.min(least, Date.parse(line.sent_at ?? ticket.at)),
       Date.parse(ticket.at),
     );
+    // #1649: a dish held for later waits from when it left the hold, never from its Enviar.
+    if (ticket.since !== null) {
+      oldest = oldest === null ? ticket.since : Math.min(oldest, ticket.since);
+      continue;
+    }
     oldest = oldest === null ? sentAt : Math.min(oldest, sentAt);
   }
   if (oldest === null) return { state: 'ready' };

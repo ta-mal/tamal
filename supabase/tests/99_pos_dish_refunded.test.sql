@@ -1,5 +1,5 @@
 -- #1679: "Devolver un platillo" (migrations/20261227020000_pos_dish_refunded.sql): `dish_refunded` is a
--- value of app.order_event_kind, last, right after kitchen_recalled, where tamal_contracts.pos.OrderEventKind
+-- value of app.order_event_kind, right after kitchen_recalled (then #1649's kitchen_fired), where tamal_contracts.pos.OrderEventKind
 -- has it. The push storing one is apps/api/tests/pos/test_dish_refund_db_1679.py. Rolled back.
 begin;
 select * from no_plan();
@@ -22,8 +22,8 @@ select is(
      join pg_namespace n on n.oid = t.typnamespace
     where n.nspname = 'app' and t.typname = 'order_event_kind'
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'kitchen_recalled')),
-  array['kitchen_recalled', 'dish_refunded'],
-  'dish_refunded sits right after kitchen_recalled'
+  array['kitchen_recalled', 'dish_refunded', 'kitchen_fired'],
+  'dish_refunded sits right after kitchen_recalled (then #1649''s kitchen_fired)'
 );
 
 select * from finish();

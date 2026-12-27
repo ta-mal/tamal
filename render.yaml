@@ -36,7 +36,7 @@ services:
       # app calls Supabase Auth itself with it (TM-618). Public by design; never the service-role key.
       - key: TAMAL_AUTH_ANON_KEY
         sync: false
-      - key: TAMAL_MIN_APP_VERSION  # 0.22.0 is the first app that reads one dish taken back on Cocina (#1712); 0.19.0 is the first app whose drawer tips read the table an order had when it was paid (#1693); 0.17.0 the first that reads a dish refunded on a closed bill (#1679); 0.15.0 the first whose "Lista para servir" names the REHACER it served (#1685); 0.13.0 the first whose Cocina strikes a dish a Rehacer replaced (#1673); 0.11.0 the first that reads a dish shared by checks (#1618)
+      - key: TAMAL_MIN_APP_VERSION  # 0.22.0 is the first app that reads one dish taken back on Cocina (#1712); 0.21.0 the first that holds a take-out for later from the kitchen (#1649; 0.18.0 and 0.20.0 are named by open PRs #1700 and #1703); 0.19.0 the first whose drawer tips read the table an order had when it was paid (#1693); 0.17.0 the first that reads a dish refunded on a closed bill (#1679); 0.15.0 the first whose "Lista para servir" names the REHACER it served (#1685); 0.13.0 the first whose Cocina strikes a dish a Rehacer replaced (#1673); 0.11.0 the first that reads a dish shared by checks (#1618)
         value: 0.22.0
       - key: TAMAL_POS_DB_CONNECTIONS  # the POS connection cap until the pool (#452)
         value: "10"

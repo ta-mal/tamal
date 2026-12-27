@@ -101,6 +101,8 @@
    "merged_into_order_id": null,
    "note": null,
    "name": null,
+   "pickup_at": null,
+   "pickup_due_at": null,
    "discount": null,
    "changed_at": {
     "table": null,
@@ -110,6 +112,7 @@
     "name": null,
     "channel": null,
     "discount": null,
+    "pickup": null,
     "split": null
    },
    "lines": [
@@ -421,6 +424,8 @@
    "merged_into_order_id": null,
    "note": null,
    "name": null,
+   "pickup_at": null,
+   "pickup_due_at": null,
    "discount": {
     "kind": "percent",
     "percent": "10",
@@ -440,6 +445,7 @@
     "name": null,
     "channel": null,
     "discount": "2026-12-01T13:10:00-06:00",
+    "pickup": null,
     "split": "2026-12-01T13:09:00-06:00"
    },
    "lines": [

@@ -1,4 +1,8 @@
+import { hasPermission } from '@tamal/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fireClock, heldOrders, pickupClock } from '../../../local/pickupView';
+import { onServerClock } from '../../../local/serverClock';
+import { clockOf } from '../order/clock';
 import {
   KITCHEN_SLOW_MIN,
   kitchenTickets,
@@ -7,7 +11,7 @@ import {
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
 import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas';
-import { useOrderCommands } from '../../../local/orderStore';
+import { useOrderCommands, useVoidInfo } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
 import { orderTitle } from '../orders';
@@ -134,19 +138,44 @@ export function CocinaScreen() {
     stations.find((s) => s.id === picked) ??
     stations.find((s) => s.kind === 'kitchen') ??
     stations[0];
+  const { timeZone } = useVoidInfo();
+  // #1649: a hold on the kitchen is read on the server's clock.
+  const serverNow = onServerClock(now);
   const tickets = useMemo(
     () =>
       station === undefined || orders === null
         ? []
-        : kitchenTickets(orders, stations, station.id, now, kitchen, weightItems, soldOutItems),
-    [orders, stations, station, now, kitchen, weightItems, soldOutItems],
+        : kitchenTickets(
+            orders,
+            stations,
+            station.id,
+            now,
+            kitchen,
+            weightItems,
+            soldOutItems,
+            serverNow,
+          ),
+    [orders, stations, station, now, kitchen, weightItems, soldOutItems, serverNow],
   );
+  const scheduled = useMemo(
+    () => (orders === null ? [] : heldOrders(orders, serverNow)),
+    [orders, serverNow],
+  );
+  const canFire = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  async function fire(orderId: string) {
+    setError(null);
+    try {
+      await commands?.fireKitchen(orderId);
+    } catch {
+      setError(K.fireFailed);
+    }
+  }
   const listas = useMemo(
     () =>
       station === undefined || orders === null
         ? []
-        : readyTickets(orders, stations, station.id, now, kitchen, weightItems),
-    [orders, stations, station, now, kitchen, weightItems],
+        : readyTickets(orders, stations, station.id, now, kitchen, weightItems, serverNow),
+    [orders, stations, station, now, kitchen, weightItems, serverNow],
   );
   // The toast "Mesa 2: vuelve a cocina." goes after UNDO_MS, like the "Listo" one.
   useEffect(() => {
@@ -366,6 +395,38 @@ export function CocinaScreen() {
           {error}
         </p>
       )}
+      {/* "Programados" stays above the live tickets; "Listas" (#1658) shows in their place alone. */}
+      {!listasOpen && scheduled.length > 0 && (
+        <section className="cocina-held" data-testid="cocina-held" aria-label={K.held}>
+          <h2 className="cocina-held-title">{K.held}</h2>
+          <ul className="cocina-held-list">
+            {scheduled.map((row) => {
+              const title = `${orderTitle(row.order)} · ${row.order.folio}`;
+              const fires = fireClock(row.order, timeZone);
+              return (
+                <li key={row.orderId} className="cocina-held-row" data-order={row.orderId}>
+                  <strong className="cocina-held-name">{title}</strong>
+                  <span>{K.pickup(pickupClock(row.order, timeZone) ?? '')}</span>
+                  <span>{fires === null ? K.firesOnSync : K.fires(fires)}</span>
+                  <span>{K.dishes(row.dishes)}</span>
+                  {canFire && (
+                    <button
+                      type="button"
+                      className="cocina-held-fire"
+                      aria-label={K.fireNowFor(title)}
+                      onClick={() => {
+                        void fire(row.orderId);
+                      }}
+                    >
+                      {K.fireNow}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {listasOpen ? (
         <ListasPanel
           rows={listas}
@@ -396,6 +457,11 @@ export function CocinaScreen() {
                 ticket={ticket}
                 title={orderTitle(ticket.order)}
                 minutes={minutes}
+                pickup={
+                  ticket.pickupMs === null
+                    ? null
+                    : K.pickup(clockOf(new Date(ticket.pickupMs).toISOString(), timeZone))
+                }
                 pace={minutes >= LATE_MIN ? 'late' : minutes >= SLOW_MIN ? 'slow' : 'ok'}
                 doneOf={(line) => toggled.get(dishKey(ticket, line)) ?? line.done}
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}

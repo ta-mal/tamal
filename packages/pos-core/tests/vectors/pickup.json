@@ -1,0 +1,84 @@
+{
+  "about": "#1649 (proposed, recommended default \"para-cuando\"): a take-out for later is held from the kitchen until `lead_minutes` before its pickup on the server's clock (`pickup_due_at`), or a `kitchen_fired` event (\"Mandar ya\"). The server (`tamal_pos_core.pickup`, `test_pickup_1649.py`) and the tablet (`apps/app/src/local/pickup.ts`, `pickup.vectors.test.ts`) read these cases alike. `order` gives `pickup_at`, `pickup_due_at`, the kinds of its extra events and its `channel` (left out: `takeout`; only a take-out is held); `now` is the server's clock; `expect.held` is `held_from_kitchen` and `expect.fire_at` is `fire_at` (null: none).",
+  "lead_minutes": 15,
+  "cases": [
+    {
+      "name": "ahora is never held",
+      "order": { "pickup_at": null, "pickup_due_at": null },
+      "now": "2026-12-01T14:00:00-06:00",
+      "expect": { "held": false, "fire_at": null }
+    },
+    {
+      "name": "held until the server answers for the pickup time",
+      "order": { "pickup_at": "2026-12-01T14:30:00-06:00", "pickup_due_at": null },
+      "now": "2026-12-01T18:00:00-06:00",
+      "expect": { "held": true, "fire_at": null }
+    },
+    {
+      "name": "held one second before the fire time",
+      "order": {
+        "pickup_at": "2026-12-01T14:30:00-06:00",
+        "pickup_due_at": "2026-12-01T14:30:00-06:00"
+      },
+      "now": "2026-12-01T14:14:59-06:00",
+      "expect": { "held": true, "fire_at": "2026-12-01T14:15:00-06:00" }
+    },
+    {
+      "name": "fires at the pickup less the lead",
+      "order": {
+        "pickup_at": "2026-12-01T14:30:00-06:00",
+        "pickup_due_at": "2026-12-01T14:30:00-06:00"
+      },
+      "now": "2026-12-01T14:15:00-06:00",
+      "expect": { "held": false, "fire_at": "2026-12-01T14:15:00-06:00" }
+    },
+    {
+      "name": "a fast tablet's pickup_at is never read for the fire time",
+      "order": {
+        "pickup_at": "2026-12-01T14:40:00-06:00",
+        "pickup_due_at": "2026-12-01T14:30:00-06:00"
+      },
+      "now": "2026-12-01T14:20:00-06:00",
+      "expect": { "held": false, "fire_at": "2026-12-01T14:15:00-06:00" }
+    },
+    {
+      "name": "mandar ya fires it early",
+      "order": {
+        "pickup_at": "2026-12-01T14:30:00-06:00",
+        "pickup_due_at": "2026-12-01T14:30:00-06:00",
+        "events": ["kitchen_fired"]
+      },
+      "now": "2026-12-01T14:05:00-06:00",
+      "expect": { "held": false, "fire_at": "2026-12-01T14:15:00-06:00" }
+    },
+    {
+      "name": "mandar ya before the server answers",
+      "order": {
+        "pickup_at": "2026-12-01T14:30:00-06:00",
+        "pickup_due_at": null,
+        "events": ["kitchen_fired"]
+      },
+      "now": "2026-12-01T14:05:00-06:00",
+      "expect": { "held": false, "fire_at": null }
+    },
+    {
+      "name": "a table's order with a pickup time is never held",
+      "order": {
+        "channel": "dine_in",
+        "pickup_at": "2026-12-01T14:30:00-06:00",
+        "pickup_due_at": "2026-12-01T14:30:00-06:00"
+      },
+      "now": "2026-12-01T14:00:00-06:00",
+      "expect": { "held": false, "fire_at": "2026-12-01T14:15:00-06:00" }
+    },
+    {
+      "name": "an order already past its fire time is not held",
+      "order": {
+        "pickup_at": "2026-12-01T13:00:00-06:00",
+        "pickup_due_at": "2026-12-01T13:00:00-06:00"
+      },
+      "now": "2026-12-01T14:00:00-06:00",
+      "expect": { "held": false, "fire_at": "2026-12-01T12:45:00-06:00" }
+    }
+  ]
+}

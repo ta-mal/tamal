@@ -12,6 +12,8 @@ interface CocinaTicketProps {
   ticket: KitchenTicketView;
   title: string;
   minutes: number;
+  /** #1649: "Para las 2:30 p. m." of a take-out for later, in place of the age; else null. */
+  pickup: string | null;
   pace: 'ok' | 'slow' | 'late';
   /** #1712: each dish as it shows now: done, with this screen's taps still saving counted. */
   doneOf: (line: KitchenLineView) => boolean;
@@ -41,6 +43,7 @@ export function CocinaTicket({
   ticket,
   title,
   minutes,
+  pickup,
   pace,
   doneOf,
   nameOf,
@@ -63,7 +66,13 @@ export function CocinaTicket({
     >
       <header className="cocina-head">
         <strong className="cocina-title">{title}</strong>
-        <span className="cocina-age">{K.ago(minutes)}</span>
+        {pickup === null ? (
+          <span className="cocina-age">{K.ago(minutes)}</span>
+        ) : (
+          <span className="cocina-age cocina-pickup" data-testid="cocina-pickup">
+            {pickup}
+          </span>
+        )}
         {ticket.remake !== null ? (
           <span className="cocina-tag is-remake" data-testid="cocina-remake-tag">
             {K.remakeTag}
