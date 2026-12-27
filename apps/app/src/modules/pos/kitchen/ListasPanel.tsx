@@ -43,23 +43,41 @@ export function ListasPanel({ rows, now, recalling, onRecall, onClose }: ListasP
               >
                 <div className="cocina-listas-what">
                   <strong className="cocina-title">{title}</strong>
-                  <span className="cocina-age">{K.readyAgo(minutesSince(row.readyAt, now))}</span>
+                  {row.replaced ? (
+                    <span className="cocina-replaced" data-testid="cocina-listas-replaced">
+                      {K.replacedTag}
+                    </span>
+                  ) : (
+                    <span className="cocina-age">{K.readyAgo(minutesSince(row.readyAt, now))}</span>
+                  )}
                   {row.remake && <span className="cocina-tag is-remake">{K.remakeTag}</span>}
                   <span className="cocina-listas-dishes">
-                    {row.lines.map((line) => `${line.qty} ${line.name}`).join(' · ')}
+                    {row.lines.map((line, i) => (
+                      <span key={line.id} data-replaced={line.replaced}>
+                        {i > 0 && ' · '}
+                        {line.replaced ? (
+                          <s>{`${line.qty} ${line.name}`}</s>
+                        ) : (
+                          `${line.qty} ${line.name}`
+                        )}
+                      </span>
+                    ))}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="cocina-recall"
-                  aria-label={K.recallFor(title)}
-                  disabled={recalling.has(row.key)}
-                  onClick={() => {
-                    onRecall(row);
-                  }}
-                >
-                  {K.recall}
-                </button>
+                {/* #1673: a replaced ticket has no "Listo" to take back: the REHACER is cooked. */}
+                {!row.replaced && (
+                  <button
+                    type="button"
+                    className="cocina-recall"
+                    aria-label={K.recallFor(title)}
+                    disabled={recalling.has(row.key)}
+                    onClick={() => {
+                      onRecall(row);
+                    }}
+                  >
+                    {K.recall}
+                  </button>
+                )}
               </li>
             );
           })}

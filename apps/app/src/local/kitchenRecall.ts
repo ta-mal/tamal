@@ -69,6 +69,14 @@ export function readyLineIds(order: Pick<Order, 'events'>, kitchen: KitchenStaff
   return new Set(countedReady(order, kitchen).flatMap((event) => idsOf(event.data?.line_ids)));
 }
 
+/**
+ * #1597, #1673: the remakes a counted, not recalled "Listo" names (`remake_ids`): their REHACER
+ * ticket was marked Listo. The server's twin is `tamal_pos_core.kitchen_ready_remakes`.
+ */
+export function readyRemakeIds(order: Pick<Order, 'events'>, kitchen: KitchenStaff): Set<string> {
+  return new Set(countedReady(order, kitchen).flatMap((event) => idsOf(event.data?.remake_ids)));
+}
+
 /** "Volver a cocina": one `kitchen_recalled` naming the "Listo" events of a ticket. */
 export function recordKitchenRecalled(
   order: Order,

@@ -59,6 +59,23 @@ describe('the REHACER ticket (#1597)', () => {
     expect(out).not.toContain('Motivo:');
   });
 
+  it('#1673: one that replaces a ticket still open says so under REHACER, in bold', () => {
+    const ticket = remakeTicket(first, {
+      change: 'Sin cebolla',
+      reason: null,
+      by: null,
+      replaces: true,
+    });
+    const out = text(ticket);
+    expect(out).toContain(paper.kitchen.remakeReplaces);
+    expect(paper.kitchen.remakeReplaces).toBe('REEMPLAZA al anterior');
+    expect(out.indexOf(paper.kitchen.remakeReplaces)).toBeGreaterThan(out.indexOf('REHACER'));
+    expect(out.indexOf(paper.kitchen.remakeReplaces)).toBeLessThan(out.indexOf(first.name));
+    expect(JSON.stringify(ticket.blocks)).toMatch(/"REEMPLAZA al anterior"[^}]*"bold":true/);
+    const separate = text(remakeTicket(first, { change: 'Sin cebolla', reason: null, by: null }));
+    expect(separate).not.toContain('REEMPLAZA');
+  });
+
   it('with no change it still says REHACER', () => {
     const out = text(remakeTicket(first, { change: null, reason: null, by: 'Ana' }));
     expect(out).toContain(paper.kitchen.remake);
