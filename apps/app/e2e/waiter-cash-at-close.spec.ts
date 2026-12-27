@@ -10,6 +10,7 @@ import {
   tapDish,
   typePin,
 } from './helpers';
+import { handInRow } from './handInRows';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
 
@@ -142,9 +143,11 @@ test.describe("a waiter's cash at the close (#1474, #1487)", () => {
         );
         const close = sheet.getByRole('button', { name: 'Cerrar y ver el corte' });
         await expect(close).toBeDisabled();
-        await expect(sheet.getByTestId('cash-handin')).toContainText('Por entregar: Ana $137.00');
-        await sheet.getByRole('button', { name: 'Recibir el efectivo de Ana' }).click();
-        await expect(sheet.getByTestId('cash-handins')).toHaveCount(0);
+        // the list is the location's (#1754): other waiters' tips may be on it, not holding the close
+        const anas = handInRow(sheet, 'Ana');
+        await expect(anas).toContainText('Por entregar: Ana $137.00');
+        await anas.getByRole('button', { name: 'Recibir el efectivo de Ana' }).click();
+        await expect(anas).toHaveCount(0);
         await expect(sheet.getByTestId('close-handins-note')).toHaveCount(0);
         await expect(close).toBeEnabled();
         await sheet.getByRole('button', { name: 'Cancelar', exact: true }).click();

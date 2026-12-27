@@ -91,6 +91,12 @@ async function wasteJitomate(page: Page): Promise<void> {
 /** Answers the three doubtful lines of A-1042 and how it was paid. */
 async function answerAll(page: Page): Promise<void> {
   await click(page, 'Sí, es Jitomate');
+  // #1754: the answer moves the focus to the next question in the next frame. On a loaded run that
+  // frame came between the press's focus and its Enter, and the Enter answered "Sí, es lo mismo"
+  // of the twin card instead of picking the ingredient. The press waits for that frame first.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   await card(page, 'HASS').getByRole('searchbox').fill('aguacate');
   await card(page, 'HASS').getByRole('searchbox').press('Enter');
   await page.getByLabel('¿Cuánto trae cada caja? kg').fill('9');

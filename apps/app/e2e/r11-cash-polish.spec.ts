@@ -10,6 +10,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { payWhatSheWasOwed } from './handInRows';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
 
@@ -145,7 +146,8 @@ for (const [size, viewport] of [
           await cajaTab(page).click();
           await page.getByLabel('Fondo de caja').fill('1000');
           await page.getByRole('button', { name: 'Abrir turno' }).click();
-          await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+          // #1754: tips other specs left Ana would add lines to her row, and this test measures it
+          await payWhatSheWasOwed(page, 'Ana');
           await lockTablet(page);
 
           // #1509: Ana holds cash; Bloquear says so and offers Mi turno.
