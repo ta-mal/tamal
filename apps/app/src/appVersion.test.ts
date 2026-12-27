@@ -98,11 +98,21 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.11.0')).toBe(true);
   });
 
-  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.12.0 does not read
+  // #1673 (proposed, recommended default): an app from before 0.13.0 does not know a "Rehacer"
+  // replaces a dish still open in Cocina: its Cocina shows the old ticket live beside the REHACER
+  // (the cook makes both) while the paper says "REEMPLAZA al anterior", and its "Listo" on that
+  // old ticket reads as the dish cooked. 0.13.0 is the first that knows (0.12.0 is claimed by
+  // #1650).
+  it('is 0.13.0 or newer, so a Cocina that shows a replaced dish as still to cook is stopped', () => {
+    expect(atLeast(least ?? '0', '0.13.0')).toBe(true);
+  });
+
+  // #1649 (proposed, recommended default "para-cuando"): an app from before 0.15.0 does not read
   // `pickup_at`: its Cocina shows a take-out for later the moment it is sent, so the kitchen cooks
-  // it at once, and it never prints its ticket at the fire time. 0.12.0 is the first that holds it.
-  it('is 0.12.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
-    expect(atLeast(least ?? '0', '0.12.0')).toBe(true);
+  // it at once, and it never prints its ticket at the fire time. 0.15.0 is the first that holds it
+  // (0.12.0 was this PR's until #1673's 0.13.0 merged first; 0.14.0 is named by draft #1684).
+  it('is 0.15.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
+    expect(atLeast(least ?? '0', '0.15.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

@@ -33,7 +33,13 @@ export interface KitchenTicketInput {
    * ADICIÓN) and says what changes, why (words, not a code) and who asked. Its allergy and note
    * print as on the first ticket.
    */
-  remake?: { change: string | null; reason: string | null; by: string | null };
+  remake?: {
+    change: string | null;
+    reason: string | null;
+    by: string | null;
+    /** #1673: it replaces the dish's ticket still open in Cocina: "REEMPLAZA al anterior". */
+    replaces?: boolean;
+  };
   /** When the lines were sent (ISO): the time printed on the ticket. */
   sentAt: string;
   context: TicketContext;
@@ -146,6 +152,9 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
     blocks.push(center(paper.kitchen.voidTitle, { bold: true, size: 'tall', invert: true }));
   } else if (input.remake !== undefined) {
     blocks.push(center(paper.kitchen.remake, { bold: true, size: 'tall', invert: true }));
+    if (input.remake.replaces === true) {
+      blocks.push(center(paper.kitchen.remakeReplaces, { bold: true }));
+    }
   } else if (isAddition(input)) {
     blocks.push(center(paper.kitchen.addition, { bold: true, size: 'tall', invert: true }));
   }

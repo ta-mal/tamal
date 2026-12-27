@@ -57,6 +57,9 @@ export const paper = {
     remakeChange: (what: string) => `CAMBIO: ${what}`,
     remakeReason: (why: string) => `Motivo: ${why}`,
     remakeBy: (name: string) => `Pidió: ${name}`,
+    // DECISION (proposed, recommended default, waiter loop r22, 2026-12-26, #1673): a remake that
+    // replaces a ticket still open in Cocina says so right under REHACER.
+    remakeReplaces: 'REEMPLAZA al anterior',
     /** The quick reasons of a remake (`tamal_contracts.pos.REMAKE_REASONS`), as chips and on paper. */
     remakeReasons: {
       cliente: 'Lo pidió el cliente',

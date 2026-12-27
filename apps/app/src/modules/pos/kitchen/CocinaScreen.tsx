@@ -409,13 +409,29 @@ export function CocinaScreen() {
                     </span>
                   )}
                 </header>
+                {ticket.remake?.replaces === true && (
+                  <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
+                    {K.remakeReplaces}
+                  </p>
+                )}
                 <ul className="cocina-lines">
                   {ticket.lines.map((line) => (
-                    <li key={line.id} className="cocina-line" data-voided={line.voided}>
+                    <li
+                      key={line.id}
+                      className="cocina-line"
+                      data-voided={line.voided}
+                      data-replaced={line.replaced}
+                    >
                       <span className="cocina-dish">
-                        <b>{line.qty}</b> {line.voided ? <s>{line.name}</s> : line.name}
+                        <b>{line.qty}</b>{' '}
+                        {line.voided || line.replaced ? <s>{line.name}</s> : line.name}
                       </span>
                       {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
+                      {line.replaced && !line.voided && (
+                        <span className="cocina-replaced" data-testid="cocina-replaced">
+                          {K.replacedTag}
+                        </span>
+                      )}
                       {line.soldOut && (
                         <span className="cocina-void" data-testid="cocina-sold-out">
                           {K.soldOut}

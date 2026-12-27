@@ -1,13 +1,21 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.147.0** (`API_VERSION` 0.147.0; v0.147.0, 2026-12-26, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.149.0** (`API_VERSION` 0.149.0; v0.149.0, 2026-12-26, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1658's `kitchen_recalled`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
 `20261227010000_pos_order_pickup.sql` (after #1670's `20261226235000` and open PR #1683's `20261227000000`); minimum app version
-0.12.0 (an older tablet's Cocina would show it at once); 0.145.0 and 0.145.1 went to #1670 and #1675 and open PRs #1683 and #1676
-claim 0.146.0 and 0.148.0, so this takes 0.147.0 (claimed here first; draft #1684 also names it);
+0.15.0 (an older tablet's Cocina would show it at once; 0.13.0 is #1673's and draft #1684 names 0.14.0); 0.148.0 went to #1676
+(#1673) and open PRs #1683 and #1684 name 0.146.0 and 0.147.0, so this takes 0.149.0 (it held 0.147.0 until #1676's 0.148.0
+merged first);
+v0.148.0, 2026-12-26, #1673, proposed, recommended
+default (waiter loop r22, design addition to design 08 section 5.6) "reemplazar": additive, a `line_remade` replaces its dish's
+first ticket while no counted `kitchen_ready` names the dish, and the optional `line_remade.data.replaces` names the earlier remake
+of the same dish it replaces while no counted `kitchen_ready` names that one in `remake_ids` (`tamal_pos_core.replacements`, shared
+vectors `remake_replaces.json`; section "A dish made again"); no migration; minimum app version 0.13.0 (an older Cocina shows the
+replaced ticket live beside the REHACER); 0.145.1 (#1669) is on main and 0.146.0 and 0.147.0 are claimed by open PRs #1683,
+#1684 and #1650, so this takes 0.148.0 (it was 0.144.0, then 0.146.0);
 v0.145.1, 2026-12-26, #1669, proposed, recommended
 default "retiro-contado" (keeps design 08 section 6.2's blind count): no field changes, no migration; a new shared vector,
 `blind_drop.json`: while a shift is open, the amount of a drop to the safe someone else made in a drawer is only for someone who
@@ -1254,7 +1262,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.147.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.149.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2663,6 +2671,28 @@ neither the dish's first ticket nor the other way round. A REHACER paper that di
 `line_remade` whose `line_id` names no line of its order, or a line voided or never sent, is not counted
 (a voided dish counts as its void only).
 
+**A remake replaces a ticket still open** (since v0.148.0, #1673, proposed, recommended default "reemplazar").
+A `line_remade` of a sent dish replaces that dish's first ticket while no `kitchen_ready` that counts names
+the dish in `line_ids` (counts: not marked `unproven` unless a counted `event_vouched` names it, not by a
+person the staff list shows without `pos.kitchen`, not taken back by a counted `kitchen_recalled`). Its
+optional `data.replaces` names, in the canonical spelling, an earlier `line_remade` of the same order and
+dish (the newest REHACER of the dish the device holds); then it replaces that remake's REHACER instead, while
+no counted `kitchen_ready` names that remake in `remake_ids`. Only a `line_remade` that counts by the same
+mark rule replaces; a `replaces` that names anything else, the event itself, or that leads back to it
+through other remakes' `replaces`, replaces nothing. A replaced dish or REHACER is not cooked: Cocina strikes
+it and its later "Listo" names only the ticket's other dishes, so a `kitchen_ready` naming the dish means it
+was cooked before that screen saw the remake, and the remake is then a dish of its own. Nothing is
+rewritten and no clock is compared: the answer is a function of the order's events, so every device and the
+server agree in any order of arrival (`tamal_pos_core.replacements`, the tablet's
+`apps/app/src/local/remakeReplaces.ts`, vectors `packages/pos-core/tests/vectors/remake_replaces.json`).
+Ids in `line_ids`, `remake_ids` and `replaces` count only in their canonical spelling. A replaced dish is
+ready, for the floor's tile, once every REHACER of it still standing (not replaced itself) has a counted
+`kitchen_ready` naming it in `remake_ids` (`Replacements.ready`). The screens add one guard of their own: a
+dish or a REHACER is struck only by a remake that shows where it shows (the same station, sent inside the
+Cocina's 12-hour window), so one sent to another station or dated past the window hides nothing.
+The server stores `data.replaces` as sent and flags nothing for it. The shift report counts every remake
+once, replacing or not.
+
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
 on an order in any status, and need no permission:
@@ -3423,7 +3453,7 @@ a manager's PIN every time, no new waiter permission.
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
-### 5.12 A take-out for later (v0.147.0, #1649, proposed, recommended default "para-cuando")
+### 5.12 A take-out for later (v0.149.0, #1649, proposed, recommended default "para-cuando")
 
 A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
 The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes
