@@ -107,11 +107,18 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.13.0')).toBe(true);
   });
 
+  // #1685 (proposed): an app from before 0.15.0 writes a "Lista para servir" of a dish a "Rehacer"
+  // replaced without the REHACER it served (`served.data.remake_ids`), which now reads as the first
+  // ticket served: that ticket would come back on Cocina as one to cook. 0.15.0 is the first that
+  // names it (0.14.0 is claimed by #1684).
+  it('is 0.15.0 or newer, so a served REHACER never brings back the ticket it replaced', () => {
+    expect(atLeast(least ?? '0', '0.15.0')).toBe(true);
+  });
+
   // #1649 (proposed, recommended default "para-cuando"): an app from before 0.16.0 does not read
   // `pickup_at`: its Cocina shows a take-out for later the moment it is sent, so the kitchen cooks
   // it at once, and it never prints its ticket at the fire time. 0.16.0 is the first that holds it
-  // (0.12.0 was this PR's until #1673's 0.13.0 merged first; drafts #1684 and #1690 name 0.14.0
-  // and 0.15.0).
+  // (0.12.0 was this PR's until #1673's 0.13.0 merged first; 0.15.0 is #1685's).
   it('is 0.16.0 or newer, so a tablet that cooks a take-out for later at once is stopped', () => {
     expect(atLeast(least ?? '0', '0.16.0')).toBe(true);
   });

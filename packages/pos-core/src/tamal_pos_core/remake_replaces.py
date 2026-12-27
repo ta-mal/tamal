@@ -11,6 +11,11 @@ canonical spelling). It replaces:
 - the earlier remake it names (a remake of the same dish of the order, not itself, and not one
   whose own pointers lead back to it), while no such "Listo" names that remake in `remake_ids`.
 
+#1685: a dish or REHACER that went to the table counts as finished like one marked "Listo" (a bar's
+drinks are served with no "Listo"): a counted `served` (not marked `unproven` unless vouched) names
+the REHACER it served in `remake_ids` and the first ticket of each dish in `line_ids` it names no
+remake of. So a Rehacer of a dish already served is a REHACER of its own.
+
 Only a remake that counts replaces (not one the server marked `unproven`, unless a manager vouched
 for it); one that does not still has its own REHACER ticket, as before. A pointer that names
 nothing valid replaces nothing: both tickets stay, the safe side (the cook makes both).
@@ -33,7 +38,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import Order, OrderEvent
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind
 from tamal_pos_core.event_proofs import counts, vouched_events
 from tamal_pos_core.kitchen_recall import kitchen_ready_lines, kitchen_ready_remakes
 from tamal_pos_core.remakes import remade_line
@@ -65,6 +70,33 @@ def _canonical(raw: object) -> UUID | None:
     except ValueError:
         return None
     return found if str(found) == raw else None
+
+
+def _canonical_ids(raw: object) -> set[UUID]:
+    """The ids a list names, each only in its canonical spelling; anything else is skipped."""
+    if not isinstance(raw, list):
+        return set()
+    return {found for each in raw if (found := _canonical(each)) is not None}
+
+
+def _served(
+    order: Order, lines: Mapping[UUID, UUID], vouched: frozenset[UUID]
+) -> tuple[set[UUID], set[UUID]]:
+    """#1685: what counted `served` events finished, as a counted "Listo" does: the dishes whose
+    first ticket went to the table, and the remakes whose REHACER did. A `served` names its remakes
+    in `remake_ids` (the tablet names the REHACER still standing of a replaced dish it serves); a
+    dish it names in `line_ids` counts as its first ticket served only when it names no remake of
+    that dish, so serving a REHACER never brings back the ticket it replaced."""
+    first: set[UUID] = set()
+    remakes: set[UUID] = set()
+    for event in order.events:
+        if event.kind is not OrderEventKind.served or not counts(event, vouched):
+            continue
+        named = _canonical_ids(event.data.get("remake_ids"))
+        remakes |= named
+        of_remakes = {lines[remake] for remake in named if remake in lines}
+        first |= _canonical_ids(event.data.get("line_ids")) - of_remakes
+    return first, remakes
 
 
 _FIRST = "first"
@@ -122,6 +154,10 @@ def replacements(order: Order, *, staff: Staff) -> Replacements:
     vouched = vouched_events(order)
     ready_lines = kitchen_ready_lines(order, staff=staff, canonical=True)
     ready_remakes = kitchen_ready_remakes(order, staff=staff)
+    # #1685: a dish or REHACER that went to the table is done, Listo or not (a bar's drinks).
+    served_lines, served_remakes = _served(order, lines, vouched)
+    done_lines = ready_lines | served_lines
+    done_remakes = ready_remakes | served_remakes
     first: set[UUID] = set()
     replaced: set[UUID] = set()
     replacing: set[UUID] = set()
@@ -131,10 +167,10 @@ def replacements(order: Order, *, staff: Staff) -> Replacements:
         if not counts(event, vouched) or target is None or remake_id in loops:
             continue
         if target == _FIRST:
-            if lines[remake_id] not in ready_lines:
+            if lines[remake_id] not in done_lines:
                 first.add(lines[remake_id])
                 replacing.add(remake_id)
-        elif isinstance(target, UUID) and target not in ready_remakes:
+        elif isinstance(target, UUID) and target not in done_remakes:
             replaced.add(target)
             replacing.add(remake_id)
     # A dish whose first ticket was replaced is ready once every REHACER of it still standing

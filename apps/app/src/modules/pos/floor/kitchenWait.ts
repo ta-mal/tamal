@@ -83,6 +83,8 @@ interface Ticket {
   ids: string[];
   live: OrderLine[];
   unserved: OrderLine[];
+  /** #1685: the REHACERs still standing of its unserved dishes a "Rehacer" replaced. */
+  remakeIds: string[];
   ready: boolean;
   /** #1649: when it left the hold of a take-out for later (ms); the wait starts no earlier. */
   since: number | null;
@@ -106,9 +108,8 @@ function waitingTickets(
     const ready = namedIds(order, 'kitchen_ready', kitchen);
     // #1673: a dish a "Rehacer" replaced is never in a "Listo" `line_ids`: it is ready once the
     // REHACER that replaced it (the last of its chain) is, as Cocina shows it.
-    for (const lineId of replacementsAt(order, kitchen ?? NOBODY, stations, nowMs).ready) {
-      ready.add(lineId);
-    }
+    const replaced = replacementsAt(order, kitchen ?? NOBODY, stations, nowMs);
+    for (const lineId of replaced.ready) ready.add(lineId);
     const served = namedIds(order, 'served');
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
@@ -136,6 +137,9 @@ function waitingTickets(
         ids,
         live,
         unserved,
+        remakeIds: unserved.flatMap((line) =>
+          replaced.ready.has(line.id) ? (replaced.standing.get(line.id) ?? []) : [],
+        ),
         ready: ids.every((id) => ready.has(id)),
         since: order.pickup_at == null ? null : Date.parse(waitingSince(order, event.at)),
       });
@@ -185,21 +189,28 @@ export function kitchenWaitOf(
 
 /**
  * What one tap on "Lista para servir" marks served: per order of the table, the dishes the chip
- * stands for. Empty unless the tile shows the chip (every counted dish is ready).
+ * stands for. Empty unless the tile shows the chip (every counted dish is ready). #1685: with the
+ * REHACERs it serves of a dish a "Rehacer" replaced (`remakeIds`, only when there are some), so
+ * the `served` says it served them and not the first ticket they replaced.
  */
 export function servedTargets(
   orders: readonly Order[],
   nowMs: number,
   stations: readonly Station[],
   kitchen?: KitchenStaff,
-): { orderId: string; lineIds: string[] }[] {
+): { orderId: string; lineIds: string[]; remakeIds?: string[] }[] {
   const tickets = waitingTickets(orders, nowMs, { stations, kitchen });
   if (tickets.length === 0 || tickets.some((ticket) => !ticket.ready)) return [];
-  const byOrder = new Map<string, Set<string>>();
+  const byOrder = new Map<string, { lines: Set<string>; remakes: Set<string> }>();
   for (const ticket of tickets) {
-    const ids = byOrder.get(ticket.orderId) ?? new Set<string>();
-    for (const line of ticket.unserved) ids.add(line.id);
+    const ids = byOrder.get(ticket.orderId) ?? { lines: new Set(), remakes: new Set() };
+    for (const line of ticket.unserved) ids.lines.add(line.id);
+    for (const remakeId of ticket.remakeIds) ids.remakes.add(remakeId);
     byOrder.set(ticket.orderId, ids);
   }
-  return [...byOrder].map(([orderId, ids]) => ({ orderId, lineIds: [...ids] }));
+  return [...byOrder].map(([orderId, { lines, remakes }]) =>
+    remakes.size === 0
+      ? { orderId, lineIds: [...lines] }
+      : { orderId, lineIds: [...lines], remakeIds: [...remakes] },
+  );
 }
