@@ -183,7 +183,8 @@ def _reset(admin: psycopg.Connection[Any], pins: Pins) -> None:
     try:
         admin.execute(
             "update public.menu_item_location set is_available = true,"
-            " availability_changed_at = null where menu_item_id = %s and location_id = %s",
+            " availability_changed_at = null, sold_out_until = null, sold_out_by = null"
+            " where menu_item_id = %s and location_id = %s",
             (pins.rig.item, pins.rig.here),
         )
     finally:
