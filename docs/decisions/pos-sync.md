@@ -4164,7 +4164,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-27 · A manager sees the wait per waiter, and a dish nobody sent shows its wait, "espera-por-mesero" (#1813, approved by ERMO 2026-12-27 (waiter loop r48))
 
-- Status: approved by ERMO 2026-12-27 (waiter loop r48), in chat: "Go with your defaults" (relayed by the coordinator). Mild departure from `docs/tamal/08-pos-design.md` §3: a manager-only strip on Mesas.
+- Status: approved by ERMO 2026-12-27 (waiter loop r48), in chat, "Go with your defaults", said of the recommended defaults waiting on him (relayed by the coordinator; a blanket answer, not a reply naming this entry). Mild departure from `docs/tamal/08-pos-design.md` §3: a manager-only strip on Mesas.
 - Recorded by: the TM-1813 PR, author Guillermo's build lane.
 - Context: waiter loop r48. A manager reads each table's kitchen wait off its tile but cannot see which waiter's tables are slowest, and a table with a dish held but never sent ("1 sin enviar", 28 min) showed no wait at all.
 - DECISION (approved): a person who holds `pos.void` (the server's `/v1/me`, no role logic on the tablet) sees a thin strip of waiter chips under "Mis mesas / Todas", one per waiter holding a table, the longest wait first: "Ana · 3 mesas · 18 min máx" ("Ana · 1 mesa" when none of their tables waits). A chip turns amber at `KITCHEN_SLOW_MIN` (10 min), the mark of the tiles' "En cocina". A tap shows only that waiter's tables, the longest wait first; the same chip again clears; a waiter whose last table closed drops out and the floor returns to all. Waiters see no strip.
