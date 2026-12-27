@@ -124,6 +124,11 @@ export interface CashDesk {
   managerFixes: ReadonlySet<string>;
   /** #1510: the people this tablet knows by id, so a receipt can say whose cash it was. */
   staffNames: ReadonlyMap<string, string>;
+  /**
+   * #1770 ("caja-de-ayer"): the location's day rule (time zone and corte cutoff), so Caja tells a
+   * drawer of an earlier business day; null before the tablet holds its location.
+   */
+  location?: Pick<Location, 'timezone' | 'business_day_cutoff'> | null;
 }
 
 /**
@@ -413,6 +418,7 @@ export async function readCashDesk(
     receivedTwice,
     managerFixes,
     staffNames,
+    location: await readState<Location>(db, 'location'),
   };
   try {
     return { ...desk, expected: await expectedOf(db, shift, standing) };

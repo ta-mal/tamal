@@ -108,6 +108,7 @@ export function useSoldOutPlace(): SoldOutPlace | null {
       .then(async (db) => {
         const staff = await db.query(`SELECT id, name FROM staff`);
         const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
+        // TODO: #1776 an unreadable location row should read as none, not throw
         const location =
           row === undefined
             ? null

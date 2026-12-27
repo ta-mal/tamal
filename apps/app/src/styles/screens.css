@@ -128,6 +128,28 @@
   gap: 12px;
 }
 
+/* #1764: "¿No apareces? Actualizar", a quiet link under the names, with its one-line answer. */
+.lock-refresh {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: -4px;
+}
+.lock-refresh .btn {
+  padding-inline: 12px;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lock-refresh .btn:disabled {
+  opacity: 0.8;
+  text-decoration: none;
+}
+.lock-refresh .hint {
+  margin: 0;
+}
+
 .person {
   width: 100%;
   min-height: 96px;
