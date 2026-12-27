@@ -1,0 +1,134 @@
+{
+  "about": "#1725 (proposed, recommended default \"combo-por-estacion\", waiter loop r31): each part of a combo goes to its own station. A line's options may name another station (`LineModifier.station_id`); each such station is a part of the line, and the line's own station is its own part (null here). A `kitchen_ready` whose `data.station_id` is one of the line's other stations (canonical spelling) marks only that part; any other station marks the line's own part. The line is ready once every part is. A remake of a line with parts at other stations replaces nothing (a REHACER of its own). Read by packages/pos-core/tests/test_combo_parts_1725.py (tamal_pos_core) and apps/app/src/local/comboParts.vectors.test.ts (the tablet), in every order of arrival. `lines`: each line's station and its options as [name, station or null]; `parts`: the other stations each line has.",
+  "people": {
+    "cook": "00000000-0000-0000-0000-00000000c001",
+    "bartender": "00000000-0000-0000-0000-00000000c002",
+    "waiter": "00000000-0000-0000-0000-00000000c003"
+  },
+  "staff": { "cook": true, "bartender": true, "waiter": true },
+  "stations": {
+    "COCINA": "00000000-0000-4000-8000-0000000005c1",
+    "BARRA": "00000000-0000-4000-8000-0000000005b1",
+    "POSTRES": "00000000-0000-4000-8000-0000000005d1"
+  },
+  "lines": {
+    "COMBO": {
+      "id": "00000000-0000-0000-0000-0000000000a1",
+      "station": "COCINA",
+      "modifiers": [["Mini quesadilla", null], ["Agua de jamaica", "BARRA"], ["Helado", null]]
+    },
+    "TACO": { "id": "00000000-0000-0000-0000-0000000000a2", "station": "COCINA", "modifiers": [] },
+    "SAME": {
+      "id": "00000000-0000-0000-0000-0000000000a3",
+      "station": "COCINA",
+      "modifiers": [["Con queso", "COCINA"]]
+    },
+    "TRIO": {
+      "id": "00000000-0000-0000-0000-0000000000a4",
+      "station": "COCINA",
+      "modifiers": [["Mini hamburguesa", null], ["Refresco", "BARRA"], ["Pastel", "POSTRES"]]
+    }
+  },
+  "parts": { "COMBO": ["BARRA"], "TACO": [], "SAME": [], "TRIO": ["BARRA", "POSTRES"] },
+  "ids": {
+    "R1": "abcdef00-0000-4000-8000-0000000000e1",
+    "R2": "abcdef00-0000-4000-8000-0000000000e2",
+    "R3": "abcdef00-0000-4000-8000-0000000000e3",
+    "C1": "abcdef00-0000-4000-8000-0000000000f1",
+    "M1": "abcdef00-0000-4000-8000-0000000000d1",
+    "M2": "abcdef00-0000-4000-8000-0000000000d2"
+  },
+  "spelling": "A station written \"BARRA!upper\" is Barra's id in capitals.",
+  "cases": [
+    {
+      "name": "Cocina's Listo marks only the combo's own part; the drink still waits at Barra",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "COCINA", "line_ids": ["COMBO", "TACO"] } }
+      ],
+      "expect": { "ready_parts": [["COMBO", null], ["TACO", null]], "ready": ["TACO"], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "Barra's Listo alone marks only the drink",
+      "events": [
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA", "line_ids": ["COMBO"] } }
+      ],
+      "expect": { "ready_parts": [["COMBO", "BARRA"]], "ready": [], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "Cocina's and Barra's Listo together: the combo is ready",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "COCINA", "line_ids": ["COMBO"] } },
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA", "line_ids": ["COMBO"] } }
+      ],
+      "expect": { "ready_parts": [["COMBO", null], ["COMBO", "BARRA"]], "ready": ["COMBO"], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "a combo of three stations is ready only once each of them marks its part",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "COCINA", "line_ids": ["TRIO"] } },
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA", "line_ids": ["TRIO"] } }
+      ],
+      "expect": { "ready_parts": [["TRIO", null], ["TRIO", "BARRA"]], "ready": [], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "the third station's Listo makes the three-station combo ready",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "COCINA", "line_ids": ["TRIO"] } },
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA", "line_ids": ["TRIO"] } },
+        { "id": "R3", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "POSTRES", "line_ids": ["TRIO"] } }
+      ],
+      "expect": { "ready_parts": [["TRIO", null], ["TRIO", "BARRA"], ["TRIO", "POSTRES"]], "ready": ["TRIO"], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "a Listo from a station the combo has no part at marks its own part",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "POSTRES", "line_ids": ["COMBO"] } }
+      ],
+      "expect": { "ready_parts": [["COMBO", null]], "ready": [], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "a plain dish is ready from any station's Listo, as before",
+      "events": [
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA", "line_ids": ["TACO"] } }
+      ],
+      "expect": { "ready_parts": [["TACO", null]], "ready": ["TACO"], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "Barra's station in capitals is not Barra: it marks the combo's own part",
+      "events": [
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA!upper", "line_ids": ["COMBO"] } }
+      ],
+      "expect": { "ready_parts": [["COMBO", null]], "ready": [], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "an option that names the line's own station adds no part",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "COCINA", "line_ids": ["SAME"] } }
+      ],
+      "expect": { "ready_parts": [["SAME", null]], "ready": ["SAME"], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "Barra takes its drink back: Cocina's part stays done, the combo is not ready",
+      "events": [
+        { "id": "R1", "kind": "kitchen_ready", "by": "cook", "data": { "station_id": "COCINA", "line_ids": ["COMBO"] } },
+        { "id": "R2", "kind": "kitchen_ready", "by": "bartender", "data": { "station_id": "BARRA", "line_ids": ["COMBO"] } },
+        { "id": "C1", "kind": "kitchen_recalled", "by": "bartender", "data": { "station_id": "BARRA", "event_ids": ["R2"], "line_ids": ["COMBO"] } }
+      ],
+      "expect": { "ready_parts": [["COMBO", null]], "ready": [], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "remaking only the combo's drink is a REHACER of its own at Barra: it replaces nothing",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "COMBO", "station_id": "BARRA" } }
+      ],
+      "expect": { "ready_parts": [], "ready": [], "replacing": [], "first_tickets": [] }
+    },
+    {
+      "name": "remaking a plain dish still open replaces its ticket, as before",
+      "events": [
+        { "id": "M2", "kind": "line_remade", "by": "waiter", "data": { "line_id": "TACO", "station_id": "COCINA" } }
+      ],
+      "expect": { "ready_parts": [], "ready": [], "replacing": ["M2"], "first_tickets": ["TACO"] }
+    }
+  ]
+}
