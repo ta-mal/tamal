@@ -341,7 +341,7 @@ function afterCloseBlocks(report: ShiftReport, context: TicketContext): TicketBl
 /**
  * #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills: the
  * total, then one line per refund (folio, method, amount, the tip given back, "revisar" when it
- * went over); none on a corte with none (or from before v0.150.0).
+ * went over); none on a corte with none (or from before v0.151.0).
  */
 function refundBlocks(report: ShiftReport): TicketBlock[] {
   const listed = report.dish_refund_items ?? [];

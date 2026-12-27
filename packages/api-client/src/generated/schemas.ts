@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.150.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.151.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1085,7 +1085,7 @@ export interface DishCostDetail {
 
 export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr';
 /**
- * Since v0.150.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid.
+ * Since v0.151.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid.
  */
 export interface DishRefund {
   /** `DishRefundData.amount`, as given back. */
@@ -3961,7 +3961,7 @@ export interface TipPaidReversed {
   payment_id: string;
   /** The `tip_payout` movement that paid the tip. */
   payout_id: string;
-  /** The payment's `reversal.at`; since v0.150.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`. */
+  /** The payment's `reversal.at`; since v0.151.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`. */
   reversed_at: string;
   /** The waiter the payout paid (`CashMovement.from_staff_id`). Named in `ShiftReport.staff_names`. */
   staff_id: string;
@@ -4019,18 +4019,18 @@ export interface ShiftReport {
   /** Centavos, >= 0. */
   discounts: Centavos;
   /**
-   * Since v0.150.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.
+   * Since v0.151.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.
    * @maxItems 50
    */
   dish_refund_items?: DishRefund[];
   /**
-   * Since v0.150.0 (#1679): how many refunds beyond the 50 listed are left out.
+   * Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.
    * @minimum 0
    */
   dish_refund_items_omitted?: number;
-  /** Since v0.150.0 (#1679): the tips those refunds gave back too. */
+  /** Since v0.151.0 (#1679): the tips those refunds gave back too. */
   dish_refund_tips?: Centavos;
-  /** Since v0.150.0 (#1679, proposed, recommended default "devolver-platillo"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed "Devoluciones". */
+  /** Since v0.151.0 (#1679, proposed, recommended default "devolver-platillo"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed "Devoluciones". */
   dish_refunds?: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;

@@ -1,5 +1,5 @@
 {
-  "about": "#1673 (proposed, recommended default, waiter loop r22, design addition to 08 section 5.6): which kitchen tickets a \"Rehacer\" (a `line_remade` event) replaces. A remake replaces its dish's first ticket while no counted \"Listo\" names the dish (the server marked none `unproven` unless vouched, and no person the staff list shows without pos.kitchen; none that \"Volver a cocina\" took back), or, when its `data.replaces` names an earlier remake of the same dish, that remake's REHACER ticket while no counted \"Listo\" names it in `remake_ids`. Only a remake that counts (not marked `unproven` unless vouched) replaces; a pointer that names nothing valid, or that would close a loop, replaces nothing. A \"Listo\" names a line only in its canonical spelling. `ready` (none when absent): the replaced dishes whose every REHACER still standing has its counted \"Listo\", which the floor's tile reads as ready. `count` is the corte's remakes (`remake_totals`): replacing or not, each remake counts once. Read by packages/pos-core/tests/test_remake_replaces_1673.py (tamal_pos_core.remake_replaces) and apps/app/src/local/remakeReplaces.vectors.test.ts (the tablet), in every order of arrival. Both lines were sent; `staff`: each person with whether they hold pos.kitchen.",
+  "about": "#1673 (proposed, recommended default, waiter loop r22, design addition to 08 section 5.6): which kitchen tickets a \"Rehacer\" (a `line_remade` event) replaces. A remake replaces its dish's first ticket while no counted \"Listo\" names the dish (the server marked none `unproven` unless vouched, and no person the staff list shows without pos.kitchen; none that \"Volver a cocina\" took back), or, when its `data.replaces` names an earlier remake of the same dish, that remake's REHACER ticket while no counted \"Listo\" names it in `remake_ids`. Only a remake that counts (not marked `unproven` unless vouched) replaces; a pointer that names nothing valid, or that would close a loop, replaces nothing. A \"Listo\" names a line only in its canonical spelling. `ready` (none when absent): the replaced dishes whose every REHACER still standing has its counted \"Listo\", which the floor's tile reads as ready. `count` is the corte's remakes (`remake_totals`): replacing or not, each remake counts once. Read by packages/pos-core/tests/test_remake_replaces_1673.py (tamal_pos_core.remake_replaces) and apps/app/src/local/remakeReplaces.vectors.test.ts (the tablet), in every order of arrival. Both lines were sent; `staff`: each person with whether they hold pos.kitchen. #1685: a counted `served` (not marked `unproven` unless vouched) finishes what it served like a counted \"Listo\": each remake it names in `remake_ids`, and the first ticket of each dish it names in `line_ids` unless it also names a remake of that dish in `remake_ids` (then it served that REHACER, not the first ticket); canonical spelling only.",
   "people": {
     "cook": "00000000-0000-0000-0000-00000000c001",
     "waiter": "00000000-0000-0000-0000-00000000c002",
@@ -20,7 +20,9 @@
     "C1": "abcdef00-0000-4000-8000-0000000001c1",
     "V1": "abcdef00-0000-4000-8000-0000000001d1",
     "V2": "abcdef00-0000-4000-8000-0000000001d2",
-    "X9": "abcdef00-0000-4000-8000-0000000001b9"
+    "X9": "abcdef00-0000-4000-8000-0000000001b9",
+    "S1": "abcdef00-0000-4000-8000-0000000001a1",
+    "S2": "abcdef00-0000-4000-8000-0000000001a2"
   },
   "spelling": "An id written \"M1!upper\" is the id of M1 in capitals.",
   "cases": [
@@ -347,6 +349,167 @@
         }
       ],
       "expect": { "first": [], "remakes": ["M1"], "replacing": ["M3"], "count": 3 }
+    },
+    {
+      "name": "#1685 Rehacer of a dish served with no Listo (a bar drink) is a ticket of its own",
+      "events": [
+        { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L1"] } },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 a dish served after its Listo was taken back: the Rehacer is a ticket of its own",
+      "events": [
+        { "id": "K1", "kind": "kitchen_ready", "by": "cook", "data": { "line_ids": ["L1"] } },
+        { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L1"] } },
+        { "id": "C1", "kind": "kitchen_recalled", "by": "cook", "data": { "event_ids": ["K1"] } },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 serving the ticket's other dish does not stop the replacement",
+      "events": [
+        { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L2"] } },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "count": 1 }
+    },
+    {
+      "name": "#1685 a served the server could not prove does not stop the replacement",
+      "events": [
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "unproven": true,
+          "data": { "line_ids": ["L1"] }
+        },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "count": 1 }
+    },
+    {
+      "name": "#1685 a served the server could not prove counts once a manager vouches for it",
+      "events": [
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "unproven": true,
+          "data": { "line_ids": ["L1"] }
+        },
+        { "id": "V1", "kind": "event_vouched", "by": "manager", "data": { "event_id": "S1" } },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 a served naming the dish in another spelling is not the dish's",
+      "events": [
+        { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L1!upper"] } },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "count": 1 }
+    },
+    {
+      "name": "#1685 serving the replacing REHACER does not bring the first ticket back",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        {
+          "id": "K1",
+          "kind": "kitchen_ready",
+          "by": "cook",
+          "data": { "line_ids": [], "remake_ids": ["M1"] }
+        },
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "data": { "line_ids": ["L1"], "remake_ids": ["M1"] }
+        }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "ready": ["L1"], "count": 1 }
+    },
+    {
+      "name": "#1685 a second Rehacer after the first REHACER was served (no Listo) is a ticket of its own",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "data": { "line_ids": ["L1"], "remake_ids": ["M1"] }
+        },
+        {
+          "id": "M2",
+          "kind": "line_remade",
+          "by": "waiter",
+          "data": { "line_id": "L1", "replaces": "M1" }
+        }
+      ],
+      "expect": { "first": ["L1"], "remakes": [], "replacing": ["M1"], "count": 2 }
+    },
+    {
+      "name": "#1685 one served for the table: it serves one dish's first ticket and the other's REHACER",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L2" } },
+        {
+          "id": "K1",
+          "kind": "kitchen_ready",
+          "by": "cook",
+          "data": { "line_ids": [], "remake_ids": ["M1"] }
+        },
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "data": { "line_ids": ["L1", "L2"], "remake_ids": ["M1"] }
+        },
+        { "id": "M2", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": ["L2"], "remakes": [], "replacing": ["M1"], "ready": ["L2"], "count": 2 }
+    },
+    {
+      "name": "#1685 a served naming the REHACER in another spelling serves the dish's first ticket",
+      "events": [
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "data": { "line_ids": ["L1"], "remake_ids": ["M1!upper"] }
+        },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 a line id in remake_ids names no remake: the served is the dish's first ticket",
+      "events": [
+        {
+          "id": "S1",
+          "kind": "served",
+          "by": "waiter",
+          "data": { "line_ids": ["L1"], "remake_ids": ["L1"] }
+        },
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
+    },
+    {
+      "name": "#1685 an app before 0.15.0 serves a replaced dish naming no REHACER: read as its first ticket served",
+      "events": [
+        { "id": "M1", "kind": "line_remade", "by": "waiter", "data": { "line_id": "L1" } },
+        {
+          "id": "K1",
+          "kind": "kitchen_ready",
+          "by": "cook",
+          "data": { "line_ids": [], "remake_ids": ["M1"] }
+        },
+        { "id": "S1", "kind": "served", "by": "waiter", "data": { "line_ids": ["L1"] } }
+      ],
+      "expect": { "first": [], "remakes": [], "replacing": [], "count": 1 }
     }
   ]
 }

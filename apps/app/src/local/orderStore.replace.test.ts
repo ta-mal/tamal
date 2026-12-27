@@ -2,6 +2,7 @@ import type { Permission, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
+import { servedTargets } from '../modules/pos/floor/kitchenWait';
 import type { PrintDriver, PrintJob } from '../print/queue';
 import { applySnapshot } from './apply';
 import { AGUA, ANA, GRINGA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
@@ -191,5 +192,46 @@ describe('Rehacer on a dish still open in Cocina replaces its ticket (#1673)', (
       [false, true],
       [true, true],
     ]);
+  });
+});
+
+describe('a Rehacer of a dish already served is a REHACER of its own (#1685)', () => {
+  it('served with no Listo (as a bar serves its drinks): no REEMPLAZA, the first ticket stays', async () => {
+    const t = await tablet();
+    const { orderId, gringa } = await sentTable(t, false);
+    await t.commands.markServed(orderId, [gringa]);
+
+    const { paper } = await remake(t, orderId, gringa, 'Sin cebolla');
+
+    expect(paper).not.toContain('REEMPLAZA');
+    const { pending } = await wall(t, orderId);
+    expect(pending.map((x) => [x.remakeIds.length, x.remake?.replaces ?? null])).toEqual([
+      [0, null],
+      [1, false],
+    ]);
+  });
+
+  it('serving the REHACER that replaced the dish keeps the first ticket replaced', async () => {
+    const t = await tablet();
+    const { orderId, gringa } = await sentTable(t, false);
+    const one = await remake(t, orderId, gringa, 'Sin cebolla');
+    await t.commands.markKitchenReady(orderId, COCINA.id, [], [one.event?.id ?? '']);
+    const order = await readOrder(t.db, orderId);
+    const kitchen = await readKitchenStaff(t.db);
+    const targets = servedTargets(order === null ? [] : [order], NOW, STATIONS, kitchen);
+    expect(targets).toEqual([{ orderId, lineIds: [gringa], remakeIds: [one.event?.id] }]);
+    for (const x of targets) await t.commands.markServed(x.orderId, x.lineIds, NOW, x.remakeIds);
+    const saved = await readOrder(t.db, orderId);
+    expect(saved?.events?.filter((e) => e.kind === 'served').map((e) => e.data)).toEqual([
+      { line_ids: [gringa], remake_ids: [one.event?.id] },
+    ]);
+    const { pending, listas } = await wall(t, orderId);
+    expect(pending).toHaveLength(0);
+    expect(listas.filter((x) => x.replaced && !x.remake)).toHaveLength(1);
+
+    // Another Rehacer after it went to the table: a REHACER of its own.
+    const two = await remake(t, orderId, gringa, 'Sin queso');
+    expect(two.paper).not.toContain('REEMPLAZA');
+    expect((await wall(t, orderId)).pending.map((x) => x.remake?.replaces)).toEqual([false]);
   });
 });

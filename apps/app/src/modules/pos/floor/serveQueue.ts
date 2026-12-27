@@ -13,11 +13,18 @@
 export interface ServeTarget {
   orderId: string;
   lineIds: string[];
+  /** #1685: the REHACERs it serves of a dish a "Rehacer" replaced (`served.data.remake_ids`). */
+  remakeIds?: string[] | undefined;
 }
 
 /** What a mark needs of the tapper's order commands. */
 export interface ServeCommands {
-  markServed(orderId: string, lineIds: readonly string[], tappedAt?: number): Promise<unknown>;
+  markServed(
+    orderId: string,
+    lineIds: readonly string[],
+    tappedAt?: number,
+    remakeIds?: readonly string[],
+  ): Promise<unknown>;
 }
 
 export interface ServeQueue {
@@ -45,7 +52,7 @@ export function createServeQueue(
       const save = () => {
         // `async` turns a throw at once into a rejection, so it cannot stop the other orders.
         void Promise.allSettled(
-          targets.map(async (t) => by.markServed(t.orderId, t.lineIds, tappedAt)),
+          targets.map(async (t) => by.markServed(t.orderId, t.lineIds, tappedAt, t.remakeIds)),
         ).then((results) => {
           const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
           const first = results.find((r) => r.status === 'rejected');

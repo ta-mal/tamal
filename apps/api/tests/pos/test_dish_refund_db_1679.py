@@ -1,4 +1,4 @@
-"""#1679 (contract v0.150.0, proposed, recommended default "devolver-platillo"), in the database.
+"""#1679 (contract v0.151.0, proposed, recommended default "devolver-platillo"), in the database.
 
 "Devolver un platillo" on a closed bill is a `dish_refunded` event pushed like any other fact:
 

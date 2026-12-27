@@ -2984,7 +2984,7 @@
       },
       "DishRefund": {
         "additionalProperties": false,
-        "description": "Since v0.150.0 (#1679, proposed): one \"Devolver un platillo\" a shift's drawer paid.",
+        "description": "Since v0.151.0 (#1679, proposed): one \"Devolver un platillo\" a shift's drawer paid.",
         "properties": {
           "amount": {
             "description": "`DishRefundData.amount`, as given back.",
@@ -14738,7 +14738,7 @@
           },
           "dish_refund_items": {
             "default": [],
-            "description": "Since v0.150.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.",
+            "description": "Since v0.151.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/DishRefund"
             },
@@ -14748,14 +14748,14 @@
           },
           "dish_refund_items_omitted": {
             "default": 0,
-            "description": "Since v0.150.0 (#1679): how many refunds beyond the 50 listed are left out.",
+            "description": "Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.",
             "minimum": 0.0,
             "title": "Dish Refund Items Omitted",
             "type": "integer"
           },
           "dish_refund_tips": {
             "default": 0,
-            "description": "Since v0.150.0 (#1679): the tips those refunds gave back too.",
+            "description": "Since v0.151.0 (#1679): the tips those refunds gave back too.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Dish Refund Tips",
@@ -14763,7 +14763,7 @@
           },
           "dish_refunds": {
             "default": 0,
-            "description": "Since v0.150.0 (#1679, proposed, recommended default \"devolver-platillo\"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed \"Devoluciones\".",
+            "description": "Since v0.151.0 (#1679, proposed, recommended default \"devolver-platillo\"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed \"Devoluciones\".",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Dish Refunds",
@@ -17332,7 +17332,7 @@
             "type": "string"
           },
           "reversed_at": {
-            "description": "The payment's `reversal.at`; since v0.150.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`.",
+            "description": "The payment's `reversal.at`; since v0.151.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`.",
             "format": "date-time",
             "title": "Reversed At",
             "type": "string"
@@ -17983,7 +17983,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.150.0"
+    "version": "0.151.0"
   },
   "openapi": "3.1.0",
   "paths": {

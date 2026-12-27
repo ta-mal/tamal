@@ -1,6 +1,7 @@
 import type { Order, OrderEvent, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id } from '../../../local/fixtures.testing';
+import { replacementsAt } from '../../../local/kitchenDocs';
 import { lineOf, MINUTE, openOrderOf, T0_MS } from './orders.testing';
 import { kitchenWaitOf, servedTargets } from './kitchenWait';
 
@@ -63,8 +64,42 @@ describe('a replaced dish on the floor (#1673)', () => {
     });
     const done = orderOf([sent, remake, readyRest, readyRemake(remake)]);
     expect(tile(done)).toEqual({ state: 'ready' });
+    // #1685: the tap names the REHACER it serves, so the first ticket it replaced stays replaced.
     expect(servedTargets([done], now, STATIONS, STAFF)).toEqual([
-      { orderId: done.id, lineIds: [line(1), line(2)] },
+      { orderId: done.id, lineIds: [line(1), line(2)], remakeIds: [remake.id] },
+    ]);
+  });
+
+  it('serving the REHACER keeps its first ticket replaced on Cocina (#1685)', () => {
+    const done = orderOf([sent, remake, readyRest, readyRemake(remake)]);
+    const [target] = servedTargets([done], now, STATIONS, STAFF);
+    if (target === undefined) throw new Error('the tile offers no "Lista para servir"');
+    const mark = ev(
+      'served',
+      13,
+      { line_ids: target.lineIds, remake_ids: target.remakeIds },
+      WAITER,
+    );
+    const served: Order = { ...done, events: [...(done.events ?? []), mark] };
+    const after = replacementsAt(served, STAFF, STATIONS, now);
+    expect([...after.firstTickets]).toEqual([line(1)]);
+    expect([...after.replacing]).toEqual([remake.id]);
+    // A Rehacer after it went to the table (naming that REHACER, as the tablet does) is a REHACER
+    // of its own.
+    const third = ev(
+      'line_remade',
+      14,
+      { line_id: line(1), station_id: KITCHEN, replaces: remake.id },
+      WAITER,
+    );
+    const again = { ...served, events: [...(served.events ?? []), third] };
+    expect([...replacementsAt(again, STAFF, STATIONS, now).replacing]).toEqual([remake.id]);
+  });
+
+  it('a chain names only its REHACER still standing (#1685)', () => {
+    const done = orderOf([sent, remake, second, readyRest, readyRemake(second)]);
+    expect(servedTargets([done], now, STATIONS, STAFF)).toEqual([
+      { orderId: done.id, lineIds: [line(1), line(2)], remakeIds: [second.id] },
     ]);
   });
 

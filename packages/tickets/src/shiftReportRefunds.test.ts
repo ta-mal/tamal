@@ -60,7 +60,7 @@ describe('dish refunds on the printed corte (#1679)', () => {
     expect(text).toContain('Y 2 más sin listar');
   });
 
-  it('prints nothing on a corte with none (or one from before v0.150.0)', () => {
+  it('prints nothing on a corte with none (or one from before v0.151.0)', () => {
     expect(printed({})).not.toContain('Devoluciones');
     expect(printed({ dish_refunds: centavos(0), dish_refund_items: [] })).not.toContain(
       'Devoluciones',
