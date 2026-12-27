@@ -119,6 +119,32 @@ describe('a dish with an allergy on the kitchen ticket (#1547)', () => {
     expect(out).toContain('ALERGIA: CACAHUATE');
   });
 
+  it('a "NO PREPARAR" slip of a marked table rings no alarm: nothing is cooked', () => {
+    const mark = {
+      id: '00000000-0000-0000-0000-0000000000a3',
+      kind: 'table_allergy',
+      at: '2026-12-01T13:30:00-06:00',
+      by: first.created_by,
+      device_id: first.device_id,
+      note: null,
+      data: { allergens: ['peanut'] },
+    } as const;
+    const order: Order = { ...SAMPLE_OPEN_ORDER, lines: [first], events: [mark] };
+    const out = text(
+      kitchenTicket({
+        order,
+        station: SAMPLE_KITCHEN,
+        lines: [],
+        voided: [first],
+        addition: false,
+        sentAt: '2026-12-01T13:40:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).not.toContain(paper.kitchen.allergyBanner);
+    expect(out).not.toContain('ALERGIA:');
+  });
+
   it('a ticket with no allergy has no banner', () => {
     expect(text(ticketWith([first, second]))).not.toContain(paper.kitchen.allergyBanner);
   });

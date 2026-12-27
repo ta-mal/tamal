@@ -10,6 +10,7 @@ import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { checkedAllergies, type KitchenStaff } from '../modules/pos/order/allergy';
 import { kitchenTickets } from './kitchenDocs';
+import { saved } from './orderDocs';
 import { createOrderCommands } from './orderStore';
 import { readKitchenOrders, readOrder } from './queries';
 import { carriedTableAllergy } from './tableAllergyDocs';
@@ -190,6 +191,40 @@ describe('a table allergy reaches every dish in the kitchen (#1775)', () => {
     const bare = { events: [mark(3, [], '')] };
     expect(carriedTableAllergy(bare, { events: [] })).toEqual([{ allergens: [], note: null }]);
     expect(carriedTableAllergy(bare, target)).toEqual([]);
+  });
+
+  it('a mark this tablet wrote on a bill folded away meanwhile reaches the open bill', async () => {
+    const { db, commands } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: GRINGA.id },
+    );
+    const other = await commands.addDish(
+      { orderId: null, tableId: id(402) },
+      { menuItemId: GRINGA.id },
+    );
+    await commands.mergeOrders(other.id, open.id);
+    // The mark this tablet wrote on the other bill before it heard of the fold.
+    const folded = (await readOrder(db, other.id)) ?? other;
+    expect(folded.status).toBe('cancelled');
+    const late = saved(folded, folded.updated_at, {}, [
+      {
+        id: id(995),
+        kind: 'table_allergy',
+        at: folded.updated_at,
+        by: ANA.id,
+        device_id: id(900),
+        note: 'Fresa',
+        data: { allergens: ['peanut'] },
+      },
+    ]);
+    await db.batch([
+      { sql: `UPDATE pos_order SET doc = ? WHERE id = ?`, params: [JSON.stringify(late), late.id] },
+    ]);
+    expect(await commands.rescueStrandedDishes()).toEqual([open.id]);
+    const after = (await readOrder(db, open.id)) ?? open;
+    expect(tableAllergyOf(after)).toMatchObject({ allergens: ['peanut'], others: ['Fresa'] });
+    expect(await commands.rescueStrandedDishes()).toEqual([]);
   });
 
   it('joining the bill into another table carries its allergy to the one that stays', async () => {

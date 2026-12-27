@@ -55,6 +55,7 @@ def _key(event: OrderEvent) -> tuple[int, str]:
 
 def table_allergy(order: Order) -> TableAllergy | None:
     """The table's allergy, or None when nobody marked one."""
+    # TODO: #1788 cap the typed words across marks, with the tablets (forged ones bury the real).
     events = sorted((e for e in order.events if e.kind is OrderEventKind.table_allergy), key=_key)
     if not events:
         return None

@@ -177,7 +177,11 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   if (input.firstMayBeMissing === true) {
     blocks.push(center(paper.kitchen.firstMayBeMissing, { bold: true }));
   }
-  if (input.lines.some((line) => line.allergy != null) || table !== null) {
+  // A slip that only says "NO PREPARAR" cooks nothing: the table's allergy is no alarm there.
+  if (
+    input.lines.some((line) => line.allergy != null) ||
+    (table !== null && input.lines.length > 0)
+  ) {
     blocks.push(center(paper.kitchen.allergyBanner, { bold: true, size: 'tall', invert: true }));
   }
   blocks.push(

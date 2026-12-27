@@ -466,7 +466,7 @@ export function mergeOrders(
         : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
   const note = joinedNote(source, target);
-  // TODO: #1780 carry the marks when only some dishes move, and on the rescue join (`foldRescue`).
+  // TODO: #1780 carry the marks when only some dishes move to another table.
   const carried = carriedTableAllergy(source, target);
   // #1246: the name of the bill joined away is not lost when the one that stays has none (a name
   // on the order that stays is the other tablet's, and stays). Only orders with no table have one.

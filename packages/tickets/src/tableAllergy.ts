@@ -59,6 +59,7 @@ const byInstant = (a: OrderEvent, b: OrderEvent): number =>
   Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** The table's allergy, or null when nobody marked one. */
+// TODO: #1788 cap the typed words across marks, with the server, so forged ones cannot bury the real.
 export function tableAllergyOf(order: Pick<Order, 'events'>): TableAllergy | null {
   const events = (order.events ?? []).filter((e) => e.kind === 'table_allergy').sort(byInstant);
   if (events.length === 0) return null;
