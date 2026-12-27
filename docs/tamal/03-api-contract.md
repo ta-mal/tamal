@@ -1,14 +1,21 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.142.0** (`API_VERSION` 0.142.0; v0.142.0, 2026-12-26, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.144.0** (`API_VERSION` 0.144.0; v0.144.0, 2026-12-26, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1658's `kitchen_recalled`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
-`20261226230000_pos_order_pickup.sql` (after #1662's `20261226180000` and open PRs #1665's `20261226200000` and #1670's
-`20261226220000`); minimum app version 0.12.0 (an older tablet's Cocina would show it at once); 0.139.0 went to #1667 and open PRs
-#1668 and #1670 claim 0.140.0 and 0.141.0, so this takes 0.142.0;
-v0.139.0, 2026-12-26, #1469, proposed:
+`20261226230000_pos_order_pickup.sql` (after #1665's `20261226200000` and open PR #1670's `20261226220000`); minimum app version
+0.12.0 (an older tablet's Cocina would show it at once); 0.143.0 went to #1668 and open PR #1670 claims 0.141.0, so this takes
+0.144.0;
+v0.143.0, 2026-12-26, #1666, proposed, recommended
+default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
+hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
+`GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
+counted shift is answered as before; the rule is `tamal_pos_core.blind_count.may_see_drawer_cash`, and the tablet shows the
+drawer's figure by the same rule (vectors `blind_count.json`); no schema change, no migration; minimum app unchanged (no app
+reads the device route); HEADS-UP: 0.138.0 (#1662) and 0.139.0 (#1667) are on main and 0.141.0 and 0.142.0 are claimed by open
+PRs #1670 and #1650, so this takes 0.143.0; v0.139.0, 2026-12-26, #1469, proposed:
 additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
 `PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
 `CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
@@ -701,7 +708,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders` | List orders | `reports.read` |
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
-| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` |
+| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.143.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
@@ -1233,7 +1240,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.142.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.144.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2245,8 +2252,18 @@ whose shifts are all closed, does not get that order, so the device's expected c
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
-location. It is what a cashier prints at the end of a shift when there is a network; without
-one the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
+location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.143.0, #1666, proposed,
+recommended default "conteo-ciego"; design 08 section 6.2): while a shift is open, what its
+drawer should hold (`expected_cash`, and the report it can be worked out from) is only for
+someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
+the count. A device token names nobody, so this route answers an open shift `403` `forbidden`;
+`GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
+reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
+ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
+`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). The tablet still
+holds every document the figure is summed from (the snapshot and pulls send them so it can
+work offline), so the rule hides the figure from a cashier's screen, not from someone who
+reads the tablet's own storage. Without a network the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
 `payment_shifts` as its `shifts`), which the fields above make the same for every order with a
 payment into a shift of the location. An order with none, closed or cancelled on another device
 before this one's snapshot, is not in it (see below), so the device's own sum can lack it and
@@ -3370,7 +3387,7 @@ a manager's PIN every time, no new waiter permission.
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
-### 5.12 A take-out for later (v0.142.0, #1649, proposed, recommended default "para-cuando")
+### 5.12 A take-out for later (v0.144.0, #1649, proposed, recommended default "para-cuando")
 
 A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
 The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes

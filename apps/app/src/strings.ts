@@ -1777,6 +1777,10 @@ export const S = {
       safeDropConfirm: 'Confirmar',
       safeDropOver: (cashNow: string) =>
         `Es más de lo que hay en caja (${cashNow}). Se guarda y queda marcado en el corte.`,
+      // #1666 (proposed, "conteo-ciego"): to one who does not see the drawer, after the save,
+      // in words with no amount, so the count stays blind
+      safeDropOverSaved:
+        'El retiro fue de más de lo que debería haber en caja. Se guardó y queda marcado en el corte.',
       // DECISION (proposed, recommended default, 2026-12-24, #1449 "entrega-caja"): the cash a
       // waiter takes at the table is handed over to the cashier, who receives it here; until then
       // it is not in the drawer's count and not a shortage.

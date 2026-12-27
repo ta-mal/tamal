@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from merge_rig import merged
-from pairing_rig import CENTRO, Pairing
+from pairing_rig import CENTRO, OWNER, Pairing
 from push_rig import T0, Rig, at
 from route_rig import auth, give_token
 from sales_rig import LUPITA, day_sales, gap, held_seq
@@ -61,7 +61,11 @@ def test_a_cleared_merge_is_no_ticket_in_the_report_but_its_payment_is_money(
     assert gap(rig, a.id) == "held: merged_into"
 
     def report() -> p.ShiftReport:
-        got = qr.api.get(f"/v1/pos/shifts/{shift.id}/report", headers=auth(token))
+        # #1666 (the blind count): the shift is open, so its corte is the owner's, not the tablet's
+        assert (
+            qr.api.get(f"/v1/pos/shifts/{shift.id}/report", headers=auth(token)).status_code == 403
+        )
+        got = qr.api.get(f"/v1/shifts/{shift.id}", headers=qr.bearer(OWNER))
         assert got.status_code == 200, got.text
         return p.ShiftReport.model_validate(got.json())
 

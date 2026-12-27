@@ -16,9 +16,16 @@ interface Props {
   cashNow: Centavos | null;
   /** The float that stands: "Todo menos fondo" leaves it in the drawer. */
   float: Centavos;
+  /**
+   * #1666 (proposed, "conteo-ciego"): the person may see what the drawer should hold
+   * (`maySeeDrawerCash`, `pos.reopen`). Without it the sheet shows no figure of the drawer.
+   */
+  seesCash: boolean;
   /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */
   authority: Authority | null;
   onSave: (input: { amount: number; approval?: Approval }) => Promise<unknown>;
+  /** #1666: a drop saved by one who does not see the drawer was more than it held. */
+  onSavedOver?: () => void;
   onClose: () => void;
 }
 
@@ -27,8 +34,23 @@ interface Props {
  * The amount is a chip ($500, $1,000, $2,000, or all but the float) or typed, then Confirmar:
  * 3 taps, no reason to pick, nothing to type. A drop of more than the drawer holds is said in
  * words and still saved (the server stores it and the corte flags it).
+ *
+ * #1666 (proposed, recommended default "conteo-ciego"; design 08 section 6.2): for someone who
+ * may not see the drawer (a cashier) the sheet keeps the count blind: no "Efectivo en caja
+ * ahora", "Todo menos fondo" without its amount (the list of movements shows it once saved), and
+ * no warning while typing (a warning that came and went with the amount would tell the drawer by
+ * trying amounts): a drop of more than the drawer held is said in words, with no amount, after
+ * it is saved (`onSavedOver`).
  */
-export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Props) {
+export function SafeDropSheet({
+  cashNow,
+  float,
+  seesCash,
+  authority,
+  onSave,
+  onSavedOver,
+  onClose,
+}: Props) {
   // the chip tapped, by key: "Todo menos fondo" follows the drawer while the sheet is open
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -36,6 +58,7 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const otherId = useId();
+  // TODO: #1669 "Todo menos fondo" records expected less float, so a shortage moves to the safe
   const choices = dropChoices(cashNow, float).map((c) => ({
     ...c,
     key: c.rest ? 'rest' : String(c.amount),
@@ -44,6 +67,10 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
   const amount = chip?.amount ?? (typed.trim() === '' ? null : parsePesos(typed));
   const ready = amount !== null && amount > 0;
   const over = ready && cashNow !== null && amount > cashNow;
+  const saved = () => {
+    if (over && !seesCash) onSavedOver?.();
+    onClose();
+  };
   const save = () => {
     if (!ready || inFlight.current) {
       if (!ready) setError(S.pos.errors.invalid_amount);
@@ -51,7 +78,7 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
     }
     inFlight.current = true;
     setBusy(true);
-    onSave({ amount }).then(onClose, (failure: unknown) => {
+    onSave({ amount }).then(saved, (failure: unknown) => {
       setError(messageOf(failure));
       setBusy(false);
       inFlight.current = false;
@@ -60,7 +87,9 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
   return (
     <Sheet
       title={T.safeDrop}
-      subtitle={`${T.cashNow}: ${cashNow === null ? '—' : formatCentavos(cashNow)}`}
+      {...(seesCash
+        ? { subtitle: `${T.cashNow}: ${cashNow === null ? '—' : formatCentavos(cashNow)}` }
+        : {})}
       onClose={onClose}
       footer={
         <>
@@ -95,7 +124,7 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
               }}
             >
               {choice.rest ? T.safeDropRest : formatCentavos(choice.amount)}
-              {choice.rest && <small>{formatCentavos(choice.amount)}</small>}
+              {choice.rest && seesCash && <small>{formatCentavos(choice.amount)}</small>}
             </button>
           ))}
         </div>
@@ -119,7 +148,7 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
           />
         </div>
         <p className="cash-note">{T.safeDropHint}</p>
-        {over && (
+        {over && seesCash && (
           <p className="alert alert-warning" role="status" data-testid="safe-drop-over">
             {T.safeDropOver(formatCentavos(cashNow))}
           </p>
@@ -131,7 +160,7 @@ export function SafeDropSheet({ cashNow, float, authority, onSave, onClose }: Pr
             onApproved={async (manager, keys) => {
               if (!ready) return;
               await onSave({ amount, approval: { staffId: manager.id, keys } });
-              onClose();
+              saved();
             }}
           />
         )}

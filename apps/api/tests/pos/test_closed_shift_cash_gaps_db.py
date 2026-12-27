@@ -47,7 +47,7 @@ def test_a_second_receipt_of_the_same_cash_is_stored_and_flagged(day: Day) -> No
     assert result.outcome.value == "applied", result
     assert p.SyncFlag.duplicate_hand_in in result.flags
     # both are in the drawer's count: the drawer without the cash corrects its receipt
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{following.id}/report")
+    seen = day.report_get(day.centro, following.id)
     report = p.ShiftReport.model_validate(seen.json())
     assert report.expected_cash == following.opening_float + 2 * LEFT
     flags = {m.id: m.flags for m in report.cash_movements}
