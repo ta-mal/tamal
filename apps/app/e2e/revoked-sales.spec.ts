@@ -33,7 +33,8 @@ async function holdPush(page: Page): Promise<void> {
       return Promise.resolve(
         new Response(JSON.stringify({ error }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' },
+          // tried again at the next poll, not after a pause that grows (#1724, `keepSalesOnTablet`)
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },
         }),
       );
     };
