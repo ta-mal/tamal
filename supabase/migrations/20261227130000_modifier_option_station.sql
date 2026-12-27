@@ -1,6 +1,6 @@
 -- #1725 (proposed, recommended default "combo-por-estacion", waiter loop r31): a combo's option names
 -- its own station ("Sale por: Barra"), so the drink of a kids' combo goes to Barra and its dish to
--- Cocina. `ModifierOption.station_id` (contract v0.167.0).
+-- Cocina. `ModifierOption.station_id` (contract v0.171.0).
 --
 -- A modifier option is the tenant's and a station is a location's: the option keeps one station
 -- (any of the tenant's), and the POS snapshot sends it only to the devices of that station's

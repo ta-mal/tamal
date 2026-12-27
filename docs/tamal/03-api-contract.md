@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.167.0** (`API_VERSION` 0.167.0; v0.167.0, 2026-12-27, #1725, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.171.0** (`API_VERSION` 0.171.0; v0.171.0, 2026-12-27, #1725, proposed, recommended
 default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
 (`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
 dish's station) and a line's modifier carries it when it differs from the station the dish goes to on the selling device
@@ -8,8 +8,14 @@ dish's station) and a line's modifier carries it when it differs from the statio
 gets its part of a combo, and a "Listo", a Rehacer and a cancellation are per part; see section 5.14; shared vectors
 `combo_parts.json`; migration `20261227130000_modifier_option_station.sql`; minimum app 0.27.0 (an app before it sends the
 whole combo to the dish's station, so Barra never hears about the drink, shows the whole combo on Barra's screen, and its
-Cocina screen and tile read the combo ready once Barra marks only the drink; 0.166.0 and app
-0.26.0 are #1714's, so this takes 0.167.0 and app 0.27.0); v0.166.0, 2026-12-27, #1714, proposed, recommended
+Cocina screen and tile read the combo ready once Barra marks only the drink; app 0.26.0 is
+#1714's; 0.169.0 (#1736) is on main and open PRs #1735 and #1746 claim 0.168.0 and 0.170.0, so this takes 0.171.0 (it was
+0.167.0) and app 0.27.0); v0.169.0, 2026-12-27, #1736, proposed, recommended
+default "caja-con-fondo" (waiter loop r33): additive `GET /v1/locations/{id}/staff-today` (`StaffToday`, `StaffTodayList`), who
+typed a PIN at the location this business day, answered only to who may reopen (`pos.reopen`), see "Who works today"; no
+migration; minimum app unchanged (0.26.0); 0.166.0 (#1714) is on main and 0.167.0 and 0.168.0 are claimed by open PRs #1729
+and #1735, so this takes 0.169.0;
+v0.166.0, 2026-12-27, #1714, proposed, recommended
 default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
 back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
 not voided and not replaced, so a send wins over a hold in any order of arrival; section 5.13; migration
@@ -949,6 +955,17 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | PATCH | `/v1/staff/{id}` | Update a staff member | `staff.manage` |
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
+| GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+
+**Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
+Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
+who typed their PIN on a device of the location during its business day (a PIN session: the POS's
+sign-in), once, at their first session of the day (`since`, the device's clock), the first in
+first, a tie by name, then id; a session the server flagged `identity_unverified` counts for nobody.
+Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with their own account or
+a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
+`staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
+is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
 
 **Settings**
 
@@ -3679,7 +3696,7 @@ A waiter keeps a dish back from the send (the mains while the starters go): the 
 5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors
    `packages/pos-core/tests/vectors/line_hold.json`).
 
-### 5.14 A combo's parts at their own stations (v0.167.0, #1725, proposed, recommended default "combo-por-estacion")
+### 5.14 A combo's parts at their own stations (v0.171.0, #1725, proposed, recommended default "combo-por-estacion")
 
 A combo is a dish with modifier groups (a kids' menu: Platillo, Bebida, Postre). Its drink is made
 at Barra, its dish at Cocina.

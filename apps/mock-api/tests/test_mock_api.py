@@ -61,6 +61,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/settings", {}),
     ("/v1/locations", {}),
     (f"/v1/locations/{LOC}", {}),
+    (f"/v1/locations/{LOC}/staff-today", {}),  # #1736: the owner, by default
     ("/v1/staff", {}),
     (f"/v1/staff/{demo.ANA}", {}),
     ("/v1/devices", {}),
@@ -1183,7 +1184,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.167.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.171.0"
     assert health.min_app_version == "0.1.0"
 
 

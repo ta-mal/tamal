@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.167.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.171.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -488,7 +488,7 @@ export interface ModifierOption {
   /** Integer centavos (MXN). */
   price_delta?: Centavos;
   sort_order?: number;
-  /** Since v0.167.0 (#1725, proposed, recommended default "combo-por-estacion"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. */
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. */
   station_id?: string | null;
 }
 
@@ -1905,7 +1905,7 @@ export interface LineModifier {
    * @maximum 9999
    */
   qty?: number;
-  /** Since v0.167.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed. The price, IVA and money of the line do not change. */
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed. The price, IVA and money of the line do not change. */
   station_id?: string | null;
 }
 
@@ -2288,7 +2288,7 @@ export interface ModifierOptionInput {
   /** Integer centavos (MXN). */
   price_delta?: Centavos;
   sort_order?: number;
-  /** Since v0.167.0 (#1725, proposed, recommended default "combo-por-estacion"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. One of the tenant's stations, else `422 options`; null or left out: the item's station. */
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): where this option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own station, as before. A station belongs to one location: the POS snapshot sends it only to the devices of that location (null to the others, so the option goes with the item there). The price is the item's and the option's as before: a part has no price of its own. One of the tenant's stations, else `422 options`; null or left out: the item's station. */
   station_id?: string | null;
 }
 
@@ -4331,6 +4331,35 @@ export interface StaffSession {
   staff_id: string;
   /** Bearer token, used where `userAuth` is asked for. */
   token: string;
+}
+
+/**
+ * Since v0.169.0 (#1736, proposed, recommended default "caja-con-fondo"): a person who
+ * typed their PIN on a device of the location during its business day (a PIN session, the
+ * POS's sign-in). Names a person, never money.
+ */
+export interface StaffToday {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  display_name: string;
+  role: Role;
+  /** Their first PIN session of the business day, by the device's clock. */
+  since: string;
+  staff_id: string;
+}
+
+/**
+ * Since v0.169.0 (#1736, proposed, "caja-con-fondo"): who works today at a location (a
+ * manager's "Hoy trabajan" on Caja), the first in first; a tie by name, then id.
+ */
+export interface StaffTodayList {
+  /** The location's business day now (its time zone and `business_day_cutoff`). */
+  business_date: string;
+  /** @maxItems 500 */
+  items: StaffToday[];
+  location_id: string;
 }
 
 export interface StaffUpdate {

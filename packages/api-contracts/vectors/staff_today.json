@@ -1,0 +1,12 @@
+{
+ "about": "#1736 (proposed, recommended default \"caja-con-fondo\"; waiter loop r33). Who is told who works today (Caja's \"Hoy trabajan\", `GET /v1/locations/{id}/staff-today`): only someone who may reopen (`pos.reopen`: an owner, an admin or a manager). `permissions` is what a PIN session of `role` holds on the tablet (`pin_session_permissions`). The server (`tamal_pos_core.staff_today.may_see_staff_today`) and the tablet (`apps/app/src/local/staffToday.ts`) test themselves against these cases; the Python test proves the permission lists are current.",
+ "cases": [
+  {"role": "owner", "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "admin", "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "manager", "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "cashier", "sees": false, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "sees": false, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "sees": false, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen", "pos.sold_out"]},
+  {"role": "support", "sees": false, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]}
+ ]
+}

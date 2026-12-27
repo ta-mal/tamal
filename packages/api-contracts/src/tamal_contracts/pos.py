@@ -175,7 +175,7 @@ class LineModifier(Model):
     qty: Count = Field(default=1, description="How many times the option was taken.")
     station_id: UUID | None = Field(
         default=None,
-        description="Since v0.167.0 (#1725, proposed, recommended default "
+        description="Since v0.171.0 (#1725, proposed, recommended default "
         '"combo-por-estacion"): the station this part of the dish goes to, copied from '
         "`ModifierOption.station_id` when the line was sold, only when it is another than the "
         "station the line goes to on that device (its own when the device knows it, else the "

@@ -274,7 +274,7 @@ class IngredientEffect(Model):
 
 
 _OPTION_STATION = (
-    'Since v0.167.0 (#1725, proposed, recommended default "combo-por-estacion"): where this '
+    'Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): where this '
     "option's part of the dish is made ('Sale por: Barra'), so each part of a combo goes to its "
     "own station: the drink of a kids' combo to Barra, its dish to Cocina. Null: the item's own "
     "station, as before. A station belongs to one location: the POS snapshot sends it only to "
