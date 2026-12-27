@@ -67,6 +67,13 @@ class _TakenBack:
 
 
 def _taken_back(order: Order, staff: Staff, vouched: frozenset[UUID]) -> _TakenBack:
+    # A dish recall keeps, per counted "Listo" it names, only the lines that "Listo" names: the
+    # work stays in step with the order's real events and lines, however long the lists pushed.
+    ready = {
+        event.id: _named(event.data.get("line_ids"))
+        for event in order.events
+        if event.kind is OrderEventKind.kitchen_ready and _counts(event, staff, vouched)
+    }
     whole: set[UUID] = set()
     lines: dict[UUID, set[UUID]] = {}
     for event in order.events:
@@ -79,7 +86,9 @@ def _taken_back(order: Order, staff: Staff, vouched: frozenset[UUID]) -> _TakenB
             continue
         dishes = _named(only)
         for target in named:
-            lines.setdefault(target, set()).update(dishes)
+            own = ready.get(target)
+            if own is not None:
+                lines.setdefault(target, set()).update(own & dishes)
     return _TakenBack(frozenset(whole), {k: frozenset(v) for k, v in lines.items()})
 
 

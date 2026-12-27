@@ -35,6 +35,14 @@ export function takenBackOf(
   kitchen: KitchenStaff,
 ): { whole: Set<string>; lines: Map<string, Set<string>> } {
   const vouched = vouchedIds(order);
+  // A dish recall keeps, per counted "Listo" it names, only the lines that "Listo" names: the work
+  // stays in step with the order's real events and lines, however long the lists pushed.
+  const ready = new Map<string, string[]>();
+  for (const event of order.events ?? []) {
+    if (event.kind === 'kitchen_ready' && marksReady(event, kitchen, vouched)) {
+      ready.set(event.id, canonicalIdsOf(event.data?.line_ids));
+    }
+  }
   const whole = new Set<string>();
   const lines = new Map<string, Set<string>>();
   for (const event of order.events ?? []) {
@@ -45,10 +53,12 @@ export function takenBackOf(
       for (const each of named) whole.add(each);
       continue;
     }
-    const dishes = canonicalIdsOf(only);
+    const dishes = new Set(canonicalIdsOf(only));
     for (const each of named) {
+      const own = ready.get(each);
+      if (own === undefined) continue;
       const taken = lines.get(each) ?? new Set<string>();
-      for (const dish of dishes) taken.add(dish);
+      for (const id of own) if (dishes.has(id)) taken.add(id);
       lines.set(each, taken);
     }
   }

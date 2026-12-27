@@ -17,6 +17,16 @@ import { useKitchenOrders } from '../../../local/useKitchen';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { CocinaTicket, tappable } from './CocinaTicket';
+import {
+  dishKey,
+  type Held,
+  keptHeld,
+  keptToggles,
+  readToggles,
+  savedToggle,
+  stillToMake,
+  type Toggle,
+} from './cocinaTaps';
 import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
@@ -37,18 +47,6 @@ const SLOW_MIN = KITCHEN_SLOW_MIN;
 const LATE_MIN = 2 * KITCHEN_SLOW_MIN;
 /** "Listo" can be taken back with "Deshacer" for this long before it is saved (#1425). */
 export const UNDO_MS = 5_000;
-
-interface Held {
-  ticket: KitchenTicketView;
-  title: string;
-  /** The "Listo" is written; the ticket stays hidden until the list drops it. */
-  saved: boolean;
-}
-
-/** #1712: one dish of one ticket on this screen. */
-function dishKey(ticket: KitchenTicketView, line: KitchenLineView): string {
-  return `${ticket.key}:${line.id}`;
-}
 
 function remembered(): string | null {
   try {
@@ -94,11 +92,14 @@ export function CocinaScreen() {
   const [listasOpen, setListasOpen] = useState(false);
   const [recalling, setRecalling] = useState<ReadonlySet<string>>(() => new Set());
   const [recalled, setRecalled] = useState<string | null>(null);
-  // #1712: dishes tapped and still saving, by `dishKey`, with the state they were tapped to.
-  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  // #1712: dishes tapped, by `dishKey`, with the state they were tapped to; `saved` once the save
+  // is done and the orders were not read again since the tap (the next read clears it).
+  const [toggled, setToggled] = useState<ReadonlyMap<string, Toggle>>(() => new Map());
   const timers = useRef(new Map<string, { timer: number; ticket: KitchenTicketView }>());
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
+  const ticketsRef = useRef<readonly KitchenTicketView[]>([]);
+  const ordersRef = useRef<unknown>(null);
 
   const commit = useCallback(async (ticket: KitchenTicketView) => {
     try {
@@ -108,8 +109,15 @@ export function CocinaScreen() {
         ticket.lineIds,
         ticket.remakeIds,
       );
-      // Saved: it stays hidden until the list itself no longer has it (no flicker back).
-      setHeld((all) => all.map((h) => (h.ticket.key === ticket.key ? { ...h, saved: true } : h)));
+      // Saved: it stays hidden until the list itself no longer has it (no flicker back), unless
+      // the list already shows it with a dish this "Listo" did not name (#1712: another screen
+      // sent one back meanwhile).
+      const live = ticketsRef.current.find((t) => t.key === ticket.key);
+      setHeld((all) =>
+        live !== undefined && stillToMake(live, ticket)
+          ? all.filter((h) => h.ticket.key !== ticket.key)
+          : all.map((h) => (h.ticket.key === ticket.key ? { ...h, saved: true } : h)),
+      );
     } catch {
       setError(K.failed);
       setHeld((all) => all.filter((h) => h.ticket.key !== ticket.key));
@@ -157,6 +165,8 @@ export function CocinaScreen() {
           ),
     [orders, stations, station, now, kitchen, weightItems, soldOutItems, serverNow],
   );
+  ticketsRef.current = tickets;
+  ordersRef.current = orders;
   const scheduled = useMemo(
     () => (orders === null ? [] : heldOrders(orders, serverNow)),
     [orders, serverNow],
@@ -189,21 +199,24 @@ export function CocinaScreen() {
   }, [recalled]);
 
   useEffect(() => {
-    const live = new Set(tickets.map((t) => t.key));
     setHeld((all) => {
-      const keep = all.filter((h) => !h.saved || live.has(h.ticket.key));
+      const keep = keptHeld(all, tickets);
       return keep.length === all.length ? all : keep;
     });
     // #1712: a dish tap shows its new state until the list itself reads it (or the ticket left).
-    const shownNow = new Map<string, boolean>();
-    for (const ticket of tickets) {
-      for (const line of ticket.lines) shownNow.set(dishKey(ticket, line), line.done);
-    }
     setToggled((all) => {
-      const keep = new Map([...all].filter(([key, done]) => shownNow.get(key) === !done));
+      const keep = keptToggles(all, tickets);
       return keep.size === all.size ? all : keep;
     });
   }, [tickets]);
+  // #1712: once its save is done, a tap shows the list's own state at the next read of the
+  // orders, even when another screen's fact keeps the list from showing what was tapped.
+  useEffect(() => {
+    setToggled((all) => {
+      const keep = readToggles(all);
+      return keep.size === all.size ? all : keep;
+    });
+  }, [orders]);
 
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
   if (stations.length === 0) return <p className="hint">{K.noStations}</p>;
@@ -268,21 +281,26 @@ export function CocinaScreen() {
   // still to make is the ticket's "Listo" (5 s "Deshacer", then Listas).
   async function dish(ticket: KitchenTicketView, line: KitchenLineView) {
     const key = dishKey(ticket, line);
-    if (toggled.has(key) || commands === null) return;
-    const doneOf = (l: KitchenLineView) => toggled.get(dishKey(ticket, l)) ?? l.done;
+    if (toggled.get(key)?.saved === false || commands === null) return;
+    const doneOf = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
     const left = ticket.lines.filter((l) => tappable(l) && !doneOf(l));
     if (!line.done && left.length === 1 && left[0]?.id === line.id) {
       ready(ticket);
       return;
     }
     setError(null);
-    setToggled((all) => new Map(all).set(key, !line.done));
+    const readAtTap = ordersRef.current;
+    setToggled((all) => new Map(all).set(key, { done: !line.done, saved: false }));
     try {
       if (line.done) {
         await commands.recallKitchenDish(ticket.orderId, ticket.stationId, line.id, line.doneBy);
       } else {
         await commands.markKitchenReady(ticket.orderId, ticket.stationId, [line.id]);
       }
+      // Saved: if the orders were read again meanwhile the list shows the truth now; else the
+      // next read does (the effect on `orders`).
+      const reread = ordersRef.current !== readAtTap;
+      setToggled((all) => savedToggle(all, key, reread));
     } catch {
       setError(line.done ? K.dishUndoFailed : K.dishFailed);
       setToggled((all) => {
@@ -463,7 +481,7 @@ export function CocinaScreen() {
                     : K.pickup(clockOf(new Date(ticket.pickupMs).toISOString(), timeZone))
                 }
                 pace={minutes >= LATE_MIN ? 'late' : minutes >= SLOW_MIN ? 'slow' : 'ok'}
-                doneOf={(line) => toggled.get(dishKey(ticket, line)) ?? line.done}
+                doneOf={(line) => toggled.get(dishKey(ticket, line))?.done ?? line.done}
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(ticket.key)}

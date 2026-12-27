@@ -19,6 +19,7 @@ from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import kitchen_ready_lines, merge_order, recalled_ready_events
+from tamal_pos_core.kitchen_recall import _taken_back
 
 COOK, COOK2, SUPPORT = UUID(int=15), UUID(int=17), UUID(int=16)
 KNOWS = replace(
@@ -153,3 +154,26 @@ def test_a_dish_recall_without_pos_kitchen_is_stored_flagged_and_counts_for_noth
     kept = next(e for e in merged.document.events if e.id == recall.id)
     assert kept.data == recall.data
     assert kitchen_ready_lines(merged.document, staff=STAFF_NOW) == {x.id for x in base.lines}
+
+
+def test_a_dish_recall_keeps_only_the_real_listo_and_its_lines_however_long_its_lists() -> None:
+    """A pushed recall naming thousands of made-up events and lines keeps, per "Listo" of the
+    order it names, only the lines that "Listo" names: nothing grows with the lists' product."""
+    base, listo = _base()
+    fakes = [str(UUID(int=10_000 + n)) for n in range(400)]
+    recall = _event(
+        2,
+        "kitchen_recalled",
+        COOK,
+        1,
+        20,
+        {
+            "event_ids": [*fakes, str(listo.id)],
+            "line_ids": [*fakes, str(base.lines[0].id)],
+        },
+    )
+    end = _push(base, recall)
+    taken = _taken_back(end, STAFF_NOW, frozenset())
+    assert taken.whole == frozenset()
+    assert dict(taken.lines) == {listo.id: frozenset({base.lines[0].id})}
+    assert kitchen_ready_lines(end, staff=STAFF_NOW) == {base.lines[1].id, base.lines[2].id}

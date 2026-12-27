@@ -4,7 +4,7 @@ import { MINUTE, T0_MS } from '../modules/pos/floor/orders.testing';
 import { GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { kitchenTickets, recordKitchenReady } from './kitchenDocs';
 import { readyTickets } from './kitchenListas';
-import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
+import { recordDishRecalled, recordKitchenRecalled, takenBackOf } from './kitchenRecall';
 import { type Actor, addLine, openOrder } from './orderDocs';
 
 /**
@@ -126,5 +126,31 @@ describe('one dish done on Cocina (#1712)', () => {
       cook(6),
     );
     expect(pending(back)[0]?.lines.map((l) => l.done)).toEqual([false, false]);
+  });
+
+  it('a dish recall naming thousands of made-up ids keeps only the real "Listo" and its dish', () => {
+    const whole = done(mesa1(), [GRINGAS, PASTOR_LINE], 3);
+    const listo = lastEvent(whole)?.id ?? '';
+    const fakes = Array.from({ length: 400 }, (_, n) => id(20_000 + n));
+    const back = recordDishRecalled(
+      whole,
+      { station_id: COCINA, event_ids: [...fakes, listo], line_id: PASTOR_LINE },
+      cook(5),
+    );
+    const recall = lastEvent(back);
+    const crafted = {
+      ...back,
+      events: (back.events ?? []).map((event) =>
+        event.id === recall?.id
+          ? { ...event, data: { ...event.data, line_ids: [...fakes, PASTOR_LINE] } }
+          : event,
+      ),
+    };
+    const taken = takenBackOf(crafted, STAFF);
+    expect([...taken.whole]).toEqual([]);
+    expect([...taken.lines].map(([event, dishes]) => [event, [...dishes]])).toEqual([
+      [listo, [PASTOR_LINE]],
+    ]);
+    expect(pending(crafted)[0]?.lineIds).toEqual([PASTOR_LINE]);
   });
 });
