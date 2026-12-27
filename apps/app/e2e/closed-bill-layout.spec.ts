@@ -12,6 +12,8 @@ import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helper
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+/** The dishes a test made, taken off the shared menu when it ends. */
+const dishIds: string[] = [];
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 
 async function makeDish(page: Page, name: string, price: number): Promise<void> {
@@ -23,6 +25,7 @@ async function makeDish(page: Page, name: string, price: number): Promise<void> 
     data: { name, category_id: first.id, price },
   });
   expect(made.ok()).toBe(true);
+  dishIds.push(((await made.json()) as { id: string }).id);
 }
 
 interface Box {
@@ -89,6 +92,12 @@ const SIZES = [
 ];
 
 test.describe('the closed bill lays out by its own column (#1784)', () => {
+  test.afterEach(async ({ request }) => {
+    for (const id of dishIds.splice(0)) {
+      await request.delete(`/v1/menu/items/${id}`, { headers: OWNER });
+    }
+  });
+
   for (const size of SIZES) {
     test(`${size.name}: names readable, nothing over anything else`, async ({ page }) => {
       test.setTimeout(120_000);
