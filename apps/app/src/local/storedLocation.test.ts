@@ -25,7 +25,13 @@ async function tabletWithLocation(value: string): Promise<LocalDb> {
   return db;
 }
 
-const UNREADABLE = ['{not json', 'null', '"Centro"', '{"timezone": 7}'];
+const UNREADABLE = [
+  '{not json',
+  'null',
+  '"Centro"',
+  '{"timezone": 7}',
+  '{"timezone": "Foo/Bar", "business_day_cutoff": "04:00:00"}',
+];
 
 describe('a location row the tablet cannot read (#1776)', () => {
   it.each(UNREADABLE)('a dish marked "por hoy" is still marked, with no end: %s', async (row) => {

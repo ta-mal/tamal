@@ -18,8 +18,6 @@ import { createSyncEngine, syncApiOf } from './sync';
 const HOUR = 3_600_000;
 const DEVICE = '00000000-0000-4000-8000-000000000900';
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** The app's client with the answers given: anything else fails as a server error. */
 function clientWith(answers: Record<string, () => Promise<unknown>>): ApiClient {
   return {
@@ -66,6 +64,10 @@ describe("the answers that set the server's clock (#1776)", () => {
 
   it('a pull page that arrives after forget() leaves the reset clock alone', async () => {
     let answer: (page: PullResponse) => void = () => undefined;
+    let asked: () => void = () => undefined;
+    const pullAsked = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
     const engine = await engineOn();
     engine.start({
       api: syncApiOf(
@@ -74,6 +76,7 @@ describe("the answers that set the server's clock (#1776)", () => {
           pullPosChanges: () =>
             new Promise<PullResponse>((resolve) => {
               answer = resolve;
+              asked();
             }),
         }),
         DEVICE,
@@ -82,7 +85,7 @@ describe("the answers that set the server's clock (#1776)", () => {
       onUnpaired: () => undefined,
     });
     const cycle = engine.syncNow();
-    await pause(20); // the pull is on its way
+    await pullAsked; // the pull is on its way (skeptic review r1: never a guessed pause)
     const forgotten = engine.forget();
     answer({ ...pullOf('11'), server_time: new Date(Date.now() + HOUR).toISOString() });
     await Promise.all([cycle, forgotten]);

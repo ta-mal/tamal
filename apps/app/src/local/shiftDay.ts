@@ -1,5 +1,6 @@
-import type { Location, Shift, ShiftReceived } from '@tamal/api-client';
+import type { Shift, ShiftReceived } from '@tamal/api-client';
 import { businessToday } from './orderDocs';
+import type { DayRule } from './storedLocation';
 
 /**
  * #1770 (proposed, recommended default "caja-de-ayer", waiter loop r38): which business day an
@@ -12,8 +13,6 @@ import { businessToday } from './orderDocs';
  *   `business_date` the server works out from it are the tablet's clock at the opening, so a
  *   tablet hours slow would call a drawer opened a minute ago "yesterday's" (skeptic review r1).
  */
-
-type DayRule = Pick<Location, 'timezone' | 'business_day_cutoff'>;
 
 export interface ShiftDay {
   /** Business days from the opening's to the location's today; 0 today, never negative. */

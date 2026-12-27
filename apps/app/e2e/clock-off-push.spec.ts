@@ -78,16 +78,20 @@ for (const hours of [-30, 30]) {
     // Both reach the server: nothing waits on the tablet, nothing is refused
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/sin subir|No se pudo/)).toHaveCount(0);
+    // the answers are read as they arrive, and the chip may say "Al día" a moment before the
+    // cash-in's push: wait for both answers (skeptic review r1)
     const stored = (entity: string) =>
       results.filter((r) => r.entity === entity && r.outcome !== 'rejected');
+    await expect(() => {
+      for (const entity of ['shift', 'cash_movement']) {
+        expect(
+          stored(entity).some((r) => r.flags.includes('clock_skew')),
+          `${entity} stored and flagged clock_skew`,
+        ).toBe(true);
+      }
+    }).toPass({ timeout: 30_000 });
     expect(results.filter((r) => r.outcome === 'rejected')).toEqual([]);
-    for (const entity of ['shift', 'cash_movement']) {
-      expect(stored(entity).length, entity).toBeGreaterThan(0);
-      expect(
-        stored(entity).some((r) => r.flags.includes('clock_skew')),
-        `${entity} flagged clock_skew`,
-      ).toBe(true);
-    }
+    await expect(page.getByText('Al día', { exact: true })).toBeVisible();
 
     // Caja's row: today's time on the server's clock in Mexico City, no date (two agreeing
     // pulls, 5 s apart, put the tablet on the server's clock)

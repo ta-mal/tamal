@@ -436,7 +436,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         const snapshot = await run.api.snapshot(run.locationId);
         if (!stillMine()) return null;
         // #1776: after a reload the snapshot is the first answer: Caja is on the server's clock
-        // from it, not from the first pull page
+        // from it, not from the first pull page. `generated_at` is when the server began it, so
+        // a slow snapshot sets the estimate early by its build time until the pull right after
+        // (display only)
         run.api.noteServerTime?.(snapshot.generated_at);
         await applySnapshot(db, snapshot);
         changed();

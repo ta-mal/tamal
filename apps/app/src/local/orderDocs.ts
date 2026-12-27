@@ -108,7 +108,8 @@ export function businessDate(instant: string, timeZone: string, cutoff: string):
   for (const part of format.formatToParts(moment)) parts[part.type] = Number(part.value);
   const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
   // #1776: the cutoff as the server sends it, `HH:MM:SS` with any fraction, compared to the
-  // millisecond as the server compares it (the shared vectors, business_day.json)
+  // millisecond as the server compares it (the shared vectors, business_day.json). Not anchored
+  // at the end: a tail it does not know is ignored, never a sale the tablet refuses to write
   const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?/.exec(cutoff);
   if (match === null) throw new PosError('invalid', `not a time of day: ${cutoff}`);
   const micros = Number((match[4] ?? '').padEnd(6, '0'));
