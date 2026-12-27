@@ -6,7 +6,15 @@
 - **The manager's PIN proof is checked here** (the server secret is needed to make the person's
   proof key): the message signs the person, the device, the subject (`item_sold_out` or
   `item_available`, so a proof for one never does the other), the dish and `changed_at`. A proof
-  that does not check, or a person who may not (`pos.void`, at this location), is `403`.
+  that does not check, or a person who may not (`pos.sold_out` since v0.145.0, at this location),
+  is `403`.
+- **#1664 (v0.145.0, proposed, "cocina-agota"): or the cook's own PIN session.** A person who
+  holds `pos.sold_out` marks from Cocina with no manager's PIN: the body carries the PIN session
+  they typed their PIN in. It must name this device, its proof must check with this device's keys
+  (`tamal_pos_core.identity.session_is_proven`), the server must not hold a different or flagged
+  session with its id, and `changed_at` and the server's clock now must be inside its window
+  (`tamal_pos_core.availability.kitchen_mark_in_window`: a tablet cannot choose the server's
+  clock). Else `403`. The audit row names the session's person.
 - **The clock decides** (`app.pos_set_item_availability`): the change with the latest
   `changed_at` wins in any order of arrival; an older one is answered `applied: false` with what
   stands. So the route is safe to send twice and a tablet that was offline sends its marks later.
@@ -15,6 +23,7 @@
 
 import datetime as dt
 import logging
+from collections.abc import Mapping
 from typing import Annotated
 from uuid import UUID
 
@@ -26,6 +35,9 @@ from mermia_api.server_secret import UnknownSecretVersion
 from tamal_contracts import pin
 from tamal_contracts.availability import ItemAvailability, ItemAvailabilityRequest, proof_subject
 from tamal_contracts.common import ErrorCode, ErrorResponse
+from tamal_contracts.pos import PinSession, SyncFlag
+from tamal_pos_core.availability import kitchen_mark_in_window
+from tamal_pos_core.identity import session_is_proven
 
 from .errors import ApiError, forbidden, not_found, unauthenticated, unavailable
 from .pos_device import (
@@ -66,6 +78,62 @@ def _clock_ahead() -> ApiError:
     )
 
 
+def _stored_session_holds(conn: PosConnection, tenant_id: UUID, session: PinSession) -> bool:
+    """False when the server holds a session with this id that is not this one, or flagged
+    `identity_unverified`, as `POST /v1/pos/sessions` reads it; true when it holds none."""
+    row = conn.execute(
+        """select tenant_id, staff_id, device_id, started_at, proof, flags
+           from public.pos_pin_session where id = %s""",
+        (session.id,),
+    ).fetchone()
+    if row is None:
+        return True
+    same = (row[0], row[1], row[2], row[3], row[4]) == (
+        tenant_id,
+        session.staff_id,
+        session.device_id,
+        session.started_at,
+        session.proof,
+    )
+    return same and SyncFlag.identity_unverified.value not in (row[5] or [])
+
+
+def _who(
+    conn: PosConnection,
+    tenant_id: UUID,
+    device_id: UUID,
+    menu_item_id: UUID,
+    body: ItemAvailabilityRequest,
+    keys: Mapping[UUID, bytes],
+    received_at: dt.datetime,
+) -> UUID:
+    """The person the mark is credited to, once what stands behind it checks; else `403`. The
+    database then checks that they hold `pos.sold_out` at the device's location."""
+    session = body.pin_session
+    if session is not None:
+        if (
+            session.device_id != device_id
+            or not session_is_proven(session, keys)
+            or not kitchen_mark_in_window(session.started_at, body.changed_at, received_at)
+            or not _stored_session_holds(conn, tenant_id, session)
+        ):
+            raise forbidden()
+        return session.staff_id
+    # The contract's validator: with no session, a manager's id and proof both come.
+    assert body.authorized_by is not None and body.authorization_proof is not None
+    key = keys.get(body.authorized_by)
+    message = pin.authorization_message(
+        body.authorized_by,
+        device_id,
+        proof_subject(body.is_available),
+        menu_item_id,
+        body.changed_at,
+    )
+    if key is None or not pin.verify(key, message, body.authorization_proof):
+        raise forbidden()
+    return body.authorized_by
+
+
 def set_item_availability(
     menu_item_id: UUID,
     body: ItemAvailabilityRequest,
@@ -74,10 +142,13 @@ def set_item_availability(
     token: Annotated[str, Depends(device_token)],
     conn: PosConnection,
 ) -> ItemAvailability:
-    """The person in `authorized_by` needs `pos.void` and a proof for this dish, this value and
-    `changed_at`. The latest `changed_at` wins, whatever the order of arrival; safe to send
-    twice. A `changed_at` more than 5 minutes ahead of the server's clock is refused (`422`)."""
-    if body.changed_at > dt.datetime.now(dt.UTC) + CLOCK_SKEW:
+    """The person in `authorized_by` needs `pos.sold_out` and a proof for this dish, this value
+    and `changed_at`; or (#1664) the person of `pin_session` needs `pos.sold_out` and a session of
+    this device whose window holds by the server's clock. The latest `changed_at` wins, whatever
+    the order of arrival; safe to send twice. A `changed_at` more than 5 minutes ahead of the
+    server's clock is refused (`422`)."""
+    received_at = dt.datetime.now(dt.UTC)
+    if body.changed_at > received_at + CLOCK_SKEW:
         raise _clock_ahead()
     try:
         with conn.transaction():
@@ -86,19 +157,12 @@ def set_item_availability(
             conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
             known = push_store.identify(conn, device.id, token_hash(token))
             sealed = push_store.sealed_pin_keys(conn, device.id)
-            key = secrets.proof_keys(known, sealed).get(body.authorized_by)
-            message = pin.authorization_message(
-                body.authorized_by,
-                device.id,
-                proof_subject(body.is_available),
-                menu_item_id,
-                body.changed_at,
-            )
-            if key is None or not pin.verify(key, message, body.authorization_proof):
-                raise forbidden()
+            keys = secrets.proof_keys(known, sealed)
+            who = _who(conn, known.tenant_id, device.id, menu_item_id, body, keys, received_at)
+            # TODO: #1671 the audit row says which way (a manager's PIN or the cook's session).
             row = conn.execute(
                 "select * from app.pos_set_item_availability(%s, %s, %s, %s, %s)",
-                (device.id, menu_item_id, body.is_available, body.changed_at, body.authorized_by),
+                (device.id, menu_item_id, body.is_available, body.changed_at, who),
             ).fetchone()
     except push_store.UnknownDevice:  # its token gone between the lookup and the write
         raise unauthenticated() from None
@@ -126,7 +190,7 @@ router.add_api_route(
     "/menu-items/{menu_item_id}/availability",
     set_item_availability,
     methods=["PUT"],
-    summary="A manager marks a dish sold out, or back, from a POS device",
+    summary="A manager, or the cook, marks a dish sold out, or back, from a POS device",
     responses={
         403: {
             "model": ErrorResponse,

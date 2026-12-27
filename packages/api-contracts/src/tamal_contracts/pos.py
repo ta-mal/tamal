@@ -583,7 +583,7 @@ class OrderEventKind(StrEnum):
     # remake. The corte counts it (`ShiftReport.remakes_count`) at the dish's recipe cost the
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
-    # Since v0.144.0 (#1673, proposed, recommended default): it replaces its dish's first ticket
+    # Since v0.146.0 (#1673, proposed, recommended default): it replaces its dish's first ticket
     # while no counted `kitchen_ready` names the dish (struck on Cocina, not cooked). An optional
     # `data.replaces` names an earlier `line_remade` of the same dish (the newest REHACER the
     # device saw): then it replaces that REHACER instead, while no counted `kitchen_ready` names

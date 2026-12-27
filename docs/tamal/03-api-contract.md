@@ -1,11 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.144.0** (`API_VERSION` 0.144.0; v0.144.0, 2026-12-26, #1673, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.146.0** (`API_VERSION` 0.146.0; v0.146.0, 2026-12-26, #1673, proposed, recommended
 default (waiter loop r22, design addition to design 08 section 5.6) "reemplazar": additive, a `line_remade` replaces its dish's
 first ticket while no counted `kitchen_ready` names the dish, and the optional `line_remade.data.replaces` names the earlier remake
 of the same dish it replaces while no counted `kitchen_ready` names that one in `remake_ids` (`tamal_pos_core.replacements`, shared
 vectors `remake_replaces.json`; section "A dish made again"); no migration; minimum app version 0.13.0 (an older Cocina shows the
-replaced ticket live beside the REHACER); v0.143.0, 2026-12-26, #1666, proposed, recommended
+replaced ticket live beside the REHACER); 0.145.0 (#1664) is on main, so this takes 0.146.0;
+v0.145.0, 2026-12-26, #1664, proposed, recommended
+default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
+waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
+place of a manager's `authorized_by` and proof, so a cook marks from Cocina with no manager's PIN (section 5.11); `authorized_by`
+and `authorization_proof` become optional (one way or the other, never both); a manager's PIN needs `pos.sold_out` in place of
+`pos.void`; migration `20261226235000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.143.0 (#1668) is on main
+and 0.143.1 and 0.144.0 are claimed by open PRs #1675, #1676 and #1650 (#1650 also takes migration 20261226230000), so this
+takes 0.145.0;
+v0.143.0, 2026-12-26, #1666, proposed, recommended
 default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
 hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
 `GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
@@ -691,7 +700,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager marks a dish sold out, or back, from a device (v0.58.0, #1244) | `device token` and a manager's PIN proof |
+| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
@@ -2639,7 +2648,7 @@ neither the dish's first ticket nor the other way round. A REHACER paper that di
 `line_remade` whose `line_id` names no line of its order, or a line voided or never sent, is not counted
 (a voided dish counts as its void only).
 
-**A remake replaces a ticket still open** (since v0.144.0, #1673, proposed, recommended default "reemplazar").
+**A remake replaces a ticket still open** (since v0.146.0, #1673, proposed, recommended default "reemplazar").
 A `line_remade` of a sent dish replaces that dish's first ticket while no `kitchen_ready` that counts names
 the dish in `line_ids` (counts: not marked `unproven` unless a counted `event_vouched` names it, not by a
 person the staff list shows without `pos.kitchen`, not taken back by a counted `kitchen_recalled`). Its
@@ -3380,9 +3389,24 @@ a manager's PIN every time, no new waiter permission.
 - **The proof** (section 5.7) signs `authorization_message(authorized_by, device, subject,
   menu_item_id, changed_at)` with the subject `item_sold_out` for `is_available: false` and
   `item_available` for `true`: a proof that marked a dish never puts it back, and no other proof
-  (a void's, a discount's) marks one. `authorized_by` needs `pos.void` at the device's location. A proof
+  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.145.0; `pos.void`
+  before, and every role that holds `pos.void` holds it) at the device's location. A proof
   that does not check, or a person who may not: `403 forbidden`, nothing changes. A dish that is not sold
   at the device's location: `404`.
+- **Or the cook's own PIN session** (v0.145.0, #1664, proposed, recommended default "cocina-agota"). The
+  cook knows first when a dish runs out, so a person who holds `pos.sold_out` (the kitchen role, and
+  owner, admin and manager) marks it from Cocina with no manager's PIN: the body carries `pin_session`,
+  the PIN session they typed their PIN in (section 5.7), in place of `authorized_by` and
+  `authorization_proof` (one way or the other, never both or neither: `422`). The server checks that
+  the session names this device, that its proof checks with this device's keys, that it holds no
+  different or `identity_unverified` session with that id, that `changed_at` is at or after
+  `started_at` and within `pin_session_max` (12 hours) of it, and that its own clock as the mark
+  arrives is still within those 12 hours plus the clock skew tolerance (a tablet cannot choose the
+  server's clock, so an old or stolen session stops marking when its window ends; the push's rule for
+  every act, #1098). Then the person needs `pos.sold_out` at the device's location. Any of these
+  failing: `403 forbidden`, nothing changes. The audit row names the session's person. The rule is
+  `tamal_pos_core.availability.kitchen_mark_in_window`, with the clock rule `mark_stands`, and the
+  shared vectors `packages/api-contracts/vectors/item_availability.json` hold the database to it.
 - **The clock decides.** `changed_at` is when the PIN was typed, by the device's clock, and it is this
   fact's own clock (like `changed_at` of an order's facts, section 5): the change with the latest one
   wins, whatever the order of arrival. A change with an older clock than the one that stands answers

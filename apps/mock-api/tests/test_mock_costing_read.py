@@ -291,6 +291,7 @@ def test_a_pin_session_reads_and_its_writes_are_refused_as_on_the_real_api() -> 
         "inventory.read",
         "inventory.count",
         "pos.kitchen",
+        "pos.sold_out",  # #1664: the cook marks a dish agotado from Cocina
     }
     counts = client.get("/v1/inventory/counts", params=AT_LOC, headers=chuy)
     assert counts.status_code == 200  # `inventory.count` stays for the counts' reads
