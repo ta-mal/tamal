@@ -23,8 +23,8 @@ import {
   keptHeld,
   keptToggles,
   readToggles,
+  savedHeld,
   savedToggle,
-  stillToMake,
   type Toggle,
 } from './cocinaTaps';
 import { K } from './kitchenStrings';
@@ -112,12 +112,8 @@ export function CocinaScreen() {
       // Saved: it stays hidden until the list itself no longer has it (no flicker back), unless
       // the list already shows it with a dish this "Listo" did not name (#1712: another screen
       // sent one back meanwhile).
-      const live = ticketsRef.current.find((t) => t.key === ticket.key);
-      setHeld((all) =>
-        live !== undefined && stillToMake(live, ticket)
-          ? all.filter((h) => h.ticket.key !== ticket.key)
-          : all.map((h) => (h.ticket.key === ticket.key ? { ...h, saved: true } : h)),
-      );
+      const listed = ticketsRef.current;
+      setHeld((all) => savedHeld(all, ticket, listed));
     } catch {
       setError(K.failed);
       setHeld((all) => all.filter((h) => h.ticket.key !== ticket.key));
@@ -281,7 +277,8 @@ export function CocinaScreen() {
   // still to make is the ticket's "Listo" (5 s "Deshacer", then Listas).
   async function dish(ticket: KitchenTicketView, line: KitchenLineView) {
     const key = dishKey(ticket, line);
-    if (toggled.get(key)?.saved === false || commands === null) return;
+    // One tap at a time per dish: the next waits until the list read the last (`readToggles`).
+    if (toggled.has(key) || commands === null) return;
     const doneOf = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
     const left = ticket.lines.filter((l) => tappable(l) && !doneOf(l));
     if (!line.done && left.length === 1 && left[0]?.id === line.id) {

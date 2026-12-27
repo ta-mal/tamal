@@ -44,6 +44,21 @@ export function keptHeld(all: readonly Held[], tickets: readonly KitchenTicketVi
   });
 }
 
+/**
+ * The holds once a held "Listo" saved: its ticket stays hidden (no flicker back while the list
+ * reads it), unless the list already shows it with a dish that "Listo" did not name.
+ */
+export function savedHeld(
+  all: readonly Held[],
+  ticket: KitchenTicketView,
+  tickets: readonly KitchenTicketView[],
+): Held[] {
+  const listed = tickets.find((t) => t.key === ticket.key);
+  return listed !== undefined && stillToMake(listed, ticket)
+    ? all.filter((h) => h.ticket.key !== ticket.key)
+    : all.map((h) => (h.ticket.key === ticket.key ? { ...h, saved: true } : h));
+}
+
 /** The dish taps to keep when the list changes: one the list does not show yet. */
 export function keptToggles(
   all: ReadonlyMap<string, Toggle>,

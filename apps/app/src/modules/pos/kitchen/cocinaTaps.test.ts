@@ -5,6 +5,7 @@ import {
   keptHeld,
   keptToggles,
   readToggles,
+  savedHeld,
   savedToggle,
   type Toggle,
 } from './cocinaTaps';
@@ -26,6 +27,16 @@ describe('Cocina taps on two screens (#1712)', () => {
     const held: Held[] = [{ ticket: ticket(['P'], []), title: 'Mesa 1', saved: true }];
     const listed = ticket(['G'], [line('G', false), line('P', true)]);
     expect(keptHeld(held, [listed])).toEqual([]);
+  });
+
+  it('a "Listo" saving after another screen sent a dish back shows its ticket at once', () => {
+    // B's dish recall reached the list before A's save was done: no later change will come.
+    const held: Held[] = [{ ticket: ticket(['P'], []), title: 'Mesa 1', saved: false }];
+    const listed = ticket(['G', 'P'], [line('G', false), line('P', false)]);
+    expect(savedHeld(held, ticket(['P'], []), [listed])).toEqual([]);
+    // The list has not read anything yet: hidden, saved.
+    const stale = ticket(['P'], [line('G', true), line('P', false)]);
+    expect(savedHeld(held, ticket(['P'], []), [stale])).toEqual([{ ...held[0], saved: true }]);
   });
 
   it('a saved "Listo" stays hidden while the list has not read it yet', () => {

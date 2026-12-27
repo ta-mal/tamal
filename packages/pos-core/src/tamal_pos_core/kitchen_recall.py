@@ -87,8 +87,9 @@ def _taken_back(order: Order, staff: Staff, vouched: frozenset[UUID]) -> _TakenB
         dishes = _named(only)
         for target in named:
             own = ready.get(target)
-            if own is not None:
-                lines.setdefault(target, set()).update(own & dishes)
+            taken = own & dishes if own is not None else set()
+            if taken:
+                lines.setdefault(target, set()).update(taken)
     return _TakenBack(frozenset(whole), {k: frozenset(v) for k, v in lines.items()})
 
 
@@ -108,7 +109,9 @@ def recalled_ready_events(order: Order, *, staff: Staff) -> frozenset[UUID]:
 def kitchen_ready_lines(order: Order, *, staff: Staff, canonical: bool = False) -> frozenset[UUID]:
     """The lines some counted `kitchen_ready` names that no counted recall took back (#1712: the
     whole event, or that line of it). With `canonical` (#1673), a line counts only when named in
-    its canonical spelling, as the tablet compares the string."""
+    its canonical spelling, as the tablet compares the string. A dish recall only ever takes back
+    a line in its canonical spelling, so without `canonical` a line a "Listo" names in another
+    spelling stays ready (the tablet never counts such a line)."""
     vouched = vouched_events(order)
     taken = _taken_back(order, staff, vouched)
     found: set[UUID] = set()

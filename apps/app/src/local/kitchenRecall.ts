@@ -37,17 +37,17 @@ export function takenBackOf(
   const vouched = vouchedIds(order);
   // A dish recall keeps, per counted "Listo" it names, only the lines that "Listo" names: the work
   // stays in step with the order's real events and lines, however long the lists pushed.
-  const ready = new Map<string, string[]>();
+  const ready = new Map<string, Set<string>>();
   for (const event of order.events ?? []) {
     if (event.kind === 'kitchen_ready' && marksReady(event, kitchen, vouched)) {
-      ready.set(event.id, canonicalIdsOf(event.data?.line_ids));
+      ready.set(event.id, new Set(canonicalIdsOf(event.data?.line_ids)));
     }
   }
   const whole = new Set<string>();
   const lines = new Map<string, Set<string>>();
   for (const event of order.events ?? []) {
     if (event.kind !== 'kitchen_recalled' || !marksReady(event, kitchen, vouched)) continue;
-    const named = canonicalIdsOf(event.data?.event_ids);
+    const named = new Set(canonicalIdsOf(event.data?.event_ids));
     const only: unknown = event.data?.line_ids;
     if (only == null) {
       for (const each of named) whole.add(each);
@@ -57,9 +57,10 @@ export function takenBackOf(
     for (const each of named) {
       const own = ready.get(each);
       if (own === undefined) continue;
+      const [small, large] = own.size <= dishes.size ? [own, dishes] : [dishes, own];
       const taken = lines.get(each) ?? new Set<string>();
-      for (const id of own) if (dishes.has(id)) taken.add(id);
-      lines.set(each, taken);
+      for (const id of small) if (large.has(id)) taken.add(id);
+      if (taken.size > 0) lines.set(each, taken);
     }
   }
   return { whole, lines };
