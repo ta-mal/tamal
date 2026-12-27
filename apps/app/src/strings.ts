@@ -183,6 +183,18 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
+  // #1757 (proposed, "ventas-hoy"): a manager's sales of the business day, on the tablet
+  today: {
+    label: 'Ventas de hoy',
+    description: 'Lo vendido hoy hasta ahora: el total, cada hora y cada mesero con sus propinas.',
+    sections: {
+      screen: {
+        label: 'Ventas de hoy',
+        description:
+          'Lo vendido hoy hasta ahora: el total, cada hora y cada mesero con sus propinas. Se ve en la tablet del restaurante.',
+      },
+    },
+  },
   settings: {
     label: 'Ajustes',
     description: 'Los ajustes del restaurante: IVA, propinas y motivos.',
@@ -1383,6 +1395,8 @@ export const S = {
       buttonLine: (name: string) => `Rehacer ${name}`,
       title: (name: string) => `Rehacer ${name}`,
       helper: 'Se manda otra vez a cocina. El precio no cambia.',
+      // #1757 (waiter loop r36): a dish made at the bar or another station says that station
+      helperTo: (station: string) => `Se manda otra vez a ${station}. El precio no cambia.`,
       change: 'Qué cambia',
       reason: '¿Por qué? (opcional)',
       // DECISION (proposed, recommended default "combo-por-estacion", 2026-12-27, #1725): a combo
@@ -1394,6 +1408,7 @@ export const S = {
       send: 'Enviar a cocina',
       sending: 'Enviando…',
       sentToast: 'Rehacer enviado a cocina.',
+      sentToastTo: (station: string) => `Rehacer enviado a ${station}.`,
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
