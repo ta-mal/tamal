@@ -1,4 +1,5 @@
 import type { OrderLine, Station } from '@tamal/api-client';
+import { lineStationsOf } from '../../local/comboParts';
 import { S } from '../../strings';
 
 /** Names in a sentence: "Cocina", "Cocina y Barra", "Cocina, Barra y Bar 2". */
@@ -30,15 +31,14 @@ export function sendToLine(to: { names: readonly string[]; noPrinter: readonly s
  * send puts it: the first kitchen station, else the first one (as `sendOrder` does).
  */
 export function sendTargets(
-  lines: readonly Pick<OrderLine, 'station_id'>[],
+  lines: readonly Pick<OrderLine, 'station_id' | 'modifiers'>[],
   stations: readonly Station[],
   prints: (stationId: string) => boolean,
 ): { names: string[]; noPrinter: string[] } {
   const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  // #1725: a combo goes to each station of its parts ("Cocina y Barra").
   const wanted = new Set(
-    lines.map((line) =>
-      stations.some((s) => s.id === line.station_id) ? line.station_id : fallback?.id,
-    ),
+    lines.flatMap((line) => lineStationsOf(line, stations, fallback?.id ?? null)),
   );
   const found = stations.filter((s) => wanted.has(s.id));
   return {

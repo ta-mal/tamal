@@ -1,5 +1,6 @@
 import type { Order, OrderEvent } from '@tamal/api-client';
 import { type KitchenStaff, marksReady, vouchedIds } from '../modules/pos/order/allergy';
+import { partKey, partOf, partsOf } from './comboParts';
 import { type Actor, eventOf, instantOf, saved } from './orderDocs';
 
 /**
@@ -125,9 +126,48 @@ export function idsOf(raw: unknown): string[] {
     : [];
 }
 
-/** The lines a counted, not recalled "Listo" names (#1712: and no recall took back from it). */
-export function readyLineIds(order: Pick<Order, 'events'>, kitchen: KitchenStaff): Set<string> {
-  return new Set(countedReadyLines(order, kitchen).flatMap(({ lineIds }) => lineIds));
+type WithLines = Pick<Order, 'events'> & Partial<Pick<Order, 'lines'>>;
+
+/**
+ * #1725: the parts of lines a counted, not recalled "Listo" marks ready: the part its station is
+ * about (`comboParts.partOf`). A line id the order does not have is its own part.
+ */
+export function readyPartsOf(
+  order: WithLines,
+  kitchen: KitchenStaff,
+): { lineId: string; part: string | null }[] {
+  const lines = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const seen = new Map<string, { lineId: string; part: string | null }>();
+  for (const { event, lineIds } of countedReadyLines(order, kitchen)) {
+    for (const lineId of lineIds) {
+      const line = lines.get(lineId);
+      const part = line === undefined ? null : partOf(line, event.data?.station_id);
+      seen.set(partKey(lineId, part), { lineId, part });
+    }
+  }
+  return [...seen.values()];
+}
+
+/** #1725: the keys (`partKey`) of `readyPartsOf`. */
+export function readyPartKeys(order: WithLines, kitchen: KitchenStaff): Set<string> {
+  return new Set(readyPartsOf(order, kitchen).map(({ lineId, part }) => partKey(lineId, part)));
+}
+
+/**
+ * The lines a counted, not recalled "Listo" names (#1712: and no recall took back from it).
+ * #1725: a line with parts at other stations once every part is marked.
+ */
+export function readyLineIds(order: WithLines, kitchen: KitchenStaff): Set<string> {
+  const keys = readyPartKeys(order, kitchen);
+  const lines = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const found = new Set<string>();
+  for (const { lineId } of readyPartsOf(order, kitchen)) {
+    const line = lines.get(lineId);
+    if (line === undefined || partsOf(line).every((part) => keys.has(partKey(lineId, part)))) {
+      found.add(lineId);
+    }
+  }
+  return found;
 }
 
 /**
@@ -135,12 +175,28 @@ export function readyLineIds(order: Pick<Order, 'events'>, kitchen: KitchenStaff
  * dish back names (`recordDishRecalled`).
  */
 export function readyCoverOf(
-  order: Pick<Order, 'events'>,
+  order: WithLines,
   kitchen: KitchenStaff,
+  /**
+   * #1725: only the "Listo" events about this station's part of a combo (its drink at Barra is
+   * not marked by Cocina's "Listo"); a dish with no other part, any. Left out: every one.
+   */
+  stationId?: string,
 ): Map<string, string[]> {
+  const lines = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
   const cover = new Map<string, string[]>();
   for (const { event, lineIds } of countedReadyLines(order, kitchen)) {
-    for (const id of lineIds) cover.set(id, [...(cover.get(id) ?? []), event.id]);
+    for (const id of lineIds) {
+      const line = lines.get(id);
+      if (
+        stationId !== undefined &&
+        line !== undefined &&
+        partOf(line, event.data?.station_id) !== partOf(line, stationId)
+      ) {
+        continue;
+      }
+      cover.set(id, [...(cover.get(id) ?? []), event.id]);
+    }
   }
   return cover;
 }

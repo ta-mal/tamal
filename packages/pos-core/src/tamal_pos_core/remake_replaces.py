@@ -38,7 +38,8 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import Order, OrderEvent, OrderEventKind
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderLine
+from tamal_pos_core.combo_parts import part_stations
 from tamal_pos_core.event_proofs import counts, vouched_events
 from tamal_pos_core.kitchen_recall import kitchen_ready_lines, kitchen_ready_remakes
 from tamal_pos_core.remakes import remade_line
@@ -143,12 +144,14 @@ def _on_loops(targets: Mapping[UUID, UUID | str | None]) -> set[UUID]:
 def replacements(order: Order, *, staff: Staff) -> Replacements:
     """What the remakes of `order` replace. Pass the current staff list, the one the tablets get."""
     lines: dict[UUID, UUID] = {}
+    remade: dict[UUID, OrderLine] = {}
     remakes: dict[UUID, OrderEvent] = {}
     for event in order.events:
         line = remade_line(order, event)
         if line is not None and line.sent_at is not None:
             remakes[event.id] = event
             lines[event.id] = line.id
+            remade[event.id] = line
     targets = _targets(order, remakes)
     loops = _on_loops(targets)
     vouched = vouched_events(order)
@@ -165,6 +168,11 @@ def replacements(order: Order, *, staff: Staff) -> Replacements:
         target = targets[remake_id]
         # TODO: #1681 a remake by someone the staff list shows without pos.sell replaces nothing.
         if not counts(event, vouched) or target is None or remake_id in loops:
+            continue
+        # #1725: a remake of one part of a combo (the drink at Barra) replaces nothing: its
+        # REHACER is a ticket of its own at that part's station, the safe side.
+        # TODO: #1730: replace the open ticket of that part only.
+        if part_stations(remade[remake_id]):
             continue
         if target == _FIRST:
             if lines[remake_id] not in done_lines:

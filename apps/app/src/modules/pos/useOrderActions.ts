@@ -10,6 +10,7 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
+import { owedPartsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
 import { printerCutOff } from './printCutOff';
@@ -364,6 +365,9 @@ export function useOrderActions(
 ): OrderActions {
   const commands = useOrderCommands();
   const stations = useStations();
+  // #1725: read when a send runs (behind any save), for the combo parts still owed.
+  const stationsRef = useRef(stations);
+  stationsRef.current = stations;
   const weightRef = useRef(weightItems);
   weightRef.current = weightItems;
   const [error, setError] = useState<string | null>(null);
@@ -725,7 +729,10 @@ export function useOrderActions(
           // #1623: a dish that ran out never goes, with or without a hold.
           const outNow = inSend.filter((row) => out?.has(row.key) === true);
           const going = inSend.filter((row) => out?.has(row.key) !== true);
-          if (unsentNow.length > 0 && going.length === 0) {
+          // #1725: a sent combo whose part a station still owes (its ticket timed out) goes with
+          // any Enviar, even when no unsent dish does; `sendOrder` sends only the parts not sent.
+          const owed = owedPartsOf(saved, stationsRef.current).map((each) => each.line.id);
+          if (unsentNow.length > 0 && going.length === 0 && owed.length === 0) {
             if (outNow.length > 0) {
               setSendNote({
                 tone: 'bad',
@@ -741,7 +748,9 @@ export function useOrderActions(
           // With nothing left out, the store takes every unsent dish of `which` (and saves a
           // ticket on paper whose save failed, #1148, even with nothing to send).
           const only =
-            going.length === allUnsent.length ? undefined : going.map((row) => row.line.id);
+            going.length === allUnsent.length
+              ? undefined
+              : [...going.map((row) => row.line.id), ...owed];
           const result = await commands.sendOrder(orderId, only, setPrintingAt, pick);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];

@@ -78,7 +78,7 @@ def _load(s: Session, where: str, args: tuple[Any, ...]) -> list[c.ModifierGroup
     ).fetchall()
     ids = [g[0] for g in groups]
     options = s.conn.execute(
-        "select o.id, o.group_id, o.name, o.price_delta, o.sort_order, o.is_active"
+        "select o.id, o.group_id, o.name, o.price_delta, o.sort_order, o.is_active, o.station_id"
         " from public.modifier_option o where o.tenant_id = %s and o.group_id = any(%s)"
         " order by o.sort_order, o.id",
         (s.caller.tenant_id, ids),
@@ -101,6 +101,7 @@ def _load(s: Session, where: str, args: tuple[Any, ...]) -> list[c.ModifierGroup
                 sort_order=o[4],
                 is_active=o[5],
                 ingredient_effects=effects[o[0]],
+                station_id=o[6],
             )
         )
     return [
