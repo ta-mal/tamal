@@ -111,7 +111,30 @@ export function unsentByItem(rows: readonly TicketRow[]): Map<string, number> {
 
 /** How many things are on the order: whole quantities added up, anything by weight as one. */
 export function pieces(rows: readonly TicketRow[]): number {
-  return rows.reduce((sum, { line, weight }) => sum + (weight ? 1 : (wholeQty(line.qty) ?? 1)), 0);
+  return rows.reduce((sum, { line, weight }) => sum + plateCount(line, weight), 0);
+}
+
+/**
+ * #1712, #1726: a line's plates, the one rule behind the Enviar button, "listos" and the tile:
+ * its whole quantity ("3 × Taco" is 3), one when it is by weight. Wire quantities are decimal
+ * strings: a quantity with decimals ("0.500", even "3.000") is a weight and counts as one plate.
+ */
+function plateCount(line: OrderLine, weight: boolean): number {
+  return weight ? 1 : (wholeQty(line.qty) ?? 1);
+}
+
+/**
+ * The plates of a line where the menu is not at hand (the floor tile, "listos"): the line itself
+ * says if it is by weight (`isWeightLine` without the menu's list, which only an old line that
+ * says nothing needs).
+ */
+export function platesOf(line: OrderLine): number {
+  return plateCount(line, isWeightLine(line));
+}
+
+/** The plates of these lines added up. */
+export function platesIn(lines: readonly OrderLine[]): number {
+  return lines.reduce((sum, line) => sum + platesOf(line), 0);
 }
 
 /**
