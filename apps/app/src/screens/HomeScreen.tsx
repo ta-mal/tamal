@@ -233,7 +233,20 @@ export function HomeScreen({
       ) : (
         <PosContext.Provider value={pos}>
           <TabletErpContext.Provider value={erp}>
-            <ModuleView destination={current} headingLevel={2} focus={moved} />
+            <ModuleView
+              destination={current}
+              headingLevel={2}
+              focus={moved}
+              toModule={(id) => {
+                // #1740: a place of the tablet's navigation ("kitchen.screen" is the kitchen's).
+                const place = destinations.find((d) => d.key === id || d.key.startsWith(`${id}.`));
+                return place === undefined
+                  ? undefined
+                  : () => {
+                      go(place.key);
+                    };
+              }}
+            />
           </TabletErpContext.Provider>
         </PosContext.Provider>
       )}

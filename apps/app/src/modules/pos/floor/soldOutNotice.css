@@ -1,0 +1,35 @@
+/* #1740: the morning notice of the dishes that came back, over the floor and never a row of its
+   own (it would push the tables down). Only its own button takes taps; the tables around it stay
+   tappable. */
+.pos-soldout-notice {
+  position: fixed;
+  inset: auto 16px 16px 16px;
+  z-index: 54;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-inline-size: 560px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
+.pos-soldout-notice p {
+  margin: 0;
+  font-weight: 600;
+}
+.pos-soldout-notice button {
+  flex: none;
+  min-block-size: 44px;
+  pointer-events: auto;
+}
+@media (max-width: 599px) {
+  .pos-soldout-notice {
+    inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
+  }
+}
