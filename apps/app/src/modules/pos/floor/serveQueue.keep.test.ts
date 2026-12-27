@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldServe } from '../../../local/heldServes';
-import { createServeQueue, type ServeCommands, type ServeKeep } from './serveQueue';
+import {
+  createServeQueue,
+  type ServeCommands,
+  type ServeKeep,
+  servedIds,
+  untakenTargets,
+} from './serveQueue';
 
 /**
  * #1762: a "Lista para servir" tap is written down before the chip goes, with its tapper, its
@@ -38,6 +44,29 @@ function person(fail = false) {
   };
   return { calls, commands };
 }
+
+describe('what a tap marks that no earlier tap took (#1762, skeptic rounds 2 and 3)', () => {
+  it('a second tap on the same dishes marks nothing', () => {
+    const taken = new Set(TARGETS.flatMap(servedIds));
+    expect(untakenTargets(TARGETS, taken)).toEqual([]);
+  });
+
+  it('a ticket that turned ready during the first tap’s Deshacer is marked, its order whole', () => {
+    const taken = new Set(servedIds({ orderId: 'o1', lineIds: ['l1'] }));
+    const now = [{ orderId: 'o1', lineIds: ['l1', 'l3'] }, ...TARGETS.slice(1)];
+    expect(untakenTargets(now, taken)).toEqual(now);
+    // Only the order with something new: the other's mark is not made again.
+    expect(untakenTargets(TARGETS, new Set(['l1']))).toEqual(TARGETS.slice(1));
+  });
+
+  it('a REHACER not taken yet is marked with its dish', () => {
+    expect(untakenTargets(TARGETS.slice(1), new Set(['l2']))).toEqual(TARGETS.slice(1));
+  });
+
+  it('nothing taken: every target as it was', () => {
+    expect(untakenTargets(TARGETS, new Set())).toEqual(TARGETS);
+  });
+});
 
 describe('the served taps written down (#1762)', () => {
   beforeEach(() => {

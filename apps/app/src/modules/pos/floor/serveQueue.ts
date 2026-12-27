@@ -24,6 +24,23 @@ export interface ServeTarget {
   remakeIds?: string[] | undefined;
 }
 
+/** A served mark's ids, its remakes' too: held (and taken) from the tap on. */
+export const servedIds = (t: ServeTarget): string[] => [...t.lineIds, ...(t.remakeIds ?? [])];
+
+/**
+ * #1762: the orders' marks a tap still makes: an order's mark is left out only when an earlier tap
+ * of this floor took every id it names (one still in its "Deshacer", or saved before the floor
+ * read it back), so a second tap on the same dishes marks nothing. One that names something new
+ * (a ticket that turned ready meanwhile) is made whole, as before #1762: a dish served twice keeps
+ * its first `served`, and a mark never names a REHACER without its dish (#1685).
+ */
+export function untakenTargets(
+  targets: readonly ServeTarget[],
+  taken: ReadonlySet<string>,
+): ServeTarget[] {
+  return targets.filter((t) => servedIds(t).some((id) => !taken.has(id)));
+}
+
 /** What a mark needs of the tapper's order commands. */
 export interface ServeCommands {
   markServed(
@@ -129,6 +146,7 @@ export function createServeQueue(
       if (held.record === null || keep === undefined) return true;
       // Struck out before the chip comes back: else the next start would save a tap taken back.
       try {
+        // TODO: #1801 a time limit on the drop, then the refused path below.
         await keep.drop(held.record);
         return true;
       } catch {

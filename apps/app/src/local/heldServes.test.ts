@@ -130,6 +130,24 @@ describe('the served taps kept on the tablet', () => {
     expect(await readHeldServes(db)).toEqual([]);
   });
 
+  it('a row that will not go does not stop the tablet’s own taps (security round 3)', async () => {
+    const db = await tablet();
+    const raw = await db();
+    await putHeldServe(db, mark('elsewhere', 'p', 'd0'));
+    await putHeldServe(db, mark('here', 'p'));
+    await raw.batch([{ sql: `INSERT INTO serve_held (id, doc) VALUES ('bad', 'not json')` }]);
+    const stuck = Object.create(raw, {
+      batch: {
+        value: (statements: { sql: string }[]) =>
+          statements.some((s) => s.sql.startsWith('DELETE'))
+            ? Promise.reject(new Error('disk'))
+            : raw.batch(statements),
+      },
+    }) as LocalDb;
+    const look = await leftByClosedPages(() => Promise.resolve(stuck), 'd1', 10 ** 9);
+    expect(ids(look.due)).toEqual(['here']);
+  });
+
   it('a row it cannot read as a tap is removed, never tried', async () => {
     const db = await tablet();
     const raw = await db();

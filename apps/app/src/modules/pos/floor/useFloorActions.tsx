@@ -13,7 +13,7 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { handOverAll as handAll, STALE, undoFailure } from './handAll';
 import { servedTargets } from './kitchenWait';
-import { createServeQueue, type ServeTarget } from './serveQueue';
+import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import { useJoinBills } from './useJoinBills';
@@ -23,9 +23,6 @@ import '../floorActions.css';
 export const UNDO_MS = 5_000;
 
 const D = S.pos.floor.done;
-
-/** A served mark's ids, its remakes' too: held (and taken) from the tap on. */
-const heldIds = (t: ServeTarget): string[] => [...t.lineIds, ...(t.remakeIds ?? [])];
 
 interface Toast {
   text: string;
@@ -113,7 +110,8 @@ export function useFloorActions({
   // before the floor re-reads; a failed one's are let go and the error shows. #1762: each tap is
   // written down in the tablet's database before the chip goes, so a tablet that closes within
   // the 5 s saves it when it opens again (`HeldServes`). `taken`: the same ids from the tap on,
-  // so a second tap before the chip goes (while written down, or before the redraw) does nothing.
+  // so a second tap before the chip goes (while written down, or before the redraw) marks
+  // nothing again, and one on a ticket that turned ready meanwhile marks only that ticket.
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
   const taken = useRef(new Set<string>());
   const release = useCallback((ids: readonly string[]) => {
@@ -128,7 +126,7 @@ export function useFloorActions({
     createServeQueue(
       (error, targets) => {
         setFailure(messageOf(error));
-        release(targets.flatMap(heldIds));
+        release(targets.flatMap(servedIds));
       },
       UNDO_MS,
       Date.now,
@@ -148,10 +146,12 @@ export function useFloorActions({
   const serveNow = useCallback(
     async (each: FloorTable) => {
       if (commands === null || pos === null) return;
-      const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
+      const targets = untakenTargets(
+        servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen),
+        taken.current,
+      );
       if (targets.length === 0) return;
-      const ids = targets.flatMap(heldIds);
-      if (ids.some((id) => taken.current.has(id))) return;
+      const ids = targets.flatMap(servedIds);
       for (const id of ids) taken.current.add(id);
       // Written down before the chip goes (#1762); `hold` never throws.
       const key = await queue.hold(targets, commands, pos.staffId);
@@ -159,6 +159,7 @@ export function useFloorActions({
       say({
         text: S.pos.kitchen.served(each.table.label),
         undo: async () => {
+          // TODO: #1801 a refused undo whose tap was saved anyway should say it stayed served.
           if (!(await queue.undo(key))) throw new Error(STALE);
           release(ids);
         },

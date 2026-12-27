@@ -58,6 +58,7 @@ function isTarget(raw: unknown): raw is HeldTarget {
   );
 }
 
+// TODO: #1801 cap the number of targets and ids and their length.
 function isHeld(raw: unknown): raw is HeldServe {
   if (typeof raw !== 'object' || raw === null) return false;
   const h = raw as Record<string, unknown>;
@@ -91,7 +92,8 @@ export async function readHeldServes(database: () => Promise<LocalDb>): Promise<
     const id = String(row.id);
     const mark = parsed(row.doc);
     if (mark !== null && mark.id === id) held.push(mark);
-    else await db.batch([{ sql: `DELETE FROM serve_held WHERE id = ?`, params: [id] }]);
+    // One that will not go is skipped, not let stop the others (security review round 3).
+    else await dropHeldServe(database, id).catch(() => undefined);
   }
   return held;
 }
@@ -130,7 +132,7 @@ export async function leftByClosedPages(
   for (const held of await readHeldServes(database)) {
     if (held.page === PAGE) continue;
     if (held.device !== device) {
-      await dropHeldServe(database, held.id);
+      await dropHeldServe(database, held.id).catch(() => undefined); // as in `readHeldServes`
       continue;
     }
     const at = held.tappedAt + LEFT_AFTER_MS;

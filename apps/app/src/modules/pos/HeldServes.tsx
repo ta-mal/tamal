@@ -18,6 +18,7 @@ const MAX_WAIT_MS = 60_000;
  * Mounted by `DeviceApp` whenever the tablet is paired, like `ScheduledPrint`. Only taps of
  * another page load: the floor of this one saves its own.
  */
+// TODO: #1801 hide the chip of lines a closed page's tap names until it is saved (up to 8 s).
 export function HeldServes({ deviceId }: { deviceId: string }) {
   const commands = useDeviceOrderCommands(deviceId);
   const { hasSnapshot } = useSyncState();
