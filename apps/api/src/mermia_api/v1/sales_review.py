@@ -33,6 +33,7 @@ from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission as P
+from tamal_pos_core.blind_count import may_see_drawer_cash
 
 from . import sales_review_data as data
 from . import sales_review_shifts as shifts
@@ -164,6 +165,7 @@ def list_sales_review(
         held_shifts = shifts.rows(
             s_.conn, who, scope, location=location_id, start=start, end=end, after=after,
             limit=limit + 1,
+            counted_only=not may_see_drawer_cash(s_.caller.permissions, counted=False),
         )  # fmt: skip
     items: list[s.ReviewItem] = sorted([*orders, *held_shifts], key=data.listed)
     more = len(items) > limit

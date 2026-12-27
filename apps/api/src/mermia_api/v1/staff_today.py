@@ -86,7 +86,7 @@ def _sessions(
     `now`: all of them, since the window holds hours of the days either side too and only
     `staff_today` knows which instants are the day's (a DST fold or gap included)."""
     start, end = business_day_bounds(business_date(now, zone, cutoff), zone, cutoff)
-    # TODO: #1743 an index on (tenant_id, location_id, started_at) for this read
+    # #1743: read by the index `pos_pin_session_day_idx` (tenant_id, location_id, started_at)
     rows = s.conn.execute(
         """select id, staff_id, device_id, started_at, proof, flags
            from public.pos_pin_session
