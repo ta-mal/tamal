@@ -638,3 +638,55 @@ test('an invoice somebody else saved first does not take out what was typed', as
   await expect(page.getByRole('alert').getByText(/ya se había guardado/)).toBeVisible();
   expect(await onHand(page, typed)).toBe(had);
 });
+
+const loseTheAnswer = (page: Page, saves: boolean) =>
+  page.route('**/v1/purchases/*/confirm', async (route) => {
+    if (saves) await route.fetch();
+    await route.abort();
+  });
+async function countJitomate(page: Page, at: { place: string; ingredient: string }) {
+  const lines = [{ ingredient_id: at.ingredient, entries: [{ qty: '30', unit: 'kg' }] }];
+  const made = await page.request.post('/v1/inventory/quick-counts', {
+    headers: { Authorization: 'Bearer mock-owner' },
+    data: { location_id: at.place, lines },
+  });
+  expect(made.ok()).toBe(true);
+}
+
+test('coming back after a lost answer remembers what was the same', async ({ page }) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  await countJitomate(page, typed);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  await loseTheAnswer(page, true);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
+  await page.unrouteAll();
+  await go(page, 'Inventario');
+  await go(page, 'Compras');
+  await click(page, 'Guardar compra');
+  await expect(page.getByText('Compra guardada')).toBeVisible();
+  await expect(page.getByText(/^Vuelve a contar Jitomate/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+});
+
+test('an answer changed after a failed save asks for no count', async ({ page }) => {
+  await openPurchases(page);
+  const typed = await typeJitomate(page);
+  await countJitomate(page, typed);
+  await upload(page, dated(typed.day));
+  await answerAll(page);
+  await click(page, 'Sí, es lo mismo');
+  await loseTheAnswer(page, false);
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('alert').getByText(/^No se pudo guardar/)).toBeVisible();
+  await page.unrouteAll();
+  await click(page, 'Cambiar JITOM SALAD 10K');
+  await click(page, 'Listo');
+  await click(page, 'No, llegó aparte');
+  await click(page, 'Guardar compra');
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible();
+  await expect(page.getByText(/^Vuelve a contar/)).toHaveCount(0);
+});

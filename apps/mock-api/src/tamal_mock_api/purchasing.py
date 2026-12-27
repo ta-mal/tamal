@@ -40,6 +40,11 @@ def _bad(message: str, message_es: str) -> ApiError:
     return ApiError(422, ErrorCode.validation_error, message, message_es)
 
 
+def _not_same() -> ApiError:
+    says = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
+    return _bad("not the same goods", says)
+
+
 def _not_an_invoice() -> ApiError:
     return _bad(
         "not a CFDI 4.0 invoice",
@@ -225,10 +230,13 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             409, ErrorCode.conflict, "moved to another location",
             "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla.",
         )  # fmt: skip
-    said = body.same_goods if body else []
-    hand = [find(list(held.purchases.values()), x, "purchase") for x in said]
+    said = set(body.same_goods if body else [])
+    hand = [x for x in held.purchases.values() if x.id in said]
+    known = len(hand) == len(said)
     hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
+        if not known:
+            raise _not_same()
         if hand:
             raise ApiError(
                 409, ErrorCode.conflict, "already saved",
@@ -250,16 +258,13 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
     if any(x.ingredient_id is not None and not (x.qty_base or 0) > 0 for x in lines):
         raise _bad("qty_per_unit is needed", "Escribe cuánto trae cada unidad.")
     brings = {x.ingredient_id for x in lines}
-    for typed in hand:
-        here = (typed.capture, typed.status, typed.location_id)
-        if (
-            here != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
-            or not {x.ingredient_id for x in typed.lines} <= brings
-        ):
-            raise _bad(
-                "not the same goods",
-                "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez.",
-            )
+    if not known or any(
+        (x.capture, x.status, x.location_id)
+        != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
+        or not {y.ingredient_id for y in x.lines} <= brings
+        for x in hand
+    ):
+        raise _not_same()
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
     if spent and method is None:

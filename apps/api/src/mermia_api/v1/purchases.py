@@ -342,13 +342,15 @@ def confirm_purchase(
     own = {"location_id", "same_goods"}
     doc = None if body is None else Jsonb(body.model_dump(mode="json", exclude=own))
     call = "select app.confirm_purchase(%s, %s, %s)"
-    try:
-        _ask(s, P.purchasing_write, NOUN, call, (id, doc, s.request_id), id)
-    except ApiError as exc:
-        if exc.status != 404 or body is None or body.location_id is None:
-            raise
-        # it may have moved to a location this person does not see
-        raise ApiError(404, ErrorCode.not_found, exc.body.message, GONE_ES) from None
+    # it may have moved to a location this person does not see
+    if (
+        body is not None
+        and body.location_id is not None
+        and P.purchasing_write in s.caller.permissions
+        and s.conn.execute(_VISIBLE, (s.caller.tenant_id, id)).fetchone() is None
+    ):
+        raise ApiError(404, ErrorCode.not_found, "purchase not found", GONE_ES)
+    _ask(s, P.purchasing_write, NOUN, call, (id, doc, s.request_id), id)
     saved = _purchase(s, id)
     # After the write, which holds the draft's lock: nobody can move it in between, and an error
     # takes the whole write back.

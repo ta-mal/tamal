@@ -270,8 +270,9 @@ def test_the_same_goods_are_cancelled_with_the_save_or_nothing_is(shop: Shop) ->
     hand = shop.call("POST", "/inventory/receipts", 201, json=typed)["id"]
     draft = shop.upload("1042")["purchase"]
     wrong = shop.call("GET", "/purchases")["items"][-1]["id"]
-    shop.confirm(draft, SAYS, 422, (wrong,))
-    shop.confirm(draft, SAYS, same=(hand,))
+    for other in (wrong, str(uuid4())):
+        shop.confirm(draft, SAYS, 422, (other,))
+    shop.confirm(draft, SAYS, same=(hand, hand))
     assert shop.stock("Jitomate") == had + 20000
     assert shop.call("GET", f"/purchases/{hand}")["status"] == "reversed"
     shop.confirm(draft, SAYS, same=(hand,))  # the first answer was lost

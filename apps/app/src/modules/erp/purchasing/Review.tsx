@@ -44,6 +44,9 @@ const G = T.gasto;
 const M = T.mismo;
 /** By the id of what was typed by hand: is it the same goods as the invoice's? */
 type Same = Readonly<Record<string, boolean>>;
+/** By the same id: which of its ingredients were counted since. Kept for a second try, when the
+ * entry may be cancelled and no longer say it. */
+type Recount = Readonly<Record<string, readonly string[]>>;
 const FEW_CATEGORIES = 3;
 
 /** An invoice that was read and is not saved yet. */
@@ -55,7 +58,12 @@ export interface Draft {
   ingredients: readonly Ingredient[];
   categories: readonly Category[];
   /** What was already answered, when the person comes back to it. */
-  saved: { answers: readonly Answer[]; method: PaymentMethod | null; same: Same } | null;
+  saved: {
+    answers: readonly Answer[];
+    method: PaymentMethod | null;
+    same: Same;
+    recount: Recount;
+  } | null;
 }
 
 // shortcut: as in Contar, kept in memory so opening another module does not lose the answers but
@@ -102,7 +110,7 @@ export function Review({
   const near = useServerData(readNear, purchase.id, onExpired, INVENTORY_ES.errores.cargar);
   /** Somebody typed the same goods while this was open. */
   const [late, setLate] = useState(false);
-  const recount = useRef(new Set<string>());
+  const [recount, setRecount] = useState<Recount>(() => draft.saved?.recount ?? {});
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
@@ -114,12 +122,18 @@ export function Review({
     title.current?.focus();
   }, []);
 
-  const keep = (next: { answers?: readonly Answer[]; method?: PaymentMethod; same?: Same }) => {
-    const saved = { answers, method, same, ...next };
+  const keep = (next: {
+    answers?: readonly Answer[];
+    method?: PaymentMethod;
+    same?: Same;
+    recount?: Recount;
+  }) => {
+    const saved = { answers, method, same, recount, ...next };
     unfinished.set(draft.place, { ...draft, saved });
     setAnswers(saved.answers);
     setMethod(saved.method);
     setSame(saved.same);
+    setRecount(saved.recount);
   };
   const set = (id: string, more: Partial<Answer>) => {
     keep({
@@ -142,7 +156,9 @@ export function Review({
   });
   const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);
   const ready = rows.filter(({ a, asks }) => a.done && asks === undefined);
-  const repeated = rows.flatMap((r) => r.typed.filter((t) => same[t.purchase.id] === true));
+  // Of the answers, not of the list just read: after a save whose answer was lost, what it cancelled
+  // is no longer there.
+  const repeated = Object.keys(same).filter((id) => same[id] === true);
   const spends = ready.some(({ a }) => a.what === 'other' && a.category !== null);
   const unpaid = spends && method === null;
 
@@ -174,19 +190,20 @@ export function Review({
         setLate(true);
         throw new Error('the same goods were typed by hand while this was open');
       }
-      // What was counted since already has these goods, and the invoice adds them to it. Kept for
-      // a second try: by then the entry may be cancelled and no longer say it.
-      for (const t of repeated) {
-        const typed = await api.call('getPurchase', { path: { id: t.purchase.id } });
-        for (const name of typed.cancel?.stock_stays ?? []) recount.current.add(name);
+      // What was counted since already has these goods, and the invoice adds them to it.
+      const counted = { ...recount };
+      for (const typedId of repeated) {
+        const typed = await api.call('getPurchase', { path: { id: typedId } });
+        if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
       }
+      keep({ recount: counted });
       await api.call('confirmPurchase', {
         path: { id },
         body: {
           lines: rows.map(({ line, a, i }) => decision(line, a, i)),
           payment_method: spends ? method : null,
           location_id: draft.place,
-          same_goods: repeated.map((t) => t.purchase.id),
+          same_goods: repeated,
         },
       });
       if (repeated.length > 0) toast.success(T.guardada);
@@ -199,8 +216,9 @@ export function Review({
           id,
         );
       }
-      if (recount.current.size > 0) {
-        toast.warning(M.contar([...recount.current]), {
+      const again = new Set(repeated.flatMap((typedId) => counted[typedId] ?? []));
+      if (again.size > 0) {
+        toast.warning(M.contar([...again]), {
           duration: Infinity,
           action: { label: M.entendido, onClick: () => undefined },
         });

@@ -177,6 +177,14 @@ def test_a_draft_moved_out_of_reach_says_where_it_may_be(s: Shop) -> None:
     assert s.rows() == before
 
 
+def test_an_ingredient_that_is_gone_is_not_a_moved_draft(s: Shop) -> None:
+    doc = s.one_line(BOX, "400.00")
+    gone = s.confirm(
+        doc, {"ingredient_id": str(uuid4()), "qty_per_unit": "1"}, loc=doc["location_id"]
+    )
+    assert gone.status_code == 404 and "sucursal" not in gone.text
+
+
 def typed(s: Shop, ing: str | None = None, loc: Any = None) -> str:
     body = {"location_id": str(loc or s.w.loc), "ingredient_id": ing or s.tomato, "qty": "20",
             "unit": "kg", "paid": 60000, "includes_iva": False}  # fmt: skip
