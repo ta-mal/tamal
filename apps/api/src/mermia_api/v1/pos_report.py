@@ -51,7 +51,7 @@ router = APIRouter(
     "/shifts/{id}/report",
     summary="Read a shift report from a device",
     description="The same report as `GET /v1/shifts/{id}`, for a shift of the device's "
-    "location: the server's count to print at the end of a shift. Since v0.140.0 (#1666, the "
+    "location: the server's count to print at the end of a shift. Since v0.142.0 (#1666, the "
     "blind count): a shift still open answers `403` `forbidden`, since its report holds what "
     "the drawer should hold; someone who may reopen reads it with `GET /v1/shifts/{id}`.",
 )

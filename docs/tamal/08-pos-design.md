@@ -414,6 +414,20 @@ tips by method, and a line saying what is still on this device only. Built from 
 the device; when online it adds what other devices did. A waiter with open tables who taps
 **Salir** is asked to hand them over first. (Open question 12.)
 
+### 5.10 Cocina: Listo, Deshacer and Listas
+
+Design addition (#1658, waiter loop r20, proposed, recommended default; not in the approved
+design, which has only the 5-second **Deshacer** after **Listo** and no Cocina section). Beside the
+station chips, a chip **Listas** with the count ("Listas 3") opens, in place of the pending tickets,
+the station's tickets marked **Listo** in the last 15 minutes, newest first, greyed, each with
+"lista hace 2 min", its dishes and a big **Volver a cocina**. That tap puts the ticket back among the
+pending ones in its place by send time (not at the bottom), closes Listas and says "Mesa 2: vuelve a
+cocina." for 5 seconds: a ticket marked Listo by mistake comes back in 2 taps (Listas, Volver a
+cocina) after the Deshacer is gone. The table's tile drops "Lista para servir" and a take-out card
+drops its ready mark; a dish the waiter already marked served stays served. Only a person with
+`pos.kitchen` may tap it (the server flags anybody else's). **Ver pendientes** or the chip again
+closes Listas without a change. It works offline like Listo (a new fact, `kitchen_recalled`).
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a

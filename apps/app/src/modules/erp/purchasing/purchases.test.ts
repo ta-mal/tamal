@@ -5,16 +5,21 @@ import {
   type ExpenseCategory,
   type Ingredient,
   type PurchaseLine,
+  type PurchaseSummary,
 } from '@tamal/api-client';
 import {
   type Answer,
   asksHolds,
+  type Came,
   comesIn,
   decision,
   orderCategories,
   pick,
   split,
   startAnswer,
+  twinsOf,
+  typedByHand,
+  withInvoice,
 } from './purchases';
 import { PURCHASING_ES as T } from './purchasingStrings';
 
@@ -146,4 +151,41 @@ it('quantities read as people say them', () => {
   expect(T.unidad('3', 'l')).toBe('3 L');
   expect(T.faltan(1, true)).toBe('Falta aclarar 1 producto y cómo la pagaste');
   expect(T.faltan(0, true)).toBe('Falta elegir cómo la pagaste');
+});
+
+describe('the same goods, typed by hand and in an invoice', () => {
+  const bought = (id: string, more: Partial<PurchaseSummary> = {}): PurchaseSummary => ({
+    id,
+    location_id: 'centro',
+    status: 'confirmed',
+    capture: 'manual',
+    document_date: '2026-12-01',
+    total: centavos(62000),
+    unmatched_lines: 0,
+    goods: [{ ingredient_id: 'jitomate', qty: decimal('20000') }],
+    ...more,
+  });
+  const two = [...(bought('x').goods ?? []), { ingredient_id: 'cola', qty: decimal('24') }];
+  const list = [
+    bought('hand'),
+    bought('cancelled', { status: 'reversed' }),
+    bought('several', { goods: two }),
+    bought('invoice', { capture: 'cfdi', goods: two }),
+  ];
+  const ids = (came: Came[]) => came.map((c) => `${c.purchase.id} ${c.ingredientId}`);
+
+  it('tells apart what was typed from what an invoice brought', () => {
+    expect(ids(typedByHand(list))).toEqual(['hand jitomate']);
+    expect(ids(withInvoice(list))).toEqual(['invoice jitomate', 'invoice cola']);
+  });
+
+  it('is asked once per ingredient, and only of a line already known', () => {
+    const typed = typedByHand(list);
+    const known = said(line(), jitomate, { done: true });
+    const asked = twinsOf(
+      [{ ...known, done: false }, known, known, { ...known, what: 'other' }],
+      typed,
+    );
+    expect(asked.map((x) => x.length)).toEqual([0, 1, 0, 0]);
+  });
 });

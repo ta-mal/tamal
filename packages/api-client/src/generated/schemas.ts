@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.140.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.142.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -232,6 +232,8 @@ export interface CancelPreview {
   costs: CostAfterCancel[];
   /** The expenses it made that are still there. Null = without `finance.read`. */
   expenses?: CancelledExpense[] | null;
+  /** Ingredients counted since: their stock does not change. */
+  stock_stays?: string[];
 }
 
 export type CaptureMethod = 'manual' | 'cfdi' | 'photo';
@@ -2323,7 +2325,8 @@ export type OrderEventKind =
   | 'served'
   | 'allergy_checked'
   | 'event_vouched'
-  | 'line_remade';
+  | 'line_remade'
+  | 'kitchen_recalled';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2813,11 +2816,19 @@ export interface PageProductionBatch {
   next_cursor?: string | null;
 }
 
+export interface PurchasedGood {
+  ingredient_id: string;
+  /** Of all its lines, in the ingredient's base unit. */
+  qty: DecimalString;
+}
+
 export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
 export interface PurchaseSummary {
   capture: CaptureMethod;
   document_date: string;
   folio?: string | null;
+  /** What it brings in, to see that the same goods are not saved twice. */
+  goods?: PurchasedGood[];
   id: string;
   /** To name and find a purchase with no supplier. */
   ingredient_names?: string[];
@@ -3537,8 +3548,15 @@ export interface PurchaseConfirm {
    * @maxItems 500
    */
   lines: PurchaseLineDecision[];
+  /** Where the person reviewed it. A draft uploaded again at another location moves there; then this answers 409 and saves nothing. */
+  location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
+  /**
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.
+   * @maxItems 100
+   */
+  same_goods?: string[];
 }
 
 export interface PurchaseLineInput {

@@ -1,13 +1,25 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.140.0** (`API_VERSION` 0.140.0; v0.140.0, 2026-12-26, #1666, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.142.0** (`API_VERSION` 0.142.0; v0.142.0, 2026-12-26, #1666, proposed, recommended
 default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
 hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
 `GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
 counted shift is answered as before; the rule is `tamal_pos_core.blind_count.may_see_drawer_cash`, and the tablet shows the
 drawer's figure by the same rule (vectors `blind_count.json`); no schema change, no migration; minimum app unchanged (no app
-reads the device route); HEADS-UP: 0.138.0 and 0.139.0 are claimed by open PRs #1662 and #1650, so this takes 0.140.0;
-v0.137.0, 2026-12-26, #1656, proposed, recommended
+reads the device route); HEADS-UP: 0.138.0 (#1662) and 0.139.0 (#1667) are on main and 0.140.0 and 0.141.0 are claimed by open
+PRs #1650 and #1670, so this takes 0.142.0; v0.139.0, 2026-12-26, #1469, proposed:
+additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
+`PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
+`CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
+HEADS-UP: open PRs #1650 and #1668 claim 0.139.0 and 0.140.0;
+v0.138.0, 2026-12-26, #1658, proposed, recommended
+default (waiter loop r20, design addition): additive, the order event kind `kitchen_recalled` ("Volver a cocina" on a ticket of
+Cocina's "Listas", `{station_id, event_ids}`: the `kitchen_ready` events it takes back, never rewritten; its `by` needs `pos.kitchen`,
+else `permission_missing`; it counts by "Listo"'s rule, `unproven` and the staff list; `tamal_pos_core.kitchen_ready_lines`, shared
+vectors `kitchen_recall.json`; section "A 'Listo' taken back"); migration `20261226180000_pos_kitchen_recalled.sql` (the enum value);
+minimum app version unchanged (an older tablet ignores the event and keeps reading the ticket ready until it reloads); HEADS-UP:
+0.134.0 (TM-1626, #1638), 0.136.0 (TM-1592, #1657) and 0.137.0 (TM-1656, #1661) are on main and 0.135.0 is claimed by #1650,
+so this takes 0.138.0; v0.137.0, 2026-12-26, #1656, proposed, recommended
 default "retiro-fuerte" (waiter loop r19, design addition): a cash drop to the safe is a `withdrawal` with the reserved reason
 `SAFE_DROP_REASON` ("safe_drop"); it leaves the drawer as any withdrawal (rule 14), with the same `pos.cash_movement` rule and
 manager's PIN proof; `ShiftReport.safe_drops` sums this shift's drops (each less its corrections, never below 0) and
@@ -688,7 +700,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders` | List orders | `reports.read` |
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
-| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.140.0) |
+| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.142.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
@@ -2232,7 +2244,7 @@ whose shifts are all closed, does not get that order, so the device's expected c
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
-location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.140.0, #1666, proposed,
+location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.142.0, #1666, proposed,
 recommended default "conteo-ciego"; design 08 section 6.2): while a shift is open, what its
 drawer should hold (`expected_cash`, and the report it can be worked out from) is only for
 someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
@@ -2525,7 +2537,8 @@ raises the price) and is added like any event.
 "Listo" on a sent ticket adds an `OrderEvent` of kind `kitchen_ready` with `by`, `at` and `data`:
 `station_id` and `line_ids` (the lines of that ticket). It is added like any event (union by id, on
 an order in any status), so every Cocina screen of the location agrees once they
-sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line.
+sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line (since
+v0.138.0, #1658: but a `kitchen_recalled` naming that event takes it back; see "A 'Listo' taken back").
 Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role, the waiter, the
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
@@ -2577,6 +2590,22 @@ marked counts nowhere until vouched, like a marked "Listo" (the app offers a vou
 and "Revisado"; the waiter taps "Lista para servir" again). The cook can also tap "Listo" or "Revisado"
 again with her own PIN. `data.event_id` counts only in the id's canonical form (lowercase, with hyphens,
 as a device writes it), so the server and every tablet read the same vouch.
+
+**A "Listo" taken back, "Volver a cocina"** (since v0.138.0, #1658, proposed, recommended default,
+waiter loop r20). Cocina's "Listas" lists the station's tickets marked "Listo" in the last 15 minutes;
+"Volver a cocina" on one adds an `OrderEvent` of kind `kitchen_recalled` with `by`, `at` and `data`:
+`station_id` and `event_ids` (the `kitchen_ready` events of the order that cleared the ticket, each id in
+its canonical form). It is added like any event (union by id). The `kitchen_ready` events it names are
+never rewritten: they stop counting, so a line is ready while some counted `kitchen_ready` that no counted
+`kitchen_recalled` names, names it (`tamal_pos_core.kitchen_ready_lines`; the tablet's twin reads the same
+shared vectors, `kitchen_recall.json`). The ticket is back on Cocina in its place by send time, the floor
+tile and a take-out card no longer read it ready, and a dish already `served` stays served. A later
+"Listo" is a new event and counts; a `kitchen_ready` that arrives after a recall and that the recall does
+not name counts too. Nothing reads a clock, so every device ends the same in any order of arrival, the
+recall before the "Listo" included. Its `by` needs `pos.kitchen`, like "Listo" (without it the order is
+stored and flagged `permission_missing`, never refused), and a recall counts by "Listo"'s own rule: not
+one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
+list shows without `pos.kitchen`; a person the list no longer has still counts.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that

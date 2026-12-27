@@ -67,12 +67,13 @@ export function useSave(onExpired: () => void) {
   return { saving, failure, save };
 }
 
-/** "Merma guardada…" with Deshacer. */
+/** "Merma guardada…" with Deshacer. `id`: of what it undoes, to take the notice away. */
 export function sayWithUndo(
   text: string,
   done: string,
   undo: () => Promise<unknown>,
   after: () => void,
+  id?: string,
 ) {
   const run = async () => {
     try {
@@ -84,6 +85,7 @@ export function sayWithUndo(
     }
   };
   toast.success(text, {
+    ...(id !== undefined && { id }),
     duration: 7000,
     action: {
       label: T.shell.deshacer,
