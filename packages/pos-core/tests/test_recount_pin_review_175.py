@@ -1,8 +1,9 @@
 """#175 review round 1 (proposed, "recontar-pin"): the holes the skeptic and security reviews
 found around the closer's recount.
 
-- A close the closer dates before their own kept close (only a modified tablet sends one) never
-  takes the kept close's place: the first count stays and the shift is held.
+- A close the closer dates before their own kept close (only a modified tablet sends one) becomes
+  the kept close, as "the earliest close" keeps any order of arrival the same, but the shift is
+  held and flagged `permission_missing`.
 - A recount the server takes as the first close (it arrived before the count it follows) has its
   manager's proof checked, and with no manager it is flagged `permission_missing` like any other.
 - A recount whose reason the server masks (a card number in it) is checked against the words the

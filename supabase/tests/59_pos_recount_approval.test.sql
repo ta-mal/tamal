@@ -1,9 +1,9 @@
 -- #175 (proposed, "recontar-pin"). Layer: push apply. A close keeps the manager who allowed it and
 -- the proof (supabase/migrations/20261227000000_pos_recount_approval.sql, contract v0.146.0
 -- ShiftClose.authorized_by, authorization_proof): the push stores them with the close, the
--- document gives them back, they change only with the close, a close from before v0.146.0 reads
--- them as null, the proof takes the contract's one spelling, and a proof with no manager is stored
--- (never refused).
+-- document gives them back, they change only with the close, a close without them reads them as
+-- null, the proof takes the contract's one spelling, and a proof with no manager is stored (never
+-- refused).
 begin;
 select * from no_plan();
 

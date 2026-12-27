@@ -75,11 +75,16 @@ export function recountBlocks(
   for (const close of recounts) {
     const time = formatClock(close.at, zone);
     const stands = standing !== undefined && sameClose(standing, close);
-    // Review of #175: only a recount that stands had its manager's PIN checked (by the server, or
-    // by this tablet before it sent it); another one names the manager without vouching for them.
+    // Review of #175: the corte vouches for a manager only on a recount that stands on a shift the
+    // server raised no doubt about (a recount taken as the first close stands though its proof
+    // failed: `identity_unverified`, or its approver may not: `permission_missing`); another one
+    // names the manager without vouching for them.
+    const flags = shift.flags ?? [];
+    const vouched =
+      stands && !flags.includes('identity_unverified') && !flags.includes('permission_missing');
     const allowed =
       close.authorized_by != null
-        ? stands
+        ? vouched
           ? paper.shift.recountApproved(name(close.authorized_by), time)
           : paper.shift.recountUnconfirmed(name(close.authorized_by))
         : first !== null && close.by === first.by
@@ -92,7 +97,7 @@ export function recountBlocks(
     if (allowed !== null) blocks.push(text(`   ${allowed}`));
     blocks.push(text(`   ${paper.shift.recountReason(close.recount_reason ?? '')}`));
     if (!stands) {
-      const held = (shift.flags ?? []).includes('sync_conflict');
+      const held = flags.includes('sync_conflict');
       blocks.push(text(`   ${held ? paper.shift.recountNotCounted : paper.shift.recountSet}`));
     }
   }

@@ -1651,6 +1651,10 @@ The details:
      person's shift needs none. Without it the recount is stored, never refused, holds the shift
      (`sync_conflict`) and flags it `permission_missing`; a proof made for anything else (a cash
      movement, another reason, count, person, instant or shift) flags it `identity_unverified`.
+     A recount the server takes as the first close (sent before the close it follows: only a
+     modified tablet) is the kept close and is flagged the same way, with no hold; and a shift
+     that holds two different counts with no reason by the kept close's person is flagged
+     `permission_missing` besides its hold.
      `tamal_pos_core.recount_pin`, the tablet's `recountPin.ts`, vectors `recount_pin.json`; the
      corte prints the first count beside each recount, with who allowed it and when.
    - **Known limits of a recount** (#1030, proposed; not fixed, written so nobody counts on

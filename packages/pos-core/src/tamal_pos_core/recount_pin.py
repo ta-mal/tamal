@@ -116,7 +116,9 @@ def unapproved_recount(shift: Shift, staff: Mapping[UUID, Collection[Permission]
 def recount_people(shift: Shift) -> set[UUID]:
     """Who the corte names for the recounts: each one's person and who allowed it."""
     people: set[UUID] = set()
-    for close in recounts_of(shift):
+    kept = [shift.close] if shift.close is not None and shift.close.recount_reason else []
+    # (a recount taken as the first close is printed too, as the tablet's `recountsOf` does)
+    for close in [*kept, *recounts_of(shift)]:
         people.add(close.by)
         if close.authorized_by is not None:
             people.add(close.authorized_by)

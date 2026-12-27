@@ -51,10 +51,12 @@ def _recount(shift: p.Shift, minutes: float, by: UUID) -> p.Shift:
     return shift.model_copy(update={"close": close, "updated_at": close.at})
 
 
-def _allowed(rig: Rig, shift: p.Shift, manager: UUID, *, reason: str = REASON) -> p.Shift:
-    """The recount allowed by `manager`'s PIN typed on its tablet, the proof signing `reason`."""
+def _allowed(rig: Rig, shift: p.Shift, manager: UUID, *, reason: str | None = None) -> p.Shift:
+    """The recount allowed by `manager`'s PIN typed on its tablet, the proof signing `reason`
+    (the recount's own when None)."""
     close = shift.close
     assert close is not None
+    reason = close.recount_reason or "" if reason is None else reason
     key = pin.proof_key(verifier_key(rig.salts[shift.device_id]), rig.pin_keys[manager])
     message = pin.recount_authorization_message(
         manager, shift.device_id, shift.id, close.at,
