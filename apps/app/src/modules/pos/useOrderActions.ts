@@ -9,7 +9,7 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
-import { partStationsOf } from '../../local/comboParts';
+import { owedPartsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
 import { printerCutOff } from './printCutOff';
@@ -347,6 +347,9 @@ export function useOrderActions(
 ): OrderActions {
   const commands = useOrderCommands();
   const stations = useStations();
+  // #1725: read when a send runs (behind any save), for the combo parts still owed.
+  const stationsRef = useRef(stations);
+  stationsRef.current = stations;
   const weightRef = useRef(weightItems);
   weightRef.current = weightItems;
   const [error, setError] = useState<string | null>(null);
@@ -665,7 +668,10 @@ export function useOrderActions(
               out?.has(row.key) === true ||
               (held !== undefined && unsentNow.length >= 2 && held.has(row.key)),
           );
-          if (stays.length > 0 && stays.length === unsentNow.length) {
+          // #1725: a sent combo whose part a station still owes (its ticket timed out) goes too,
+          // even when every unsent dish stays; `sendOrder` sends only the parts not sent yet.
+          const owed = owedPartsOf(saved, stationsRef.current).map((each) => each.line.id);
+          if (stays.length > 0 && stays.length === unsentNow.length && owed.length === 0) {
             if (outNow.length > 0) {
               setSendNote({
                 tone: 'bad',
@@ -674,17 +680,12 @@ export function useOrderActions(
             }
             return;
           }
-          // #1725: a sent combo whose part a station still owes goes too; `sendOrder` sends only
-          // the parts not sent yet.
-          const parted = (saved?.lines ?? [])
-            .filter((line) => line.sent_at != null && partStationsOf(line).size > 0)
-            .map((line) => line.id);
           const only =
             stays.length === 0
               ? undefined
               : [
                   ...unsentNow.filter((row) => !stays.includes(row)).map((row) => row.line.id),
-                  ...parted,
+                  ...owed,
                 ];
           const result = await commands.sendOrder(orderId, only, setPrintingAt);
           sentRef.current = result.sent.map((s) => s.stationName);

@@ -319,6 +319,39 @@ describe('a combo’s parts go to their own stations (#1725)', () => {
     ).toHaveLength(1);
   });
 
+  it('a sent combo that took a new id (a part void, a join) is never sent again, and its void reaches both stations', async () => {
+    // Review round 3: no `sent` event names the new line, so every part read as unsent.
+    const t = await tablet();
+    let order = await t.commands.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: INFANTIL.id, qty: 2, options: COMBO },
+    );
+    await t.commands.sendOrder(order.id);
+    order = await saved(t.db, order.id);
+    const two = order.lines?.[0];
+    await t.commands.voidDish(order.id, two?.id ?? '', {
+      reasonCode: 'error',
+      note: null,
+      wasPrepared: false,
+      qty: 1,
+      authorizer: null,
+    });
+    order = await saved(t.db, order.id);
+    const rest = order.lines?.find((l) => l.void == null && l.superseded_by == null);
+    expect(rest?.id).not.toBe(two?.id);
+    expect(owedPartsOf(order, STATIONS)).toEqual([]);
+    t.jobs.length = 0;
+    await t.commands.sendOrder(order.id).catch(() => undefined);
+    expect(t.jobs).toEqual([]);
+    await t.commands.voidDish(order.id, rest?.id ?? '', {
+      reasonCode: 'error',
+      note: null,
+      wasPrepared: false,
+      authorizer: null,
+    });
+    expect(t.jobs.map((job) => job.stationName).sort()).toEqual(['Barra', 'Cocina']);
+  });
+
   it('a copy of Barra’s second drink ticket says it is an addition', async () => {
     const t = await tablet();
     const { sent } = await soldAndSent(t);

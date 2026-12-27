@@ -3672,7 +3672,8 @@ at Barra, its dish at Cocina.
    `packages/pos-core/tests/vectors/combo_parts.json`). A station id that is not in canonical
    form, or not one of the line's parts, is the line's own part.
 4. **Enviar.** The device sends each station its part: one `sent` event per station naming the
-   line, and the line's `sent_at` set once. Each ticket shows the combo's name, the table and only
+   line, and the line's `sent_at` set once. A sent line that no `sent` event names took a new id
+   after it was sent (a part void, a join, a fold): every part of it counts as sent. Each ticket shows the combo's name, the table and only
    the options of its part.
 5. **Listo.** A `kitchen_ready` at a station marks that station's part. The line is ready
    (`kitchen_ready_lines`) when every part is marked by a counted "Listo" not taken back;
@@ -3682,6 +3683,10 @@ at Barra, its dish at Cocina.
    remake of a line with more than one part replaces nothing: it is a REHACER of its own (replacing
    only the open ticket of that part is a follow-up).
 7. **Cancelled.** Each station that got a part gets the cancellation with only its part.
+
+A device that may sell can push a line whose option names another known station: that option then
+shows only on that station's ticket. It changes no money and hides no dish (the dish still goes to
+its own station); the server stores it as it does any pushed sale.
 
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.

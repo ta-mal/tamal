@@ -70,7 +70,9 @@ export function lineStationsOf(
 
 /**
  * Whether the part of `line` that `stationId` makes was sent: a line with no other part is sent
- * once (`sent_at`); a line with parts, when a `sent` event naming it is about the same part.
+ * once (`sent_at`); a line with parts, when a `sent` event naming it is about the same part. A
+ * sent line no `sent` event names took a new id after it was sent (a part void, a join, a fold
+ * keep `sent_at` and copy no event): every part of it was sent, so it is never sent again.
  */
 export function partSent(
   order: Pick<Order, 'events'>,
@@ -80,13 +82,14 @@ export function partSent(
   if (line.sent_at == null) return false;
   if (partStationsOf(line).size === 0) return true;
   const part = partOf(line, stationId);
-  return (order.events ?? []).some(
+  const naming = (order.events ?? []).filter(
     (event) =>
       event.kind === 'sent' &&
       Array.isArray(event.data?.line_ids) &&
-      event.data.line_ids.includes(line.id) &&
-      partOf(line, event.data.station_id) === part,
+      event.data.line_ids.includes(line.id),
   );
+  if (naming.length === 0) return true;
+  return naming.some((event) => partOf(line, event.data?.station_id) === part);
 }
 
 /**

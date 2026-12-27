@@ -313,9 +313,14 @@ export function OrderScreen({
   // the leave question names it apart (`leaveSoldOut`).
   // #1725: a sent combo whose part a station still owes (its drink's ticket timed out at Barra).
   const owedParts = useMemo(() => owedPartsOf(order, stations), [order, stations]);
+  // Counted in plates, as the rest of Enviar's count (a combo of 3 is 3).
+  const owedCount = useMemo(
+    () => pieces(rows.filter((row) => owedParts.some((owed) => owed.line.id === row.line.id))),
+    [rows, owedParts],
+  );
   const unsentCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))) + owedParts.length,
-    [rows, soldOutKeys, owedParts],
+    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))) + owedCount,
+    [rows, soldOutKeys, owedCount],
   );
   // #1718: leaving asks only about her own unsent dishes on a table she does not hold: another
   // waiter's draft (sold-out ones too) stays unsent for whoever holds it (Cobrar and Cuenta still
@@ -326,10 +331,12 @@ export function OrderScreen({
   );
   const leaveCount = useMemo(
     () =>
+      // #1725: a combo part still owed is not asked about here (Enviar stays for it): the
+      // question's "Enviar" would send another waiter's draft with it (#1718).
       pieces(
         unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
-      ) + owedParts.length,
-    [rows, soldOutKeys, othersKeys, owedParts],
+      ),
+    [rows, soldOutKeys, othersKeys],
   );
   const leaveSoldOut = useMemo(
     () =>
@@ -1162,7 +1169,7 @@ export function OrderScreen({
             />
           }
           onSend={sendNow}
-          owed={owedParts.length}
+          owed={owedCount}
           held={held}
           onToggleHold={toggleHold}
           soldOut={soldOutKeys}
