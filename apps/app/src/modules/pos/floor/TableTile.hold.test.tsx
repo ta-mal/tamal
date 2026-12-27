@@ -8,7 +8,14 @@ import { OrderFacts } from './TableTile';
  * same facts) says "2 en espera" for dishes held on purpose, apart from "sin enviar".
  */
 const line = (id: string, held: boolean, sentAt: string | null): OrderLine =>
-  ({ id, held, sent_at: sentAt, void: null, superseded_by: null }) as unknown as OrderLine;
+  ({
+    id,
+    qty: '1',
+    held,
+    sent_at: sentAt,
+    void: null,
+    superseded_by: null,
+  }) as unknown as OrderLine;
 
 const facts = (lines: OrderLine[]) =>
   renderToStaticMarkup(

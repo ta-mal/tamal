@@ -176,7 +176,7 @@ def _allergens(value: list[Allergen] | None) -> list[Allergen] | None:
 
 
 class SoldOutUntil(StrEnum):
-    """#1728 (proposed, v0.172.0, recommended default "agotado-por-hoy"): how long a mark
+    """#1728 (proposed, v0.178.0, recommended default "agotado-por-hoy"): how long a mark
     "agotado" lasts."""
 
     day_end = "day_end"
@@ -188,7 +188,7 @@ class SoldOutUntil(StrEnum):
 
 
 class SoldOut(Model):
-    """#1728 (proposed, v0.172.0): the mark that keeps a dish sold out, for the "Agotados" list
+    """#1728 (proposed, v0.178.0): the mark that keeps a dish sold out, for the "Agotados" list
     ("Toño · 21:04 · por hoy")."""
 
     since: AwareDatetime | None = Field(
@@ -226,12 +226,12 @@ class MenuItem(Model):
     is_active: bool = Field(default=True, description="False = archived: hidden, kept for reports.")
     is_available: bool = Field(
         default=True,
-        description="False = sold out ('86'). Since v0.172.0 (#1728) as of the server's clock "
+        description="False = sold out ('86'). Since v0.178.0 (#1728) as of the server's clock "
         'when read: a mark "Por hoy" whose `sold_out.ends_at` has passed reads true.',
     )
     sold_out: SoldOut | None = Field(
         default=None,
-        description="Since v0.172.0 (#1728, proposed): who marked it, when, and when it ends by "
+        description="Since v0.178.0 (#1728, proposed): who marked it, when, and when it ends by "
         "itself; null while the dish is for sale.",
     )
     has_recipe: bool = Field(

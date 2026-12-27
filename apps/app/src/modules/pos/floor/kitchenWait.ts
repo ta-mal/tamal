@@ -13,6 +13,7 @@ import { heldFromKitchen } from '../../../local/pickup';
 import { waitingSince } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
 import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
+import { platesOf } from '../order/lines';
 
 /**
  * #1541: what a table's tile says about its food. The clock of a table with food in the kitchen
@@ -95,12 +96,6 @@ interface Ticket {
   since: number | null;
   /** #1712: plates of its unserved dishes, and how many of them are marked done. */
   plates: { ready: number; total: number };
-}
-
-/** #1712: a line's plates: its whole quantity, else 1 (a dish by weight). */
-function platesOf(line: OrderLine): number {
-  const count = Number(line.qty);
-  return line.sold_by_weight !== true && Number.isInteger(count) && count >= 1 ? count : 1;
 }
 
 /**

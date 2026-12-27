@@ -19,7 +19,7 @@
   `changed_at` wins in any order of arrival; an older one is answered `applied: false` with what
   stands. So the route is safe to send twice and a tablet that was offline sends its marks later.
 - Like the push it never answers `426`: a mark made offline with an old app must still arrive.
-- **#1728 (v0.172.0, proposed, "agotado-por-hoy"): "Por hoy" or "Hasta que lo quite".** `until`
+- **#1728 (v0.178.0, proposed, "agotado-por-hoy"): "Por hoy" or "Hasta que lo quite".** `until`
   (default `day_end`) goes to the database, which writes when a mark "Por hoy" ends (the start of
   the location's next business day); the answer's `is_available` is as of the server's clock and
   `sold_out` says who, since when and until when. A manager's proof of "Hasta que lo quite" signs

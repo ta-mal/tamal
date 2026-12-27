@@ -6,7 +6,7 @@ arrival. The dish row changes like a back-office edit, so every device sees it i
 #1664 (contract v0.145.0, proposed, "cocina-agota"): a cook marks it from Cocina with their own PIN
 session and no manager's PIN; the person needs `pos.sold_out` either way.
 
-#1728 (contract v0.172.0, proposed, "agotado-por-hoy"): a mark "Por hoy" (`until: day_end`, the
+#1728 (contract v0.178.0, proposed, "agotado-por-hoy"): a mark "Por hoy" (`until: day_end`, the
 default) ends at the start of the demo location's next business day; the dish's document carries
 `sold_out` (who, since, until when) and the answer reads `is_available` on the server's clock.
 """

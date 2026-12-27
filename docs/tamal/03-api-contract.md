@@ -1,13 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.172.0** (`API_VERSION` 0.172.0; v0.172.0, 2026-12-27, #1728, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.178.0** (`API_VERSION` 0.178.0; v0.178.0, 2026-12-27, #1728, proposed, recommended default
 (waiter loop r32) "agotado-por-hoy": additive, `ItemAvailabilityRequest.until` (`day_end` "Por hoy", the default, or `removed`
 "Hasta que lo quite", whose manager proof signs `item_sold_out_kept`), `MenuItem.sold_out` and `ItemAvailability.sold_out`
 (`SoldOut`: `since`, `ends_at`, `by`); a mark "Por hoy" ends by itself at the start of the location's next business day (its
 `business_day_cutoff`), decided by the server, and `is_available` is read on the server's clock (section 5.11); migration
-`20261227140000_pos_sold_out_day.sql`; minimum app 0.28.0 (an older app keeps showing a dish "Por hoy" agotado after the day
-starts until someone marks it again); 0.171.0 (#1729) is on main and 0.170.0 is claimed by #1746 and #1749, so this takes
-0.172.0 (it was 0.168.0);
+`20261227160000_pos_sold_out_day.sql`; minimum app 0.28.0 (an older app keeps showing a dish "Por hoy" agotado after the day
+starts until someone marks it again); 0.173.0 (#1749) is on main and 0.174.0 to 0.177.0 are claimed by open PRs #1752, #1746,
+#1759 and #1763, so this takes 0.178.0 (it was 0.168.0, then 0.172.0);
+v0.173.0, 2026-12-27, #1743, proposed, recommended
+default "fondo-solo-reabre" (keeps the blind count): no schema change; `GET /v1/shifts` and `GET /v1/sales/review` leave a
+shift still open out for a caller without `pos.reopen` (support), since its floats complete what its drawer should hold;
+counted shifts are listed as before; migration `20261227150000_pos_pin_session_day_index.sql` (an index for "Who works
+today"); minimum app unchanged (0.27.0, #1725's); 0.171.0 (#1725) is on main and 0.170.0, 0.171.0 and 0.172.0 are claimed by
+open PRs #1746, #1752 and #1735, so this takes 0.173.0;
 v0.171.0, 2026-12-27, #1725, proposed, recommended
 default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
 (`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
@@ -2437,7 +2443,10 @@ drawer should hold (`expected_cash`, and the report it can be worked out from) i
 someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
 the count. A device token names nobody, so this route answers an open shift `403` `forbidden`;
 `GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
-reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
+reader); a counted shift is answered as before. Since v0.173.0 (#1743, proposed, "fondo-solo-reabre") the
+lists follow it: `GET /v1/shifts` and the held list `GET /v1/sales/review` leave a shift still open out for
+a caller without `pos.reopen` (its `opening_float`, `received` and `resolution` hold floats), so support
+lists only counted shifts. The tablet shows Caja's "Efectivo en caja
 ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
 `blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). **A drop's amount**
 (since v0.145.1, #1669, proposed, recommended default "retiro-contado"): "Todo menos fondo" is
@@ -3652,7 +3661,7 @@ a manager's PIN every time, no new waiter permission.
   and puts the dish back as it was, telling the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
-- **"Por hoy" or "Hasta que lo quite"** (v0.172.0, #1728, proposed, recommended default
+- **"Por hoy" or "Hasta que lo quite"** (v0.178.0, #1728, proposed, recommended default
   "agotado-por-hoy"). A sold-out mark carries `until`: `day_end` ("Por hoy", the default and what a
   mark of an older app means) or `removed` ("Hasta que lo quite"; a manager's proof signs the subject
   `item_sold_out_kept`, so a proof of "Por hoy" is never sent again as one that never ends). "Por

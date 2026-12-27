@@ -338,8 +338,16 @@ def get_order(id: UUID) -> p.Order:
     return STATE.orders[id][1]
 
 
-@office.get("/shifts", summary="List cash shifts", **perm(P.reports_read))
+@office.get(
+    "/shifts",
+    summary="List cash shifts",
+    description="Since v0.173.0 (#1743, the blind count): a shift still open is listed only to "
+    "someone who may reopen (`pos.reopen`), since its float and the values its tablets sent add "
+    "up to what its drawer should hold; any other reader (support) gets the counted shifts only.",
+    **perm(P.reports_read),
+)
 def list_shifts(
+    caller: ReviewCaller,
     location_id: Annotated[UUID | None, Query()] = None,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
@@ -347,7 +355,14 @@ def list_shifts(
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[p.Shift]:
-    return page([s for _, s in STATE.shifts.values()], limit, cursor)
+    held = pin_session_permissions(caller.role) if caller.pin else permissions_of(caller.role)
+    shifts = [
+        s
+        for _, s in STATE.shifts.values()
+        if (status is None or s.status is status)
+        and may_see_drawer_cash(held, counted=s.close is not None)
+    ]
+    return page(shifts, limit, cursor)
 
 
 @office.get("/shifts/{id}", summary="Read a shift report", **perm(P.reports_read))
