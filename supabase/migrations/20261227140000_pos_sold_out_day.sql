@@ -27,9 +27,7 @@ alter table public.menu_item_location
   add column sold_out_until timestamptz,
   add column sold_out_by uuid,
   add constraint menu_item_location_sold_out_by_fkey
-    -- a person removed leaves the mark standing, naming nobody (the audit row keeps who it was)
-    foreign key (tenant_id, sold_out_by) references public.staff (tenant_id, id)
-      on delete set null (sold_out_by);
+    foreign key (tenant_id, sold_out_by) references public.staff (tenant_id, id) on delete restrict;
 
 create function app.sold_out_ends_at(p_at timestamptz, p_timezone text, p_cutoff time)
 returns timestamptz
@@ -41,7 +39,7 @@ as $$
 $$;
 
 revoke all on function app.sold_out_ends_at(timestamptz, text, time) from public;
-grant execute on function app.sold_out_ends_at(timestamptz, text, time) to service_role, authenticated;
+grant execute on function app.sold_out_ends_at(timestamptz, text, time) to service_role;
 
 -- As 20261220100000_pos_item_availability.sql, plus the two columns cleared on a change of the value.
 create or replace function app.stamp_item_availability() returns trigger
