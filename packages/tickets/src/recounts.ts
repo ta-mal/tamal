@@ -25,7 +25,7 @@ function closesOf(shift: Shift): ShiftClose[] {
  */
 export function firstCount(shift: Shift): ShiftClose | null {
   const close = shift.close ?? null;
-  if (close === null || close.recount_reason == null) return close;
+  if (close?.recount_reason == null) return close;
   const firsts = closesOf(shift).filter((c) => c.recount_reason == null);
   firsts.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return firsts[0] ?? null;

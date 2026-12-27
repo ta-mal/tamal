@@ -9,7 +9,8 @@ import { shiftReportTicket } from './index';
 const MAYA = '00000000-0000-4000-8000-0000000000a3';
 const TABLET = '00000000-0000-4000-8000-0000000000d1';
 const { shift } = SAMPLE_SHIFT_REPORT;
-const first = shift.close as ShiftClose; // Beto, 17:10, $6,685.00
+if (shift.close == null) throw new Error('the sample shift is closed');
+const first: ShiftClose = shift.close; // Beto, 17:10, $6,685.00
 const recount = (time: string, counted: number, approver?: string): ShiftClose => ({
   ...first,
   at: `2026-12-01T${time}:00-06:00`,
