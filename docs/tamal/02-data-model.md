@@ -392,7 +392,7 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 | `devices.manage` | `pos_device` |
 
 **An open shift's money asks for `pos.reopen` too** (#1753, proposed "fondo-solo-reabre",
-`20261227190000_pos_open_shift_reopen_only.sql`). A `pos_shift` row still open, and a
+`20261227220000_pos_open_shift_reopen_only.sql`). A `pos_shift` row still open, and a
 `pos_cash_movement` row unless the shift it names is a counted shift of its tenant and location,
 also ask for `pos.reopen` (owner, admin, manager; by account or PIN), and so do their
 `audit_log` rows (`entity_type` `pos_shift` or `pos_cash_movement`: a pushed shift's whole

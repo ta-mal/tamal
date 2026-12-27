@@ -537,6 +537,8 @@
 .pos-sheet-box {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* TM-1793: the column is the sheet's width, never its widest row's. */
+  grid-template-columns: minmax(0, 1fr);
   max-height: 88dvh;
 }
 .pos-sheet-sub {
