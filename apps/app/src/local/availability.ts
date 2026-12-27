@@ -78,6 +78,7 @@ export type MarkInput = MarkBase &
   );
 
 /** The clock of the last mark this tablet stamped on each dish since the app started, per database. */
+// TODO: #1672 keep the last stamp per dish in the tablet's database, so it outlives a restart.
 const stamped = new WeakMap<LocalDb, Map<string, number>>();
 
 /** What the dish is as this device shows it; null when it is not on the menu. */
