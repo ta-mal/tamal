@@ -39,7 +39,7 @@ from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
-from tamal_pos_core.tip_payout import paid_twice, payout_flags
+from tamal_pos_core.tip_payout import corrects_a_payout, paid_twice, payout_flags
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -616,8 +616,10 @@ def flags_of_cash_movement(
     ):
         flags.add(SyncFlag.duplicate_hand_in)
     # #1591 (proposed): a payout of card tips that is not its waiter's, not their sum, or paid
-    # by the cashier to herself
+    # by the cashier to herself; #1758 (proposed): or a correction of a payout the server holds
     flags |= payout_flags(movement, ctx)
+    if corrects_a_payout(movement, target):
+        flags.add(SyncFlag.tip_amount_mismatch)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)
     if clock_is_off(ctx, movement.created_at):
