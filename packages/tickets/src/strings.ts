@@ -181,6 +181,10 @@ export const paper = {
     // drawer paid out to waiters of their tips, and what it still owes them.
     tipsPaidToWaiters: 'Pagadas a meseros',
     tipsOwedToWaiters: 'Por pagar a meseros',
+    // DECISION (proposed, recommended default "pagada-sin-ganar", 2026-12-26, #1592): tips paid
+    // to waiters whose payment was refunded or reversed since; the manager decides.
+    tipsPaidReversed: 'Pagadas y revertidas',
+    tipsPaidReversedNote: 'Ya las tienen; decide el gerente si las devuelven.',
     ordersClosed: 'Cuentas cerradas',
     ordersCancelled: 'Cuentas canceladas',
     ordersReopened: 'Cuentas reabiertas',

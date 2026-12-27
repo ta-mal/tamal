@@ -61,7 +61,7 @@ Proof = Annotated[
 MAX_SHARE_CHECKS = 20
 
 KITCHEN_LEAD_MINUTES = 15
-"""Since v0.135.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
+"""Since v0.139.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
 pickup its dishes reach the kitchen (`Order.pickup_due_at` less this). The one place it is set:
 the tablet reads the same number (`apps/app/src/local/pickup.ts`, held to it by the vectors)."""
 
@@ -589,7 +589,7 @@ class OrderEventKind(StrEnum):
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
     line_remade = "line_remade"
-    # Since v0.135.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
+    # Since v0.139.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
     # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
@@ -740,7 +740,7 @@ class OrderChangedAt(Model):
     )
     pickup: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.135.0 (#1649): clock of `pickup_at`. Set it too when going back to "
+        description="Since v0.139.0 (#1649): clock of `pickup_at`. Set it too when going back to "
         '"Ahora".',
     )
     split: AwareDatetime | None = Field(
@@ -786,7 +786,7 @@ class Order(Model):
     )
     pickup_at: AwareDatetime | None = Field(
         default=None,
-        description='Since v0.135.0 (#1649, proposed, recommended default "para-cuando"): when '
+        description='Since v0.139.0 (#1649, proposed, recommended default "para-cuando"): when '
         "the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set "
         "it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it "
         "has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out "
@@ -796,7 +796,7 @@ class Order(Model):
     )
     pickup_due_at: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.135.0 (#1649): the server's, ignored on push. `pickup_at` put on "
+        description="Since v0.139.0 (#1649): the server's, ignored on push. `pickup_at` put on "
         "the server's clock: moved by how far the clock of the device whose push brought that "
         "`pickup_at` was from the server's at that push (`PushRequest.sent_at` against the "
         "receive time), worked out once when the server first holds that change and kept while "
@@ -1405,6 +1405,27 @@ class CourtesyItem(Model):
     at: AwareDatetime
 
 
+class TipPaidReversed(Model):
+    """A tip paid to a waiter and no longer earned (since v0.136.0, #1592, proposed, recommended
+    default "pagada-sin-ganar"): a standing `tip_payout` paid it (`tip_payout.pays`, the earliest
+    that pays it), and its payment was reversed or refunded, before or after the payout. The
+    payout stands and the cash it paid out stays out of its drawer; the tip is owed to nobody
+    again. A manager decides whether the waiter gives it back. Read from the documents alone, so
+    any order of arrival ends the same."""
+
+    order_id: UUID
+    folio: str
+    payment_id: UUID
+    method: PaymentMethod
+    tip: NonNegativeCents
+    staff_id: UUID = Field(
+        description="The waiter the payout paid (`CashMovement.from_staff_id`). Named in "
+        "`ShiftReport.staff_names`."
+    )
+    payout_id: UUID = Field(description="The `tip_payout` movement that paid the tip.")
+    reversed_at: AwareDatetime = Field(description="The payment's `reversal.at`.")
+
+
 class MovedSale(Model):
     """A sale that changed shift after a shift's count (since v0.17, #383): something the server
     received after it stored the shift's close (a payment from a tablet that was offline, a shift
@@ -1540,6 +1561,27 @@ class ShiftReport(Model):
         "waiter who held the table when it "
         'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
         "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
+    )
+    tips_paid_reversed: NonNegativeCents = Field(
+        default=0,
+        description='Since v0.136.0 (#1592, proposed, recommended default "pagada-sin-ganar"): '
+        "the tips of this shift's payments (those whose drawer is this shift's) that a standing "
+        "payout of any drawer paid to the waiter and that were reversed or refunded since, "
+        "whichever arrived first: paid, but no longer earned. Never owed again and never taken "
+        "back by itself; a manager decides. Every one, not only those the list below keeps. "
+        'Printed "Pagadas y revertidas" under the tips, each by waiter and folio.',
+    )
+    tips_paid_reversed_items: list[TipPaidReversed] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.136.0 (#1592): each tip in `tips_paid_reversed`, by `reversed_at` "
+        "(then the payment's id). At most 50: the biggest `tips` are kept, listed in that order; "
+        "`tips_paid_reversed_omitted` counts the rest.",
+    )
+    tips_paid_reversed_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.136.0 (#1592): how many tips beyond the 50 listed are left out of "
+        "`tips_paid_reversed_items`. `tips_paid_reversed` still counts them.",
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]

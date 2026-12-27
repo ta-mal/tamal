@@ -44,6 +44,11 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
         0,
     )
     assert "waiters_collect" not in cases["remakes"]
+    # #1592: both refunded tips stay paid and owed by nobody; each is listed as paid unearned
+    unearned = cases["drawer_tips_paid_then_reversed"]["expected"]
+    assert unearned["tips_paid_reversed"] == 5790 + 3683
+    assert [i["tip"] for i in unearned["tips_paid_reversed_items"]] == [3683, 5790]
+    assert unearned["tips_owed_to_waiters"] == 2000  # Ana's, untouched
 
 
 def test_the_close_carries_the_float_its_device_summed_from() -> None:

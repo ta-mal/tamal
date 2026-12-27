@@ -143,6 +143,14 @@ export interface MyShift {
   drawerCashTipsOwed: Centavos;
   /** #1632: those a cashier already paid her from the drawer. */
   drawerCashTipsPaid: Centavos;
+  /**
+   * #1592 (proposed, "pagada-sin-ganar"): her tips a cashier paid her whose payment was refunded
+   * or reversed since: she has them, no longer earned, and a manager decides. Shown whatever
+   * `collects` says (a payout happened).
+   */
+  paidReversedTips: Centavos;
+  /** #1592: the folios of those payments' orders, oldest refund first, each once. */
+  paidReversedFolios: string[];
 }
 
 export interface MyShiftInput {
@@ -174,6 +182,8 @@ export interface MyShiftInput {
   staffNames?: ReadonlyMap<string, string>;
   /** #1576: `Location.waiters_collect` (false when the device holds no location). */
   waitersCollect?: boolean;
+  /** #1592: the location's business day of an instant, for a tip refunded today. */
+  dayOf?: ((instant: string) => string | null) | undefined;
 }
 
 const ZERO = 0 as Centavos;
@@ -308,13 +318,20 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   // #1576: what of her tips is in her hand, and what the cashier pays her
   // her business day, as the rest of Mi turno; the cashier's Caja also owes her card tips charged
   // into its own shift on an earlier day (`tipsOwedOf`)
-  const tips = waiterTipsOf({ orders: here, movements: standing, staffId, locationId, today });
+  const tips = waiterTipsOf({
+    orders: here,
+    movements: standing,
+    staffId,
+    locationId,
+    today,
+    dayOf: input.dayOf,
+  });
 
   const sales = cappedSum(parts.map((x) => x.amount));
   const tipsTotal = cappedSum(payments.map((p) => p.tip ?? ZERO));
   return {
     hasShift,
-    hasDay: hasShift || sold.length > 0 || sales > 0 || tipsTotal > 0,
+    hasDay: hasShift || sold.length > 0 || sales > 0 || tipsTotal > 0 || tips.paidReversedTotal > 0,
     sales,
     billsPaid: sold.length,
     handedBills,
@@ -335,6 +352,8 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     cardTipsPaid: tips.cardPaid,
     drawerCashTipsOwed: tips.drawerCashOwedTotal,
     drawerCashTipsPaid: tips.drawerCashPaid,
+    paidReversedTips: tips.paidReversedTotal,
+    paidReversedFolios: [...new Set(tips.paidReversed.map((r) => r.folio))],
   };
 }
 
@@ -374,6 +393,7 @@ export async function readMyShift(
       location === null
         ? null
         : businessToday(location, new Date(onServerClock(tabletNowMs)).toISOString()),
+    dayOf: location === null ? undefined : (at: string) => businessToday(location, at),
     pendingOrderIds: ids(false),
     refusedOrderIds: ids(true),
     closedWeekdays: location?.closed_weekdays ?? [],
