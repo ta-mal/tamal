@@ -9,6 +9,7 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
+import { partStationsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
 import { printerCutOff } from './printCutOff';
@@ -673,10 +674,18 @@ export function useOrderActions(
             }
             return;
           }
+          // #1725: a sent combo whose part a station still owes goes too; `sendOrder` sends only
+          // the parts not sent yet.
+          const parted = (saved?.lines ?? [])
+            .filter((line) => line.sent_at != null && partStationsOf(line).size > 0)
+            .map((line) => line.id);
           const only =
             stays.length === 0
               ? undefined
-              : unsentNow.filter((row) => !stays.includes(row)).map((row) => row.line.id);
+              : [
+                  ...unsentNow.filter((row) => !stays.includes(row)).map((row) => row.line.id),
+                  ...parted,
+                ];
           const result = await commands.sendOrder(orderId, only, setPrintingAt);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];

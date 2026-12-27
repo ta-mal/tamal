@@ -5,7 +5,8 @@ import type { Order, OrderLine, Station } from '@tamal/api-client';
  * combo goes to its own station.
  *
  * An option may name its own station (`ModifierOption.station_id`, "Sale por: Barra"); the sale
- * copies it onto the sold option (`LineModifier.station_id`) when it is another than the dish's.
+ * copies it onto the sold option (`LineModifier.station_id`) when it is another than the station
+ * the dish goes to on the selling device (`LineInput.sentTo`).
  * The line then has one part per station: its own part (null here), with the line's name and
  * every option that names no other station, and one part per other station, with the line's name
  * and only those options. Each part is sent, made, marked "Listo" and remade on its own: a
@@ -86,6 +87,25 @@ export function partSent(
       event.data.line_ids.includes(line.id) &&
       partOf(line, event.data.station_id) === part,
   );
+}
+
+/**
+ * The live dishes already sent (`sent_at`) that still owe a station their part, with those
+ * stations: a combo whose drink's ticket at Barra timed out. "Enviar" sends them; they are never
+ * unsent rows (a dish Cocina has is not taken off without a void).
+ */
+export function owedPartsOf(
+  order: Pick<Order, 'events' | 'lines'> | null,
+  stations: readonly Station[],
+): { line: OrderLine; stations: string[] }[] {
+  if (order === null) return [];
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  return (order.lines ?? []).flatMap((line) => {
+    if (line.sent_at == null || line.void != null || line.superseded_by != null) return [];
+    if (partStationsOf(line).size === 0) return [];
+    const owed = unsentStationsOf(order, line, stations, fallback?.id ?? null);
+    return owed.length === 0 ? [] : [{ line, stations: owed }];
+  });
 }
 
 /** The stations of `line` (`lineStationsOf`) whose part was not sent yet. */

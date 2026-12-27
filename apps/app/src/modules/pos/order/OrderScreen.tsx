@@ -26,6 +26,7 @@ import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
+import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
 import { useJoinedBills } from '../../../local/useJoinedBills';
 import { lastTickets, lastVoidTickets } from './lastTickets';
@@ -309,9 +310,11 @@ export function OrderScreen({
   }, [rows, catalog]);
   // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
   // the leave question and Cobrar's question name it apart (`soldOutCount`).
+  // #1725: a sent combo whose part a station still owes (its drink's ticket timed out at Barra).
+  const owedParts = useMemo(() => owedPartsOf(order, stations), [order, stations]);
   const unsentCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
-    [rows, soldOutKeys],
+    () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))) + owedParts.length,
+    [rows, soldOutKeys, owedParts],
   );
   const soldOutCount = useMemo(
     () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
@@ -376,11 +379,15 @@ export function OrderScreen({
       (row) => !soldOutKeys.has(row.key) && (unsent.length < 2 || !held.has(row.key)),
     );
     return sendTargets(
-      going.map((row) => row.line),
+      [
+        ...going.map((row) => row.line),
+        // #1725: only the stations a sent combo still owes its part.
+        ...owedParts.flatMap((owed) => owed.stations.map((at) => ({ station_id: at }))),
+      ],
       stations,
       printsAt,
     );
-  }, [rows, held, soldOutKeys, stations, printsAt]);
+  }, [rows, held, soldOutKeys, stations, printsAt, owedParts]);
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1649 with #1673: no "Rehacer" while a take-out for later is held from the kitchen: no ticket
@@ -1137,6 +1144,7 @@ export function OrderScreen({
             />
           }
           onSend={sendNow}
+          owed={owedParts.length}
           held={held}
           onToggleHold={toggleHold}
           soldOut={soldOutKeys}

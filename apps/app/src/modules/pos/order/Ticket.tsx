@@ -395,6 +395,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
   offer?: ReactNode;
   onSend: () => void;
+  /**
+   * #1725: sent dishes one of whose parts a station still owes (a combo's drink whose ticket at
+   * Barra timed out): Enviar stays for them. Left out: none.
+   */
+  owed?: number;
   /** The rows the waiter holds back from this send (design 5.3, "send only some"). */
   held?: ReadonlySet<string>;
   onToggleHold?: (rowKey: string) => void;
@@ -454,6 +459,7 @@ export function Ticket({
   sendNote,
   offer,
   onSend,
+  owed = 0,
   held,
   onToggleHold,
   soldOut,
@@ -555,7 +561,7 @@ export function Ticket({
   const roundPieces = (round: { lineIds: readonly string[] }): number =>
     pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
   const unsentList = unsentRows(rows);
-  const unsent = pieces(unsentList);
+  const unsent = pieces(unsentList) + owed;
   const toggle = unsentList.length > 1 ? onToggleHold : undefined;
   const holdable = toggle !== undefined;
   // #1623: a sold-out row always stays; the others stay only when the waiter held them.

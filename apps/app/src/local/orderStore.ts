@@ -2551,12 +2551,22 @@ export function createOrderCommands(
                 // An addition when this station had another ticket before this one.
                 addition: (first.lines ?? []).some(
                   (line) =>
-                    (stations.some((s) => s.id === line.station_id)
+                    !wanted.has(line.id) &&
+                    (((stations.some((s) => s.id === line.station_id)
                       ? line.station_id
                       : fallback?.id) === stationId &&
-                    line.sent_at != null &&
-                    line.sent_at < sent.at &&
-                    !wanted.has(line.id),
+                      line.sent_at != null &&
+                      line.sent_at < sent.at) ||
+                      // #1725: or an earlier combo's part here (its drink at Barra).
+                      (partStationsOf(line).has(stationId) &&
+                        (first.events ?? []).some(
+                          (e) =>
+                            e.kind === 'sent' &&
+                            e.data?.station_id === stationId &&
+                            Array.isArray(e.data.line_ids) &&
+                            e.data.line_ids.includes(line.id) &&
+                            e.at < sent.at,
+                        ))),
                 ),
                 ...(neverCameOut ? { firstMayBeMissing: true } : {}),
                 sentAt: sent.at,

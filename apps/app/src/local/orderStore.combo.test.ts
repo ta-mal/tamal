@@ -5,6 +5,7 @@ import {
   type OrderLine,
   type Station,
 } from '@tamal/api-client';
+import { paper } from '@tamal/tickets';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -13,7 +14,7 @@ import * as remakeSheet from '../modules/pos/order/RemakeSheet';
 import { sendTargets } from '../modules/pos/stationNames';
 import type { PrintDriver, PrintJob } from '../print/queue';
 import { applySnapshot } from './apply';
-import { partLine } from './comboParts';
+import { owedPartsOf, partLine } from './comboParts';
 import { ANA, id, item, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { kitchenTickets } from './kitchenDocs';
 import { readyTickets } from './kitchenListas';
@@ -316,6 +317,37 @@ describe('a combo’s parts go to their own stations (#1725)', () => {
     expect(
       (after.events ?? []).filter((e) => e.kind === 'sent' && e.data?.station_id === BARRA.id),
     ).toHaveLength(1);
+  });
+
+  it('a copy of Barra’s second drink ticket says it is an addition', async () => {
+    const t = await tablet();
+    const { sent } = await soldAndSent(t);
+    await t.commands.addDish(
+      { orderId: sent.id, tableId: null },
+      {
+        menuItemId: INFANTIL.id,
+        options: COMBO,
+      },
+    );
+    await t.commands.sendOrder(sent.id);
+    t.jobs.length = 0;
+    await t.commands.reprintKitchen(sent.id, BARRA.id);
+    expect(t.jobs.map((job) => job.stationName)).toEqual(['Barra']);
+    expect(text(t.jobs[0])).toContain(paper.kitchen.addition);
+  });
+
+  it('Cocina’s ticket timed out, Barra’s printed: the combo still owes Cocina, and Enviar sends it', async () => {
+    // Skeptic review round 2: the screen read the combo as sent and hid Enviar.
+    const t = await tablet('Cocina');
+    const { sent, combo } = await soldAndSent(t);
+    expect(combo?.sent_at).not.toBeNull();
+    expect(owedPartsOf(sent, STATIONS)).toEqual([{ line: combo, stations: [COCINA.id] }]);
+    const t2Jobs = t.jobs.length;
+    await t.commands.sendOrder(sent.id);
+    const again = t.jobs.slice(t2Jobs);
+    expect(again.map((job) => job.stationName)).toEqual(['Cocina']);
+    expect(text(again[0]).toLowerCase()).toContain('mini quesadilla');
+    expect(text(again[0]).toLowerCase()).not.toContain('jamaica');
   });
 
   it('on a tablet that does not know the dish’s station, its fallback ticket keeps the dish’s options', () => {

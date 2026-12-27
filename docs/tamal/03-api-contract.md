@@ -3,7 +3,8 @@
 Date: 2026-12-02. Status: **proposed, v0.167.0** (`API_VERSION` 0.167.0; v0.167.0, 2026-12-27, #1725, proposed, recommended
 default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
 (`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
-dish's station) and a line's modifier carries it when it differs from the line's (`LineModifier.station_id`); each station
+dish's station) and a line's modifier carries it when it differs from the station the dish goes to on the selling device
+(`LineModifier.station_id`); each station
 gets its part of a combo, and a "Listo", a Rehacer and a cancellation are per part; see section 5.13; shared vectors
 `combo_parts.json`; migration `20261227130000_modifier_option_station.sql`; minimum app 0.27.0 (an app before it sends the
 whole combo to the dish's station, so Barra never hears about the drink, shows the whole combo on Barra's screen, and its
