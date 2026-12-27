@@ -223,8 +223,9 @@ describe('what was typed as "Otra" on this table (#1775)', () => {
   });
 
   it('a chip puts its word on the note with "Otra", and takes it off again', () => {
+    // Like a ready-made note's chip, its word leaves ", " after it for what is typed next (#1796).
     const on = toggleTyped(null, 'Sin cebolla', 'Fresa');
-    expect(on).toEqual({ allergy: { allergens: [], other: true }, note: 'Sin cebolla, Fresa' });
+    expect(on).toEqual({ allergy: { allergens: [], other: true }, note: 'Sin cebolla, Fresa, ' });
     expect(toggleTyped(on.allergy, on.note, 'fresa')).toEqual({
       allergy: { allergens: [], other: true },
       note: 'Sin cebolla',

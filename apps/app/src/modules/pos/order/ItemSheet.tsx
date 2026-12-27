@@ -14,7 +14,7 @@ import { type AllergyHints, AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
-import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
+import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
 import { QuickForm } from './QuickSheet';
 import {
   type GroupRule,
@@ -270,7 +270,7 @@ function ItemForm({
     ...(byWeight ? { weightKg: weightValue ?? '' } : { qty: count }),
     ...(openPrice ? { unitPrice } : {}),
     options: optionsOf(rules, chosen),
-    note: note.trim() === '' ? null : note.trim(),
+    note: normalizeNote(note) === '' ? null : normalizeNote(note),
     allergy,
     seat,
   });
