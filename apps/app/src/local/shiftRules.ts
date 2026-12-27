@@ -11,7 +11,7 @@ import type {
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { standingRefunds } from './dishRefund';
 import { atTable, handInWorth, type TableCash, tableCash } from './handIn';
-import { payoutCorrections } from './tipPayout';
+import { uncountedCorrections } from './uncountedCorrections';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -492,9 +492,10 @@ export function expectedCashOf(
   const cash = counted.filter((p) => p.method === 'cash' && !atTable(p));
   const out = reversedOutOf(shift, taken, known, closedWeekdays);
   const all = new Map(known).set(shift.id, shift);
-  // #1758 (proposed, "pago-sin-corregir"): a correction of a tip payout changes nothing
+  // #1758 (proposed, "pago-sin-corregir"): a correction of a tip payout changes nothing; #1760
+  // ("corrige-su-cajon"): nor one that corrects no movement of this drawer
   const own = movements.filter((m) => m.shift_id === shift.id);
-  const fixes = payoutCorrections(own);
+  const fixes = uncountedCorrections(own);
   return (capped ? cappedSum : sumCentavos)([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
