@@ -17,6 +17,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
+import { discountItems, reasonTotals } from './corteDiscounts';
 import { withKeptOrders } from './corteKept';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
@@ -195,6 +196,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     people.add(c.by);
     if (c.authorized_by != null) people.add(c.authorized_by);
   }
+  // #1800 (proposed, "descuentos-en-corte"): each other discount, one row each, and by reason
+  const discountsAll = discountItems(closed);
+  const discountsKept = keepBiggest(discountsAll, (d) => BigInt(d.amount));
+  for (const d of discountsKept) {
+    people.add(d.by);
+    if (d.authorized_by != null) people.add(d.authorized_by);
+  }
   // #1686 (proposed, "corte-con-detalle"): each void, remake and reversed payment, one row each
   const voidsAll = voidItems(
     sold,
@@ -227,6 +235,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     courtesies: cappedSum(courtesies.all.map((c) => c.amount)),
     courtesy_items: courtesies.kept,
     courtesy_items_omitted: courtesies.all.length - courtesies.kept.length,
+    discount_items: discountsKept,
+    discount_items_omitted: discountsAll.length - discountsKept.length,
+    discount_reasons: reasonTotals(discountsAll),
+    courtesy_reasons: reasonTotals(courtesies.all),
     voids_count: voids.count,
     voids_amount: voids.amount,
     remakes_count: remakes.count,
@@ -437,6 +449,7 @@ export function courtesyItems(closed: readonly Order[]): {
       all.push({
         order_id: o.id,
         folio: o.folio,
+        table_label: o.table_label ?? null,
         line_id: l.id,
         name: l.name,
         qty: units === null ? l.qty : (String(units) as DecimalString),

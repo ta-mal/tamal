@@ -64,6 +64,7 @@ from tamal_contracts.pos import (
     CashMovement,
     CashMovementKind,
     CourtesyItem,
+    DiscountItem,
     DiscountKind,
     DishRefund,
     HandIn,
@@ -86,6 +87,7 @@ from tamal_contracts.pos import (
     VoidItem,
 )
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
+from tamal_pos_core.corte_discounts import discount_items, reason_totals
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
@@ -481,6 +483,13 @@ def shift_report(
         people.add(c.by)
         if c.authorized_by is not None:
             people.add(c.authorized_by)
+    # #1800 (proposed, "descuentos-en-corte"): each other discount, one row each, and by reason
+    discounts = discount_items(closed)
+    discounts_kept = _kept(discounts, [-d.amount for d in discounts])
+    for d in discounts_kept:
+        people.add(d.by)
+        if d.authorized_by is not None:
+            people.add(d.authorized_by)
     # #1686 (proposed, "corte-con-detalle"): each void, remake and reversed payment, one row each
     voids = void_items(sold, sold_somewhere)
     voids_kept = _kept(voids, [-v.amount for v in voids])
@@ -506,6 +515,10 @@ def shift_report(
         courtesies=capped(c.amount for c in courtesies),
         courtesy_items=_kept(courtesies, [-c.amount for c in courtesies]),
         courtesy_items_omitted=_omitted(courtesies),
+        discount_items=discounts_kept,
+        discount_items_omitted=_omitted(discounts),
+        discount_reasons=reason_totals(discounts),
+        courtesy_reasons=reason_totals(courtesies),
         voids_count=voids_count,
         voids_amount=min(voids_amount, MAX_CENTS),
         remakes_count=remakes_count,
@@ -719,6 +732,7 @@ def _courtesies(closed: Iterable[Order]) -> list[CourtesyItem]:
         CourtesyItem(
             order_id=o.id,
             folio=o.folio,
+            table_label=o.table_label,
             line_id=line.id,
             name=line.name,
             qty=_courtesy_part(line)[0],
@@ -752,6 +766,7 @@ def _kept[
         RemakeItem,
         ReversedPayment,
         DishRefund,
+        DiscountItem,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
@@ -774,7 +789,8 @@ def _omitted(
     | list[VoidItem]
     | list[RemakeItem]
     | list[ReversedPayment]
-    | list[DishRefund],
+    | list[DishRefund]
+    | list[DiscountItem],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

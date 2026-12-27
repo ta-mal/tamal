@@ -2164,6 +2164,13 @@ export const S = {
       casesReversed: 'Cobros revertidos',
       casesTip: (amount: string) => `Propina ${amount}`,
       casesCost: (amount: string) => `costo ${amount}`,
+      // DECISION (proposed, recommended default "descuentos-en-corte", 2026-12-27, #1800): the
+      // discounts and courtesies as two more groups, by reason with their subtotals, then each
+      // one with its bill, who gave it and when, and who allowed it. "Descuentos" counts the
+      // courtesies too, so its list ends with them as one subtotal.
+      casesDiscounts: 'Descuentos',
+      casesCourtesies: 'Cortesías',
+      casesCourtesiesApart: 'Cortesías (ver abajo)',
       newShift: 'Abrir otro turno',
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',

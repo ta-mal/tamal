@@ -1572,6 +1572,11 @@ class CourtesyItem(Model):
 
     order_id: UUID
     folio: str
+    table_label: Text | None = Field(
+        default=None,
+        description="Since v0.187.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
+        "or none.",
+    )
     line_id: UUID
     name: Text = Field(description="The dish's name when it was sold.")
     qty: Qty
@@ -1585,6 +1590,48 @@ class CourtesyItem(Model):
         "`ShiftReport.staff_names`.",
     )
     at: AwareDatetime
+
+
+class DiscountItem(Model):
+    """One discount of a shift's sales that is not a dish's courtesy (since v0.187.0, #1800,
+    proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
+    a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
+    the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
+    own part (money rule 4, `discount_amount` of its gross); the bill's, what it shared out over
+    the live lines (their `amounts.discount` less their own). The rows plus the dishes'
+    courtesies (`courtesy_items`) are what `ShiftReport.discounts` counts."""
+
+    order_id: UUID
+    folio: str
+    table_label: Text | None = Field(default=None, description="The order's, or none.")
+    line_id: UUID | None = Field(
+        default=None, description="The dish's line; null: the discount of the whole bill."
+    )
+    name: Text | None = Field(
+        default=None, description="The dish's name when it was sold; null for the whole bill."
+    )
+    kind: DiscountKind = Field(
+        description="`percent` or `amount`; the whole bill's may be a `courtesy` too."
+    )
+    percent: Pct | None = Field(default=None, description="For kind = percent.")
+    amount: NonNegativeCents = Field(description="What it took off the bill.")
+    reason_code: Code
+    note: Note | None = None
+    by: UUID = Field(description="Who gave it. Named in `ShiftReport.staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None,
+        description="The manager whose PIN allowed it. Named in `ShiftReport.staff_names`.",
+    )
+    at: AwareDatetime
+
+
+class ReasonTotal(Model):
+    """Since v0.187.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
+    shift's sales gave, and what they took off, every one counted, listed or not."""
+
+    reason_code: Code
+    count: Count
+    amount: NonNegativeCents
 
 
 class TipPaidReversed(Model):
@@ -1820,6 +1867,31 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.50.0 (#847): how many courtesies beyond the 50 listed are left "
         "out of `courtesy_items`. `courtesies` still counts them.",
+    )
+    discount_items: list[DiscountItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.187.0 (#1800, proposed): each discount of this shift's closed "
+        "tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; "
+        "the whole bill's first). At most 50: the biggest `amount` first, then the earliest, "
+        "listed in `at` order; `discount_items_omitted` counts the rest.",
+    )
+    discount_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.187.0 (#1800): how many discounts beyond the 50 listed are left "
+        "out of `discount_items`.",
+    )
+    discount_reasons: list[ReasonTotal] = Field(
+        default=[],
+        description="Since v0.187.0 (#1800, proposed): every row of `discount_items`, listed "
+        "or not, summed by reason, the biggest first (then the code). With `courtesies` they "
+        "add up to `discounts`.",
+    )
+    courtesy_reasons: list[ReasonTotal] = Field(
+        default=[],
+        description="Since v0.187.0 (#1800, proposed): every courtesy that `courtesies` "
+        "counts, listed or not, summed by reason, the biggest first (then the code). They add "
+        "up to `courtesies`.",
     )
     voids_count: int
     voids_amount: NonNegativeCents
