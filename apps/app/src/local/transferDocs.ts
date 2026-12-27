@@ -27,28 +27,81 @@ export function later(previous: string | null | undefined, now: number): string 
   return instantOf(Number.isNaN(before) ? now : Math.max(now, before + 1));
 }
 
-/** Moves an open order to a table nobody has. Moving it to the table it is on changes nothing. */
+/**
+ * Moves an open order to a table nobody has. Moving it to the table it is on changes nothing.
+ * #1693: an order with no table (a bar tab, a take-out that sits down) moves the same way, and
+ * becomes a table order: its channel turns "dine_in" with its own clock, so its next kitchen
+ * ticket says "Mesa 5" and not "Para llevar". Its `table_changed` says the channel it had
+ * (`from_channel`), so "Deshacer" can give it back. Lines, payments, name and waiter stay.
+ */
 export function moveTable(order: Order, table: { id: string; label: string }, actor: Actor): Order {
   requireOpen(order);
-  if (order.table_id == null) {
-    throw new PosError('not_dine_in', 'an order with no table has no table to move');
-  }
   if (order.table_id === table.id) return order;
   const at = instantOf(actor.now);
+  const seated = order.table_id == null;
+  // Skeptic review round 1: every move to a table writes "dine_in" with a new channel clock,
+  // also when the order already says "dine_in": a tablet that moves a seated tab whose
+  // "Deshacer" (back to "takeout") it never saw must not leave it "takeout" on Mesa 6.
+  const dineIn = order.channel !== 'dine_in';
   return saved(
     order,
     at,
     {
       table_id: table.id,
       table_label: table.label,
-      changed_at: { ...order.changed_at, table: later(order.changed_at?.table, actor.now) },
+      channel: 'dine_in',
+      changed_at: {
+        ...order.changed_at,
+        table: later(order.changed_at?.table, actor.now),
+        channel: later(order.changed_at?.channel, actor.now),
+      },
     },
     [
+      // An order with no table has no `from_table_*`: what it had is `from_channel`.
+      eventOf('table_changed', actor, at, {
+        ...(order.table_id == null
+          ? {}
+          : { from_table_id: order.table_id, from_table_label: order.table_label ?? '' }),
+        ...(seated || dineIn ? { from_channel: order.channel } : {}),
+        to_table_id: table.id,
+        to_table_label: table.label,
+      }),
+    ],
+  );
+}
+
+/**
+ * #1693: "Deshacer" of a move that seated an order with no table: it leaves the table and gets
+ * back the channel it had (its move's `from_channel`). Each fact that changes gets a new clock,
+ * so it merges like any move; the `table_changed` goes to no table.
+ */
+export function leaveTable(order: Order, channel: Order['channel'], actor: Actor): Order {
+  requireOpen(order);
+  if (order.table_id == null) {
+    throw new PosError('not_dine_in', 'an order with no table has no table to leave');
+  }
+  const at = instantOf(actor.now);
+  return saved(
+    order,
+    at,
+    {
+      table_id: null,
+      table_label: null,
+      channel,
+      changed_at: {
+        ...order.changed_at,
+        table: later(order.changed_at?.table, actor.now),
+        ...(channel === order.channel
+          ? {}
+          : { channel: later(order.changed_at?.channel, actor.now) }),
+      },
+    },
+    [
+      // No `to_table_*`: it goes to no table, with `to_channel`.
       eventOf('table_changed', actor, at, {
         from_table_id: order.table_id,
         from_table_label: order.table_label ?? '',
-        to_table_id: table.id,
-        to_table_label: table.label,
+        to_channel: channel,
       }),
     ],
   );

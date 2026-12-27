@@ -606,6 +606,23 @@
   }
 }
 
+/* #1693: "Pasar a una mesa" on a bar tab's card, above what it ordered. */
+.pos-seat {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.pos-seat .btn {
+  gap: 8px;
+}
+.pos-seat .btn .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-seat p {
+  margin: 0;
+}
+
 .pos-detail {
   display: grid;
   gap: 10px;

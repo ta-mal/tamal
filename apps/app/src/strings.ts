@@ -593,6 +593,17 @@ export const S = {
           'Hay platillos sin enviar a cocina: la cuenta no se imprimió. Envíalos desde el pedido o imprímela así.',
         printAnyway: 'Imprimir así',
       },
+      // DECISION (proposed, recommended default, 2026-12-26, #1693): a bar tab or any order with
+      // no table goes to a free table from its card, as "Cambiar de mesa" does: no PIN.
+      seat: {
+        button: 'Pasar a una mesa',
+        noFree: 'No hay mesas libres.',
+        bar: (title: string) => `Toca una mesa libre para ${title}`,
+        // A tab with no name is told by its folio.
+        unnamed: (folio: string) => `la cuenta ${folio}`,
+        done: (title: string, to: string) =>
+          `${title.charAt(0).toUpperCase()}${title.slice(1)} pasó a Mesa ${to}.`,
+      },
       pick: {
         bar: (label: string) => `Toca la mesa nueva para Mesa ${label}`,
         cancel: 'Cancelar',

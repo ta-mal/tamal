@@ -74,6 +74,7 @@ import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './spl
 import {
   changeWaiter,
   discountedToCopy,
+  leaveTable,
   mergeBlock,
   mergeNeedsManager,
   mergeOrders,
@@ -424,9 +425,15 @@ export interface OrderCommands {
   undoCharge(orderId: string, paymentId: string): Promise<Order>;
   /**
    * #170: moves an open order to a table nobody has (`table_taken` otherwise: that is a merge).
-   * Writes `table_changed` and moves the table's clock.
+   * Writes `table_changed` and moves the table's clock. #1693: an order with no table (a bar
+   * tab) moves too, and becomes a table order (channel "dine_in", with its own clock). No PIN.
    */
   moveTable(orderId: string, tableId: string): Promise<Order>;
+  /**
+   * #1693: "Deshacer" of a move that seated an order with no table: it leaves the table and
+   * gets back `channel`, the one its move wrote as `from_channel`.
+   */
+  leaveTable(orderId: string, channel: Order['channel']): Promise<Order>;
   /** #1134: the guests of an open table order, one tap on a chip (1 to 99), or null to clear. */
   setGuests(orderId: string, guests: number | null): Promise<Order>;
   /**
@@ -1897,6 +1904,9 @@ export function createOrderCommands(
           return moveTable(order, { id: table.id, label: table.label }, actor);
         }),
       ),
+
+    leaveTable: (orderId, channel) =>
+      selling(() => onOrder(orderId, (order, actor) => leaveTable(order, channel, actor))),
 
     setGuests: (orderId, guests) =>
       selling(() => onOrder(orderId, (order, actor) => setGuests(order, guests, actor))),

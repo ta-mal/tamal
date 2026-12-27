@@ -1,14 +1,27 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.157.0** (`API_VERSION` 0.157.0; v0.157.0, 2026-12-27, #1695, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.161.0** (`API_VERSION` 0.161.0; v0.161.0, 2026-12-27, #1695, proposed, recommended
 default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
 same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
 grouped by "Juntar cuentas" (every dish only theirs shared by all of them, `tamal_pos_core.seat_groups`, shared vectors
 `seat_groups.json`) pay equal parts to the centavo; a pool of one dish divides as before; client rule 5.3.5 lets a device group
-checks with no payment standing after another check was paid; no migration; minimum app version 0.18.0 (an older tablet divides
-each shared dish alone, so grouped seats would owe it other centavos than the server; 0.17.0 is #1679's on main, 0.19.0 and
-0.21.0 are claimed by #1698 and #1650); 0.155.0 (#175) is on main, 0.154.0 and 0.156.0 are claimed by open PRs #1698 and #1650,
-so this takes 0.157.0 (it was 0.153.0, then 0.155.0);
+checks with no payment standing after another check was paid; no migration; minimum app version 0.22.0 (an older tablet divides
+each shared dish alone, so grouped seats would owe it other centavos than the server; 0.19.0 is #1693's on main, 0.20.0 and
+0.21.0 are claimed by #1703 and #1650); 0.158.0 (#1693) is on main, 0.159.0 and 0.160.0 are claimed by open PRs #1703 and #1650,
+so this takes 0.161.0 (it was 0.153.0, then 0.155.0, then 0.157.0);
+v0.158.0, 2026-12-27, #1693, proposed, recommended
+default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
+no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
+with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
+every move to a table writes `channel` `dine_in` with a new `changed_at.channel` (also when it already says so), so a tablet that
+missed a "Deshacer" cannot leave a take-out channel on a table; a `table_changed`'s `by` now needs `pos.sell` (stored and flagged
+`permission_missing` without, section 5.2); a cash tip rung into a drawer is owed to the waiter only when the order had a table
+when it was paid (its `table_changed` events, `tamal_pos_core.line_origins.table_when`), not by the table it has now
+(#1643's first half; shared vector `drawer_tips_table_when_paid`); no migration;
+minimum app 0.19.0 (an app before it reads a drawer tip by the table the order has now, so its "Por pagar a meseros"
+would list the tip of a tab seated after it was paid; 0.17.0 is on main, 0.18.0 and 0.21.0 are claimed by #1700 and #1650);
+0.155.0 (#175) is on main and open PRs #1650 and #1700 claim 0.156.0 and 0.157.0, so this takes 0.158.0 (it was 0.151.0,
+then 0.153.0, then 0.154.0);
 v0.155.0, 2026-12-27, #175, proposed, recommended
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
@@ -107,7 +120,7 @@ default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
 naming a payment the server holds as reversed); a cash tip she took at the table, rang into a drawer herself, or of a sale with no
-table (`Order.table_id` null), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
+table (`Order.table_id` null; since v0.158.0, #1693, no table when it was paid, by its `table_changed` events), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.11.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
 out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0 (TM-1618, #1628) merged
@@ -1156,7 +1169,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    by item and in a split by seat (where such a dish is never among the shared dishes with no
    seat), and for a check left out of the split too; an equal split ignores it (every check
    already shares every line). The order's totals and the line's own amounts do not change.
-   **Since v0.157.0 (#1695, proposed, recommended default): the dishes that exactly the same
+   **Since v0.161.0 (#1695, proposed, recommended default): the dishes that exactly the same
    checks share are one pool.** Add up their `net`, `tax` and `discount` and divide each once,
    as above, so three $85.00 dishes shared by three checks are $85.00 each (not $85.02, $84.99,
    $84.99). What each dish shows on a check is its own even split, its leftover centavos handed
@@ -1943,7 +1956,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
-  (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.158.0, #1693, a
+  `table_changed` too: a move needs `pos.sell`, never a PIN); selling has no authorizer,
   and a person the server does not know gets only `unknown_staff` for it. Since TM-850
   (proposed) the person an order is assigned to (`assigned_to`, a hand-over) needs `pos.sell` too.
   `sync_conflict` is also raised when the order's `table_id` is not a table of the device's
@@ -2147,7 +2161,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
    is fixed); a share changed on another device after a check was paid is stored, and the
    check paid more than it now owes raises `sync_conflict` (section 5.3). One exception since
-   v0.157.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
+   v0.161.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
    dish or by seat with no payment standing may be grouped after another check was paid. Each
    counting dish whose `check_id` and `share_check_ids` are all among the chosen checks (in a
    split by seat, not a dish with no seat and no share) gets `share_check_ids` = the chosen

@@ -82,6 +82,7 @@ export function orderTitle(order: Pick<Order, 'channel' | 'table_label' | 'name'
 
 function channelTitle(channel: Order['channel']): string {
   const text = S.pos.orderTitle;
+  // TODO: #1697 a named bar tab reads "Cuenta abierta", not "Para llevar".
   if (channel === 'takeout') return text.takeout;
   if (channel === 'counter') return text.counter;
   if (channel === 'delivery') return text.delivery;

@@ -296,7 +296,7 @@ class OrderLine(Model):
         description="Since v0.131.0 (#1618, proposed): the checks that share this dish in equal "
         "parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of "
         "the dish's total, IVA and discount, the checks taken by `seq` and the first taking the "
-        "leftover centavos (money rule 9). Since v0.157.0 (#1695, proposed): the dishes that "
+        "leftover centavos (money rule 9). Since v0.161.0 (#1695, proposed): the dishes that "
         "exactly the same checks share are one pool, divided once (seats grouped by 'Juntar "
         "cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read "
         "in every "
@@ -515,6 +515,11 @@ class Payment(Model):
 class OrderEventKind(StrEnum):
     opened = "opened"
     sent = "sent"
+    # `data`: `from_table_id`, `from_table_label`, `to_table_id`, `to_table_label`. Since v0.158.0
+    # (#1693, proposed): an order with no table moved to one (a bar tab seated) has no `from_*`
+    # table and `data.from_channel` (the channel it had); every move to a table writes `channel`
+    # `dine_in` with a new `changed_at.channel`. "Deshacer" of a seat has no `to_*` table and
+    # `data.to_channel`. Its `by` needs `pos.sell`, no authorizer.
     table_changed = "table_changed"
     waiter_changed = "waiter_changed"
     split_changed = "split_changed"
@@ -1784,9 +1789,10 @@ class ShiftReport(Model):
         "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
         "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
         "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
-        "(not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the "
-        "waiter who held the table when it "
-        'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
+        "(not `Payment.at_table`) on a table by someone other than the waiter who held the "
+        "table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table "
+        "the order had when it was paid, by its `table_changed` events, not `Order.table_id`). "
+        'Printed "Por pagar a meseros" under the tips. A '
         "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",
     )
     tips_paid_reversed: NonNegativeCents = Field(

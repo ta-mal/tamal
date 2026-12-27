@@ -123,13 +123,23 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.17.0')).toBe(true);
   });
 
-  // #1695 (proposed, recommended default): an app from before 0.18.0 divides every shared dish on
+  // #1693 (proposed, recommended default): a bar tab seated on a table after its cash tip was
+  // rung into a drawer keeps that tip the drawer's (the table when it was paid). An app from
+  // before 0.19.0 reads the table it has now: its "Por pagar a meseros" would list that tip and
+  // a payout of it would be flagged `tip_not_theirs`. 0.19.0 is the first that reads it (0.18.0
+  // and 0.21.0 are claimed by #1700 and #1650).
+  it('is 0.19.0 or newer, so a seated tab never makes its drawer tip a waiter’s', () => {
+    expect(atLeast(least ?? '0', '0.19.0')).toBe(true);
+  });
+
+  // #1695 (proposed, recommended default): an app from before 0.22.0 divides every shared dish on
   // its own, so seats grouped by "Juntar cuentas" whose dishes leave odd centavos owe it other
   // amounts than on the server ($85.02 / $84.99 / $84.99 for three $85.00 dishes, not $85.00
-  // each): it would charge the wrong part and push totals the server flags. 0.18.0 is the first
-  // that divides them as one pool (0.17.0 is #1679's on main; 0.16.0 is claimed by #1650).
-  it('is 0.18.0 or newer, so seats grouped to split equally owe the same on every tablet', () => {
-    expect(atLeast(least ?? '0', '0.18.0')).toBe(true);
+  // each): it would charge the wrong part and push totals the server flags. 0.22.0 is the first
+  // that divides them as one pool (0.19.0 is #1693's on main; 0.20.0 and 0.21.0 are claimed by
+  // #1703 and #1650).
+  it('is 0.22.0 or newer, so seats grouped to split equally owe the same on every tablet', () => {
+    expect(atLeast(least ?? '0', '0.22.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {
