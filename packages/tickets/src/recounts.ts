@@ -1,0 +1,95 @@
+import type { Shift, ShiftClose, ShiftReport } from '@tamal/api-client';
+import { row, rule, text, type TicketBlock } from '@tamal/escpos';
+import type { TicketContext } from './context';
+import { formatCentavos, formatClock } from './format';
+import { paper } from './strings';
+
+/**
+ * #175 (proposed, "recontar-pin"; design 08 section 6.2): the first count of a closed drawer and
+ * every recount of it, as the corte prints them side by side. The server's twin is
+ * `tamal_pos_core.recount_pin` (`recounts_of`; the first count is its kept close).
+ */
+
+const sameClose = (a: ShiftClose, b: ShiftClose): boolean =>
+  Date.parse(a.at) === Date.parse(b.at) && a.by === b.by && a.counted_cash === b.counted_cash;
+
+function closesOf(shift: Shift): ShiftClose[] {
+  const all = [shift.close, shift.recount?.close, ...(shift.received ?? []).map((r) => r.close)];
+  return all.filter((c): c is ShiftClose => c != null);
+}
+
+/**
+ * The first count: the kept close the server holds (`close`, set once: the earliest). On the
+ * tablet whose own recount replaced `close` until the next pull, the earliest close with no
+ * reason it holds (`received`). Null: still open, or the tablet holds only a recount.
+ */
+export function firstCount(shift: Shift): ShiftClose | null {
+  const close = shift.close ?? null;
+  if (close === null || close.recount_reason == null) return close;
+  const firsts = closesOf(shift).filter((c) => c.recount_reason == null);
+  firsts.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return firsts[0] ?? null;
+}
+
+/** Every recount of the shift the document holds, each once, by instant. */
+export function recountsOf(shift: Shift): ShiftClose[] {
+  const found: ShiftClose[] = [];
+  for (const close of closesOf(shift)) {
+    if (close.recount_reason == null) continue;
+    if (!found.some((seen) => sameClose(seen, close))) found.push(close);
+  }
+  return found.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/** Who the corte names for the recounts: each one's person and who allowed it. */
+export function recountPeople(shift: Shift): string[] {
+  return recountsOf(shift).flatMap((c) =>
+    c.authorized_by == null ? [c.by] : [c.by, c.authorized_by],
+  );
+}
+
+/**
+ * "CONTEOS DEL CAJÓN": the first count, then each recount with who counted, who allowed it and
+ * when, and why. `standing`: the close the counted cash stands on; a recount that is not it
+ * does not count (in review while the shift is held; else a later count or a manager's
+ * clearance stands). Nothing when nobody counted again.
+ */
+export function recountBlocks(
+  report: ShiftReport,
+  standing: ShiftClose | undefined,
+  context: TicketContext,
+): TicketBlock[] {
+  const { shift } = report;
+  const recounts = recountsOf(shift);
+  if (recounts.length === 0) return [];
+  const zone = context.location.timezone;
+  const name = (who: string) => report.staff_names[who] ?? '?';
+  const blocks: TicketBlock[] = [rule(), text(paper.shift.counts, { bold: true })];
+  const first = firstCount(shift);
+  if (first !== null) {
+    blocks.push(
+      row(paper.shift.firstCount(formatClock(first.at, zone)), formatCentavos(first.counted_cash)),
+      text(`   ${paper.shift.countedBy(name(first.by))}`),
+    );
+  }
+  for (const close of recounts) {
+    const time = formatClock(close.at, zone);
+    const allowed =
+      close.authorized_by != null
+        ? paper.shift.recountApproved(name(close.authorized_by), time)
+        : first !== null && close.by === first.by
+          ? paper.shift.recountNoPin
+          : null;
+    blocks.push(
+      row(paper.shift.recount(time), formatCentavos(close.counted_cash)),
+      text(`   ${paper.shift.countedBy(name(close.by))}`),
+    );
+    if (allowed !== null) blocks.push(text(`   ${allowed}`));
+    blocks.push(text(`   ${paper.shift.recountReason(close.recount_reason ?? '')}`));
+    if (standing === undefined || !sameClose(standing, close)) {
+      const held = (shift.flags ?? []).includes('sync_conflict');
+      blocks.push(text(`   ${held ? paper.shift.recountNotCounted : paper.shift.recountSet}`));
+    }
+  }
+  return blocks;
+}

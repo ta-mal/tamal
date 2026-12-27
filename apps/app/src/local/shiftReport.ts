@@ -13,7 +13,7 @@ import type {
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
-import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
+import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { withKeptOrders } from './corteKept';
 import { remakeTotals } from './corteRemakes';
@@ -146,6 +146,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
+  for (const who of recountPeople(shift)) people.add(who); // #175: who counted again, who allowed it
   const hands = handIns(
     payments,
     // #1511: with the receipts of other open shifts that name this one (`isCrossReceipt`)

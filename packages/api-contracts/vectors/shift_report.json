@@ -34,7 +34,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -1076,7 +1078,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -2476,7 +2480,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -3124,7 +3130,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -3285,7 +3293,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -3631,7 +3641,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -3753,7 +3765,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -4202,7 +4216,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -4817,7 +4833,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -4949,7 +4967,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -5635,7 +5655,9 @@
       "opening_float": 140000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -5835,7 +5857,9 @@
       "opening_float": 140000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -5945,7 +5969,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -6145,7 +6171,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -6251,7 +6279,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [
@@ -6300,7 +6330,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -6336,7 +6368,9 @@
        "opening_float": null,
        "note": null,
        "hand_ins_left": [],
-       "recount_reason": null
+       "recount_reason": null,
+       "authorized_by": null,
+       "authorization_proof": null
       }
      },
      "resolution": null
@@ -6702,7 +6736,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [
@@ -6831,7 +6867,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [
@@ -6880,7 +6918,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -6916,7 +6956,9 @@
        "opening_float": null,
        "note": null,
        "hand_ins_left": [],
-       "recount_reason": null
+       "recount_reason": null,
+       "authorized_by": null,
+       "authorization_proof": null
       }
      },
      "resolution": null
@@ -7282,7 +7324,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [
@@ -7411,7 +7455,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [
@@ -7460,7 +7506,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -7496,7 +7544,9 @@
        "opening_float": 150000,
        "note": null,
        "hand_ins_left": [],
-       "recount_reason": null
+       "recount_reason": null,
+       "authorized_by": null,
+       "authorization_proof": null
       }
      },
      "resolution": null
@@ -7866,7 +7916,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -7902,7 +7954,9 @@
        "opening_float": 150000,
        "note": null,
        "hand_ins_left": [],
-       "recount_reason": null
+       "recount_reason": null,
+       "authorized_by": null,
+       "authorization_proof": null
       }
      },
      "resolution": null
@@ -8026,7 +8080,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -8371,7 +8427,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -8508,7 +8566,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -8544,7 +8604,9 @@
        "opening_float": 140000,
        "note": null,
        "hand_ins_left": [],
-       "recount_reason": null
+       "recount_reason": null,
+       "authorized_by": null,
+       "authorization_proof": null
       }
      },
      "resolution": {
@@ -8745,7 +8807,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -8781,7 +8845,9 @@
        "opening_float": 140000,
        "note": null,
        "hand_ins_left": [],
-       "recount_reason": null
+       "recount_reason": null,
+       "authorized_by": null,
+       "authorization_proof": null
       }
      },
      "resolution": {
@@ -8892,7 +8958,9 @@
       "opening_float": 140000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -9096,7 +9164,9 @@
       "opening_float": 140000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -9206,7 +9276,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -9406,7 +9478,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -19684,7 +19758,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -19961,7 +20037,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -20260,7 +20338,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -20572,7 +20652,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -23091,7 +23173,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -23451,7 +23535,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -23550,7 +23636,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -23982,7 +24070,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -24018,7 +24108,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -24356,7 +24448,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -24479,7 +24573,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -24515,7 +24611,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -24853,7 +24951,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -41753,7 +41853,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -52605,7 +52707,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -53261,7 +53365,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -61287,7 +61393,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -62853,7 +62961,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -63091,7 +63201,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -70903,7 +71015,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -71553,7 +71667,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -71902,7 +72018,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -72006,7 +72124,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -82420,7 +82540,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -90067,7 +90189,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -90717,7 +90841,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -91703,7 +91829,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -105423,7 +105551,9 @@
         "spare": 0
        }
       ],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [],
@@ -105816,7 +105946,9 @@
         "spare": 0
        }
       ],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [],
@@ -105937,7 +106069,9 @@
         "spare": 0
        }
       ],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [],
@@ -106462,7 +106596,9 @@
         "spare": 0
        }
       ],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [],
@@ -106714,7 +106850,9 @@
         "spare": 0
        }
       ],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [],
@@ -106835,7 +106973,9 @@
         "spare": 0
        }
       ],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [],
@@ -108803,7 +108943,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -109000,7 +109142,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -123590,7 +123734,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -124192,7 +124338,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -128205,7 +128353,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:01:00-06:00",
      "flags": [],
@@ -128268,7 +128418,9 @@
       "opening_float": 150000,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:01:00-06:00",
      "flags": [],
@@ -128683,6 +128835,668 @@
     "expected_cash": -30000,
     "counted_cash": null,
     "difference": null,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "recount_pin_approved",
+   "why": "The cashier's recount, allowed by a manager's PIN, stands beside the first count; the corte names the manager who allowed it (#175).",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:01:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 100000,
+        "count": 1
+       },
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 150000,
+      "expected_cash": 150700,
+      "difference": -700,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:02:00-06:00",
+     "flags": [],
+     "received": [
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:01:01-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:01:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150000,
+        "expected_cash": 150000,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": null,
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      },
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:02:02-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:02:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         },
+         {
+          "denomination": 200,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150200,
+        "expected_cash": 150200,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": "Faltó contar un billete",
+        "authorized_by": "00000000-0000-0000-0000-00000000000d",
+        "authorization_proof": null
+       }
+      }
+     ],
+     "recount": {
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "received_at": "2026-12-01T14:02:02-06:00",
+      "opening": null,
+      "close": {
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000c",
+       "counted": [
+        {
+         "denomination": 100000,
+         "count": 1
+        },
+        {
+         "denomination": 50000,
+         "count": 1
+        },
+        {
+         "denomination": 200,
+         "count": 1
+        }
+       ],
+       "counted_cash": 150200,
+       "expected_cash": 150000,
+       "difference": 200,
+       "opening_float": 150000,
+       "note": null,
+       "hand_ins_left": [],
+       "recount_reason": "Faltó contar un billete",
+       "authorized_by": "00000000-0000-0000-0000-00000000000d",
+       "authorization_proof": null
+      }
+     },
+     "resolution": null
+    }
+   ],
+   "orders": [],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:01:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 100000,
+        "count": 1
+       },
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 150000,
+      "expected_cash": 150700,
+      "difference": -700,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:02:00-06:00",
+     "flags": [],
+     "received": [
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:01:01-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:01:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150000,
+        "expected_cash": 150000,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": null,
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      },
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:02:02-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:02:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         },
+         {
+          "denomination": 200,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150200,
+        "expected_cash": 150200,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": "Faltó contar un billete",
+        "authorized_by": "00000000-0000-0000-0000-00000000000d",
+        "authorization_proof": null
+       }
+      }
+     ],
+     "recount": {
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "received_at": "2026-12-01T14:02:02-06:00",
+      "opening": null,
+      "close": {
+       "at": "2026-12-01T14:02:00-06:00",
+       "by": "00000000-0000-0000-0000-00000000000c",
+       "counted": [
+        {
+         "denomination": 100000,
+         "count": 1
+        },
+        {
+         "denomination": 50000,
+         "count": 1
+        },
+        {
+         "denomination": 200,
+         "count": 1
+        }
+       ],
+       "counted_cash": 150200,
+       "expected_cash": 150000,
+       "difference": 200,
+       "opening_float": 150000,
+       "note": null,
+       "hand_ins_left": [],
+       "recount_reason": "Faltó contar un billete",
+       "authorized_by": "00000000-0000-0000-0000-00000000000d",
+       "authorization_proof": null
+      }
+     },
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000c": "Ana",
+     "00000000-0000-0000-0000-00000000000d": "Luis"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 150000,
+    "expected_cash": 150000,
+    "counted_cash": 150200,
+    "difference": 200,
+    "paid_not_in_sales": 0,
+    "sales_paid_elsewhere": 0,
+    "qr_in_review": [],
+    "qr_in_review_omitted": 0,
+    "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
+    "stray_payments": [],
+    "stray_payments_omitted": 0,
+    "after_close": [],
+    "after_close_omitted": 0,
+    "paid_into_closed": [],
+    "paid_into_closed_omitted": 0,
+    "moved_sales": [],
+    "moved_sales_omitted": 0,
+    "hand_ins": [],
+    "hand_ins_omitted": 0
+   }
+  },
+  {
+   "name": "recount_pin_held",
+   "why": "Recounts with no PIN are kept beside the first count, which stands while the shift is held; the corte names who counted again (#175).",
+   "shift_id": "00000000-0000-0000-0000-0000007a1201",
+   "shifts": [
+    {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:01:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 100000,
+        "count": 1
+       },
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 150000,
+      "expected_cash": 150000,
+      "difference": 0,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:02:20-06:00",
+     "flags": [
+      "sync_conflict"
+     ],
+     "received": [
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:01:01-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:01:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150000,
+        "expected_cash": 150000,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": null,
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      },
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:02:12-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:02:10-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         },
+         {
+          "denomination": 500,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150500,
+        "expected_cash": 150500,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": "Faltó contar un billete",
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      },
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:02:22-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:02:20-06:00",
+        "by": "00000000-0000-0000-0000-00000000000b",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         },
+         {
+          "denomination": 200,
+          "count": 2
+         }
+        ],
+        "counted_cash": 150400,
+        "expected_cash": 150400,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": "Faltó contar un billete",
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      }
+     ],
+     "recount": null,
+     "resolution": null
+    }
+   ],
+   "orders": [],
+   "cash_movements": [],
+   "names": {
+    "00000000-0000-0000-0000-00000000000c": "Ana",
+    "00000000-0000-0000-0000-00000000000d": "Luis",
+    "00000000-0000-0000-0000-00000000000b": "Pedro"
+   },
+   "location_name": "Centro",
+   "closed_weekdays": [],
+   "expected": {
+    "shift": {
+     "id": "00000000-0000-0000-0000-0000007a1201",
+     "location_id": "00000000-0000-0000-0000-000000000001",
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "business_date": "2026-12-01",
+     "opened_at": "2026-12-01T14:00:00-06:00",
+     "opened_by": "00000000-0000-0000-0000-00000000000c",
+     "opening_float": 150000,
+     "status": "closed",
+     "close": {
+      "at": "2026-12-01T14:01:00-06:00",
+      "by": "00000000-0000-0000-0000-00000000000c",
+      "counted": [
+       {
+        "denomination": 100000,
+        "count": 1
+       },
+       {
+        "denomination": 50000,
+        "count": 1
+       }
+      ],
+      "counted_cash": 150000,
+      "expected_cash": 150000,
+      "difference": 0,
+      "opening_float": 150000,
+      "note": null,
+      "hand_ins_left": [],
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
+     },
+     "updated_at": "2026-12-01T14:02:20-06:00",
+     "flags": [
+      "sync_conflict"
+     ],
+     "received": [
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:01:01-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:01:00-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150000,
+        "expected_cash": 150000,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": null,
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      },
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:02:12-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:02:10-06:00",
+        "by": "00000000-0000-0000-0000-00000000000c",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         },
+         {
+          "denomination": 500,
+          "count": 1
+         }
+        ],
+        "counted_cash": 150500,
+        "expected_cash": 150500,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": "Faltó contar un billete",
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      },
+      {
+       "device_id": "00000000-0000-0000-0000-000000000014",
+       "received_at": "2026-12-01T14:02:22-06:00",
+       "opening": null,
+       "close": {
+        "at": "2026-12-01T14:02:20-06:00",
+        "by": "00000000-0000-0000-0000-00000000000b",
+        "counted": [
+         {
+          "denomination": 100000,
+          "count": 1
+         },
+         {
+          "denomination": 50000,
+          "count": 1
+         },
+         {
+          "denomination": 200,
+          "count": 2
+         }
+        ],
+        "counted_cash": 150400,
+        "expected_cash": 150400,
+        "difference": 0,
+        "opening_float": null,
+        "note": null,
+        "hand_ins_left": [],
+        "recount_reason": "Faltó contar un billete",
+        "authorized_by": null,
+        "authorization_proof": null
+       }
+      }
+     ],
+     "recount": null,
+     "resolution": null
+    },
+    "location_name": "Centro",
+    "cashier_name": "Ana",
+    "staff_names": {
+     "00000000-0000-0000-0000-00000000000b": "Pedro",
+     "00000000-0000-0000-0000-00000000000c": "Ana"
+    },
+    "orders_closed": 0,
+    "orders_cancelled": 0,
+    "orders_reopened": 0,
+    "net_sales": 0,
+    "tax": 0,
+    "tips": 0,
+    "discounts": 0,
+    "courtesies": 0,
+    "courtesy_items": [],
+    "courtesy_items_omitted": 0,
+    "voids_count": 0,
+    "voids_amount": 0,
+    "remakes_count": 0,
+    "remakes_cost": 0,
+    "remakes_without_cost": 0,
+    "tips_paid_to_waiters": 0,
+    "tips_owed_to_waiters": 0,
+    "tips_paid_reversed": 0,
+    "tips_paid_reversed_items": [],
+    "tips_paid_reversed_omitted": 0,
+    "by_method": [],
+    "cash_movements": [],
+    "safe_drops": 0,
+    "safe_drops_over": 0,
+    "opening_float": 150000,
+    "expected_cash": 150000,
+    "counted_cash": 150000,
+    "difference": 0,
     "paid_not_in_sales": 0,
     "sales_paid_elsewhere": 0,
     "qr_in_review": [],

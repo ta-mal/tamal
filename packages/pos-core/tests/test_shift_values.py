@@ -46,7 +46,11 @@ def report(shift_: p.Shift) -> p.ShiftReport:
 def recount(
     t: float, counted: int, *, by: UUID = CASHIER, reason: str | None = "Conté otra vez"
 ) -> p.Shift:
-    close = shift_close(t, counted, by=by).model_copy(update={"recount_reason": reason})
+    # #175: the closer's (the cashier's) recount names the manager who allowed it
+    approver = MANAGER if by == CASHIER else None
+    close = shift_close(t, counted, by=by).model_copy(
+        update={"recount_reason": reason, "authorized_by": approver}
+    )
     return shift(t=t, close=close)
 
 

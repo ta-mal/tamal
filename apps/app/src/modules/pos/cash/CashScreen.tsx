@@ -32,6 +32,7 @@ import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
 import { CashApproval } from './CashApproval';
 import { correctionAsk, type CorrectionAsk } from './correctionAsk';
+import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
@@ -181,7 +182,15 @@ export function CashScreen() {
         block={block}
         manager={pos?.permissions.includes('pos.reopen') === true}
         version={changes}
-        onRecount={(counted, reason) => commands.recount(finished, { counted, reason })}
+        // #175 (proposed, "recontar-pin"): the closer's recount needs another manager's PIN
+        recountAsk={
+          pos !== null && last?.id === finished
+            ? recountAskOf(last, pos.staffId, pos.authority)
+            : null
+        }
+        onRecount={(counted, reason, approval) =>
+          commands.recount(finished, { counted, reason, ...(approval ? { approval } : {}) })
+        }
         onDone={() => {
           setFinished(null);
         }}
@@ -805,7 +814,9 @@ function CloseSheet(props: {
   tipsLeft?: number;
   /** A recount (#175): the same count, and why it is done again. */
   recount?: boolean;
-  onSave: (counted: DenominationCount[], reason: string) => Promise<unknown>;
+  /** #175 "recontar-pin": the closer's recount is saved by another manager's PIN, not a button. */
+  recountAsk?: RecountAsk | null;
+  onSave: (counted: DenominationCount[], reason: string, approval?: Approval) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [counts, setCounts] = useState<Counts>({});
@@ -820,12 +831,14 @@ function CloseSheet(props: {
   // #1474: a close that leaves a waiter's cash is a manager's (the command refuses it too);
   // #1576: so is one that leaves her card tips unpaid
   const blocked = waiting && props.mayLeaveHandIns !== true;
+  const ask = recount ? (props.recountAsk ?? null) : null;
   return (
     <SaveSheet
       title={recount ? T.recountTitle : T.closeTitle}
       hint={recount ? T.recountHint : T.closeHint}
       error={props.tooBig ? T.tooBig : save.error}
       busy={save.busy}
+      noSave={ask !== null}
       saveLabel={recount ? T.recountConfirm : T.closeConfirm}
       footerNote={
         <>
@@ -934,6 +947,24 @@ function CloseSheet(props: {
           />
         </>
       )}
+      {ask !== null && (
+        <>
+          <p className="cash-note" role="note" data-testid="recount-pin-note">
+            {T.recountPinNote}
+          </p>
+          <CashApproval
+            authority={ask.authority}
+            approvers={ask.approvers}
+            typePin={T.recountTypePin}
+            noApprovers={T.recountNoApprovers}
+            choose={T.recountChoose}
+            formReady={toCounted(counts).length > 0 && reason.trim() !== ''}
+            onApproved={async (manager, keys) => {
+              await props.onSave(toCounted(counts), reason, { staffId: manager.id, keys });
+            }}
+          />
+        </>
+      )}
     </SaveSheet>
   );
 }
@@ -946,6 +977,7 @@ function Closed({
   block,
   manager,
   version,
+  recountAsk,
   onRecount,
   onDone,
 }: {
@@ -960,7 +992,13 @@ function Closed({
   manager: boolean;
   /** Moves when a sync changed the local data: the corte is read again, since the server's copy may hold a recount (#1019). */
   version: number;
-  onRecount: (counted: DenominationCount[], reason: string) => Promise<unknown>;
+  /** #175: set when this person closed the shift: another manager's PIN saves the recount. */
+  recountAsk: RecountAsk | null;
+  onRecount: (
+    counted: DenominationCount[],
+    reason: string,
+    approval?: Approval,
+  ) => Promise<unknown>;
   onDone: () => void;
 }) {
   const [recounting, setRecounting] = useState(false);
@@ -1064,9 +1102,10 @@ function Closed({
       {recounting && (
         <CloseSheet
           recount
+          recountAsk={recountAsk}
           tooBig={false}
-          onSave={async (counted, reason) => {
-            await onRecount(counted, reason);
+          onSave={async (counted, reason, approval) => {
+            await onRecount(counted, reason, approval);
             setRecounts((n) => n + 1);
             setRecounting(false);
           }}

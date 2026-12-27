@@ -357,3 +357,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "The blind count stays blind, conteo-ciego" (#1666).
 - What it means: no schema change. `GET /v1/pos/shifts/{id}/report` answers a shift still open `403` `forbidden` (a device token names nobody); `GET /v1/shifts/{id}` answers a shift still open only to a holder of `pos.reopen` (owner, admin, manager), `403` `forbidden` to any other reader, support included. A counted shift is answered as before to both. The rule is `tamal_pos_core.blind_count.may_see_drawer_cash`; the tablet's `blindCount.ts` is the same rule, both tested against `packages/api-contracts/vectors/blind_count.json`. No app reads the device route (the tablet sums its own corte), so the minimum app is unchanged at 0.11.0. No migration. Version taken: 0.143.0 (main is 0.139.0 since #1662 (0.138.0) and #1667 (0.139.0); 0.141.0 is claimed by open PR #1670 and 0.142.0 by open PR #1650).
 - Links: issue #1666, PR #1668, `docs/tamal/03-api-contract.md` (header, section 5.5 "A device reads the server's shift report").
+
+### 2026-12-26 · Contract v0.146.0: the closer's recount carries another manager's PIN (#175, proposed, recommended default)
+
+- Status: proposed, recommended default "recontar-pin" (keeps design 08 section 6.2's blind count; ERMO did not answer within 15 minutes). Contract PRs do not wait for Arturo.
+- Recorded by: the TM-175 "recontar-pin" PR, author Guillermo's build lane.
+- Why: see the `pos-sync.md` entry "The closer's recount needs another manager's PIN, recontar-pin" (#175).
+- What it means: additive. `ShiftClose.authorized_by` (UUID, null) and `authorization_proof` (a `Proof`, null); `tamal_contracts.pin.recount_authorization_message` (message v2, subject `shift_recount`), with worked cases in `vectors/pin.json` and the rule's cases in `vectors/recount_pin.json`. The closer's recount stands only with them (section 5.1 rule 6); without, it is stored, held and flagged `permission_missing`. Migration `20261227000000_pos_recount_approval.sql`. Minimum app unchanged at 0.11.0 (an older tablet's recount is held, never applied). Version taken: 0.146.0 (main is 0.143.0; open PRs claim 0.142.0 (#1650), 0.143.1 (#1675), 0.144.0 (#1676) and 0.145.0 (#1670)).
+- Links: issue #175, `docs/tamal/03-api-contract.md` (header, section 5.1 rule 6).

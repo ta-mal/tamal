@@ -80,6 +80,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
+from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.refund_drawer import late_reversals
 from tamal_pos_core.remakes import remake_totals
 from tamal_pos_core.safe_drop import safe_drops_of, safe_drops_over
@@ -415,6 +416,7 @@ def shift_report(
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
         people.add(shift.close.by)
+    people |= recount_people(shift)  # #175: who counted again, and who allowed it
     strays = stray_payments(shift, ours, set(known))
     after = _after_close(shift, sold, taken, known, week, review_ids)
     if late:

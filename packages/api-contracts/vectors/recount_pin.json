@@ -1,0 +1,2168 @@
+{
+ "about": "Contract 03 section 5.1 rule 6, the recount PIN (#175, proposed, recommended default \"recontar-pin\"; design 08 section 6.2). The person who closed a shift saw the expected cash and the difference, so their new count stands only when someone else who may reopen (`pos.reopen`) allowed it with their PIN; a manager counting their own shift is its closer too. A recount by anyone else is judged as before (`approval` `not_needed`). `permissions` are what a PIN session of the role holds (`pin_session_permissions`). `approver` null: nobody named; `is_closer`: the closer named themselves. The server (`tamal_pos_core.recount_pin.recount_approval`) and the tablet (`apps/app/src/local/recountPin.ts`) answer every case alike. Written by packages/pos-core/tests/recount_pin_vectors.py.",
+ "cases": [
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "owner",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "admin",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "manager",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.cash_movement",
+    "pos.discount",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.reopen",
+    "pos.sell",
+    "pos.shift",
+    "pos.void",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "cashier",
+   "permissions": [
+    "catalog.read",
+    "pos.cash_movement",
+    "pos.kitchen",
+    "pos.pay",
+    "pos.sell",
+    "pos.shift"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "waiter",
+   "permissions": [
+    "catalog.read",
+    "pos.kitchen",
+    "pos.sell"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "kitchen",
+   "permissions": [
+    "catalog.read",
+    "inventory.count",
+    "inventory.read",
+    "pos.kitchen"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": null,
+   "needs_manager": true,
+   "approval": "missing"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": true
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "owner",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "admin",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "approved"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "cashier",
+    "permissions": [
+     "catalog.read",
+     "pos.cash_movement",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.sell",
+     "pos.shift"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "waiter",
+    "permissions": [
+     "catalog.read",
+     "pos.kitchen",
+     "pos.sell"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "kitchen",
+    "permissions": [
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.kitchen"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": true,
+   "approver": {
+    "role": "support",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.read",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": true,
+   "approval": "not_allowed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": null,
+   "needs_manager": false,
+   "approval": "not_needed"
+  },
+  {
+   "role": "support",
+   "permissions": [
+    "alerts.read",
+    "catalog.read",
+    "inventory.read",
+    "reports.read"
+   ],
+   "is_closer": false,
+   "approver": {
+    "role": "manager",
+    "permissions": [
+     "alerts.read",
+     "catalog.read",
+     "inventory.count",
+     "inventory.read",
+     "pos.cash_movement",
+     "pos.discount",
+     "pos.kitchen",
+     "pos.pay",
+     "pos.reopen",
+     "pos.sell",
+     "pos.shift",
+     "pos.void",
+     "reports.read"
+    ],
+    "is_closer": false
+   },
+   "needs_manager": false,
+   "approval": "not_needed"
+  }
+ ]
+}

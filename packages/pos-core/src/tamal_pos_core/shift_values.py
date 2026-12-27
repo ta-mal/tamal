@@ -142,13 +142,21 @@ def received_now(
 
 
 def stands_as_recount(
-    stored: Shift, close: ShiftClose, ctx: PushContext, *, held: bool, proven: bool
+    stored: Shift,
+    close: ShiftClose,
+    ctx: PushContext,
+    *,
+    held: bool,
+    proven: bool,
+    approved: bool,
 ) -> bool:
     """A new close replaces the count without holding the shift only as a qualifying recount:
     it says why (`recount_reason`); it is after the kept close and after every close the
     pushing device sent before (an older one sent again is not a recount); its person is the
-    one who closed the shift, with `pos.shift`, or one who may reopen (`pos.reopen`: a manager,
-    owner or admin), and typed their PIN on the pushing device (`proven`); no person has to
+    one who closed the shift, with `pos.shift` and a manager's approval (`approved`, #175:
+    `recount_pin.recount_approval`, since the closer saw the result), or one who may reopen
+    (`pos.reopen`: a manager, owner or admin) who did not close it, and typed their PIN on the
+    pushing device, as did any manager who approved it (`proven`); no person has to
     decide first: the shift is not held (`held`, also by this same push) and no resolution
     fixed its count; and when a recount already stands, it is that same person's (#363, ERMO's
     hold-clean rule of 2026-12-07: another person's recount changes money a manager already
@@ -157,7 +165,9 @@ def stands_as_recount(
         return False
     resolved = stored.resolution is not None and stored.resolution.counted_cash is not None
     own = [r.close.at for r in values_of(stored) if r.close and r.device_id == ctx.device_id]
-    closer = close.by == stored.close.by and _may(ctx, close.by, Permission.pos_shift)
+    is_closer = close.by == stored.close.by
+    closer = is_closer and approved and _may(ctx, close.by, Permission.pos_shift)
+    manager = not is_closer and _may(ctx, close.by, Permission.pos_reopen)
     standing = stored.recount.close if stored.recount is not None else None
     return (
         close.at > max([stored.close.at, *own])
@@ -166,7 +176,7 @@ def stands_as_recount(
         and not resolved
         and proven
         and (standing is None or standing.by == close.by)
-        and (closer or _may(ctx, close.by, Permission.pos_reopen))
+        and (closer or manager)
     )
 
 

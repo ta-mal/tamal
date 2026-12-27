@@ -137,6 +137,10 @@ def authorization_message(
         raise ValueError(
             "a discount proof signs its kind and value: use discount_authorization_message"
         )
+    if subject == RECOUNT_SUBJECT:
+        raise ValueError(
+            "a recount proof signs its count and reason: use recount_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -275,6 +279,39 @@ def cash_movement_authorization_message(
     ]
     if from_shift_id is not None:
         parts += [from_staff_id, from_shift_id]
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+RECOUNT_SUBJECT = "shift_recount"
+
+
+def recount_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    shift_id: UUID,
+    at: dt.datetime,
+    *,
+    by: UUID,
+    counted_cash: int,
+    reason: str,
+) -> bytes:
+    """#175 (proposed, v0.146.0, "recontar-pin"): what the proof of a manager's allowing a new
+    count of a closed shift's drawer signs: this person allowed `by` to count this shift again,
+    to `counted_cash` (whole centavos), for this reason (`ShiftClose.recount_reason`, as the
+    base64 of its UTF-8 so no character of it passes for a line feed), on the device that wrote
+    it, at the recount's `at`. So a proof made for a cash movement, another reason, another
+    count, another person or another shift never passes for it."""
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        RECOUNT_SUBJECT,
+        shift_id,
+        instant_ms(at),
+        by,
+        counted_cash,
+        b64(_LONE_SURROGATE.sub("�", reason).encode("utf-8")),
+    )
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 

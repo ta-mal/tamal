@@ -33,6 +33,7 @@ export {
   formatRate,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
+export { firstCount, recountPeople, recountsOf } from './recounts';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
 export { paper } from './strings';
 export { type TestTicketInput, testTicket } from './testPage';

@@ -118,7 +118,12 @@ def test_each_tablet_keeps_at_most_its_first_and_latest_of_each_kind() -> None:
 
 
 def recount(t: float, counted: int, by: UUID) -> p.Shift:
-    close = shift_close(t, counted, by=by).model_copy(update={"recount_reason": "Conté otra vez"})
+    """#175: the closer's (the cashier's) recount names the manager who allowed it; the PIN
+    proofs are not checked here (`test_recount_pin_175.py` checks them)."""
+    approver = MANAGER if by == CASHIER else None
+    close = shift_close(t, counted, by=by).model_copy(
+        update={"recount_reason": "Conté otra vez", "authorized_by": approver}
+    )
     return shift(t=t, close=close)
 
 
