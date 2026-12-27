@@ -112,6 +112,7 @@ for (const size of SIZES) {
       expect(clipped).toEqual([]);
     } finally {
       await page.request.delete(`/v1/menu/items/${itemId}`, { headers: OWNER });
+      await page.request.delete(`/v1/menu/modifier-groups/${groupId}`, { headers: OWNER });
     }
   });
 }
