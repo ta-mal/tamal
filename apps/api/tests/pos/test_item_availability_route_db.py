@@ -53,7 +53,8 @@ def pins(rig: Rig, db_url: str) -> Iterator[Pins]:
                     else:
                         admin.execute(
                             "update public.menu_item_location set is_available = %s,"
-                            " availability_changed_at = %s"
+                            " availability_changed_at = %s, sold_out_until = null,"
+                            " sold_out_by = null"
                             " where menu_item_id = %s and location_id = %s",
                             (held[0], held[1], *where),
                         )

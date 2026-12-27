@@ -1060,7 +1060,7 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     tags=["Reports"],
     summary="Sales grouped one way",
     description="Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; "
-    "support): anyone else is `403`. Since v0.177.0 (#1757, proposed, recommended default "
+    "support): anyone else is `403`. Since v0.181.0 (#1757, proposed, recommended default "
     '"ventas-hoy"): `start` and `end` go together, or neither: then the days are the '
     "location's business day now (the server's clock, the location's time zone and "
     "`business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. "
