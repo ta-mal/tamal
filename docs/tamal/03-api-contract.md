@@ -8,9 +8,22 @@ its shortest form, the reason or `-`; vectors `dish_refund_pin.json`); a proof t
 marks the event `unproven` and flags `identity_unverified`, never refused; a new `dish_refunded` whose `authorized_by` is missing
 or lacked `pos.void` is marked `unproven` too; `DishRefund.unverified` (additive) is that mark on the corte row, printed
 "revisar"; a refund whose `shift_id` is no shift of the order's location the server holds or the push brings flags
-`sync_conflict`; no migration; app 0.20.0, minimum app unchanged (an older tablet's refunds are stored, marked and flagged);
-0.155.0 is on main (#1683) and 0.156.0, 0.157.0 and 0.158.0 are claimed by open PRs #1650, #1700 and #1710, and #1698, so
-this takes 0.159.0 (it was 0.153.0, then 0.155.0);
+`sync_conflict`; no migration; app 0.20.0, minimum app unchanged by this (0.19.0, #1693; a tablet before 0.20.0 still signs a
+refund with the v3 event message, so its refunds are stored, marked and flagged); 0.158.0 is on main (#1698) and 0.156.0 is
+claimed by open PR #1650 and 0.157.0 by #1700 and #1710, so this takes 0.159.0 (it was 0.153.0, then 0.155.0);
+v0.158.0, 2026-12-27, #1693, proposed, recommended
+default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
+no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
+with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
+every move to a table writes `channel` `dine_in` with a new `changed_at.channel` (also when it already says so), so a tablet that
+missed a "Deshacer" cannot leave a take-out channel on a table; a `table_changed`'s `by` now needs `pos.sell` (stored and flagged
+`permission_missing` without, section 5.2); a cash tip rung into a drawer is owed to the waiter only when the order had a table
+when it was paid (its `table_changed` events, `tamal_pos_core.line_origins.table_when`), not by the table it has now
+(#1643's first half; shared vector `drawer_tips_table_when_paid`); no migration;
+minimum app 0.19.0 (an app before it reads a drawer tip by the table the order has now, so its "Por pagar a meseros"
+would list the tip of a tab seated after it was paid; 0.17.0 is on main, 0.18.0 and 0.21.0 are claimed by #1700 and #1650);
+0.155.0 (#175) is on main and open PRs #1650 and #1700 claim 0.156.0 and 0.157.0, so this takes 0.158.0 (it was 0.151.0,
+then 0.153.0, then 0.154.0);
 v0.155.0, 2026-12-27, #175, proposed, recommended
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
@@ -109,7 +122,7 @@ default "como-tarjeta" (waiter loop r16, extends #1576): a cash tip taken into a
 than the waiter who held the table when it was paid is owed to that waiter like her card tips: a `tip_payout` to her pays it, by the
 same rules (#1591's `pays`, #1602's verified hand-overs; to anybody else it pays nothing and is flagged `tip_not_theirs`, as is one
 naming a payment the server holds as reversed); a cash tip she took at the table, rang into a drawer herself, or of a sale with no
-table (`Order.table_id` null), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
+table (`Order.table_id` null; since v0.158.0, #1693, no table when it was paid, by its `table_changed` events), is owed by nobody as before; `ShiftReport.tips_paid_to_waiters` (this shift's
 payouts) and `tips_owed_to_waiters` (where waiters collect: its tips the drawer owes and no standing payout of any drawer paid); no
 migration; minimum app unchanged, 0.11.0 (an older tablet neither offers nor counts a payout of a cash tip, and reads one as cash
 out, so its drawer stays right); HEADS-UP: reserved as 0.130.0, but 0.130.0 (TM-1621, #1624) and 0.131.0 (TM-1618, #1628) merged
@@ -1937,7 +1950,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
-  (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.158.0, #1693, a
+  `table_changed` too: a move needs `pos.sell`, never a PIN); selling has no authorizer,
   and a person the server does not know gets only `unknown_staff` for it. Since TM-850
   (proposed) the person an order is assigned to (`assigned_to`, a hand-over) needs `pos.sell` too.
   `sync_conflict` is also raised when the order's `table_id` is not a table of the device's
