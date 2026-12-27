@@ -9,8 +9,14 @@ a device puts a new dish of a split by dish on the check the waiter picked (neve
 `packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
 merges a move as any change of that fact, never refusing, and flags `sync_conflict` a check paid more than it now owes and a
 dish put on a check after that check was charged, while it still owes (`moved_onto_paid`); minimum
-app unchanged (0.27.0, #1725's: an older tablet reads the moved dish where it is); 0.171.0 (#1729) is on main and 0.172.0,
-0.173.0 and 0.174.0 are claimed by open PRs #1735, #1749 and #1752, so this takes 0.175.0 (it was 0.170.0);
+app unchanged (0.27.0, #1725's: an older tablet reads the moved dish where it is); 0.173.0 (#1749) is on main and 0.174.0,
+0.176.0, 0.177.0 and 0.178.0 are claimed by open PRs #1752, #1759, #1763 and #1735, so this takes 0.175.0 (it was 0.170.0);
+v0.173.0, 2026-12-27, #1743, proposed, recommended
+default "fondo-solo-reabre" (keeps the blind count): no schema change; `GET /v1/shifts` and `GET /v1/sales/review` leave a
+shift still open out for a caller without `pos.reopen` (support), since its floats complete what its drawer should hold;
+counted shifts are listed as before; migration `20261227150000_pos_pin_session_day_index.sql` (an index for "Who works
+today"); minimum app unchanged (0.27.0, #1725's); 0.171.0 (#1725) is on main and 0.170.0, 0.171.0 and 0.172.0 are claimed by
+open PRs #1746, #1752 and #1735, so this takes 0.173.0;
 v0.171.0, 2026-12-27, #1725, proposed, recommended
 default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
 (`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
@@ -2460,7 +2466,10 @@ drawer should hold (`expected_cash`, and the report it can be worked out from) i
 someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
 the count. A device token names nobody, so this route answers an open shift `403` `forbidden`;
 `GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
-reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
+reader); a counted shift is answered as before. Since v0.173.0 (#1743, proposed, "fondo-solo-reabre") the
+lists follow it: `GET /v1/shifts` and the held list `GET /v1/sales/review` leave a shift still open out for
+a caller without `pos.reopen` (its `opening_float`, `received` and `resolution` hold floats), so support
+lists only counted shifts. The tablet shows Caja's "Efectivo en caja
 ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
 `blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). **A drop's amount**
 (since v0.145.1, #1669, proposed, recommended default "retiro-contado"): "Todo menos fondo" is
