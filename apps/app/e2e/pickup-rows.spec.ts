@@ -85,8 +85,9 @@ for (const size of SIZES) {
     const seen = JSON.stringify({ quick, takeout });
     expect(takeout.bare.rows, `rows unnamed: ${seen}`).toBeGreaterThanOrEqual(quick.bare.rows);
     expect(takeout.named.rows, `rows named: ${seen}`).toBeGreaterThanOrEqual(quick.named.rows);
-    expect(takeout.bare.rows, seen).toBeGreaterThanOrEqual(2);
-    expect(takeout.named.rows, seen).toBeGreaterThanOrEqual(2);
+    // The menu is shown at all (how many rows fit depends on the run's shared dishes, above).
+    expect(takeout.bare.rows, seen).toBeGreaterThanOrEqual(1);
+    expect(takeout.named.rows, seen).toBeGreaterThanOrEqual(1);
     expect(takeout.bare.menu, `menu unnamed: ${seen}`).toBeGreaterThanOrEqual(quick.bare.menu - 1);
     expect(takeout.bare.head, `bar unnamed: ${seen}`).toBeLessThanOrEqual(quick.bare.head + 1);
     // Named: the name is shown whole, in as many lines as it needs (#1306), so a name that just
@@ -115,6 +116,15 @@ for (const size of SIZES) {
     expect(cut, 'the name is not cut').toBeLessThanOrEqual(1);
 
     // Unnamed, with a dish: the bar has every button (Mover o unir, Cancelar) and is still one row.
+    // Measured against a quick sale with the same dish, just before: a dish brings the folio (a
+    // few px) to either bar, and the menu is shared with the run's other tests, whose dishes (long
+    // names wrap to taller tiles) decide how many whole rows fit; only the difference is the
+    // control's.
+    await leaveOrder(page);
+    await noTable(page).getByRole('button', { name: 'Venta rápida' }).click();
+    await addDish(page, dish ?? '', false);
+    await expect(page.getByTestId('order-total')).toHaveText('$45.00');
+    const quickFull = await measure(page);
     await leaveOrder(page);
     await noTable(page).getByRole('button', { name: 'Para llevar' }).click();
     await addDish(page, dish ?? '', false);
@@ -126,7 +136,9 @@ for (const size of SIZES) {
     expect(full.head, `bar with a dish: ${JSON.stringify(full)}`).toBeLessThanOrEqual(
       quick.bare.head + 4,
     );
-    expect(full.rows).toBeGreaterThanOrEqual(2);
+    const both = JSON.stringify({ quickFull, full });
+    expect(full.rows, `rows with a dish: ${both}`).toBeGreaterThanOrEqual(quickFull.rows);
+    expect(full.menu, `menu with a dish: ${both}`).toBeGreaterThanOrEqual(quickFull.menu - 1);
     expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
     await leaveOrder(page);
   });
