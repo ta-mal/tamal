@@ -10,6 +10,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { handInRow, payWhatSheWasOwed } from './handInRows';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
 
@@ -145,7 +146,8 @@ for (const [size, viewport] of [
           await cajaTab(page).click();
           await page.getByLabel('Fondo de caja').fill('1000');
           await page.getByRole('button', { name: 'Abrir turno' }).click();
-          await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+          // #1754: tips other specs left Ana would add lines to her row, and this test measures it
+          await payWhatSheWasOwed(page, 'Ana');
           await lockTablet(page);
 
           // #1509: Ana holds cash; Bloquear says so and offers Mi turno.
@@ -173,7 +175,7 @@ for (const [size, viewport] of [
           // #1506: Caja's row; #1510: the receipt names her.
           await enter(page, 'Beto', '2222');
           await cajaTab(page).click();
-          const owed = page.getByTestId('cash-handin').filter({ hasText: 'Ana' });
+          const owed = handInRow(page, 'Ana');
           await expect(owed).toHaveCount(1);
           await expect(
             owed.getByRole('button', { name: 'Recibir el efectivo de Ana' }),
@@ -209,7 +211,7 @@ for (const [size, viewport] of [
           await cajaTab(page).click();
           await page.getByRole('button', { name: 'Cerrar turno' }).click();
           const sheet = countSheet(page);
-          const inSheet = sheet.getByTestId('cash-handin').filter({ hasText: 'Ana' });
+          const inSheet = handInRow(sheet, 'Ana');
           await expect(inSheet).toHaveCount(1);
           await shot(page, '1506-close-sheet-row');
           await expectRoomy(inSheet);
@@ -223,7 +225,7 @@ for (const [size, viewport] of [
           await page.getByRole('button', { name: 'Cerrar turno' }).click();
           await countSheet(page).getByLabel('Cuántos $500.00').fill('2');
           await countSheet(page).getByLabel('Cuántos $100.00').fill('1');
-          await expectRoomy(countSheet(page).getByTestId('cash-handin').filter({ hasText: 'Ana' }));
+          await expectRoomy(handInRow(countSheet(page), 'Ana'));
           await countSheet(page).getByRole('button', { name: 'Cerrar y ver el corte' }).click();
           await expect(page.getByTestId('result-counted')).toHaveText('$1,100.00');
           await check(page.getByTestId('result-owed')).toContainText('Ana');

@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.183.0** (`API_VERSION` 0.183.0; v0.183.0, 2026-12-27, #1737, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.186.0** (`API_VERSION` 0.186.0; v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
 payment stands on the dish's checks nor on the one it goes to: the line's `check` fact (`check_id`, `share_check_ids` emptied,
@@ -9,9 +9,15 @@ a device puts a new dish of a split by dish on the check the waiter picked (neve
 `packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
 merges a move as any change of that fact, never refusing, and flags `sync_conflict` a check paid more than it now owes and a
 dish put on a check after that check was charged, while it still owes (`moved_onto_paid`); minimum
-app unchanged (0.29.0, #1752's: an older tablet reads the moved dish where it is); 0.181.0 (#1752) is on main and 0.179.0
-and 0.182.0 are claimed by open PRs #1772 and #1763, so this takes 0.183.0 (it was 0.170.0, then 0.175.0, then 0.180.0);
-v0.181.0, 2026-12-27, #1744, proposed, recommended
+app unchanged (0.29.0, #1752's: an older tablet reads the moved dish where it is); 0.182.0 (#1763) is on main and 0.183.0,
+0.184.0 and 0.185.0 are claimed by open PRs #1783, #1782 and #1772, so this takes 0.186.0 (it was 0.170.0, then 0.175.0,
+0.180.0 and 0.183.0);
+v0.182.0, 2026-12-27, #1757, proposed, recommended
+default (waiter loop r36) "ventas-hoy": additive, `GET /v1/reports/sales` takes `start` and `end` together or neither (then the
+location's business day now, by the server's clock and the corte's cutoff), and `group_by` `hour` and `staff` are worked out
+from the POS bills (a manager's "Ventas de hoy" on the tablet), see "Today's sales"; no migration; minimum app unchanged
+(0.29.0, #1744's); 0.181.0 (#1744) is on main and open PRs #1772 and #1746 claim 0.179.0 and 0.180.0, so this takes 0.182.0
+(it was 0.177.0, then 0.181.0); v0.181.0, 2026-12-27, #1744, proposed, recommended
 default "cortesia-por-plato" (waiter loop r35): additive, `Discount.qty` (only on a courtesy): how many of the line's units
 are free, absent for the whole line; money rule 4; the discount PIN proof's value signs it (section 5.7); the corte's courtesy
 rows count the units freed; no migration; minimum app version 0.29.0 (an older tablet ignores `qty` and frees the whole
@@ -1200,6 +1206,21 @@ day, else the general `card_fee_pct`).
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
 | GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
 
+Today's sales (v0.182.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
+`start` and `end` together, or neither; one alone is `422 validation_error`. With neither, the days are the location's business
+day now: the server's clock in the location's time zone with its `business_day_cutoff` (the corte's boundary, so 1 a.m. is still
+the evening before), never a device's clock; the answer's `start` and `end` name it. For `hour` and `staff`, a caller who can
+see more than one location names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills whose server-set
+`business_date` is in the days (`tamal_pos_core.day_sales`, held bills included, as on the corte): a closed bill that counts as
+a ticket is a sale of its `totals.total` (no tip). `hour`: one row per local hour a bill closed in, `key` `2026-12-27T23:00`,
+`label` `23:00`, in time order across midnight, no `tips`. `staff`: the bill's total split by who held the table at each payment
+(the hand-overs the server verified, as "Mi turno"), `tickets` the bills each person held when they closed, `tips` the tips of
+every standing payment of the days' bills to who held the table when it was taken; `key` the person's id, `label` the name; the
+biggest sale first. Rows carry no voids, and a person's row no discounts; the total carries both, and on a day one shift sold
+the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
+reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
+at most 7 days and refuses the other groupings with `422` until they are built.
+
 **Alerts**
 
 | Method | Path | What it does | Needs |
@@ -2284,7 +2305,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    standing (`tamal_pos_core.seat_groups.group_checks`, the tablet's `seatGroups.ts`, shared
    vectors `packages/pos-core/tests/vectors/seat_groups.json`); the server merges it as any
    share, so a group that lands on a check another device paid is stored and flagged as above.
-   A second exception since v0.183.0 (#1737, proposed, recommended default) **"Pasar a Cuenta
+   A second exception since v0.186.0 (#1737, proposed, recommended default) **"Pasar a Cuenta
    2"**: in a split by dish a device may put one counting dish whole on another check of the
    split when no payment stands on its `check_id`, on any of its `share_check_ids` nor on the
    check it goes to: `check_id` = that check, `share_check_ids` emptied, a new

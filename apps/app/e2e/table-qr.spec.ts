@@ -2,7 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import type { Page, Response } from '@playwright/test';
 import { qrPath } from '../src/manager/qrPath';
 import { expect, test } from './scoped';
-import { navigation, signInDemo } from './shell-helpers';
+import { animationsEnded, navigation, signInDemo } from './shell-helpers';
 
 /**
  * The QR codes of the tables (#873), against the mock API. The mock's floor is fixed and shared
@@ -127,7 +127,16 @@ test.describe('table QR codes (#873)', () => {
     const what = `mesa ${label}`;
     await openFloor(page);
     await page.getByRole('button', { name: `Código QR de ${what}`, exact: true }).click();
-    await page.getByRole('button', { name: 'Generar código' }).click();
+    // #1754: as above, a mock that served an earlier run (or a test that stopped before its
+    // "Desactivar") may hold a code here already: this test's code is then a rotation.
+    const first_ = page.getByRole('button', { name: 'Generar código' });
+    const again = page.getByRole('button', { name: 'Generar uno nuevo' });
+    await expect(first_.or(again)).toBeVisible();
+    if (await first_.isVisible()) await first_.click();
+    else {
+      await again.click();
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
     await expect(page.getByRole('img', { name: `Código QR de ${what}` })).toBeVisible();
 
     // Reload: the server shows a token once, so the screen only knows the table has one.
@@ -212,6 +221,8 @@ test.describe('table QR codes (#873)', () => {
     await page.emulateMedia({ media: 'screen' });
     await expect(page.locator('#root')).toBeAttached();
 
+    // #1754: axe reads the colours of the moment; wait out what the switch back to screen moves
+    await animationsEnded(page);
     const axe = await new AxeBuilder({ page }).include('.qr-sheet').analyze();
     expect(axe.violations).toEqual([]);
 

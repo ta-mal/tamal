@@ -28,6 +28,7 @@ import {
   wholeQty,
 } from './order/lines';
 import { addedWhere, checkShortName } from './order/checkNames';
+import { remakeToast } from './order/remakeStation';
 import { seatPrinted } from './order/seatChecks';
 import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
@@ -1178,7 +1179,7 @@ export function useOrderActions(
       tail.current = run.catch(() => undefined);
       return run.then(({ order: saved, outcome }) => {
         known.current = { id: saved.id, order: saved };
-        setSaid(S.pos.remake.sentToast);
+        setSaid(remakeToast(line, input, stationsRef.current));
         // The remake stands; a ticket that did not come out is said where sends are.
         if (outcome !== null && !outcome.ok && outcome.reason !== 'no_printer') {
           setSendNote({

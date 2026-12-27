@@ -12,6 +12,7 @@ import { FloorScreen } from './floor/FloorScreen';
 import { CocinaScreen } from './kitchen/CocinaScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
+import { TodayScreen } from './today/TodayScreen';
 import { QrToast } from './QrToast';
 import { UndoChargeToast } from './UndoChargeToast';
 import type { OrderTarget } from './useOrderActions';
@@ -20,6 +21,7 @@ import type { OrderTarget } from './useOrderActions';
 export default function PosModule(props: ModuleScreenProps) {
   if (props.moduleId === 'printers') return <PrintersPlace {...props} />;
   if (props.moduleId === 'kitchen') return <KitchenPlace {...props} />;
+  if (props.moduleId === 'today') return <TodayPlace {...props} />;
   const floor = props.sections.some((s) => s.id === 'floor');
   const cash = props.sections.some((s) => s.id === 'cash');
   // Only a paired tablet holds a local database; the manager's browser has none.
@@ -109,6 +111,15 @@ export default function PosModule(props: ModuleScreenProps) {
 function KitchenPlace(props: ModuleScreenProps) {
   const paired = useSyncState().active;
   return <ModulePlaceholder {...props} built={paired ? { screen: <CocinaScreen /> } : {}} />;
+}
+
+/**
+ * #1757 (proposed, "ventas-hoy"): a manager's sales of the day. It reads the server through the
+ * tablet's PIN session, so it is built on a paired tablet only.
+ */
+function TodayPlace(props: ModuleScreenProps) {
+  const paired = useSyncState().active;
+  return <ModulePlaceholder {...props} built={paired ? { screen: <TodayScreen /> } : {}} />;
 }
 
 /** The printers of this tablet (#167): a place of its own in the POS family. */
