@@ -108,8 +108,9 @@ export interface CajaStamp {
  * #1776: an instant this tablet stamped (a cash movement's `created_at`, the opening's), as Caja
  * reads it beside the opening line (#1770): put on the server's clock (`toServerClock`), in the
  * location's time zone, with its date when its calendar date or its business day is not today's
- * on the server's clock (`serverNowMs`). With no location (or one it cannot read, or a clock past
- * the calendar): the time alone, still on the server's clock. Null for a stamp it cannot read.
+ * on the server's clock (`serverNowMs`). With no location (or a zone it cannot read): the time
+ * alone in the tablet's zone, still on the server's clock; with a "now" past the calendar: the
+ * time alone in the location's zone. Null for a stamp it cannot read.
  */
 export function stampOnServer(
   iso: string,
@@ -124,9 +125,11 @@ export function stampOnServer(
     const time = clockTime(ms);
     return time === null ? null : { date: null, time };
   };
-  if (location == null || finite(serverNowMs) === null) return alone();
+  if (location == null) return alone();
   const time = clockTime(ms, location.timezone);
   if (time === null) return alone();
+  // a clock past the calendar cannot say the day: the time alone, still in the location's zone
+  if (finite(serverNowMs) === null) return { date: null, time };
   const at = new Date(ms).toISOString();
   const now = new Date(serverNowMs).toISOString();
   const date = calendarDate(at, location.timezone);
