@@ -510,6 +510,17 @@ def build_pin() -> str:
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
         tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
+        # #175 (proposed, v0.155.0): a recount signs the shift, its person, count and reason
+        recount_reason = ["Faltó contar un billete", "Conté\notra vez: 50 % 🧾", "Revisión"][n - 1]
+        recounted = pin.recount_authorization_message(
+            staff,
+            device,
+            _id(9, n),
+            started,
+            by=_id(10, n),
+            counted_cash=150_000 + n,
+            reason=recount_reason,
+        )
         # #1030 (proposed, v0.54.13): a cash movement signs its kind and signed amount
         # #1032 (proposed, v0.54.14): and its shift, the movement it corrects, its reason, its
         # expense category and its note
@@ -657,6 +668,20 @@ def build_pin() -> str:
                     "message": tipped.decode("ascii"),
                     "proof": pin.prove(proofs, tipped),
                 },
+                # #175 (proposed, v0.155.0): a manager's allowing the closer's recount signs the
+                # shift, the person who counts, the count in centavos and the reason (base64 of
+                # its UTF-8), message v2.
+                "recount_authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "shift_id": str(_id(9, n)),
+                    "by": str(_id(10, n)),
+                    "counted_cash": 150_000 + n,
+                    "reason": recount_reason,
+                    "at": started.isoformat(),
+                    "message": recounted.decode("ascii"),
+                    "proof": pin.prove(proofs, recounted),
+                },
                 # #1030 (proposed, v0.54.13), #1032 (proposed, v0.54.14): a cash movement signs
                 # its kind, its amount in centavos as stored (a correction's is signed: `-303`),
                 # its shift, the movement it corrects, its reason, its expense category and its
@@ -743,7 +768,7 @@ REFUND_PIN_TARGET = TARGET.with_name("dish_refund_pin.json")
 
 
 def build_refund_pin() -> str:
-    """#1689 (proposed, v0.155.0): worked cases of `pin.dish_refund_authorization_message`, for
+    """#1689 (proposed, v0.159.0): worked cases of `pin.dish_refund_authorization_message`, for
     the tablet's `dishRefundAuthorizationMessage`: the quantities as a device writes them in
     `data.items` (`1.000`, `0.250`), which the message signs in their shortest form."""
     cases = []
@@ -796,7 +821,7 @@ def build_refund_pin() -> str:
             }
         )
     doc = {
-        "about": "#1689 (proposed, v0.155.0): the manager's PIN proof of a dish refunded on a "
+        "about": "#1689 (proposed, v0.159.0): the manager's PIN proof of a dish refunded on a "
         "closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the "
         "manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, "
         "the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each "

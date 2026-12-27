@@ -142,6 +142,10 @@ def authorization_message(
         raise ValueError(
             "a dish refund proof signs its money: use dish_refund_authorization_message"
         )
+    if subject == RECOUNT_SUBJECT:
+        raise ValueError(
+            "a recount proof signs its count and reason: use recount_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -307,7 +311,7 @@ def dish_refund_authorization_message(
     tip: int,
     reason_code: str | None,
 ) -> bytes:
-    """#1689 (proposed, v0.155.0): what the proof of a manager's allowing a dish refund on a
+    """#1689 (proposed, v0.159.0): what the proof of a manager's allowing a dish refund on a
     closed bill (`dish_refunded`, #1679) signs: this person allowed this event on this order, in
     this cycle (`data.cycle`), giving back `amount` and `tip` (whole centavos) on this payment,
     from this drawer (`data.shift_id`), for these dishes (each `line_id:qty` in the order the
@@ -339,6 +343,39 @@ def dish_refund_authorization_message(
         tip,
         ",".join(f"{line_id}:{short_decimal(qty)}" for line_id, qty in items),
         "-" if reason_code is None else reason_code,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+RECOUNT_SUBJECT = "shift_recount"
+
+
+def recount_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    shift_id: UUID,
+    at: dt.datetime,
+    *,
+    by: UUID,
+    counted_cash: int,
+    reason: str,
+) -> bytes:
+    """#175 (proposed, v0.155.0, "recontar-pin"): what the proof of a manager's allowing a new
+    count of a closed shift's drawer signs: this person allowed `by` to count this shift again,
+    to `counted_cash` (whole centavos), for this reason (`ShiftClose.recount_reason`, as the
+    base64 of its UTF-8 so no character of it passes for a line feed), on the device that wrote
+    it, at the recount's `at`. So a proof made for a cash movement, another reason, another
+    count, another person or another shift never passes for it."""
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        RECOUNT_SUBJECT,
+        shift_id,
+        instant_ms(at),
+        by,
+        counted_cash,
+        b64(_LONE_SURROGATE.sub("�", reason).encode("utf-8")),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

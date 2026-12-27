@@ -19,6 +19,7 @@ import pytest
 from pairing_rig import MANAGER, OWNER, POLANCO
 from push_rig import Rig, at
 from shift_rig import COUNTED, Day, push_day, restaurant
+from test_recount_pin_db_175 import _allowed as allowed
 from test_shift_conflict_db import SENT, closed, opened, pushed, stored_shift, tablets
 
 from mermia_api.pos.shift_holds import ShiftClearance, clear_conflict
@@ -177,7 +178,7 @@ def test_a_manager_of_another_location_is_refused_and_it_is_audited(
 def test_a_proven_recount_replaces_the_count_and_an_unproven_one_holds_it(
     rig: Rig, tablets: tuple[UUID, UUID, UUID, UUID]
 ) -> None:
-    owner_tablet, other_tablet, cashier, _ = tablets
+    owner_tablet, other_tablet, cashier, manager = tablets
     shift = closed(opened(uuid4(), owner_tablet, cashier, 100000, rig), 60, cashier, 100500)
     assert pushed(rig, owner_tablet, shift) == ("applied", [])
     assert shift.close is not None
@@ -189,7 +190,8 @@ def test_a_proven_recount_replaces_the_count_and_an_unproven_one_holds_it(
             "recount_reason": "Recontado",
         }
     )
-    again = shift.model_copy(update={"close": recount, "updated_at": at(65)})
+    # #175: the cashier saw her result, so the manager's PIN on her tablet allows the recount
+    again = allowed(rig, shift.model_copy(update={"close": recount, "updated_at": at(65)}), manager)
     assert pushed(rig, owner_tablet, again) == ("merged", [])
     stored = stored_shift(rig, shift.id)
     assert stored.close == shift.close and standing_count(stored) == 100300
@@ -206,7 +208,9 @@ def test_a_proven_recount_replaces_the_count_and_an_unproven_one_holds_it(
     # the same recount from a tablet where the cashier never typed their PIN holds the shift
     later = recount.model_copy(update={"at": at(66), "counted_cash": 1, "difference": -99999})
     outcome, flags = pushed(rig, other_tablet, again.model_copy(update={"close": later}))
-    assert (outcome, flags) == ("merged", [CONFLICT, SyncFlag.identity_unverified])
+    # (and with no manager's PIN for it, #175)
+    assert outcome == "merged"
+    assert set(flags) == {CONFLICT, SyncFlag.identity_unverified, SyncFlag.permission_missing}
     assert standing_count(stored_shift(rig, shift.id)) == 100500  # the kept close, while held
 
 

@@ -110,16 +110,15 @@ test.describe('cash shifts (#175)', () => {
 
     const open = page.getByRole('button', { name: 'Volver a contar el cajón' });
     const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });
-    const save = again.getByRole('button', { name: 'Guardar el nuevo conteo' });
     // Until the server confirms the close the button is off and says why (#1019); then it opens.
     await expect(open).toBeEnabled({ timeout: 40_000 });
     await expect(page.getByTestId('recount-blocked')).toBeHidden();
     await open.click();
     await again.getByLabel('Cuántos $500.00').fill('2');
-    // Why is needed: the save waits for it.
-    await expect(save).toBeDisabled();
     await again.getByLabel('Por qué lo cuentas otra vez').fill('Faltó un billete de $500');
-    await save.click();
+    // Beto saw the difference, so a manager's PIN saves it (#175 "recontar-pin": recount-pin.spec)
+    await again.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
     await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
     await expect(page.getByText('Cuadra', { exact: true })).toBeVisible();
 

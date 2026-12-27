@@ -3050,7 +3050,7 @@
           },
           "unverified": {
             "default": false,
-            "description": "Since v0.155.0 (#1689, proposed): the server marked its event `unproven`: the manager's PIN proof did not check for this refund's money and dishes, nobody allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN session). The money still left the drawer; `authorized_by` is what the device said, not a proven manager. Printed \"revisar\", for a manager.",
+            "description": "Since v0.159.0 (#1689, proposed): the server marked its event `unproven`: the manager's PIN proof did not check for this refund's money and dishes, nobody allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN session). The money still left the drawer; `authorized_by` is what the device said, not a proven manager. Printed \"revisar\", for a manager.",
             "title": "Unverified",
             "type": "boolean"
           }
@@ -8157,7 +8157,7 @@
           },
           "unproven": {
             "default": false,
-            "description": "Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. Since v0.127.0 (#1602, proposed): so is a `waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither `by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than the server's clock as it arrived, past the clock skew tolerance; a marked hand-over counts toward who held the order (whose card tips are whose) only once an `event_vouched` of the order that is not marked names it. Since v0.155.0 (#1689, proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` when it arrived; a marked refund still counts as given (the money went) and its corte row says `unverified`.",
+            "description": "Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. Since v0.127.0 (#1602, proposed): so is a `waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither `by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than the server's clock as it arrived, past the clock skew tolerance; a marked hand-over counts toward who held the order (whose card tips are whose) only once an `event_vouched` of the order that is not marked names it. Since v0.159.0 (#1689, proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` when it arrived; a marked refund still counts as given (the money went) and its corte row says `unverified`.",
             "title": "Unproven",
             "type": "boolean"
           },
@@ -14645,6 +14645,35 @@
             "title": "At",
             "type": "string"
           },
+          "authorization_proof": {
+            "anyOf": [
+              {
+                "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`.",
+            "title": "Authorization Proof"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.155.0 (#175, proposed, \"recontar-pin\"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+            "title": "Authorized By"
+          },
           "by": {
             "format": "uuid",
             "title": "By",
@@ -18398,7 +18427,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.155.0"
+    "version": "0.159.0"
   },
   "openapi": "3.1.0",
   "paths": {

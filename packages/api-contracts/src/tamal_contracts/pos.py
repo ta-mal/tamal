@@ -617,7 +617,7 @@ class OrderEventKind(StrEnum):
     # is not the rule's (`tamal_pos_core.dish_refund`), is stored and flags the order
     # `sync_conflict`. The kitchen's cost stays (no void); the corte lists it
     # (`ShiftReport.dish_refunds`).
-    # Since v0.155.0 (#1689, proposed): the manager's proof signs the refund's money too
+    # Since v0.159.0 (#1689, proposed): the manager's proof signs the refund's money too
     # (`tamal_contracts.pin.dish_refund_authorization_message`: the payment, the drawer, the
     # dishes and their quantities, the amount, the tip and the reason), so a proof made for a
     # small refund never passes for a bigger one; a proof that does not check (the v3 event
@@ -710,7 +710,7 @@ class OrderEvent(Model):
         "`by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than "
         "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
         "counts toward who held the order (whose card tips are whose) only once an "
-        "`event_vouched` of the order that is not marked names it. Since v0.155.0 (#1689, "
+        "`event_vouched` of the order that is not marked names it. Since v0.159.0 (#1689, "
         "proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` "
         "when it arrived; a marked refund still counts as given (the money went) and its corte "
         "row says `unverified`.",
@@ -1051,6 +1051,23 @@ class ShiftClose(Model):
         "why. A recount is a later close of the same shift; when "
         "it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by "
         "another person than the one who made the standing recount holds the shift).",
+    )
+    authorized_by: UUID | None = Field(
+        default=None,
+        description='Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the '
+        "person who closed the shift (the kept close's `by`), the manager who allowed it: "
+        "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
+        "difference, so their recount stands only with it and its `authorization_proof`; one "
+        "without, or allowed by the closer or by someone who may not reopen, is stored, held "
+        "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
+        "a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+    )
+    authorization_proof: Proof | None = Field(
+        default=None,
+        description="Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for "
+        "this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, "
+        "`counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One "
+        "that does not check is stored, held and flagged `identity_unverified`.",
     )
 
 
@@ -1518,7 +1535,7 @@ class DishRefund(Model):
     )
     unverified: bool = Field(
         default=False,
-        description="Since v0.155.0 (#1689, proposed): the server marked its event `unproven`: "
+        description="Since v0.159.0 (#1689, proposed): the server marked its event `unproven`: "
         "the manager's PIN proof did not check for this refund's money and dishes, nobody "
         "allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN "
         "session). The money still left the drawer; `authorized_by` is what the device said, "

@@ -1979,6 +1979,14 @@ export const S = {
       recountWhyPlaceholder: 'Por ejemplo: faltó contar un billete',
       recountConfirm: 'Guardar el nuevo conteo',
       recountDone: 'Conteo nuevo guardado.',
+      // DECISION (proposed, 2026-12-26, #175 "recontar-pin"): the closer already saw what the
+      // drawer should hold, so another manager's PIN saves the new count; the first count stays.
+      recountPinNote:
+        'Ya viste lo que debía haber. Para cambiar tu conteo, otro gerente lo autoriza con su PIN. El primer conteo queda en el corte.',
+      recountChoose: 'Cuenta el cajón, di por qué y elige quién autoriza para escribir el PIN.',
+      recountTypePin: (name: string) => pinAsk(name, 'para autorizar el nuevo conteo'),
+      recountNoApprovers:
+        'Ningún otro gerente con PIN puede autorizarlo desde esta tablet. Tu primer conteo queda guardado; pide a un gerente que revise el turno.',
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
@@ -2044,6 +2052,9 @@ export const S = {
         'El servidor dice que esta tablet no está vinculada a este local, y por eso no recibe el cierre. Desvincúlala y vuelve a vincularla desde Tamal en tu teléfono.',
       recount_by_other_manager:
         'Este cajón ya se contó otra vez. Revisa el turno antes de contarlo de nuevo.',
+      // DECISION (proposed, 2026-12-26, #175 "recontar-pin")
+      recount_needs_manager:
+        'Ya viste lo que debía haber: otro gerente debe autorizar el nuevo conteo con su PIN.',
       item_unavailable: 'Ese platillo está agotado.',
       // DECISION (proposed, 2026-12-14, #720): refusals of a weight or a price typed on the sheet.
       weight_required: 'Escribe el peso en kilos.',

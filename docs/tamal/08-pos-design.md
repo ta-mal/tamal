@@ -511,6 +511,14 @@ typing; a drop above what the drawer held is said in words, with no amount, afte
 server never sends an open shift's report to her either. Entry in `docs/decisions/pos-sync.md`
 ("The blind count stays blind").
 
+Note, proposed (#175 "recontar-pin", 2026-12-26, recommended default that keeps the blind count
+above; ERMO did not answer): once the result is shown, the person who closed changes the count only
+with another manager's PIN (someone else who may reopen), checked by the server; the recount sheet
+says "Ya viste lo que debía haber…", has no save button, and the manager's last digit saves it
+(open, count, why, who, 4 digits = 8 taps). The first count stays and the corte prints it beside
+the new one with who allowed it and when. A manager counting another person's shift needs no PIN.
+Entry in `docs/decisions/pos-sync.md` ("The closer's recount needs another manager's PIN").
+
 Note, proposed (#1669 "retiro-contado", 2026-12-26, recommended default that keeps the blind count
 above): a cashier's drop sheet has no **Todo menos fondo**: "Cuenta lo que sacas y elige o escribe
 esa cantidad.", then a chip or Otro monto and **Confirmar** (3 taps), so the drop is what reached

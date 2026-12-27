@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.155.0** (`API_VERSION` 0.155.0; v0.155.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.159.0** (`API_VERSION` 0.159.0; v0.159.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -9,8 +9,14 @@ marks the event `unproven` and flags `identity_unverified`, never refused; a new
 or lacked `pos.void` is marked `unproven` too; `DishRefund.unverified` (additive) is that mark on the corte row, printed
 "revisar"; a refund whose `shift_id` is no shift of the order's location the server holds or the push brings flags
 `sync_conflict`; no migration; app 0.20.0, minimum app unchanged (an older tablet's refunds are stored, marked and flagged);
-0.153.0 is on main (#1694) and 0.149.0, 0.152.0, 0.153.0 and 0.154.0 are claimed by open PRs #1683, #1650, #1700 and #1698, so
-this takes 0.155.0;
+0.155.0 is on main (#1683) and 0.156.0, 0.157.0 and 0.158.0 are claimed by open PRs #1650, #1700 and #1710, and #1698, so
+this takes 0.159.0 (it was 0.153.0, then 0.155.0);
+v0.155.0, 2026-12-27, #175, proposed, recommended
+default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
+`authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
+flagged `permission_missing` (section 5.1 rule 6); migration `20261227100000_pos_recount_approval.sql`; minimum app unchanged;
+0.153.0 (#1686) is on main and open PRs #1650, #1700, #1703 and #1698 claim up to 0.154.0, so this takes 0.155.0 (it was
+0.146.0, then 0.149.0);
 v0.153.0, 2026-12-26, #1686, proposed, recommended
 default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
 (`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
@@ -1686,6 +1692,23 @@ The details:
      the shift, and a person picks in the clearance (an unproven one also raises
      `identity_unverified`). The kept close never changes: the recount is in `received`, and
      the push's audit row shows it.
+   - **The closer's recount needs another manager's PIN** (since v0.155.0, #175, proposed,
+     recommended default "recontar-pin", keeps design 08 section 6.2's blind count): the person
+     who closed the shift saw "Debía haber" and the difference, so their recount also stands
+     only when `close.authorized_by` names someone else who holds `pos.reopen` and
+     `close.authorization_proof` is that person's PIN proof of this very recount, typed on the
+     pushing device (message `tamal/pin-authorization/v2` with subject `shift_recount`: the
+     shift, the recount's `at`, its `by`, `counted_cash` and `recount_reason`; section 5.7). A
+     manager who closed their own shift follows the same rule; a manager counting another
+     person's shift needs none. Without it the recount is stored, never refused, holds the shift
+     (`sync_conflict`) and flags it `permission_missing`; a proof made for anything else (a cash
+     movement, another reason, count, person, instant or shift) flags it `identity_unverified`.
+     A recount the server takes as the first close (sent before the close it follows: only a
+     modified tablet) is the kept close and is flagged the same way, with no hold; and a shift
+     that holds two different counts with no reason by the kept close's person is flagged
+     `permission_missing` besides its hold.
+     `tamal_pos_core.recount_pin`, the tablet's `recountPin.ts`, vectors `recount_pin.json`; the
+     corte prints the first count beside each recount, with who allowed it and when.
    - **Known limits of a recount** (#1030, proposed; not fixed, written so nobody counts on
      more): (1) cash a tablet only receives after a recount, stamped before it (a payment
      another device pushed late), is not added by that tablet to its expected cash; the
@@ -2560,7 +2583,7 @@ say the same thing.
   `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
   `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
   the rule's amount, and give the tip back whole or not at all.
-  Since v0.155.0 (#1689, proposed) the proof is its own message,
+  Since v0.159.0 (#1689, proposed) the proof is its own message,
   `pin.dish_refund_authorization_message` (v4: the event, its `at`, the order, `data.cycle`, the
   payment, the drawer, the amount, the tip, the dishes as `line_id:qty` with each quantity in its
   shortest form, and the `reason_code` or `-`), so a proof made for one refund never passes for

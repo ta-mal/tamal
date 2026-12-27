@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from push_rig import Rig, at, waiters_collect
+from test_recount_pin_db_175 import _allowed as allowed
 
 from tamal_contracts import pos as p
 
@@ -81,6 +82,7 @@ def test_a_managers_close_that_leaves_a_waiters_cash_is_clean(rig: Rig) -> None:
 def test_a_recount_keeps_what_the_first_close_left_in_the_database(rig: Rig) -> None:
     first, _, (tablet, closed, sessions) = _close_as(rig, "manager")
     assert first.close is not None
+    approver = rig.person("manager")  # #175: the closer saw her result: another manager allows it
     for n, carried in enumerate((first.close.hand_ins_left, [])):  # its own, then one dropping it
         recount = first.close.model_copy(
             update={
@@ -89,7 +91,9 @@ def test_a_recount_keeps_what_the_first_close_left_in_the_database(rig: Rig) -> 
                 "recount_reason": "Faltó un billete", "hand_ins_left": carried,
             }
         )  # fmt: skip
-        again = closed.model_copy(update={"close": recount, "updated_at": at(40 + n)})
+        again = allowed(
+            rig, closed.model_copy(update={"close": recount, "updated_at": at(40 + n)}), approver
+        )
         answer = rig.push(tablet, shifts=[again], sessions=sessions)
         (result,) = [r for r in answer.results if r.entity.value == "shift"]
         assert result.outcome.value in {"applied", "merged"}, answer.results

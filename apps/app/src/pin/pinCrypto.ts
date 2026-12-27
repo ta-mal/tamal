@@ -365,6 +365,62 @@ export async function proveCashMovementAuthorization(
   }
 }
 
+/** What a recount proof signs besides the shift (#175). */
+export interface RecountSigned {
+  /** The person who counts again (`ShiftClose.by`). */
+  by: string;
+  /** The new count, in centavos. */
+  countedCash: number;
+  /** Why (`ShiftClose.recount_reason`), as saved. */
+  reason: string;
+}
+
+/**
+ * What a manager's PIN allows for the closer's recount (#175, proposed, contract v0.155.0,
+ * "recontar-pin"): the shift, the person who counts, the count in centavos and the reason (the
+ * base64 of its UTF-8), the device that wrote it and the recount's `at`.
+ */
+export function recountAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  shiftId: string,
+  atMs: number,
+  signed: RecountSigned,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'shift_recount',
+    shiftId.toLowerCase(),
+    String(Math.floor(atMs)),
+    signed.by.toLowerCase(),
+    String(signed.countedCash),
+    toBase64(utf8(signed.reason)),
+  ].join('\n');
+}
+
+/** The proof of `recountAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveRecountAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  shiftId: string,
+  atMs: number,
+  signed: RecountSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(recountAuthorizationMessage(staffId, deviceId, shiftId, atMs, signed)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
 /** A discount's kind and value (the contract's `Discount`, #847). */
 export type DiscountValue =
   { kind: 'percent'; percent: string } | { kind: 'amount'; amount: number } | { kind: 'courtesy' };
@@ -404,7 +460,7 @@ export interface DishRefundSigned {
 
 /**
  * What a manager's PIN allows for a dish refunded on a closed bill (#1689, proposed, contract
- * v0.155.0, message v4): the event's id, the order, the cycle, the payment, the drawer, the
+ * v0.159.0, message v4): the event's id, the order, the cycle, the payment, the drawer, the
  * amount and the tip in centavos, the dishes (`line_id:qty`, each quantity in its shortest form,
  * joined by commas, in the event's order), the reason (`-` for none), the device that wrote it
  * and the event's `at`. So a proof made for a small refund is no proof of a bigger one, another
