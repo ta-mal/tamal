@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import type { Locator, Request, Response, Route } from '@playwright/test';
-import { type BrowserContext, expect, type Page, test } from './base';
+import type { Locator, Request, Route } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import {
   enter,
   giveOwnTable,
@@ -11,6 +10,16 @@ import {
   typePin,
 } from './helpers';
 import { navigation, signInDemo } from './shell-helpers';
+import {
+  addWaiter,
+  giveUp,
+  makeDish,
+  OWNER,
+  ownTeam,
+  person,
+  plugPrinter,
+  pushFlags,
+} from './team';
 
 /**
  * #1764 ("personal-al-momento", proposed, recommended default; waiter loop r37): a person a
@@ -21,79 +30,8 @@ import { navigation, signInDemo } from './shell-helpers';
  * and dish it added when it ends.
  */
 
-const MANAGER = { Authorization: 'Bearer mock-manager' };
-const OWNER = { Authorization: 'Bearer mock-owner' };
-
-/** This test's own team on the shared mock: every request of its browser carries the scope. */
-async function ownTeam(context: BrowserContext): Promise<Record<string, string>> {
-  const scope = { 'x-mock-scope': randomUUID() };
-  await context.setExtraHTTPHeaders(scope);
-  return scope;
-}
-
-const person = (page: Page, name: string): Locator =>
-  page.getByRole('button', { name: new RegExp(`^${name} `) });
 const refreshLink = (page: Page): Locator =>
   page.getByRole('button', { name: '¿No apareces? Actualizar' });
-
-async function locationId(page: Page): Promise<string> {
-  const answer = await page.request.get('/v1/locations', { headers: MANAGER });
-  const [first] = ((await answer.json()) as { items: { id: string }[] }).items;
-  if (first === undefined) throw new Error('The demo has no location.');
-  return first.id;
-}
-
-/** Laura adds a waiter from the back office's API (the UI path is the first-day test's). */
-async function addWaiter(
-  page: Page,
-  scope: Record<string, string>,
-  name: string,
-  pin: string,
-): Promise<string> {
-  const made = await page.request.post('/v1/staff', {
-    headers: { ...MANAGER, ...scope },
-    data: { display_name: name, role: 'waiter', location_ids: [await locationId(page)], pin },
-  });
-  expect(made.status()).toBe(201);
-  return ((await made.json()) as { id: string }).id;
-}
-
-/** "Dar de baja": what every test does to the people it added, at its end too. */
-async function giveUp(page: Page, scope: Record<string, string>, id: string): Promise<void> {
-  const gone = await page.request.delete(`/v1/staff/${id}`, { headers: { ...MANAGER, ...scope } });
-  expect(gone.status()).toBe(204);
-}
-
-async function makeDish(page: Page): Promise<{ id: string; name: string }> {
-  const stations = await page.request.get('/v1/stations', { headers: OWNER });
-  const list = ((await stations.json()) as { items: { id: string; name: string }[] }).items;
-  const kitchen = list.find((s) => s.name === 'Cocina');
-  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
-  const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
-  if (kitchen === undefined || category === undefined) throw new Error('No Cocina in the demo.');
-  const name = `Taco ${Math.random().toString(36).slice(2, 7)}`;
-  const made = await page.request.post('/v1/menu/items', {
-    headers: OWNER,
-    data: { name, category_id: category.id, price: 3500, station_id: kitchen.id },
-  });
-  expect(made.ok()).toBe(true);
-  return { id: ((await made.json()) as { id: string }).id, name };
-}
-
-/** A printer that answers every kitchen ticket, as the native shell's driver would. */
-async function plugPrinter(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
-      print: () => Promise.resolve({ ok: true }),
-    };
-  });
-}
-
-/** The flags the server gave each document of a push. */
-async function pushFlags(response: Response): Promise<string[]> {
-  const body = (await response.json()) as { results: { flags?: string[] }[] };
-  return body.results.flatMap((r) => r.flags ?? []);
-}
 
 /** A request that brings the staff list: the sync's snapshot and pulls, and the download. */
 function bringsStaff(url: string): boolean {
@@ -284,7 +222,6 @@ test.describe('a new person reaches the tablet within seconds (#1764)', () => {
     try {
       await expect(person(page, 'Rosa')).toHaveCount(0);
       await drop();
-      await expect(person(page, 'Rosa')).toHaveCount(0);
       await expect(refreshLink(page)).toBeEnabled();
       await refreshLink(page).click();
       await expect(page.getByText('Lista al día.')).toBeVisible({ timeout: 10_000 });

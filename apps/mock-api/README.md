@@ -91,7 +91,10 @@ What it does:
   deleted id), the snapshot lists them, and a person given up gets no PIN-session token and
   their old token answers `401` at once. The demo's four are fixed: a change to one of them is
   echoed, never kept. People live in the caller's `X-Mock-Scope` (a browser test's own; no
-  header is the shared team), and so do the tablets that see them.
+  header is the shared team), and so do the tablets that see them. #1768: the team of the
+  scope also decides who may mark a dish agotado and who may authorize a QR refund, "Ventas de
+  hoy" names everyone ever added, and the mock keeps at most 1,000 scopes (a new one drops the
+  scope that added a person least recently).
 - **Keeps one sequence of changes.** A cursor is a place in it. A pull answers what changed
   after the cursor, oldest first, in pages of `limit`, and the cursor of the last thing it
   sent; a push answers no cursor. A cursor from before a restart of the mock answers

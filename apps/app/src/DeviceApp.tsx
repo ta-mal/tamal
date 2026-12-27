@@ -8,6 +8,7 @@ import { IndexedDbKeyValue } from './device/store';
 import { forgetLocal, localSync, rememberSession, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
 import { createPickerRefresh } from './device/pickerRefresh';
+import { accessLost } from './device/staffList';
 import {
   checkPaired,
   refreshStaff,
@@ -236,12 +237,13 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       },
       // #1764: the staff list rides the sync: a person added or given up shows within a poll
       onStaff: async (change) => {
-        if ('all' in change) await tablet.replaceStaff(change.all, change.at);
-        else await tablet.mergeStaff(change.upserts, change.deletedIds, change.at);
+        const here = paired.location.id; // #1768: saved only while still paired here
+        if ('all' in change) await tablet.replaceStaff(change.all, change.at, here);
+        else await tablet.mergeStaff(change.upserts, change.deletedIds, change.at, here);
         // Always, even when this tab saved nothing: another tab of the same tablet may have
         // saved the change first (one list, shared storage), and this screen must show it.
+        // #1768: a person signed in who left it is signed out (the effect on `staff` below).
         await showSaved();
-        // TODO: #1768 lock the tablet when the person signed in left the list
       },
     });
     void localSync.syncNow();
@@ -256,6 +258,16 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     setNotice(message);
   }, []);
   const personId = person?.who.id ?? null;
+  // #1768: a person given up in Personal (or moved off the location) while signed in is signed
+  // out as soon as the tablet's list says so (the next sync, seconds), back to "¿Quién eres?"
+  // with a notice; so is one the idle lock was holding the screen for. The server already
+  // refuses them. What they recorded stays in the outbox and goes up as usual.
+  const accessGone =
+    (personId !== null && accessLost(staff, personId)) ||
+    (person === null && returning !== null && accessLost(staff, returning));
+  useEffect(() => {
+    if (accessGone) lock(S.lock.accessChanged);
+  }, [accessGone, lock]);
   const idle = useCallback(() => {
     lock(S.lock.idle);
     if (personId !== null) {

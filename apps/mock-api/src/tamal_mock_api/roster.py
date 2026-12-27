@@ -44,6 +44,10 @@ def _pin_of(digits: str, salt: bytes) -> _Pin:
     return _Pin(salt, pin.pin_key(digits, salt, pin.MIN_ITERATIONS), len(digits))
 
 
+MOST_SCOPES = 1000
+"""#1768: the scopes that added people the mock keeps at once (a browser test's scope lives
+for one test; a full e2e run writes a few dozen)."""
+
 _DEMO_PINS = {
     uid: _pin_of(demo.PINS[uid], demo.uid(f"salt:{key}").bytes)
     for key, uid in demo.STAFF_KEYS.items()
@@ -65,9 +69,13 @@ class Roster:
         self._scopes: dict[str | None, _Kept] = {}
 
     def _kept(self, scope: str | None) -> _Kept:
-        """A scope's people to write to: made on its first added person."""
-        # TODO: #1768 cap the scopes kept (each written scope stays until the mock restarts)
-        return self._scopes.setdefault(scope, _Kept())
+        """A scope's people to write to: made on its first added person. #1768: at most
+        `MOST_SCOPES` are kept; a new one drops the scope that added a person least recently."""
+        kept = self._scopes.pop(scope, None) or _Kept()
+        self._scopes[scope] = kept  # the newest add goes last
+        while len(self._scopes) > MOST_SCOPES:
+            del self._scopes[next(iter(self._scopes))]
+        return kept
 
     def _seen(self, scope: str | None) -> _Kept:
         """A scope's people to read: a scope that added nobody keeps nothing (a read of any

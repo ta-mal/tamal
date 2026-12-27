@@ -392,6 +392,9 @@ export const S = {
     refreshing: 'Buscando…',
     refreshed: 'Lista al día.',
     refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
+    // DECISION (proposed, recommended default, 2026-12-27, #1768): a person given up in Personal
+    // while signed in is signed out at the next sync; what they recorded is kept and goes up.
+    accessChanged: 'Tu acceso cambió. Pide a un gerente que te ayude.',
   },
   home: {
     hello: (name: string) => `Hola, ${name}`,
