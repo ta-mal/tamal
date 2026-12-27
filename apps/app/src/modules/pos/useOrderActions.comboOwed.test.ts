@@ -74,7 +74,19 @@ describe('Enviar with a combo part still owed (#1725)', () => {
   it('sends the drink when the only unsent dish ran out', async () => {
     const screen = () => render(() => useOrderActions(target, bill, () => undefined));
     screen();
-    screen().send(undefined, new Set(['flan']));
+    screen().send(new Set(['flan']));
+    await settle();
+    expect(store.state.sent).toEqual([{ orderId: 'A', only: ['combo'] }]);
+  });
+
+  it('a plain Enviar sends the drink and keeps a dish “En espera” back (#1714)', async () => {
+    const held = {
+      ...bill,
+      lines: bill.lines?.map((line) => (line.id === 'flan' ? { ...line, held: true } : line)),
+    } as Order;
+    const screen = () => render(() => useOrderActions(target, held, () => undefined));
+    screen();
+    screen().send(undefined, 'ready');
     await settle();
     expect(store.state.sent).toEqual([{ orderId: 'A', only: ['combo'] }]);
   });

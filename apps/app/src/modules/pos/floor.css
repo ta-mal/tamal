@@ -364,6 +364,10 @@
 .pos-unsent {
   color: var(--destructive);
 }
+/* #1714: dishes held on purpose: calm, never the red of a forgotten order. */
+.pos-waiting {
+  color: var(--warning-foreground);
+}
 
 .pos-pill {
   display: inline-block;

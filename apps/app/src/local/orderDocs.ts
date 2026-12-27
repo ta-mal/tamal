@@ -670,7 +670,12 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   ) {
     const same = (order.lines ?? []).filter(
       (line) =>
-        counts(line) && line.sent_at == null && /^\d+$/.test(line.qty) && sameThing(line, added),
+        counts(line) &&
+        line.sent_at == null &&
+        // #1714: a dish "En espera" waits on its own; the same dish tapped again goes now.
+        line.held !== true &&
+        /^\d+$/.test(line.qty) &&
+        sameThing(line, added),
     );
     const twin = same.at(-1);
     // Past the contract's count limit the tap stays a line of its own.
@@ -702,6 +707,12 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     // whatever this clock says (a tablet whose clock ran ahead made that line).
     const before = Date.parse(replaces.created_at);
     if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
+    // #1714: a dish "En espera" that is changed (another count, options, note) stays held; the
+    // new line's hold is new, so its clock is its own birth.
+    if (replaces.held === true && replaces.sent_at == null) {
+      added.held = true;
+      added.changed_at = { ...added.changed_at, hold: added.created_at };
+    }
   }
   const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
   if (order.split_mode === 'by_seat') refusePaidMoved(order, result, added);

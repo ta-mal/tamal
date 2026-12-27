@@ -286,6 +286,12 @@ const UnsentRow = memo(function UnsentRow({
           },
         }}
       />
+      {/* #1714: a held dish says so on its line, kept with the order until someone sends it. */}
+      {hold?.held === true && out === null && (
+        <span className="pos-pill is-waiting" data-testid="line-waiting">
+          {S.pos.ticket.waitingChip}
+        </span>
+      )}
       {out !== null && (
         <div className="pos-tline-out" data-testid="line-sold-out">
           <span className="pos-pill is-out">{S.pos.ticket.soldOutChip}</span>
@@ -561,26 +567,34 @@ export function Ticket({
   const roundPieces = (round: { lineIds: readonly string[] }): number =>
     pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
   const unsentList = unsentRows(rows);
+  // #1725: plus the combo parts a station still owes (`owed`): they go with a plain Enviar.
   const unsent = pieces(unsentList) + owed;
-  const toggle = unsentList.length > 1 ? onToggleHold : undefined;
-  const holdable = toggle !== undefined;
+  // #1714: the hold is the line's own (`held`), so a held dish keeps its circle and its chip
+  // even when it is the only one left unsent; a single dish nobody held gets no circle.
+  const anyHeld = unsentList.some((row) => held?.has(row.key) === true);
+  const toggle = unsentList.length > 1 || anyHeld ? onToggleHold : undefined;
   // #1623: a sold-out row always stays; the others stay only when the waiter held them.
   const outList = unsentList.filter((row) => soldOut?.has(row.key) === true);
   const heldList = unsentList.filter(
-    (row) => soldOut?.has(row.key) === true || (holdable && held?.has(row.key) === true),
+    (row) => soldOut?.has(row.key) === true || held?.has(row.key) === true,
   );
   const staying = pieces(heldList);
   const outPieces = pieces(outList);
+  // The dishes "En espera" (#1714): a plain Enviar leaves them; alone, they are what it sends.
   const manualStaying = staying - outPieces;
+  const ready = unsent - staying;
   // The phone's bar: what waits to go; with nothing waiting and a ticket that did not come out
   // (the chips above are only station names), what happened, in words (TM-1451).
   // #1626: a sold-out dish never goes, so it is not counted as waiting; alone, it says so.
+  // #1714: dishes "En espera" say so, not "sin enviar".
   const barWhat =
-    unsent - outPieces > 0
-      ? S.pos.ticket.barUnsent(unsent - outPieces)
-      : outPieces > 0
-        ? S.pos.ticket.barSoldOut(outPieces)
-        : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
+    ready > 0
+      ? S.pos.ticket.barUnsent(ready)
+      : manualStaying > 0
+        ? S.pos.waiting(manualStaying)
+        : outPieces > 0
+          ? S.pos.ticket.barSoldOut(outPieces)
+          : (sendNote?.brief ?? S.pos.ticket.pieces(pieces(rows)));
   // A phone's open sheet closes, so the menu behind it is what the waiter taps next.
   const swapAndClose =
     onSwap === undefined
@@ -1044,7 +1058,7 @@ export function Ticket({
               <button
                 type="button"
                 className="btn btn-primary btn-pos btn-block pos-send"
-                disabled={sending || staying >= unsent}
+                disabled={sending || (ready <= 0 && manualStaying <= 0)}
                 onClick={() => {
                   // The sent notice and a send problem show over the bar, not under the sheet.
                   setOpen(false);
@@ -1057,9 +1071,11 @@ export function Ticket({
                     ? printingAt != null
                       ? S.pos.ticket.printingAt(printingAt)
                       : S.pos.ticket.sending
-                    : manualStaying > 0
-                      ? S.pos.ticket.sendSome(unsent - staying, manualStaying)
-                      : S.pos.ticket.send(unsent - staying)}
+                    : ready <= 0 && manualStaying > 0
+                      ? S.pos.ticket.sendWaiting(manualStaying)
+                      : manualStaying > 0
+                        ? S.pos.ticket.sendSome(ready, manualStaying)
+                        : S.pos.ticket.send(ready)}
                 </span>
                 {/* TM-1451: where Enviar goes, and a station with no printer here, before the
                     tap; a second line of the button, so no screen gets taller. */}

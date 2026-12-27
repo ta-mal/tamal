@@ -146,6 +146,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T13:42:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -153,7 +154,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 26000,
@@ -192,6 +194,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T13:42:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -199,7 +202,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 16000,
@@ -238,6 +242,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T13:43:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -245,7 +250,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 13500,
@@ -275,6 +281,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T13:51:00-06:00",
+     "held": false,
      "round_id": null,
      "void": {
       "at": "2026-12-01T13:55:00-06:00",
@@ -290,7 +297,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 4500,
@@ -320,6 +328,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": null,
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -327,7 +336,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 4500,
@@ -473,6 +483,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T12:07:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -480,7 +491,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 34000,
@@ -519,6 +531,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T12:07:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -526,7 +539,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 30000,
@@ -556,6 +570,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T12:08:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -563,7 +578,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 18000,
@@ -602,6 +618,7 @@
      "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
      "device_id": "061b8958-3180-5441-a112-dadd9db29222",
      "sent_at": "2026-12-01T12:09:00-06:00",
+     "held": false,
      "round_id": null,
      "void": null,
      "replaces_line_id": null,
@@ -609,7 +626,8 @@
      "discount": null,
      "changed_at": {
       "check": null,
-      "discount": null
+      "discount": null,
+      "hold": null
      },
      "amounts": {
       "gross": 29111,

@@ -383,6 +383,23 @@ describe('a combo’s parts go to their own stations (#1725)', () => {
     expect(text(again[0]).toLowerCase()).not.toContain('jamaica');
   });
 
+  it('a combo held “En espera”, sent, whose Barra ticket timed out: a plain Enviar sends the drink', async () => {
+    // With #1714: the line keeps `held` once sent, so a plain Enviar must not skip its owed part.
+    const t = await tablet('Barra');
+    let order = await t.commands.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: INFANTIL.id, options: COMBO },
+    );
+    await t.commands.holdDishes(order.id, [order.lines?.[0]?.id ?? ''], true);
+    await t.commands.sendOrder(order.id, undefined, undefined, 'waiting');
+    order = await saved(t.db, order.id);
+    expect(order.lines?.[0]?.held).toBe(true);
+    expect(owedPartsOf(order, STATIONS).map((owed) => owed.stations)).toEqual([[BARRA.id]]);
+    const before = t.jobs.length;
+    await t.commands.sendOrder(order.id);
+    expect(t.jobs.slice(before).map((job) => job.stationName)).toEqual(['Barra']);
+  });
+
   it('on a tablet that does not know the dish’s station, its fallback ticket keeps the dish’s options', () => {
     // Security review round 2: sold where the dish's station existed, read where it does not.
     const line = {

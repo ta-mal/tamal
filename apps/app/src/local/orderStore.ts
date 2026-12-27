@@ -113,6 +113,7 @@ import { markWrites } from './availability';
 import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
+import { holdLines } from './lineHold';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
@@ -280,7 +281,18 @@ export interface OrderCommands {
     only?: readonly string[],
     /** D11: called with a station's name as its ticket goes to the printer, for the button. */
     onPrinting?: (stationName: string) => void,
+    /**
+     * #1714: which unsent dishes: `ready` (a plain Enviar, the default) leaves the dishes "En
+     * espera"; `waiting` ("Enviar en espera") sends only those; `all` sends both (a bill paid
+     * and closed leaves nothing waiting, `closeSteps`).
+     */
+    which?: SendWhich,
   ): Promise<SendResult>;
+  /**
+   * #1714 "En espera": holds the unsent dishes named (`held` true) to send later, or lets them
+   * go. A fact of each line with its own clock (`changed_at.hold`); needs `pos.sell`.
+   */
+  holdDishes(orderId: string, lineIds: readonly string[], held: boolean): Promise<Order>;
   /**
    * #1038 "Sí, salió": the person saw the ticket of `stationId` come out after a `timeout`, so
    * its lines are marked sent without printing anything. `to`: the ticket had been sent to that
@@ -579,6 +591,9 @@ export interface VoidDishInput {
 }
 
 /** What one "enviar" did, station by station. A failure never hides a station that printed. */
+/** #1714: which unsent dishes a send takes (`OrderCommands.sendOrder`). */
+export type SendWhich = 'ready' | 'waiting' | 'all';
+
 export interface SendResult {
   /** Stations whose ticket came out and whose lines are now marked sent. */
   sent: { stationName: string; lines: number }[];
@@ -2789,7 +2804,10 @@ export function createOrderCommands(
       );
     },
 
-    sendOrder: async (orderId, only, onPrinting) => {
+    holdDishes: (orderId, lineIds, held) =>
+      selling(() => onOrder(orderId, (order, actor) => holdLines(order, lineIds, held, actor))),
+
+    sendOrder: async (orderId, only, onPrinting, which = 'ready') => {
       requireSell(who);
       // #1725: a line is unsent while any of its parts is (a combo's drink at Barra goes on its
       // own); `unsentAt` says which stations still owe it.
@@ -2797,12 +2815,17 @@ export function createOrderCommands(
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
         return unsentStationsOf(order, line, stations, fallback?.id ?? null);
       };
+      // #1714: a plain Enviar never takes a dish "En espera"; "Enviar en espera" takes only those.
+      // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
+      const picked = (line: OrderLine) =>
+        line.sent_at != null || which === 'all' || (which === 'waiting') === (line.held === true);
       const unsentOf = (order: Order, stations: readonly Station[]) =>
         ticketRows(order)
           .map((row) => row.line)
           .filter(
             (line) =>
               (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
+              picked(line) &&
               (only === undefined || only.includes(line.id)),
           );
       const setup = await serially(async () => {
