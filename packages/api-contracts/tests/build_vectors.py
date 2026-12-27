@@ -364,7 +364,7 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
     ),
     (
         "shared_pool_grouped_seats",
-        "#1695 (v0.155.0): seats 1 and 2 paid their own; seats 3 to 6 grouped share $45.01 x 3 "
+        "#1695 (v0.157.0): seats 1 and 2 paid their own; seats 3 to 6 grouped share $45.01 x 3 "
         "+ $85.00 = $220.03, one pool divided once: 55.01, 55.01, 55.01, 55.00 (dish by dish it "
         "would be 55.03, 55.00, 55.00, 55.00). Its IVA 30.35 is 7.59 + 7.59 + 7.59 + 7.58.",
         order(
@@ -551,6 +551,17 @@ def build_pin() -> str:
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
         tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
+        # #175 (proposed, v0.155.0): a recount signs the shift, its person, count and reason
+        recount_reason = ["Faltó contar un billete", "Conté\notra vez: 50 % 🧾", "Revisión"][n - 1]
+        recounted = pin.recount_authorization_message(
+            staff,
+            device,
+            _id(9, n),
+            started,
+            by=_id(10, n),
+            counted_cash=150_000 + n,
+            reason=recount_reason,
+        )
         # #1030 (proposed, v0.54.13): a cash movement signs its kind and signed amount
         # #1032 (proposed, v0.54.14): and its shift, the movement it corrects, its reason, its
         # expense category and its note
@@ -697,6 +708,20 @@ def build_pin() -> str:
                     "at": started.isoformat(),
                     "message": tipped.decode("ascii"),
                     "proof": pin.prove(proofs, tipped),
+                },
+                # #175 (proposed, v0.155.0): a manager's allowing the closer's recount signs the
+                # shift, the person who counts, the count in centavos and the reason (base64 of
+                # its UTF-8), message v2.
+                "recount_authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "shift_id": str(_id(9, n)),
+                    "by": str(_id(10, n)),
+                    "counted_cash": 150_000 + n,
+                    "reason": recount_reason,
+                    "at": started.isoformat(),
+                    "message": recounted.decode("ascii"),
+                    "proof": pin.prove(proofs, recounted),
                 },
                 # #1030 (proposed, v0.54.13), #1032 (proposed, v0.54.14): a cash movement signs
                 # its kind, its amount in centavos as stored (a correction's is signed: `-303`),

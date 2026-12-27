@@ -52,6 +52,7 @@ from tamal_contracts.pos import (
     PaymentMethod,
     PinSession,
     Shift,
+    ShiftClose,
     ShiftStatus,
     SplitMode,
     SyncFlag,
@@ -83,6 +84,7 @@ from tamal_pos_core.identity import (
     at_an_edge,
     new_acts_of_order,
     new_acts_of_shift,
+    recount_act,
     removed_without_a_trail,
     session_is_proven,
     signed_times,
@@ -93,6 +95,7 @@ from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
+from tamal_pos_core.recount_pin import RecountApproval, recount_approval, unapproved_recount
 from tamal_pos_core.references import (
     redact_cash_movement,
     redact_order_texts,
@@ -841,6 +844,8 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     # stored: `_finish` compares the merge with it, so a shift that held a number is written
     # again, masked; masking both sides first keeps the same close from looking like a new one.
     held = stored
+    # #175: a manager's proof of a recount signs its reason as the tablet sent it
+    typed_close = pushed.close
     pushed, redacted = redact_shift_texts(pushed)
     if stored is not None:
         stored, held_one = redact_shift_texts(stored)
@@ -858,6 +863,17 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         # never lost. The shift is flagged either way.
         flags.add(SyncFlag.clock_skew)
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
+        flags.add(SyncFlag.identity_unverified)
+    # #175 review: a close the server takes as the first one that names a manager's approval (a
+    # recount sent before the close it follows: only a modified tablet) has that proof checked
+    # too, so the corte never names an approver nobody proved. Against a held close,
+    # `_merge_stored_shift` checks it.
+    if (
+        pushed.close is not None
+        and pushed.close.authorized_by is not None
+        and (stored is None or stored.close is None)
+        and _unproven([recount_act(pushed.id, pushed.close, typed_close)], ctx)
+    ):
         flags.add(SyncFlag.identity_unverified)
     if pushed.close is not None:
         # `difference` is counted_cash - expected_cash by definition (ShiftClose). The count
@@ -897,13 +913,24 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
                 flags.add(SyncFlag.business_date_adjusted)
                 merged = merged.model_copy(update={"business_date": right})
     else:
-        merged = _merge_stored_shift(stored, pushed, ctx, flags, reset_close=reset_close)
+        merged = _merge_stored_shift(
+            stored, pushed, ctx, flags, reset_close=reset_close, typed_close=typed_close
+        )
     flags |= state_flags_of_shift(merged, ctx)
+    # #175 (proposed, "recontar-pin"): a recount by the closer that no other manager allowed
+    if ctx.staff is not None and unapproved_recount(merged, ctx.staff):
+        flags.add(SyncFlag.permission_missing)
     return _finish(PushEntity.shift, held, merged, flags, ctx, pushed.updated_at)
 
 
 def _merge_stored_shift(
-    stored: Shift, pushed: Shift, ctx: PushContext, flags: set[SyncFlag], *, reset_close: bool
+    stored: Shift,
+    pushed: Shift,
+    ctx: PushContext,
+    flags: set[SyncFlag],
+    *,
+    reset_close: bool,
+    typed_close: ShiftClose | None,
 ) -> Shift:
     """Adds to `flags` what the push raises. The opening (`device_id`, `opened_at`,
     `opened_by`, `opening_float`; not `business_date`, which the server may have adjusted) is
@@ -917,11 +944,15 @@ def _merge_stored_shift(
     held = new_opening or SyncFlag.sync_conflict in stored.flags
     stands = False
     if new_close and close is not None and stored.close is not None:
-        # A close the stored shift does not have yet is checked by `new_acts_of_shift`.
-        proven = not _unproven([Act(close.by, close.at)], ctx)
+        # A close the stored shift does not have yet is checked by `new_acts_of_shift`. #175: a
+        # manager's approval of a recount must be the proof of that very recount.
+        proven = not _unproven([recount_act(pushed.id, close, typed_close)], ctx)
         if not proven:
             flags.add(SyncFlag.identity_unverified)
-        stands = not reset_close and stands_as_recount(stored, close, ctx, held=held, proven=proven)
+        approved = recount_approval(close, stored.close.by, ctx.staff) is RecountApproval.approved
+        stands = not reset_close and stands_as_recount(
+            stored, close, ctx, held=held, proven=proven, approved=approved
+        )
         held = held or not stands
     if held:
         flags.add(SyncFlag.sync_conflict)

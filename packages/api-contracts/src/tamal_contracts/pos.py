@@ -296,7 +296,7 @@ class OrderLine(Model):
         description="Since v0.131.0 (#1618, proposed): the checks that share this dish in equal "
         "parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of "
         "the dish's total, IVA and discount, the checks taken by `seq` and the first taking the "
-        "leftover centavos (money rule 9). Since v0.155.0 (#1695, proposed): the dishes that "
+        "leftover centavos (money rule 9). Since v0.157.0 (#1695, proposed): the dishes that "
         "exactly the same checks share are one pool, divided once (seats grouped by 'Juntar "
         "cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read "
         "in every "
@@ -1043,6 +1043,23 @@ class ShiftClose(Model):
         "why. A recount is a later close of the same shift; when "
         "it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by "
         "another person than the one who made the standing recount holds the shift).",
+    )
+    authorized_by: UUID | None = Field(
+        default=None,
+        description='Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the '
+        "person who closed the shift (the kept close's `by`), the manager who allowed it: "
+        "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
+        "difference, so their recount stands only with it and its `authorization_proof`; one "
+        "without, or allowed by the closer or by someone who may not reopen, is stored, held "
+        "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
+        "a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+    )
+    authorization_proof: Proof | None = Field(
+        default=None,
+        description="Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for "
+        "this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, "
+        "`counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One "
+        "that does not check is stored, held and flagged `identity_unverified`.",
     )
 
 

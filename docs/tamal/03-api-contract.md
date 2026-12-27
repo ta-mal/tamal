@@ -1,14 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.155.0** (`API_VERSION` 0.155.0; v0.155.0, 2026-12-27, #1695, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.157.0** (`API_VERSION` 0.157.0; v0.157.0, 2026-12-27, #1695, proposed, recommended
 default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
 same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
 grouped by "Juntar cuentas" (every dish only theirs shared by all of them, `tamal_pos_core.seat_groups`, shared vectors
 `seat_groups.json`) pay equal parts to the centavo; a pool of one dish divides as before; client rule 5.3.5 lets a device group
 checks with no payment standing after another check was paid; no migration; minimum app version 0.18.0 (an older tablet divides
-each shared dish alone, so grouped seats would owe it other centavos than the server; 0.17.0 is #1679's on main, 0.16.0, 0.19.0
-and 0.20.0 are claimed by #1650 and #1698); 0.153.0 (#1686) is on main and 0.154.0 is claimed by open PR #1698 (0.153.0 also by
-#1703), so this takes 0.155.0 (it was 0.153.0);
+each shared dish alone, so grouped seats would owe it other centavos than the server; 0.17.0 is #1679's on main, 0.19.0 and
+0.21.0 are claimed by #1698 and #1650); 0.155.0 (#175) is on main, 0.154.0 and 0.156.0 are claimed by open PRs #1698 and #1650,
+so this takes 0.157.0 (it was 0.153.0, then 0.155.0);
+v0.155.0, 2026-12-27, #175, proposed, recommended
+default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
+`authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
+flagged `permission_missing` (section 5.1 rule 6); migration `20261227100000_pos_recount_approval.sql`; minimum app unchanged;
+0.153.0 (#1686) is on main and open PRs #1650, #1700, #1703 and #1698 claim up to 0.154.0, so this takes 0.155.0 (it was
+0.146.0, then 0.149.0);
 v0.153.0, 2026-12-26, #1686, proposed, recommended
 default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
 (`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
@@ -1150,7 +1156,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    by item and in a split by seat (where such a dish is never among the shared dishes with no
    seat), and for a check left out of the split too; an equal split ignores it (every check
    already shares every line). The order's totals and the line's own amounts do not change.
-   **Since v0.155.0 (#1695, proposed, recommended default): the dishes that exactly the same
+   **Since v0.157.0 (#1695, proposed, recommended default): the dishes that exactly the same
    checks share are one pool.** Add up their `net`, `tax` and `discount` and divide each once,
    as above, so three $85.00 dishes shared by three checks are $85.00 each (not $85.02, $84.99,
    $84.99). What each dish shows on a check is its own even split, its leftover centavos handed
@@ -1692,6 +1698,23 @@ The details:
      the shift, and a person picks in the clearance (an unproven one also raises
      `identity_unverified`). The kept close never changes: the recount is in `received`, and
      the push's audit row shows it.
+   - **The closer's recount needs another manager's PIN** (since v0.155.0, #175, proposed,
+     recommended default "recontar-pin", keeps design 08 section 6.2's blind count): the person
+     who closed the shift saw "Debía haber" and the difference, so their recount also stands
+     only when `close.authorized_by` names someone else who holds `pos.reopen` and
+     `close.authorization_proof` is that person's PIN proof of this very recount, typed on the
+     pushing device (message `tamal/pin-authorization/v2` with subject `shift_recount`: the
+     shift, the recount's `at`, its `by`, `counted_cash` and `recount_reason`; section 5.7). A
+     manager who closed their own shift follows the same rule; a manager counting another
+     person's shift needs none. Without it the recount is stored, never refused, holds the shift
+     (`sync_conflict`) and flags it `permission_missing`; a proof made for anything else (a cash
+     movement, another reason, count, person, instant or shift) flags it `identity_unverified`.
+     A recount the server takes as the first close (sent before the close it follows: only a
+     modified tablet) is the kept close and is flagged the same way, with no hold; and a shift
+     that holds two different counts with no reason by the kept close's person is flagged
+     `permission_missing` besides its hold.
+     `tamal_pos_core.recount_pin`, the tablet's `recountPin.ts`, vectors `recount_pin.json`; the
+     corte prints the first count beside each recount, with who allowed it and when.
    - **Known limits of a recount** (#1030, proposed; not fixed, written so nobody counts on
      more): (1) cash a tablet only receives after a recount, stamped before it (a payment
      another device pushed late), is not added by that tablet to its expected cash; the
@@ -2124,7 +2147,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
    is fixed); a share changed on another device after a check was paid is stored, and the
    check paid more than it now owes raises `sync_conflict` (section 5.3). One exception since
-   v0.155.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
+   v0.157.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
    dish or by seat with no payment standing may be grouped after another check was paid. Each
    counting dish whose `check_id` and `share_check_ids` are all among the chosen checks (in a
    split by seat, not a dish with no seat and no share) gets `share_check_ids` = the chosen

@@ -19,6 +19,8 @@ interface Props {
   approvers?: readonly PosStaff[];
   typePin?: (name: string) => string;
   noApprovers?: string;
+  /** #175: what the pad says until the form is filled in and someone is picked. */
+  choose?: string;
 }
 
 const T = S.pos.cash;
@@ -75,7 +77,7 @@ export function CashApproval({ authority, formReady, onApproved, ...words }: Pro
               ? S.lock.checking
               : ready
                 ? (pin.message ?? typePin(pin.pickedName))
-                : T.approvalChoose
+                : (words.choose ?? T.approvalChoose)
           }
           wait={
             waitMs > 0 && manager !== null

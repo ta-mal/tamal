@@ -8383,7 +8383,7 @@
           },
           "share_check_ids": {
             "default": [],
-            "description": "Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Since v0.155.0 (#1695, proposed): the dishes that exactly the same checks share are one pool, divided once (seats grouped by 'Juntar cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.",
+            "description": "Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Since v0.157.0 (#1695, proposed): the dishes that exactly the same checks share are one pool, divided once (seats grouped by 'Juntar cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -14639,6 +14639,35 @@
             "title": "At",
             "type": "string"
           },
+          "authorization_proof": {
+            "anyOf": [
+              {
+                "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, `counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One that does not check is stored, held and flagged `identity_unverified`.",
+            "title": "Authorization Proof"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.155.0 (#175, proposed, \"recontar-pin\"): on a recount by the person who closed the shift (the kept close's `by`), the manager who allowed it: someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the difference, so their recount stands only with it and its `authorization_proof`; one without, or allowed by the closer or by someone who may not reopen, is stored, held (`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+            "title": "Authorized By"
+          },
           "by": {
             "format": "uuid",
             "title": "By",
@@ -18392,7 +18421,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.155.0"
+    "version": "0.157.0"
   },
   "openapi": "3.1.0",
   "paths": {

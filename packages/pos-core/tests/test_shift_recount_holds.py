@@ -52,8 +52,12 @@ def merged(stored: p.Shift | None, pushed: p.Shift, context: PushContext) -> p.S
     return document
 
 
-def recount(t: float, counted: int, by: UUID) -> p.Shift:
-    close = shift_close(t, counted, by=by).model_copy(update={"recount_reason": "Conté otra vez"})
+def recount(t: float, counted: int, by: UUID, approver: UUID | None = None) -> p.Shift:
+    """#175: the closer's recount names the manager who allowed it (`approver`); these PIN
+    proofs are not checked here (`test_recount_pin_175.py` checks them)."""
+    close = shift_close(t, counted, by=by).model_copy(
+        update={"recount_reason": "Conté otra vez", "authorized_by": approver}
+    )
     return shift(t=t, close=close)
 
 
@@ -79,7 +83,8 @@ def counts(shift_: p.Shift) -> list[int]:
 
 
 def test_the_closers_recount_after_a_managers_standing_recount_holds_the_shift() -> None:
-    answer = merge_shift(managers_recount(), recount(40, 149900, CASHIER), ctx(BACK_TABLET, 4))
+    closers = recount(40, 149900, CASHIER, MANAGER)
+    answer = merge_shift(managers_recount(), closers, ctx(BACK_TABLET, 4))
     assert answer.result.outcome is PushOutcome.merged and answer.result.flags == CONFLICT
     held = answer.document
     assert held is not None and standing_count(held) == CLOSED_COUNT  # the kept close, held
@@ -89,7 +94,7 @@ def test_the_closers_recount_after_a_managers_standing_recount_holds_the_shift()
 
 
 def test_a_managers_recount_after_the_closers_standing_recount_holds_the_shift() -> None:
-    by_closer = merged(closed(), recount(30, 150100, CASHIER), ctx(SHARED_TABLET, 3))
+    by_closer = merged(closed(), recount(30, 150100, CASHIER, MANAGER), ctx(SHARED_TABLET, 3))
     assert by_closer.flags == [] and standing_count(by_closer) == 150100
     held = merged(by_closer, recount(40, 150200, MANAGER), ctx(BACK_TABLET, 4))
     assert held.flags == CONFLICT and standing_count(held) == CLOSED_COUNT
