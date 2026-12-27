@@ -90,6 +90,7 @@ import {
   replacementsAt,
 } from './kitchenDocs';
 import { recordKitchenRecalled } from './kitchenRecall';
+import { recordDishRefund } from './refundDocs';
 import {
   type Catalog,
   readCatalog,
@@ -392,6 +393,14 @@ export interface OrderCommands {
    * due) until `closeAgain`.
    */
   reopenOrder(orderId: string, input: ReopenOrderInput): Promise<Order>;
+  /**
+   * #1679 (proposed, "devolver-platillo"): gives back dishes of a closed check on one of its
+   * payments, the check staying closed. A manager who may void typed their PIN:
+   * `authorizer.keys` makes the one proof of this refund and is zeroed whatever happens. Saves
+   * one `dish_refunded` event for this tablet's open shift's drawer (`no_open_shift` with none),
+   * with the amount the rule gives. For people who may take payments (`pos.pay`).
+   */
+  refundDish(orderId: string, input: RefundDishInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
   /**
@@ -463,6 +472,17 @@ export interface ReversePaymentInput {
 export interface ReopenOrderInput {
   reasonCode: string;
   note: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
+}
+
+/** #1679: what the cashier chose for "Devolver un platillo". */
+export interface RefundDishInput {
+  paymentId: string;
+  items: readonly { lineId: string; qty: string }[];
+  /** Give the payment's whole tip back too. */
+  withTip: boolean;
+  reasonCode: string;
+  note?: string | null;
   authorizer: { staffId: string; keys: PinKeys };
 }
 
@@ -2183,6 +2203,40 @@ export function createOrderCommands(
               reopenCycle(order), // #1090: the cycle it starts
             );
             return reopenOrder(order, { ...asked, authorizationProof: proof }, actor);
+          },
+          false,
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
+    refundDish: async (orderId, { authorizer, ...input }) => {
+      const { staffId, keys } = authorizer;
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const shift = await readPaymentShift(db, who.deviceId);
+            if (shift === null) {
+              throw new PosError('no_open_shift_refund', 'no cash shift is open on this tablet');
+            }
+            const eventId = uuidv7(actor.now);
+            const asked = { ...input, eventId, shiftId: shift.id, authorizedBy: staffId };
+            // Validated first (no proof is made for a refund that will be refused).
+            recordDishRefund(order, { ...asked, authorizationProof: 'checking' }, actor);
+            const proof = await proveEventAuthorization(
+              keys,
+              staffId,
+              actor.deviceId,
+              eventId,
+              actor.now,
+              'dish_refunded',
+              order.id,
+              order.reopen_count ?? 0, // the cycle the refund's `data.cycle` names
+            );
+            return recordDishRefund(order, { ...asked, authorizationProof: proof }, actor);
           },
           false,
         );

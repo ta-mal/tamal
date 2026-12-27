@@ -22,8 +22,10 @@ import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } fro
 import { readState } from './orderStore';
 import { safeDropsOf, safeDropsOver } from './safeDrop';
 import { readTicketContext } from './queries';
+import { tipRefundedAt } from './dishRefund';
 import {
   countedAgainst,
+  dishRefundsOf,
   countedPayments,
   countsAsTicket,
   drawerOf,
@@ -159,7 +161,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   // payout of any drawer paid their tip: paid, no longer earned, listed for a manager
   const reversedHere = taken.flatMap((o) =>
     (o.payments ?? []).filter(
-      (p) => p.reversal != null && drawerOf(p, known, weekdays) === shift.id,
+      // #1679 (proposed): or whose tip a dish refund gave back
+      (p) =>
+        (p.reversal != null || tipRefundedAt(o, p.id) !== null) &&
+        drawerOf(p, known, weekdays) === shift.id,
     ),
   );
   const unearned = paidThenReversed(reversedHere, ours, [
@@ -168,6 +173,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   ]);
   const unearnedKept = keepBiggest(unearned, (r) => BigInt(r.tip));
   for (const r of unearnedKept) people.add(r.staff_id);
+  // #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
+  const refunds = dishRefundsOf(shift, ours, known, weekdays);
+  const refundsKept = keepBiggest(refunds, (r) => BigInt(r.amount) + BigInt(r.tip));
+  for (const r of refundsKept) if (r.authorized_by != null) people.add(r.authorized_by);
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -210,6 +219,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_paid_reversed: cappedSum(unearned.map((r) => r.tip)),
     tips_paid_reversed_items: unearnedKept,
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,
+    dish_refunds: cappedSum(refunds.map((r) => r.amount)),
+    dish_refund_tips: cappedSum(refunds.map((r) => r.tip)),
+    dish_refund_items: refundsKept,
+    dish_refund_items_omitted: refunds.length - refundsKept.length,
     by_method: byMethod,
     cash_movements: movements,
     safe_drops: drops,
