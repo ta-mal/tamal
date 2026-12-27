@@ -11,10 +11,12 @@ The server marks anything else as it arrives (stored, never refused): counted no
 from dataclasses import replace
 from uuid import UUID
 
-from pos_documents import CASHIER, CTX, ITEMS, MANAGER, STAFF, WAITER, shift, shift_close, uid
+import pytest
+from pos_documents import CASHIER, CTX, ITEMS, MANAGER, STAFF, WAITER, at, shift, shift_close, uid
 from shift_vectors_change_fix import _fix, _venta
 from shift_vectors_drawer_tips import S1
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Role
 from tamal_contracts.pos import SyncFlag
@@ -129,6 +131,23 @@ def test_too_much_change_takes_cash_out_and_a_card_has_none() -> None:
     assert _drawer(doc) == SALE_CASH - 1000
     card = _stored(_fix(2, _venta(2, 4500, None, method="card"), 0, t=40))
     assert _drawer(card) == 150000
+
+
+def test_a_managers_proof_signs_the_change_given_the_payment_and_the_drawer() -> None:
+    message = pin.change_fix_authorization_message(
+        MANAGER, UUID(int=20), UUID(int=7), at(0), order_id=UUID(int=9), cycle=1,
+        payment_id=UUID(int=6), shift_id=S1, change_given=500,
+    )  # fmt: skip
+    assert message.decode().split("\n") == [
+        "tamal/pin-authorization/v4", str(MANAGER), str(UUID(int=20)), "change_fix",
+        str(UUID(int=7)), str(pin.instant_ms(at(0))), str(UUID(int=9)), "1", str(UUID(int=6)),
+        str(S1), "500",
+    ]  # fmt: skip
+    with pytest.raises(ValueError):
+        pin.change_fix_authorization_message(
+            MANAGER, UUID(int=20), UUID(int=7), at(0), order_id=UUID(int=9), cycle=1,
+            payment_id=UUID(int=6), shift_id=S1, change_given=-1,
+        )  # fmt: skip
 
 
 def test_a_reversed_payment_takes_its_correction_along() -> None:

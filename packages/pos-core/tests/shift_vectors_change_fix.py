@@ -43,7 +43,7 @@ def _fix(
     unproven: bool = False,
 ) -> p.Order:
     data = p.ChangeFixData(
-        payment_id=doc.payments[0].id, shift_id=shift_id, change_given=given
+        payment_id=doc.payments[0].id, shift_id=shift_id, change_given=given, cycle=0
     ).model_dump(mode="json")
     ev = p.OrderEvent(
         id=uid(5, 300 + n), kind=p.OrderEventKind.change_corrected, at=at(t), by=by,

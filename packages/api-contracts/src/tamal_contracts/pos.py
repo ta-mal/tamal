@@ -774,6 +774,11 @@ class ChangeFixData(Model):
         "(0 when none) less this more than the payment says: $55.00 due and $5.00 given is "
         "$50.00 more in the drawer; $65.00 given is $10.00 less."
     )
+    cycle: CountOrZero = Field(
+        description="The order's `reopen_count` when it was made; a manager's proof signs it "
+        "(`tamal_contracts.pin.change_fix_authorization_message`, with the payment, the shift "
+        "and `change_given`)."
+    )
 
 
 class OrderEvent(Model):

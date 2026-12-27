@@ -154292,7 +154292,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8ead",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 500
+        "change_given": 500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -154456,7 +154457,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eae",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 3000
+        "change_given": 3000,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -154474,7 +154476,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eae",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 2500
+        "change_given": 2500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -154638,7 +154641,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eaf",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 10000
+        "change_given": 10000,
+        "cycle": 0
        },
        "unproven": true,
        "waste_cost": null
@@ -154802,7 +154806,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eb0",
         "shift_id": "00000000-0000-0000-0000-0000007a1209",
-        "change_given": 0
+        "change_given": 0,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -154966,7 +154971,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eb1",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 0
+        "change_given": 0,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -155130,7 +155136,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eb2",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 2500
+        "change_given": 2500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -155463,7 +155470,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8ead",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 500
+        "change_given": 500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -155627,7 +155635,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eae",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 2500
+        "change_given": 2500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -155645,7 +155654,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eae",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 3000
+        "change_given": 3000,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -155809,7 +155819,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eaf",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 10000
+        "change_given": 10000,
+        "cycle": 0
        },
        "unproven": true,
        "waste_cost": null
@@ -155973,7 +155984,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eb0",
         "shift_id": "00000000-0000-0000-0000-0000007a1209",
-        "change_given": 0
+        "change_given": 0,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -156137,7 +156149,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eb1",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 0
+        "change_given": 0,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -156301,7 +156314,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8eb2",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 2500
+        "change_given": 2500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -156692,7 +156706,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8ead",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 500
+        "change_given": 500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null
@@ -157038,7 +157053,8 @@
        "data": {
         "payment_id": "00000000-0000-0000-0000-0000005b8ead",
         "shift_id": "00000000-0000-0000-0000-0000007a1201",
-        "change_given": 500
+        "change_given": 500,
+        "cycle": 0
        },
        "unproven": false,
        "waste_cost": null

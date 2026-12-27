@@ -28,6 +28,7 @@ from uuid import UUID
 from tamal_contracts import pin
 from tamal_contracts.pos import (
     CashMovement,
+    ChangeFixData,
     Discount,
     DishRefundData,
     LineVoid,
@@ -40,6 +41,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
+from tamal_pos_core.change_fix import fix_data
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
 
@@ -82,6 +84,9 @@ class Act:
     and cycle, read from here (`dish_refund.refund_data`; None: unreadable, so unproven), and its
     `reason_code`, read from `reason_code`."""
     reason_code: str | None = None
+    change_fix: ChangeFixData | None = None
+    """#1810 (proposed): a `change_corrected` event's authorization signs its payment, drawer,
+    change given and cycle, read from here (`change_fix.fix_data`; None: unreadable, unproven)."""
     close: ShiftClose | None = None
     """#175: a `shift_recount` authorization signs the recount's person, count and reason, read
     from here (`subject_id` is the shift)."""
@@ -223,6 +228,7 @@ def new_acts_of_order(
                     order_id=pushed.id,
                     cycle=event_cycle(event),
                     refund=refund_data(event),
+                    change_fix=fix_data(event),
                     reason_code=event.reason_code,
                 )
             )
@@ -438,6 +444,27 @@ def all_proven(
                     amount=refund.amount,
                     tip=refund.tip,
                     reason_code=act.reason_code,
+                )
+            except ValueError:
+                return False
+        elif act.subject == "event" and act.event_kind == OrderEventKind.change_corrected.value:
+            # #1810 (proposed): only the message that signs the change given, the payment, the
+            # drawer and the cycle; the v3 event message, or data that does not read, does not
+            # check: kept, marked, never refused
+            fix = act.change_fix
+            if fix is None or act.order_id is None:
+                return False
+            try:
+                message = pin.change_fix_authorization_message(
+                    act.authorized_by,
+                    device_id,
+                    act.subject_id,
+                    signed_at,
+                    order_id=act.order_id,
+                    cycle=fix.cycle,
+                    payment_id=fix.payment_id,
+                    shift_id=fix.shift_id,
+                    change_given=fix.change_given,
                 )
             except ValueError:
                 return False
