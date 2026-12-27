@@ -129,6 +129,7 @@ export function useFloorActions({
       const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
       if (targets.length === 0) return;
       // #1605: with the REHACERs it serves, so a Rehacer made after this tap still counts.
+      // TODO: #1792 hold ids per order and kind (line or remake), and a test of this hold.
       const ids = targets.flatMap((t) => [...t.lineIds, ...(t.remakeIds ?? [])]);
       setHeld((all) => new Set([...all, ...ids]));
       const key = queue.hold(targets, commands);

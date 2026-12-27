@@ -146,6 +146,7 @@ function remadeDishes(
   replaced: Replacements,
   chained: ReadonlySet<string>,
 ): Remade[] {
+  // TODO: #1792 reuse the line map and remake index of `replacementsAt` (work per floor render).
   const served = servedRemakeIds(order);
   const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
   // The dishes a ticket of the window names: a chained REHACER of one is read through it.
