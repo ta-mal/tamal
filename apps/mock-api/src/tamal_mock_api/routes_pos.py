@@ -341,7 +341,7 @@ def get_order(id: UUID) -> p.Order:
 @office.get(
     "/shifts",
     summary="List cash shifts",
-    description="Since v0.171.0 (#1743, the blind count): a shift still open is listed only to "
+    description="Since v0.173.0 (#1743, the blind count): a shift still open is listed only to "
     "someone who may reopen (`pos.reopen`), since its float and the values its tablets sent add "
     "up to what its drawer should hold; any other reader (support) gets the counted shifts only.",
     **perm(P.reports_read),

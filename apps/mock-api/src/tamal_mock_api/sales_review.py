@@ -26,7 +26,7 @@ from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission as P
-from tamal_contracts.permissions import permissions_of
+from tamal_contracts.permissions import permissions_of, pin_session_permissions
 from tamal_contracts.pos import OrderStatus
 from tamal_mock_api import demo
 from tamal_mock_api.devices import DEVICES
@@ -42,6 +42,7 @@ from tamal_mock_api.kit import (
 )
 from tamal_mock_api.sales_review_rules import Caller as _Caller
 from tamal_mock_api.sales_review_rules import Refusal, account, refuse
+from tamal_pos_core.blind_count import may_see_drawer_cash
 
 router = APIRouter(prefix="/v1/sales", tags=["Sales review"], dependencies=[Depends(user_bearer)])
 
@@ -381,7 +382,7 @@ _DATE_LINE = (
     summary="POS sales held or not whole, to review",
     description="The reconcile for people: held sales (`clear`), merged-away orders "
     "(`acknowledge`) and sales whose facts are not whole yet (no action). `before_cutover` "
-    "rows are left out unless asked for. Since v0.171.0 (#1743, the blind count): a held shift "
+    "rows are left out unless asked for. Since v0.173.0 (#1743, the blind count): a held shift "
     "still open is listed only to someone who may reopen (`pos.reopen`), since its floats add "
     "up to what its drawer should hold.",
     **perm(P.reports_read),
@@ -401,8 +402,13 @@ def list_sales_review(
 ) -> Page[s.ReviewItem]:
     _location(location_id)
     rows: list[s.ReviewItem] = [_item(row, caller) for row in REVIEW.rows(include_before_cutover)]
-    if _HELD_SHIFT[0] not in REVIEW.done:
-        rows.append(_shift_item(caller))
+    held = pin_session_permissions(caller.role) if caller.pin else permissions_of(caller.role)
+    shift = _shift_item(caller)
+    # #1743: a held shift still open only for who may reopen (the real API's `counted_only`)
+    if _HELD_SHIFT[0] not in REVIEW.done and may_see_drawer_cash(
+        held, counted=shift.status is p.ShiftStatus.closed
+    ):
+        rows.append(shift)
     rows = [
         row
         for row in sorted(rows, key=_listed)

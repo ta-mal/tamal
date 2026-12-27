@@ -16,6 +16,7 @@ from pairing_rig import MANAGER, OWNER, Pairing
 from push_rig import Rig, at
 from review_rig import REVIEW, Review, review
 from shift_rig import FLOAT, Day, a_shift, push_day, restaurant
+from test_sales_review_shift_db import held_shift
 from test_shift_conflict_db import opened, pushed
 
 from tamal_contracts import pos as p
@@ -96,12 +97,18 @@ def _review_shifts(review: Review, user: UUID) -> dict[UUID, dict[str, Any]]:
 
 def test_the_held_list_shows_an_open_shift_only_to_who_may_reopen(review: Review) -> None:
     shift_id = _open_held_shift(review)
+    counted, _ = held_shift(review)
     for who in (review.user("owner"), review.user("manager")):
-        row = _review_shifts(review, who)[shift_id]
+        rows = _review_shifts(review, who)
+        row = rows[shift_id]
         assert row["status"] == p.ShiftStatus.open and row["opening_float"] == 100000
         assert {x["opening"]["opening_float"] for x in row["received"]} == {100000, 150000}
+        assert counted.id in rows
     support = _review_shifts(review, review.user("support"))
     assert shift_id not in support, "an open shift's floats are not support's"
+    assert support[counted.id]["status"] == p.ShiftStatus.closed, (
+        "a counted one is listed as before"
+    )
     for role in ("cashier", "waiter"):
         answer = review.get(review.user(role), REVIEW)
         assert answer.status_code == 403, (role, answer.text)

@@ -1,10 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.171.0** (`API_VERSION` 0.171.0; v0.171.0, 2026-12-27, #1743, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.173.0** (`API_VERSION` 0.173.0; v0.173.0, 2026-12-27, #1743, proposed, recommended
 default "fondo-solo-reabre" (keeps the blind count): no schema change; `GET /v1/shifts` and `GET /v1/sales/review` leave a
 shift still open out for a caller without `pos.reopen` (support), since its floats complete what its drawer should hold;
 counted shifts are listed as before; migration `20261227150000_pos_pin_session_day_index.sql` (an index for "Who works
-today"); minimum app unchanged (0.26.0); 0.169.0 is on main and 0.170.0 is claimed by open PR #1746, so this takes 0.171.0;
+today"); minimum app unchanged (0.26.0); 0.169.0 is on main and 0.170.0 to 0.172.0 are claimed by open PRs #1746, #1729, #1752 and #1735, so this
+takes 0.173.0;
 v0.169.0, 2026-12-27, #1736, proposed, recommended
 default "caja-con-fondo" (waiter loop r33): additive `GET /v1/locations/{id}/staff-today` (`StaffToday`, `StaffTodayList`), who
 typed a PIN at the location this business day, answered only to who may reopen (`pos.reopen`), see "Who works today"; no
@@ -2424,7 +2425,7 @@ drawer should hold (`expected_cash`, and the report it can be worked out from) i
 someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
 the count. A device token names nobody, so this route answers an open shift `403` `forbidden`;
 `GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
-reader); a counted shift is answered as before. Since v0.171.0 (#1743, proposed, "fondo-solo-reabre") the
+reader); a counted shift is answered as before. Since v0.173.0 (#1743, proposed, "fondo-solo-reabre") the
 lists follow it: `GET /v1/shifts` and the held list `GET /v1/sales/review` leave a shift still open out for
 a caller without `pos.reopen` (its `opening_float`, `received` and `resolution` hold floats), so support
 lists only counted shifts. The tablet shows Caja's "Efectivo en caja
