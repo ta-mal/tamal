@@ -8,7 +8,7 @@ payment stands on the dish's checks nor on the one it goes to: the line's `check
 a device puts a new dish of a split by dish on the check the waiter picked (never one with a payment standing); shared vectors
 `packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
 merges a move as any change of that fact, never refusing, and flags `sync_conflict` a check paid more than it now owes and a
-dish moved onto a check after that check was charged (`moved_onto_paid`); minimum
+dish moved onto a check after that check was charged, while it still owes (`moved_onto_paid`); minimum
 app unchanged (0.26.0, #1714's: an older tablet reads the moved dish where it is); 0.169.0 (#1739) is on main and 0.167.0 and
 0.168.0 are claimed by open PRs #1729 and #1735, so this takes 0.170.0;
 v0.169.0, 2026-12-27, #1736, proposed, recommended
@@ -2253,9 +2253,11 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    vectors `packages/pos-core/tests/vectors/active_check.json`); the server merges a move as
    any change of that fact and never refuses one. Two tablets that cross are stored and
    flagged `sync_conflict`: a move off a check another device charged leaves it paid more than
-   it owes (as above), and a move onto one is a line whose `changed_at.check` is later than a
-   payment that stands on its check (`active_check.moved_onto_paid`; the check owes a dish its
-   guests may never pay).
+   it owes (as above), and a move onto one is a line whose `changed_at.check` is later than the
+   split's clock and than a payment that stands on its check, while that check still owes
+   (`active_check.moved_onto_paid`; the check owes a dish its guests may never pay). Charging the
+   dish, or reversing the cobro and moving it back, clears it. Both clocks are the tablets' own:
+   a move stamped before the cobro (a clock running behind) is not seen (#1748).
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the

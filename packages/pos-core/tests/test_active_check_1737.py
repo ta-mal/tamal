@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from pos_documents import CTX, check, edit, line, order, payment, priced, uid, with_line
+from pos_documents import CTX, at, check, edit, line, order, payment, priced, uid, with_line
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -241,6 +241,43 @@ def test_a_move_onto_a_check_another_device_paid_is_stored_and_flagged() -> None
     assert two.totals.paid == owed and two.totals.due == BEER
     assert next(x for x in result.lines if x.id == uid(2, 4)).check_id == C[2]
     assert SyncFlag.sync_conflict in result.flags
+
+
+def test_a_split_on_a_fast_clock_then_a_cobro_is_not_flagged() -> None:
+    """Tablet A runs two minutes fast and splits: every line's check clock says 14:02. Tablet B
+    takes part of Cuenta 1 at 14:01. No dish crossed: the check clocks are the split's own."""
+    base = _table()
+    split = base.model_copy(
+        update={
+            "lines": [
+                x.model_copy(
+                    update={"changed_at": x.changed_at.model_copy(update={"check": at(120)})}
+                )
+                for x in base.lines
+            ],
+            "changed_at": base.changed_at.model_copy(update={"split": at(120)}),
+        }
+    )
+    part = edit(split, 60, payments=[payment(1, 1000, check_n=1, t=60, method="cash")])
+    result = any_order(split, part)
+    assert next(c for c in result.checks if c.id == C[1]).totals.due > 0
+    assert result.flags == []
+
+
+def test_charging_the_dish_that_crossed_clears_the_flag() -> None:
+    """After the crossing, a person charges the moved beer on Cuenta 2: nothing is owed, nothing
+    is left to look at."""
+    base = _table()
+    owed = _totals(base)[1]
+    paid = edit(base, 15, payments=[payment(1, owed, check_n=2, t=15, method="cash")])
+    moved = _moved(base, 4, C[2], 20)
+    crossed = server(base, paid, moved)
+    assert SyncFlag.sync_conflict in crossed.flags
+    beer = payment(2, BEER, check_n=2, t=30, method="cash")
+    charged = edit(crossed, 30, payments=[*crossed.payments, beer])
+    result = server(base, paid, moved, charged)
+    assert next(c for c in result.checks if c.id == C[2]).totals.due == 0
+    assert SyncFlag.sync_conflict not in result.flags
 
 
 def test_a_move_the_later_payment_covered_is_not_flagged() -> None:

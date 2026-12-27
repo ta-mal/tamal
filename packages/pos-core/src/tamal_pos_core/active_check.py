@@ -138,22 +138,30 @@ def move_line(order: Order, line_id: UUID, to: UUID) -> Move:
 
 
 def moved_onto_paid(order: Order) -> bool:
-    """True when, in a split by dish, a dish's check fact (`changed_at.check`) is later than a
-    payment that stands on a check the dish now sits on or shares: it was moved there after that
-    check was charged, which a tablet never does (`check_paid`), so two tablets crossed (one took
-    the check while the other, offline, moved a dish onto it) and the check now owes a dish its
-    guests may never pay. The server stores it as sent and a person looks (`sync_conflict`,
-    `flags.needs_a_person`). Read from the merged document, so any order of arrival ends the
-    same. A move off a charged check shows already as a check paid more than it owes."""
+    """True when, in a split by dish, a check that still owes something holds a dish moved onto
+    it after the check was charged: the dish's check clock (`changed_at.check`) is later than a
+    payment that stands on that check, and later than the split (whose own clock every line's
+    check fact carries when the split is made). A tablet never moves a dish onto a charged check
+    (`check_paid`), so two tablets crossed: one took the check while the other, offline, moved a
+    dish onto it, and the check owes a dish its guests may never pay. The server stores it as
+    sent and a person looks (`sync_conflict`, `flags.needs_a_person`); charging the dish, or
+    reversing the cobro and moving it back, leaves nothing owed and clears it. Read from the
+    merged document, so any order of arrival ends the same. A move off a charged check shows
+    already as a check paid more than it owes.
+
+    Both clocks are tablets' own: a move stamped before the cobro (a tablet whose clock runs
+    behind, or one that lies) is not seen here (#1748)."""
     if order.split_mode is not SplitMode.by_item:
         return False
+    owing = {c.id for c in order.checks if c.totals.due > 0}
     charged: dict[UUID, list[dt.datetime]] = {}
     for x in order.payments:
-        if x.reversal is None:
+        if x.reversal is None and x.check_id in owing:
             charged.setdefault(x.check_id, []).append(x.created_at)
+    split = order.changed_at.split
     for line in order.lines:
         moved = line.changed_at.check
-        if moved is None or not counts(line):
+        if moved is None or not counts(line) or (split is not None and moved <= split):
             continue
         for check_id in {line.check_id, *line.share_check_ids}:
             if any(at < moved for at in charged.get(check_id, [])):
