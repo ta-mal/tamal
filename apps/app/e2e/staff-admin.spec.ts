@@ -1,10 +1,12 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, type Request, test } from './base';
+import { expect, type Page, type Request } from './base';
+import { test } from './scoped';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
- * The manager's team (#159): people, roles and PINs, against the mock API. The mock does not
- * remember what is written to it (a create echoes, an update answers with the change), so these
+ * The manager's team (#159): people, roles and PINs, against the mock API. The mock echoes a
+ * change to a demo person (an update answers with the change) and, since #1764, keeps the people
+ * a test adds, in that test's own `X-Mock-Scope` (`./scoped`), so no other test sees them. These
  * tests check what the screen shows from each answer and what it sent. The demo place has
  * Marisol (manager, the "gerente" account's own person), Beto (cashier), Ana (waiter) and Chuy
  * (kitchen), all with a PIN.

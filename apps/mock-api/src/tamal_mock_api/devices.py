@@ -40,6 +40,7 @@ from tamal_contracts.permissions import pin_session_permissions
 from tamal_contracts.pos import PinSession
 from tamal_mock_api import demo
 from tamal_mock_api.kit import ApiError
+from tamal_mock_api.state import STATE
 
 CODE_MINUTES = 5
 PAIRING_ATTEMPTS = 5
@@ -105,36 +106,21 @@ def _unauthenticated(message: str) -> ApiError:
     return ApiError(401, ErrorCode.unauthenticated, message, "Hay que entrar de nuevo.")
 
 
-# The demo's people, their PINs and what the server keeps of them.
-_PIN_SALT = {uid: demo.uid(f"salt:{key}").bytes for key, uid in demo.STAFF_KEYS.items()}
-_PIN_KEY = {
-    uid: pin.pin_key(demo.PINS[uid], _PIN_SALT[uid], pin.MIN_ITERATIONS) for uid in demo.PINS
-}
-
-
 def verifier_key_of(device_id: UUID) -> bytes:
     return hmac.new(_MOCK_SECRET, device_id.bytes, hashlib.sha256).digest()
 
 
-def pos_staff(verifier_key: bytes) -> list[i.PosStaff]:
+# The people and their PINs are the team's (`roster.py`, #1764): the demo's four and whoever
+# Personal added in the caller's scope.
+
+
+def pos_staff(verifier_key: bytes, scope: str | None = None) -> list[i.PosStaff]:
     """The staff as one device gets them: every verifier made with that device's key."""
-    return [
-        person.model_copy(
-            update={
-                "pin": i.PinVerifier(
-                    digits=len(demo.PINS[person.id]),
-                    iterations=pin.MIN_ITERATIONS,
-                    salt_b64=pin.b64(_PIN_SALT[person.id]),
-                    hash_b64=pin.b64(pin.verifier_hash(verifier_key, _PIN_KEY[person.id])),
-                )
-            }
-        )
-        for person in demo.POS_STAFF
-    ]
+    return STATE.roster.pos_staff(verifier_key, scope)
 
 
-def proof_keys(verifier_key: bytes) -> dict[UUID, bytes]:
-    return {who: pin.proof_key(verifier_key, key) for who, key in _PIN_KEY.items()}
+def proof_keys(verifier_key: bytes, scope: str | None = None) -> dict[UUID, bytes]:
+    return STATE.roster.proof_keys(verifier_key, scope)
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +131,8 @@ class Caller:
     verifier_key: bytes
     paired: bool
     """False: the demo device, for a request with no token of the mock's."""
+    scope: str | None = None
+    """Mock only: the request's `X-Mock-Scope`, whose team the device sees (#1764)."""
 
 
 @dataclass(slots=True)
@@ -174,6 +162,8 @@ class DeviceState:
     once a minute; the mock keeps every call)."""
     failures: dict[str, list[dt.datetime]] = field(default_factory=dict)
     staff_sessions: dict[UUID, PinSession] = field(default_factory=dict)
+    session_scopes: dict[UUID, str | None] = field(default_factory=dict)
+    """#1764: the `X-Mock-Scope` of the device a PIN session's token was given to."""
 
     # Pairing codes ------------------------------------------------------------------------
 
@@ -401,8 +391,9 @@ class DeviceState:
         """The token of a PIN session, once its proof is checked: only a device where that
         person's PIN was typed could have made it."""
         known = self.staff_sessions.get(session.id)
-        person = next((s for s in demo.STAFF if s.id == session.staff_id), None)
-        key = proof_keys(caller.verifier_key).get(session.staff_id)
+        # #1764: only a member of the team now: a person given up gets no token, at once
+        person = STATE.roster.member(caller.scope, session.staff_id)
+        key = proof_keys(caller.verifier_key, caller.scope).get(session.staff_id)
         message = pin.session_message(
             session.id, session.staff_id, session.device_id, session.started_at
         )
@@ -429,6 +420,7 @@ class DeviceState:
                 "Escribe tu PIN de nuevo.",
             )
         self.staff_sessions[session.id] = session
+        self.session_scopes[session.id] = caller.scope
         return i.StaffSession(
             session_id=session.id,
             staff_id=person.id,
@@ -459,7 +451,10 @@ class DeviceState:
                 "this device was un-paired",
                 "Dispositivo desvinculado.",
             )
-        person = next(s for s in demo.STAFF if s.id == session.staff_id)
+        # #1764: read again on every call, as the real token check does: given up, it is over
+        person = STATE.roster.member(self.session_scopes.get(session.id), session.staff_id)
+        if person is None:
+            raise _unauthenticated("this person may no longer enter by PIN")
         return i.Me(
             session=i.SessionKind.pin,
             user=i.UserRef(id=person.id, name=person.display_name),

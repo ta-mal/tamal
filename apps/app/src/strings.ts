@@ -386,6 +386,12 @@ export const S = {
     offline: 'Sin internet: puedes entrar con tu PIN.',
     checking: 'Revisando…',
     cantCheck: 'Esta tablet no puede revisar tu PIN. Pide al gerente que lo cambie.',
+    // DECISION (proposed, recommended default, 2026-12-27, #1764 "personal-al-momento"): a
+    // person just added in Personal shows within seconds; this link asks at once.
+    refresh: '¿No apareces? Actualizar',
+    refreshing: 'Buscando…',
+    refreshed: 'Lista al día.',
+    refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
   },
   home: {
     hello: (name: string) => `Hola, ${name}`,
