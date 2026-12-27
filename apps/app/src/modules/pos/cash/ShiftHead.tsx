@@ -49,6 +49,7 @@ export function OpenedLine({
         : on.by(name, day.date, day.time);
   } else {
     // the same opening as a dated line reads (the server's clock), when the day is known
+    // TODO: #1776 the fallback in the location's time zone too
     const at = day?.time ?? time(shift.opened_at);
     text = manager
       ? name === null
@@ -117,6 +118,7 @@ export function useShiftDay(
   }, []);
   // Caja shows this tablet's own drawer: an opening the server has not received yet was stamped
   // on this tablet's clock, which `onServerClock` puts on the server's
+  // TODO: #1776 a test of this wiring (rendered before any answer, with a received_at)
   return shift === null
     ? null
     : shiftDayOf(shift, location, onServerClock(now), onServerClock, serverClockKnown());
