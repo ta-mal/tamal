@@ -51,7 +51,7 @@ def test_a_proof_made_for_another_refund_is_flagged_and_not_trusted(day: Day, si
     swap = swaps[signed]
     # amount: both Cokes ($60) on the cash payment; dish: one quesadilla ($48) on it
     items = [(0, "2")] if signed == "amount" else [(1, "1")]
-    refund = _refund(rig, bill, device, shift.id, cashier, manager, items, pay=1, **swap)
+    refund = _refund(rig, bill, device, shift.id, cashier, manager, items, pay=1, signed=swap)
 
     result = _push(day, device, edited(bill, events=[refund], updated_at=at(60)), cashier, manager)
 
