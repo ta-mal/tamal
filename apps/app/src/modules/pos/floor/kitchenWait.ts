@@ -6,7 +6,7 @@ import {
   replacementsAt,
   stationOf,
 } from '../../../local/kitchenDocs';
-import { platesOf } from '../orders';
+import { platesOf } from '../order/lines';
 import { readyLineIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { heldFromKitchen } from '../../../local/pickup';

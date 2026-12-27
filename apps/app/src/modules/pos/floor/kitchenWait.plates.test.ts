@@ -21,7 +21,7 @@ const ev = (n: number, kind: string, minutes: number, lineIds: string[]) =>
 
 const orderOf = (events: OrderEvent[]): Order => {
   const lines = [
-    lineOf(1, 'Taco', 2500, { qty: '3.000' as unknown as OrderLine['qty'], sent_at: at(5) }),
+    lineOf(1, 'Taco', 2500, { qty: '3' as unknown as OrderLine['qty'], sent_at: at(5) }),
     lineOf(2, 'Arrachera', 9000, {
       qty: '0.500' as unknown as OrderLine['qty'],
       sold_by_weight: true,

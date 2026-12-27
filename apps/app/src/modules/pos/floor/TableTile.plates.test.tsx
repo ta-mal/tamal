@@ -1,7 +1,7 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { pieces, type TicketRow } from '../order/lines';
+import { isWeightLine, pieces, platesIn, type TicketRow } from '../order/lines';
 import { OrderFacts } from './TableTile';
 
 /**
@@ -47,6 +47,25 @@ describe('the tile counts plates, not lines (#1726)', () => {
     const markup = facts([line('a', '2', false), line('b', '3', false), line('c', '4', true)]);
     expect(markup).toContain('5 sin enviar');
     expect(markup).toContain('4 en espera');
+  });
+
+  it('counts exactly what the Enviar button counts, line by line', () => {
+    const cases: [string, Partial<OrderLine>][] = [
+      ['3', {}],
+      ['3', { sold_by_weight: false }],
+      ['3', { sold_by_weight: true }],
+      ['3.000', {}],
+      ['3.000', { sold_by_weight: false }],
+      ['0.500', {}],
+      ['0.500', { sold_by_weight: true }],
+      ['0', {}],
+      ['12', {}],
+    ];
+    for (const [qty, extra] of cases) {
+      const one = line('a', qty, false, extra);
+      const row = [{ line: one, weight: isWeightLine(one) }] as unknown as TicketRow[];
+      expect(platesIn([one]), `${qty} ${JSON.stringify(extra)}`).toBe(pieces(row));
+    }
   });
 
   it('a dish by weight counts as one plate, however many kilos', () => {

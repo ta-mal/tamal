@@ -19,21 +19,6 @@ export type Stage = 'open' | 'bill' | 'paying' | 'qr' | 'qrCapturing' | 'settled
 export const isLive = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
 export const isSent = (line: OrderLine): boolean => line.sent_at != null;
 
-/**
- * #1712, #1726: a line's plates: its whole quantity ("3 × Taco" is 3), else 1 (a dish by weight,
- * or a quantity with decimals: 0.5 kg is one plate). Wire quantities are decimal strings, so
- * "3.000" is 3. The same count as the Enviar button's `pieces`.
- */
-export function platesOf(line: OrderLine): number {
-  const count = Number(line.qty);
-  return line.sold_by_weight !== true && Number.isInteger(count) && count >= 1 ? count : 1;
-}
-
-/** The plates of these lines added up. */
-export function platesIn(lines: readonly OrderLine[]): number {
-  return lines.reduce((sum, line) => sum + platesOf(line), 0);
-}
-
 /** The lines on the order that the kitchen has not received. */
 export function unsentLines(order: Order): OrderLine[] {
   return (order.lines ?? []).filter((line) => isLive(line) && !isSent(line));
