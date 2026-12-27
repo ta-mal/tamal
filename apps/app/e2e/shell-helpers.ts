@@ -17,6 +17,7 @@ export const ALL_PLACES = [
   'Mesas',
   'Caja',
   'Mi turno',
+  'Ventas de hoy',
   'Impresoras',
   'Cocina',
   'Reportes',

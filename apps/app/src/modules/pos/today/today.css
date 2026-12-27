@@ -1,0 +1,132 @@
+/* "Ventas de hoy" (#1757): one figure first (what the day has sold), then the day's shape by
+   hour as bars of the busiest hour, beside who sold it. Read across a counter at night: large
+   tabular figures, the bars in the brand colour, nothing to tap. Colours from tokens.css. */
+
+.today {
+  display: grid;
+  gap: 18px;
+  max-inline-size: 980px;
+}
+.today-sub,
+.today-fresh,
+.today-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.today-sub::first-letter {
+  text-transform: uppercase;
+}
+.today-note.is-error {
+  color: var(--destructive);
+}
+
+.today-total {
+  display: grid;
+  gap: 4px;
+  padding: 18px 22px;
+  border: 1px solid var(--border);
+  border-inline-start: 8px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.today-label {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 600;
+}
+.today-big {
+  margin: 0;
+  font-size: clamp(40px, 7vw, 64px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.today-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-columns {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (width < 720px) {
+  .today-columns {
+    grid-template-columns: 1fr;
+  }
+}
+.today-block {
+  display: grid;
+  gap: 10px;
+}
+.today-block h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+.today-hours,
+.today-waiters {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-hours li {
+  display: grid;
+  grid-template-columns: 4.5em 1fr 7.5em;
+  gap: 12px;
+  align-items: center;
+  min-block-size: 40px;
+  border-block-end: 1px solid var(--border);
+}
+.today-hour {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.today-bar {
+  display: block;
+  block-size: 14px;
+  border-radius: 7px;
+  background: var(--muted);
+  overflow: hidden;
+}
+.today-bar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.today-amount {
+  font-size: 17px;
+  font-weight: 650;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.today-waiters li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--border);
+}
+.today-name {
+  font-size: 18px;
+  font-weight: 650;
+}
+.today-waiter-line {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
