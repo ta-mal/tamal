@@ -115,6 +115,43 @@ describe('moving a table and changing the waiter (#170)', () => {
   });
 });
 
+describe('a bar tab moves to a free table, no PIN (#1693)', () => {
+  const barTab = (commands: Awaited<ReturnType<typeof tablet>>['commands']) =>
+    commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout', name: 'Don Memo' },
+      { menuItemId: TACO.id, qty: 2 },
+    );
+
+  it('seats it on the free table, as a table order, and Deshacer takes it back', async () => {
+    const { db, commands } = await tablet();
+    const tab = await barTab(commands);
+    const moved = await commands.moveTable(tab.id, id(403));
+    const stored = await readOrder(db, tab.id);
+    expect(stored).toMatchObject({ table_id: id(403), channel: 'dine_in', name: 'Don Memo' });
+    expect(stored?.lines).toEqual(tab.lines);
+    expect(moved.events?.at(-1)).toMatchObject({ kind: 'table_changed', by: ANA.id });
+    const back = await commands.leaveTable(tab.id, 'takeout');
+    expect(back).toMatchObject({ table_id: null, channel: 'takeout', name: 'Don Memo' });
+    expect((await readOrder(db, tab.id))?.table_id).toBeNull();
+  });
+
+  it('an open table is still the join: the move refuses it; without pos.sell it refuses', async () => {
+    const full = await tablet();
+    const tab = await barTab(full.commands);
+    await full.open(id(402));
+    await expect(full.commands.moveTable(tab.id, id(402))).rejects.toMatchObject({
+      code: 'table_taken',
+    });
+    const { commands } = await tablet(['pos.pay']);
+    await expect(commands.moveTable(tab.id, id(403))).rejects.toMatchObject({
+      code: 'sell_permission_missing',
+    });
+    await expect(commands.leaveTable(tab.id, 'takeout')).rejects.toMatchObject({
+      code: 'sell_permission_missing',
+    });
+  });
+});
+
 describe('merging tables saved on the tablet (#170)', () => {
   it('writes both orders in one save, adjacent in the push queue, with the total of both', async () => {
     const { db, commands, open } = await tablet();

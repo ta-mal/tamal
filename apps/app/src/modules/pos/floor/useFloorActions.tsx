@@ -6,6 +6,7 @@ import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
 import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
+import { orderTitle } from '../orders';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { servedTargets } from './kitchenWait';
@@ -150,15 +151,21 @@ export function useFloorActions({
       if (from === null || commands === null || target.orders.length > 0) return;
       setMoving(null);
       const fromTable = from.order.table_id;
+      const fromChannel = from.order.channel;
       commands.moveTable(from.order.id, target.table.id).then(
         () => {
           say({
-            text: D.moved(from.label, target.table.label),
+            text:
+              fromTable == null
+                ? S.pos.floor.seat.done(from.label, target.table.label)
+                : D.moved(from.label, target.table.label),
             undo: async () => {
               // Another tablet moved or closed it meanwhile: its change stays.
               const now = latest.current.find((each) => each.id === from.order.id);
               if (!undoStillApplies(now, { tableId: target.table.id })) throw new Error(STALE);
-              if (fromTable != null) await commands.moveTable(from.order.id, fromTable);
+              // #1693: a bar tab goes back to having no table, with the channel it had.
+              if (fromTable == null) await commands.leaveTable(from.order.id, fromChannel);
+              else await commands.moveTable(from.order.id, fromTable);
             },
           });
         },
@@ -169,6 +176,16 @@ export function useFloorActions({
     },
     [moving, commands, say],
   );
+
+  /**
+   * #1693: "Pasar a una mesa" on the card of an order with no table: the floor picks the free
+   * table, as "Cambiar de mesa" does for a table (design 5.7), so a bar tab sits down in 3 taps.
+   */
+  const seat = useCallback((order: Order) => {
+    setFailure(null);
+    const name = order.name?.trim() ?? '';
+    setMoving({ order, label: name === '' ? `${orderTitle(order)} ${order.folio}` : name });
+  }, []);
 
   const handOver = useCallback(
     async (order: Order, staffId: string, name: string) => {
@@ -216,7 +233,11 @@ export function useFloorActions({
     <>
       {moving !== null && (
         <div className="pos-pickbar" role="status" data-testid="pick-bar">
-          <span>{S.pos.floor.pick.bar(moving.label)}</span>
+          <span>
+            {moving.order.table_id == null
+              ? S.pos.floor.seat.bar(moving.label)
+              : S.pos.floor.pick.bar(moving.label)}
+          </span>
           <button
             type="button"
             className="btn btn-outline btn-pos"
@@ -315,6 +336,8 @@ export function useFloorActions({
     open,
     moving: moving !== null,
     moveTo,
+    /** #1693: seat an order with no table; undefined without `pos.sell`. */
+    seat: canSell ? seat : undefined,
     node,
     join: joiner.join,
     bandOf: joiner.bandOf,

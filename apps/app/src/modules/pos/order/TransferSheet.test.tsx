@@ -30,7 +30,7 @@ const authority = {
 
 const floor: Floor = { areas: [], elsewhere: [], names: {}, waiters: [] };
 
-/** A takeout check (no table, so the sheet opens on the join) with one dish; sent when asked. */
+/** A takeout check (no table; opened on the join below) with one dish; sent when asked. */
 function check(sent: boolean): Order {
   const withDish = addLine(
     openOrder({ location: LOCATION, folio: 'A-0001', table: null }, ana()),
@@ -52,6 +52,7 @@ const html = (order: Order, canVoid: boolean) =>
       authority={authority}
       canVoid={canVoid}
       canDiscount
+      initialMode="merge"
       onMove={() => Promise.resolve()}
       onWaiter={() => Promise.resolve()}
       onMerge={() => Promise.resolve()}
@@ -94,6 +95,7 @@ describe('the join with one other open account (#1432)', () => {
         authority={authority}
         canVoid
         canDiscount
+        initialMode="merge"
         onMove={() => Promise.resolve()}
         onWaiter={() => Promise.resolve()}
         onMerge={() => Promise.resolve()}
@@ -111,5 +113,37 @@ describe('the join with one other open account (#1432)', () => {
     const second = { ...other, id: id(777), folio: 'A-0003' };
     const markup = markupWith([other, second]);
     expect(markup).not.toContain('Unir con ');
+  });
+});
+
+describe('a bar tab moves to a free table (#1693)', () => {
+  const withTables: Floor = {
+    ...floor,
+    areas: [
+      {
+        area: { id: id(400), name: 'Salón' } as Floor['areas'][number]['area'],
+        tables: [{ table: { id: id(405), area_id: id(400), label: '5', version: 1 }, orders: [] }],
+      },
+    ],
+  };
+
+  it('opens on "Cambiar de mesa" with the free tables, no PIN, even with sent dishes', () => {
+    const markup = renderToStaticMarkup(
+      <TransferSheet
+        order={check(true)}
+        floor={withTables}
+        authority={authority}
+        canVoid={false}
+        canDiscount
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+    expect(markup).toContain('data-mode="move"');
+    expect(markup).toContain(`data-table-id="${id(405)}"`);
+    expect(markup).toContain(T.moveHint);
+    expect(markup).not.toContain(T.mergeManager);
   });
 });

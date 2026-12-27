@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.149.0** (`API_VERSION` 0.149.0; v0.149.0, 2026-12-26, #1685, proposed (follow-up
+Date: 2026-12-02. Status: **proposed, v0.151.0** (`API_VERSION` 0.151.0; v0.151.0, 2026-12-26, #1693, proposed, recommended
+default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
+no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
+with no `from_*` table and `data.from_channel`; its "Deshacer" is a `table_changed` with no `to_*` table and `data.to_channel`;
+a `table_changed`'s `by` now needs `pos.sell` (stored and flagged `permission_missing` without, section 5.2); no migration;
+minimum app version unchanged (0.15.0: an older tablet reads a seated tab as any table order and never writes one); open PRs
+#1694 and #1650 claim 0.150.0, so this takes 0.151.0;
+v0.149.0, 2026-12-26, #1685, proposed (follow-up
 of #1673's "reemplazar"): additive, optional `served.data.remake_ids` (the REHACERs a "Lista para servir" served), and a counted
 `served` finishes what it served in the remake rule like a counted `kitchen_ready`, so a remake of a dish already served is a
 dish of its own (section "A remake replaces a ticket still open"); no migration; minimum app version 0.15.0 (an older tablet's
@@ -1884,7 +1891,8 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
-  (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`; since v0.151.0, #1693, a
+  `table_changed` too: a move needs `pos.sell`, never a PIN); selling has no authorizer,
   and a person the server does not know gets only `unknown_staff` for it. Since TM-850
   (proposed) the person an order is assigned to (`assigned_to`, a hand-over) needs `pos.sell` too.
   `sync_conflict` is also raised when the order's `table_id` is not a table of the device's

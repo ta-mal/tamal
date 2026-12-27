@@ -144,6 +144,13 @@ interface FloorSheetProps {
   onClose: () => void;
   /** "Seguir pedido" on an order, or a pick among a table's orders: go to the order screen. */
   onOrder: (target: OrderTarget) => void;
+  /**
+   * #1693: "Pasar a una mesa" on an order with no table (a bar tab): the floor picks the free
+   * table, as "Cambiar de mesa" does. Left out: the button is not shown (no `pos.sell`).
+   */
+  onSeat?: ((order: Order) => void) | undefined;
+  /** Whether the floor has a free table to seat it on (the button is greyed otherwise). */
+  hasFreeTable?: boolean;
 }
 
 /**
@@ -160,6 +167,8 @@ export function FloorSheet({
   weightItems,
   onClose,
   onOrder,
+  onSeat,
+  hasFreeTable = false,
 }: FloorSheetProps) {
   const pos = usePosContext();
   const mayPay = pos !== null && hasPermission(pos.permissions, 'pos.pay');
@@ -228,6 +237,23 @@ export function FloorSheet({
           )
         }
       >
+        {onSeat !== undefined && order.status === 'open' && (
+          <div className="pos-seat">
+            <button
+              type="button"
+              className="btn btn-outline btn-pos btn-block"
+              data-testid="seat-order"
+              disabled={!hasFreeTable}
+              onClick={() => {
+                onSeat(order);
+              }}
+            >
+              <Icon name="tables" />
+              {S.pos.floor.seat.button}
+            </button>
+            {!hasFreeTable && <p className="pos-field-hint">{S.pos.floor.seat.noFree}</p>}
+          </div>
+        )}
         <OrderDetail order={order} now={now} who={who} weightItems={weightItems} />
       </Sheet>
     );
