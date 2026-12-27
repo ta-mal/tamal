@@ -9,6 +9,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { handInRow, tipsOnRow } from './handInRows';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
 
@@ -20,6 +21,8 @@ import { navigation } from './shell-helpers';
  * blind) sees it on her row in Caja, with no figure of what the drawer holds, and one tap pays it
  * from the drawer; then her line reads "ya te las pagó". The tablet keeps its sales (its pushes
  * fail on purpose), so the shared mock is untouched; the amounts are read as deltas all the same.
+ * Caja's list is the location's (#1754): only Ana's row is read, and the payout is checked
+ * against every tip her row says the tap pays (other specs may have left her some).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -162,23 +165,25 @@ for (const [name, viewport] of [
             // Beto's Caja, blind: her row says the transfer tips the tap pays; one tap pays them.
             await enter(page, 'Beto', '2222');
             await cajaTab(page).click();
-            const row = page.getByTestId('cash-handin').filter({ hasText: 'Ana' });
+            const row = handInRow(page, 'Ana');
             await expect(row).toHaveCount(1);
             const tips = row.getByTestId('cash-handin-transfer-tips');
             await expect(tips).toContainText('propinas por transferencia del cajón');
             expect(centavosOf(await tips.textContent())).toBe(owed.owed);
+            // the tap pays every tip on her row: a card or cash tip a pushing spec left her too
+            const pays = await tipsOnRow(row);
             await expect(page.getByTestId('cash-now')).toHaveCount(0);
             await expect(page.locator('.cash')).not.toContainText('Efectivo en caja ahora');
             await row.screenshot({ path: info.outputPath('caja-row.png') });
             const taps = row.getByRole('button');
             await expect(taps).toHaveCount(1);
             await taps.click(); // the one tap
-            await expect(page.getByTestId('cash-handin').filter({ hasText: 'Ana' })).toHaveCount(0);
+            await expect(row).toHaveCount(0);
             const payout = page
               .getByTestId('cash-row')
               .filter({ hasText: 'Propinas pagadas a mesero' });
             await expect(payout).toHaveCount(1);
-            expect(centavosOf(await payout.textContent())).toBe(owed.owed);
+            expect(centavosOf(await payout.textContent())).toBe(pays);
             await expect(page.locator('.cash')).not.toContainText('Efectivo en caja ahora');
             await lockTablet(page);
 

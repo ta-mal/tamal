@@ -851,7 +851,7 @@ class SyncFlag(StrEnum):
     # table now. Since v0.176.0, #1758 (proposed, "pago-sin-corregir"): `tip_amount_mismatch` also
     # marks a `correction` whose target the server holds is a payout (or such a correction); a
     # payout is never corrected, so any correction of one, flagged or not, is in no drawer.
-    # Since v0.182.0, #1760 (proposed, "corrige-su-cajon"): through a whole chain of the
+    # Since v0.185.0, #1760 (proposed, "corrige-su-cajon"): through a whole chain of the
     # corrections the server holds as it arrives; and a correction counts in its drawer only when
     # its chain reaches a movement of that drawer other than a payout (money rule 14).
     tip_not_theirs = "tip_not_theirs"

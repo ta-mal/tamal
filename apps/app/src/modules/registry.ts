@@ -134,6 +134,19 @@ export const MODULES: readonly ModuleDefinition[] = [
     load: admin,
   },
   {
+    // #1757 (proposed, "ventas-hoy"): a manager's sales of the day so far, a place of the POS
+    // family beside Caja on the tablet's rail: for who may reopen (a manager, an owner or an
+    // admin; never support, who sells nothing). The screen reads `GET /v1/reports/sales`, which
+    // the server answers only to `reports.read`. After the admin areas, so the phone's bar keeps
+    // its places.
+    id: 'today',
+    group: 'pos',
+    icon: 'chart',
+    navigation: 'sections',
+    sections: [{ id: 'screen', anyOf: ['pos.reopen'], icon: 'chart' }],
+    load: pos,
+  },
+  {
     // The printers belong to the tablet, and a PIN session never holds `devices.manage`, so they
     // are a place of the POS family for whoever may void (a manager's authority): the contract
     // has no printer permission. Last in the list so the phone's bar keeps its places (#167).
