@@ -12,7 +12,7 @@ from shift_vectors_drawer_tips import S1, _payout
 from tamal_contracts import pos as p
 from tamal_pos_core.dish_refund import refund_amount
 
-REFUND_COLLECTS = frozenset({"drawer_dish_refunds"})
+REFUND_COLLECTS = frozenset({"drawer_dish_refunds", "dish_refunds_at_the_cap"})
 
 
 def _mesa(n: int, pays: list[tuple[str, int, int]]) -> p.Order:
@@ -89,4 +89,27 @@ def dish_refunds() -> list[tuple[Any, ...]]:
             "unverified).",
             S1, [shift(1), other], [split, card, cash, away, marked], [payout], [],
         ),
+        _refunds_at_the_cap(),
     ]  # fmt: skip
+
+
+def _refunds_at_the_cap() -> tuple[Any, ...]:
+    """#1689: 51 cash refunds, one more than a corte lists. 50 give a quesadilla back ($48.00);
+    the smallest, a Coca-Cola ($30.00), was marked `unproven`. A flagged row is listed first, so
+    the cap leaves out a clean quesadilla, never the one a manager must check."""
+    bills = []
+    for n in range(10, 60):
+        bills.append(_refund(n, _mesa(n, [("cash", 15600, 0)]), [(1, "1")], 0, t=80))
+    marked = _refund(60, _mesa(60, [("cash", 15600, 0)]), [(0, "1")], 0, t=81)
+    marked = edit(marked, 81, events=[
+        e if e.kind is not p.OrderEventKind.dish_refunded
+        else e.model_copy(update={"unproven": True})
+        for e in marked.events
+    ])  # fmt: skip
+    return (
+        "dish_refunds_at_the_cap",
+        "Dish refunds past the corte's list cap (#1689): 50 clean quesadillas back in cash and a "
+        "smaller Coca-Cola back the server marked unproven. The flagged row is kept; one "
+        "quesadilla is left out.",
+        S1, [shift(1)], [*bills, marked], [], [],
+    )  # fmt: skip

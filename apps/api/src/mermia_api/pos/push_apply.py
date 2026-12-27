@@ -323,6 +323,7 @@ def _merge_and_write(
     # #1689: the drawers the dish refunds of the push's orders (and of their stored copies) name
     # that are not loaded yet: only a shift of this location counts (another location's is in
     # `elsewhere`, an unknown one nowhere), so a refund paid from neither is `sync_conflict`.
+    # TODO: #1699 check the named drawers exist without loading them, or cap how many are read.
     refund_named = refund_shift_ids([*orders, *stored.orders.values()]) - stored.shifts.keys()
     refund_held = (
         push_store.load_documents(

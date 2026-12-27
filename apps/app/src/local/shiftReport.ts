@@ -175,7 +175,16 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   for (const r of unearnedKept) people.add(r.staff_id);
   // #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
   const refunds = dishRefundsOf(shift, ours, known, weekdays);
-  const refundsKept = keepBiggest(refunds, (r) => BigInt(r.amount) + BigInt(r.tip));
+  // #1689 (proposed): a flagged row (`over`, `unverified`) is listed before any clean one, so
+  // the cap never leaves out the one a manager must check (each sum is below 2^54); then the biggest
+  const flaggedFirst = 1n << 60n;
+  const refundsKept = keepBiggest(
+    refunds,
+    (r) =>
+      (r.over === true || r.unverified === true ? flaggedFirst : 0n) +
+      BigInt(r.amount) +
+      BigInt(r.tip),
+  );
   for (const r of refundsKept) if (r.authorized_by != null) people.add(r.authorized_by);
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);

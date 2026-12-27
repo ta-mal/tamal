@@ -362,7 +362,10 @@ def state_flags_of_order(
     ):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the
-    # server knows (unknown, or another location's): kept as sent, a person looks.
+    # server knows (unknown, or another location's): kept as sent, a person looks. Worked out
+    # when the order is pushed: a drawer that reaches the server after the bill (its push
+    # failed) leaves the flag until the order is pushed again.
+    # TODO: #1699 work the flag out again when a shift a stored refund names arrives.
     if ctx.refund_shifts is not None and unknown_refund_shift(order, ctx.refund_shifts):
         flags.add(SyncFlag.sync_conflict)
     if ctx.menu_item_ids is not None and any(

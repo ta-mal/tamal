@@ -459,7 +459,11 @@ def shift_report(
     unearned = paid_then_reversed(reversed_here, ours, [*listed_movements, *tip_payouts])
     # #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
     refunds = dish_refunds_of(shift, ours, shifts=known.values(), closed_weekdays=week)
-    refunds_kept = _kept(refunds, [-(r.amount + r.tip) for r in refunds])
+    # #1689 (proposed): a flagged row (`over`, `unverified`) is listed before any clean one, so
+    # the cap never leaves out the one a manager must check; then the biggest
+    refunds_kept = _kept(
+        refunds, [(not (r.over or r.unverified), -(r.amount + r.tip)) for r in refunds]
+    )
     people |= {r.authorized_by for r in refunds_kept if r.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}

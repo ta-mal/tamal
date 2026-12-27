@@ -18,14 +18,17 @@ from uuid import UUID
 
 import pos_documents
 import pytest
-from pos_documents import CASHIER, MANAGER, authorization, uid
+from pos_documents import CASHIER, DEVICE0, MANAGER, authorization, shift, uid
+from shift_vectors_dish_refunds import _refunds_at_the_cap
 from test_dish_refund_1679 import CHECKED, COCA, QUESADILLA, _corte, _mesa1, _refund, _with
+from test_flags_shifts_and_push import push
 from test_waiter_tips_1576 import OPEN
 
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
-from tamal_pos_core import merge_order
+from tamal_pos_core import StoredDocuments, merge_order, merge_push
+from tamal_pos_core.shift_report import shift_report
 
 STRANGER = uid(9, 99)
 """A shift id no location holds."""
@@ -160,6 +163,26 @@ def test_a_refund_paid_from_an_unknown_drawer_is_flagged() -> None:
     assert SyncFlag.sync_conflict not in honest.flags
 
 
+def test_a_drawer_pushed_with_its_refund_counts_and_another_locations_does_not() -> None:
+    """`merge_push` adds the shifts of this location the push brings to `refund_shifts`: a
+    drawer opened offline and pushed with its first refund is known; one of another location
+    the same push brings is not."""
+    none_held = replace(CHECKED, refund_shifts=frozenset())
+    here = shift(5, device_id=DEVICE0)
+    away = shift(6, device_id=DEVICE0).model_copy(update={"location_id": uid(9, 98)})
+    doc = _mesa1()
+
+    def order_flags(drawer: p.Shift) -> list[SyncFlag]:
+        merged = merge_push(
+            push(_shifted(doc, drawer.id), drawer, device_id=DEVICE0), StoredDocuments(), none_held
+        )
+        (stored,) = merged.orders
+        return list(stored.flags)
+
+    assert SyncFlag.sync_conflict not in order_flags(here)
+    assert SyncFlag.sync_conflict in order_flags(away)
+
+
 def test_the_drawer_is_not_checked_when_the_server_does_not_say_which_it_holds() -> None:
     doc = _mesa1()
     assert SyncFlag.sync_conflict not in _merge(_shifted(doc, STRANGER)).flags
@@ -192,3 +215,14 @@ def test_the_message_signs_each_part() -> None:
         pin.dish_refund_authorization_message(staff, device, event, at, **(base | {"items": []}))
     with pytest.raises(ValueError):
         pin.authorization_message(staff, device, pin.DISH_REFUND_SUBJECT, event, at)
+
+
+def test_the_list_cap_keeps_a_flagged_refund_before_a_bigger_clean_one() -> None:
+    """51 cash refunds: 50 clean quesadillas and a smaller Coca-Cola marked unproven. The corte
+    lists 50: the flagged one stays, a clean quesadilla is left out (security review, #1689)."""
+    _, _, under_test, shifts, orders, movements, _ = _refunds_at_the_cap()
+    (shift,) = [s for s in shifts if s.id == under_test]
+    report = shift_report(shift, orders, movements, location_name="Centro", names={}, shifts=shifts)
+    assert len(report.dish_refund_items) == 50
+    assert report.dish_refund_items_omitted == 1
+    assert [r.amount for r in report.dish_refund_items if r.unverified] == [3000]
