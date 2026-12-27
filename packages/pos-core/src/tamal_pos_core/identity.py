@@ -34,6 +34,7 @@ from tamal_contracts.pos import (
     OrderEventKind,
     PinSession,
     Shift,
+    ShiftClose,
     SyncFlag,
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
@@ -74,6 +75,9 @@ class Act:
     signed_at: dt.datetime | None = None
     """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
     signs this one; the session window is looked up with `at`."""
+    close: ShiftClose | None = None
+    """#175: a `shift_recount` authorization signs the recount's person, count and reason, read
+    from here (`subject_id` is the shift)."""
 
 
 def signed_times(acts: Iterable[Act]) -> dict[tuple[str, UUID], dt.datetime]:
@@ -256,6 +260,22 @@ def new_acts_of_shift(stored: Shift | None, pushed: Shift) -> list[Act]:
     return acts
 
 
+def recount_act(shift_id: UUID, close: ShiftClose, typed: ShiftClose | None = None) -> Act:
+    """A later close of a closed shift: its person, and the proof of the manager who allowed it
+    (#175). `typed`: the close as the device sent it, when `close` is its masked copy (#912);
+    the manager's proof is for the words they saw."""
+    signed = typed if typed is not None and typed.at == close.at else close
+    return Act(
+        close.by,
+        close.at,
+        close.authorized_by,
+        close.authorization_proof,
+        pin.RECOUNT_SUBJECT,
+        shift_id,
+        close=signed,
+    )
+
+
 def acts_of_cash_movement(movement: CashMovement) -> list[Act]:
     return [
         Act(
@@ -386,6 +406,19 @@ def all_proven(
                 # #1487: a receipt of a closed shift's cash signs the waiter and that shift too
                 from_staff_id=moved.from_staff_id,
                 from_shift_id=moved.from_shift_id,
+            )
+        elif act.subject == pin.RECOUNT_SUBJECT:
+            # #175: only the message that signs this recount's person, count and reason
+            if act.close is None:
+                return False
+            message = pin.recount_authorization_message(
+                act.authorized_by,
+                device_id,
+                act.subject_id,
+                signed_at,
+                by=act.close.by,
+                counted_cash=act.close.counted_cash,
+                reason=act.close.recount_reason or "",
             )
         elif act.subject == "event":
             # #1082, #1090: only the message that signs the event's kind, its order and its

@@ -30,7 +30,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -425,7 +427,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -644,7 +648,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -967,7 +973,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": null
+      "recount_reason": null,
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],
@@ -1378,7 +1386,9 @@
       "opening_float": null,
       "note": null,
       "hand_ins_left": [],
-      "recount_reason": "Conté mal"
+      "recount_reason": "Conté mal",
+      "authorized_by": null,
+      "authorization_proof": null
      },
      "updated_at": "2026-12-01T14:00:00-06:00",
      "flags": [],

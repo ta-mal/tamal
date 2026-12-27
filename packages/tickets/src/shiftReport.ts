@@ -8,6 +8,7 @@ import {
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
+import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
 import { paper } from './strings';
 
@@ -495,6 +496,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   }
 
   const standing = standingClose(report);
+  // #175 (proposed, "recontar-pin"): the first count beside every recount, with who allowed it
+  blocks.push(...recountBlocks(report, standing, context));
   const counted = standing?.counted ?? [];
   if (counted.length > 0) {
     blocks.push(rule(), text(paper.shift.count, { bold: true }));

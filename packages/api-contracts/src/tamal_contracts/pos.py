@@ -512,7 +512,7 @@ class Payment(Model):
 class OrderEventKind(StrEnum):
     opened = "opened"
     sent = "sent"
-    # `data`: `from_table_id`, `from_table_label`, `to_table_id`, `to_table_label`. Since v0.154.0
+    # `data`: `from_table_id`, `from_table_label`, `to_table_id`, `to_table_label`. Since v0.158.0
     # (#1693, proposed): an order with no table moved to one (a bar tab seated) has no `from_*`
     # table and `data.from_channel` (the channel it had); every move to a table writes `channel`
     # `dine_in` with a new `changed_at.channel`. "Deshacer" of a seat has no `to_*` table and
@@ -1045,6 +1045,23 @@ class ShiftClose(Model):
         "why. A recount is a later close of the same shift; when "
         "it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by "
         "another person than the one who made the standing recount holds the shift).",
+    )
+    authorized_by: UUID | None = Field(
+        default=None,
+        description='Since v0.155.0 (#175, proposed, "recontar-pin"): on a recount by the '
+        "person who closed the shift (the kept close's `by`), the manager who allowed it: "
+        "someone else who may reopen (`pos.reopen`). The closer saw the expected cash and the "
+        "difference, so their recount stands only with it and its `authorization_proof`; one "
+        "without, or allowed by the closer or by someone who may not reopen, is stored, held "
+        "(`sync_conflict`) and flagged `permission_missing`, never applied. Null: not a recount, "
+        "a recount by a manager who did not close the shift, or one sent before v0.155.0.",
+    )
+    authorization_proof: Proof | None = Field(
+        default=None,
+        description="Since v0.155.0 (#175): the proof that `authorized_by` typed their PIN for "
+        "this recount (`tamal_contracts.pin.recount_authorization_message`: the shift, `by`, "
+        "`counted_cash` and `recount_reason`, at `at`, on the device that pushes it). One "
+        "that does not check is stored, held and flagged `identity_unverified`.",
     )
 
 
@@ -1770,7 +1787,7 @@ class ShiftReport(Model):
         "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
         "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
         "(not `Payment.at_table`) on a table by someone other than the waiter who held the "
-        "table when it was paid (`tip_payout.owed_by_drawer`; since v0.154.0, #1693, the table "
+        "table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table "
         "the order had when it was paid, by its `table_changed` events, not `Order.table_id`). "
         'Printed "Por pagar a meseros" under the tips. A '
         "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out).",

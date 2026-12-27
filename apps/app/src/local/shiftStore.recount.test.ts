@@ -10,6 +10,7 @@ import {
   readCashDesk,
   readLastClosedShift,
   readRecountBlock,
+  type ShiftCommands,
 } from './shiftStore';
 import { mayRecount, standingCount } from './shiftRules';
 
@@ -37,8 +38,20 @@ async function tablet(clock: () => number) {
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
   await applySnapshot(db, snapshotOf({ staff: [ANA, BETO, CARLA, MAYA], open_orders: [] }));
-  const as = (who: PosStaff) =>
+  const plain = (who: PosStaff) =>
     createShiftCommands(() => Promise.resolve(db), { staffId: who.id, deviceId: DEVICE }, clock);
+  // #175: Beto closes these shifts and saw their result, so Maya's PIN goes with each of his
+  // recounts (`shiftStore.recountPin.test.ts` tests the PIN itself).
+  const as = (who: PosStaff): ShiftCommands => {
+    const commands = plain(who);
+    if (who.id !== BETO.id) return commands;
+    const keys = { proofKey: crypto.getRandomValues(new Uint8Array(32)) };
+    return {
+      ...commands,
+      recount: (shiftId, input) =>
+        commands.recount(shiftId, { approval: { staffId: MAYA.id, keys }, ...input }),
+    };
+  };
   return { db, as };
 }
 

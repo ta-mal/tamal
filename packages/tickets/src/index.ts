@@ -34,6 +34,7 @@ export {
   formatRate,
 } from './format';
 export { type KitchenTicketInput, kitchenTicket } from './kitchen';
+export { firstCount, recountPeople, recountsOf } from './recounts';
 export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
 export { oneLine, reversalReason } from './shiftReportCases';
 export { paper } from './strings';

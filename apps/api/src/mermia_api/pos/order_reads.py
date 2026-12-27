@@ -43,6 +43,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.corte_detail import case_people
 from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
+from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.tip_payout import is_tip_payout
 
@@ -458,6 +459,7 @@ def read_shift_report(
     }
     if shift.close is not None:
         people.add(shift.close.by)
+    people |= recount_people(shift)  # #175: who counted again, and who allowed it
     receipts = Receipts(
         payments=_stored(row[7]),
         events=_stored(row[8]),
