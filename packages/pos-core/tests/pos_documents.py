@@ -435,6 +435,27 @@ def authorization(
     return pin.prove(PROOF_KEYS[who], message)
 
 
+def refund_authorization(
+    who: UUID, refund: p.OrderEvent, order_id: UUID, *, device_id: UUID = DEVICE0, **signed: Any
+) -> str:
+    """#1689: the proof `who`'s PIN makes for the dish refund `refund` (its `data` and
+    `reason_code`), at its `at`, on `order_id`; `signed` swaps what the proof signs (`amount`,
+    `items`, `cycle`, ...) for another value, as a proof made for another refund."""
+    data = p.DishRefundData.model_validate(refund.data)
+    parts: dict[str, Any] = {
+        "order_id": order_id,
+        "cycle": data.cycle,
+        "payment_id": data.payment_id,
+        "shift_id": data.shift_id,
+        "items": [(item.line_id, item.qty) for item in data.items],
+        "amount": data.amount,
+        "tip": data.tip,
+        "reason_code": refund.reason_code,
+    } | signed
+    message = pin.dish_refund_authorization_message(who, device_id, refund.id, refund.at, **parts)
+    return pin.prove(PROOF_KEYS[who], message)
+
+
 # A pretend device ----------------------------------------------------------------------------
 
 Op = tuple[str, int, int]

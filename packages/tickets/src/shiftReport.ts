@@ -341,7 +341,8 @@ function afterCloseBlocks(report: ShiftReport, context: TicketContext): TicketBl
 /**
  * #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills: the
  * total, then one line per refund (folio, method, amount, the tip given back, "revisar" when it
- * went over); none on a corte with none (or from before v0.151.0).
+ * went over or, #1689, when no manager's PIN for it was proven); none on a corte with none (or
+ * from before v0.151.0).
  */
 function refundBlocks(report: ShiftReport): TicketBlock[] {
   const listed = report.dish_refund_items ?? [];
@@ -358,7 +359,10 @@ function refundBlocks(report: ShiftReport): TicketBlock[] {
       row(`${entry.folio} ${paper.bill.method[entry.method]}`, formatCentavos(entry.amount)),
     );
     if (entry.tip > 0) blocks.push(row(`   ${paper.shift.refundTip}`, formatCentavos(entry.tip)));
-    if (entry.over === true) blocks.push(text(`   ${paper.shift.refundReview}`));
+    // #1689: and when the server could not prove a manager allowed it (`unverified`)
+    if (entry.over === true || entry.unverified === true) {
+      blocks.push(text(`   ${paper.shift.refundReview}`));
+    }
   }
   if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
   return blocks;

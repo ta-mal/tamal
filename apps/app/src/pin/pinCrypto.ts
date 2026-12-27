@@ -129,10 +129,11 @@ export type AuthorizedThing =
   | 'item_available';
 
 /**
- * The order events a manager's PIN can allow: a reopen, a cancel, (#1580) a vouch for an event
- * the server could not prove and (#1679) a dish refunded on a closed check.
+ * The order events a manager's PIN can allow with the event message: a reopen, a cancel and
+ * (#1580) a vouch for an event the server could not prove. A dish refunded on a closed check has
+ * its own message, which signs its money (#1689, `dishRefundAuthorizationMessage`).
  */
-export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched' | 'dish_refunded';
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;
@@ -371,14 +372,100 @@ export type DiscountValue =
 /** What a discount proof signs (#847, #920): kind, value, reason and note. */
 export type DiscountSigned = DiscountValue & { reasonCode: string; note: string | null };
 
+/** A plain decimal string in its shortest form (`5.0000` → `5`, `012.50` → `12.5`). */
+export function shortDecimal(text: string): string {
+  const [whole = '', fraction = ''] = text.split('.');
+  const digits = whole.replace(/^0+(?=\d)/, '');
+  const decimals = fraction.replace(/0+$/, '');
+  return decimals === '' ? digits : `${digits}.${decimals}`;
+}
+
 /** The value a discount proof signs: a percent in its shortest form, centavos, or `-`. */
 export function discountValue(discount: DiscountValue): string {
   if (discount.kind === 'courtesy') return '-';
   if (discount.kind === 'amount') return String(discount.amount);
-  const [whole = '', fraction = ''] = discount.percent.split('.');
-  const digits = whole.replace(/^0+(?=\d)/, '');
-  const decimals = fraction.replace(/0+$/, '');
-  return decimals === '' ? digits : `${digits}.${decimals}`;
+  return shortDecimal(discount.percent);
+}
+
+/** What a dish refund proof signs besides its event (#1689): its money, dishes, drawer and why. */
+export interface DishRefundSigned {
+  orderId: string;
+  /** The order's `reopen_count` when it was made (`data.cycle`). */
+  cycle: number;
+  paymentId: string;
+  /** The drawer that pays it (`data.shift_id`). */
+  shiftId: string;
+  /** As the event lists them (`data.items`): each quantity a plain decimal string. */
+  items: readonly { line_id: string; qty: string }[];
+  amount: number;
+  tip: number;
+  reasonCode: string | null;
+}
+
+/**
+ * What a manager's PIN allows for a dish refunded on a closed bill (#1689, proposed, contract
+ * v0.153.0, message v4): the event's id, the order, the cycle, the payment, the drawer, the
+ * amount and the tip in centavos, the dishes (`line_id:qty`, each quantity in its shortest form,
+ * joined by commas, in the event's order), the reason (`-` for none), the device that wrote it
+ * and the event's `at`. So a proof made for a small refund is no proof of a bigger one, another
+ * dish, another payment or another drawer.
+ */
+export function dishRefundAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  refund: DishRefundSigned,
+): string {
+  if (!Number.isInteger(refund.cycle) || refund.cycle < 0 || refund.cycle > MAX_CYCLE) {
+    throw new Error(`A refund's cycle is a whole number from 0 to ${MAX_CYCLE}.`);
+  }
+  if (![refund.amount, refund.tip].every((c) => Number.isSafeInteger(c) && c >= 0)) {
+    throw new Error("A refund's amount and tip are whole centavos, 0 or more.");
+  }
+  if (refund.reasonCode !== null && !/^[a-z0-9_]{1,60}$/.test(refund.reasonCode)) {
+    throw new Error("A refund's reason is 1 to 60 of a-z, 0-9 and _.");
+  }
+  if (refund.items.length === 0 || !refund.items.every((i) => /^\d+(\.\d+)?$/.test(i.qty))) {
+    throw new Error('A refund names at least one dish, each with a plain decimal quantity.');
+  }
+  return [
+    'tamal/pin-authorization/v4',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'dish_refund',
+    eventId.toLowerCase(),
+    String(Math.floor(atMs)),
+    refund.orderId.toLowerCase(),
+    String(refund.cycle),
+    refund.paymentId.toLowerCase(),
+    refund.shiftId.toLowerCase(),
+    String(refund.amount),
+    String(refund.tip),
+    refund.items.map((i) => `${i.line_id.toLowerCase()}:${shortDecimal(i.qty)}`).join(','),
+    refund.reasonCode ?? '-',
+  ].join('\n');
+}
+
+/** The proof of `dishRefundAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveDishRefundAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  refund: DishRefundSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(dishRefundAuthorizationMessage(staffId, deviceId, eventId, atMs, refund)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
 }
 
 /**

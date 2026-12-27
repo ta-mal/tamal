@@ -29,6 +29,7 @@ import datetime as dt
 import hashlib
 import hmac
 import re
+from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
@@ -136,6 +137,10 @@ def authorization_message(
     if subject in DISCOUNT_SUBJECTS:
         raise ValueError(
             "a discount proof signs its kind and value: use discount_authorization_message"
+        )
+    if subject == DISH_REFUND_SUBJECT:
+        raise ValueError(
+            "a dish refund proof signs its money: use dish_refund_authorization_message"
         )
     parts = (
         "tamal/pin-authorization/v1",
@@ -275,6 +280,66 @@ def cash_movement_authorization_message(
     ]
     if from_shift_id is not None:
         parts += [from_staff_id, from_shift_id]
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+DISH_REFUND_SUBJECT = "dish_refund"
+
+
+def short_decimal(value: Decimal) -> str:
+    """A decimal in its shortest plain form (`1.000` and `1` are one value, never an exponent),
+    as a proof signs a quantity or a percent."""
+    return format(value.normalize(), "f")
+
+
+def dish_refund_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    event_id: UUID,
+    at: dt.datetime,
+    *,
+    order_id: UUID,
+    cycle: int,
+    payment_id: UUID,
+    shift_id: UUID,
+    items: Sequence[tuple[UUID, Decimal]],
+    amount: int,
+    tip: int,
+    reason_code: str | None,
+) -> bytes:
+    """#1689 (proposed, v0.153.0): what the proof of a manager's allowing a dish refund on a
+    closed bill (`dish_refunded`, #1679) signs: this person allowed this event on this order, in
+    this cycle (`data.cycle`), giving back `amount` and `tip` (whole centavos) on this payment,
+    from this drawer (`data.shift_id`), for these dishes (each `line_id:qty` in the order the
+    event lists them, the quantity in its shortest form, joined by commas), for this reason
+    (`reason_code`, `-` for none), on the device that wrote it, at the event's `at`. So a proof
+    made for a small refund never passes for a bigger one, another dish, another payment or
+    another drawer. The v3 event message (`event_authorization_message`) no longer checks for a
+    refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused."""
+    if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
+        raise ValueError(f"a refund's cycle is a whole number from 0 to {MAX_COUNT}")
+    if type(amount) is not int or type(tip) is not int or amount < 0 or tip < 0:
+        raise ValueError("a refund's amount and tip are whole centavos, 0 or more")
+    if reason_code is not None and not _REASON.fullmatch(reason_code):
+        raise ValueError("a refund's reason_code is 1 to 60 of a-z, 0-9 and _")
+    if not items:
+        raise ValueError("a refund names at least one dish")
+    parts = (
+        "tamal/pin-authorization/v4",
+        staff_id,
+        device_id,
+        DISH_REFUND_SUBJECT,
+        event_id,
+        instant_ms(at),
+        order_id,
+        cycle,
+        payment_id,
+        shift_id,
+        amount,
+        tip,
+        ",".join(f"{line_id}:{short_decimal(qty)}" for line_id, qty in items),
+        "-" if reason_code is None else reason_code,
+    )
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 

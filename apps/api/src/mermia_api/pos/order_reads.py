@@ -163,6 +163,7 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # shift each refund of those orders names, and (skeptic review round 1) for one made after that
 # shift's close the register's shifts that may be its drawer (`dish_refunds`, as `late` does for
 # payments), so this drawer and the named one agree on where the cash left.
+# TODO: #1699 keep one `dish_refunds` row per named shift and time window, so `near` stays bounded.
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
                     where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""

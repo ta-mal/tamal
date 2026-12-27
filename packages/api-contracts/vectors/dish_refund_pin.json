@@ -1,0 +1,81 @@
+{
+ "about": "#1689 (proposed, v0.153.0): the manager's PIN proof of a dish refunded on a closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each `line_id:qty` with the quantity in its shortest form, joined by commas, in the event's order) and the reason (`-` for none), joined by line feeds. proof = HMAC-SHA-256(proof_key, message), base64.",
+ "cases": [
+  {
+   "pin": "4821",
+   "proof_key_b64": "zVYq34YQWCpTo82It4iC4qHOwr9aBAETZtU4TcApAuc=",
+   "staff_id": "00000000-0000-0000-0000-000000001b59",
+   "device_id": "00000000-0000-0000-0000-000000001f41",
+   "event_id": "00000000-0000-0000-0000-000000000fa1",
+   "order_id": "00000000-0000-0000-0000-0000000003e9",
+   "cycle": 0,
+   "payment_id": "00000000-0000-0000-0000-000000001771",
+   "shift_id": "00000000-0000-0000-0000-000000002329",
+   "items": [
+    {
+     "line_id": "00000000-0000-0000-0000-0000000007d1",
+     "qty": "1"
+    }
+   ],
+   "amount": 2701,
+   "tip": 0,
+   "reason_code": "no_llego",
+   "at": "2026-12-01T14:01:00.321000-06:00",
+   "at_ms": 1796155260321,
+   "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ndish_refund\n00000000-0000-0000-0000-000000000fa1\n1796155260321\n00000000-0000-0000-0000-0000000003e9\n0\n00000000-0000-0000-0000-000000001771\n00000000-0000-0000-0000-000000002329\n2701\n0\n00000000-0000-0000-0000-0000000007d1:1\nno_llego",
+   "proof": "ZnsrV51f52ppU4FYHIGH4oczgIuQL9WMP7AevPjj8C4="
+  },
+  {
+   "pin": "90210",
+   "proof_key_b64": "stlYhjxPvIuOZ1YjF8jmW09WG4u7GhDIqENH6EG2Zus=",
+   "staff_id": "00000000-0000-0000-0000-000000001b5a",
+   "device_id": "00000000-0000-0000-0000-000000001f42",
+   "event_id": "00000000-0000-0000-0000-000000000fa2",
+   "order_id": "00000000-0000-0000-0000-0000000003ea",
+   "cycle": 1,
+   "payment_id": "00000000-0000-0000-0000-000000001772",
+   "shift_id": "00000000-0000-0000-0000-00000000232a",
+   "items": [
+    {
+     "line_id": "00000000-0000-0000-0000-0000000007d2",
+     "qty": "1.000"
+    },
+    {
+     "line_id": "00000000-0000-0000-0000-000000000bba",
+     "qty": "0.250"
+    }
+   ],
+   "amount": 5402,
+   "tip": 750,
+   "reason_code": "calidad",
+   "at": "2026-12-01T14:02:00.642000-06:00",
+   "at_ms": 1796155320642,
+   "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ndish_refund\n00000000-0000-0000-0000-000000000fa2\n1796155320642\n00000000-0000-0000-0000-0000000003ea\n1\n00000000-0000-0000-0000-000000001772\n00000000-0000-0000-0000-00000000232a\n5402\n750\n00000000-0000-0000-0000-0000000007d2:1,00000000-0000-0000-0000-000000000bba:0.25\ncalidad",
+   "proof": "mvmd1rv/IY6QdOvhZ2+yzd++X9wjJ/xz9hFb3+Y5Odw="
+  },
+  {
+   "pin": "000000",
+   "proof_key_b64": "V//gTnACawx8ejAPgKHsZwMrwLSLKfZD5blxHuZfB6I=",
+   "staff_id": "00000000-0000-0000-0000-000000001b5b",
+   "device_id": "00000000-0000-0000-0000-000000001f43",
+   "event_id": "00000000-0000-0000-0000-000000000fa3",
+   "order_id": "00000000-0000-0000-0000-0000000003eb",
+   "cycle": 2,
+   "payment_id": "00000000-0000-0000-0000-000000001773",
+   "shift_id": "00000000-0000-0000-0000-00000000232b",
+   "items": [
+    {
+     "line_id": "00000000-0000-0000-0000-000000000bbb",
+     "qty": "12"
+    }
+   ],
+   "amount": 8103,
+   "tip": 0,
+   "reason_code": null,
+   "at": "2026-12-01T14:03:00.963000-06:00",
+   "at_ms": 1796155380963,
+   "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ndish_refund\n00000000-0000-0000-0000-000000000fa3\n1796155380963\n00000000-0000-0000-0000-0000000003eb\n2\n00000000-0000-0000-0000-000000001773\n00000000-0000-0000-0000-00000000232b\n8103\n0\n00000000-0000-0000-0000-000000000bbb:12\n-",
+   "proof": "Ei1loQZ02nj85Hd9PUUbNiBIlmHfe+Syl93GmOeiTtU="
+  }
+ ]
+}

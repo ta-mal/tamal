@@ -69,13 +69,24 @@ def dish_refunds() -> list[tuple[Any, ...]]:
         for e in away.events
     ])  # fmt: skip
     payout = _payout(9, WAITER, 1560, [card.payments[0].id], t=60)
+    # #1689: a cash refund the server marked `unproven` (its proof did not check for its money,
+    # or nobody with `pos.void` allowed it): it still left the drawer, listed `unverified`
+    marked = _mesa(5, [("cash", 15600, 0)])
+    marked = _refund(6, marked, [(0, "1")], 0, t=97)
+    marked = edit(marked, 97, events=[
+        e if e.kind is not p.OrderEventKind.dish_refunded
+        else e.model_copy(update={"unproven": True})
+        for e in marked.events
+    ])  # fmt: skip
     return [
         (
             "drawer_dish_refunds",
             "Dishes refunded on closed bills (#1679): a Coca-Cola back on the card and a "
             "quesadilla back in cash of one split bill, a card bill's dishes and its tip after "
             "the tip was paid to the waiter (listed as paid and no longer earned), a cash refund "
-            "over what was paid (listed, over), and one the other register paid (not here).",
-            S1, [shift(1), other], [split, card, cash, away], [payout], [],
+            "over what was paid (listed, over), one the other register paid (not here), and "
+            "(#1689) a cash refund the server marked unproven (out of the drawer, listed "
+            "unverified).",
+            S1, [shift(1), other], [split, card, cash, away, marked], [payout], [],
         ),
     ]  # fmt: skip

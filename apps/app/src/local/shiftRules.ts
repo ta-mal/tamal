@@ -404,6 +404,8 @@ export function dishRefundsOf(
         authorized_by: r.event.authorized_by ?? null,
         at: r.event.at,
         over: r.over,
+        // #1689: the server's mark: no proof of this refund's money, or no manager with pos.void
+        unverified: r.event.unproven === true,
       });
     }
   }

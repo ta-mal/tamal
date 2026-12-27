@@ -235,7 +235,8 @@ export const paper = {
     drawerElsewhere: 'Entró a otra caja',
     drawerNone: 'No entró a ninguna caja',
     // DECISION (proposed, recommended default "devolver-platillo", 2026-12-26, #1679): the dishes
-    // refunded on closed bills, one line each; "revisar" when the refund gave back more than was left.
+    // refunded on closed bills, one line each; "revisar" when the refund gave back more than was left
+    // (#1689: or when no manager's PIN for it was proven).
     refunds: 'Devoluciones',
     refundTip: 'Propina devuelta',
     refundReview: 'revisar',

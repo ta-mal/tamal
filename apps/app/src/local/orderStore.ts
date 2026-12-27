@@ -62,6 +62,7 @@ import {
   type PinKeys,
   proveAuthorization,
   proveDiscountAuthorization,
+  proveDishRefundAuthorization,
   proveEventAuthorization,
   type DiscountSigned,
   provePriceAuthorization,
@@ -90,7 +91,7 @@ import {
   replacementsAt,
 } from './kitchenDocs';
 import { recordKitchenRecalled } from './kitchenRecall';
-import { recordDishRefund } from './refundDocs';
+import { recordDishRefund, refundSigned } from './refundDocs';
 import {
   type Catalog,
   readCatalog,
@@ -2224,17 +2225,20 @@ export function createOrderCommands(
             }
             const eventId = uuidv7(actor.now);
             const asked = { ...input, eventId, shiftId: shift.id, authorizedBy: staffId };
-            // Validated first (no proof is made for a refund that will be refused).
-            recordDishRefund(order, { ...asked, authorizationProof: 'checking' }, actor);
-            const proof = await proveEventAuthorization(
+            // Validated first (no proof is made for a refund that will be refused); #1689: the
+            // proof signs the money and dishes the event says, read from it.
+            const checking = recordDishRefund(
+              order,
+              { ...asked, authorizationProof: 'checking' },
+              actor,
+            );
+            const proof = await proveDishRefundAuthorization(
               keys,
               staffId,
               actor.deviceId,
               eventId,
               actor.now,
-              'dish_refunded',
-              order.id,
-              order.reopen_count ?? 0, // the cycle the refund's `data.cycle` names
+              refundSigned(checking, eventId),
             );
             return recordDishRefund(order, { ...asked, authorizationProof: proof }, actor);
           },

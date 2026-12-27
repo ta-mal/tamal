@@ -34,7 +34,6 @@ pytestmark = pytest.mark.db
 
 CARD_TIP = 750
 CARD, CASH = 7500, 8100
-KIND = "dish_refunded"
 
 
 def _bill(rig: Rig, device: UUID, by: UUID, shift: UUID, t0: float = 0, **header: Any) -> p.Order:
@@ -76,9 +75,11 @@ def _refund(
     tip: int = 0,
     t: float = 60,
     proof_cycle: int = 0,
+    **signed: Any,
 ) -> p.OrderEvent:
     """A refund of `items` (line index, qty) on payment `pay`, the manager's PIN typed at `t`;
-    the proof signs `proof_cycle` (the bill's is 0)."""
+    the proof (#1689: it signs the refund's money and dishes) signs `proof_cycle` (the bill's is
+    0), and `signed` swaps any other part it signs (`amount`, `items`, ...) for another value."""
     by_price = sorted(bill.lines, key=lambda x: x.price)  # a stored bill's lines come in id order
     asked = [(by_price[i].id, D(qty)) for i, qty in items]
     amount = refund_amount(bill, asked)
@@ -91,9 +92,12 @@ def _refund(
     proof = None
     if manager is not None:
         key = pin.proof_key(verifier_key(rig.salts[device]), rig.pin_keys[manager])
-        message = pin.event_authorization_message(
-            manager, device, event_id, at(t), KIND, bill.id, proof_cycle
-        )
+        parts: dict[str, Any] = {
+            "order_id": bill.id, "cycle": proof_cycle, "payment_id": bill.payments[pay].id,
+            "shift_id": shift, "items": asked, "amount": amount, "tip": tip,
+            "reason_code": "no_llego",
+        } | signed  # fmt: skip
+        message = pin.dish_refund_authorization_message(manager, device, event_id, at(t), **parts)
         proof = pin.prove(key, message)
     return p.OrderEvent(
         id=event_id, kind=p.OrderEventKind.dish_refunded, at=at(t), by=by, authorized_by=manager,
