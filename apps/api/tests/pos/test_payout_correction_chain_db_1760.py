@@ -78,3 +78,26 @@ def test_a_correction_in_another_drawer_before_its_payout_counts_nowhere(day: Da
     assert seen.status_code == 200, seen.text
     assert p.ShiftReport.model_validate(seen.json()).expected_cash == there.opening_float
     assert _report(day, shift).expected_cash == FLOAT - CARD_TIP
+
+
+@pytest.mark.db
+def test_a_cashiers_correction_of_another_drawers_cash_out_is_a_managers(day: Day) -> None:
+    """Skeptic review round 1: it counts in no drawer nor expense, so it is marked for a manager."""
+    rig = day.rig
+    shift = _open(day)
+    rig.push(day.centro, shifts=[shift], sent=SENT)
+    other = rig.device(CENTRO)
+    there = a_shift(other, CENTRO, day.cashier, closed=False)
+    rig.push(other, shifts=[there], sent=SENT)
+    out = p.CashMovement(
+        id=uuid4(), shift_id=shift.id, kind=p.CashMovementKind.cash_out, amount=2000,
+        reason_code="compras", created_at=at(100), created_by=day.cashier, device_id=day.centro,
+    )  # fmt: skip
+    assert _flags(day, day.centro, out, 95) == []
+    away = _fix(out.id, there, 500, day.cashier, 101)
+    assert _flags(day, other, away, 96) == ["permission_missing"]
+    assert _report(day, shift).expected_cash == FLOAT - 2000
+    expense = rig.conn.execute(
+        "select amount from public.expense where cash_movement_id = %s", (out.id,)
+    ).fetchone()
+    assert expense is not None and expense[0] == 2000

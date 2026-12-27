@@ -597,10 +597,14 @@ def flags_of_cash_movement(
         # #1527: so is correcting a receipt of a closed shift's left cash (`is_left_receipt`, a
         # manager's itself): it changes what that corte says was received after the close, and
         # changes nothing there while flagged (`table_cash.received_after_close`)
+        # #1760 (proposed, "corrige-su-cajon"): so is a correction of a movement the server holds
+        # in another shift: it counts in no drawer nor expense (`correction_chain`), and a tablet
+        # writes a correction in its movement's own shift (skeptic review round 1)
         if movement.kind is CashMovementKind.correction:
             aimed = target if target is not None and target.id == movement.corrects_id else None
             if (
                 aimed is None
+                or aimed.shift_id != movement.shift_id
                 or is_left_receipt(aimed)
                 or (is_cross_receipt(aimed) and _held_closed(aimed.from_shift_id, ctx))
             ):

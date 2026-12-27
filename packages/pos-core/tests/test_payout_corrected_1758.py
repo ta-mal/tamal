@@ -117,7 +117,8 @@ def test_a_correction_in_another_drawer_of_a_payout_changes_nothing_once_marked(
     payout = _to(WAITER, into=OTHER)
     fix = _fix(1, TIP + 5000, payout.id)
     held = _arrive([CARD], payout, fix)
-    assert held[fix.id].flags == [SyncFlag.tip_amount_mismatch]
+    # #1760: a correction of another drawer's movement is a manager's too
+    assert held[fix.id].flags == [SyncFlag.permission_missing, SyncFlag.tip_amount_mismatch]
     assert _expected([CARD], [held[fix.id]]) == 150000
     assert _expected([CARD], list(held.values())) == 150000
     # arriving ahead of the payout it has no target the server holds: a manager's; #1760: and

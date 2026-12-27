@@ -74,6 +74,8 @@ def corrects_a_payout(
     already marked: flagged `tip_amount_mismatch` (it would change what the payout paid). One
     whose target the server does not hold yet is a manager's (`flags.flags_of_cash_movement`,
     #1524); it counts nowhere either way (`uncounted_corrections`)."""
+    # TODO: #1773 mark one that arrived before its payout or a middle link of its chain, and a
+    # chain past `push_store.CHAIN_HOPS` (money is not affected: it counts nowhere either way)
     if movement.kind is not CashMovementKind.correction or target is None:
         return False
     if target.id != movement.corrects_id:

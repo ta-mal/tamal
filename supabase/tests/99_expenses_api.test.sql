@@ -17,11 +17,13 @@ select is((select count(*) from public.expense_category where tenant_id = :TA), 
 select is((select string_agg(name, ',' order by name) from public.expense_category where tenant_id = :TA and kind = 'fixed'),
           'Agua,Gas,Luz,Renta', 'four are fixed');
 
+-- #1760: every movement in one drawer, as a tablet writes a correction in its cash out's shift (a
+-- correction filed in another shift changes no expense)
 create function pg_temp.mov(p_kind text, p_amount bigint, p_cat uuid, p_corrects uuid default null, p_at timestamptz default '2026-12-10T15:00:00Z')
 returns uuid language sql as $$
   insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, expense_category_id, corrects_id,
                                         created_at_device, created_by, device_id, change_seq)
-  values ('aaaaaaaa-0000-7000-8000-000000000193', 'a1a1a1a1-0000-7000-8000-000000000193', gen_random_uuid(),
+  values ('aaaaaaaa-0000-7000-8000-000000000193', 'a1a1a1a1-0000-7000-8000-000000000193', '5f5f5f5f-0000-7000-8000-000000000193',
           p_kind::app.cash_movement_kind, p_amount, 'otro', p_cat, p_corrects, p_at, gen_random_uuid(), gen_random_uuid(), 0)
   returning id
 $$;
@@ -48,7 +50,7 @@ select is((select count(*) from public.expense where cash_movement_id = current_
 select set_config('t.m3', gen_random_uuid()::text, false);
 select pg_temp.mov('correction', 315000, null, current_setting('t.m3')::uuid);
 insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, device_id, change_seq)
-values (current_setting('t.m3')::uuid, :TA, :LOC, gen_random_uuid(), 'cash_out', 350000, 'otro', now(), gen_random_uuid(), gen_random_uuid(), 0);
+values (current_setting('t.m3')::uuid, :TA, :LOC, '5f5f5f5f-0000-7000-8000-000000000193', 'cash_out', 350000, 'otro', now(), gen_random_uuid(), gen_random_uuid(), 0);
 select is((select amount from public.expense where cash_movement_id = current_setting('t.m3')::uuid), 35000::bigint,
           'a correction that came first is folded in when its cash out arrives');
 -- zero, then undo: the expense comes back
