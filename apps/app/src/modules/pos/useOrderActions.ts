@@ -25,6 +25,7 @@ import {
   unsentRows,
   wholeQty,
 } from './order/lines';
+import { addedWhere, checkShortName } from './order/checkNames';
 import { seatPrinted } from './order/seatChecks';
 import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
@@ -254,9 +255,14 @@ export interface OrderActions {
     item: MenuItem,
     input?: Omit<DishInput, 'menuItemId'>,
     merge?: boolean,
-    /** Told the ticket row the dish landed on, once it is saved (#1173: "Otro extra"). */
-    onAdded?: (rowKey: string) => void,
+    /**
+     * Told the ticket row the dish landed on, once it is saved (#1173: "Otro extra"), with the
+     * saved order (#1737: the notice names the check the dish went on).
+     */
+    onAdded?: (rowKey: string, saved: Order) => void,
   ) => void;
+  /** #1737 "Pasar a Cuenta 2": a dish whole onto another check of a split by dish. */
+  moveLine: (line: OrderLine, checkId: string) => void;
   /** One more or one less of a row not sent yet. */
   step: (rowKey: string, by: 1 | -1) => void;
   /** Another quantity, options or note for a row not sent yet. */
@@ -423,12 +429,16 @@ export function useOrderActions(
         const row = ticketRows(saved, weightRef.current)
           .filter(({ line }) => line.menu_item_id === item.id)
           .at(-1);
-        if (row !== undefined) onAdded?.(row.key);
+        if (row !== undefined) onAdded?.(row.key, saved);
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
+        // #1737: after a split by dish, the check it went on ("en la Cuenta 2").
+        const where = row === undefined ? null : addedWhere(saved, row.line.check_id);
         setSaid(
           row?.weight === true
             ? S.pos.ticket.addedKilos(kilosText(row.line.qty), item.name)
-            : S.pos.ticket.added(qty, item.name),
+            : where === null
+              ? S.pos.ticket.added(qty, item.name)
+              : S.pos.ticket.addedIn(qty, item.name, where),
         );
         return saved;
       }, input.priceApproval?.keys);
@@ -1069,6 +1079,21 @@ export function useOrderActions(
     [commands, stations],
   );
 
+  const moveLine = useCallback<OrderActions['moveLine']>(
+    (line, checkId) => {
+      queue((cmd, now) =>
+        now === null
+          ? null
+          : cmd.moveLine(now.id, line.id, checkId).then((saved) => {
+              const name = checkShortName(saved, checkId);
+              if (name !== null) setSaid(S.pos.split.moved(line.name, name));
+              return saved;
+            }),
+      );
+    },
+    [queue],
+  );
+
   const remakeSent = useCallback<OrderActions['remakeSent']>(
     (line, input) => {
       const orderId = known.current.id;
@@ -1180,6 +1205,7 @@ export function useOrderActions(
     printBill,
     voidSent,
     remakeSent,
+    moveLine,
     discountLine,
     discountOrder,
     removeDiscount,

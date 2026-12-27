@@ -355,6 +355,19 @@ the checks named "Mesa 1" and "Mesa 2" on the strip and in Cobrar. A table leavi
 own dishes in 2 taps from the order (Dividir cuenta, Por mesa de origen). Read from the join's
 own facts (`lineOrigins.ts`), so nothing new is stored.
 
+Design addition (#1737 "cuenta-activa", waiter loop r34, proposed, recommended default; not in
+the approved design): once a table is split **por platillo**, the checks on the Cuentas strip
+are buttons. The current check is lit (filled, like a chosen chip): Cuenta 1 after the split, or
+the one the waiter tapped, and every dish added goes there until he taps another (**1 tap** to
+switch; was about 6 taps per dish through "Cambiar división"). With seats on, a seat chip picks
+the check its seat's dishes are on. The notice leads with where it went ("Cuenta 2 · 1 × Cerveza
+Corona") and each line names its check ("Cuenta 2" under the dish). A dish already added
+moves with **"Pasar a Cuenta 2"** in the selected line's row of actions (§5.6): tap the line,
+tap it, **2 taps**. A check with a cobro is never the current one, and a dish on it never
+moves ("Ese platillo está en una cuenta que ya tiene un cobro, así que se queda ahí."). A split
+by seat or in equal parts has no current check. Nothing new is stored: the current check is the
+tablet's choice for the next dish, and a move is the dish's check fact (`activeCheck.ts`).
+
 ### 5.6 Discount, courtesy, void (rows 14 to 16)
 
 Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,

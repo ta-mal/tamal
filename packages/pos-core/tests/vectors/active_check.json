@@ -1,0 +1,191 @@
+{
+  "about": "#1737 (proposed, recommended default, waiter loop r34): \"cuenta-activa\". The server (`tamal_pos_core.active_check`, `test_active_check_1737.py`) and the tablet (`apps/app/src/local/activeCheck.ts`, `activeCheck.vectors.test.ts`) read these cases alike. Ids: check n is 00000000-0000-0000-0001-<n as 12 hex digits>, line n is 00000000-0000-0000-0002-<n as 12 hex digits>. `order`: `split` (split_mode), `status`, `checks` (how many, numbered 1..n), `out` (check numbers with in_split false), `lines` as [line n, check n, seat or null, [check ns that share it], voided], `payments` as [check n, reversed] (each pays less than its check owes, so no check is paid in full). `ask` is one question: `pickable` (does the Cuentas strip pick the current check), `new_dish` with `picked` (the current check's number or null: which check a new dish goes on), `seat_home` with `seat` (which check that seat's dishes are on, null: none decides), or `move` with `line` and `to` (may \"Pasar a\" put that dish on that check). `expect`: `value` (pickable), `check` (new_dish, seat_home; a check number or null), `refused` and `paid` (move: the refusal, null when it moves, and the check number whose payment stands for `line_paid` and `check_paid`).",
+  "cases": [
+    {
+      "name": "a split by dish in two picks the current check",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 5, [], false]], "payments": []},
+      "ask": {"kind": "pickable"},
+      "expect": {"value": true}
+    },
+    {
+      "name": "a split by seat places by seat: no current check",
+      "order": {"split": "by_seat", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 5, [], false]], "payments": []},
+      "ask": {"kind": "pickable"},
+      "expect": {"value": false}
+    },
+    {
+      "name": "an equal split divides everything: no current check",
+      "order": {"split": "equal", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false]], "payments": []},
+      "ask": {"kind": "pickable"},
+      "expect": {"value": false}
+    },
+    {
+      "name": "one check left in the split: no current check",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [2], "lines": [[1, 1, null, [], false]], "payments": [[2, false]]},
+      "ask": {"kind": "pickable"},
+      "expect": {"value": false}
+    },
+    {
+      "name": "a closed order: no current check",
+      "order": {"split": "by_item", "status": "closed", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": []},
+      "ask": {"kind": "pickable"},
+      "expect": {"value": false}
+    },
+    {
+      "name": "a new dish goes on the check the waiter tapped",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 5, [], false]], "payments": []},
+      "ask": {"kind": "new_dish", "picked": 2},
+      "expect": {"check": 2}
+    },
+    {
+      "name": "with no check tapped a new dish goes on the first, as before",
+      "order": {"split": "by_item", "status": "open", "checks": 3, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false]], "payments": []},
+      "ask": {"kind": "new_dish", "picked": null},
+      "expect": {"check": 1}
+    },
+    {
+      "name": "a check with a payment standing is never the current one",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": [[2, false]]},
+      "ask": {"kind": "new_dish", "picked": 2},
+      "expect": {"check": 1}
+    },
+    {
+      "name": "with Cuenta 1 holding a payment, a new dish goes on Cuenta 2, the check the strip lights",
+      "order": {"split": "by_item", "status": "open", "checks": 3, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false]], "payments": [[1, false]]},
+      "ask": {"kind": "new_dish", "picked": null},
+      "expect": {"check": 2}
+    },
+    {
+      "name": "a reversed payment moves no money: the check may be current",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": [[2, true]]},
+      "ask": {"kind": "new_dish", "picked": 2},
+      "expect": {"check": 2}
+    },
+    {
+      "name": "a check another tablet's split dropped is not current",
+      "order": {"split": "by_item", "status": "open", "checks": 3, "out": [3], "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false]], "payments": []},
+      "ask": {"kind": "new_dish", "picked": 3},
+      "expect": {"check": 1}
+    },
+    {
+      "name": "in a split by seat a tapped check does not place the dish",
+      "order": {"split": "by_seat", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 5, [], false]], "payments": []},
+      "ask": {"kind": "new_dish", "picked": 2},
+      "expect": {"check": 1}
+    },
+    {
+      "name": "seat 6 belongs to the check its dishes are on",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 6, [], false], [3, 2, 6, [], false], [4, 1, null, [], false]], "payments": []},
+      "ask": {"kind": "seat_home", "seat": 6},
+      "expect": {"check": 2}
+    },
+    {
+      "name": "a seat whose dishes sit on two checks belongs to none",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 6, [], false], [2, 2, 6, [], false]], "payments": []},
+      "ask": {"kind": "seat_home", "seat": 6},
+      "expect": {"check": null}
+    },
+    {
+      "name": "a dish checks share does not decide a seat's check",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 6, [1, 2], false], [2, 2, 6, [], false]], "payments": []},
+      "ask": {"kind": "seat_home", "seat": 6},
+      "expect": {"check": 2}
+    },
+    {
+      "name": "a seat with no dish yet belongs to none",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 5, [], false]], "payments": []},
+      "ask": {"kind": "seat_home", "seat": 7},
+      "expect": {"check": null}
+    },
+    {
+      "name": "a seat whose check has a payment standing picks nothing",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 6, [], false]], "payments": [[2, false]]},
+      "ask": {"kind": "seat_home", "seat": 6},
+      "expect": {"check": null}
+    },
+    {
+      "name": "a voided dish of the seat does not count",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 6, [], true], [2, 2, 6, [], false]], "payments": []},
+      "ask": {"kind": "seat_home", "seat": 6},
+      "expect": {"check": 2}
+    },
+    {
+      "name": "in a split by seat the seat strip already places the dish",
+      "order": {"split": "by_seat", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 6, [], false]], "payments": []},
+      "ask": {"kind": "seat_home", "seat": 6},
+      "expect": {"check": null}
+    },
+    {
+      "name": "Pasar a Cuenta 2 moves a dish of check 1",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 1, 6, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 3, "to": 2},
+      "expect": {"refused": null, "paid": null}
+    },
+    {
+      "name": "a dish already on that check does not move",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 2, "to": 2},
+      "expect": {"refused": "same_check", "paid": null}
+    },
+    {
+      "name": "a shared dish goes whole onto one of its checks",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [1, 2], false], [2, 2, null, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 1, "to": 1},
+      "expect": {"refused": null, "paid": null}
+    },
+    {
+      "name": "a dish on a check with a payment standing stays",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": [[1, false]]},
+      "ask": {"kind": "move", "line": 1, "to": 2},
+      "expect": {"refused": "line_paid", "paid": 1}
+    },
+    {
+      "name": "no dish moves onto a check with a payment standing",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": [[1, false]]},
+      "ask": {"kind": "move", "line": 2, "to": 1},
+      "expect": {"refused": "check_paid", "paid": 1}
+    },
+    {
+      "name": "a dish shared with a check that has a payment stays",
+      "order": {"split": "by_item", "status": "open", "checks": 3, "out": [], "lines": [[1, 1, null, [1, 2], false], [2, 2, null, [], false], [3, 3, null, [], false]], "payments": [[2, false]]},
+      "ask": {"kind": "move", "line": 1, "to": 3},
+      "expect": {"refused": "line_paid", "paid": 2}
+    },
+    {
+      "name": "after another check was paid, dishes move between the unpaid ones",
+      "order": {"split": "by_item", "status": "open", "checks": 3, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false]], "payments": [[1, false]]},
+      "ask": {"kind": "move", "line": 2, "to": 3},
+      "expect": {"refused": null, "paid": null}
+    },
+    {
+      "name": "a reversed payment does not hold the dish",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": [[1, true]]},
+      "ask": {"kind": "move", "line": 1, "to": 2},
+      "expect": {"refused": null, "paid": null}
+    },
+    {
+      "name": "no dish moves onto a check the split dropped",
+      "order": {"split": "by_item", "status": "open", "checks": 3, "out": [3], "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 1, "to": 3},
+      "expect": {"refused": "not_in_split", "paid": null}
+    },
+    {
+      "name": "a voided dish does not move",
+      "order": {"split": "by_item", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, null, [], true], [2, 2, null, [], false], [3, 1, null, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 1, "to": 2},
+      "expect": {"refused": "line_gone", "paid": null}
+    },
+    {
+      "name": "in a split by seat a dish follows its seat, not Pasar a",
+      "order": {"split": "by_seat", "status": "open", "checks": 2, "out": [], "lines": [[1, 1, 1, [], false], [2, 2, 5, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 1, "to": 2},
+      "expect": {"refused": "not_split", "paid": null}
+    },
+    {
+      "name": "a closed order moves nothing",
+      "order": {"split": "by_item", "status": "closed", "checks": 2, "out": [], "lines": [[1, 1, null, [], false], [2, 2, null, [], false]], "payments": []},
+      "ask": {"kind": "move", "line": 1, "to": 2},
+      "expect": {"refused": "closed", "paid": null}
+    }
+  ]
+}

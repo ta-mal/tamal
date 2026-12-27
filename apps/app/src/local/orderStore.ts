@@ -71,6 +71,7 @@ import {
 import { undoCharge } from './undoCharge';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
+import { moveLineTo } from './moveLine';
 import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
   changeWaiter,
@@ -146,6 +147,8 @@ export interface DishInput {
   /** #1547: the guest's allergy, marked with the note sheet's "Alergia" chips. */
   allergy?: LineAllergy | null;
   seat?: number | null;
+  /** #1737: the current check of a split by dish, the one the waiter is ordering for. */
+  checkId?: string | null;
   /**
    * #750 (proposed): an open price under the dish's floor allowed by a manager's PIN.
    * `keys` is what that PIN gave, used for the one proof of this line and zeroed whatever
@@ -252,6 +255,12 @@ export interface OrderCommands {
    * payment standing; nothing paid changes.
    */
   groupChecks(orderId: string, checkIds: readonly string[]): Promise<Order>;
+  /**
+   * #1737 "Pasar a Cuenta 2": one dish whole onto another check of a split by dish (its check
+   * fact). Refused (`move_line_paid`, `move_check_paid` and the like) when a payment stands on
+   * its check or on that one.
+   */
+  moveLine(orderId: string, lineId: string, checkId: string): Promise<Order>;
   /**
    * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
    * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
@@ -911,6 +920,7 @@ async function lineInput(
     note: input.note ?? null,
     allergy: input.allergy ?? null,
     seat: input.seat ?? null,
+    ...(input.checkId == null ? {} : { checkId: input.checkId }),
   };
 }
 
@@ -1807,6 +1817,8 @@ export function createOrderCommands(
     unsplit: (orderId) => selling(() => onOrder(orderId, (order, actor) => unsplit(order, actor))),
     groupChecks: (orderId, checkIds) =>
       selling(() => onOrder(orderId, (order, actor) => groupBills(order, checkIds, actor))),
+    moveLine: (orderId, lineId, checkId) =>
+      selling(() => onOrder(orderId, (order, actor) => moveLineTo(order, lineId, checkId, actor))),
     billShown: (orderId, checkId) =>
       selling(async () => {
         await onOrder(orderId, (order, actor) => recordBillShown(order, actor, checkId));

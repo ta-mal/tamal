@@ -53,6 +53,8 @@ import { VoidSheet } from './VoidSheet';
 import { RemakeSheet } from './RemakeSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { AddedToast, type AddedNotice } from './AddedToast';
+import { checkPickable, newDishCheck, seatHome } from '../../../local/activeCheck';
+import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
@@ -417,6 +419,36 @@ export function OrderScreen({
   const seatStrip =
     voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
   const seatNow = seatStrip ? pickedSeat : null;
+  // #1737 "cuenta-activa": after a split by dish, the check tapped on the Cuentas strip, per order;
+  // every dish added goes there until another is tapped. Lit: that one, else the first open one.
+  const [pickedChecks, setPickedChecks] = useState<Readonly<Record<string, string>>>({});
+  const activeCheck =
+    order !== null && checkPickable(order) ? newDishCheck(order, pickedChecks[order.id]) : null;
+  const orderKey = order?.id ?? null;
+  const pickCheck = useCallback(
+    (checkId: string) => {
+      if (orderKey !== null) setPickedChecks((was) => ({ ...was, [orderKey]: checkId }));
+    },
+    [orderKey],
+  );
+  // #1737: a seat chip picks the check its seat's dishes are on (a seat with none keeps the check).
+  const chooseSeat = useCallback(
+    (seat: number | null) => {
+      setPickedSeat(seat);
+      const home = order === null ? null : seatHome(order, seat);
+      if (home !== null) pickCheck(home);
+    },
+    [order, pickCheck],
+  );
+  /** The check a dish for `seat` goes on: a seat chosen in the dish's sheet picks its own. */
+  const checkFor = useCallback(
+    (seat: number | null | undefined): { checkId?: string } => {
+      if (order === null || activeCheck === null) return {};
+      const home = seat != null && seat !== seatNow ? seatHome(order, seat) : null;
+      return { checkId: home ?? activeCheck };
+    },
+    [order, activeCheck, seatNow],
+  );
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all. #1626: a
   // sold-out one never goes and comes off the bill before the pay sheet (`dropSoldOut`).
   const sendAll = useCallback(() => {
@@ -604,13 +636,24 @@ export function OrderScreen({
         // A plain dish, or one with only optional groups (those are under "+ Extras"): adds one.
         actions.add(
           item,
-          seatNow === null ? {} : { seat: seatNow },
+          { ...(seatNow === null ? {} : { seat: seatNow }), ...checkFor(seatNow) },
           true,
-          later((rowKey) => ({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' })),
+          later((rowKey, saved) => {
+            // #1737: after a split by dish the notice leads with the check: "Cuenta 2 · 1 × …".
+            const where = rowWhere(saved, rowKey, origins);
+            return {
+              rowKey,
+              text:
+                where === null
+                  ? S.pos.item.addedOne(item.name)
+                  : S.pos.item.addedOneIn(item.name, where),
+              kind: 'one',
+            };
+          }),
         );
       }
     },
-    [catalog, actions, order, guestState.target, later, seatNow, swapping, rows],
+    [catalog, actions, order, guestState.target, later, seatNow, swapping, rows, checkFor, origins],
   );
 
   // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
@@ -1094,6 +1137,8 @@ export function OrderScreen({
           <ChecksStrip
             order={order}
             origins={origins}
+            current={activeCheck}
+            {...(canSell ? { onPick: pickCheck } : {})}
             busy={actions.sending}
             onPrint={(id, seq) => {
               payAsk.askBill({ id, seq });
@@ -1128,7 +1173,7 @@ export function OrderScreen({
           }
           seatStrip={
             seatStrip ? (
-              <SeatStrip {...seatsOf(order, guestState.target, seatNow)} onChoose={setPickedSeat} />
+              <SeatStrip {...seatsOf(order, guestState.target, seatNow)} onChoose={chooseSeat} />
             ) : undefined
           }
           paymentsInSheet={paymentsInSheet && paymentsStrip !== false ? paymentsStrip : undefined}
@@ -1174,6 +1219,7 @@ export function OrderScreen({
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
           {...(canRemake ? { onRemake: setRemaking } : {})}
+          {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
@@ -1452,18 +1498,35 @@ export function OrderScreen({
           if (chosen.swap !== undefined) {
             actions.swap(chosen.swap, chosen.item, choice);
           } else if (chosen.editing === undefined) {
+            // #1737: after a split by dish the notice leads with the check: "Cuenta 2 · …".
             actions.add(
               chosen.item,
-              choice,
+              { ...choice, ...checkFor(choice.seat) },
               false,
               withExtra && text !== null
-                ? later((rowKey) => ({ rowKey, text, kind: 'extra' }))
-                : chosen.mode === 'face'
-                  ? later((rowKey) => ({
+                ? later((rowKey, saved) => {
+                    const where = rowWhere(saved, rowKey, origins);
+                    return {
                       rowKey,
-                      text: S.pos.item.addedOne(chosen.item.name),
-                      kind: 'one',
-                    }))
+                      text:
+                        where === null
+                          ? text
+                          : S.pos.item.addedWithIn(chosen.item.name, extraNames, where),
+                      kind: 'extra',
+                    };
+                  })
+                : chosen.mode === 'face'
+                  ? later((rowKey, saved) => {
+                      const where = rowWhere(saved, rowKey, origins);
+                      return {
+                        rowKey,
+                        text:
+                          where === null
+                            ? S.pos.item.addedOne(chosen.item.name)
+                            : S.pos.item.addedOneIn(chosen.item.name, where),
+                        kind: 'one',
+                      };
+                    })
                   : undefined,
             );
           } else {

@@ -1,6 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.165.0** (`API_VERSION` 0.165.0; v0.165.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.170.0** (`API_VERSION` 0.170.0; v0.170.0, 2026-12-27, #1737, proposed, recommended
+default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
+device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
+payment stands on the dish's checks nor on the one it goes to: the line's `check` fact (`check_id`, `share_check_ids` emptied,
+`changed_at.check`), nothing else, with a `split_changed` event whose `data.moved` names the line and `data.to` the check's `seq`;
+a device puts a new dish of a split by dish on the check the waiter picked (never one with a payment standing); shared vectors
+`packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
+merges a move as any change of that fact and flags a check paid more than it now owes (`sync_conflict`), never refusing; minimum
+app unchanged (an older tablet reads the moved dish where it is); 0.166.0 to 0.169.0 are claimed by open PRs #1717, #1729, #1735
+and #1739, so this takes 0.170.0;
+v0.165.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -2207,6 +2217,18 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    standing (`tamal_pos_core.seat_groups.group_checks`, the tablet's `seatGroups.ts`, shared
    vectors `packages/pos-core/tests/vectors/seat_groups.json`); the server merges it as any
    share, so a group that lands on a check another device paid is stored and flagged as above.
+   A second exception since v0.170.0 (#1737, proposed, recommended default) **"Pasar a Cuenta
+   2"**: in a split by dish a device may put one counting dish whole on another check of the
+   split when no payment stands on its `check_id`, on any of its `share_check_ids` nor on the
+   check it goes to: `check_id` = that check, `share_check_ids` emptied, a new
+   `changed_at.check`; nothing else changes (not `split_mode`, the checks, `changed_at.split` nor
+   any payment). The device adds a `split_changed` event with `data.moved` (the line's id) and
+   `data.to` (the check's `seq`). A new dish of a split by dish goes on the check the waiter
+   picked, never one with a payment standing (then the first check with none). Refused on the
+   device otherwise (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`, shared
+   vectors `packages/pos-core/tests/vectors/active_check.json`); the server merges a move as
+   any change of that fact, so a move that lands on a check another device paid is stored and
+   flagged as above.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the

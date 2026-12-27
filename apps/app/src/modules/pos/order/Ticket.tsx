@@ -16,6 +16,8 @@ import { amountLeft, amountText, isSent } from '../orders';
 import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { allergyText, checkedAllergies } from './allergy';
+import { lineCheckTag, moveTargets } from './checkNames';
+import './activeCheck.css';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
 import {
@@ -110,12 +112,15 @@ function LineBody({
   allergyChecked = false,
   pick: pickOnTablet,
   origin = null,
+  check = null,
 }: {
   line: OrderLine;
   weight: boolean;
   discountNote?: string | null;
   /** #1621: after a join, "De Mesa 2" or "Compartido". */
   origin?: string | null;
+  /** #1737: after a split by dish, the check the dish is on ("Cuenta 2"). */
+  check?: string | null;
   /** #1547: the kitchen tapped "Revisado" on this dish's allergy. */
   allergyChecked?: boolean;
   /** Tablet (#1191): a tap on the line selects it; only the selected line shows its buttons. */
@@ -160,6 +165,11 @@ function LineBody({
       {/* What was asked for, at the menu's price (with IVA); discounts are said in the total. */}
       <span className="pos-tline-amount">{formatCentavos(line.amounts.gross)}</span>
       {subs.length > 0 && <span className="pos-tline-sub">{subs.join(', ')}</span>}
+      {check !== null && (
+        <span className="pos-tline-sub is-check" data-testid="line-check">
+          {check}
+        </span>
+      )}
       {origin !== null && (
         <span className="pos-tline-sub is-origin" data-testid="line-origin">
           {origin}
@@ -220,8 +230,51 @@ function DiscountButton({
   );
 }
 
+/** #1737: "Pasar a Cuenta 2" on a line of a split by dish (the checks are `moveTargets`). */
+type MoveHandler = (line: OrderLine, checkId: string) => void;
+
+/**
+ * #1737: one button per other check of the split by dish, "Pasar a Cuenta 2": with the tap that
+ * selects the line, 2 taps. Hidden on a line not selected, like the line's other buttons.
+ */
+function MoveRow({
+  order,
+  line,
+  origins,
+  onMove,
+}: {
+  order: Order | null;
+  line: OrderLine;
+  origins: Origins | null;
+  onMove: MoveHandler | undefined;
+}) {
+  const targets = order === null || onMove === undefined ? [] : moveTargets(order, line, origins);
+  if (targets.length === 0 || onMove === undefined) return null;
+  return (
+    <div className="pos-tline-move">
+      {targets.map((target) => (
+        <button
+          key={target.id}
+          type="button"
+          className="btn btn-outline pos-move-btn"
+          data-testid="line-move"
+          onClick={() => {
+            onMove(line, target.id);
+          }}
+        >
+          {S.pos.split.moveTo(target.name)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 type RowProps = {
   row: TicketRow;
+  /** #1737: the order, for the line's check and its "Pasar a" (null: no order yet). */
+  order: Order | null;
+  origins: Origins | null;
+  onMove: MoveHandler | undefined;
   discountNote: string | null;
   /** #1621: after a join, "Compartido" (a dish asked for after it). */
   origin: string | null;
@@ -237,6 +290,9 @@ type RowProps = {
 /** A line not sent yet: how many, with one more and one less, change, and take off. */
 const UnsentRow = memo(function UnsentRow({
   row,
+  order,
+  origins,
+  onMove,
   discountNote,
   origin,
   hold,
@@ -279,6 +335,7 @@ const UnsentRow = memo(function UnsentRow({
         weight={row.weight}
         discountNote={discountNote}
         origin={origin}
+        check={onMove === undefined || order === null ? null : lineCheckTag(order, line, origins)}
         pick={{
           selected,
           onPick: () => {
@@ -360,6 +417,7 @@ const UnsentRow = memo(function UnsentRow({
           </button>
         </span>
       </div>
+      <MoveRow order={order} line={line} origins={origins} onMove={onMove} />
     </li>
   );
 });
@@ -422,6 +480,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onVoid: (line: OrderLine) => void;
   /** #1597 "Rehacer": a sent dish goes to the kitchen again. Left out: no button. */
   onRemake?: (line: OrderLine) => void;
+  /**
+   * #1737: after a split by dish, each line names its check and "Pasar a Cuenta 2" moves it.
+   * Left out: no tag and no button.
+   */
+  onMove?: MoveHandler;
   /** #1241 "Repetir": the lines of a sent round, to copy as unsent. Left out: no button. */
   onRepeat?: (lineIds: readonly string[]) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -468,6 +531,7 @@ export function Ticket({
   onReprintVoid,
   onVoid,
   onRemake,
+  onMove,
   onRepeat,
   voided,
   weightItems,
@@ -794,6 +858,11 @@ export function Ticket({
                       weight={row.weight}
                       discountNote={noteOf(row.line)}
                       origin={dishOriginText(origins, row.line.id)}
+                      check={
+                        onMove === undefined || order === null
+                          ? null
+                          : lineCheckTag(order, row.line, origins)
+                      }
                       allergyChecked={allergyChecked.has(row.line.id)}
                       pick={{
                         selected: selectedKey === row.key,
@@ -835,12 +904,16 @@ export function Ticket({
                         {S.pos.ticket.voidButton}
                       </button>
                     </span>
+                    <MoveRow order={order} line={row.line} origins={origins} onMove={onMove} />
                   </li>
                 </Fragment>
               ) : (
                 <UnsentRow
                   key={row.key}
                   row={row}
+                  order={order}
+                  origins={origins}
+                  onMove={onMove}
                   discountNote={noteOf(row.line)}
                   origin={dishOriginText(origins, row.line.id)}
                   hold={
