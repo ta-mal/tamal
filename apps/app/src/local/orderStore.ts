@@ -93,6 +93,7 @@ import {
   type Catalog,
   readCatalog,
   readClosedChecks,
+  readKitchenStaff,
   readOrder,
   readPaymentShift,
   readStations,
@@ -101,6 +102,7 @@ import {
   type VoidInfo,
 } from './queries';
 import { redactOrderTexts } from './redactText';
+import { replacementsOf, replacesFor } from './remakeReplaces';
 import { markWrites } from './availability';
 import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
@@ -1179,6 +1181,8 @@ export function createOrderCommands(
         const station = stations.find((s) => s.id === event?.data?.station_id);
         if (!order || !context || !event || !line || !station) return null;
         const reason = event.reason_code ?? null;
+        // #1673: what this tablet knows now: the dish's ticket was still open, so this replaces it.
+        const replaces = replacementsOf(order, await readKitchenStaff(db)).replacing.has(eventId);
         return {
           job: {
             id: `${orderId}:${station.id}:remake:${eventId}`,
@@ -1192,6 +1196,7 @@ export function createOrderCommands(
                 change: event.note ?? null,
                 reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
                 by: context.staff[event.by] ?? null,
+                ...(replaces ? { replaces } : {}),
               },
               sentAt: event.at,
               context,
@@ -1819,7 +1824,9 @@ export function createOrderCommands(
             const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
             const stationId =
               stations.find((s) => s.id === line?.station_id)?.id ?? fallback?.id ?? null;
-            const after = recordRemake(order, lineId, { ...input, stationId }, actor);
+            // #1673: it comes after the newest REHACER of the dish this tablet holds, if any.
+            const replaces = replacesFor(order, lineId);
+            const after = recordRemake(order, lineId, { ...input, stationId, replaces }, actor);
             eventId = after.events?.at(-1)?.id ?? '';
             return after;
           },

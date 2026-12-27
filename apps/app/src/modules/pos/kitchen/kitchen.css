@@ -183,6 +183,23 @@
   color: var(--background);
   letter-spacing: 0.04em;
 }
+/* #1673: a replaced dish and the REHACER that replaces it share REHACER's solid ink, so the cook
+   links the two at a glance; the struck dish under it is not cooked. */
+.cocina-replaced,
+.cocina-remake-replaces {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.cocina-line[data-replaced='true'] .cocina-dish {
+  color: var(--muted-foreground);
+}
 .cocina-remake-line {
   margin: 0;
   font-size: 20px;

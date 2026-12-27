@@ -77,3 +77,18 @@ def kitchen_ready_lines(order: Order, *, staff: Staff) -> frozenset[UUID]:
         if _counts(event, staff, vouched):
             found.update(line_ids_of(event.data.get("line_ids")))
     return frozenset(found)
+
+
+def kitchen_ready_remakes(order: Order, *, staff: Staff) -> frozenset[UUID]:
+    """#1597, #1673: the remakes (`line_remade` event ids) some counted `kitchen_ready` names in
+    `remake_ids` that no counted recall took back: their REHACER ticket was marked Listo. Only
+    the canonical spelling counts, as the tablet compares the string."""
+    vouched = vouched_events(order)
+    recalled = recalled_ready_events(order, staff=staff)
+    found: set[UUID] = set()
+    for event in order.events:
+        if event.kind is not OrderEventKind.kitchen_ready or event.id in recalled:
+            continue
+        if _counts(event, staff, vouched):
+            found |= _named(event.data.get("remake_ids"))
+    return frozenset(found)

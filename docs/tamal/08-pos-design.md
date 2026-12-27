@@ -376,6 +376,17 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   paid check stays paid. The remake is a fact (who, when, what changed, why) and the corte shows
   "Rehechos (n), costo" from the dish's recipe cost ("n sin costo registrado" without one). A
   remake that changes the price stays Anular plus a new dish.
+  **Replaces a ticket still open** (design addition, proposed, recommended default "reemplazar",
+  waiter loop r22, #1673): when the dish's ticket is still open in Cocina (not marked Listo, or
+  brought back with "Volver a cocina"), the REHACER replaces it instead of adding a second dish.
+  The old dish shows struck with "REEMPLAZADO · ver REHACER"; once nothing else of its ticket is
+  left to cook, the ticket leaves the pending list and shows struck on "Listas" (5.10) for 15
+  minutes, with no "Volver a cocina". The REHACER says "REEMPLAZA al anterior" under its header,
+  on screen and on paper, then the change. A second Rehacer replaces the first REHACER while that
+  one is open. After the dish's Listo (or once served) it is a REHACER of its own, as above. The
+  waiter's taps do not change; the corte counts every remake once either way. The order of the
+  facts decides (a Listo the kitchen tapped before it saw the remake keeps the dish cooked), never
+  a tablet's clock.
 
 ### 5.7 Move, join, hand over (rows 17 to 19)
 
