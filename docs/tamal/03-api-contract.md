@@ -11,8 +11,16 @@ when it was paid (its `table_changed` events, `tamal_pos_core.line_origins.table
 (#1643's first half; shared vector `drawer_tips_table_when_paid`); no migration;
 minimum app 0.19.0 (an app before it reads a drawer tip by the table the order has now, so its "Por pagar a meseros"
 would list the tip of a tab seated after it was paid; 0.17.0 is on main, 0.16.0 and 0.18.0 are claimed by #1650 and #1700);
-0.151.0 (#1679) is on main and open PRs #1694, #1650 and #1700 claim 0.150.0, 0.152.0 and 0.153.0, so this takes 0.154.0 (it
-was 0.151.0, then 0.153.0);
+0.153.0 (#1686) is on main and open PRs #1650 and #1700 claim 0.152.0 and 0.153.0, so this takes 0.154.0 (it was 0.151.0,
+then 0.153.0);
+v0.153.0, 2026-12-26, #1686, proposed, recommended
+default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
+(`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
+`reversed_payments_count` and `reversed_payments_amount`) with the dish or payment, the amount, the reason, who did it, who
+allowed it and when, each list at most 50 with an `*_omitted` count, like `courtesy_items`; additive, no migration, minimum app
+unchanged; the tablet works out the same lists (`apps/app/src/local/corteDetail.ts`, shared vector case `corte_detail`); who
+sees them is the report's rule (section 5.5, the blind count): an open shift only for `pos.reopen`; HEADS-UP: 0.151.0 is on
+main, 0.152.0 is claimed by open PR #1650 and 0.146.0 by #1683, so this takes 0.153.0 (it was 0.149.0, then 0.150.0);
 v0.151.0, 2026-12-26, #1679, proposed, recommended
 default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
 platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN

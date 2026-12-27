@@ -5,6 +5,7 @@ checks itself against the server's rules, not against a stale copy."""
 import json
 
 from build_shift_vectors import CASES, TARGET, build
+from pos_documents import MANAGER
 
 
 def test_the_vectors_file_is_what_the_server_works_out() -> None:
@@ -49,6 +50,18 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
     assert unearned["tips_paid_reversed"] == 5790 + 3683
     assert [i["tip"] for i in unearned["tips_paid_reversed_items"]] == [3683, 5790]
     assert unearned["tips_owed_to_waiters"] == 2000  # Ana's, untouched
+    # #1686: each void, remake and reversed payment, one row each with who and who allowed it
+    detail = cases["corte_detail"]["expected"]
+    assert [(v["qty"], v["amount"], v["authorized_by"]) for v in detail["void_items"]] == [
+        ("1", 3000, str(MANAGER)),
+        ("2", 4000, str(MANAGER)),
+    ]
+    assert [m["waste_cost"] for m in detail["remake_items"]] == [1101, None]
+    assert (detail["reversed_payments_count"], detail["reversed_payments_amount"]) == (2, 19000)
+    assert [(r["reason_code"], r["authorized_by"]) for r in detail["reversed_payments"]] == [
+        ("undo_charge", None),
+        ("charged_wrong", str(MANAGER)),
+    ]
 
 
 def test_the_close_carries_the_float_its_device_summed_from() -> None:

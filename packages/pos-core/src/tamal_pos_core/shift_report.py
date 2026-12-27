@@ -73,12 +73,16 @@ from tamal_contracts.pos import (
     Payment,
     PaymentMethod,
     QrInReview,
+    RemakeItem,
+    ReversedPayment,
     Shift,
     ShiftReport,
     StrayPayment,
     SyncFlag,
     TipPaidReversed,
+    VoidItem,
 )
+from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
@@ -468,6 +472,16 @@ def shift_report(
         people.add(c.by)
         if c.authorized_by is not None:
             people.add(c.authorized_by)
+    # #1686 (proposed, "corte-con-detalle"): each void, remake and reversed payment, one row each
+    voids = void_items(sold, sold_somewhere)
+    voids_kept = _kept(voids, [-v.amount for v in voids])
+    remakes = remake_items(sold)
+    remakes_kept = _kept(remakes, [-(m.waste_cost or 0) for m in remakes])
+    reversals = reversed_payments(
+        reversed_here, taken, {r.payment_id: r.staff_id for r in unearned}
+    )
+    reversals_kept = _kept(reversals, [-(r.amount + r.tip) for r in reversals])
+    people |= people_of(voids_kept, remakes_kept, reversals_kept)
     report = ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -488,6 +502,14 @@ def shift_report(
         remakes_count=remakes_count,
         remakes_cost=remakes_cost,
         remakes_without_cost=remakes_without_cost,
+        void_items=voids_kept,
+        void_items_omitted=_omitted(voids),
+        remake_items=remakes_kept,
+        remake_items_omitted=_omitted(remakes),
+        reversed_payments_count=len(reversals),
+        reversed_payments_amount=capped(r.amount for r in reversals),
+        reversed_payments=reversals_kept,
+        reversed_payments_omitted=_omitted(reversals),
         # #1632 (proposed): what this drawer paid out to waiters, and what of its tips is owed
         tips_paid_to_waiters=capped(
             m.amount for m in movements if m.kind is CashMovementKind.tip_payout
@@ -705,6 +727,9 @@ def _kept[
         QrInReview,
         HandIn,
         TipPaidReversed,
+        VoidItem,
+        RemakeItem,
+        ReversedPayment,
         DishRefund,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
@@ -725,6 +750,9 @@ def _omitted(
     | list[QrInReview]
     | list[HandIn]
     | list[TipPaidReversed]
+    | list[VoidItem]
+    | list[RemakeItem]
+    | list[ReversedPayment]
     | list[DishRefund],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
