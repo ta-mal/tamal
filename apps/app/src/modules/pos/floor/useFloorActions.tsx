@@ -4,6 +4,7 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { mayHandOverAll } from '../../../local/handOverAll';
 import { dropHeldServe, PAGE, putHeldServe } from '../../../local/heldServes';
 import { useOrderCommands } from '../../../local/orderStore';
+import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
 import { TransferSheet } from '../order/TransferSheet';
@@ -107,15 +108,18 @@ export function useFloorActions({
   // UNDO_MS with the tapper's own commands, so "Deshacer" can take back a wrong tap. Leaving the
   // floor saves what waits. A saved mark's ids stay held, so the chip does not flicker back
   // before the floor re-reads; a failed one's are let go and the error shows. #1762: each tap is
-  // written down in the tablet's storage before the chip goes, so a tablet that closes within the
-  // 5 s saves it when it opens again (`HeldServes`).
+  // written down in the tablet's database before the chip goes, so a tablet that closes within
+  // the 5 s saves it when it opens again (`HeldServes`); a second tap meanwhile does nothing.
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const writing = useRef(new Set<string>());
   const release = useCallback((ids: readonly string[]) => {
     const gone = new Set(ids);
     setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
   }, []);
-  const [queue] = useState(() =>
-    createServeQueue(
+  const [queue] = useState(() => {
+    // The floor unmounts before the tablet is paired again: its device does not change.
+    const device = pos?.deviceId ?? '';
+    return createServeQueue(
       (error, targets) => {
         setFailure(messageOf(error));
         release(targets.flatMap((t) => t.lineIds));
@@ -123,30 +127,32 @@ export function useFloorActions({
       UNDO_MS,
       Date.now,
       {
-        put: (mark) => {
-          putHeldServe(mark);
-        },
-        drop: (id) => {
-          dropHeldServe(id);
-        },
+        put: (mark) => putHeldServe(localDb, { ...mark, device }),
+        drop: (id) => dropHeldServe(localDb, id),
       },
       PAGE,
-    ),
-  );
+    );
+  });
   useEffect(
     () => () => {
       queue.flush();
     },
     [queue],
   );
-  const serve = useCallback(
-    (each: FloorTable) => {
-      if (commands === null || pos === null) return;
+  const serveNow = useCallback(
+    async (each: FloorTable) => {
+      if (commands === null || pos === null || writing.current.has(each.table.id)) return;
       const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
       if (targets.length === 0) return;
       const ids = targets.flatMap((t) => t.lineIds);
       // Written down before the chip goes (#1762).
-      const key = queue.hold(targets, commands, pos.staffId);
+      writing.current.add(each.table.id);
+      let key: number;
+      try {
+        key = await queue.hold(targets, commands, pos.staffId);
+      } finally {
+        writing.current.delete(each.table.id);
+      }
       setHeld((all) => new Set([...all, ...ids]));
       say({
         text: S.pos.kitchen.served(each.table.label),
@@ -158,6 +164,12 @@ export function useFloorActions({
       });
     },
     [commands, pos, floor.stations, floor.kitchen, queue, release, say],
+  );
+  const serve = useCallback(
+    (each: FloorTable) => {
+      void serveNow(each);
+    },
+    [serveNow],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */

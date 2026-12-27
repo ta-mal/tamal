@@ -31,9 +31,9 @@ describe('the served marks waiting out their Deshacer', () => {
     const ana = person();
     const beto = person();
     const queue = createServeQueue(() => undefined, 5_000);
-    queue.hold(TARGETS, ana.commands);
+    await queue.hold(TARGETS, ana.commands);
     // Beto signs in within the 5 s and taps another table.
-    queue.hold([{ orderId: 'o2', lineIds: ['l9'] }], beto.commands);
+    await queue.hold([{ orderId: 'o2', lineIds: ['l9'] }], beto.commands);
     await vi.advanceTimersByTimeAsync(4_999);
     expect(ana.calls).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -44,11 +44,11 @@ describe('the served marks waiting out their Deshacer', () => {
   it('Deshacer drops it unsaved; after the save it is too late', async () => {
     const ana = person();
     const queue = createServeQueue(() => undefined, 5_000);
-    const first = queue.hold(TARGETS, ana.commands);
+    const first = await queue.hold(TARGETS, ana.commands);
     expect(queue.undo(first)).toBe(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(ana.calls).toEqual([]);
-    const second = queue.hold(TARGETS, ana.commands);
+    const second = await queue.hold(TARGETS, ana.commands);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(queue.undo(second)).toBe(false);
     expect(ana.calls).toHaveLength(1);
@@ -57,7 +57,7 @@ describe('the served marks waiting out their Deshacer', () => {
   it('leaving the floor (or a lock) saves what waits, with the tapper, once', async () => {
     const ana = person();
     const queue = createServeQueue(() => undefined, 5_000);
-    queue.hold(TARGETS, ana.commands);
+    await queue.hold(TARGETS, ana.commands);
     queue.flush();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(ana.calls).toEqual([{ orderId: 'o1', lineIds: ['l1', 'l2'] }]);
@@ -72,7 +72,7 @@ describe('the served marks waiting out their Deshacer', () => {
         lineIds: targets.flatMap((t) => t.lineIds),
       });
     }, 5_000);
-    queue.hold(TARGETS, broken);
+    await queue.hold(TARGETS, broken);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(failed).toEqual([{ message: 'disk full', lineIds: ['l1', 'l2'] }]);
   });
@@ -90,7 +90,7 @@ describe('the served marks waiting out their Deshacer', () => {
     const queue = createServeQueue((_, targets) => {
       failed.push(targets.flatMap((t) => t.lineIds));
     }, 5_000);
-    queue.hold([...TARGETS, { orderId: 'o2', lineIds: ['l3'] }], firstBreaks);
+    await queue.hold([...TARGETS, { orderId: 'o2', lineIds: ['l3'] }], firstBreaks);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(saved).toEqual(['o2']);
     expect(failed).toEqual([['l1', 'l2']]);
@@ -109,7 +109,7 @@ describe('the served marks waiting out their Deshacer', () => {
     const queue = createServeQueue((_, targets) => {
       failed.push(targets.flatMap((t) => t.lineIds));
     }, 5_000);
-    queue.hold([...TARGETS, { orderId: 'o2', lineIds: ['l3'] }], throwsFirst);
+    await queue.hold([...TARGETS, { orderId: 'o2', lineIds: ['l3'] }], throwsFirst);
     queue.flush();
     await vi.advanceTimersByTimeAsync(0);
     expect(saved).toEqual(['o2']);
@@ -126,11 +126,11 @@ describe('the served marks waiting out their Deshacer', () => {
     };
     vi.setSystemTime(Date.parse('2026-12-26T20:00:00Z'));
     const queue = createServeQueue(() => undefined, 5_000);
-    queue.hold(TARGETS, commands);
+    await queue.hold(TARGETS, commands);
     await vi.advanceTimersByTimeAsync(5_000);
     // Leaving the floor saves at once, still with its own tap's time.
     vi.setSystemTime(Date.parse('2026-12-26T20:01:00Z'));
-    queue.hold(TARGETS, commands);
+    await queue.hold(TARGETS, commands);
     vi.setSystemTime(Date.parse('2026-12-26T20:01:03Z'));
     queue.flush();
     await vi.advanceTimersByTimeAsync(0);
@@ -146,7 +146,7 @@ describe('the served marks waiting out their Deshacer', () => {
       },
     };
     const queue = createServeQueue(() => undefined, 5_000);
-    queue.hold([{ orderId: 'o1', lineIds: ['l1'], remakeIds: ['r1'] }, ...TARGETS], commands);
+    await queue.hold([{ orderId: 'o1', lineIds: ['l1'], remakeIds: ['r1'] }, ...TARGETS], commands);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(named).toEqual([['r1'], undefined]);
   });

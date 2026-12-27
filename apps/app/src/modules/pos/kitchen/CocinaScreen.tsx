@@ -98,7 +98,8 @@ export function CocinaScreen() {
   // is done and the orders were not read again since the tap (the next read clears it).
   const [toggled, setToggled] = useState<ReadonlyMap<string, Toggle>>(() => new Map());
   // #1762: the end of each written "Listo"'s "Deshacer" time, by ticket; the tickets whose
-  // "Listo" is being written (a second tap meanwhile writes nothing); the screen is still up.
+  // "Listo" is being written; the screen is still up. A "Listo" on a ticket in either writes
+  // nothing, so "Deshacer" always takes back the only one this screen wrote.
   const timers = useRef(new Map<string, number>());
   const writing = useRef(new Set<string>());
   const alive = useRef(true);
@@ -199,7 +200,7 @@ export function CocinaScreen() {
   // again (no flicker back); then the list is the truth (#1712: another screen may have sent a
   // dish back meanwhile).
   async function ready(ticket: KitchenTicketView) {
-    if (writing.current.has(ticket.key)) return;
+    if (writing.current.has(ticket.key) || timers.current.has(ticket.key)) return;
     setError(null);
     writing.current.add(ticket.key);
     const readAtTap = ordersRef.current;
@@ -227,7 +228,7 @@ export function CocinaScreen() {
       ...all.filter((h) => h.ticket.key !== ticket.key),
       { ticket, title, over: false, read, eventId },
     ]);
-    window.clearTimeout(timers.current.get(ticket.key));
+    // Set in the same turn as `writing` was cleared: no tap falls in between.
     const timer = window.setTimeout(() => {
       timers.current.delete(ticket.key);
       setHeld((all) => overHeld(all, ticket.key));

@@ -15,8 +15,8 @@ import { navigation } from './shell-helpers';
 /**
  * #1762: "Lista para servir" on a table's tile is saved after its 5 s "Deshacer" (#1543: `served`
  * has no fact that undoes it), so a tablet that closed within those seconds lost the tap and the
- * chip came back. Now the tap is written down in the tablet's storage before the chip goes, and
- * saved when the tablet opens again. The reload here comes well within a second of the tap. What
+ * chip came back. Now the tap is written down in the tablet's database before the chip goes, and
+ * saved when the tablet opens again (once 8 s old). The reload here comes well within a second of the tap. What
  * this tablet sells stays on it (`keepSalesOnTablet`): the tap must survive on the tablet itself.
  */
 

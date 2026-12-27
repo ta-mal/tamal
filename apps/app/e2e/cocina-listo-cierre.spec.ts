@@ -19,8 +19,8 @@ import {
 const DISH = 'Gringa de pastor';
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 
-test('a "Listo" tapped just before the tablet closes stays done', async ({ page }) => {
-  test.setTimeout(120_000);
+/** A ticket of this test's own table on Chuy's Cocina, "Listo" tapped: its label. */
+async function listoTapped(page: Page): Promise<string> {
   await page.setViewportSize({ width: 1280, height: 800 });
   const label = await giveOwnTable(page);
   await keepSalesOnTablet(page);
@@ -43,12 +43,32 @@ test('a "Listo" tapped just before the tablet closes stays done', async ({ page 
   await ticket.getByRole('button', { name: /^Listo/ }).click();
   await expect(ticket).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible();
+  return label;
+}
 
-  // The tablet closes within the "Deshacer" seconds and opens again.
+/** The tablet closes and opens again: Chuy's PIN, Cocina read, its tickets of `label`. */
+async function reopened(page: Page, label: string) {
   await page.reload();
   await enter(page, 'Chuy', '4444');
   await expect(page.getByTestId('cocina')).toBeVisible();
-  await expect(page.getByTestId('cocina-ticket').filter({ hasText: label })).toHaveCount(0, {
-    timeout: 15_000,
-  });
+  // Cocina shows its count only once it read the orders ("Cargando…" before).
+  await expect(page.locator('.cocina-count')).toHaveText(/comanda/);
+  return page.getByTestId('cocina-ticket').filter({ hasText: label });
+}
+
+test('a "Listo" tapped just before the tablet closes stays done', async ({ page }) => {
+  test.setTimeout(120_000);
+  const label = await listoTapped(page);
+  // The tablet closes within the "Deshacer" seconds and opens again.
+  await expect(await reopened(page, label)).toHaveCount(0, { timeout: 15_000 });
+});
+
+test('a "Listo" taken back with "Deshacer" stays on Cocina after a close', async ({ page }) => {
+  test.setTimeout(120_000);
+  const label = await listoTapped(page);
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  const ticket = page.getByTestId('cocina-ticket').filter({ hasText: label });
+  await expect(ticket).toHaveCount(1);
+  // Closed right after: the recall was written on the tablet too.
+  await expect(await reopened(page, label)).toHaveCount(1);
 });

@@ -14,10 +14,16 @@ const TARGETS = [
 ];
 
 function keeper() {
-  const kept = new Map<string, HeldServe>();
+  const kept = new Map<string, Omit<HeldServe, 'device'>>();
   const keep: ServeKeep = {
-    put: (mark) => kept.set(mark.id, mark),
-    drop: (id) => kept.delete(id),
+    put: (mark) => {
+      kept.set(mark.id, mark);
+      return Promise.resolve();
+    },
+    drop: (id) => {
+      kept.delete(id);
+      return Promise.resolve();
+    },
   };
   return { kept, keep };
 }
@@ -46,7 +52,7 @@ describe('the served taps written down (#1762)', () => {
     const { kept, keep } = keeper();
     const ana = person();
     const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
-    queue.hold(TARGETS, ana.commands, 'ana');
+    await queue.hold(TARGETS, ana.commands, 'ana');
     const [mark] = [...kept.values()];
     expect(mark).toMatchObject({
       page: 'page-1',
@@ -72,7 +78,7 @@ describe('the served taps written down (#1762)', () => {
     const { kept, keep } = keeper();
     const ana = person();
     const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
-    const key = queue.hold(TARGETS, ana.commands, 'ana');
+    const key = await queue.hold(TARGETS, ana.commands, 'ana');
     expect(kept.size).toBe(1);
     expect(queue.undo(key)).toBe(true);
     expect(kept.size).toBe(0);
@@ -90,20 +96,52 @@ describe('the served taps written down (#1762)', () => {
       keep,
       'page-1',
     );
-    queue.hold(TARGETS, person(true).commands, 'ana');
+    await queue.hold(TARGETS, person(true).commands, 'ana');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(failed).toEqual(['o1', 'o2']);
     expect(kept.size).toBe(0);
-    queue.hold(TARGETS, person().commands, 'ana');
+    await queue.hold(TARGETS, person().commands, 'ana');
     queue.flush();
     await vi.advanceTimersByTimeAsync(0);
     expect(kept.size).toBe(0);
   });
 
-  it('writes nothing down without the tapper', () => {
+  it('writes nothing down without the tapper', async () => {
     const { kept, keep } = keeper();
     const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
-    queue.hold(TARGETS, person().commands);
+    await queue.hold(TARGETS, person().commands);
     expect(kept.size).toBe(0);
+  });
+
+  it('a tap it cannot write down is still held and saved, as before #1762', async () => {
+    const refused: ServeKeep = {
+      put: () => Promise.reject(new Error('not_saved')),
+      drop: () => Promise.reject(new Error('never called')),
+    };
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, refused, 'page-1');
+    const key = await queue.hold(TARGETS, ana.commands, 'ana');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ana.calls.map((c) => c.orderId)).toEqual(['o1', 'o2']);
+    expect(queue.undo(key)).toBe(false);
+  });
+
+  it('the floor leaving while a tap is written down saves it once written', async () => {
+    let written: () => void = () => undefined;
+    const slow: ServeKeep = {
+      put: () =>
+        new Promise<void>((resolve) => {
+          written = resolve;
+        }),
+      drop: () => Promise.resolve(),
+    };
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, slow, 'page-1');
+    const holding = queue.hold(TARGETS, ana.commands, 'ana');
+    queue.flush();
+    written();
+    await holding;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ana.calls.map((c) => c.orderId)).toEqual(['o1', 'o2']);
   });
 });

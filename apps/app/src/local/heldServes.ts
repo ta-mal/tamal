@@ -1,17 +1,26 @@
-import { browserKeyValue, type KeyValue } from '../print/config';
+import type { LocalDb } from '../db/types';
 import { uuidv7 } from './orderDocs';
+import { writable } from './orderStore';
 
 /**
  * #1762: the "Lista para servir" taps still in their 5 s "Deshacer" (#1543), written down in the
- * tablet's own storage at the tap, before the chip goes, so a tablet that closes, reloads or dies
- * within those seconds still saves them when it opens again. `served` is set once and has no fact
- * that undoes it, so the mark itself waits out the "Deshacer"; only the record of the tap is kept
- * here. Each order's mark carries its event id from the tap: saving it twice adds one event.
+ * tablet's own database (`serve_held`, beside its orders and their outbox) at the tap, before the
+ * chip goes, so a tablet that closes, reloads or dies within those seconds still saves them when
+ * it opens again (`HeldServes`). `served` is set once and has no fact that undoes it, so the mark
+ * itself waits out the "Deshacer"; only the record of the tap is kept here. Each order's mark
+ * carries its event id from the tap: saving it twice adds one event. Leaving the location empties
+ * the table (`clearLocal`).
  */
-const KEY = 'tamal.serve.held';
 
 /** This page load: a tap of another one (before a reload or a crash) is no floor's any more. */
 export const PAGE = uuidv7();
+
+/**
+ * How old another page's tap must be before this one saves it: past its 5 s "Deshacer" and a
+ * margin, so a second tab still open on the tablet keeps its own "Deshacer" (it saves its taps
+ * at 5 s and drops their records).
+ */
+export const LEFT_AFTER_MS = 8_000;
 
 export interface HeldTarget {
   orderId: string;
@@ -24,6 +33,8 @@ export interface HeldTarget {
 export interface HeldServe {
   id: string;
   page: string;
+  /** The device it was tapped on: a tablet paired again since saves none of it. */
+  device: string;
   /** Who tapped: the mark is saved in their name. */
   by: string;
   tappedAt: number;
@@ -50,6 +61,7 @@ function isHeld(raw: unknown): raw is HeldServe {
   return (
     typeof h.id === 'string' &&
     typeof h.page === 'string' &&
+    typeof h.device === 'string' &&
     typeof h.by === 'string' &&
     typeof h.tappedAt === 'number' &&
     Number.isFinite(h.tappedAt) &&
@@ -58,26 +70,69 @@ function isHeld(raw: unknown): raw is HeldServe {
   );
 }
 
-export function readHeldServes(store: KeyValue = browserKeyValue()): HeldServe[] {
+function parsed(doc: unknown): HeldServe | null {
   try {
-    const parsed: unknown = JSON.parse(store.get(KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter(isHeld) : [];
+    const raw: unknown = JSON.parse(String(doc));
+    return isHeld(raw) ? raw : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
-export function putHeldServe(mark: HeldServe, store: KeyValue = browserKeyValue()): void {
-  store.set(KEY, JSON.stringify([...readHeldServes(store).filter((h) => h.id !== mark.id), mark]));
+/** Every tap written down; a row that does not read as one is removed, never tried. */
+export async function readHeldServes(database: () => Promise<LocalDb>): Promise<HeldServe[]> {
+  const db = await database();
+  const rows = await db.query(`SELECT id, doc FROM serve_held`);
+  const held: HeldServe[] = [];
+  for (const row of rows) {
+    const id = String(row.id);
+    const mark = parsed(row.doc);
+    if (mark !== null && mark.id === id) held.push(mark);
+    else await db.batch([{ sql: `DELETE FROM serve_held WHERE id = ?`, params: [id] }]);
+  }
+  return held;
 }
 
-export function dropHeldServe(id: string, store: KeyValue = browserKeyValue()): void {
-  const all = readHeldServes(store);
-  const rest = all.filter((h) => h.id !== id);
-  if (rest.length !== all.length) store.set(KEY, JSON.stringify(rest));
+/** Written down before the chip goes; refused on a window that keeps no data (`not_saved`). */
+export async function putHeldServe(
+  database: () => Promise<LocalDb>,
+  mark: HeldServe,
+): Promise<void> {
+  const db = await writable(database);
+  await db.batch([
+    {
+      sql: `INSERT OR REPLACE INTO serve_held (id, doc) VALUES (?, ?)`,
+      params: [mark.id, JSON.stringify(mark)],
+    },
+  ]);
 }
 
-/** The taps a closed page left: saved once, when the tablet opens again. */
-export function leftByClosedPages(store: KeyValue = browserKeyValue()): HeldServe[] {
-  return readHeldServes(store).filter((h) => h.page !== PAGE);
+export async function dropHeldServe(database: () => Promise<LocalDb>, id: string): Promise<void> {
+  const db = await database();
+  await db.batch([{ sql: `DELETE FROM serve_held WHERE id = ?`, params: [id] }]);
+}
+
+/**
+ * The taps a closed page left on this device, saved once when the tablet opens again: `due`, past
+ * `LEFT_AFTER_MS`; `next`, when the youngest of the others is (null: none). A tap of another
+ * device (the tablet was paired again) is dropped here, never saved.
+ */
+export async function leftByClosedPages(
+  database: () => Promise<LocalDb>,
+  device: string,
+  now: number,
+): Promise<{ due: HeldServe[]; next: number | null }> {
+  const due: HeldServe[] = [];
+  let next: number | null = null;
+  for (const held of await readHeldServes(database)) {
+    if (held.page === PAGE) continue;
+    if (held.device !== device) {
+      await dropHeldServe(database, held.id);
+      continue;
+    }
+    const at = held.tappedAt + LEFT_AFTER_MS;
+    if (at <= now) due.push(held);
+    else next = next === null ? at : Math.min(next, at);
+  }
+  return { due, next };
 }

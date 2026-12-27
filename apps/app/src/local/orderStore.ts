@@ -2196,6 +2196,8 @@ export function createOrderCommands(
       onOrder(
         orderId,
         async (order, actor, db) => {
+          // Deliberately no `is_active` check: the tap happened while they worked; a person let
+          // go since still stands behind it (the server checks their PIN session at the tap).
           const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [by]);
           const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
           if (person === null || !hasPermission(person.permissions, 'pos.sell')) {
