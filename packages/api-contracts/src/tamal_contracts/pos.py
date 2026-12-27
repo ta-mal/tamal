@@ -584,6 +584,16 @@ class OrderEventKind(StrEnum):
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
     line_remade = "line_remade"
+    # Since v0.138.0 (#1658, proposed, recommended default): "Volver a cocina" on a ticket of
+    # Cocina's "Listas": a "Listo" taken back. `data` is `{station_id, event_ids}`: the station
+    # and the `kitchen_ready` events of the order it takes back (each id in its canonical form).
+    # Added like any event (union by id); the "Listo" it names is never rewritten, it only stops
+    # counting (`tamal_pos_core.kitchen_ready_lines`), so the ticket is back on Cocina and the
+    # floor no longer reads it ready. A later "Listo" is a new event and counts. Its `by` needs
+    # `pos.kitchen`, like "Listo": stored and flagged `permission_missing` without it, never
+    # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
+    # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
+    kitchen_recalled = "kitchen_recalled"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")

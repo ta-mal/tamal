@@ -8101,7 +8101,8 @@
           "served",
           "allergy_checked",
           "event_vouched",
-          "line_remade"
+          "line_remade",
+          "kitchen_recalled"
         ],
         "title": "OrderEventKind",
         "type": "string"

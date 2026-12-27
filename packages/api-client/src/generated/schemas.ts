@@ -2325,7 +2325,8 @@ export type OrderEventKind =
   | 'served'
   | 'allergy_checked'
   | 'event_vouched'
-  | 'line_remade';
+  | 'line_remade'
+  | 'kitchen_recalled';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
