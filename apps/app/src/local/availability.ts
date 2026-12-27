@@ -293,6 +293,7 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
       ]);
       // A refused mark stands for nothing: the next mark of the dish keeps its own clock
       // (a stamp the server called too far ahead would push a correct manager's mark there too).
+      // TODO: #1672 fall back to the last stamp the server accepted instead of forgetting it.
       const mine = stamped.get(db);
       if (mine?.get(itemId) === changedMs) mine.delete(itemId);
     }
