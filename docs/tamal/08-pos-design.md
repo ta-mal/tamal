@@ -585,6 +585,16 @@ the safe and a shortage shows at the close. A drop someone else made in her draw
 amount ("El monto se ve en el corte.") until the count. A manager keeps the chip and every amount.
 Entry in `docs/decisions/pos-sync.md` ("A cashier drops what she counts").
 
+Note, proposed (#1736 "caja-con-fondo", 2026-12-27, waiter loop r33, recommended default, design
+addition; ERMO did not answer): the line under Caja's title says who opened the drawer and when,
+"Abrió Beto a las 06:05 a. m.". Who may reopen also reads the float there, "Fondo inicial $500.00 ·
+abrió Beto 06:05 a. m.": with the movements listed below it, the float would give a cashier what the
+drawer should hold on a shift with no cash sale yet, so it follows the blind count above. A
+manager's Caja (also on the opening form) adds **Hoy trabajan: Ana, Beto, Chuy**, who typed a PIN at
+the location this business day, first in first, from the server, which answers only her; offline
+the row is not shown. It sits on Caja, the shift's screen, so Mesas keeps nothing new above the
+tables. Entry in `docs/decisions/pos-sync.md` ("Caja says who opened the drawer").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO
