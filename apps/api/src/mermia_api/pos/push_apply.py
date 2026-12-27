@@ -74,6 +74,7 @@ from tamal_contracts.sync import (
 from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
 from tamal_pos_core.carried_voids import fold_sources_needed
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
+from tamal_pos_core.dish_refund import refund_shift_ids
 from tamal_pos_core.fold_receipts import receipts_needed
 from tamal_pos_core.undo_charge import UNDO_CHARGE_REASON
 
@@ -319,6 +320,19 @@ def _merge_and_write(
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
+    # #1689: the drawers the dish refunds of the push's orders (and of their stored copies) name
+    # that are not loaded yet: only a shift of this location counts (another location's is in
+    # `elsewhere`, an unknown one nowhere), so a refund paid from neither is `sync_conflict`.
+    # TODO: #1699 check the named drawers exist without loading them, or cap how many are read.
+    refund_named = refund_shift_ids([*orders, *stored.orders.values()]) - stored.shifts.keys()
+    refund_held = (
+        push_store.load_documents(
+            conn, device.device_id, orders=(), shifts=sorted(refund_named, key=str),
+            cash_movements=(), pin_sessions=(),
+        ).shifts.keys()
+        if refund_named
+        else set()
+    )  # fmt: skip
     # #1444 review: a carried void is exempt only over a fold the server held, so the push reads
     # the bills behind the folds of the copies it may carry onto, at most `MAX_FOLD_SOURCES`, of
     # this location only (`app.pos_push_documents`; another location's is not read, refuses nil).
@@ -409,6 +423,8 @@ def _merge_and_write(
         cross_receipts=push_store.load_cross_receipts(conn, device.device_id, left_from | aimed_at),
         business_date_of=day_of,
         proof_keys=keys,
+        # #1689: a dish refund paid from no shift of this location is `sync_conflict`
+        refund_shifts=frozenset(stored.shifts) | frozenset(refund_held),
     )
     # Refused before writing: another place's document, a cash movement of another place's
     # shift, a stored document outside the limits.

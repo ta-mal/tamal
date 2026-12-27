@@ -805,9 +805,80 @@ def build_pin() -> str:
     return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
 
 
+REFUND_PIN_TARGET = TARGET.with_name("dish_refund_pin.json")
+
+
+def build_refund_pin() -> str:
+    """#1689 (proposed, v0.165.0): worked cases of `pin.dish_refund_authorization_message`, for
+    the tablet's `dishRefundAuthorizationMessage`: the quantities as a device writes them in
+    `data.items` (`1.000`, `0.250`), which the message signs in their shortest form."""
+    cases = []
+    for n, (digits, iterations) in enumerate(PIN_CASES, 1):
+        salt = bytes(range(n, n + pin.SALT_BYTES))
+        verifier_key = bytes((7 * n + i) % 256 for i in range(pin.KEY_BYTES))
+        proofs = pin.proof_key(verifier_key, pin.pin_key(digits, salt, iterations))
+        at = T0 + dt.timedelta(minutes=n, milliseconds=321 * n)
+        items = [
+            [(str(_id(2, n)), "1")],
+            [(str(_id(2, n)), "1.000"), (str(_id(3, n)), "0.250")],
+            [(str(_id(3, n)), "12")],
+        ][n - 1]
+        fields: dict[str, Any] = {
+            "staff_id": str(_id(7, n)),
+            "device_id": str(_id(8, n)),
+            "event_id": str(_id(4, n)),
+            "order_id": str(_id(1, n)),
+            "cycle": n - 1,
+            "payment_id": str(_id(6, n)),
+            "shift_id": str(_id(9, n)),
+            "items": [{"line_id": line_id, "qty": qty} for line_id, qty in items],
+            "amount": 2_700 * n + n,
+            "tip": [0, 750, 0][n - 1],
+            "reason_code": ["no_llego", "calidad", None][n - 1],
+            "at": at.isoformat(),
+            "at_ms": pin.instant_ms(at),
+        }
+        message = pin.dish_refund_authorization_message(
+            _id(7, n),
+            _id(8, n),
+            _id(4, n),
+            at,
+            order_id=_id(1, n),
+            cycle=fields["cycle"],
+            payment_id=_id(6, n),
+            shift_id=_id(9, n),
+            items=[(UUID(line_id), D(qty)) for line_id, qty in items],
+            amount=fields["amount"],
+            tip=fields["tip"],
+            reason_code=fields["reason_code"],
+        )
+        cases.append(
+            {
+                "pin": digits,
+                "proof_key_b64": pin.b64(proofs),
+                **fields,
+                "message": message.decode("ascii"),
+                "proof": pin.prove(proofs, message),
+            }
+        )
+    doc = {
+        "about": "#1689 (proposed, v0.165.0): the manager's PIN proof of a dish refunded on a "
+        "closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the "
+        "manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, "
+        "the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each "
+        "`line_id:qty` with the quantity in its shortest form, joined by commas, in the "
+        "event's order) and the reason (`-` for none), joined by line feeds. proof = "
+        "HMAC-SHA-256(proof_key, message), base64.",
+        "cases": cases,
+    }
+    return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+
+
 if __name__ == "__main__":
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     TARGET.write_text(build(), encoding="utf-8")
     print(f"wrote {TARGET} ({len(CASES)} cases)")
     PIN_TARGET.write_text(build_pin(), encoding="utf-8")
     print(f"wrote {PIN_TARGET} ({len(PIN_CASES)} cases)")
+    REFUND_PIN_TARGET.write_text(build_refund_pin(), encoding="utf-8")
+    print(f"wrote {REFUND_PIN_TARGET} ({len(PIN_CASES)} cases)")

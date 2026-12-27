@@ -638,6 +638,14 @@ class OrderEventKind(StrEnum):
     # is not the rule's (`tamal_pos_core.dish_refund`), is stored and flags the order
     # `sync_conflict`. The kitchen's cost stays (no void); the corte lists it
     # (`ShiftReport.dish_refunds`).
+    # Since v0.165.0 (#1689, proposed): the manager's proof signs the refund's money too
+    # (`tamal_contracts.pin.dish_refund_authorization_message`: the payment, the drawer, the
+    # dishes and their quantities, the amount, the tip and the reason), so a proof made for a
+    # small refund never passes for a bigger one; a proof that does not check (the v3 event
+    # message of an older tablet included) marks the event `unproven`, flags the order
+    # `identity_unverified` and its corte row `unverified`. A refund whose `data.shift_id` is not
+    # a shift of the order's location the server holds (or the push brings) flags the order
+    # `sync_conflict`, worked out again on every push of it.
     dish_refunded = "dish_refunded"
     # Since v0.160.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
@@ -729,7 +737,10 @@ class OrderEvent(Model):
         "`by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than "
         "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
         "counts toward who held the order (whose card tips are whose) only once an "
-        "`event_vouched` of the order that is not marked names it.",
+        "`event_vouched` of the order that is not marked names it. Since v0.165.0 (#1689, "
+        "proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` "
+        "when it arrived; a marked refund still counts as given (the money went) and its corte "
+        "row says `unverified`.",
     )
     waste_cost: NonNegativeCents | None = Field(
         default=None,
@@ -1576,6 +1587,14 @@ class DishRefund(Model):
         default=False,
         description="It gave back more than was left on its payment or of its dishes, or its "
         "amount is not the rule's: stored, flagged `sync_conflict`, for a manager.",
+    )
+    unverified: bool = Field(
+        default=False,
+        description="Since v0.165.0 (#1689, proposed): the server marked its event `unproven`: "
+        "the manager's PIN proof did not check for this refund's money and dishes, nobody "
+        "allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN "
+        "session). The money still left the drawer; `authorized_by` is what the device said, "
+        'not a proven manager. Printed "revisar", for a manager.',
     )
 
 

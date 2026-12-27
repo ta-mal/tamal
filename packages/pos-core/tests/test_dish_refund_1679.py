@@ -26,7 +26,6 @@ from pos_documents import (
     TABLE,
     WAITER,
     at,
-    authorization,
     discount,
     edit,
     event,
@@ -34,6 +33,7 @@ from pos_documents import (
     order,
     payment,
     pin_session,
+    refund_authorization,
     uid,
 )
 from test_drawer_cash_tips_1632 import _corte as _corte_collects
@@ -125,18 +125,17 @@ def _refund(
         cycle=doc.reopen_count,
     ).model_dump(mode="json")
     ev = event(100 + n, "dish_refunded", t=t, device=device, by=CASHIER, authorized_by=manager)
+    ev = ev.model_copy(update={"data": data, "reason_code": "no_llego"})
+    # #1689: the proof signs the refund's money and dishes (`refund_authorization`)
     proof = (
         None
         if manager is None
-        else authorization(
-            manager, "event", ev.id, t=t, device_id=UUID(int=20 + device),
-            event_kind="dish_refunded", order_id=doc.id,
+        else refund_authorization(
+            manager, ev, doc.id, device_id=UUID(int=20 + device),
             cycle=doc.reopen_count if cycle is None else cycle,
         )
     )  # fmt: skip
-    return ev.model_copy(
-        update={"data": data, "reason_code": "no_llego", "authorization_proof": proof}
-    )
+    return ev.model_copy(update={"authorization_proof": proof})
 
 
 def _with(doc: p.Order, *refunds: p.OrderEvent) -> p.Order:
