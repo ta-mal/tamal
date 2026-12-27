@@ -15,7 +15,8 @@ document, so any order of arrival ends the same.
   paid for, which a refund takes first.
 - **Over** (`standing_refunds`): a refund that names an unknown, voided or replaced dish, more of
   a dish than is left of it, a unit a courtesy freed (#1750, proposed, `takes_free`: a line made
-  free whole, or one past the units paid for; the rule gives it nothing), an unknown or reversed
+  free whole, or one past the units paid for; the rule gives it nothing, and unless it is over
+  for another reason too it still uses up the units paid for it covers), an unknown or reversed
   payment, more than is left on its payment
   (amount plus tip, less the earlier refunds on it), a tip that is not the payment's whole tip
   (or one already given back), or an `amount` that is not the rule's. It is stored and counted as
@@ -232,6 +233,7 @@ class Refund:
     over: bool
 
 
+# TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
 def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:
     lines = {
         str(line.id): LineFact(

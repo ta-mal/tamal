@@ -190,6 +190,7 @@ function reversedTipBlocks(report: ShiftReport): TicketBlock[] {
  * (proposed, "cortesia-cuantas"): with the units it freed beside the dish, as a void's and a
  * remake's ("A-0003 1 Gringa": one of two comped, #1744).
  */
+// TODO: #1785 print "1 de 2" (needs the line's quantity on the row) and "kg" for a weighed dish.
 function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const blocks: TicketBlock[] = [];
   for (const item of report.courtesy_items ?? []) {

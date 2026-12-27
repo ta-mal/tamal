@@ -250,6 +250,7 @@ export interface Refund {
   over: boolean;
 }
 
+// TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
 function factsOf(order: Order): {
   lines: Map<string, LineFact>;
   payments: Map<string, PaymentFact>;
