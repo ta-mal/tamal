@@ -31,6 +31,7 @@ IVA 16% incluido                         $101.92
 ------------------------------------------------
 Tarjeta 4821                             $400.00
    Propina                                $60.00
+   Cobrado                               $460.00
 Efectivo                                 $339.00
    Propina                                $40.00
    Recibido                              $400.00
