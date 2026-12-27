@@ -26,6 +26,7 @@ export function tableAllergyText(order: Pick<Order, 'events'> | null): string | 
  * Cocina and the kitchen paper. Marked, the header button reads "Alergia: Cacahuate" in red and
  * opens the same sheet to add more; nothing takes a mark off (the safe side).
  */
+// TODO: #1781 show the waiter that the kitchen checked the table's allergy.
 export function TableAllergyButton({
   order,
   pending = false,

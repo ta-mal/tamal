@@ -2143,6 +2143,7 @@ export function createOrderCommands(
         ),
       ),
 
+    // TODO: #1779 print an "ALERGIA EN LA MESA" slip for the dishes already sent.
     markTableAllergy: (orderId, input) =>
       selling(() => onOrder(orderId, (order, actor) => recordTableAllergy(order, input, actor))),
 
