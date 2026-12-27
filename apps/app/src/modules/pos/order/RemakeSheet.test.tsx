@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { toggleNote } from './noteParts';
 import { RemakeSheet, remakeInput } from './RemakeSheet';
+import { remakeToast } from './remakeStation';
 
 const html = () =>
   renderToStaticMarkup(
@@ -84,6 +85,20 @@ describe('the remake sheet of a combo with a part at Barra (#1725)', () => {
     expect(sheet({ id: 'l3', name: 'Taco', station_id: 'c' } as OrderLine)).not.toContain(
       '¿Qué se rehace?',
     );
+  });
+
+  // #1757 (waiter loop r36): the sheet and the toast named "cocina" for a part made at the bar.
+  it('a drink made at Barra says Barra, never cocina, in the sheet and the toast', () => {
+    const drink = { id: 'l4', name: 'Agua de jamaica', station_id: 'b' } as OrderLine;
+    const markup = sheet(drink);
+    expect(markup).toContain('Se manda otra vez a Barra. El precio no cambia.');
+    expect(markup).toContain('Enviar a Barra');
+    expect(markup).not.toContain('cocina');
+    expect(remakeToast(drink, {}, STATIONS)).toBe('Rehacer enviado a Barra.');
+    expect(remakeToast(combo, { stationId: 'b' }, STATIONS)).toBe('Rehacer enviado a Barra.');
+    // The kitchen keeps its words, and so does a tablet that does not know the station.
+    expect(remakeToast(combo, {}, STATIONS)).toBe('Rehacer enviado a cocina.');
+    expect(remakeToast(drink, {}, [])).toBe('Rehacer enviado a cocina.');
   });
 
   it('remaking the drink hands over Barra', () => {

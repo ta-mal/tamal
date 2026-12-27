@@ -505,6 +505,22 @@ rule), so every waiter's tablet shows it at its next pull: the tile goes grey an
 wears "Agotado" (5.2, section 9). A waiter or cashier on Cocina sees no Agotar (no `pos.sold_out`):
 they still mark from the menu card with a manager's PIN (decision D4).
 
+### 5.12 Ventas de hoy (manager)
+
+Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
+approved design). A manager on the tablet could not see how the day was going without the back
+office. The POS rail gets a place **Ventas de hoy** for whoever may reopen (owner, admin, manager;
+never a cashier, a waiter, a cook or support), after the business areas so the phone's bar keeps
+Mesas, Caja and Mi turno: 1 tap from any screen. It shows the business day ("Día de trabajo:
+sábado, 27 de diciembre"), the total sold so far with "N cuentas cobradas" and "Propinas $X", a
+bar list "Por hora" (each hour's amount, the bar as long as its share of the best hour) and a list
+"Por mesero" (each waiter's sales, "N cuentas, propinas $X"). It reads `GET /v1/reports/sales`
+with no dates, so the server picks the business day by its corte boundary, never the tablet's
+clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
+so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
+says so ("Sin conexión: estas son las ventas de las 14:05."). It is not the ERP's Reportes: no
+ranges, no export, no other grouping.
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a

@@ -1,0 +1,179 @@
+"""#1757 (v0.177.0, proposed, recommended default "ventas-hoy"; waiter loop r36): `GET
+/v1/reports/sales` by hour and by waiter, for a manager's "Ventas de hoy" on the tablet
+(docs/tamal/03-api-contract.md, "Today's sales"). Signature copied from apps/mock-api
+`routes_erp.py`.
+
+- **The server decides who is told**: `reports.read` (an owner, an admin, a manager, also in a
+  PIN session's token; support); a cashier, a waiter or a cook is `403` before anything is read.
+- **The server decides which day**: with no `start` and `end`, the location's business day of
+  the server's clock (its time zone and `business_day_cutoff`, the corte's boundary); the bills
+  are those whose `business_date` the server set on that day at their first push.
+- The location is read as the person, so row-level security decides it (a PIN session sees
+  only its device's location): one it does not see is `404`, as another tenant's is. Then, as
+  the backend, the bills of those days at that location and the names of their people;
+  `tamal_pos_core.day_sales` adds them up, as the mock does. Nothing here writes.
+"""
+
+import datetime as dt
+import logging
+from typing import Annotated
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Query
+
+from mermia_api.pos import order_reads
+from tamal_contracts import finance as f
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse
+from tamal_contracts.permissions import Permission as P
+from tamal_contracts.pos import Order, OrderEventKind
+from tamal_pos_core import day_sales
+from tamal_pos_core.context import business_date
+from tamal_pos_core.hand_overs import canonical_staff
+
+from .core import perm
+from .errors import ApiError, not_found, unavailable
+from .session import UserSession
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(tags=["Reports"])
+
+BACKEND_ROLE = "service_role"
+STATEMENT_TIMEOUT = "10s"
+RETRY_AFTER = 5
+MAX_DAYS = 7
+"""The most business days one answer reads the bills of (each bill is a whole document)."""
+
+_ORDERS = """
+select o.id, app.pos_order_document(o.tenant_id, o.id)::text,
+       exists (select 1 from public.sale_ticket t
+               where t.tenant_id = o.tenant_id and t.voids_only
+                 and t.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id))
+from public.pos_order o
+where o.tenant_id = %(tenant)s and o.location_id = %(location)s
+  and o.business_date between %(start)s and %(end)s
+order by o.id
+"""
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def _refused(field: str, message: str, message_es: str) -> ApiError:
+    return ApiError(
+        422,
+        ErrorCode.validation_error,
+        message,
+        message_es,
+        details=[ErrorDetail(field=field, message="refused")],
+    )
+
+
+@router.get(
+    "/reports/sales",
+    summary="Sales grouped one way",
+    responses={
+        404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
+        422: {"model": ErrorResponse, "description": "`validation_error`."},
+    },
+    **perm(P.reports_read),
+)
+def get_sales_report(
+    s: UserSession,
+    group_by: Annotated[f.SalesGroupBy, Query()],
+    start: Annotated[
+        dt.date | None,
+        Query(description="First business date, inclusive. Left out with `end`: today."),
+    ] = None,
+    end: Annotated[
+        dt.date | None,
+        Query(description="Last business date, inclusive. Left out with `start`: today."),
+    ] = None,
+    location_id: Annotated[
+        UUID | None, Query(description="None = every location you can see.")
+    ] = None,
+) -> f.SalesReport:
+    s.require(P.reports_read)
+    if (start is None) != (end is None):
+        raise _refused(
+            "start" if start is None else "end",
+            "Send start and end together, or neither.",
+            "Indica las dos fechas, o ninguna para hoy.",
+        )
+    # TODO: #1757 the other groupings (day, item, category, payment_method, channel) from the
+    # sales facts; until then only the POS bills' hour and staff are answered.
+    if group_by not in day_sales.GROUPS:
+        raise _refused(
+            "group_by",
+            "Only hour and staff are grouped on this server for now.",
+            "Por ahora solo se agrupa por hora o por mesero.",
+        )
+    location, zone, cutoff = _location(s, location_id)
+    if start is None or end is None:
+        start = end = business_date(_now(), zone, cutoff)
+    if end < start or (end - start).days >= MAX_DAYS:
+        raise _refused(
+            "end",
+            f"The days must be in order and at most {MAX_DAYS}.",
+            f"Pide de 1 a {MAX_DAYS} días, la fecha final después de la inicial.",
+        )
+    s.conn.execute(f"set local role {BACKEND_ROLE}")
+    s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+    try:
+        rows = s.conn.execute(
+            _ORDERS,
+            {"tenant": s.caller.tenant_id, "location": location, "start": start, "end": end},
+        ).fetchall()
+        orders = [o for r in rows if (o := order_reads._parsed(Order, r[0], r[1])) is not None]
+        names = order_reads.staff_names(s.conn, s.caller.tenant_id, sorted(_people(orders)))
+    except psycopg.errors.QueryCanceled:
+        log.warning("sales report: a read ran past %s, answered 503", STATEMENT_TIMEOUT)
+        raise unavailable(RETRY_AFTER) from None
+    s.conn.execute("set local role authenticated")
+    lines, total = day_sales.day_sales(
+        orders,
+        group_by=group_by,
+        start=start,
+        end=end,
+        timezone=zone,
+        names=names,
+        voids_only={r[0] for r in rows if r[2]},
+    )
+    return f.SalesReport(
+        location_id=location, start=start, end=end, group_by=group_by, rows=lines, total=total
+    )
+
+
+def _location(s: UserSession, location_id: UUID | None) -> tuple[UUID, str, dt.time]:
+    """The location asked, or the only one the caller sees, read as the person (row-level
+    security decides); its time zone and cutoff. Another is `404`; none named while the caller
+    sees more than one is `422`."""
+    rows = s.conn.execute(
+        "select id, timezone, business_day_cutoff from public.location order by id"
+    ).fetchall()
+    if location_id is not None:
+        rows = [r for r in rows if r[0] == location_id]
+    if not rows:
+        raise not_found("location")
+    if len(rows) > 1:
+        raise _refused(
+            "location_id",
+            "Name the location: you can see more than one.",
+            "Elige la sucursal.",
+        )
+    return rows[0][0], str(rows[0][1]), rows[0][2]
+
+
+def _people(orders: list[Order]) -> set[UUID]:
+    """Everyone a row may name: who opened each bill and whom a hand-over gave it to."""
+    found: set[UUID] = set()
+    for o in orders:
+        found.add(o.opened_by)
+        for e in o.events:
+            if e.kind is OrderEventKind.waiter_changed:
+                who = canonical_staff(e.data.get("to"))
+                if who is not None:
+                    found.add(who)
+    return found

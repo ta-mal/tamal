@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.171.0** (`API_VERSION` 0.171.0; v0.171.0, 2026-12-27, #1725, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.177.0** (`API_VERSION` 0.177.0; v0.177.0, 2026-12-27, #1757, proposed, recommended
+default (waiter loop r36) "ventas-hoy": additive, `GET /v1/reports/sales` takes `start` and `end` together or neither (then the
+location's business day now, by the server's clock and the corte's cutoff), and `group_by` `hour` and `staff` are worked out
+from the POS bills (a manager's "Ventas de hoy" on the tablet), see "Today's sales"; no migration; minimum app unchanged
+(0.27.0); 0.171.0 (#1725) is on main and open PRs #1735, #1749, #1752, #1746 and #1759 claim 0.172.0 to 0.176.0, so this takes
+0.177.0; v0.171.0, 2026-12-27, #1725, proposed, recommended
 default (waiter loop r31) "combo-por-estacion": additive, a modifier option may name the station its part goes to
 (`ModifierOption.station_id`, `ModifierOptionInput.station_id`: one of the tenant's stations, else `422 options`; null: the
 dish's station) and a line's modifier carries it when it differs from the station the dish goes to on the selling device
@@ -1164,6 +1169,21 @@ day, else the general `card_fee_pct`).
 | GET | `/v1/reports/dashboard` | The owner's home screen in one call | `finance.read` |
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
 | GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
+
+Today's sales (v0.177.0, #1757, proposed, recommended default "ventas-hoy", waiter loop r36): `GET /v1/reports/sales` takes
+`start` and `end` together, or neither; one alone is `422 validation_error`. With neither, the days are the location's business
+day now: the server's clock in the location's time zone with its `business_day_cutoff` (the corte's boundary, so 1 a.m. is still
+the evening before), never a device's clock; the answer's `start` and `end` name it. For `hour` and `staff`, a caller who can
+see more than one location names one (`location_id`, else `422`). `group_by` `hour` and `staff` are worked out from the POS bills whose server-set
+`business_date` is in the days (`tamal_pos_core.day_sales`, held bills included, as on the corte): a closed bill that counts as
+a ticket is a sale of its `totals.total` (no tip). `hour`: one row per local hour a bill closed in, `key` `2026-12-27T23:00`,
+`label` `23:00`, in time order across midnight, no `tips`. `staff`: the bill's total split by who held the table at each payment
+(the hand-overs the server verified, as "Mi turno"), `tickets` the bills each person held when they closed, `tips` the tips of
+every standing payment of the days' bills to who held the table when it was taken; `key` the person's id, `label` the name; the
+biggest sale first. Rows carry no voids, and a person's row no discounts; the total carries both, and on a day one shift sold
+the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
+reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
+at most 7 days and refuses the other groupings with `422` until they are built.
 
 **Alerts**
 
