@@ -145,10 +145,17 @@ def test_reads_show_an_ended_por_hoy_for_sale_and_putting_it_back_forgets_it() -
         assert (read["is_available"], read["sold_out"]) == (True, None)
         device = next(m for m in STATE.menu_items() if m.id == DISH)
         assert (device.is_available, device.sold_out) == (True, None)
+        stored = next(m for m in STATE.full_menu() if m.id == DISH)
+        clock = STATE.availability_clock.get(DISH)
+        renamed = client.patch(f"/v1/menu/items/{DISH}", json={"name": stored.name})
+        assert (renamed.json()["is_available"], renamed.json()["sold_out"]) == (True, None)
+        # "hay" over a dish that already reads for sale changes nothing, as the database does
         changed = client.patch(f"/v1/menu/items/{DISH}", json={"is_available": True})
         assert changed.status_code == 200, changed.text
-        stored = next(m for m in STATE.full_menu() if m.id == DISH)
-        assert (stored.is_available, stored.sold_out) == (True, None)
+        assert (changed.json()["is_available"], changed.json()["sold_out"]) == (True, None)
+        after = next(m for m in STATE.full_menu() if m.id == DISH)
+        assert (after.is_available, after.sold_out) == (stored.is_available, stored.sold_out)
+        assert STATE.availability_clock.get(DISH) == clock
     finally:
         _restore()
 
