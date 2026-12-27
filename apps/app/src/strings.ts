@@ -238,6 +238,15 @@ export function formatCentavos(centavos: number): string {
 
 const FRACTIONS: Readonly<Record<number, string>> = { 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
 
+/** #1632, #1708: a Caja row's title by the one kind of tips it pays ("mixed": several). */
+const TIP_KIND_TITLE: Readonly<Record<'card' | 'cash' | 'transfer' | 'other' | 'mixed', string>> = {
+  card: 'Propinas con tarjeta',
+  cash: 'Propinas en efectivo',
+  transfer: 'Propinas por transferencia',
+  other: 'Propinas con otra forma de pago',
+  mixed: 'Propinas',
+};
+
 /** #1618: one check's part of a dish `parts` checks share: "½", "⅓", then "1/7". */
 export function shareFraction(parts: number): string {
   return FRACTIONS[parts] ?? `1/${String(parts)}`;
@@ -1735,6 +1744,15 @@ export const S = {
         `Propinas en efectivo en caja: ${amount}, te las paga el cajero`,
       drawerCashTipsPaid: (amount: string) =>
         `Propinas en efectivo en caja: ${amount}, ya te las pagó`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1708 "spei-caja"): a tip paid by
+      // transfer, voucher or "Otro" is in the restaurant's bank; the cashier pays it like a card's
+      transferTipsOwed: (amount: string) =>
+        `Propinas por transferencia: ${amount}, te las paga el cajero al recibir`,
+      transferTipsPaid: (amount: string) => `Propinas por transferencia: ${amount}, ya te las pagó`,
+      otherTipsOwed: (amount: string) =>
+        `Propinas con otra forma de pago: ${amount}, te las paga el cajero al recibir`,
+      otherTipsPaid: (amount: string) =>
+        `Propinas con otra forma de pago: ${amount}, ya te las pagó`,
       // DECISION (proposed, recommended default, 2026-12-26, #1592 "pagada-sin-ganar"): a tip
       // the cashier paid her whose payment was refunded since stays hers until the manager says
       paidReversedTips: (amount: string, folios: readonly string[]) =>
@@ -1877,19 +1895,18 @@ export const S = {
       // tips taken at the register on her tables, in the same tap; the row names what it pays
       handInPayCashTips: (amount: string) =>
         `Al recibir, págale ${amount} de propinas en efectivo que entraron al cajón.`,
-      tipsOnlyOwed: (name: string, kinds: 'card' | 'cash' | 'both') =>
-        kinds === 'card'
-          ? `Propinas con tarjeta: ${name}`
-          : kinds === 'cash'
-            ? `Propinas en efectivo: ${name}`
-            : `Propinas: ${name}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1708 "spei-caja"): and her transfer,
+      // voucher and "Otro" tips, each kind on its own line, in the same tap
+      handInPayTransferTips: (amount: string) =>
+        `Al recibir, págale ${amount} de propinas por transferencia del cajón.`,
+      handInPayOtherTips: (amount: string) =>
+        `Al recibir, págale ${amount} de propinas con otra forma de pago del cajón.`,
+      // a row of one kind of tips names it; of several, "Propinas"
+      tipsOnlyOwed: (name: string, kind: 'card' | 'cash' | 'transfer' | 'other' | 'mixed') =>
+        `${TIP_KIND_TITLE[kind]}: ${name}`,
       payTips: 'Pagar',
-      payTipsAria: (name: string, kinds: 'card' | 'cash' | 'both') =>
-        kinds === 'card'
-          ? `Pagar las propinas con tarjeta de ${name}`
-          : kinds === 'cash'
-            ? `Pagar las propinas en efectivo de ${name}`
-            : `Pagar las propinas de ${name}`,
+      payTipsAria: (name: string, kind: 'card' | 'cash' | 'transfer' | 'other' | 'mixed') =>
+        `Pagar las ${TIP_KIND_TITLE[kind].toLowerCase()} de ${name}`,
       tipPayout: 'Propinas pagadas a mesero',
       tipPayoutReason: 'Pago a mesero',
       // DECISION (proposed, recommended default, 2026-12-25, #1511 "cualquier-turno"): her tablet

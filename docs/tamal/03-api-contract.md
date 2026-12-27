@@ -1,12 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.162.0** (`API_VERSION` 0.162.0; v0.162.0, 2026-12-27, #1714, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.163.0** (`API_VERSION` 0.163.0; v0.163.0, 2026-12-27, #1714, proposed, recommended
 default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
 back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
 not voided and not replaced, so a send wins over a hold in any order of arrival; section 5.13; migration
-`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.22.0 (an older tablet ignores
-`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.21.0 is #1649's); 0.157.0, 0.159.0 and
-0.161.0 are named by open PRs #1700, #1703 and #1710, so this takes 0.162.0; v0.160.0, 2026-12-27, #1649, proposed, recommended default
+`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.23.0 (an older tablet ignores
+`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.21.0 is #1649's, 0.22.0 is named by open PR
+#1715); 0.161.0 (#1710) is on main and open PRs #1700, #1703 and #1715 claim 0.157.0, 0.159.0 and 0.162.0, so this takes
+0.163.0; v0.161.0, 2026-12-27, #1708, proposed, recommended
+default "spei-caja" (waiter loop r27, extends #1576 and #1632): rule text only, no field or route change: a tip paid by
+`transfer`, `voucher` or `other` is owed to the waiter like a card tip (`tip_payout.owed_by_drawer`), so a `tip_payout` pays
+it, `ShiftReport.tips_owed_to_waiters` counts it and a payout naming it is no longer `tip_not_theirs`; a `qr` tip is not
+(yet); shared corte vector `drawer_tips_not_cash`; no migration; minimum app unchanged (0.21.0); 0.160.0 (#1649) is on main
+and open PRs #1700 and #1703 claim 0.157.0 and 0.159.0, so this takes 0.161.0 (it was 0.157.0);
+v0.160.0, 2026-12-27, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
@@ -1313,7 +1320,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.162.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.163.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -3571,7 +3578,7 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
 
-### 5.13 A dish kept back from Enviar, "En espera" (v0.162.0, #1714, proposed, recommended default "en-espera")
+### 5.13 A dish kept back from Enviar, "En espera" (v0.163.0, #1714, proposed, recommended default "en-espera")
 
 A waiter keeps a dish back from the send (the mains while the starters go): the device writes
 `OrderLine.held: true` and moves `changed_at.hold`; letting it go writes `false` with a new clock.

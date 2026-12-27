@@ -90,6 +90,8 @@ describe('a cash tip taken at the register on a waiter’s table (#1632)', () =>
         amount: TIP,
         card: 0,
         cash: TIP,
+        transfer: 0,
+        other: 0,
         owed: [{ id: payId, tip: TIP }],
       },
     ]);

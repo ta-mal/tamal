@@ -77,6 +77,31 @@ export function MineScreen() {
             {T.drawerCashTipsPaid(formatCentavos(shift.drawerCashTipsPaid))}
           </p>
         ),
+        // #1708 (proposed, "spei-caja"): transfer, voucher and "Otro" tips, paid like card tips
+        shift.transferTipsOwed > 0 && (
+          <p key="transfer" className="mine-tip-line" data-testid="mine-transfer-tips-owed">
+            {T.transferTipsOwed(formatCentavos(shift.transferTipsOwed))}
+          </p>
+        ),
+        shift.transferTipsPaid > 0 && (
+          <p
+            key="transfer-paid"
+            className="mine-tip-line is-done"
+            data-testid="mine-transfer-tips-paid"
+          >
+            {T.transferTipsPaid(formatCentavos(shift.transferTipsPaid))}
+          </p>
+        ),
+        shift.otherTipsOwed > 0 && (
+          <p key="other" className="mine-tip-line" data-testid="mine-other-tips-owed">
+            {T.otherTipsOwed(formatCentavos(shift.otherTipsOwed))}
+          </p>
+        ),
+        shift.otherTipsPaid > 0 && (
+          <p key="other-paid" className="mine-tip-line is-done" data-testid="mine-other-tips-paid">
+            {T.otherTipsPaid(formatCentavos(shift.otherTipsPaid))}
+          </p>
+        ),
       ]
     : [];
   // #1592 (proposed, "pagada-sin-ganar"): a tip paid her whose payment was refunded since, in

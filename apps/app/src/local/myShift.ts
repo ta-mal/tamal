@@ -143,6 +143,12 @@ export interface MyShift {
   drawerCashTipsOwed: Centavos;
   /** #1632: those a cashier already paid her from the drawer. */
   drawerCashTipsPaid: Centavos;
+  /** #1708 (proposed, "spei-caja"): her transfer tips today the cashier pays at "Recibir". */
+  transferTipsOwed: Centavos;
+  transferTipsPaid: Centavos;
+  /** #1708: her voucher and "Otro" tips today, the same way. */
+  otherTipsOwed: Centavos;
+  otherTipsPaid: Centavos;
   /**
    * #1592 (proposed, "pagada-sin-ganar"): her tips a cashier paid her whose payment was refunded
    * or reversed since: she has them, no longer earned, and a manager decides. Shown whatever
@@ -352,6 +358,10 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     cardTipsPaid: tips.cardPaid,
     drawerCashTipsOwed: tips.drawerCashOwedTotal,
     drawerCashTipsPaid: tips.drawerCashPaid,
+    transferTipsOwed: tips.transferOwedTotal,
+    transferTipsPaid: tips.transferPaid,
+    otherTipsOwed: tips.otherOwedTotal,
+    otherTipsPaid: tips.otherPaid,
     paidReversedTips: tips.paidReversedTotal,
     paidReversedFolios: [...new Set(tips.paidReversed.map((r) => r.folio))],
   };
