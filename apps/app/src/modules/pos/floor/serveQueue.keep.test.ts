@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HeldServe } from '../../../local/heldServes';
+import { createServeQueue, type ServeCommands, type ServeKeep } from './serveQueue';
+
+/**
+ * #1762: a "Lista para servir" tap is written down before the chip goes, with its tapper, its
+ * tap's time and an event id per order, so a tablet that closes within the 5 s "Deshacer" saves
+ * it when it opens again; the record goes once the save settled or "Deshacer" dropped the tap.
+ */
+
+const TARGETS = [
+  { orderId: 'o1', lineIds: ['l1'] },
+  { orderId: 'o2', lineIds: ['l2'], remakeIds: ['r2'] },
+];
+
+function keeper() {
+  const kept = new Map<string, HeldServe>();
+  const keep: ServeKeep = {
+    put: (mark) => kept.set(mark.id, mark),
+    drop: (id) => kept.delete(id),
+  };
+  return { kept, keep };
+}
+
+function person(fail = false) {
+  const calls: { orderId: string; eventId: string | undefined }[] = [];
+  const commands: ServeCommands = {
+    markServed: (orderId, _lineIds, _tappedAt, _remakeIds, eventId) => {
+      calls.push({ orderId, eventId });
+      return fail ? Promise.reject(new Error('disk full')) : Promise.resolve();
+    },
+  };
+  return { calls, commands };
+}
+
+describe('the served taps written down (#1762)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-27T20:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is written at the tap with its tapper, time and event ids, which the save uses', async () => {
+    const { kept, keep } = keeper();
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
+    queue.hold(TARGETS, ana.commands, 'ana');
+    const [mark] = [...kept.values()];
+    expect(mark).toMatchObject({
+      page: 'page-1',
+      by: 'ana',
+      tappedAt: Date.parse('2026-12-27T20:00:00Z'),
+      targets: [
+        { orderId: 'o1', lineIds: ['l1'] },
+        { orderId: 'o2', lineIds: ['l2'], remakeIds: ['r2'] },
+      ],
+    });
+    const ids = mark?.targets.map((t) => t.eventId) ?? [];
+    expect(new Set(ids).size).toBe(2);
+    expect(ana.calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ana.calls).toEqual([
+      { orderId: 'o1', eventId: ids[0] },
+      { orderId: 'o2', eventId: ids[1] },
+    ]);
+    expect(kept.size).toBe(0);
+  });
+
+  it('"Deshacer" drops the record with the tap', async () => {
+    const { kept, keep } = keeper();
+    const ana = person();
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
+    const key = queue.hold(TARGETS, ana.commands, 'ana');
+    expect(kept.size).toBe(1);
+    expect(queue.undo(key)).toBe(true);
+    expect(kept.size).toBe(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ana.calls).toEqual([]);
+  });
+
+  it('a failed save drops the record too (the error shows), and so does leaving the floor', async () => {
+    const { kept, keep } = keeper();
+    const failed: string[] = [];
+    const queue = createServeQueue(
+      (_, targets) => failed.push(...targets.map((t) => t.orderId)),
+      5_000,
+      Date.now,
+      keep,
+      'page-1',
+    );
+    queue.hold(TARGETS, person(true).commands, 'ana');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(failed).toEqual(['o1', 'o2']);
+    expect(kept.size).toBe(0);
+    queue.hold(TARGETS, person().commands, 'ana');
+    queue.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kept.size).toBe(0);
+  });
+
+  it('writes nothing down without the tapper', () => {
+    const { kept, keep } = keeper();
+    const queue = createServeQueue(() => undefined, 5_000, Date.now, keep, 'page-1');
+    queue.hold(TARGETS, person().commands);
+    expect(kept.size).toBe(0);
+  });
+});

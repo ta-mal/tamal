@@ -406,13 +406,29 @@ export interface OrderCommands {
    * #1550: `tappedAt` is when the chip was tapped (saved up to 5 s later, after "Deshacer"): the
    * event takes it, so the tapper's PIN session window is read at the tap; never later than now.
    * #1685: `remakeIds`, the REHACERs it serves of a dish a "Rehacer" replaced (`remake_ids`).
+   * #1762: `eventId`, made at the tap: an order that already has that event is left as it is.
    */
   markServed(
     orderId: string,
     lineIds: readonly string[],
     tappedAt?: number,
     remakeIds?: readonly string[],
+    eventId?: string,
   ): Promise<Order>;
+  /**
+   * #1762: a "Lista para servir" tap a closed page wrote down (`heldServes`) and could not save,
+   * saved by the device when the tablet opens again: in the tapper's name (`by`, who must hold
+   * `pos.sell` on this tablet's staff list), at the tap's time, with the tap's event id, so a tap
+   * that was saved after all adds nothing.
+   */
+  saveHeldServedForDevice(mark: {
+    orderId: string;
+    lineIds: readonly string[];
+    remakeIds?: readonly string[] | undefined;
+    eventId: string;
+    by: string;
+    tappedAt: number;
+  }): Promise<Order>;
   /**
    * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
    * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
@@ -2160,7 +2176,7 @@ export function createOrderCommands(
       }
     },
 
-    markServed: (orderId, lineIds, tappedAt, remakeIds) =>
+    markServed: (orderId, lineIds, tappedAt, remakeIds, eventId) =>
       selling(() =>
         onOrder(
           orderId,
@@ -2170,9 +2186,25 @@ export function createOrderCommands(
               lineIds,
               tappedAt === undefined ? actor : { ...actor, now: Math.min(tappedAt, actor.now) },
               remakeIds,
+              eventId,
             ),
           false,
         ),
+      ),
+
+    saveHeldServedForDevice: ({ orderId, lineIds, remakeIds, eventId, by, tappedAt }) =>
+      onOrder(
+        orderId,
+        async (order, actor, db) => {
+          const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [by]);
+          const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+          if (person === null || !hasPermission(person.permissions, 'pos.sell')) {
+            throw new PosError('sell_permission_missing', 'the person who tapped may not sell');
+          }
+          const tapper = { by, deviceId: actor.deviceId, now: Math.min(tappedAt, actor.now) };
+          return recordServed(order, lineIds, tapper, remakeIds, eventId);
+        },
+        false,
       ),
 
     setName: (orderId, name) =>
@@ -3162,11 +3194,11 @@ export function useOrderCommands(): OrderCommands | null {
 /**
  * The device's own commands, for what the tablet does by itself with nobody logged in (the
  * scheduled kitchen tickets, #1649). It holds no permission and hands out only
- * `printHeldKitchenForDevice`.
+ * `printHeldKitchenForDevice` and `saveHeldServedForDevice` (#1762).
  */
 export function useDeviceOrderCommands(
   deviceId: string | null,
-): Pick<OrderCommands, 'printHeldKitchenForDevice'> | null {
+): Pick<OrderCommands, 'printHeldKitchenForDevice' | 'saveHeldServedForDevice'> | null {
   return useMemo(
     () =>
       deviceId === null

@@ -1,13 +1,20 @@
+import type { HeldServe } from '../../../local/heldServes';
+import { uuidv7 } from '../../../local/orderDocs';
+
 /**
  * #1543: the "Lista para servir" taps waiting out their "Deshacer". A tap hides the chip at once,
  * but the `served` mark is saved only after `delayMs`: a set-once fact has no undo once written
- * (Cocina's "Listo" works the same, #1425). Each mark is saved with the commands of the person
- * who tapped, kept at the tap: one who signs in within the window does not take it, and a lock
- * that drops the floor's commands does not lose it. No React here, so it is tested on its own.
+ * (Cocina's "Listo" worked the same until #1762). Each mark is saved with the commands of the
+ * person who tapped, kept at the tap: one who signs in within the window does not take it, and a
+ * lock that drops the floor's commands does not lose it. No React here, so it is tested on its own.
  *
  * #1550: each mark carries the time of its tap, not of its save, so a PIN session that ends
  * inside the 5 s still stands behind it on the server. A table with several orders saves each on
  * its own: one that fails does not stop the others, and only its dishes come back.
+ *
+ * #1762: each tap is also written down (`keep`, the tablet's own storage) before the chip goes,
+ * with the tapper and an event id per order, so a tablet that closes within the 5 s saves it when
+ * it opens again (`HeldServes`); the record goes once the save settled or "Deshacer" dropped it.
  */
 
 export interface ServeTarget {
@@ -24,12 +31,23 @@ export interface ServeCommands {
     lineIds: readonly string[],
     tappedAt?: number,
     remakeIds?: readonly string[],
+    /** #1762: the event's id, made at the tap: a second save of it adds nothing. */
+    eventId?: string,
   ): Promise<unknown>;
 }
 
+/** #1762: where the taps are written down until saved (`heldServes`). */
+export interface ServeKeep {
+  put(mark: HeldServe): void;
+  drop(id: string): void;
+}
+
 export interface ServeQueue {
-  /** Holds one tap's marks; they are saved after the delay unless `undo` drops them first. */
-  hold(targets: readonly ServeTarget[], by: ServeCommands): number;
+  /**
+   * Holds one tap's marks; they are saved after the delay unless `undo` drops them first. `who`:
+   * the tapper's staff id, with which the tap is written down (`keep`) before anything shows.
+   */
+  hold(targets: readonly ServeTarget[], by: ServeCommands, who?: string): number;
   /** "Deshacer": false once the marks were saved (or were never held). */
   undo(key: number): boolean;
   /** The floor is leaving: saves every mark still waiting, each with its own tapper. */
@@ -41,19 +59,35 @@ export function createServeQueue(
   onFail: (error: unknown, targets: readonly ServeTarget[]) => void,
   delayMs: number,
   now: () => number = Date.now,
+  keep?: ServeKeep,
+  page = '',
 ): ServeQueue {
-  const waiting = new Map<number, { timer: ReturnType<typeof setTimeout>; save: () => void }>();
+  const waiting = new Map<
+    number,
+    { timer: ReturnType<typeof setTimeout>; save: () => void; record: string | null }
+  >();
   let serial = 0;
   return {
-    hold(targets, by) {
+    hold(targets, by, who) {
       serial += 1;
       const key = serial;
       const tappedAt = now();
+      const marks = targets.map((t) => ({ ...t, eventId: uuidv7(tappedAt) }));
+      // Written down first: a tablet that closes from here on still saves the tap.
+      let record: string | null = null;
+      if (keep !== undefined && who !== undefined) {
+        record = uuidv7(tappedAt);
+        keep.put({ id: record, page, by: who, tappedAt, targets: marks.map((m) => ({ ...m })) });
+      }
       const save = () => {
         // `async` turns a throw at once into a rejection, so it cannot stop the other orders.
         void Promise.allSettled(
-          targets.map(async (t) => by.markServed(t.orderId, t.lineIds, tappedAt, t.remakeIds)),
+          marks.map(async (t) =>
+            by.markServed(t.orderId, t.lineIds, tappedAt, t.remakeIds, t.eventId),
+          ),
         ).then((results) => {
+          // Saved or failed (the failure shows): either way not saved again at the next start.
+          if (record !== null) keep?.drop(record);
           const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
           const first = results.find((r) => r.status === 'rejected');
           if (first !== undefined) onFail(first.reason, failed);
@@ -63,7 +97,7 @@ export function createServeQueue(
         waiting.delete(key);
         save();
       }, delayMs);
-      waiting.set(key, { timer, save });
+      waiting.set(key, { timer, save, record });
       return key;
     },
     undo(key) {
@@ -71,6 +105,7 @@ export function createServeQueue(
       if (held === undefined) return false;
       clearTimeout(held.timer);
       waiting.delete(key);
+      if (held.record !== null) keep?.drop(held.record);
       return true;
     },
     flush() {

@@ -2,6 +2,7 @@ import { hasPermission, type Order } from '@tamal/api-client';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { mayHandOverAll } from '../../../local/handOverAll';
+import { dropHeldServe, PAGE, putHeldServe } from '../../../local/heldServes';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
@@ -105,17 +106,32 @@ export function useFloorActions({
   // #1543: "Lista para servir" hides the chip at once; `serveQueue` saves the `served` mark after
   // UNDO_MS with the tapper's own commands, so "Deshacer" can take back a wrong tap. Leaving the
   // floor saves what waits. A saved mark's ids stay held, so the chip does not flicker back
-  // before the floor re-reads; a failed one's are let go and the error shows.
+  // before the floor re-reads; a failed one's are let go and the error shows. #1762: each tap is
+  // written down in the tablet's storage before the chip goes, so a tablet that closes within the
+  // 5 s saves it when it opens again (`HeldServes`).
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
   const release = useCallback((ids: readonly string[]) => {
     const gone = new Set(ids);
     setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
   }, []);
   const [queue] = useState(() =>
-    createServeQueue((error, targets) => {
-      setFailure(messageOf(error));
-      release(targets.flatMap((t) => t.lineIds));
-    }, UNDO_MS),
+    createServeQueue(
+      (error, targets) => {
+        setFailure(messageOf(error));
+        release(targets.flatMap((t) => t.lineIds));
+      },
+      UNDO_MS,
+      Date.now,
+      {
+        put: (mark) => {
+          putHeldServe(mark);
+        },
+        drop: (id) => {
+          dropHeldServe(id);
+        },
+      },
+      PAGE,
+    ),
   );
   useEffect(
     () => () => {
@@ -125,12 +141,13 @@ export function useFloorActions({
   );
   const serve = useCallback(
     (each: FloorTable) => {
-      if (commands === null) return;
+      if (commands === null || pos === null) return;
       const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
       if (targets.length === 0) return;
       const ids = targets.flatMap((t) => t.lineIds);
+      // Written down before the chip goes (#1762).
+      const key = queue.hold(targets, commands, pos.staffId);
       setHeld((all) => new Set([...all, ...ids]));
-      const key = queue.hold(targets, commands);
       say({
         text: S.pos.kitchen.served(each.table.label),
         undo: () => {
@@ -140,7 +157,7 @@ export function useFloorActions({
         },
       });
     },
-    [commands, floor.stations, floor.kitchen, queue, release, say],
+    [commands, pos, floor.stations, floor.kitchen, queue, release, say],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
