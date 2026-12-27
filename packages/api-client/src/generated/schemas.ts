@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.150.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.153.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1083,6 +1083,29 @@ export interface DishCostDetail {
   target_source: DishCostDetailTargetSource;
 }
 
+export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr';
+/**
+ * Since v0.151.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid.
+ */
+export interface DishRefund {
+  /** `DishRefundData.amount`, as given back. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** The `dish_refunded` event. */
+  event_id: string;
+  folio: string;
+  /** The payment's: a card is given back on its terminal. */
+  method: PaymentMethod;
+  order_id: string;
+  /** It gave back more than was left on its payment or of its dishes, or its amount is not the rule's: stored, flagged `sync_conflict`, for a manager. */
+  over?: boolean;
+  payment_id: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
 /**
  * What went wrong, for the app to act on (contract section 2). `too_many_orders` is
  * deprecated since v0.11 (#395): no server answers it, since a move of the Tamal start date
@@ -1148,7 +1171,6 @@ export interface ErrorResponse {
   error: ErrorBody;
 }
 
-export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr';
 export interface Expense {
   /** Centavos, > 0. */
   amount: Centavos;
@@ -2353,7 +2375,8 @@ export type OrderEventKind =
   | 'allergy_checked'
   | 'event_vouched'
   | 'line_remade'
-  | 'kitchen_recalled';
+  | 'kitchen_recalled'
+  | 'dish_refunded';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -3820,7 +3843,7 @@ export interface RecurringExpenseUpdate {
 }
 
 /**
- * One remake the corte counts (since v0.150.0, #1686, proposed): a `line_remade` event that
+ * One remake the corte counts (since v0.153.0, #1686, proposed): a `line_remade` event that
  * `ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open
  * in Cocina (#1673).
  */
@@ -3882,7 +3905,7 @@ export interface ReorderSuggestions {
 }
 
 /**
- * One payment of the shift's drawer that was reversed (since v0.150.0, #1686, proposed): a
+ * One payment of the shift's drawer that was reversed (since v0.153.0, #1686, proposed): a
  * "Revertir cobro" with a manager's PIN, or a "Deshacer cobro" (`reason_code` `undo_charge`, no
  * PIN, #1287). A reversal before the close leaves the payment out of the money; one after it
  * keeps it there and `after_close` lists it too. Read from the documents alone.
@@ -4002,7 +4025,7 @@ export interface TipPaidReversed {
   payment_id: string;
   /** The `tip_payout` movement that paid the tip. */
   payout_id: string;
-  /** The payment's `reversal.at`. */
+  /** The payment's `reversal.at`; since v0.151.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`. */
   reversed_at: string;
   /** The waiter the payout paid (`CashMovement.from_staff_id`). Named in `ShiftReport.staff_names`. */
   staff_id: string;
@@ -4011,7 +4034,7 @@ export interface TipPaidReversed {
 }
 
 /**
- * One void the corte counts (since v0.150.0, #1686, proposed, recommended default
+ * One void the corte counts (since v0.153.0, #1686, proposed, recommended default
  * "corte-con-detalle"): a dish taken off after a station got it, on an order of the shift's
  * sales, with who took it off, who allowed it and why, so a manager can ask about each one and
  * not only their sum (`ShiftReport.voids_count`, `voids_amount` count the same rows).
@@ -4094,6 +4117,20 @@ export interface ShiftReport {
   difference?: Centavos | null;
   /** Centavos, >= 0. */
   discounts: Centavos;
+  /**
+   * Since v0.151.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  dish_refund_items?: DishRefund[];
+  /**
+   * Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  dish_refund_items_omitted?: number;
+  /** Since v0.151.0 (#1679): the tips those refunds gave back too. */
+  dish_refund_tips?: Centavos;
+  /** Since v0.151.0 (#1679, proposed, recommended default "devolver-platillo"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed "Devoluciones". */
+  dish_refunds?: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
   /**
@@ -4156,12 +4193,12 @@ export interface ShiftReport {
   /** Since v0.54.0 (#954, proposed): the tips of every payment in review, listed or not. */
   qr_in_review_tips?: Centavos;
   /**
-   * Since v0.150.0 (#1686, proposed): each remake `remakes_count` counts, by `at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.
+   * Since v0.153.0 (#1686, proposed): each remake `remakes_count` counts, by `at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.
    * @maxItems 50
    */
   remake_items?: RemakeItem[];
   /**
-   * Since v0.150.0 (#1686): how many remakes beyond the 50 listed are left out.
+   * Since v0.153.0 (#1686): how many remakes beyond the 50 listed are left out.
    * @minimum 0
    */
   remake_items_omitted?: number;
@@ -4178,19 +4215,19 @@ export interface ShiftReport {
    */
   remakes_without_cost?: number;
   /**
-   * Since v0.150.0 (#1686, proposed): each of them, by `at` (then the payment's id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` order; `reversed_payments_omitted` counts the rest.
+   * Since v0.153.0 (#1686, proposed): each of them, by `at` (then the payment's id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` order; `reversed_payments_omitted` counts the rest.
    * @maxItems 50
    */
   reversed_payments?: ReversedPayment[];
-  /** Since v0.150.0 (#1686): their `amount` (without tips), every one. */
+  /** Since v0.153.0 (#1686): their `amount` (without tips), every one. */
   reversed_payments_amount?: Centavos;
   /**
-   * Since v0.150.0 (#1686, proposed): the payments of this shift's drawer that were reversed, whenever (before the close they are in no money; after it they stay in it). Printed "Cobros revertidos" with their sum.
+   * Since v0.153.0 (#1686, proposed): the payments of this shift's drawer that were reversed, whenever (before the close they are in no money; after it they stay in it). Printed "Cobros revertidos" with their sum.
    * @minimum 0
    */
   reversed_payments_count?: number;
   /**
-   * Since v0.150.0 (#1686): how many beyond the 50 listed are left out.
+   * Since v0.153.0 (#1686): how many beyond the 50 listed are left out.
    * @minimum 0
    */
   reversed_payments_omitted?: number;
@@ -4234,12 +4271,12 @@ export interface ShiftReport {
   /** Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in `expected_cash`. */
   tips_paid_to_waiters?: Centavos;
   /**
-   * Since v0.150.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.
+   * Since v0.153.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.
    * @maxItems 50
    */
   void_items?: VoidItem[];
   /**
-   * Since v0.150.0 (#1686): how many voids beyond the 50 listed are left out.
+   * Since v0.153.0 (#1686): how many voids beyond the 50 listed are left out.
    * @minimum 0
    */
   void_items_omitted?: number;

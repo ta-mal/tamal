@@ -2982,6 +2982,86 @@
         "title": "DishCostDetail",
         "type": "object"
       },
+      "DishRefund": {
+        "additionalProperties": false,
+        "description": "Since v0.151.0 (#1679, proposed): one \"Devolver un platillo\" a shift's drawer paid.",
+        "properties": {
+          "amount": {
+            "description": "`DishRefundData.amount`, as given back.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `staff_names`.",
+            "title": "Authorized By"
+          },
+          "event_id": {
+            "description": "The `dish_refunded` event.",
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod",
+            "description": "The payment's: a card is given back on its terminal."
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "over": {
+            "default": false,
+            "description": "It gave back more than was left on its payment or of its dishes, or its amount is not the rule's: stored, flagged `sync_conflict`, for a manager.",
+            "title": "Over",
+            "type": "boolean"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "tip": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Tip",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "event_id",
+          "payment_id",
+          "method",
+          "amount",
+          "tip",
+          "at"
+        ],
+        "title": "DishRefund",
+        "type": "object"
+      },
       "EqualPart": {
         "additionalProperties": false,
         "properties": {
@@ -8126,7 +8206,8 @@
           "allergy_checked",
           "event_vouched",
           "line_remade",
-          "kitchen_recalled"
+          "kitchen_recalled",
+          "dish_refunded"
         ],
         "title": "OrderEventKind",
         "type": "string"
@@ -13494,7 +13575,7 @@
       },
       "RemakeItem": {
         "additionalProperties": false,
-        "description": "One remake the corte counts (since v0.150.0, #1686, proposed): a `line_remade` event that\n`ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open\nin Cocina (#1673).",
+        "description": "One remake the corte counts (since v0.153.0, #1686, proposed): a `line_remade` event that\n`ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open\nin Cocina (#1673).",
         "properties": {
           "at": {
             "format": "date-time",
@@ -13812,7 +13893,7 @@
       },
       "ReversedPayment": {
         "additionalProperties": false,
-        "description": "One payment of the shift's drawer that was reversed (since v0.150.0, #1686, proposed): a\n\"Revertir cobro\" with a manager's PIN, or a \"Deshacer cobro\" (`reason_code` `undo_charge`, no\nPIN, #1287). A reversal before the close leaves the payment out of the money; one after it\nkeeps it there and `after_close` lists it too. Read from the documents alone.",
+        "description": "One payment of the shift's drawer that was reversed (since v0.153.0, #1686, proposed): a\n\"Revertir cobro\" with a manager's PIN, or a \"Deshacer cobro\" (`reason_code` `undo_charge`, no\nPIN, #1287). A reversal before the close leaves the payment out of the money; one after it\nkeeps it there and `after_close` lists it too. Read from the documents alone.",
         "properties": {
           "amount": {
             "description": "Centavos, >= 0.",
@@ -14892,6 +14973,39 @@
             "title": "Discounts",
             "type": "integer"
           },
+          "dish_refund_items": {
+            "default": [],
+            "description": "Since v0.151.0 (#1679): each refund in `dish_refunds`, by `at` (then the event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; `dish_refund_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/DishRefund"
+            },
+            "maxItems": 50,
+            "title": "Dish Refund Items",
+            "type": "array"
+          },
+          "dish_refund_items_omitted": {
+            "default": 0,
+            "description": "Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.",
+            "minimum": 0.0,
+            "title": "Dish Refund Items Omitted",
+            "type": "integer"
+          },
+          "dish_refund_tips": {
+            "default": 0,
+            "description": "Since v0.151.0 (#1679): the tips those refunds gave back too.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Dish Refund Tips",
+            "type": "integer"
+          },
+          "dish_refunds": {
+            "default": 0,
+            "description": "Since v0.151.0 (#1679, proposed, recommended default \"devolver-platillo\"): what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), whose drawer is this shift's, by any method. The sale stays where it was (`net_sales`); this says what of it went back. A cash one is out of `expected_cash` (with its tip); a card one was given back on the terminal. Printed \"Devoluciones\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Dish Refunds",
+            "type": "integer"
+          },
           "expected_cash": {
             "description": "opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections.",
             "maximum": 9007199254740991.0,
@@ -15026,7 +15140,7 @@
           },
           "remake_items": {
             "default": [],
-            "description": "Since v0.150.0 (#1686, proposed): each remake `remakes_count` counts, by `at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.",
+            "description": "Since v0.153.0 (#1686, proposed): each remake `remakes_count` counts, by `at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/RemakeItem"
             },
@@ -15036,7 +15150,7 @@
           },
           "remake_items_omitted": {
             "default": 0,
-            "description": "Since v0.150.0 (#1686): how many remakes beyond the 50 listed are left out.",
+            "description": "Since v0.153.0 (#1686): how many remakes beyond the 50 listed are left out.",
             "minimum": 0.0,
             "title": "Remake Items Omitted",
             "type": "integer"
@@ -15065,7 +15179,7 @@
           },
           "reversed_payments": {
             "default": [],
-            "description": "Since v0.150.0 (#1686, proposed): each of them, by `at` (then the payment's id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` order; `reversed_payments_omitted` counts the rest.",
+            "description": "Since v0.153.0 (#1686, proposed): each of them, by `at` (then the payment's id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` order; `reversed_payments_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/ReversedPayment"
             },
@@ -15075,7 +15189,7 @@
           },
           "reversed_payments_amount": {
             "default": 0,
-            "description": "Since v0.150.0 (#1686): their `amount` (without tips), every one.",
+            "description": "Since v0.153.0 (#1686): their `amount` (without tips), every one.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Reversed Payments Amount",
@@ -15083,14 +15197,14 @@
           },
           "reversed_payments_count": {
             "default": 0,
-            "description": "Since v0.150.0 (#1686, proposed): the payments of this shift's drawer that were reversed, whenever (before the close they are in no money; after it they stay in it). Printed \"Cobros revertidos\" with their sum.",
+            "description": "Since v0.153.0 (#1686, proposed): the payments of this shift's drawer that were reversed, whenever (before the close they are in no money; after it they stay in it). Printed \"Cobros revertidos\" with their sum.",
             "minimum": 0.0,
             "title": "Reversed Payments Count",
             "type": "integer"
           },
           "reversed_payments_omitted": {
             "default": 0,
-            "description": "Since v0.150.0 (#1686): how many beyond the 50 listed are left out.",
+            "description": "Since v0.153.0 (#1686): how many beyond the 50 listed are left out.",
             "minimum": 0.0,
             "title": "Reversed Payments Omitted",
             "type": "integer"
@@ -15209,7 +15323,7 @@
           },
           "void_items": {
             "default": [],
-            "description": "Since v0.150.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.",
+            "description": "Since v0.153.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/VoidItem"
             },
@@ -15219,7 +15333,7 @@
           },
           "void_items_omitted": {
             "default": 0,
-            "description": "Since v0.150.0 (#1686): how many voids beyond the 50 listed are left out.",
+            "description": "Since v0.153.0 (#1686): how many voids beyond the 50 listed are left out.",
             "minimum": 0.0,
             "title": "Void Items Omitted",
             "type": "integer"
@@ -17521,7 +17635,7 @@
             "type": "string"
           },
           "reversed_at": {
-            "description": "The payment's `reversal.at`.",
+            "description": "The payment's `reversal.at`; since v0.151.0 (#1679), for a tip given back by a dish refund, the earliest such refund's `at`.",
             "format": "date-time",
             "title": "Reversed At",
             "type": "string"
@@ -17901,7 +18015,7 @@
       },
       "VoidItem": {
         "additionalProperties": false,
-        "description": "One void the corte counts (since v0.150.0, #1686, proposed, recommended default\n\"corte-con-detalle\"): a dish taken off after a station got it, on an order of the shift's\nsales, with who took it off, who allowed it and why, so a manager can ask about each one and\nnot only their sum (`ShiftReport.voids_count`, `voids_amount` count the same rows).",
+        "description": "One void the corte counts (since v0.153.0, #1686, proposed, recommended default\n\"corte-con-detalle\"): a dish taken off after a station got it, on an order of the shift's\nsales, with who took it off, who allowed it and why, so a manager can ask about each one and\nnot only their sum (`ShiftReport.voids_count`, `voids_amount` count the same rows).",
         "properties": {
           "amount": {
             "description": "What those units were worth (the gross).",
@@ -18278,7 +18392,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.150.0"
+    "version": "0.153.0"
   },
   "openapi": "3.1.0",
   "paths": {

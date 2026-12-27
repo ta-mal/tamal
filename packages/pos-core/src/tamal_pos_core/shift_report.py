@@ -63,6 +63,7 @@ from tamal_contracts.pos import (
     CashMovementKind,
     CourtesyItem,
     DiscountKind,
+    DishRefund,
     HandIn,
     MethodTotal,
     MovedSale,
@@ -82,6 +83,7 @@ from tamal_contracts.pos import (
     VoidItem,
 )
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
+from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
 from tamal_pos_core.refund_drawer import late_reversals
@@ -95,6 +97,7 @@ from tamal_pos_core.shifts import (
     at_table,
     counted,
     counted_payments_of,
+    dish_refunds_of,
     drawer_of,
     expected_cash_of,
     kitchen_voids,
@@ -453,10 +456,15 @@ def shift_report(
         pay
         for o in taken
         for pay in o.payments
-        if pay.reversal is not None
+        # #1679 (proposed): or whose tip a dish refund gave back
+        if (pay.reversal is not None or tip_refunded_at(o, pay.id) is not None)
         and drawer_of(pay, known.values(), closed_weekdays=week) == shift.id
     ]
     unearned = paid_then_reversed(reversed_here, ours, [*listed_movements, *tip_payouts])
+    # #1679 (proposed, "devolver-platillo"): the dishes this drawer refunded on closed bills
+    refunds = dish_refunds_of(shift, ours, shifts=known.values(), closed_weekdays=week)
+    refunds_kept = _kept(refunds, [-(r.amount + r.tip) for r in refunds])
+    people |= {r.authorized_by for r in refunds_kept if r.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}
     courtesies = _courtesies(closed)
@@ -515,6 +523,10 @@ def shift_report(
         tips_paid_reversed=capped(r.tip for r in unearned),
         tips_paid_reversed_items=unearned_kept,
         tips_paid_reversed_omitted=_omitted(unearned),
+        dish_refunds=capped(r.amount for r in refunds),
+        dish_refund_tips=capped(r.tip for r in refunds),
+        dish_refund_items=refunds_kept,
+        dish_refund_items_omitted=_omitted(refunds),
         by_method=by_method,
         cash_movements=movements,
         safe_drops=drops,
@@ -718,6 +730,7 @@ def _kept[
         VoidItem,
         RemakeItem,
         ReversedPayment,
+        DishRefund,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
@@ -739,7 +752,8 @@ def _omitted(
     | list[TipPaidReversed]
     | list[VoidItem]
     | list[RemakeItem]
-    | list[ReversedPayment],
+    | list[ReversedPayment]
+    | list[DishRefund],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

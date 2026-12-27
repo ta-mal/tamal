@@ -1,5 +1,6 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { formatCentavos, S } from '../../../strings';
+import { standingRefunds } from '../../../local/dishRefund';
 import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
 import { readableReason } from './reopenTrail';
 import { useScrollStop } from './useScrollStop';
@@ -58,6 +59,9 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates,
   const payments = order.payments ?? [];
   const scroll = useScrollStop<HTMLUListElement>();
   if (payments.length === 0) return null;
+  // #1679: the dishes given back on each payment of a closed account, "1 Coca-Cola"
+  const refunds = detail === true ? standingRefunds(order) : [];
+  const lineNames = new Map((order.lines ?? []).map((l) => [l.id, l.name]));
   const reasons = {
     ...Object.fromEntries(T.reasons.map((r) => [r.code, r.label])),
     ...S.pos.qr.reasons,
@@ -82,6 +86,21 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates,
                   {detailText(payment, names)}
                 </span>
               )}
+              {detail === true &&
+                refunds
+                  .filter((r) => r.data.payment_id === payment.id)
+                  .map((r) => (
+                    <span key={r.event.id} className="pos-void-trail" data-testid="payment-refund">
+                      {S.pos.refund.returned(
+                        formatCentavos(r.data.amount),
+                        T.methods[payment.method] ?? payment.method,
+                        r.data.items
+                          .map((i) => `${i.qty} ${lineNames.get(i.line_id) ?? ''}`.trim())
+                          .join(', '),
+                        r.data.tip > 0 ? formatCentavos(r.data.tip) : null,
+                      )}
+                    </span>
+                  ))}
               {reversal !== null ? (
                 <span className="pos-void-trail">
                   {reversal.reason_code === UNDO_CHARGE_REASON

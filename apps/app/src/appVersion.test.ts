@@ -115,6 +115,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.15.0')).toBe(true);
   });
 
+  // #1679 (proposed, recommended default "devolver-platillo"): an app from before 0.17.0 knows no
+  // `dish_refunded`: its corte would miss the cash a refund took from the drawer (the expected
+  // cash reads over) and its tips owed would count a tip given back. 0.17.0 is the first that
+  // knows (0.15.0 is #1685's on main; 0.16.0 is claimed by #1650).
+  it('is 0.17.0 or newer, so a tablet that misreads a dish refund’s cash is stopped', () => {
+    expect(atLeast(least ?? '0', '0.17.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

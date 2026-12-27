@@ -1,13 +1,24 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.150.0** (`API_VERSION` 0.150.0; v0.150.0, 2026-12-26, #1686, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.153.0** (`API_VERSION` 0.153.0; v0.153.0, 2026-12-26, #1686, proposed, recommended
 default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
 (`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
 `reversed_payments_count` and `reversed_payments_amount`) with the dish or payment, the amount, the reason, who did it, who
 allowed it and when, each list at most 50 with an `*_omitted` count, like `courtesy_items`; additive, no migration, minimum app
 unchanged; the tablet works out the same lists (`apps/app/src/local/corteDetail.ts`, shared vector case `corte_detail`); who
-sees them is the report's rule (section 5.5, the blind count): an open shift only for `pos.reopen`; HEADS-UP: 0.149.0 is on
-main and 0.146.0 and 0.147.0 are claimed by open PRs #1683, #1684 and #1650, so this takes 0.150.0;
+sees them is the report's rule (section 5.5, the blind count): an open shift only for `pos.reopen`; HEADS-UP: 0.151.0 is on
+main, 0.152.0 is claimed by open PR #1650 and 0.146.0 by #1683, so this takes 0.153.0 (it was 0.149.0, then 0.150.0);
+v0.151.0, 2026-12-26, #1679, proposed, recommended
+default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
+platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
+proof like a cancel's, `authorized_by` needs `pos.void`); the amount is each dish's `amounts.net` shared by unit with the leftover
+centavos to the first units, in the order of the line's refunds (`tamal_pos_core.dish_refund`, the app's `dishRefund.ts`, vectors
+`dish_refund.json`); a refund over what is left on its payment or of its dishes, or with another amount, is stored and flags
+`sync_conflict`, never refused; the bill and its payments are never rewritten; `ShiftReport.dish_refunds`, `dish_refund_tips`,
+`dish_refund_items` (`DishRefund`), `dish_refund_items_omitted`, by the drawer the refund names (`drawer_of`'s rule; a cash one
+leaves `expected_cash`); a tip given back is owed to nobody and one already paid out is listed in `tips_paid_reversed` (#1592);
+migration `20261227020000_pos_dish_refunded.sql` (the enum value); minimum app 0.17.0 (0.15.0 is on main, 0.16.0 is claimed by #1650); 0.149.0 (#1685) is on main and 0.146.0 and 0.150.0
+are claimed by open PRs #1683, #1694 and #1650, so this takes 0.151.0 (it was 0.147.0, then 0.150.0);
 v0.149.0, 2026-12-26, #1685, proposed (follow-up
 of #1673's "reemplazar"): additive, optional `served.data.remake_ids` (the REHACERs a "Lista para servir" served), and a counted
 `served` finishes what it served in the remake rule like a counted `kitchen_ready`, so a remake of a dish already served is a
@@ -2526,6 +2537,18 @@ say the same thing.
   which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
+- **A dish refunded on a closed bill** (since v0.151.0, #1679, proposed, recommended default
+  "devolver-platillo"): a `dish_refunded` event (`DishRefundData`), added by id; the bill, its
+  lines and its payments are never rewritten. Its amount is each dish's line `amounts.net` shared
+  by unit (`money.split_evenly`, the leftover centavos to the first units), in the order of the
+  line's refunds by (`at`, id); a dish sold by weight is refunded whole. Read from the merged
+  document (`tamal_pos_core.dish_refund.standing_refunds`), a refund that names a dish voided or
+  not on the bill, more of a dish than its earlier refunds left, a reversed or unknown payment,
+  more than is left on its payment (amount and tip less its earlier refunds), part of the tip, or
+  an `amount` the rule does not give, is over: stored, counted as given, and the order is
+  `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
+  `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
+  the rule's amount, and give the tip back whole or not at all.
 
 ### 5.6 What a printed ticket needs
 

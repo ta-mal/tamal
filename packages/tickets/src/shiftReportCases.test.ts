@@ -167,7 +167,7 @@ describe('the corte lists each void, remake and reversed payment (#1686)', () =>
     expect(text).not.toContain('function');
   });
 
-  it('prints no new line on a corte with none (or one from before v0.150.0)', () => {
+  it('prints no new line on a corte with none (or one from before v0.153.0)', () => {
     const text = printed({});
     expect(text).not.toContain('Cobros revertidos');
     expect(text).not.toContain('Canceló');
