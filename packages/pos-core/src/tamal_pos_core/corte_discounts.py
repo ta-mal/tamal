@@ -36,6 +36,7 @@ def own_part(line: OrderLine) -> int:
 def discount_items(closed: Iterable[Order]) -> list[DiscountItem]:
     """Each discount of `closed` that is not a dish's courtesy, by `at` to the millisecond, then
     the order's id, then the line's (the whole bill's first)."""
+    # TODO: #1692 mark a discount whose manager proof the server flagged, not only its name
     rows: list[DiscountItem] = []
     for order in closed:
         live = [line for line in order.lines if counts(line)]

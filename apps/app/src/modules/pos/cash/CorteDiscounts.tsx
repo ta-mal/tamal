@@ -93,6 +93,7 @@ export function CorteDiscounts(props: { report: ShiftReport; context: TicketCont
           ...courtesies
             .filter((c) => c.reason_code === r.reason_code)
             .map((c) => (
+              // TODO: #1785 say "1 de 2" when a courtesy freed only some of the line's units
               <Case
                 key={c.line_id}
                 title={`${formatQty(c.qty)} ${c.name} · ${billOf(c)}`}
