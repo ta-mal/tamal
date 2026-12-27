@@ -16,7 +16,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode
 from tamal_mock_api import demo
-from tamal_mock_api.inventory import InventoryState
+from tamal_mock_api.inventory import InventoryState, goods_of
 from tamal_mock_api.kit import ApiError, find
 
 D = Decimal
@@ -38,6 +38,11 @@ _EXPENSES = {
 
 def _bad(message: str, message_es: str) -> ApiError:
     return ApiError(422, ErrorCode.validation_error, message, message_es)
+
+
+def _not_same() -> ApiError:
+    says = "Lo que anotaste a mano no viene en esta factura. Ábrela otra vez."
+    return _bad("not the same goods", says)
 
 
 def _not_an_invoice() -> ApiError:
@@ -220,7 +225,24 @@ def _decided(
 
 def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> pu.Purchase:
     draft = find(list(held.purchases.values()), id, "purchase")
+    if body is not None and body.location_id not in (None, draft.location_id):
+        raise ApiError(
+            409, ErrorCode.conflict, "moved to another location",
+            "Esta factura se subió después en otra sucursal. Revísala ahí para guardarla.",
+        )  # fmt: skip
+    said = set(body.same_goods if body else [])
+    hand = [x for x in held.purchases.values() if x.id in said]
+    known = len(hand) == len(said)
+    hand = [x for x in hand if x.status is not pu.PurchaseStatus.reversed]
     if draft.status is pu.PurchaseStatus.confirmed:
+        if not known:
+            raise _not_same()
+        if hand:
+            raise ApiError(
+                409, ErrorCode.conflict, "already saved",
+                "Esta factura ya se había guardado, y lo que anotaste a mano sigue igual. "
+                "Revisa las dos en Compras.",
+            )  # fmt: skip
         return draft
     if draft.status is pu.PurchaseStatus.reversed:
         raise ApiError(409, ErrorCode.conflict, "reversed", "Esa compra ya se canceló.")
@@ -235,6 +257,14 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
         lines = [_decided(held, x, says[x.id]) for x in lines]
     if any(x.ingredient_id is not None and not (x.qty_base or 0) > 0 for x in lines):
         raise _bad("qty_per_unit is needed", "Escribe cuánto trae cada unidad.")
+    brings = {x.ingredient_id for x in lines}
+    if not known or any(
+        (x.capture, x.status, x.location_id)
+        != (pu.CaptureMethod.manual, pu.PurchaseStatus.confirmed, draft.location_id)
+        or not {y.ingredient_id for y in x.lines} <= brings
+        for x in hand
+    ):
+        raise _not_same()
     spent = [x for x in lines if x.expense_category_id is not None]
     method = body.payment_method if body else None
     if spent and method is None:
@@ -282,6 +312,8 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
             held.learned.setdefault((held.issuers[id], words), []).append(
                 (id, first if clear else None)
             )
+    for typed in hand:
+        held.reverse(typed.id)
     return made
 
 
@@ -302,6 +334,10 @@ def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:
             update={
                 "folio": p.folio,
                 "ingredient_names": [x.ingredient_name for x in p.lines if x.ingredient_name],
+                "goods": [
+                    pu.PurchasedGood(ingredient_id=id, qty=qty)
+                    for id, (qty, _) in goods_of(p).items()
+                ],
             }
         )
         for p in rows

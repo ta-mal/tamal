@@ -150,6 +150,9 @@ class CancelPreview(Model):
 
     costs: list[CostAfterCancel] = Field(description="Only the ingredients whose cost changes.")
     below_zero: list[str] = Field(description="Ingredients whose stock would go below zero.")
+    stock_stays: list[str] = Field(
+        default=[], description="Ingredients counted since: their stock does not change."
+    )
     expenses: list[CancelledExpense] | None = Field(
         default=None,
         description="The expenses it made that are still there. Null = without `finance.read`.",
@@ -185,6 +188,11 @@ class Purchase(Model):
     )
 
 
+class PurchasedGood(Model):
+    ingredient_id: UUID
+    qty: Qty = Field(description="Of all its lines, in the ingredient's base unit.")
+
+
 class PurchaseSummary(Model):
     id: UUID
     location_id: UUID
@@ -197,6 +205,9 @@ class PurchaseSummary(Model):
     folio: str | None = None
     ingredient_names: list[str] = Field(
         default=[], description="To name and find a purchase with no supplier."
+    )
+    goods: list[PurchasedGood] = Field(
+        default=[], description="What it brings in, to see that the same goods are not saved twice."
     )
 
 
@@ -254,6 +265,17 @@ class PurchaseConfirm(Model):
     )
     payment_method: PaymentMethod | None = Field(
         default=None, description="How it was paid. Needed when a line is an expense."
+    )
+    location_id: UUID | None = Field(
+        default=None,
+        description="Where the person reviewed it. A draft uploaded again at another location "
+        "moves there; then this answers 409 and saves nothing.",
+    )
+    same_goods: list[UUID] = Field(
+        default=[],
+        max_length=100,
+        description="Purchases typed by hand that brought these same goods: cancelled in the same "
+        "step, or nothing is saved. 409 when the invoice was already saved and one still stands.",
     )
 
 

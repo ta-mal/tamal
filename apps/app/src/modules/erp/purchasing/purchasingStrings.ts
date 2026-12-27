@@ -102,6 +102,20 @@ export const PURCHASING_ES = {
   errorCada: (unit: string) =>
     `Escribe cuánto trae cada ${unit === 'pza' ? 'pieza' : unitName(unit)}.`,
 
+  mismo: {
+    pregunta: '¿Es lo mismo que ya anotaste a mano?',
+    texto: (day: string, qty: string, name: string, money: string) =>
+      `${/^\d/.test(day) ? `El ${day}` : day} anotaste ${qty} de ${short(name)} por ${money}.`,
+    si: 'Sí, es lo mismo',
+    no: 'No, llegó aparte',
+    seCancela: 'Se cancela lo que anotaste a mano',
+    seSuma: 'Se suma a lo que anotaste a mano',
+    nueva: 'Mientras revisabas se anotó a mano uno de estos productos. Contesta para guardar.',
+    entendido: 'Entendido',
+    contar: (names: readonly string[]) =>
+      `Vuelve a contar ${new Intl.ListFormat('es-MX').format(names.map(short))}, porque la factura se sumó a tu último conteo.`,
+  },
+
   gasto: {
     pregunta: '¿Lo guardas como gasto?',
     monto: (money: string, tax: boolean) => (tax ? `${money} sin IVA` : money),
@@ -131,6 +145,11 @@ export const PURCHASING_ES = {
     boton: 'Cancelar compra',
     titulo: '¿Cancelar esta compra?',
     inventario: 'Lo que entró se resta de tu inventario.',
+    inventarioContado: 'Tu inventario no cambia porque lo contaste después de esta compra.',
+    contado: (names: readonly string[]) =>
+      names.length > 3
+        ? `${num.format(names.length)} insumos no cambian porque se contaron después.`
+        : `${new Intl.ListFormat('es-MX').format(names.map(short))} no ${names.length === 1 ? 'cambia porque se contó' : 'cambian porque se contaron'} después.`,
     costo: (name: string, money: string, unit: string) =>
       `El costo de ${short(name)} regresa a ${money} por ${unit}.`,
     sinCosto: (name: string) => `${short(name)} se queda sin costo.`,

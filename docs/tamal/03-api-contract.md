@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.138.0** (`API_VERSION` 0.138.0; v0.138.0, 2026-12-26, #1658, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.139.0** (`API_VERSION` 0.139.0; v0.139.0, 2026-12-26, #1469, proposed:
+additive, `PurchaseSummary.goods` (what a purchase brings in, so the app asks when the same goods were typed by hand),
+`PurchaseConfirm.same_goods` (typed by hand and cancelled in the same step, all or nothing), `PurchaseConfirm.location_id` (where the invoice was reviewed: `409` when its draft moved to another location) and
+`CancelPreview.stock_stays` (what was counted since: cancelling does not change it), no migration, minimum app version unchanged;
+HEADS-UP: open PRs #1650 and #1668 claim 0.139.0 and 0.140.0;
+v0.138.0, 2026-12-26, #1658, proposed, recommended
 default (waiter loop r20, design addition): additive, the order event kind `kitchen_recalled` ("Volver a cocina" on a ticket of
 Cocina's "Listas", `{station_id, event_ids}`: the `kitchen_ready` events it takes back, never rewritten; its `by` needs `pos.kitchen`,
 else `permission_missing`; it counts by "Listo"'s rule, `unproven` and the staff list; `tamal_pos_core.kitchen_ready_lines`, shared
