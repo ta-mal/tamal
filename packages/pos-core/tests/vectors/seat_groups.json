@@ -1,0 +1,148 @@
+{
+  "about": "#1695 (proposed, recommended default): \"Juntar cuentas\" in Cobrar. The server (`tamal_pos_core.seat_groups.group_checks`, `test_seat_groups_1695.py`) and the tablet (`apps/app/src/local/seatGroups.ts`, `seatGroups.vectors.test.ts`) read these cases alike. Ids: check n is 00000000-0000-0000-0001-<n as 12 hex digits>, line n is 00000000-0000-0000-0002-<n as 12 hex digits>. `order`: `split` (split_mode), `status`, `checks` (how many, numbered 1..n), `out` (check numbers with in_split false), `lines` as [line n, check n, seat or null, [check ns that share it], voided], `payments` as [check n, reversed]. `group` is the check numbers chosen. `expect.refused` is the refusal (null: it groups), `expect.paid` the check number of `check_paid`, `expect.shares` each line whose share changes, with the chosen check numbers in id order.",
+  "cases": [
+    {
+      "name": "four seats grouped after seats 1 and 2 paid",
+      "order": {
+        "split": "by_seat",
+        "status": "open",
+        "checks": 6,
+        "out": [],
+        "lines": [[1, 1, 1, [], false], [2, 2, 2, [], false], [3, 3, 3, [], false], [4, 4, 4, [], false], [5, 5, 5, [], false], [6, 6, 6, [], false]],
+        "payments": [[1, false], [2, false]]
+      },
+      "group": [6, 3, 5, 4],
+      "expect": {"refused": null, "paid": null, "shares": {"3": [3, 4, 5, 6], "4": [3, 4, 5, 6], "5": [3, 4, 5, 6], "6": [3, 4, 5, 6]}}
+    },
+    {
+      "name": "a check with a payment that stands is never grouped",
+      "order": {
+        "split": "by_seat",
+        "status": "open",
+        "checks": 4,
+        "out": [],
+        "lines": [[1, 1, 1, [], false], [2, 2, 2, [], false], [3, 3, 3, [], false], [4, 4, 4, [], false]],
+        "payments": [[3, false], [2, false]]
+      },
+      "group": [2, 3, 4],
+      "expect": {"refused": "check_paid", "paid": 2, "shares": {}}
+    },
+    {
+      "name": "a reversed payment moves no money, so its check may be grouped",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 3,
+        "out": [],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false]],
+        "payments": [[2, true]]
+      },
+      "group": [2, 3],
+      "expect": {"refused": null, "paid": null, "shares": {"2": [2, 3], "3": [2, 3]}}
+    },
+    {
+      "name": "a dish shared with a check outside the group keeps its share",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 4,
+        "out": [],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false], [4, 4, null, [], false], [5, 2, null, [2, 3], false]],
+        "payments": [[2, false]]
+      },
+      "group": [3, 4],
+      "expect": {"refused": null, "paid": null, "shares": {"3": [3, 4], "4": [3, 4]}}
+    },
+    {
+      "name": "a dish with no seat stays shared by every check of a split by seat; a voided dish is left",
+      "order": {
+        "split": "by_seat",
+        "status": "open",
+        "checks": 3,
+        "out": [],
+        "lines": [[1, 1, 1, [], false], [2, 2, 2, [], false], [3, 3, 3, [], false], [4, 1, null, [], false], [5, 2, 2, [], true]],
+        "payments": [[1, false]]
+      },
+      "group": [2, 3],
+      "expect": {"refused": null, "paid": null, "shares": {"2": [2, 3], "3": [2, 3]}}
+    },
+    {
+      "name": "a group already made changes nothing",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 3,
+        "out": [],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [2, 3], false], [3, 3, null, [2, 3], false]],
+        "payments": [[1, false]]
+      },
+      "group": [3, 2],
+      "expect": {"refused": null, "paid": null, "shares": {}}
+    },
+    {
+      "name": "a smaller group inside a group finds no dish of its own",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 4,
+        "out": [],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [2, 3, 4], false], [3, 3, null, [2, 3, 4], false], [4, 4, null, [2, 3, 4], false]],
+        "payments": []
+      },
+      "group": [3, 4],
+      "expect": {"refused": "nothing_to_group", "paid": null, "shares": {}}
+    },
+    {
+      "name": "an equal split already divides everything equally",
+      "order": {
+        "split": "equal",
+        "status": "open",
+        "checks": 3,
+        "out": [],
+        "lines": [[1, 1, null, [], false]],
+        "payments": []
+      },
+      "group": [2, 3],
+      "expect": {"refused": "not_split", "paid": null, "shares": {}}
+    },
+    {
+      "name": "one check, or the same check twice, is not a group",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 2,
+        "out": [],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [], false]],
+        "payments": []
+      },
+      "group": [2, 2],
+      "expect": {"refused": "too_few", "paid": null, "shares": {}}
+    },
+    {
+      "name": "a check the split left out is not grouped",
+      "order": {
+        "split": "by_item",
+        "status": "open",
+        "checks": 4,
+        "out": [4],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [], false], [3, 3, null, [], false], [4, 4, null, [], false]],
+        "payments": []
+      },
+      "group": [3, 4],
+      "expect": {"refused": "not_in_split", "paid": null, "shares": {}}
+    },
+    {
+      "name": "a closed bill is not grouped",
+      "order": {
+        "split": "by_item",
+        "status": "closed",
+        "checks": 2,
+        "out": [],
+        "lines": [[1, 1, null, [], false], [2, 2, null, [], false]],
+        "payments": []
+      },
+      "group": [1, 2],
+      "expect": {"refused": "closed", "paid": null, "shares": {}}
+    }
+  ]
+}

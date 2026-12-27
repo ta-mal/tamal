@@ -1,13 +1,22 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.163.0** (`API_VERSION` 0.163.0; v0.163.0, 2026-12-27, #1714, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.164.0** (`API_VERSION` 0.164.0; v0.164.0, 2026-12-27, #1714, proposed, recommended
 default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
 back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
 not voided and not replaced, so a send wins over a hold in any order of arrival; section 5.13; migration
-`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.23.0 (an older tablet ignores
-`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.21.0 is #1649's, 0.22.0 is named by open PR
-#1715); 0.161.0 (#1710) is on main and open PRs #1700, #1703 and #1715 claim 0.157.0, 0.159.0 and 0.162.0, so this takes
-0.163.0; v0.161.0, 2026-12-27, #1708, proposed, recommended
+`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.24.0 (an older tablet ignores
+`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.23.0 is #1695's); 0.163.0 (#1700) is on
+main, so this takes 0.164.0 (it was 0.162.0, then 0.163.0);
+v0.163.0, 2026-12-27, #1695, proposed, recommended
+default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
+same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
+grouped by "Juntar cuentas" (every dish only theirs shared by all of them, `tamal_pos_core.seat_groups`, shared vectors
+`seat_groups.json`) pay equal parts to the centavo; a pool of one dish divides as before; client rule 5.3.5 lets a device group
+checks with no payment standing after another check was paid; no migration; minimum app version 0.23.0 (an older tablet divides
+each shared dish alone, so grouped seats would owe it other centavos than the server; 0.21.0 is #1649's on main, 0.20.0 and
+0.22.0 are claimed by #1703 and #1715); 0.161.0 (#1708) is on main, 0.162.0 is claimed by open PR #1715, so this takes
+0.163.0 (it was 0.153.0, then 0.155.0, 0.157.0 and 0.161.0);
+v0.161.0, 2026-12-27, #1708, proposed, recommended
 default "spei-caja" (waiter loop r27, extends #1576 and #1632): rule text only, no field or route change: a tip paid by
 `transfer`, `voucher` or `other` is owed to the waiter like a card tip (`tip_payout.owed_by_drawer`), so a `tip_payout` pays
 it, `ShiftReport.tips_owed_to_waiters` counts it and a payout naming it is no longer `tip_not_theirs`; a `qr` tip is not
@@ -1183,6 +1192,14 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    by item and in a split by seat (where such a dish is never among the shared dishes with no
    seat), and for a check left out of the split too; an equal split ignores it (every check
    already shares every line). The order's totals and the line's own amounts do not change.
+   **Since v0.163.0 (#1695, proposed, recommended default): the dishes that exactly the same
+   checks share are one pool.** Add up their `net`, `tax` and `discount` and divide each once,
+   as above, so three $85.00 dishes shared by three checks are $85.00 each (not $85.02, $84.99,
+   $84.99). What each dish shows on a check is its own even split, its leftover centavos handed
+   to the checks in turn (by `seq`), dish by dish in id order, each dish starting at the check
+   where the one before stopped; a check's dish parts then add up to its part of the pool
+   (`share_parts` in `money.py`, `shareParts` in `@tamal/money`, shared vectors `shared_pool_*`).
+   A pool of one dish is the rule above.
 10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N, the
     number of checks; the leftover centavos go to the first checks in `seq` order. $1,000.00
     in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
@@ -1320,7 +1337,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.163.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.164.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2166,7 +2183,17 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    of them by `seq`) and `changed_at.check`; a split that is not by dish leaves no dish shared
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
    is fixed); a share changed on another device after a check was paid is stored, and the
-   check paid more than it now owes raises `sync_conflict` (section 5.3).
+   check paid more than it now owes raises `sync_conflict` (section 5.3). One exception since
+   v0.163.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
+   dish or by seat with no payment standing may be grouped after another check was paid. Each
+   counting dish whose `check_id` and `share_check_ids` are all among the chosen checks (in a
+   split by seat, not a dish with no seat and no share) gets `share_check_ids` = the chosen
+   checks in id order and a new `changed_at.check`; nothing else changes (not `split_mode`, the
+   checks, `changed_at.split` nor any payment). The device adds a `split_changed` event with
+   `data.grouped` (the chosen checks' `seq`). Refused on the device for a check with a payment
+   standing (`tamal_pos_core.seat_groups.group_checks`, the tablet's `seatGroups.ts`, shared
+   vectors `packages/pos-core/tests/vectors/seat_groups.json`); the server merges it as any
+   share, so a group that lands on a check another device paid is stored and flagged as above.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -3578,7 +3605,7 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
 
-### 5.13 A dish kept back from Enviar, "En espera" (v0.163.0, #1714, proposed, recommended default "en-espera")
+### 5.13 A dish kept back from Enviar, "En espera" (v0.164.0, #1714, proposed, recommended default "en-espera")
 
 A waiter keeps a dish back from the send (the mains while the starters go): the device writes
 `OrderLine.held: true` and moves `changed_at.hold`; letting it go writes `false` with a new clock.

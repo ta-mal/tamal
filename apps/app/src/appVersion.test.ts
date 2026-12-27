@@ -141,11 +141,21 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.21.0')).toBe(true);
   });
 
-  // #1714 (proposed, recommended default "en-espera"): an app from before 0.23.0 does not read
+  // #1714 (proposed, recommended default "en-espera"): an app from before 0.24.0 does not read
   // `OrderLine.held`: it shows the mains another tablet held "En espera" as plain unsent dishes,
-  // "Enviar (4)", and one tap sends them to the kitchen early. 0.23.0 is the first that keeps
-  // them out of Enviar.
-  it('is 0.23.0 or newer, so a tablet that sends held mains with Enviar is stopped', () => {
+  // "Enviar (4)", and one tap sends them to the kitchen early. 0.24.0 is the first that keeps
+  // them out of Enviar (0.23.0 is #1695's).
+  it('is 0.24.0 or newer, so a tablet that sends held mains with Enviar is stopped', () => {
+    expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
+  });
+
+  // #1695 (proposed, recommended default): an app from before 0.23.0 divides every shared dish on
+  // its own, so seats grouped by "Juntar cuentas" whose dishes leave odd centavos owe it other
+  // amounts than on the server ($85.02 / $84.99 / $84.99 for three $85.00 dishes, not $85.00
+  // each): it would charge the wrong part and push totals the server flags. 0.23.0 is the first
+  // that divides them as one pool (0.21.0 is #1649's on main; 0.20.0 and 0.22.0 are claimed by
+  // #1703 and #1715).
+  it('is 0.23.0 or newer, so seats grouped to split equally owe the same on every tablet', () => {
     expect(atLeast(least ?? '0', '0.23.0')).toBe(true);
   });
 

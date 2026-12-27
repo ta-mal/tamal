@@ -71,7 +71,7 @@ import {
 import { undoCharge } from './undoCharge';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
-import { splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
+import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
   changeWaiter,
   discountedToCopy,
@@ -247,6 +247,12 @@ export interface OrderCommands {
   splitBySeat(orderId: string): Promise<Order>;
   /** #172: back to one check. Refused (`split_locked`) once any payment exists. */
   unsplit(orderId: string): Promise<Order>;
+  /**
+   * #1695 "Juntar cuentas": the checks given split what they owe in equal parts, also after other
+   * checks were paid (`groupBills`). Refused (`group_check_paid` and the like) for a check with a
+   * payment standing; nothing paid changes.
+   */
+  groupChecks(orderId: string, checkIds: readonly string[]): Promise<Order>;
   /**
    * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
    * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
@@ -1802,6 +1808,8 @@ export function createOrderCommands(
     splitBySeat: (orderId) =>
       selling(() => onOrder(orderId, (order, actor) => splitBySeat(order, actor))),
     unsplit: (orderId) => selling(() => onOrder(orderId, (order, actor) => unsplit(order, actor))),
+    groupChecks: (orderId, checkIds) =>
+      selling(() => onOrder(orderId, (order, actor) => groupBills(order, checkIds, actor))),
     billShown: (orderId, checkId) =>
       selling(async () => {
         await onOrder(orderId, (order, actor) => recordBillShown(order, actor, checkId));
