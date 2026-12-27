@@ -80,8 +80,9 @@ def _cash_sale(rig: Rig, device: UUID, by: UUID, shift: p.Shift, amount: int) ->
 
 
 def _report(day: Day, shift: p.Shift) -> p.ShiftReport:
-    """The server's corte, read by the Centro tablet (any register of the location may)."""
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
+    """The server's corte, read by the Centro tablet (any register of the location may), or by
+    the owner while the shift is open (#1666, the blind count)."""
+    seen = day.report_get(day.centro, shift.id)
     assert seen.status_code == 200, seen.text
     return p.ShiftReport.model_validate(seen.json())
 

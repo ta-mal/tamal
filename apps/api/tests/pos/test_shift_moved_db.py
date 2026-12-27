@@ -21,7 +21,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from pairing_rig import CENTRO, Pairing
+from pairing_rig import CENTRO, OWNER, Pairing
 from push_rig import Rig, at
 from route_rig import auth, give_token
 from sales_rig import edited
@@ -76,7 +76,10 @@ def test_a_sale_moved_after_the_count_is_listed_where_it_was_counted(
         assert all(x.code is None for x in answer.results), answer
 
     def report(shift: UUID) -> p.ShiftReport:
+        # #1666 (the blind count): a shift still open is the owner's to read, not the tablet's
         answer = qr.api.get(f"/v1/pos/shifts/{shift}/report", headers=auth(token))
+        if answer.status_code == 403:
+            answer = qr.api.get(f"/v1/shifts/{shift}", headers=qr.bearer(OWNER))
         assert answer.status_code == 200, answer.text
         return p.ShiftReport.model_validate(answer.json())
 

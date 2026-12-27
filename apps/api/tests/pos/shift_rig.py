@@ -21,7 +21,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
-from pairing_rig import CENTRO, POLANCO, TENANT, Pairing, pairing
+from pairing_rig import CENTRO, OWNER, POLANCO, TENANT, Pairing, pairing
 from push_rig import T0, Rig, at, open_price
 from route_rig import auth, give_token
 from sales_rig import edited
@@ -54,6 +54,16 @@ class Day:
 
     def user_get(self, user: UUID, path: str, **params: Any) -> Any:
         return self.qr.api.get(path, params=params, headers=self.qr.bearer(user))
+
+    def report_get(self, device: UUID, shift: UUID) -> Any:
+        """The server's corte of `shift`, as `device` reads it (`GET /v1/pos/shifts/{id}/report`).
+        #1666 (the blind count): a device no longer gets the corte of a shift still open (`403`),
+        so that one is read as the owner, who may reopen (`GET /v1/shifts/{id}`): the same
+        `ShiftReport`. A counted shift's is still the device's own answer."""
+        answer = self.device_get(device, f"/v1/pos/shifts/{shift}/report")
+        if answer.status_code == 403 and answer.json()["error"]["code"] == "forbidden":
+            return self.user_get(OWNER, f"/v1/shifts/{shift}")
+        return answer
 
 
 def sold(

@@ -46,7 +46,7 @@ def day_device(shift: p.Shift) -> UUID:
 
 
 def _report(day: Day, shift: p.Shift) -> p.ShiftReport:
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
+    seen = day.report_get(day.centro, shift.id)
     assert seen.status_code == 200, seen.text
     return p.ShiftReport.model_validate(seen.json())
 
