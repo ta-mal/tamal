@@ -63,6 +63,8 @@ export interface OpenTable {
    * gave it to her), so her "Cambiar mesero" moves its next tips (`handOverTipRule`).
    */
   confirmed: boolean;
+  /** #1806: the name of who keeps its next tips by the counted hand-overs (null: unknown). */
+  keeper: string | null;
 }
 
 /**
@@ -216,6 +218,14 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   const mine = here.filter((o) => o.assigned_to === staffId);
   const inReview = qrInReviewIds(here);
 
+  // #1806: whether her "Cambiar mesero" moves the next tips, and who keeps them when it does not
+  const keeperOf = (o: Order) => {
+    const holder = holderAtClose(o);
+    return {
+      confirmed: holder === staffId,
+      keeper: holder === null ? null : (input.staffNames?.get(holder) ?? null),
+    };
+  };
   const openOrders = mine
     .filter((o) => o.status === 'open' && o.merged_into_order_id == null)
     .sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at) || (a.id < b.id ? -1 : 1));
@@ -230,7 +240,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     total: o.totals.total,
     owed: (amountLeft(o) ?? Math.max(0, o.totals.due)) as Centavos,
     partPaid: o.totals.paid > 0,
-    confirmed: holderAtClose(o) === staffId,
+    ...keeperOf(o),
   }));
 
   // #1507: her day, whatever shift took it (a closed one included)

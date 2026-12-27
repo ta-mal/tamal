@@ -3,7 +3,6 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Floor, FloorTable } from '../../../local/queries';
 import { mayHandOverAll } from '../../../local/handOverAll';
 import { handOverCounts } from '../../../local/handOverTipRule';
-import { holderAtClose } from '../../../local/waiterSales';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
@@ -13,6 +12,7 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { handOverAll as handAll, STALE, undoFailure } from './handAll';
 import { servedTargets } from './kitchenWait';
+import { handedToast } from './tipRuleText';
 import { createServeQueue } from './serveQueue';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
@@ -196,16 +196,16 @@ export function useFloorActions({
     async (order: Order, staffId: string, name: string) => {
       if (commands === null) return;
       const before = order.assigned_to;
-      // #1806 review round 1: read before the hand-over whether the server will count it
-      const counts = handOverCounts(order, pos?.permissions ?? [], pos?.staffId ?? null, staffId);
-      const holder = holderAtClose(order);
+      // #1806: what the toast says about tips, read from the order as it is just before the change
+      const text = handedToast(
+        latest.current.find((each) => each.id === order.id) ?? order,
+        { permissions: pos?.permissions ?? [], me: pos?.staffId ?? null, who },
+        { to: staffId, name, label: floorTable?.table.label ?? '' },
+      );
       await commands.changeWaiter(order.id, staffId);
       setTableId(null);
-      const label = floorTable?.table.label ?? '';
       say({
-        text: counts
-          ? D.handed(label, name)
-          : D.handed(label, name, holder === null ? null : who(holder)),
+        text,
         undo: async () => {
           const now = latest.current.find((each) => each.id === order.id);
           if (!undoStillApplies(now, { staffId })) throw new Error(STALE);

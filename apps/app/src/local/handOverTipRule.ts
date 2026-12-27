@@ -13,6 +13,8 @@ import { holderAtClose } from './waiterSales';
  */
 
 /** The floor's holder is the one the server counts (no hand-over it marked put it there). */
+// TODO: #1620 a hand-over made on this tablet is marked only once the server answers: until it
+// syncs, a third waiter's hand-over still reads as counted here (and a later one chains on it).
 function holderConfirmed(order: Order): boolean {
   const holder = holderAtClose(order);
   return holder !== null && holder === order.assigned_to;
@@ -31,8 +33,9 @@ export function handOverCounts(
 
 /**
  * The sheet's line before the tap: `counts` (whoever is tapped gets the next tips), `self` (a
- * third waiter: only taking it herself counts; anyone else needs a manager), `manager` (the floor's
- * holder is not the one the server counts: nothing moves the tips until a manager vouches).
+ * third waiter: only taking it herself counts; for anyone else the holder or a manager hands it
+ * over), `manager` (the floor's holder is not the one the server counts: nothing moves the tips
+ * until the table goes back to that one; no screen vouches for a hand-over yet, #1620).
  */
 export type TipRuleKind = 'counts' | 'self' | 'manager';
 

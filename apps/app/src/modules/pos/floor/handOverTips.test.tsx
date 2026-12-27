@@ -9,6 +9,7 @@ import { HandedAwayList } from '../mine/HandedAwayList';
 import { PosContext, type PosContextValue } from '../PosContext';
 import { TransferSheet } from '../order/TransferSheet';
 import { HandOverNames } from './HandOverNames';
+import { handedToast } from './tipRuleText';
 
 /**
  * #1806 "propina-quien-cobra" (waiter loop r45): a tip is whoever holds the table when the guest
@@ -37,6 +38,44 @@ const names = (tipRule: string) =>
     />,
   );
 
+const BETO = id(316);
+const CARLA = id(317);
+
+/** Ana's Mesa 2, opened by her. */
+const order = (): Order =>
+  ({
+    id: id(902),
+    folio: 'A-0002',
+    status: 'open',
+    channel: 'dine_in',
+    table_id: id(502),
+    table_label: '2',
+    opened_by: ANA,
+    assigned_to: ANA,
+    events: [],
+    lines: [],
+    payments: [],
+    checks: [],
+    totals: { total: 13000, due: 13000, paid: 0 },
+  }) as unknown as Order;
+
+/** The same table, handed by Carla (neither end, no manager) to Beto: the server marked it. */
+const markedToBeto = (): Order =>
+  ({
+    ...order(),
+    assigned_to: BETO,
+    events: [
+      {
+        id: id(990),
+        kind: 'waiter_changed',
+        at: '2026-12-27T20:30:00.000Z',
+        by: CARLA,
+        data: { from: ANA, to: BETO },
+        unproven: true,
+      },
+    ],
+  }) as unknown as Order;
+
 const R = S.pos.floor.actions.tipRule;
 const COUNTS =
   'Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora serán de quien elijas.';
@@ -50,48 +89,35 @@ describe('the hand-over sheets say whose the tips are before the tap (#1806)', (
     expect(markup).toContain('>Pepe</button>');
   });
 
-  it('review round 1: a third waiter and an unconfirmed holder are told a manager must confirm', () => {
+  it('review rounds 1-2: a third waiter and an unconfirmed holder are told what works today', () => {
     expect(R.self).toBe(
-      'Las propinas ya cobradas no cambian de dueño. Si la tomas tú, las que se cobren desde ahora serán tuyas; si la pasas a otra persona, un gerente debe confirmarlo.',
+      'Si la tomas tú, las propinas nuevas serán tuyas. Para dársela a otra persona, que la pase quien la atiende o un gerente.',
     );
     expect(R.manager('Ana')).toBe(
-      'Las propinas ya cobradas no cambian de dueño. Un gerente debe confirmar quién atiende esta mesa; mientras, las que se cobren siguen siendo de Ana.',
+      'Las propinas siguen siendo de Ana. Para cambiarlas, primero regresa la mesa a Ana.',
     );
-    expect(R.manager(null)).toContain('siguen siendo de quien la atendía.');
+    expect(R.manager(null)).toBe(
+      'Las propinas siguen siendo de quien la atendía. Para cambiarlas, primero regresa la mesa a esa persona.',
+    );
     expect(R.some).toBe(
-      'Las propinas ya cobradas no cambian de dueño. Un gerente debe confirmar quién atiende alguna de estas mesas; mientras, sus propinas no cambian de dueño.',
+      'Las propinas ya cobradas no cambian de dueño. Las de alguna de estas mesas seguirán siendo de quien la atendía hasta que se la regreses.',
     );
   });
 
   it('the order’s "Cambiar mesero" says it too', () => {
-    const order = {
-      id: id(902),
-      folio: 'A-0002',
-      status: 'open',
-      channel: 'dine_in',
-      table_id: id(502),
-      table_label: '2',
-      opened_by: ANA,
-      assigned_to: ANA,
-      events: [],
-      lines: [],
-      payments: [],
-      checks: [],
-      totals: { total: 13000, due: 13000, paid: 0 },
-    } as unknown as Order;
     const floor: Floor = {
       areas: [],
       elsewhere: [],
       names: { [ANA]: 'Ana', [PEPE]: 'Pepe' },
       waiters: [{ id: ANA, name: 'Ana' }, ...people],
     };
-    const sheet = (me: string) =>
+    const sheet = (me: string, of = order()) =>
       renderToStaticMarkup(
         <PosContext.Provider
           value={{ staffId: me, permissions: ['pos.sell'] } as unknown as PosContextValue}
         >
           <TransferSheet
-            order={order}
+            order={of}
             floor={floor}
             authority={{} as Authority}
             canVoid={false}
@@ -106,7 +132,9 @@ describe('the hand-over sheets say whose the tips are before the tap (#1806)', (
       );
     expect(sheet(ANA)).toContain(COUNTS);
     // a third waiter (Beto) in Ana's order
-    expect(sheet(id(316))).toContain(R.self);
+    expect(sheet(BETO)).toContain(R.self);
+    // Beto holds it on the floor by a hand-over the server marked: the tips stay with Ana
+    expect(sheet(BETO, markedToBeto())).toContain(R.manager('Ana'));
   });
 });
 
@@ -127,18 +155,41 @@ describe('every hand-over toast says whose the tips are from now on (#1806)', ()
     );
   });
 
-  it('review round 1: a hand-over the server will not count says the tips stay', () => {
+  it('review rounds 1-2: a hand-over the server will not count says the tips stay', () => {
     expect(D.handed('2', 'Pepe', 'Ana')).toBe(
-      'Mesa 2 ahora la atiende Pepe. Un gerente debe confirmarlo; mientras, las propinas siguen siendo de Ana.',
+      'Mesa 2 ahora la atiende Pepe. Sus propinas siguen siendo de Ana.',
     );
     expect(D.handed('2', 'Pepe', null)).toBe(
-      'Mesa 2 ahora la atiende Pepe. Un gerente debe confirmarlo; mientras, las propinas siguen siendo de quien la atendía.',
+      'Mesa 2 ahora la atiende Pepe. Sus propinas siguen siendo de quien la atendía.',
     );
     expect(D.handedAll(3, 'Pepe', false)).toBe(
-      '3 mesas pasaron a Pepe. Un gerente debe confirmar alguna; mientras, sus propinas no cambian de dueño.',
+      '3 mesas pasaron a Pepe. Las propinas de alguna siguen siendo de quien la atendía.',
+    );
+    expect(D.handedAll(1, 'Pepe', false)).toBe(
+      '1 mesa pasó a Pepe. Sus propinas siguen siendo de quien la atendía.',
     );
     expect(S.pos.mine.handed('Mesa 2', 'Pepe', 'Ana')).toBe(
-      'Mesa 2 pasó a Pepe. Un gerente debe confirmarlo; mientras, las propinas siguen siendo de Ana.',
+      'Mesa 2 pasó a Pepe. Sus propinas siguen siendo de Ana.',
+    );
+  });
+
+  it('review round 2: Mesas’ toast reads the order as it is before the change', () => {
+    const viewer = (me: string) => ({
+      permissions: ['pos.sell'] as const,
+      me,
+      who: (staffId: string) => ({ [ANA]: 'Ana', [PEPE]: 'Pepe' })[staffId] ?? null,
+    });
+    const move = { to: PEPE, name: 'Pepe', label: '2' };
+    expect(handedToast(order(), viewer(ANA), move)).toBe(
+      'Mesa 2 ahora la atiende Pepe. Las propinas que se cobren desde ahora serán de Pepe.',
+    );
+    // a third waiter (Beto): the server marks it, the tips stay with Ana
+    expect(handedToast(order(), viewer(BETO), move)).toBe(
+      'Mesa 2 ahora la atiende Pepe. Sus propinas siguen siendo de Ana.',
+    );
+    // Ana's table reached Beto by a hand-over the server marked: Beto handing it on moves nothing
+    expect(handedToast(markedToBeto(), viewer(BETO), move)).toBe(
+      'Mesa 2 ahora la atiende Pepe. Sus propinas siguen siendo de Ana.',
     );
   });
 });

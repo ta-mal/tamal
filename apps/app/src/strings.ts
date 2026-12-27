@@ -266,7 +266,7 @@ const TIP_KIND_TITLE: Readonly<Record<'card' | 'cash' | 'transfer' | 'other' | '
 const tipsFrom = (name: string) => `Las propinas que se cobren desde ahora serán de ${name}.`;
 /** #1806 review round 1: a hand-over the server will not count moves no tip (null: unknown). */
 const tipsStay = (holder: string | null) =>
-  `Un gerente debe confirmarlo; mientras, las propinas siguen siendo de ${holder ?? 'quien la atendía'}.`;
+  `Sus propinas siguen siendo de ${holder ?? 'quien la atendía'}.`;
 
 /** #1618: one check's part of a dish `parts` checks share: "½", "⅓", then "1/7". */
 export function shareFraction(parts: number): string {
@@ -647,14 +647,17 @@ export const S = {
         // DECISION (proposed, recommended default, 2026-12-27, #1806 "propina-quien-cobra"): a tip
         // is of who holds the table when the guest pays; a hand-over sheet says so before the tap,
         // by whether the server will count it (`handOverTipRule.tipRuleKind`, review round 1).
+        // Review round 2: each says what works today (no screen confirms a hand-over yet, #1620).
         tipRule: {
           counts:
             'Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora serán de quien elijas.',
-          self: 'Las propinas ya cobradas no cambian de dueño. Si la tomas tú, las que se cobren desde ahora serán tuyas; si la pasas a otra persona, un gerente debe confirmarlo.',
+          // a third waiter: only taking it herself moves the tips
+          self: 'Si la tomas tú, las propinas nuevas serán tuyas. Para dársela a otra persona, que la pase quien la atiende o un gerente.',
+          // the floor's holder came from a hand-over the server did not count
           manager: (holder: string | null) =>
-            `Las propinas ya cobradas no cambian de dueño. Un gerente debe confirmar quién atiende esta mesa; mientras, las que se cobren siguen siendo de ${holder ?? 'quien la atendía'}.`,
-          // "Pasar todas": some of the tables need a manager first.
-          some: 'Las propinas ya cobradas no cambian de dueño. Un gerente debe confirmar quién atiende alguna de estas mesas; mientras, sus propinas no cambian de dueño.',
+            `Las propinas siguen siendo de ${holder ?? 'quien la atendía'}. Para cambiarlas, primero regresa la mesa a ${holder ?? 'esa persona'}.`,
+          // "Pasar todas": some of the tables are in that case.
+          some: 'Las propinas ya cobradas no cambian de dueño. Las de alguna de estas mesas seguirán siendo de quien la atendía hasta que se la regreses.',
         },
         // #1806: and the toast after it names who.
         tipsFrom,
@@ -696,12 +699,14 @@ export const S = {
         // 1): the server will not count it, so they stay with who held the table (null: unknown).
         handed: (label: string, name: string, stays?: string | null) =>
           `Mesa ${label} ahora la atiende ${name}. ${stays === undefined ? tipsFrom(name) : tipsStay(stays)}`,
-        // #1718: every table of a waiter at once; `counted` false: some need a manager first.
+        // #1718: every table of a waiter at once; `counted` false: some move no tip (#1806).
         handedAll: (n: number, name: string, counted = true) =>
           `${n === 1 ? `1 mesa pasó a ${name}.` : `${n} mesas pasaron a ${name}.`} ${
             counted
               ? tipsFrom(name)
-              : 'Un gerente debe confirmar alguna; mientras, sus propinas no cambian de dueño.'
+              : n === 1
+                ? tipsStay(null)
+                : 'Las propinas de alguna siguen siendo de quien la atendía.'
           }`,
         // Some did not move: how many, and why (the save's own words).
         handedSome: (n: number, why: string) =>

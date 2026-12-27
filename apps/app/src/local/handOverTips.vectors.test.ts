@@ -125,6 +125,26 @@ const shiftOf = (orders: Order[], name: string) =>
     staffNames: NAMES,
   });
 
+describe('Mi turno knows whether her "Cambiar mesero" moves the tips (#1806 review round 2)', () => {
+  const caseOf = (start: string): Case => {
+    const found = V.cases.find((c) => c.name.startsWith(start));
+    if (found === undefined) throw new Error(`no vector case "${start}"`);
+    return found;
+  };
+  it('a table counted to her: confirmed', () => {
+    const orders = ordersOf(caseOf('Cambiar mesero on one table'), (e) => e);
+    expect(shiftOf(orders, 'pepe').open.map((t) => [t.confirmed, t.keeper])).toEqual([
+      [true, 'pepe'],
+    ]);
+  });
+  it('a table the floor gives her by a marked hand-over: not confirmed, Ana keeps the tips', () => {
+    const orders = ordersOf(caseOf('a hand-over the server cannot prove'), (e) => e);
+    expect(shiftOf(orders, 'pepe').open.map((t) => [t.confirmed, t.keeper])).toEqual([
+      [false, 'ana'],
+    ]);
+  });
+});
+
 describe('a tip is whoever held the table when the guest paid (#1806)', () => {
   it.each(V.cases)('$name', (c) => {
     const events = ordersOf(c, (e) => e).flatMap((o) => o.events ?? []);

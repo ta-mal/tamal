@@ -305,7 +305,7 @@ export function MineScreen() {
             // her own table: it counts unless a hand-over the server marked gave it to her
             handing.confirmed
               ? S.pos.floor.actions.tipRule.counts
-              : S.pos.floor.actions.tipRule.manager(null)
+              : S.pos.floor.actions.tipRule.manager(handing.keeper)
           }
           label={T.handOver}
           people={others}
@@ -326,7 +326,7 @@ export function MineScreen() {
                 setDone(
                   table.confirmed
                     ? T.handed(titleOf(table), person.name)
-                    : T.handed(titleOf(table), person.name, null),
+                    : T.handed(titleOf(table), person.name, table.keeper),
                 );
               },
               (failure: unknown) => {
