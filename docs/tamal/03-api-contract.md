@@ -1,10 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.143.1** (`API_VERSION` 0.143.1; v0.143.1, 2026-12-26, #1669, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.145.1** (`API_VERSION` 0.145.1; v0.145.1, 2026-12-26, #1669, proposed, recommended
 default "retiro-contado" (keeps design 08 section 6.2's blind count): no field changes, no migration; a new shared vector,
 `blind_drop.json`: while a shift is open, the amount of a drop to the safe someone else made in a drawer is only for someone who
 may reopen (`pos.reopen`), her own drop always (she chose it), a correction of a drop following it; the rule is
-`tamal_pos_core.blind_count.may_see_drop_amount`; minimum app unchanged; v0.143.0, 2026-12-26, #1666, proposed, recommended
+`tamal_pos_core.blind_count.may_see_drop_amount` and `hidden_drop_amounts`; minimum app unchanged; HEADS-UP: 0.145.0 (#1670) is
+on main and 0.142.0, 0.144.0 and 0.146.0 are claimed by open PRs #1650, #1676 and #1683, so this takes 0.145.1 (it was 0.143.1);
+v0.145.0, 2026-12-26, #1664, proposed, recommended
+default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
+waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
+place of a manager's `authorized_by` and proof, so a cook marks from Cocina with no manager's PIN (section 5.11); `authorized_by`
+and `authorization_proof` become optional (one way or the other, never both); a manager's PIN needs `pos.sold_out` in place of
+`pos.void`; migration `20261226235000_pos_sold_out_permission.sql`; minimum app unchanged; HEADS-UP: 0.143.0 (#1668) is on main
+and 0.143.1 and 0.144.0 are claimed by open PRs #1675, #1676 and #1650 (#1650 also takes migration 20261226230000), so this
+takes 0.145.0;
+v0.143.0, 2026-12-26, #1666, proposed, recommended
 default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
 hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
 `GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
@@ -690,7 +700,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager marks a dish sold out, or back, from a device (v0.58.0, #1244) | `device token` and a manager's PIN proof |
+| PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
@@ -2257,7 +2267,7 @@ the count. A device token names nobody, so this route answers an open shift `403
 reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
 ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
 `blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). **A drop's amount**
-(since v0.143.1, #1669, proposed, recommended default "retiro-contado"): "Todo menos fondo" is
+(since v0.145.1, #1669, proposed, recommended default "retiro-contado"): "Todo menos fondo" is
 offered only to who may see the drawer, and while the shift is open the amount of a drop to the
 safe someone else made in a drawer (and of each correction of it) is only for a holder of
 `pos.reopen`; her own drop she always sees (`tamal_pos_core.blind_count.may_see_drop_amount` and
@@ -3364,9 +3374,24 @@ a manager's PIN every time, no new waiter permission.
 - **The proof** (section 5.7) signs `authorization_message(authorized_by, device, subject,
   menu_item_id, changed_at)` with the subject `item_sold_out` for `is_available: false` and
   `item_available` for `true`: a proof that marked a dish never puts it back, and no other proof
-  (a void's, a discount's) marks one. `authorized_by` needs `pos.void` at the device's location. A proof
+  (a void's, a discount's) marks one. `authorized_by` needs `pos.sold_out` (since v0.145.0; `pos.void`
+  before, and every role that holds `pos.void` holds it) at the device's location. A proof
   that does not check, or a person who may not: `403 forbidden`, nothing changes. A dish that is not sold
   at the device's location: `404`.
+- **Or the cook's own PIN session** (v0.145.0, #1664, proposed, recommended default "cocina-agota"). The
+  cook knows first when a dish runs out, so a person who holds `pos.sold_out` (the kitchen role, and
+  owner, admin and manager) marks it from Cocina with no manager's PIN: the body carries `pin_session`,
+  the PIN session they typed their PIN in (section 5.7), in place of `authorized_by` and
+  `authorization_proof` (one way or the other, never both or neither: `422`). The server checks that
+  the session names this device, that its proof checks with this device's keys, that it holds no
+  different or `identity_unverified` session with that id, that `changed_at` is at or after
+  `started_at` and within `pin_session_max` (12 hours) of it, and that its own clock as the mark
+  arrives is still within those 12 hours plus the clock skew tolerance (a tablet cannot choose the
+  server's clock, so an old or stolen session stops marking when its window ends; the push's rule for
+  every act, #1098). Then the person needs `pos.sold_out` at the device's location. Any of these
+  failing: `403 forbidden`, nothing changes. The audit row names the session's person. The rule is
+  `tamal_pos_core.availability.kitchen_mark_in_window`, with the clock rule `mark_stands`, and the
+  shared vectors `packages/api-contracts/vectors/item_availability.json` hold the database to it.
 - **The clock decides.** `changed_at` is when the PIN was typed, by the device's clock, and it is this
   fact's own clock (like `changed_at` of an order's facts, section 5): the change with the latest one
   wins, whatever the order of arrival. A change with an older clock than the one that stands answers

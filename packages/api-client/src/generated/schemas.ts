@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.143.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.145.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -523,6 +523,7 @@ export type Permission =
   | 'pos.shift'
   | 'pos.cash_movement'
   | 'pos.kitchen'
+  | 'pos.sold_out'
   | 'catalog.read'
   | 'catalog.write'
   | 'staff.manage'
@@ -1771,24 +1772,50 @@ export interface ItemAvailability {
 }
 
 /**
- * A manager's mark of one dish at the device's location. The manager types their PIN on the
- * tablet that asks: `authorization_proof` signs `authorization_message(authorized_by, device,
- * proof_subject(is_available), menu_item_id, changed_at)`. The person needs `pos.void`, as for
- * every other thing a manager's PIN allows.
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
  */
-export interface ItemAvailabilityRequest {
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
   /**
-   * HMAC-SHA-256 in base64: proof that a PIN was typed.
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
    * @minLength 44
    * @maxLength 44
    * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
    */
-  authorization_proof: string;
-  authorized_by: string;
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
+}
+
+/**
+ * A mark of one dish at the device's location, said by one of two ways, never both:
+ *
+ * - a manager's PIN typed on the tablet that asks: `authorization_proof` signs
+ *   `authorization_message(authorized_by, device, proof_subject(is_available), menu_item_id,
+ *   changed_at)`. The person needs `pos.sold_out` (since v0.145.0; `pos.void` before, and every
+ *   role that holds `pos.void` holds it);
+ * - since v0.145.0 (#1664, proposed): `pin_session`, the PIN session of the person at the
+ *   screen, who holds `pos.sold_out` (a cook on Cocina). Its proof must check with this
+ *   device's keys, it must name this device, `changed_at` must be at or after its `started_at`
+ *   and within the PIN session's 12 hours, and the server's clock as it arrives must still be
+ *   within them (plus the clock skew tolerance). Else `403`.
+ */
+export interface ItemAvailabilityRequest {
+  authorization_proof?: string | null;
+  /** The manager who typed their PIN; with `authorization_proof`. */
+  authorized_by?: string | null;
   /** When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. At an equal clock, sold out wins. An instant ahead of the server's clock by more than the clock skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a dish for good. */
   changed_at: string;
   /** False: sold out ('agotado'). True: back ('hay'). */
   is_available: boolean;
+  /** Since v0.145.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
+  pin_session?: PinSession | null;
 }
 
 /**
@@ -3305,28 +3332,6 @@ export interface PayrollEntryUpdate {
   period_end?: string | null;
   period_start?: string | null;
   version?: number | null;
-}
-
-/**
- * A person entered with their PIN on a device. The device writes one each time, also
- * with no network, and pushes it like any document: it is how the server can tell, when the
- * work arrives, that the person in `by` was really at that device. Append-only.
- */
-export interface PinSession {
-  device_id: string;
-  /** Set by the server; ignored on push. */
-  flags?: SyncFlag[];
-  id: string;
-  /**
-   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
-   * @minLength 44
-   * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
-   */
-  proof: string;
-  staff_id: string;
-  /** When the PIN was typed, by the device's clock. */
-  started_at: string;
 }
 
 export interface PinSet {

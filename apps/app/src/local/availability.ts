@@ -3,6 +3,7 @@ import {
   isApiError,
   type ItemAvailability,
   type ItemAvailabilityRequest,
+  type PinSession,
 } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
@@ -47,17 +48,38 @@ export const keepMarks = (): SqlStatement => ({
 /** The marks leave with the location. */
 export const clearMarks = (): SqlStatement => ({ sql: `DELETE FROM availability_pending` });
 
-export interface MarkInput {
+interface MarkBase {
   itemId: string;
   /** False: sold out. True: back. */
   isAvailable: boolean;
   /** This tablet: the proof is made for the device that asks (contract 5.7). */
   deviceId: string;
-  /** The manager who typed their PIN; `keys` makes the one proof and is zeroed whatever happens. */
-  authorizer: { staffId: string; keys: PinKeys };
-  /** The device's clock when the PIN was typed: the fact's own clock. */
+  /** The device's clock when the PIN was typed (or, #1664, the cook tapped): the fact's own clock. */
   nowMs: number;
 }
+
+/** Who stands behind a mark: a manager's PIN, or (#1664) the PIN session of a cook on Cocina. */
+export type MarkInput = MarkBase &
+  (
+    | {
+        /** The manager who typed their PIN; `keys` makes the one proof and is zeroed whatever happens. */
+        authorizer: { staffId: string; keys: PinKeys };
+        session?: undefined;
+      }
+    | {
+        /**
+         * #1664 (proposed, "cocina-agota"): the PIN session of the person at the screen, who
+         * holds `pos.sold_out`. It goes to the server in place of a manager's proof. The mark is
+         * never stamped before it started: the server would refuse it.
+         */
+        session: PinSession;
+        authorizer?: undefined;
+      }
+  );
+
+/** The clock of the last mark this tablet stamped on each dish since the app started, per database. */
+// TODO: #1672 keep the last stamp per dish in the tablet's database, so it outlives a restart.
+const stamped = new WeakMap<LocalDb, Map<string, number>>();
 
 /** What the dish is as this device shows it; null when it is not on the menu. */
 async function shown(db: LocalDb, itemId: string): Promise<boolean | null> {
@@ -74,19 +96,44 @@ async function shown(db: LocalDb, itemId: string): Promise<boolean | null> {
  * the dish's new look, so a tablet killed in between has both or neither.
  */
 export async function markAvailability(db: LocalDb, input: MarkInput): Promise<void> {
-  const { staffId, keys } = input.authorizer;
-  let proof: string;
-  try {
-    proof = await proveAuthorization(
-      keys,
-      staffId,
-      input.deviceId,
-      input.isAvailable ? 'item_available' : 'item_sold_out',
-      input.itemId,
-      input.nowMs,
-    );
-  } finally {
-    keys.proofKey.fill(0);
+  let staffId: string;
+  let proof = '';
+  let session: string | null = null;
+  let changedMs = Math.floor(input.nowMs);
+  if (input.session !== undefined) {
+    changedMs = Math.max(changedMs, Date.parse(input.session.started_at));
+  }
+  // Never at or before this tablet's last mark of the dish: a mark clamped to the PIN above (a
+  // tablet running ahead) would tie with the next one, and sold out wins a tie, so "Deshacer"
+  // would quietly keep it agotado.
+  const mine = stamped.get(db) ?? new Map<string, number>();
+  const [waiting] = await db.query(
+    `SELECT changed_ms FROM availability_pending WHERE item_id = ?`,
+    [input.itemId],
+  );
+  const last = Math.max(
+    mine.get(input.itemId) ?? -Infinity,
+    Number(waiting?.changed_ms ?? -Infinity),
+  );
+  if (changedMs <= last) changedMs = last + 1;
+  if (input.session !== undefined) {
+    staffId = input.session.staff_id;
+    session = JSON.stringify(input.session);
+  } else {
+    const { keys } = input.authorizer;
+    staffId = input.authorizer.staffId;
+    try {
+      proof = await proveAuthorization(
+        keys,
+        staffId,
+        input.deviceId,
+        input.isAvailable ? 'item_available' : 'item_sold_out',
+        input.itemId,
+        changedMs,
+      );
+    } finally {
+      keys.proofKey.fill(0);
+    }
   }
   const was = await shown(db, input.itemId);
   if (was === null) throw new Error('This dish is not on the menu this tablet holds.');
@@ -94,16 +141,18 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
     {
       // `was_available` stays what it was before the first unanswered mark of this dish.
       sql: `INSERT OR REPLACE INTO availability_pending
-              (item_id, is_available, changed_ms, authorized_by, proof, was_available, queued_at)
-            VALUES (?, ?, ?, ?, ?,
+              (item_id, is_available, changed_ms, authorized_by, proof, pin_session,
+               was_available, queued_at)
+            VALUES (?, ?, ?, ?, ?, ?,
                     COALESCE((SELECT was_available FROM availability_pending WHERE item_id = ?), ?),
                     ?)`,
       params: [
         input.itemId,
         input.isAvailable ? 1 : 0,
-        Math.floor(input.nowMs),
+        changedMs,
         staffId,
         proof,
+        session,
         input.itemId,
         was ? 1 : 0,
         input.nowMs,
@@ -111,6 +160,8 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
     },
     showAs(input.itemId, input.isAvailable),
   ]);
+  mine.set(input.itemId, changedMs);
+  stamped.set(db, mine);
   markWrites.bump();
 }
 
@@ -179,7 +230,7 @@ export const refusals = {
  */
 export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<void> {
   const rows = await db.query(
-    `SELECT item_id, is_available, changed_ms, authorized_by, proof, was_available
+    `SELECT item_id, is_available, changed_ms, authorized_by, proof, pin_session, was_available
        FROM availability_pending ORDER BY changed_ms, item_id`,
   );
   for (const row of rows) {
@@ -190,12 +241,21 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
       params: [itemId, changedMs],
     };
     try {
-      const answer = await put(itemId, {
+      const said = {
         is_available: Number(row.is_available) === 1,
         changed_at: new Date(changedMs).toISOString(),
-        authorized_by: String(row.authorized_by),
-        authorization_proof: String(row.proof),
-      });
+      };
+      // #1664: a cook's mark says who with her PIN session; a manager's with the proof.
+      const answer = await put(
+        itemId,
+        row.pin_session != null
+          ? { ...said, pin_session: JSON.parse(String(row.pin_session)) as PinSession }
+          : {
+              ...said,
+              authorized_by: String(row.authorized_by),
+              authorization_proof: String(row.proof),
+            },
+      );
       // Only when no newer mark of this dish replaced the row meanwhile. A newer one that is
       // refused later puts the dish back to what the server holds now, not to the old look.
       await db.batch([
@@ -231,6 +291,11 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
         },
         same,
       ]);
+      // A refused mark stands for nothing: the next mark of the dish keeps its own clock
+      // (a stamp the server called too far ahead would push a correct manager's mark there too).
+      // TODO: #1672 fall back to the last stamp the server accepted instead of forgetting it.
+      const mine = stamped.get(db);
+      if (mine?.get(itemId) === changedMs) mine.delete(itemId);
     }
     markWrites.bump();
   }

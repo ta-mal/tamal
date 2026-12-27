@@ -428,6 +428,22 @@ drops its ready mark; a dish the waiter already marked served stays served. Only
 `pos.kitchen` may tap it (the server flags anybody else's). **Ver pendientes** or the chip again
 closes Listas without a change. It works offline like Listo (a new fact, `kitchen_recalled`).
 
+### 5.11 Cocina: Agotar and Agotados
+
+Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the
+approved design, which puts "Marcar agotado" on the menu card only, with a manager's PIN). The cook
+knows first when a dish runs out, so Cocina gets a chip **Agotar** at the right of the bar. It
+opens "Agotar un platillo": a search ("Buscar platillo") and the categories of today's menu, the
+dishes as big buttons (a sold-out one is grey, "Agotado"). One tap on the dish marks it sold out
+and closes the sheet: 2 taps, no PIN, because the person at the screen holds `pos.sold_out` (the
+kitchen role, and owner, admin and manager) and her own PIN session stands behind the mark. A
+toast says "Gringa de pastor quedó agotado." with **Deshacer** for 5 seconds. While any dish is
+sold out a wine chip **Agotados 2** sits beside it; it lists them, each with a big **Hay de
+nuevo**: 2 taps back. It is the same fact as the menu card's mark (its own clock, the same server
+rule), so every waiter's tablet shows it at its next pull: the tile goes grey and an unsent line
+wears "Agotado" (5.2, section 9). A waiter or cashier on Cocina sees no Agotar (no `pos.sold_out`):
+they still mark from the menu card with a manager's PIN (decision D4).
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a

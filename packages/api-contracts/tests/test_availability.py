@@ -56,3 +56,35 @@ def test_a_request_needs_a_clock_and_a_proof_and_refuses_extra_fields() -> None:
     ):
         with pytest.raises(ValidationError):
             ItemAvailabilityRequest.model_validate(broken)
+
+
+SESSION = {
+    "id": "44444444-4444-7444-8444-444444444444",
+    "staff_id": str(STAFF),
+    "device_id": str(DEVICE),
+    "started_at": AT.isoformat(),
+    "proof": PROOF,
+}
+
+
+def test_a_cook_marks_with_their_own_pin_session_and_no_managers_proof() -> None:
+    """#1664 (proposed, "cocina-agota"): a person who holds `pos.sold_out` sends the PIN session
+    they typed their PIN in, in place of a manager's `authorized_by` and proof."""
+    body = {"is_available": False, "changed_at": AT.isoformat(), "pin_session": SESSION}
+    parsed = ItemAvailabilityRequest.model_validate(body)
+    assert parsed.pin_session is not None and parsed.pin_session.staff_id == STAFF
+    assert parsed.authorized_by is None and parsed.authorization_proof is None
+
+
+def test_a_mark_carries_one_way_of_saying_who_never_both_nor_neither() -> None:
+    manager = {"authorized_by": str(STAFF), "authorization_proof": PROOF}
+    base = {"is_available": True, "changed_at": AT.isoformat()}
+    for broken in (
+        base,  # nobody
+        {**base, **manager, "pin_session": SESSION},  # both
+        {**base, "authorized_by": str(STAFF)},  # a manager with no proof
+        {**base, "authorization_proof": PROOF},  # a proof of nobody
+        {**base, "pin_session": SESSION, "authorized_by": str(STAFF)},
+    ):
+        with pytest.raises(ValidationError):
+            ItemAvailabilityRequest.model_validate(broken)

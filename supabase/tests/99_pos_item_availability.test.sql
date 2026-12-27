@@ -94,7 +94,7 @@ select throws_ok(
 select throws_ok(
   $$select * from app.pos_set_item_availability('f1244000-0000-7000-8000-0000000000d1',
       'f1244000-0000-7000-8000-0000000000b2', false, now(), 'f1244000-0000-7000-8000-0000000000f2')$$,
-  '42501', null, 'a waiter holds no pos.void');
+  '42501', null, 'a waiter holds no pos.sold_out (pos.void before #1664)');
 select throws_ok(
   $$select * from app.pos_set_item_availability('f1244000-0000-7000-8000-0000000000d1',
       'f1244000-0000-7000-8000-0000000000b2', false, now(), 'f1244000-0000-7000-8000-0000000000f3')$$,
