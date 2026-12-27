@@ -283,6 +283,7 @@ function qtyText(value: bigint): string {
 }
 
 /** Each live dish of `order` with something left to refund, in the order's order. */
+// TODO: #1750 leave out the units a courtesy freed once the paid ones are refunded.
 export function refundableLines(order: Order): RefundableLine[] {
   const taken = new Map<string, bigint>();
   for (const r of standingRefunds(order)) {
