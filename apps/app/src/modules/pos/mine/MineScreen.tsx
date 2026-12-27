@@ -4,7 +4,8 @@ import type { OpenTable } from '../../../local/myShift';
 import { useLocalFloor } from '../../../local/store';
 import { useMyShift } from '../../../local/useMyShift';
 import { formatCentavos, S } from '../../../strings';
-import { Sheet } from '../floor/FloorSheet';
+import { HandOverNames } from '../floor/HandOverNames';
+import { HandedAwayList } from './HandedAwayList';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
 import { messageOf } from '../useOrderActions';
@@ -274,6 +275,9 @@ export function MineScreen() {
         )}
       </div>
 
+      {/* #1806: the tables she handed on, and whose their tips are from now on */}
+      <HandedAwayList rows={shift.handedAway} />
+
       <div
         className={
           shift.pendingOrders > 0 || shift.refusedOrders > 0 ? 'mine-sync is-pending' : 'mine-sync'
@@ -294,50 +298,35 @@ export function MineScreen() {
       </div>
 
       {handing !== null && (
-        <Sheet
+        <HandOverNames
           title={T.handOverTitle(titleOf(handing))}
           subtitle={T.handOverTo}
+          tipRule={S.pos.floor.actions.tipRule(null, true)}
+          label={T.handOver}
+          people={others}
+          disabled={commands === null || busy}
+          error={error}
+          empty={S.pos.floor.actions.noWaiters}
           onClose={() => {
             setHanding(null);
           }}
-        >
-          <ul className="pos-actions-list" aria-label={T.handOver}>
-            {others.map((person) => (
-              <li key={person.id}>
-                <button
-                  type="button"
-                  className="pos-action is-name"
-                  data-staff-id={person.id}
-                  disabled={commands === null || busy}
-                  onClick={() => {
-                    const table = handing;
-                    setBusy(true);
-                    setError(null);
-                    commands?.changeWaiter(table.orderId, person.id).then(
-                      () => {
-                        setBusy(false);
-                        setHanding(null);
-                        setDone(T.handed(titleOf(table), person.name));
-                      },
-                      (failure: unknown) => {
-                        setBusy(false);
-                        setError(messageOf(failure));
-                      },
-                    );
-                  }}
-                >
-                  {person.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {others.length === 0 && <p className="mine-note">{S.pos.floor.actions.noWaiters}</p>}
-          {error !== null && (
-            <p className="pos-ticket-error" role="alert">
-              <span>{error}</span>
-            </p>
-          )}
-        </Sheet>
+          onPick={(person) => {
+            const table = handing;
+            setBusy(true);
+            setError(null);
+            commands?.changeWaiter(table.orderId, person.id).then(
+              () => {
+                setBusy(false);
+                setHanding(null);
+                setDone(T.handed(titleOf(table), person.name));
+              },
+              (failure: unknown) => {
+                setBusy(false);
+                setError(messageOf(failure));
+              },
+            );
+          }}
+        />
       )}
     </section>
   );

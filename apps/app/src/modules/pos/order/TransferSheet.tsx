@@ -10,6 +10,7 @@ import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { amountLeft, orderTitle } from '../orders';
+import { usePosContext } from '../PosContext';
 import { messageOf } from '../useOrderActions';
 import { tagOf } from './discount';
 import { candidates } from './mergeRules';
@@ -161,10 +162,17 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
   const { busy, error, run } = useSaving(onClose);
   const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
   const now = floor.names[order.assigned_to];
+  const me = usePosContext()?.staffId ?? null;
   return (
     <>
       {now !== undefined && <p className="pos-field-hint">{T.waiterNow(now)}</p>}
       <p className="pos-field-hint">{others.length === 0 ? T.noWaiters : T.waiterHint}</p>
+      {/* #1806 (proposed, "propina-quien-cobra"): whose the tips are, before the tap */}
+      {others.length > 0 && (
+        <p className="pos-field-hint pos-tip-rule" data-testid="tip-rule">
+          {S.pos.floor.actions.tipRule(now ?? null, order.assigned_to === me)}
+        </p>
+      )}
       <div className="pos-quick" role="group" aria-label={T.modes.waiter}>
         {others.map((person) => (
           <button

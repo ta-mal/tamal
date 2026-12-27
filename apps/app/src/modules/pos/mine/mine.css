@@ -181,6 +181,19 @@
     inline-size: 100%;
   }
 }
+/* #1806: the tables she handed on, one quiet line each ("Mesa 2 · propina: Pepe") */
+.mine-handed-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mine-handed-list li {
+  padding-block: 6px;
+  border-block-end: 1px solid var(--border);
+  color: var(--foreground);
+}
 @media (max-width: 560px) {
   .mine-figures {
     grid-template-columns: 1fr;

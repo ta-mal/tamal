@@ -7,6 +7,7 @@ import { messageOf } from '../useOrderActions';
 import { orderTitle } from '../orders';
 import { openOrdersOf } from './floor';
 import { Sheet } from './FloorSheet';
+import { HandOverNames } from './HandOverNames';
 import { type ActionId, actionRows } from './tableActions';
 import '../floorActions.css';
 
@@ -103,48 +104,27 @@ export function ActionsSheet({
     const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
     const now = who(order.assigned_to);
     return (
-      <Sheet
+      <HandOverNames
         onClose={onClose}
         title={title}
         subtitle={now === null ? A.waiterPick : `${A.waiterNow(now)} ${A.waiterPick}`}
-      >
-        <ul className="pos-actions-list" aria-label={A.waiter}>
-          {others.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                className="pos-action is-name"
-                data-staff-id={person.id}
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError(null);
-                  onHandOver(order, person.id, person.name).catch((failure: unknown) => {
-                    setError(messageOf(failure));
-                    setBusy(false);
-                  });
-                }}
-              >
-                {person.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {error !== null && (
-          <p className="pos-ticket-error" role="alert">
-            <span>{error}</span>
-          </p>
-        )}
-        <button
-          type="button"
-          className="btn btn-outline btn-pos btn-block"
-          onClick={() => {
-            setView('menu');
-          }}
-        >
-          {A.back}
-        </button>
-      </Sheet>
+        tipRule={A.tipRule(now, order.assigned_to === me)}
+        label={A.waiter}
+        people={others}
+        disabled={busy}
+        error={error}
+        onPick={(person) => {
+          setBusy(true);
+          setError(null);
+          onHandOver(order, person.id, person.name).catch((failure: unknown) => {
+            setError(messageOf(failure));
+            setBusy(false);
+          });
+        }}
+        onBack={() => {
+          setView('menu');
+        }}
+      />
     );
   }
 
@@ -154,48 +134,27 @@ export function ActionsSheet({
     // #1718: the tap on a name hands every one of them over (no confirm: Deshacer undoes it).
     const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
     return (
-      <Sheet
+      <HandOverNames
         onClose={onClose}
         title={A.handAllTitle(holderName)}
         subtitle={`${heldList}. ${A.handAllPick}`}
-      >
-        <ul className="pos-actions-list" aria-label={A.handAll}>
-          {others.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                className="pos-action is-name"
-                data-staff-id={person.id}
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError(null);
-                  onHandOverAll(held, person.id, person.name).catch((failure: unknown) => {
-                    setError(messageOf(failure));
-                    setBusy(false);
-                  });
-                }}
-              >
-                {person.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {error !== null && (
-          <p className="pos-ticket-error" role="alert">
-            <span>{error}</span>
-          </p>
-        )}
-        <button
-          type="button"
-          className="btn btn-outline btn-pos btn-block"
-          onClick={() => {
-            setView('menu');
-          }}
-        >
-          {A.back}
-        </button>
-      </Sheet>
+        tipRule={A.tipRule(holderName, order.assigned_to === me)}
+        label={A.handAll}
+        people={others}
+        disabled={busy}
+        error={error}
+        onPick={(person) => {
+          setBusy(true);
+          setError(null);
+          onHandOverAll(held, person.id, person.name).catch((failure: unknown) => {
+            setError(messageOf(failure));
+            setBusy(false);
+          });
+        }}
+        onBack={() => {
+          setView('menu');
+        }}
+      />
     );
   }
 
