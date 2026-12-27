@@ -46,6 +46,46 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 }
 
 /**
+ * #1758 (proposed, recommended default "pago-sin-corregir"): the corrections among `movements`
+ * (a shift's own) that point at a tip payout among them, directly or through other corrections,
+ * and any the server marked `tip_amount_mismatch` when it arrived (it held the payout, in whatever
+ * shift). A payout is never corrected (`correctMovement` refuses); one another tablet wrote anyway
+ * changes nothing in the drawer (`expectedCashOf`), so a payout's effect stays its own amount,
+ * never below zero nor past what it paid. The server's `payout_corrections`.
+ */
+export function payoutCorrections(
+  movements: readonly Pick<CashMovement, 'id' | 'kind' | 'corrects_id' | 'flags'>[],
+): Set<string> {
+  const byId = new Map(movements.map((m) => [m.id, m]));
+  const known = new Map<string, boolean>();
+  for (const start of byId.values()) {
+    const path = new Set<string>();
+    let at = byId.get(start.id);
+    let answer = false;
+    while (at?.kind === 'correction') {
+      const settled = known.get(at.id);
+      if (settled !== undefined) {
+        answer = settled;
+        break;
+      }
+      if (path.has(at.id)) break; // a loop of forged corrections reaches no payout
+      path.add(at.id);
+      if ((at.flags ?? []).includes('tip_amount_mismatch')) {
+        answer = true;
+        break;
+      }
+      at = at.corrects_id == null ? undefined : byId.get(at.corrects_id);
+      if (at !== undefined && isTipPayout(at)) {
+        answer = true;
+        break;
+      }
+    }
+    for (const id of path) known.set(id, answer);
+  }
+  return new Set([...known].filter(([, fixes]) => fixes).map(([id]) => id));
+}
+
+/**
  * A tip the drawer owes the waiter who held the table when it was paid (`waiterAt`): a card tip
  * (#1576), or (#1632, proposed, recommended default "como-tarjeta") a cash tip taken into a
  * drawer (not `at_table`) on a table (`table_id`) by someone other than that waiter. A cash tip
