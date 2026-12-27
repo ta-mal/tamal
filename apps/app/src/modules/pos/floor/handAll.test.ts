@@ -57,6 +57,20 @@ describe('"Pasar todas sus mesas a…" on the floor (#1718)', () => {
     expect(f.closed()).toBe(true);
   });
 
+  it('#1806: the toast says whose the next tips are, or that a manager must confirm', async () => {
+    const f = floor([order(1), order(2)]);
+    await handOverAll(f.deps, [order(1), order(2)], BETO, 'Beto');
+    expect(f.toast()?.text).toBe(
+      '2 mesas pasaron a Beto. Las propinas que se cobren desde ahora serán de Beto.',
+    );
+    const g = floor([order(1), order(2)]);
+    const counts = (each: Order) => each.id !== id(902);
+    await handOverAll({ ...g.deps, counts }, [order(1), order(2)], BETO, 'Beto');
+    expect(g.toast()?.text).toBe(
+      '2 mesas pasaron a Beto. Un gerente debe confirmar alguna; mientras, sus propinas no cambian de dueño.',
+    );
+  });
+
   it('says a table that did not move, after the toast', async () => {
     const f = floor([order(1), order(2), order(3)], new Set([id(902)]));
     await handOverAll(f.deps, [order(1), order(2), order(3)], BETO, 'Beto');

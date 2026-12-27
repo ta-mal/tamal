@@ -58,6 +58,11 @@ export interface OpenTable {
   owed: Centavos;
   /** Part of it is paid already. */
   partPaid: boolean;
+  /**
+   * #1806 review round 1: she holds it by the hand-overs the server counts (no hand-over it marked
+   * gave it to her), so her "Cambiar mesero" moves its next tips (`handOverTipRule`).
+   */
+  confirmed: boolean;
 }
 
 /**
@@ -225,6 +230,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     total: o.totals.total,
     owed: (amountLeft(o) ?? Math.max(0, o.totals.due)) as Centavos,
     partPaid: o.totals.paid > 0,
+    confirmed: holderAtClose(o) === staffId,
   }));
 
   // #1507: her day, whatever shift took it (a closed one included)

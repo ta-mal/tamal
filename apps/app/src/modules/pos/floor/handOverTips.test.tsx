@@ -6,6 +6,7 @@ import type { Floor } from '../../../local/queries';
 import type { Authority } from '../../../pin/authority';
 import { S } from '../../../strings';
 import { HandedAwayList } from '../mine/HandedAwayList';
+import { PosContext, type PosContextValue } from '../PosContext';
 import { TransferSheet } from '../order/TransferSheet';
 import { HandOverNames } from './HandOverNames';
 
@@ -36,22 +37,29 @@ const names = (tipRule: string) =>
     />,
   );
 
+const R = S.pos.floor.actions.tipRule;
+const COUNTS =
+  'Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora serán de quien elijas.';
+
 describe('the hand-over sheets say whose the tips are before the tap (#1806)', () => {
-  it('names the waiter handing over: what was paid stays hers, the rest is the next one’s', () => {
-    const markup = names(S.pos.floor.actions.tipRule('Ana'));
-    expect(markup).toContain(
-      'Las propinas ya cobradas siguen siendo de Ana; las que se cobren desde ahora serán de quien elijas.',
-    );
+  it('what was paid keeps its owner, the rest is the next one’s', () => {
+    const markup = names(R.counts);
+    expect(R.counts).toBe(COUNTS);
+    expect(markup).toContain(COUNTS);
     expect(markup).toContain('data-testid="tip-rule"');
     expect(markup).toContain('>Pepe</button>');
   });
 
-  it('says "tuyas" to the waiter handing her own, and stays generic with no name', () => {
-    expect(S.pos.floor.actions.tipRule('Ana', true)).toBe(
-      'Las propinas ya cobradas siguen siendo tuyas; las que se cobren desde ahora serán de quien elijas.',
+  it('review round 1: a third waiter and an unconfirmed holder are told a manager must confirm', () => {
+    expect(R.self).toBe(
+      'Las propinas ya cobradas no cambian de dueño. Si la tomas tú, las que se cobren desde ahora serán tuyas; si la pasas a otra persona, un gerente debe confirmarlo.',
     );
-    expect(S.pos.floor.actions.tipRule(null)).toBe(
-      'Las propinas que se cobren desde ahora serán de quien elijas.',
+    expect(R.manager('Ana')).toBe(
+      'Las propinas ya cobradas no cambian de dueño. Un gerente debe confirmar quién atiende esta mesa; mientras, las que se cobren siguen siendo de Ana.',
+    );
+    expect(R.manager(null)).toContain('siguen siendo de quien la atendía.');
+    expect(R.some).toBe(
+      'Las propinas ya cobradas no cambian de dueño. Un gerente debe confirmar quién atiende alguna de estas mesas; mientras, sus propinas no cambian de dueño.',
     );
   });
 
@@ -63,7 +71,9 @@ describe('the hand-over sheets say whose the tips are before the tap (#1806)', (
       channel: 'dine_in',
       table_id: id(502),
       table_label: '2',
+      opened_by: ANA,
       assigned_to: ANA,
+      events: [],
       lines: [],
       payments: [],
       checks: [],
@@ -75,27 +85,32 @@ describe('the hand-over sheets say whose the tips are before the tap (#1806)', (
       names: { [ANA]: 'Ana', [PEPE]: 'Pepe' },
       waiters: [{ id: ANA, name: 'Ana' }, ...people],
     };
-    const markup = renderToStaticMarkup(
-      <TransferSheet
-        order={order}
-        floor={floor}
-        authority={{} as Authority}
-        canVoid={false}
-        canDiscount={false}
-        initialMode="waiter"
-        onMove={() => Promise.resolve()}
-        onWaiter={() => Promise.resolve()}
-        onMerge={() => Promise.resolve()}
-        onClose={() => undefined}
-      />,
-    );
-    expect(markup).toContain(
-      'Las propinas ya cobradas siguen siendo de Ana; las que se cobren desde ahora serán de quien elijas.',
-    );
+    const sheet = (me: string) =>
+      renderToStaticMarkup(
+        <PosContext.Provider
+          value={{ staffId: me, permissions: ['pos.sell'] } as unknown as PosContextValue}
+        >
+          <TransferSheet
+            order={order}
+            floor={floor}
+            authority={{} as Authority}
+            canVoid={false}
+            canDiscount={false}
+            initialMode="waiter"
+            onMove={() => Promise.resolve()}
+            onWaiter={() => Promise.resolve()}
+            onMerge={() => Promise.resolve()}
+            onClose={() => undefined}
+          />
+        </PosContext.Provider>,
+      );
+    expect(sheet(ANA)).toContain(COUNTS);
+    // a third waiter (Beto) in Ana's order
+    expect(sheet(id(316))).toContain(R.self);
   });
 });
 
-describe('every hand-over toast names who gets the tips from now on (#1806)', () => {
+describe('every hand-over toast says whose the tips are from now on (#1806)', () => {
   const D = S.pos.floor.done;
   it('one table, all of them, and Mi turno’s', () => {
     expect(D.handed('2', 'Pepe')).toBe(
@@ -109,6 +124,21 @@ describe('every hand-over toast names who gets the tips from now on (#1806)', ()
     );
     expect(S.pos.mine.handed('Mesa 2', 'Pepe')).toBe(
       'Mesa 2 pasó a Pepe. Las propinas que se cobren desde ahora serán de Pepe.',
+    );
+  });
+
+  it('review round 1: a hand-over the server will not count says the tips stay', () => {
+    expect(D.handed('2', 'Pepe', 'Ana')).toBe(
+      'Mesa 2 ahora la atiende Pepe. Un gerente debe confirmarlo; mientras, las propinas siguen siendo de Ana.',
+    );
+    expect(D.handed('2', 'Pepe', null)).toBe(
+      'Mesa 2 ahora la atiende Pepe. Un gerente debe confirmarlo; mientras, las propinas siguen siendo de quien la atendía.',
+    );
+    expect(D.handedAll(3, 'Pepe', false)).toBe(
+      '3 mesas pasaron a Pepe. Un gerente debe confirmar alguna; mientras, sus propinas no cambian de dueño.',
+    );
+    expect(S.pos.mine.handed('Mesa 2', 'Pepe', 'Ana')).toBe(
+      'Mesa 2 pasó a Pepe. Un gerente debe confirmarlo; mientras, las propinas siguen siendo de Ana.',
     );
   });
 });
@@ -133,7 +163,7 @@ describe('the earlier waiter’s Mi turno lists the tables she handed on (#1806)
     expect(markup).toContain('Mesa 2 · propina: Pepe');
     expect(markup).toContain('Mesa 3 · propina: otra persona');
     expect(markup).toContain(
-      'Las propinas que se cobraron antes de pasarlas siguen siendo tuyas; las de después son de quien la atiende.',
+      'Las propinas cobradas mientras atendías estas mesas siguen siendo tuyas; las de después son de quien las atiende.',
     );
   });
 

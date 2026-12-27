@@ -2,6 +2,8 @@ import { hasPermission, type Order } from '@tamal/api-client';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { mayHandOverAll } from '../../../local/handOverAll';
+import { handOverCounts } from '../../../local/handOverTipRule';
+import { holderAtClose } from '../../../local/waiterSales';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
@@ -194,11 +196,16 @@ export function useFloorActions({
     async (order: Order, staffId: string, name: string) => {
       if (commands === null) return;
       const before = order.assigned_to;
+      // #1806 review round 1: read before the hand-over whether the server will count it
+      const counts = handOverCounts(order, pos?.permissions ?? [], pos?.staffId ?? null, staffId);
+      const holder = holderAtClose(order);
       await commands.changeWaiter(order.id, staffId);
       setTableId(null);
       const label = floorTable?.table.label ?? '';
       say({
-        text: D.handed(label, name),
+        text: counts
+          ? D.handed(label, name)
+          : D.handed(label, name, holder === null ? null : who(holder)),
         undo: async () => {
           const now = latest.current.find((each) => each.id === order.id);
           if (!undoStillApplies(now, { staffId })) throw new Error(STALE);
@@ -206,7 +213,7 @@ export function useFloorActions({
         },
       });
     },
-    [commands, floorTable, say],
+    [commands, floorTable, say, pos, who],
   );
 
   /** #1718 "pasar-todas": every open order of a waiter to another (`handAll.handOverAll`). */
@@ -222,13 +229,15 @@ export function useFloorActions({
           close: () => {
             setTableId(null);
           },
+          counts: (order, to) =>
+            handOverCounts(order, pos?.permissions ?? [], pos?.staffId ?? null, to),
         },
         orders,
         staffId,
         name,
       );
     },
-    [commands, say],
+    [commands, say, pos],
   );
   const me = pos?.staffId ?? null;
   const permissions = pos?.permissions;
@@ -296,6 +305,7 @@ export function useFloorActions({
           onHandOver={handOver}
           mayHandAll={mayHandAll}
           me={me}
+          permissions={permissions ?? []}
           onHandOverAll={handOverAll}
           onClose={closeSheet}
         />

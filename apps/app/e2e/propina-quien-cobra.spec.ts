@@ -26,8 +26,8 @@ import { navigation } from './shell-helpers';
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
-const RULE_ANA =
-  'Las propinas ya cobradas siguen siendo de Ana; las que se cobren desde ahora serán de quien elijas.';
+const RULE_COUNTS =
+  'Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora serán de quien elijas.';
 const FROM_NOW_BETO = 'Las propinas que se cobren desde ahora serán de Beto.';
 
 // The dishes a test makes are archived when it ends, by the menu reporter (#1172).
@@ -88,7 +88,7 @@ test.describe('Whose the tips are after a hand-over (#1806)', () => {
       .getByRole('button', { name: /^Pasar todas sus mesas a…/ })
       .click();
     const names = page.getByRole('dialog', { name: 'Mesas de Ana' });
-    await expect(names.getByTestId('tip-rule')).toHaveText(RULE_ANA);
+    await expect(names.getByTestId('tip-rule')).toHaveText(RULE_COUNTS);
     await names.getByRole('button', { name: 'Beto', exact: true }).click();
     const toast = page.getByTestId('floor-toast');
     await expect(toast).toContainText(/\d+ mesas pasaron a Beto\./);
@@ -102,7 +102,7 @@ test.describe('Whose the tips are after a hand-over (#1806)', () => {
     const away = page.getByTestId('mine-handed-away');
     await expect(away).toContainText('Mesas que ya no atiendes');
     await expect(away).toContainText(
-      'Las propinas que se cobraron antes de pasarlas siguen siendo tuyas; las de después son de quien la atiende.',
+      'Las propinas cobradas mientras atendías estas mesas siguen siendo tuyas; las de después son de quien las atiende.',
     );
     for (const label of [first, second]) {
       await expect(
@@ -118,7 +118,7 @@ test.describe('Whose the tips are after a hand-over (#1806)', () => {
     await more(page, label).click();
     const sheet = page.getByRole('dialog', { name: `Mesa ${label}` });
     await sheet.getByRole('button', { name: 'Cambiar mesero' }).click();
-    await expect(sheet.getByTestId('tip-rule')).toHaveText(RULE_ANA);
+    await expect(sheet.getByTestId('tip-rule')).toHaveText(RULE_COUNTS);
     await sheet.getByRole('button', { name: 'Beto', exact: true }).click();
     await expect(page.getByTestId('floor-toast')).toContainText(
       `Mesa ${label} ahora la atiende Beto. ${FROM_NOW_BETO}`,

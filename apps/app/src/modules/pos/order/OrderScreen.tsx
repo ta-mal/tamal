@@ -1209,7 +1209,7 @@ export function OrderScreen({
           soldOut={soldOutKeys}
           onSwap={canSell ? setSwapping : undefined}
           timeZone={voidInfo.timeZone}
-          // TODO: #1038 rush lines; leaving by the rail's Mesas also asks about unsent dishes.
+          // TODO: #1038 rush lines.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
           voidReprints={voidReprints}

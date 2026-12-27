@@ -8,6 +8,7 @@ import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
+import { tipRuleText } from '../floor/tipRuleText';
 import '../orderSheet.css';
 import { amountLeft, orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
@@ -162,7 +163,7 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
   const { busy, error, run } = useSaving(onClose);
   const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
   const now = floor.names[order.assigned_to];
-  const me = usePosContext()?.staffId ?? null;
+  const pos = usePosContext();
   return (
     <>
       {now !== undefined && <p className="pos-field-hint">{T.waiterNow(now)}</p>}
@@ -170,7 +171,12 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
       {/* #1806 (proposed, "propina-quien-cobra"): whose the tips are, before the tap */}
       {others.length > 0 && (
         <p className="pos-field-hint pos-tip-rule" data-testid="tip-rule">
-          {S.pos.floor.actions.tipRule(now ?? null, order.assigned_to === me)}
+          {tipRuleText(
+            order,
+            pos?.permissions ?? [],
+            pos?.staffId ?? null,
+            (staffId) => floor.names[staffId] ?? null,
+          )}
         </p>
       )}
       <div className="pos-quick" role="group" aria-label={T.modes.waiter}>

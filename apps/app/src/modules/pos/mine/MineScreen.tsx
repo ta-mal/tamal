@@ -301,7 +301,12 @@ export function MineScreen() {
         <HandOverNames
           title={T.handOverTitle(titleOf(handing))}
           subtitle={T.handOverTo}
-          tipRule={S.pos.floor.actions.tipRule(null, true)}
+          tipRule={
+            // her own table: it counts unless a hand-over the server marked gave it to her
+            handing.confirmed
+              ? S.pos.floor.actions.tipRule.counts
+              : S.pos.floor.actions.tipRule.manager(null)
+          }
           label={T.handOver}
           people={others}
           disabled={commands === null || busy}
@@ -318,7 +323,11 @@ export function MineScreen() {
               () => {
                 setBusy(false);
                 setHanding(null);
-                setDone(T.handed(titleOf(table), person.name));
+                setDone(
+                  table.confirmed
+                    ? T.handed(titleOf(table), person.name)
+                    : T.handed(titleOf(table), person.name, null),
+                );
               },
               (failure: unknown) => {
                 setBusy(false);

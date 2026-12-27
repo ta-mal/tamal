@@ -1,6 +1,8 @@
-import type { Order } from '@tamal/api-client';
+import type { Order, Permission } from '@tamal/api-client';
 import { useEffect, useMemo, useState } from 'react';
 import { heldOrders } from '../../../local/handOverAll';
+import { tipRuleKind } from '../../../local/handOverTipRule';
+import { tipRuleText } from './tipRuleText';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
@@ -12,6 +14,7 @@ import { type ActionId, actionRows } from './tableActions';
 import '../floorActions.css';
 
 const A = S.pos.floor.actions;
+const NO_PERMISSIONS: readonly Permission[] = [];
 
 interface Props {
   floorTable: FloorTable;
@@ -28,6 +31,8 @@ interface Props {
    */
   mayHandAll?: (holder: string) => boolean;
   me?: string | null;
+  /** #1806: the signed-in person's permissions, for what the hand-over says about tips. */
+  permissions?: readonly Permission[];
   /** #1718: a name was tapped in "Pasar todas sus mesas a…": every order goes to that person. */
   onHandOverAll?: (orders: readonly Order[], staffId: string, name: string) => Promise<void>;
   onClose: () => void;
@@ -47,6 +52,7 @@ export function ActionsSheet({
   onHandOver,
   mayHandAll,
   me = null,
+  permissions = NO_PERMISSIONS,
   onHandOverAll,
   onClose,
 }: Props) {
@@ -108,7 +114,7 @@ export function ActionsSheet({
         onClose={onClose}
         title={title}
         subtitle={now === null ? A.waiterPick : `${A.waiterNow(now)} ${A.waiterPick}`}
-        tipRule={A.tipRule(now, order.assigned_to === me)}
+        tipRule={tipRuleText(order, permissions, me, who)}
         label={A.waiter}
         people={others}
         disabled={busy}
@@ -138,7 +144,11 @@ export function ActionsSheet({
         onClose={onClose}
         title={A.handAllTitle(holderName)}
         subtitle={`${heldList}. ${A.handAllPick}`}
-        tipRule={A.tipRule(holderName, order.assigned_to === me)}
+        tipRule={
+          held.every((each) => tipRuleKind(each, permissions, me) === 'counts')
+            ? A.tipRule.counts
+            : A.tipRule.some
+        }
         label={A.handAll}
         people={others}
         disabled={busy}

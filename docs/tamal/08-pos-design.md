@@ -461,8 +461,10 @@ From Mesas, long press (or **⋯**) on the table:
   "propina-quien-cobra"; ERMO to accept or reject): a tip is of whoever holds the table when the
   guest pays, so a tip paid before a hand-over stays with the earlier waiter. Every hand-over's
   names (one table or "Pasar todas sus mesas a…", from Mesas, the order or Mi turno) have one
-  line above them: "Las propinas ya cobradas siguen siendo de Ana; las que se cobren desde ahora
+  line above them: "Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora
   serán de quien elijas."; the toast adds "Las propinas que se cobren desde ahora serán de Pepe.".
+  A hand-over the server will not count (a third waiter's, #1602) says a manager must confirm it
+  and the tips stay.
   Mi turno (5.9) lists "Mesas que ya no atiendes", each "Mesa 2 · propina: Pepe". No tap added.
   The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
   (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
