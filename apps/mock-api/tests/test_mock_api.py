@@ -78,7 +78,6 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/stations/{demo.KITCHEN}", {}),
     ("/v1/health", {}),
     ("/v1/pos/snapshot", {"location_id": LOC}),
-    (f"/v1/pos/shifts/{demo.SHIFT}/report", {}),
     ("/v1/pos/sync/pull", {"location_id": LOC, "cursor": "0"}),
     ("/v1/orders", {}),
     ("/v1/sales/review", {"location_id": LOC}),
@@ -154,6 +153,8 @@ def test_a_dish_without_a_category_is_costed_and_the_category_filter_leaves_it_o
 
 
 SHEET_GETS = {"/v1/ingredients/import/template"}  # an .xlsx: test_ingredient_import.py
+# #1666: the demo shift is open, so a device gets 403; a counted one: test_mock_blind_count.py
+BLIND_GETS = {"/v1/pos/shifts/{}/report"}
 
 
 def test_no_get_of_the_contract_is_left_untested() -> None:
@@ -162,7 +163,7 @@ def test_no_get_of_the_contract_is_left_untested() -> None:
             "{}" if len(part) == 36 and part.count("-") == 4 else part for part in path.split("/")
         )
 
-    tested = {shape(path) for path, _ in GETS} | QR_GETS | SHEET_GETS
+    tested = {shape(path) for path, _ in GETS} | QR_GETS | SHEET_GETS | BLIND_GETS
     declared = {
         "/".join("{}" if part.startswith("{") else part for part in path.split("/"))
         for method, path, _ in OPERATIONS
@@ -1182,7 +1183,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.139.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.143.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1473,9 +1474,10 @@ def test_a_rejected_document_carries_a_code() -> None:
 
 
 def test_a_device_reads_the_report_of_its_shift() -> None:
-    from_the_office = client.get(f"/v1/shifts/{demo.SHIFT}").json()
-    on_the_device = client.get(f"/v1/pos/shifts/{demo.SHIFT}/report")
-    assert on_the_device.status_code == 200 and on_the_device.json() == from_the_office
+    # #1666: the demo shift is open, so its report is the office's alone (a counted shift's is
+    # the same on the device: test_mock_blind_count.py)
+    assert client.get(f"/v1/shifts/{demo.SHIFT}").status_code == 200
+    assert client.get(f"/v1/pos/shifts/{demo.SHIFT}/report").status_code == 403
     assert client.get(f"/v1/pos/shifts/{uuid4()}/report").status_code == 404
     operation = next(op for _, _, op in OPERATIONS if op["operationId"] == "get_pos_shift_report")
     assert operation["security"] == [{"deviceAuth": []}]

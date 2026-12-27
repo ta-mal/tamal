@@ -52,7 +52,7 @@ def test_a_cashiers_correction_of_a_left_cash_receipt_is_held(day: Day) -> None:
     after = _hand_in(day, closed, waiter)
     assert (after.pending, after.received_after_close) == (0, LEFT)
     # the receiving drawer counts it, flagged for a manager
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{following.id}/report")
+    seen = day.report_get(day.centro, following.id)
     report = p.ShiftReport.model_validate(seen.json())
     assert report.expected_cash == following.opening_float + LEFT - 3700
 
@@ -83,7 +83,7 @@ def test_a_held_receipt_receives_nothing_and_a_managers_redo_is_no_duplicate(day
     after = _hand_in(day, closed, waiter)
     assert (after.pending, after.received_after_close) == (0, LEFT)
     # both are in the drawer's count; the held one waits for a manager to look at it
-    seen = day.device_get(day.centro, f"/v1/pos/shifts/{following.id}/report")
+    seen = day.report_get(day.centro, following.id)
     report = p.ShiftReport.model_validate(seen.json())
     assert report.expected_cash == following.opening_float + 2 * LEFT
 

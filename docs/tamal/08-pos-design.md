@@ -476,6 +476,14 @@ bank deposits and other cash outs. With the figure on Caja the count above is no
 practice: an open question for ERMO (keep it, or show it only to who may reopen). Entry and open
 question in `docs/decisions/pos-sync.md`.
 
+Note, proposed (#1666 "conteo-ciego", 2026-12-26, recommended default that keeps the blind count
+above; ERMO did not answer): the figure is only for who may reopen (a manager). A cashier's Caja
+shows no **Efectivo en caja ahora**; her drop sheet keeps the chips but shows no figure (**Todo
+menos fondo** without its amount, which shows on the movement's row once saved; no warning while
+typing; a drop above what the drawer held is said in words, with no amount, after the save). The
+server never sends an open shift's report to her either. Entry in `docs/decisions/pos-sync.md`
+("The blind count stays blind").
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |

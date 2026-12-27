@@ -17844,7 +17844,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.139.0"
+    "version": "0.143.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -36219,7 +36219,7 @@
     },
     "/v1/pos/shifts/{id}/report": {
       "get": {
-        "description": "The same report as `GET /v1/shifts/{id}`, for a shift of the device's location: the server's count to print at the end of a shift.",
+        "description": "The same report as `GET /v1/shifts/{id}`, for a shift of the device's location: the server's count to print at the end of a shift. Since v0.143.0 (#1666, the blind count): a shift still open answers `403` `forbidden`, since its report holds what the drawer should hold; someone who may reopen reads it with `GET /v1/shifts/{id}`.",
         "operationId": "get_pos_shift_report",
         "parameters": [
           {
@@ -41081,7 +41081,7 @@
     },
     "/v1/shifts/{id}": {
       "get": {
-        "description": "The same numbers the device prints at the end of a shift, computed by the server.",
+        "description": "The same numbers the device prints at the end of a shift, computed by the server.\n\nSince v0.143.0 (#1666, the blind count): a shift still open answers only someone who may\nreopen (`pos.reopen`), `403` `forbidden` to anyone else; a counted one, any reader.",
         "operationId": "get_shift_report",
         "parameters": [
           {
