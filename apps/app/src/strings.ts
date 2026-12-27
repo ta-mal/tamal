@@ -1952,6 +1952,15 @@ export const S = {
       exact: 'Cuadra',
       report: 'Corte de caja',
       reportClose: 'Listo',
+      // DECISION (proposed, recommended default "corte-con-detalle", 2026-12-26, #1686): above the
+      // corte, the day's voids, remakes and reversed payments as groups with their count, each
+      // opening with one tap to who did what, who allowed it and when.
+      casesTitle: 'Para revisar',
+      casesVoids: 'Cancelaciones',
+      casesRemakes: 'Rehechos',
+      casesReversed: 'Cobros revertidos',
+      casesTip: (amount: string) => `Propina ${amount}`,
+      casesCost: (amount: string) => `costo ${amount}`,
       newShift: 'Abrir otro turno',
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',

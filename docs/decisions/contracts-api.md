@@ -383,3 +383,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "A dish refunded on a closed bill, devolver-platillo" (#1679).
 - What it means: additive. `OrderEventKind.dish_refunded` with `data` = `DishRefundData` (`payment_id`, `shift_id`, `items` of `RefundItem`, `amount`, `tip`, `cycle`), `REFUND_REASONS`, `DISH_REFUND_ITEMS_MAX`; `ShiftReport.dish_refunds`, `dish_refund_tips`, `dish_refund_items` (`DishRefund`) and `dish_refund_items_omitted`, all with defaults; `TipPaidReversed.reversed_at` also dates a tip given back by a refund; `RefundItem.qty` is above 0. Migration `20261227020000_pos_dish_refunded.sql` adds the enum value. Minimum app 0.17.0. Version taken: 0.151.0 (main is 0.149.0, #1685; 0.150.0 is claimed by open PRs #1694 and #1650, 0.146.0 by #1683; it was 0.147.0, then 0.150.0).
 - Links: issue #1679, PR #1684, `docs/tamal/03-api-contract.md` (header, section 5.1, `dish_refunded`).
+
+### 2026-12-26 · Contract v0.153.0: the corte lists each void, remake and reversed payment (#1686, proposed, recommended default)
+
+- Status: proposed, recommended default "corte-con-detalle". Nobody decided it. Contract PRs do not wait for Arturo.
+- Recorded by: the TM-1686 PR, author Guillermo's build lane.
+- Why: see the `pos-sync.md` entry "The corte says who did what, corte-con-detalle" (#1686).
+- What it means: additive, no migration, no route changes. `ShiftReport` gains `void_items` (`VoidItem`), `remake_items` (`RemakeItem`), `reversed_payments` (`ReversedPayment`), each at most 50 with `void_items_omitted`, `remake_items_omitted`, `reversed_payments_omitted`, and `reversed_payments_count` and `reversed_payments_amount` (centavos, without tips). `staff_names` now also names who voided, remade or reversed and who allowed it. Who gets the report is unchanged (section 5.5, the blind count). The tablet's twin and the server agree through the shared vector case `corte_detail` in `packages/api-contracts/vectors/shift_report.json`. Minimum app unchanged. HEADS-UP: 0.151.0 is on main, 0.152.0 is claimed by open PR #1650 and 0.146.0 by #1683 (#1698 also names 0.151.0), so this takes 0.153.0 (it was 0.149.0, then 0.150.0).
+- Links: issue #1686, `docs/tamal/03-api-contract.md` (header).

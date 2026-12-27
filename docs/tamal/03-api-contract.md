@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.151.0** (`API_VERSION` 0.151.0; v0.151.0, 2026-12-26, #1679, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.153.0** (`API_VERSION` 0.153.0; v0.153.0, 2026-12-26, #1686, proposed, recommended
+default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
+(`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
+`reversed_payments_count` and `reversed_payments_amount`) with the dish or payment, the amount, the reason, who did it, who
+allowed it and when, each list at most 50 with an `*_omitted` count, like `courtesy_items`; additive, no migration, minimum app
+unchanged; the tablet works out the same lists (`apps/app/src/local/corteDetail.ts`, shared vector case `corte_detail`); who
+sees them is the report's rule (section 5.5, the blind count): an open shift only for `pos.reopen`; HEADS-UP: 0.151.0 is on
+main, 0.152.0 is claimed by open PR #1650 and 0.146.0 by #1683, so this takes 0.153.0 (it was 0.149.0, then 0.150.0);
+v0.151.0, 2026-12-26, #1679, proposed, recommended
 default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
 platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
 proof like a cancel's, `authorized_by` needs `pos.void`); the amount is each dish's `amounts.net` shared by unit with the leftover
