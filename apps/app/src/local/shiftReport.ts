@@ -20,6 +20,7 @@ import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
+import { safeDropsOf, safeDropsOver } from './safeDrop';
 import { readTicketContext } from './queries';
 import {
   countedAgainst,
@@ -138,6 +139,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     // #1511: with other shifts' receipts that name this one (`tableCash`); #1489: of every
     // order of the location, so another drawer's waiter's cash this one paid back is in it
     expectedCashOf(shift, ours, input.movements, known, weekdays, true);
+  // #1656 (proposed, "retiro-fuerte"): the drops to the safe, apart; how far below zero they left
+  // the drawer (the same `expected` the corte prints as "Debía haber")
+  const drops = safeDropsOf(shift.id, movements);
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
@@ -208,6 +212,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tips_paid_reversed_omitted: unearned.length - unearnedKept.length,
     by_method: byMethod,
     cash_movements: movements,
+    safe_drops: drops,
+    safe_drops_over: safeDropsOver(drops, expected),
     opening_float: standingFloat(shift),
     expected_cash: expected,
     counted_cash: count,

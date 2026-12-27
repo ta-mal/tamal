@@ -426,6 +426,20 @@ tips by method, and a line saying what is still on this device only. Built from 
 the device; when online it adds what other devices did. A waiter with open tables who taps
 **Salir** is asked to hand them over first. (Open question 12.)
 
+### 5.10 Cocina: Listo, Deshacer and Listas
+
+Design addition (#1658, waiter loop r20, proposed, recommended default; not in the approved
+design, which has only the 5-second **Deshacer** after **Listo** and no Cocina section). Beside the
+station chips, a chip **Listas** with the count ("Listas 3") opens, in place of the pending tickets,
+the station's tickets marked **Listo** in the last 15 minutes, newest first, greyed, each with
+"lista hace 2 min", its dishes and a big **Volver a cocina**. That tap puts the ticket back among the
+pending ones in its place by send time (not at the bottom), closes Listas and says "Mesa 2: vuelve a
+cocina." for 5 seconds: a ticket marked Listo by mistake comes back in 2 taps (Listas, Volver a
+cocina) after the Deshacer is gone. The table's tile drops "Lista para servir" and a take-out card
+drops its ready mark; a dish the waiter already marked served stays served. Only a person with
+`pos.kitchen` may tap it (the server flags anybody else's). **Ver pendientes** or the chip again
+closes Listas without a change. It works offline like Listo (a new fact, `kitchen_recalled`).
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a
@@ -463,6 +477,16 @@ Today's blind count by denomination is right (DESIGN.md screen 6). Two changes: 
 denomination row is a stepper with a count field (tap the row, type the count on a pad that
 moves to the next row on its own), and the result shows **Debía haber · Contaste · Diferencia**
 with a shortfall in Loss Red ("Falta $120.00") and a surplus in plain text.
+
+Addition, proposed (#1656 "retiro-fuerte", 2026-12-26, waiter loop r19, design addition, ERMO to
+confirm): Caja shows **Efectivo en caja ahora $X** (the sum the close counts against, "Debía
+haber"; out of view while the count sheet is open) beside **Retiro a caja fuerte**: a chip
+(`$500.00 · $1,000.00 · $2,000.00 · Todo menos fondo`) or Otro monto, then **Confirmar** = 3 taps,
+no reason, no note; "Sale del cajón y queda en la caja fuerte. No es un gasto." A drop above the
+cash now is said in words and still saved. The corte prints **RETIROS A CAJA FUERTE** apart from
+bank deposits and other cash outs. With the figure on Caja the count above is no longer blind in
+practice: an open question for ERMO (keep it, or show it only to who may reopen). Entry and open
+question in `docs/decisions/pos-sync.md`.
 
 ## 7. Layout per device
 

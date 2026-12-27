@@ -1,0 +1,70 @@
+import { minutesSince } from '../../../local/kitchenDocs';
+import type { ReadyTicketView } from '../../../local/kitchenListas';
+import { orderTitle } from '../orders';
+import { K } from './kitchenStrings';
+
+interface ListasPanelProps {
+  rows: readonly ReadyTicketView[];
+  now: number;
+  /** Keys being sent back right now: their button waits. */
+  recalling: ReadonlySet<string>;
+  onRecall: (row: ReadyTicketView) => void;
+  onClose: () => void;
+}
+
+/**
+ * #1658 (proposed, recommended default, waiter loop r20): Cocina's "Listas". The station's
+ * tickets marked "Listo" in the last 15 minutes, newest first, greyed, each with when it was
+ * marked ("lista hace 2 min") and "Volver a cocina", which puts it back among the pending ones.
+ */
+export function ListasPanel({ rows, now, recalling, onRecall, onClose }: ListasPanelProps) {
+  return (
+    <section className="cocina-listas" data-testid="cocina-listas" aria-label={K.listasTitle}>
+      <header className="cocina-listas-head">
+        <h2 className="cocina-listas-title">{K.listasTitle}</h2>
+        <button type="button" className="cocina-listas-close" onClick={onClose}>
+          {K.seePending}
+        </button>
+      </header>
+      {rows.length === 0 ? (
+        <p className="cocina-listas-empty" data-testid="cocina-listas-empty">
+          {K.listasEmpty}
+        </p>
+      ) : (
+        <ol className="cocina-listas-list">
+          {rows.map((row) => {
+            const title = orderTitle(row.order);
+            return (
+              <li
+                key={row.key}
+                className="cocina-listas-row"
+                data-testid="cocina-listas-row"
+                data-order={row.orderId}
+              >
+                <div className="cocina-listas-what">
+                  <strong className="cocina-title">{title}</strong>
+                  <span className="cocina-age">{K.readyAgo(minutesSince(row.readyAt, now))}</span>
+                  {row.remake && <span className="cocina-tag is-remake">{K.remakeTag}</span>}
+                  <span className="cocina-listas-dishes">
+                    {row.lines.map((line) => `${line.qty} ${line.name}`).join(' · ')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="cocina-recall"
+                  aria-label={K.recallFor(title)}
+                  disabled={recalling.has(row.key)}
+                  onClick={() => {
+                    onRecall(row);
+                  }}
+                >
+                  {K.recall}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

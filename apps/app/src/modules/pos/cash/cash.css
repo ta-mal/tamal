@@ -32,6 +32,39 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* #1656: the drawer's cash now beside the drop to the safe, the figure in ledger digits */
+.cash-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--foreground);
+  border-radius: 10px;
+}
+.cash-now-figure {
+  display: grid;
+  margin: 0;
+}
+.cash-now-figure span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cash-now-figure strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.cash-now .btn {
+  margin-left: auto;
+}
+.cash-drop-chips {
+  margin-top: 4px;
+}
 .cash-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

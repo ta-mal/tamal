@@ -16,7 +16,7 @@ and again on the server.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Final, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
@@ -61,7 +61,7 @@ Proof = Annotated[
 MAX_SHARE_CHECKS = 20
 
 KITCHEN_LEAD_MINUTES = 15
-"""Since v0.139.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
+"""Since v0.140.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
 pickup its dishes reach the kitchen (`Order.pickup_due_at` less this). The one place it is set:
 the tablet reads the same number (`apps/app/src/local/pickup.ts`, held to it by the vectors)."""
 
@@ -589,7 +589,17 @@ class OrderEventKind(StrEnum):
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
     line_remade = "line_remade"
-    # Since v0.139.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
+    # Since v0.138.0 (#1658, proposed, recommended default): "Volver a cocina" on a ticket of
+    # Cocina's "Listas": a "Listo" taken back. `data` is `{station_id, event_ids}`: the station
+    # and the `kitchen_ready` events of the order it takes back (each id in its canonical form).
+    # Added like any event (union by id); the "Listo" it names is never rewritten, it only stops
+    # counting (`tamal_pos_core.kitchen_ready_lines`), so the ticket is back on Cocina and the
+    # floor no longer reads it ready. A later "Listo" is a new event and counts. Its `by` needs
+    # `pos.kitchen`, like "Listo": stored and flagged `permission_missing` without it, never
+    # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
+    # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
+    kitchen_recalled = "kitchen_recalled"
+    # Since v0.140.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
     # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
     # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
@@ -740,7 +750,7 @@ class OrderChangedAt(Model):
     )
     pickup: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.139.0 (#1649): clock of `pickup_at`. Set it too when going back to "
+        description="Since v0.140.0 (#1649): clock of `pickup_at`. Set it too when going back to "
         '"Ahora".',
     )
     split: AwareDatetime | None = Field(
@@ -786,7 +796,7 @@ class Order(Model):
     )
     pickup_at: AwareDatetime | None = Field(
         default=None,
-        description='Since v0.139.0 (#1649, proposed, recommended default "para-cuando"): when '
+        description='Since v0.140.0 (#1649, proposed, recommended default "para-cuando"): when '
         "the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set "
         "it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it "
         "has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out "
@@ -796,7 +806,7 @@ class Order(Model):
     )
     pickup_due_at: AwareDatetime | None = Field(
         default=None,
-        description="Since v0.139.0 (#1649): the server's, ignored on push. `pickup_at` put on "
+        description="Since v0.140.0 (#1649): the server's, ignored on push. `pickup_at` put on "
         "the server's clock: moved by how far the clock of the device whose push brought that "
         "`pickup_at` was from the server's at that push (`PushRequest.sent_at` against the "
         "receive time), worked out once when the server first holds that change and kept while "
@@ -1102,7 +1112,9 @@ class Shift(Model):
 class CashMovementKind(StrEnum):
     cash_in = "cash_in"
     cash_out = "cash_out"  # paying something from the drawer
-    withdrawal = "withdrawal"  # moving cash to the safe or the bank
+    # moving cash to the safe or the bank; since v0.137.0 (#1656) one with the reason
+    # `SAFE_DROP_REASON` is a drop to the safe (`ShiftReport.safe_drops`)
+    withdrawal = "withdrawal"
     correction = "correction"  # fixes an earlier movement; points at it
     # Since v0.96.0 (#1502, proposed): a manager writes off the cash a closed shift left with a
     # waiter (`from_staff_id`, `from_shift_id`) that nobody will hand over. It moves no drawer;
@@ -1113,6 +1125,14 @@ class CashMovementKind(StrEnum):
     # ("Recibir"), naming the card payments whose tips it pays (`covers_payment_ids`). It leaves
     # the drawer like a `cash_out`, whatever its flags.
     tip_payout = "tip_payout"
+
+
+SAFE_DROP_REASON: Final = "safe_drop"
+"""Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the reason of a
+`withdrawal` that takes cash from the drawer to the safe of the same restaurant (Caja's "Retiro a
+caja fuerte"). It leaves the drawer as any withdrawal; the corte sums such drops apart
+(`ShiftReport.safe_drops`), never with a bank deposit or another cash out. A reserved code, like
+the receipts' and payouts' own: no location's list of reasons needs it."""
 
 
 class CashMovement(Model):
@@ -1585,6 +1605,23 @@ class ShiftReport(Model):
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
+    safe_drops: NonNegativeCents = Field(
+        default=0,
+        description='Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the '
+        "cash this shift's drawer took to the safe: its `withdrawal` movements with the reason "
+        "`SAFE_DROP_REASON`, whatever their flags, each less what its corrections gave back "
+        "(never below 0). Already in `expected_cash`. The corte prints them apart from bank "
+        'deposits and other cash outs, "Retiros a caja fuerte".',
+    )
+    safe_drops_over: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.137.0 (#1656, proposed): on a corte with drops to the safe, how "
+        "far `expected_cash` is below 0 (0 with no drop, or when it is not below 0): more cash "
+        "left the drawer than it held, by a drop of more than the drawer held or by any other "
+        "cash out; it blames no one movement. A drop is stored, never refused; the corte's drops "
+        "section flags this amount. Read from the documents alone, so any order of arrival ends "
+        "the same.",
+    )
     opening_float: NonNegativeCents = Field(
         description="The float that stands (since v0.8): the resolution's, else the shift's. "
         "While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has "

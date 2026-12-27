@@ -285,6 +285,116 @@
 .cocina-ready:disabled {
   opacity: 0.6;
 }
+/* #1658: "Listas": a chip like the stations' with its count, and the recent ready tickets,
+   greyed (done), each with a big "Volver a cocina". */
+.cocina-listas-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.cocina-listas-count {
+  min-inline-size: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.cocina-listas-chip[aria-pressed='true'] .cocina-listas-count {
+  background: var(--primary-foreground);
+  color: var(--primary);
+}
+.cocina-undo:not(:has(button)) {
+  padding-inline-end: 14px;
+}
+.cocina-listas {
+  display: grid;
+  gap: 10px;
+}
+.cocina-listas-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cocina-listas-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+.cocina-listas-close {
+  min-block-size: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cocina-listas-empty {
+  margin: 0;
+  padding: 24px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+.cocina-listas-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cocina-listas-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-inline-start: 8px solid var(--muted-foreground);
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.cocina-listas-what {
+  display: flex;
+  flex: 1 1 24ch;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--muted-foreground);
+}
+.cocina-listas-what .cocina-title {
+  color: var(--foreground);
+}
+.cocina-listas-dishes {
+  flex-basis: 100%;
+}
+.cocina-recall {
+  min-block-size: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-recall:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.cocina-recall:disabled {
+  opacity: 0.6;
+}
+.cocina-recall:focus-visible,
+.cocina-listas-close:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
 /* #1649: "Programados": take-outs for later, compact, above the live tickets. */
 .cocina-held {
   display: grid;

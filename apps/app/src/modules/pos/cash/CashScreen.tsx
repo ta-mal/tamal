@@ -18,11 +18,12 @@ import {
   useCashDesk,
   useShiftCommands,
 } from '../../../local/shiftStore';
-import { isHeld, mayRecount } from '../../../local/shiftRules';
-import { HAND_IN_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
+import { isHeld, mayRecount, standingFloat } from '../../../local/shiftRules';
+import { HAND_IN_REASON, SAFE_DROP_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
+import { SafeDropSheet } from './SafeDropSheet';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { Ledger, time } from './Ledger';
@@ -69,6 +70,7 @@ interface Reason {
 }
 type Panel =
   | { kind: 'move'; type: 'cash_in' | 'cash_out' }
+  | { kind: 'drop' }
   | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
   | null;
@@ -220,7 +222,9 @@ export function CashScreen() {
       ? T.handInReason
       : code === TIP_PAYOUT_REASON
         ? T.tipPayoutReason
-        : ((T.writeOffReason as Record<string, string | undefined>)[code] ?? code));
+        : code === SAFE_DROP_REASON
+          ? T.safeDropReason
+          : ((T.writeOffReason as Record<string, string | undefined>)[code] ?? code));
   return (
     <section className="cash" aria-labelledby="cash-title">
       <header className="cash-head">
@@ -244,6 +248,25 @@ export function CashScreen() {
           {T.tooBig}
         </p>
       )}
+      {/* #1656 (proposed, "retiro-fuerte"): the drawer's cash now, the very sum the close saves
+          as "Debía haber"; out of view while counting, so the count itself stays blind */}
+      <div className="cash-now">
+        {desk.expected !== null && panel?.kind !== 'close' && (
+          <p className="cash-now-figure" data-testid="cash-now">
+            <span>{T.cashNow}</span>
+            <strong>{formatCentavos(desk.expected)}</strong>
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn btn-outline btn-pos"
+          onClick={() => {
+            setPanel({ kind: 'drop' });
+          }}
+        >
+          {T.safeDrop}
+        </button>
+      </div>
       <div className="cash-actions">
         <button
           type="button"
@@ -309,6 +332,17 @@ export function CashScreen() {
           reasons={reasons}
           authority={askManager}
           onSave={(input) => commands.record({ kind: panel.type, ...input })}
+          onClose={close}
+        />
+      )}
+      {panel?.kind === 'drop' && (
+        <SafeDropSheet
+          cashNow={desk.expected}
+          float={standingFloat(desk.shift)}
+          authority={askManager}
+          onSave={(input) =>
+            commands.record({ kind: 'withdrawal', reasonCode: SAFE_DROP_REASON, ...input })
+          }
           onClose={close}
         />
       )}

@@ -1,13 +1,29 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.139.0** (`API_VERSION` 0.139.0; v0.139.0, 2026-12-26, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.140.0** (`API_VERSION` 0.140.0; v0.140.0, 2026-12-26, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
-server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`); a take-out for later is held from every Cocina screen
-until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration `20261226190000_pos_order_pickup.sql` (after
-#1638's `20261226170000` and open PR #1662's `20261226180000`); minimum app version 0.12.0 (an older tablet's Cocina would show it at
-once); 0.136.0 went to #1657 and open PRs #1661 and #1662 claim 0.137.0 and 0.138.0, so this takes 0.139.0;
-v0.136.0, 2026-12-26, #1592, proposed, recommended
+server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1658's `kitchen_recalled`); a take-out for
+later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
+`20261226210000_pos_order_pickup.sql` (after #1662's `20261226180000` and open PR #1665's `20261226200000`); minimum app version
+0.12.0 (an older tablet's Cocina would show it at once); 0.137.0 and 0.138.0 went to #1661 and #1662 and open PR #1667 claims
+0.139.0, so this takes 0.140.0;
+v0.138.0, 2026-12-26, #1658, proposed, recommended
+default (waiter loop r20, design addition): additive, the order event kind `kitchen_recalled` ("Volver a cocina" on a ticket of
+Cocina's "Listas", `{station_id, event_ids}`: the `kitchen_ready` events it takes back, never rewritten; its `by` needs `pos.kitchen`,
+else `permission_missing`; it counts by "Listo"'s rule, `unproven` and the staff list; `tamal_pos_core.kitchen_ready_lines`, shared
+vectors `kitchen_recall.json`; section "A 'Listo' taken back"); migration `20261226180000_pos_kitchen_recalled.sql` (the enum value);
+minimum app version unchanged (an older tablet ignores the event and keeps reading the ticket ready until it reloads); HEADS-UP:
+0.134.0 (TM-1626, #1638), 0.136.0 (TM-1592, #1657) and 0.137.0 (TM-1656, #1661) are on main and 0.135.0 is claimed by #1650,
+so this takes 0.138.0; v0.137.0, 2026-12-26, #1656, proposed, recommended
+default "retiro-fuerte" (waiter loop r19, design addition): a cash drop to the safe is a `withdrawal` with the reserved reason
+`SAFE_DROP_REASON` ("safe_drop"); it leaves the drawer as any withdrawal (rule 14), with the same `pos.cash_movement` rule and
+manager's PIN proof; `ShiftReport.safe_drops` sums this shift's drops (each less its corrections, never below 0) and
+`safe_drops_over`, on a corte with drops, says how far `expected_cash` is below zero, blaming no one movement (a drop of more than
+the drawer held is stored, never refused, and flagged there), both read from the documents alone; the corte prints "RETIROS A CAJA FUERTE" apart from bank deposits and other
+cash outs; no migration; minimum app unchanged, 0.11.0 (an older tablet counts a drop as the withdrawal it is, so its drawer stays
+right, and names its reason by the code); HEADS-UP: 0.134.0 (TM-1626, #1638) and 0.136.0 (TM-1592, #1657) merged first and 0.135.0
+is claimed by open PR #1650, so this takes 0.137.0; v0.136.0, 2026-12-26, #1592, proposed, recommended
 default "pagada-sin-ganar": a payment reversed or refunded after (or before) a standing `tip_payout` paid its tip keeps that tip
 paid (owed to nobody again, no payout undone); `ShiftReport.tips_paid_reversed`, `tips_paid_reversed_items` (`TipPaidReversed`:
 the waiter, the payout, the tip, the folio) and `tips_paid_reversed_omitted` list it on the corte of the payment's drawer, for a
@@ -1093,7 +1109,9 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
     applied to the check, without tip and without change); `due` = `total - paid`.
 13. **Cash**: `tendered = amount + tip + change`.
 14. **Expected cash of a shift** = opening float + cash payments (amount + tip) + cash in
-    - cash out - withdrawals + corrections.
+    - cash out - withdrawals + corrections. Since v0.137.0 (#1656, proposed) a drop to the safe
+    is a withdrawal (reason `SAFE_DROP_REASON`): Caja's "Efectivo en caja ahora" is this sum,
+    the same one the close saves as "Debía haber".
 15. **A check is paid** when it has a live payment and nothing is due (`paid > 0` and
     `due <= 0`); otherwise it is open. The status is computed with the amounts, never typed.
 16. **A suggested tip** = `round_half_up(total x percent / 100)`, for each percent of
@@ -1210,7 +1228,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.139.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.140.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2505,7 +2523,8 @@ raises the price) and is added like any event.
 "Listo" on a sent ticket adds an `OrderEvent` of kind `kitchen_ready` with `by`, `at` and `data`:
 `station_id` and `line_ids` (the lines of that ticket). It is added like any event (union by id, on
 an order in any status), so every Cocina screen of the location agrees once they
-sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line.
+sync. A line is ready when some `kitchen_ready` event names it; nothing un-readies a line (since
+v0.138.0, #1658: but a `kitchen_recalled` naming that event takes it back; see "A 'Listo' taken back").
 Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role, the waiter, the
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
@@ -2557,6 +2576,22 @@ marked counts nowhere until vouched, like a marked "Listo" (the app offers a vou
 and "Revisado"; the waiter taps "Lista para servir" again). The cook can also tap "Listo" or "Revisado"
 again with her own PIN. `data.event_id` counts only in the id's canonical form (lowercase, with hyphens,
 as a device writes it), so the server and every tablet read the same vouch.
+
+**A "Listo" taken back, "Volver a cocina"** (since v0.138.0, #1658, proposed, recommended default,
+waiter loop r20). Cocina's "Listas" lists the station's tickets marked "Listo" in the last 15 minutes;
+"Volver a cocina" on one adds an `OrderEvent` of kind `kitchen_recalled` with `by`, `at` and `data`:
+`station_id` and `event_ids` (the `kitchen_ready` events of the order that cleared the ticket, each id in
+its canonical form). It is added like any event (union by id). The `kitchen_ready` events it names are
+never rewritten: they stop counting, so a line is ready while some counted `kitchen_ready` that no counted
+`kitchen_recalled` names, names it (`tamal_pos_core.kitchen_ready_lines`; the tablet's twin reads the same
+shared vectors, `kitchen_recall.json`). The ticket is back on Cocina in its place by send time, the floor
+tile and a take-out card no longer read it ready, and a dish already `served` stays served. A later
+"Listo" is a new event and counts; a `kitchen_ready` that arrives after a recall and that the recall does
+not name counts too. Nothing reads a clock, so every device ends the same in any order of arrival, the
+recall before the "Listo" included. Its `by` needs `pos.kitchen`, like "Listo" (without it the order is
+stored and flagged `permission_missing`, never refused), and a recall counts by "Listo"'s own rule: not
+one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
+list shows without `pos.kitchen`; a person the list no longer has still counts.
 
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that
@@ -3330,7 +3365,7 @@ a manager's PIN every time, no new waiter permission.
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 
-### 5.12 A take-out for later (v0.139.0, #1649, proposed, recommended default "para-cuando")
+### 5.12 A take-out for later (v0.140.0, #1649, proposed, recommended default "para-cuando")
 
 A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
 The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes

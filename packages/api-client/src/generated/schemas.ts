@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.139.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.140.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2293,7 +2293,7 @@ export interface OrderChangedAt {
   name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
-  /** Since v0.139.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
+  /** Since v0.140.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
   pickup?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
   split?: string | null;
@@ -2326,6 +2326,7 @@ export type OrderEventKind =
   | 'allergy_checked'
   | 'event_vouched'
   | 'line_remade'
+  | 'kitchen_recalled'
   | 'kitchen_fired';
 export type OrderEventData = { [key: string]: JsonValue };
 
@@ -2508,9 +2509,9 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
-  /** Since v0.139.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  /** Since v0.140.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
   pickup_at?: string | null;
-  /** Since v0.139.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
+  /** Since v0.140.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
   pickup_due_at?: string | null;
   /**
    * @minimum 0
@@ -4052,6 +4053,10 @@ export interface ShiftReport {
    * @minimum 0
    */
   remakes_without_cost?: number;
+  /** Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the cash this shift's drawer took to the safe: its `withdrawal` movements with the reason `SAFE_DROP_REASON`, whatever their flags, each less what its corrections gave back (never below 0). Already in `expected_cash`. The corte prints them apart from bank deposits and other cash outs, "Retiros a caja fuerte". */
+  safe_drops?: Centavos;
+  /** Since v0.137.0 (#1656, proposed): on a corte with drops to the safe, how far `expected_cash` is below 0 (0 with no drop, or when it is not below 0): more cash left the drawer than it held, by a drop of more than the drawer held or by any other cash out; it blames no one movement. A drop is stored, never refused; the corte's drops section flags this amount. Read from the documents alone, so any order of arrival ends the same. */
+  safe_drops_over?: Centavos;
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;

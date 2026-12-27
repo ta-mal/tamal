@@ -10,6 +10,7 @@ import {
   vouchedIds,
 } from '../modules/pos/order/allergy';
 import { remadeLine } from './corteRemakes';
+import { countedReady, idsOf, namedByRecalls, readyLineIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
@@ -19,8 +20,9 @@ import { waitingSince } from './pickupView';
  *
  * A ticket is what the order's `sent` event of a station says (its `line_ids`). "Listo" adds a
  * `kitchen_ready` event naming those lines (contract 5.6), so it syncs like any fact and every
- * Cocina screen of the location agrees. A line is ready when some such event names it; nothing
- * un-readies it. Nothing here reads a clock but the one it is given.
+ * Cocina screen of the location agrees. A line is ready when some such event names it and no
+ * "Volver a cocina" took that event back (#1658, `kitchenRecall.ts`). Nothing here reads a clock
+ * but the one it is given.
  */
 
 /** How long a sent ticket stays on the screen with no "Listo": a shift's worth, never forever. */
@@ -101,6 +103,7 @@ export interface DoubtfulEvent {
  * A vouch for a marked `served` counts too, but no screen offers one yet.
  */
 // TODO: #1580 a floor path to vouch for a marked "served" (the waiter taps "Lista para servir" again).
+// TODO: #1663 "Confirmar" for a marked "Volver a cocina" (`kitchen_recalled`) on its Listas row.
 export function doubtfulOf(
   order: Pick<Order, 'events'>,
   lineIds: readonly string[],
@@ -108,10 +111,12 @@ export function doubtfulOf(
   kitchen: KitchenStaff,
 ): DoubtfulEvent[] {
   const vouched = vouchedIds(order);
+  // #1658: a "Listo" taken back would clear nothing once vouched for: nothing to confirm.
+  const recalled = namedByRecalls(order, kitchen);
   const found: DoubtfulEvent[] = [];
   for (const event of order.events ?? []) {
     if (event.kind !== 'kitchen_ready' && event.kind !== 'allergy_checked') continue;
-    if (isProven(event, vouched)) continue;
+    if (isProven(event, vouched) || recalled.has(event.id)) continue;
     const once = new Set([event.id]);
     const would =
       event.kind === 'kitchen_ready'
@@ -208,7 +213,11 @@ export function stationOf(event: OrderEvent, stations: readonly Station[]): stri
   return fallback?.id ?? null;
 }
 
-function view(line: OrderLine, weightItems: ReadonlySet<string>): KitchenLineView {
+/** A dish as a Cocina ticket shows it (#1658: and a "Listas" row). */
+export function kitchenLineView(
+  line: OrderLine,
+  weightItems: ReadonlySet<string>,
+): KitchenLineView {
   const sold = line.short_name?.trim();
   return {
     id: line.id,
@@ -225,17 +234,12 @@ function view(line: OrderLine, weightItems: ReadonlySet<string>): KitchenLineVie
   };
 }
 
-/** #1597: the remakes a "Listo" (one this screen counts, `marksReady`) cleared. */
+/**
+ * #1597: the remakes a "Listo" (one this screen counts, `marksReady`; #1580 a vouched one too)
+ * cleared. #1658: not one "Volver a cocina" took back (`countedReady`).
+ */
 function readyRemakes(order: Order, kitchen: KitchenStaff): Set<string> {
-  const vouched = vouchedIds(order);
-  const ready = new Set<string>();
-  for (const event of order.events ?? []) {
-    // #1580: a manager's vouch makes a marked "Listo" count here too.
-    if (event.kind !== 'kitchen_ready' || !marksReady(event, kitchen, vouched)) continue;
-    const ids: unknown = event.data?.remake_ids;
-    if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
-  }
-  return ready;
+  return new Set(countedReady(order, kitchen).flatMap((event) => idsOf(event.data?.remake_ids)));
 }
 
 /**
@@ -271,7 +275,10 @@ function remakeTickets(
         sentAt: event.at,
         lineIds: [],
         lines: [
-          { ...view(line, weightItems), voided: order.status === 'cancelled' || line.void != null },
+          {
+            ...kitchenLineView(line, weightItems),
+            voided: order.status === 'cancelled' || line.void != null,
+          },
         ],
         addition: false,
         ...allergyOfTicket([line], checked),
@@ -328,13 +335,8 @@ export function kitchenTickets(
     if (cancelledWhileHeld(order)) continue;
     const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
-    const vouched = vouchedIds(order);
-    const ready = new Set<string>();
-    for (const event of order.events ?? []) {
-      if (event.kind !== 'kitchen_ready' || !marksReady(event, kitchen, vouched)) continue;
-      const ids = event.data?.line_ids;
-      if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
-    }
+    // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket.
+    const ready = readyLineIds(order, kitchen);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -371,7 +373,7 @@ export function kitchenTickets(
         lines: shown.map((line) => {
           const voided = cancelled || line.void != null;
           return {
-            ...view(line, weightItems),
+            ...kitchenLineView(line, weightItems),
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: flagged && !voided && soldOutItems.has(line.menu_item_id),

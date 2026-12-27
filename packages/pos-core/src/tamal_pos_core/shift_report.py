@@ -82,6 +82,7 @@ from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
 from tamal_pos_core.refund_drawer import late_reversals
 from tamal_pos_core.remakes import remake_totals
+from tamal_pos_core.safe_drop import safe_drops_of, safe_drops_over
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
 from tamal_pos_core.sale_shift import first_end as first_end
 from tamal_pos_core.sale_shift import first_end_of
@@ -405,6 +406,9 @@ def shift_report(
             ),
         ),
     )
+    # #1656 (proposed, "retiro-fuerte"): the drops to the safe, apart; how far below zero they
+    # left the drawer (the same `expected` the corte prints as "Debía haber")
+    drops = safe_drops_of(shift.id, movements)
     count = standing_count(shift)
     in_money = {pay.id for pay in payments}
     people = {shift.opened_by, *(m.created_by for m in movements)}
@@ -491,6 +495,8 @@ def shift_report(
         tips_paid_reversed_omitted=_omitted(unearned),
         by_method=by_method,
         cash_movements=movements,
+        safe_drops=drops,
+        safe_drops_over=safe_drops_over(drops, expected),
         opening_float=standing_float(shift),
         expected_cash=expected,
         counted_cash=count,
