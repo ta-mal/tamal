@@ -80,6 +80,14 @@ function servedOf(
   return found;
 }
 
+/**
+ * #1605: the remakes whose REHACER went to the table: named in `remake_ids` by a counted `served`
+ * (the floor's tile is done with them, as with a served dish).
+ */
+export function servedRemakeIds(order: Order): Set<string> {
+  return servedOf(order, remakesOf(order), vouchedIds(order)).remakes;
+}
+
 /** A remake's target: its dish's first ticket, an earlier remake's id, or nothing valid. */
 type Target = { first: true } | { remake: string } | null;
 
