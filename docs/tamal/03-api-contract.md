@@ -1,14 +1,23 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.162.0** (`API_VERSION` 0.162.0; v0.162.0, 2026-12-27, #1712, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.164.0** (`API_VERSION` 0.164.0; v0.164.0, 2026-12-27, #1712, proposed, recommended
 default (waiter loop r28, change to design 08 section 5.10) "listo-por-platillo": additive, a cook marks one dish of a Cocina
 ticket done (a `kitchen_ready` naming only its line) and takes one dish back with an optional `kitchen_recalled.data.line_ids`
 (only those dishes of the "Listo" events it names; the rest of each, and its `remake_ids`, still count; left out or null, the
 whole "Listo"); see "A 'Listo' taken back"; shared vectors `kitchen_recall.json` and `remake_replaces.json`; no migration;
-minimum app 0.22.0 (an app before it reads a dish taken back as its whole "Listo" taken back: its Cocina shows the ticket's
+minimum app 0.24.0 (an app before it reads a dish taken back as its whole "Listo" taken back: its Cocina shows the ticket's
 other dishes as still to cook and its tile never says "Lista para servir" for it, and its Rehacer of a dish still done would
-replace instead of being a REHACER of its own; 0.21.0 is #1649's on main, 0.20.0 is claimed by #1703);
-0.161.0 (#1708) is on main and open PRs #1700 and #1703 claim 0.157.0 and 0.159.0, so this takes 0.162.0;
+replace instead of being a REHACER of its own; 0.23.0 is #1695's on main); 0.163.0 (#1695) is on main and open PRs #1703
+and #1717 name 0.163.0, so this takes 0.164.0 (it was 0.162.0 until #1700 merged above it);
+v0.163.0, 2026-12-27, #1695, proposed, recommended
+default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
+same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
+grouped by "Juntar cuentas" (every dish only theirs shared by all of them, `tamal_pos_core.seat_groups`, shared vectors
+`seat_groups.json`) pay equal parts to the centavo; a pool of one dish divides as before; client rule 5.3.5 lets a device group
+checks with no payment standing after another check was paid; no migration; minimum app version 0.23.0 (an older tablet divides
+each shared dish alone, so grouped seats would owe it other centavos than the server; 0.21.0 is #1649's on main, 0.20.0 and
+0.22.0 are claimed by #1703 and #1715); 0.161.0 (#1708) is on main, 0.162.0 is claimed by open PR #1715, so this takes
+0.163.0 (it was 0.153.0, then 0.155.0, 0.157.0 and 0.161.0);
 v0.161.0, 2026-12-27, #1708, proposed, recommended
 default "spei-caja" (waiter loop r27, extends #1576 and #1632): rule text only, no field or route change: a tip paid by
 `transfer`, `voucher` or `other` is owed to the waiter like a card tip (`tip_payout.owed_by_drawer`), so a `tip_payout` pays
@@ -1185,6 +1194,14 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    by item and in a split by seat (where such a dish is never among the shared dishes with no
    seat), and for a check left out of the split too; an equal split ignores it (every check
    already shares every line). The order's totals and the line's own amounts do not change.
+   **Since v0.163.0 (#1695, proposed, recommended default): the dishes that exactly the same
+   checks share are one pool.** Add up their `net`, `tax` and `discount` and divide each once,
+   as above, so three $85.00 dishes shared by three checks are $85.00 each (not $85.02, $84.99,
+   $84.99). What each dish shows on a check is its own even split, its leftover centavos handed
+   to the checks in turn (by `seq`), dish by dish in id order, each dish starting at the check
+   where the one before stopped; a check's dish parts then add up to its part of the pool
+   (`share_parts` in `money.py`, `shareParts` in `@tamal/money`, shared vectors `shared_pool_*`).
+   A pool of one dish is the rule above.
 10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N, the
     number of checks; the leftover centavos go to the first checks in `seq` order. $1,000.00
     in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
@@ -2168,7 +2185,17 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    of them by `seq`) and `changed_at.check`; a split that is not by dish leaves no dish shared
    (empty it, with the clock). Once any payment stands the tablet changes no share (the split
    is fixed); a share changed on another device after a check was paid is stored, and the
-   check paid more than it now owes raises `sync_conflict` (section 5.3).
+   check paid more than it now owes raises `sync_conflict` (section 5.3). One exception since
+   v0.163.0 (#1695, proposed, recommended default) **"Juntar cuentas"**: checks of a split by
+   dish or by seat with no payment standing may be grouped after another check was paid. Each
+   counting dish whose `check_id` and `share_check_ids` are all among the chosen checks (in a
+   split by seat, not a dish with no seat and no share) gets `share_check_ids` = the chosen
+   checks in id order and a new `changed_at.check`; nothing else changes (not `split_mode`, the
+   checks, `changed_at.split` nor any payment). The device adds a `split_changed` event with
+   `data.grouped` (the chosen checks' `seq`). Refused on the device for a check with a payment
+   standing (`tamal_pos_core.seat_groups.group_checks`, the tablet's `seatGroups.ts`, shared
+   vectors `packages/pos-core/tests/vectors/seat_groups.json`); the server merges it as any
+   share, so a group that lands on a check another device paid is stored and flagged as above.
 6. **Compute before you push**, with the money rules of section 4: first drop any check with
    `in_split: false` that no line and no payment points at any more (the server does), then
    lines in order (`created_at`, then `id`), `equal_part` (equal splits only) as position by `seq` over the
@@ -2734,7 +2761,7 @@ stored and flagged `permission_missing`, never refused), and a recall counts by 
 one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
 list shows without `pos.kitchen`; a person the list no longer has still counts.
 
-**One dish done, one dish taken back** (since v0.162.0, #1712, proposed, recommended default
+**One dish done, one dish taken back** (since v0.164.0, #1712, proposed, recommended default
 "listo-por-platillo", waiter loop r28). A cook taps one dish of a Cocina ticket to mark it done: a
 `kitchen_ready` naming only that line. The ticket leaves Cocina once a counted `kitchen_ready` names each
 of its dishes; the last dish's tap names everything left of the ticket. Tapping a done dish again, or

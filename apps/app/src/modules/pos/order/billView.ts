@@ -1,5 +1,5 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
-import { billBalance, creditShares, lineShares, tipSuggestions } from '@tamal/money';
+import { billBalance, creditShares, shareParts, tipSuggestions } from '@tamal/money';
 import { shareFraction } from '../../../strings';
 import { isSent, orderTitle } from '../orders';
 import { isWeightLine, wholeQty } from './lines';
@@ -143,8 +143,10 @@ export function billView(
   // #1618: a dish some checks share is on the bill of each of them, with that check's part.
   const parts = new Map<string, { share: string; gross: Centavos; total: number }>();
   if (check !== undefined && !equal) {
+    // #1695: the dishes the same checks share are one pool, so a check's parts add up to it.
+    const pooled = shareParts(order.lines ?? [], order.checks);
     for (const line of all) {
-      const part = lineShares(line, order.checks).find((s) => s.checkId === check.id);
+      const part = pooled.get(line.id)?.find((s) => s.checkId === check.id);
       if (part !== undefined) {
         parts.set(line.id, {
           share: shareFraction(part.parts),

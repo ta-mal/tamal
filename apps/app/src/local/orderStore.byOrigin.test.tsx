@@ -123,6 +123,6 @@ describe('Dividir cuenta: Por mesa de origen (#1621)', () => {
     const paid = await read(joined.id);
     const markup = sheet(paid, await originsOf(paid));
     expect(markup).not.toContain('Por mesa de origen');
-    expect(markup).toContain('la división ya no se puede cambiar');
+    expect(markup).toContain('lo cobrado se queda como está');
   });
 });

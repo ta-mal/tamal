@@ -301,7 +301,10 @@ class OrderLine(Model):
         description="Since v0.131.0 (#1618, proposed): the checks that share this dish in equal "
         "parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of "
         "the dish's total, IVA and discount, the checks taken by `seq` and the first taking the "
-        "leftover centavos (money rule 9). Empty: the dish is on `check_id` alone. Read in every "
+        "leftover centavos (money rule 9). Since v0.163.0 (#1695, proposed): the dishes that "
+        "exactly the same checks share are one pool, divided once (seats grouped by 'Juntar "
+        "cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read "
+        "in every "
         "split but an equal one (where every check shares everything). Part of the line's "
         "`check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id "
         "once; the server keeps them in id order.",
@@ -562,7 +565,7 @@ class OrderEventKind(StrEnum):
     # proposed) its `by` needs `pos.kitchen`: stored and flagged `permission_missing` without.
     # Since v0.129.0 (#1597, proposed) `data.remake_ids` may list `line_remade` events of the
     # order: "Listo" on a REHACER ticket names the remake there, with `line_ids` empty.
-    # Since v0.162.0 (#1712, proposed, recommended default): a cook marks one dish of a ticket
+    # Since v0.164.0 (#1712, proposed, recommended default): a cook marks one dish of a ticket
     # done with one tap; that `kitchen_ready` names only its line. The ticket leaves Cocina once
     # every dish of it is named by a counted one; the last dish's tap names what is left.
     kitchen_ready = "kitchen_ready"
@@ -619,7 +622,7 @@ class OrderEventKind(StrEnum):
     # `pos.kitchen`, like "Listo": stored and flagged `permission_missing` without it, never
     # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
     # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
-    # Since v0.162.0 (#1712, proposed, recommended default): an optional `data.line_ids` takes
+    # Since v0.164.0 (#1712, proposed, recommended default): an optional `data.line_ids` takes
     # back only those dishes (each id in its canonical form) of the "Listo" events it names; the
     # rest of each, and its `remake_ids`, still count. Left out or null: the whole "Listo", as
     # before; not a list, or naming none of its lines: nothing. Each recall only subtracts, so

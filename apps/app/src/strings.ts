@@ -1163,7 +1163,10 @@ export const S = {
       confirm: 'Dividir',
       saving: 'Guardando…',
       single: 'Volver a una cuenta',
-      locked: 'Ya hay un cobro en esta mesa: la división ya no se puede cambiar.',
+      // DECISION (proposed, recommended default, waiter loop r26, #1695): what stays fixed after a
+      // payment, and the way on: the checks not paid yet split equally from Cobrar.
+      locked:
+        'Ya hay un cobro en esta mesa: lo cobrado se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
       emptyCheck: (seq: number) => `La cuenta ${seq} no tiene ningún platillo.`,
       paid: 'Pagada',
       open: 'Por cobrar',
@@ -1176,7 +1179,8 @@ export const S = {
       split: (count: number) => `Cuenta dividida en ${count}.`,
       joined: 'Cuenta de nuevo en una sola.',
       refusals: {
-        split_locked: 'Ya hay un cobro en esta mesa: la división ya no se puede cambiar.',
+        split_locked:
+          'Ya hay un cobro en esta mesa: lo cobrado se queda como está. Para repartir lo que falta en partes iguales, abre Cobrar y toca «Juntar cuentas».',
         invalid_parts: 'Elige de 2 a 20 partes.',
         nothing_to_split: 'Agrega un platillo antes de dividir la cuenta.',
         empty_check: 'Cada cuenta necesita al menos un platillo.',
@@ -1228,6 +1232,19 @@ export const S = {
       // Wording proposed (D22), not yet approved.
       divide: 'Dividir el pago',
       divideBy: (parts: number) => `Entre ${parts}`,
+      // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas". Two or
+      // more checks that have not paid split what they owe in equal parts, also after other
+      // checks paid; the first by number takes the leftover centavo.
+      join: 'Juntar cuentas',
+      joinSeats: 'Juntar asientos',
+      joinHint: 'Toca las cuentas que se juntan. Lo que pidieron se divide en partes iguales.',
+      joinPaidOut: 'Las cuentas que ya tienen un cobro no se juntan.',
+      joinConfirm: (parts: number, each: string) => `Dividir entre ${parts} · ${each} c/u`,
+      // A dish one of them shares with a check left out stays apart, so they do not owe the same.
+      joinUneven: (dues: string) =>
+        `Comparten platillos con otra cuenta, así que no quedan iguales: ${dues}.`,
+      joinUnevenConfirm: (parts: number) => `Juntar ${parts} cuentas`,
+      joinCancel: 'Cancelar',
       otherAmount: 'Otro monto',
       tip: 'Propina',
       noTip: 'Sin propina',
@@ -2148,6 +2165,16 @@ export const S = {
       // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
       kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
+      // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas" refused.
+      group_check_paid:
+        'Esa cuenta ya tiene un cobro y se queda como está. Junta solo las que no han pagado.',
+      group_too_few: 'Toca al menos dos cuentas para juntarlas.',
+      group_not_split:
+        'Para juntar cuentas, la mesa debe estar dividida por asiento o por platillo.',
+      group_not_in_split: 'Una de esas cuentas ya no está en la división. Cierra y abre Cobrar.',
+      group_nothing_to_group:
+        'Esas cuentas ya se dividen platillos con otras cuentas; no hay nada solo de ellas que juntar.',
+      group_closed: 'Este pedido ya no está abierto.',
       // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
       order_has_payments:
         'Esta cuenta tiene un cobro. Revierte el cobro primero y luego cancela la cuenta.',
