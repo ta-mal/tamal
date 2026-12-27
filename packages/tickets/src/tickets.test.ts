@@ -179,9 +179,11 @@ describe('money on paper', () => {
     'the %s prints only amounts that are on the document',
     (_, ticket, document) => {
       const onDocument = amountsIn(document);
-      // #1787: what a tipped payment charged is `@tamal/money`'s (`chargedOf`), never summed here
-      for (const payment of (document as Partial<Order>).payments ?? []) {
-        onDocument.add(formatCentavos(chargedOf(payment)));
+      // #1787: on a receipt, what a tipped payment charged is `@tamal/money`'s (`chargedOf`)
+      if (ticket.kind === 'receipt') {
+        for (const payment of (document as Order).payments ?? []) {
+          if ((payment.tip ?? 0) > 0) onDocument.add(formatCentavos(chargedOf(payment)));
+        }
       }
       const printed = printedAmounts(ticket);
       expect(printed.length).toBeGreaterThan(3);

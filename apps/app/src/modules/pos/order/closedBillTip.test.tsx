@@ -135,6 +135,22 @@ describe('a closed account shows the tip of each payment (#1787)', () => {
     expect(text).not.toMatch(/Cambio \$15\.00/);
   });
 
+  it('cash handed over exactly with a tip: what was received, as the receipt says it', () => {
+    const order = closedOf(
+      [GRINGA],
+      [{ method: 'cash', amount: 8500, tip: 850, tendered: 9350, change: 0 }],
+    );
+    expect(screen(order)).toContain('Efectivo $85.00 + propina $8.50 · recibido $93.50');
+    expect(screen(order)).not.toContain('cobrados');
+    expect(paper(order)).toMatch(/Recibido +\$93\.50/);
+  });
+
+  it('a QR payment with a tip keeps its words and says what it charged, as the receipt does', () => {
+    const order = closedOf([GRINGA], [{ method: 'qr', amount: 8500, tip: 850 }]);
+    expect(screen(order)).toContain('$85.00 + propina $8.50 = $93.50 cobrados');
+    expect(paper(order)).toMatch(/Cobrado +\$93\.50/);
+  });
+
   it('split payments: each row adds up on its own', () => {
     const text = screen(
       closedOf(
@@ -157,6 +173,13 @@ describe('a closed account after a dish refund (#1787)', () => {
     expect(text).toMatch(/Total actual\n+\$85\.00/);
     // the payment still says what the card was charged
     expect(text).toContain('Tarjeta $130.00 + propina $19.50 = $149.50 cobrados');
+  });
+
+  it('an over-refund (flagged by the server) is shown as it is and marked for a manager', () => {
+    // two beers back from a bill with one: more than the dish, so the refund is over
+    const text = screen(closedOf([GRINGA, CERVEZA], [CARD_TIP], 2));
+    expect(text).toMatch(/Devuelto · revisar\n+−\$90\.00/);
+    expect(text).toMatch(/Total actual\n+\$40\.00/);
   });
 
   it('shows no refund lines when nothing was given back', () => {

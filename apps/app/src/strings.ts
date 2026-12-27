@@ -1612,19 +1612,25 @@ export const S = {
       // a closed account's payment says its tip and what it charged, and cash what was handed over
       // and the change, so the figures add up: "Efectivo $85.00 + propina $8.50 · recibido
       // $200.00 · cambio $106.50", "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados".
+      // Cash handed over says "recibido" (and "cambio" when there was some) in place of what it
+      // charged; a payment with nothing handed over says what it charged when it has a tip.
       closedPayment: (
         label: string,
         tip: string | null,
         charged: string | null,
-        cash: { received: string | null; change: string } | null,
+        received: string | null,
+        change: string | null,
       ) =>
         `${label}${tip === null ? '' : ` + propina ${tip}`}${
-          cash !== null
-            ? `${cash.received === null ? '' : ` · recibido ${cash.received}`} · cambio ${cash.change}`
+          received !== null
+            ? ` · recibido ${received}`
             : charged === null
               ? ''
               : ` = ${charged} cobrados`
-        }`,
+        }${change === null ? '' : ` · cambio ${change}`}`,
+      // #1787: a QR payment's own words, with what it charged when it has a tip
+      closedQr: (text: string, charged: string | null) =>
+        charged === null ? text : `${text} = ${charged} cobrados`,
       undoneReason: 'Cobro deshecho',
       undone: 'Cobro deshecho.',
       otherReason: 'Otro motivo',
@@ -1710,6 +1716,8 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-27, #1787): under a refunded bill's
       // total, what the refunds gave back and what the bill is worth now.
       billRefunded: 'Devuelto',
+      // a refund that does not fit the bill (over): the server flags it, a manager checks it
+      billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
     },
     reopen: {

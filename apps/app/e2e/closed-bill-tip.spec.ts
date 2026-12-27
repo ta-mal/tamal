@@ -48,8 +48,8 @@ const amounts = (text: string): number[] =>
     (m) => Number((m[1] ?? '').replaceAll(',', '')) * 100 + Number(m[2]),
   );
 
-/** The takeout, paid in two parts with tips and closed; gives the beer's name. */
-async function paidWithTips(page: Page): Promise<string> {
+/** The takeout, paid in two parts with tips and closed; gives the beer's name and the folio. */
+async function paidWithTips(page: Page): Promise<{ beer: string; folio: string }> {
   const gringa = unique('Gringa');
   const beer = unique('Cerveza');
   await makeDish(page, gringa, 8500);
@@ -64,6 +64,9 @@ async function paidWithTips(page: Page): Promise<string> {
     await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   }
   await expect(page.getByTestId('order-total')).toHaveText('$130.00');
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Monto a cobrar').fill('85');
@@ -83,7 +86,7 @@ async function paidWithTips(page: Page): Promise<string> {
   await expect(notice).toContainText('Cuenta cerrada');
   await expect(notice).not.toContainText('Imprimiendo el recibo');
   await page.getByRole('button', { name: 'Listo' }).click();
-  return beer;
+  return { beer, folio };
 }
 
 const SIZES = [
@@ -97,9 +100,14 @@ test.describe('a closed account shows the tips and what a refund left (#1787)', 
       page,
     }) => {
       test.setTimeout(120_000);
-      const beer = await paidWithTips(page);
+      const { beer, folio } = await paidWithTips(page);
       await page.setViewportSize({ width: size.width, height: size.height });
-      await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+      // this test's own bill: the shared mock holds other tests' closed orders too
+      const card = page.getByTestId('closed-checks').locator('.pos-card', {
+        has: page.locator('.pos-folio', { hasText: new RegExp(`^${folio}$`) }),
+      });
+      await expect(card).toHaveCount(1);
+      await card.click();
       const account = page.getByTestId('closed-account');
       await expect(account.getByTestId('closed-total')).toHaveText('$130.00');
 

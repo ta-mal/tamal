@@ -167,9 +167,12 @@ export function ClosedAccount({
             {after !== null && (
               <>
                 <div>
-                  <dt>{S.pos.refund.billRefunded}</dt>
+                  <dt>
+                    {after.review ? S.pos.refund.billRefundedReview : S.pos.refund.billRefunded}
+                  </dt>
                   <dd className="pos-bill-money" data-testid="closed-refunded">
-                    −{formatCentavos(after.refunded)}
+                    {after.refunded > 0 ? '−' : ''}
+                    {formatCentavos(after.refunded)}
                   </dd>
                 </div>
                 <div className="pos-bill-due">

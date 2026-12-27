@@ -41,22 +41,21 @@ interface Props {
  * #1787: a payment of a closed account with its tip, so its figures add up on screen: "Efectivo
  * $85.00 + propina $8.50 · recibido $200.00 · cambio $106.50" (received = amount + tip + change,
  * the contract's rule) or "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados". Every figure is
- * the payment's own; what it charged is `@tamal/money`'s. A QR payment keeps its own words.
+ * the payment's own; what it charged is `@tamal/money`'s. The receipt prints the same figures
+ * (`receiptTicket`: "Recibido" when cash was handed over, else "Cobrado" with a tip). A QR payment
+ * keeps its own words.
  */
 export function closedPaymentText(payment: Payment): string {
-  if (payment.method === 'qr') return paymentText(payment);
   const tip = payment.tip ?? 0;
+  const charged = tip > 0 ? formatCentavos(chargedOf(payment)) : null;
+  if (payment.method === 'qr') return T.closedQr(paymentText(payment), charged);
   const change = payment.change ?? 0;
   return T.closedPayment(
     paymentLabel(payment),
     tip > 0 ? formatCentavos(tip) : null,
-    tip > 0 ? formatCentavos(chargedOf(payment)) : null,
-    payment.method === 'cash' && change > 0
-      ? {
-          received: payment.tendered == null ? null : formatCentavos(payment.tendered),
-          change: formatCentavos(change),
-        }
-      : null,
+    charged,
+    payment.tendered == null ? null : formatCentavos(payment.tendered),
+    change > 0 ? formatCentavos(change) : null,
   );
 }
 
