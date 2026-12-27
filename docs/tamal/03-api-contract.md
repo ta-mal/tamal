@@ -4,8 +4,16 @@ Date: 2026-12-02. Status: **proposed, v0.155.0** (`API_VERSION` 0.155.0; v0.155.
 default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
 `authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
 flagged `permission_missing` (section 5.1 rule 6); migration `20261227100000_pos_recount_approval.sql`; minimum app unchanged;
-0.151.0 (#1679) is on main and open PRs #1650, #1694, #1700, #1703 and #1698 claim up to 0.154.0, so this takes 0.155.0 (it
-was 0.146.0, then 0.149.0);
+0.153.0 (#1686) is on main and open PRs #1650, #1700, #1703 and #1698 claim up to 0.154.0, so this takes 0.155.0 (it was
+0.146.0, then 0.149.0);
+v0.153.0, 2026-12-26, #1686, proposed, recommended
+default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
+(`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
+`reversed_payments_count` and `reversed_payments_amount`) with the dish or payment, the amount, the reason, who did it, who
+allowed it and when, each list at most 50 with an `*_omitted` count, like `courtesy_items`; additive, no migration, minimum app
+unchanged; the tablet works out the same lists (`apps/app/src/local/corteDetail.ts`, shared vector case `corte_detail`); who
+sees them is the report's rule (section 5.5, the blind count): an open shift only for `pos.reopen`; HEADS-UP: 0.151.0 is on
+main, 0.152.0 is claimed by open PR #1650 and 0.146.0 by #1683, so this takes 0.153.0 (it was 0.149.0, then 0.150.0);
 v0.151.0, 2026-12-26, #1679, proposed, recommended
 default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
 platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN

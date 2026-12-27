@@ -34,6 +34,7 @@ import { CashApproval } from './CashApproval';
 import { correctionAsk, type CorrectionAsk } from './correctionAsk';
 import { recountAskOf, type RecountAsk } from './recountAsk';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
+import { CorteCases } from './CorteCases';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
 import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
@@ -1011,6 +1012,7 @@ function Closed({
     counted: number;
     difference: number;
     owed: ReturnType<typeof owedOf>;
+    cases: Parameters<typeof CorteCases>[0];
   } | null>(null);
   const [source, setSource] = useState<Parameters<typeof printShiftReport>[1] | null>(null);
   const [printed, setPrinted] = useState<'printing' | 'copy' | null>(null);
@@ -1022,11 +1024,13 @@ function Closed({
         const { report, context } = found;
         setSource({ shiftId, report, context, nowIso: new Date().toISOString() });
         setView({
-          lines: shiftReportLines(report, context, new Date().toISOString()),
+          // #1686: the screen's copy keeps each case's total; the groups above list them
+          lines: shiftReportLines(report, context, new Date().toISOString(), false),
           expected: report.expected_cash,
           counted: report.counted_cash ?? 0,
           difference: report.difference ?? 0,
           owed: owedOf(report),
+          cases: { report, context },
         });
       });
   }, [shiftId, recounts, version]);
@@ -1058,6 +1062,7 @@ function Closed({
           {T.resultOwed(formatCentavos(view.owed.total), view.owed.names)}
         </p>
       )}
+      <CorteCases {...view.cases} />
       <h3>{T.report}</h3>
       <pre className="cash-ticket" data-testid="cash-ticket">
         {view.lines.join('\n')}
