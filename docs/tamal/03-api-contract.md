@@ -1,11 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.146.0** (`API_VERSION` 0.146.0; v0.146.0, 2026-12-26, #1673, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.148.0** (`API_VERSION` 0.148.0; v0.148.0, 2026-12-26, #1673, proposed, recommended
 default (waiter loop r22, design addition to design 08 section 5.6) "reemplazar": additive, a `line_remade` replaces its dish's
 first ticket while no counted `kitchen_ready` names the dish, and the optional `line_remade.data.replaces` names the earlier remake
 of the same dish it replaces while no counted `kitchen_ready` names that one in `remake_ids` (`tamal_pos_core.replacements`, shared
 vectors `remake_replaces.json`; section "A dish made again"); no migration; minimum app version 0.13.0 (an older Cocina shows the
-replaced ticket live beside the REHACER); 0.145.0 (#1664) is on main, so this takes 0.146.0;
+replaced ticket live beside the REHACER); 0.145.1 (#1669) is on main and 0.146.0 and 0.147.0 are claimed by open PRs #1683,
+#1684 and #1650, so this takes 0.148.0 (it was 0.144.0, then 0.146.0);
+v0.145.1, 2026-12-26, #1669, proposed, recommended
+default "retiro-contado" (keeps design 08 section 6.2's blind count): no field changes, no migration; a new shared vector,
+`blind_drop.json`: while a shift is open, the amount of a drop to the safe someone else made in a drawer is only for someone who
+may reopen (`pos.reopen`), her own drop always (she chose it), a correction of a drop following it; the rule is
+`tamal_pos_core.blind_count.may_see_drop_amount` and `hidden_drop_amounts`; minimum app unchanged; HEADS-UP: 0.145.0 (#1670) is
+on main and 0.142.0, 0.144.0 and 0.146.0 are claimed by open PRs #1650, #1676 and #1683, so this takes 0.145.1 (it was 0.143.1);
 v0.145.0, 2026-12-26, #1664, proposed, recommended
 default "cocina-agota" (waiter loop r21, design addition): permission `pos.sold_out` (owner, admin, manager, kitchen; not cashier,
 waiter or support): mark a dish sold out and back; `ItemAvailabilityRequest.pin_session`, the marking person's own PIN session in
@@ -2266,7 +2273,14 @@ the count. A device token names nobody, so this route answers an open shift `403
 `GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
 reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
 ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
-`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). The tablet still
+`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). **A drop's amount**
+(since v0.145.1, #1669, proposed, recommended default "retiro-contado"): "Todo menos fondo" is
+offered only to who may see the drawer, and while the shift is open the amount of a drop to the
+safe someone else made in a drawer (and of each correction of it) is only for a holder of
+`pos.reopen`; her own drop she always sees (`tamal_pos_core.blind_count.may_see_drop_amount` and
+`hidden_drop_amounts`, the app's `maySeeDropAmount` and `hiddenDropAmounts`, vectors
+`blind_drop.json`). No route lists cash movements to a POS person today; one that does applies
+it. The tablet still
 holds every document the figure is summed from (the snapshot and pulls send them so it can
 work offline), so the rule hides the figure from a cashier's screen, not from someone who
 reads the tablet's own storage. Without a network the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
@@ -2648,7 +2662,7 @@ neither the dish's first ticket nor the other way round. A REHACER paper that di
 `line_remade` whose `line_id` names no line of its order, or a line voided or never sent, is not counted
 (a voided dish counts as its void only).
 
-**A remake replaces a ticket still open** (since v0.146.0, #1673, proposed, recommended default "reemplazar").
+**A remake replaces a ticket still open** (since v0.148.0, #1673, proposed, recommended default "reemplazar").
 A `line_remade` of a sent dish replaces that dish's first ticket while no `kitchen_ready` that counts names
 the dish in `line_ids` (counts: not marked `unproven` unless a counted `event_vouched` names it, not by a
 person the staff list shows without `pos.kitchen`, not taken back by a counted `kitchen_recalled`). Its

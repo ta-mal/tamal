@@ -19,7 +19,7 @@ import {
   useShiftCommands,
 } from '../../../local/shiftStore';
 import { isHeld, mayRecount, standingFloat } from '../../../local/shiftRules';
-import { maySeeDrawerCash } from '../../../local/blindCount';
+import { hiddenDropAmounts, maySeeDrawerCash } from '../../../local/blindCount';
 import { HAND_IN_REASON, SAFE_DROP_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
 import { HandIns } from './HandIns';
 import { owedOf } from './owed';
@@ -319,6 +319,7 @@ export function CashScreen() {
       <TipsReversed rows={desk.tipsReversed} />
       <Ledger
         desk={desk}
+        hidden={hiddenDropAmounts(desk.movements, pos?.staffId ?? null, pos?.permissions ?? [])}
         labelOf={labelOf}
         onCorrect={(movement) => {
           setPanel({ kind: 'correct', movement });
@@ -358,6 +359,7 @@ export function CashScreen() {
             commands.record({ kind: 'withdrawal', reasonCode: SAFE_DROP_REASON, ...input })
           }
           onSavedOver={() => {
+            // TODO: #1677 a drop and its correction can probe the drawer through this notice
             setDropOver(desk.shift.id);
           }}
           onClose={close}

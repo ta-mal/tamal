@@ -1,0 +1,71 @@
+{
+ "about": "Contract 03 section 5.5, the blind count's drops (#1669, proposed, recommended default \"retiro-contado\"; keeps design 08 section 6.2's blind count). Who may see the amount of a drop to the safe in a drawer whose shift is open: a drop of \"all but the float\" (offered only to who may see the drawer, `blind_count.json`) tells what the drawer held, so a drop someone else made (`own` false) shows its amount only to someone who may reopen (`pos.reopen`: an owner, an admin or a manager); a drop she made herself she chose, so she always sees it. Once the shift is counted (`counted`) nothing is secret. A correction of a drop follows the drop (`ledgers` below). `permissions` is what a PIN session of `role` holds on the tablet (`pin_session_permissions`). The server (`tamal_pos_core.blind_count.may_see_drop_amount`) and the tablet (`apps/app/src/local/blindCount.ts`) test themselves against these cases; the Python test proves the permission lists are current.",
+ "cases": [
+  {"role": "owner", "own": false, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "admin", "own": false, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "manager", "own": false, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "cashier", "own": false, "counted": false, "sees": false, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "own": false, "counted": false, "sees": false, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "own": false, "counted": false, "sees": false, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen", "pos.sold_out"]},
+  {"role": "support", "own": false, "counted": false, "sees": false, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]},
+  {"role": "owner", "own": true, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "admin", "own": true, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "manager", "own": true, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "cashier", "own": true, "counted": false, "sees": true, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "own": true, "counted": false, "sees": true, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "own": true, "counted": false, "sees": true, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen", "pos.sold_out"]},
+  {"role": "support", "own": true, "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]},
+  {"role": "owner", "own": false, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "admin", "own": false, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "manager", "own": false, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "cashier", "own": false, "counted": true, "sees": true, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "own": false, "counted": true, "sees": true, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "own": false, "counted": true, "sees": true, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen", "pos.sold_out"]},
+  {"role": "support", "own": false, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]},
+  {"role": "owner", "own": true, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "admin", "own": true, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "manager", "own": true, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"]},
+  {"role": "cashier", "own": true, "counted": true, "sees": true, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "own": true, "counted": true, "sees": true, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "own": true, "counted": true, "sees": true, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen", "pos.sold_out"]},
+  {"role": "support", "own": true, "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]}
+ ],
+ "ledgers_about": "An open drawer's movements and the ids whose amount Caja hides from `viewer` (null: nobody at the screen) holding `permissions` (`tamal_pos_core.blind_count.hidden_drop_amounts`, the app's `hiddenDropAmounts`): each drop to the safe (`withdrawal` with reason `safe_drop`) someone else made, and each correction of such a drop. Each movement lists only the fields the rule reads.",
+ "ledgers": [
+  {
+   "name": "a cashier: the manager's drop and its correction",
+   "viewer": "00000000-0000-4000-8000-000000000302",
+   "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"],
+   "movements": [
+    {"id": "00000000-0000-4000-8000-000000000901", "kind": "withdrawal", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": null},
+    {"id": "00000000-0000-4000-8000-000000000902", "kind": "correction", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": "00000000-0000-4000-8000-000000000901"},
+    {"id": "00000000-0000-4000-8000-000000000903", "kind": "withdrawal", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000302", "corrects_id": null},
+    {"id": "00000000-0000-4000-8000-000000000904", "kind": "correction", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": "00000000-0000-4000-8000-000000000903"},
+    {"id": "00000000-0000-4000-8000-000000000905", "kind": "withdrawal", "reason_code": "bank_deposit", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": null},
+    {"id": "00000000-0000-4000-8000-000000000906", "kind": "cash_out", "reason_code": "supplies", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": null}
+   ],
+   "hidden": ["00000000-0000-4000-8000-000000000901", "00000000-0000-4000-8000-000000000902"]
+  },
+  {
+   "name": "a manager: nothing hidden",
+   "viewer": "00000000-0000-4000-8000-000000000302",
+   "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.sold_out", "pos.void", "reports.read"],
+   "movements": [
+    {"id": "00000000-0000-4000-8000-000000000901", "kind": "withdrawal", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": null},
+    {"id": "00000000-0000-4000-8000-000000000902", "kind": "correction", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000301", "corrects_id": "00000000-0000-4000-8000-000000000901"}
+   ],
+   "hidden": []
+  },
+  {
+   "name": "nobody at the screen: every drop and its corrections",
+   "viewer": null,
+   "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"],
+   "movements": [
+    {"id": "00000000-0000-4000-8000-000000000903", "kind": "withdrawal", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000302", "corrects_id": null},
+    {"id": "00000000-0000-4000-8000-000000000904", "kind": "correction", "reason_code": "safe_drop", "created_by": "00000000-0000-4000-8000-000000000302", "corrects_id": "00000000-0000-4000-8000-000000000903"},
+    {"id": "00000000-0000-4000-8000-000000000906", "kind": "cash_out", "reason_code": "supplies", "created_by": "00000000-0000-4000-8000-000000000302", "corrects_id": null}
+   ],
+   "hidden": ["00000000-0000-4000-8000-000000000903", "00000000-0000-4000-8000-000000000904"]
+  }
+ ]
+}
