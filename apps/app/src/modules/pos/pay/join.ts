@@ -11,6 +11,7 @@ import { groupBills } from '../../../local/splitDocs';
  * it is: a check with a payment is charged on its own). Offered when two or more qualify and
  * joining them all would still share something.
  */
+// TODO: #1704 one payment for two seats ("asiento 1 y 2 juntos"), which needs a payment over several checks.
 export function joinable(order: Order, checks: readonly Check[]): Check[] {
   if (order.split_mode !== 'by_item' && order.split_mode !== 'by_seat') return [];
   const paid = new Set(

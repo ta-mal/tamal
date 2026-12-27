@@ -505,6 +505,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
     void pay(undefined, taken, true);
   };
 
+  // TODO: #1706 after a check is paid, pick the next unpaid one on its own ("next seat").
   const pick = (each: Check) => {
     setCheckId(each.id);
     set({

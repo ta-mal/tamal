@@ -37,6 +37,7 @@ function nameOf(order: Order, origins: Origins | null, check: Check): string {
  * usual case), so "Dividir entre 4" is the next tap; a tap on a chip leaves it out or puts it back.
  * A check with a payment standing cannot be picked: what it paid stays as it is.
  */
+// TODO: #1705 the same join from "Dividir cuenta", before anyone pays.
 export function CheckChips({
   order,
   origins,
