@@ -264,6 +264,63 @@ def test_a_split_on_a_fast_clock_then_a_cobro_is_not_flagged() -> None:
     assert result.flags == []
 
 
+def _split_at(base: p.Order, t: float) -> p.Order:
+    """The order as a split made at second `t` leaves it: every line's check clock and the
+    split's clock say `t`."""
+    return base.model_copy(
+        update={
+            "lines": [
+                x.model_copy(
+                    update={"changed_at": x.changed_at.model_copy(update={"check": at(t)})}
+                )
+                for x in base.lines
+            ],
+            "changed_at": base.changed_at.model_copy(update={"split": at(t)}),
+        }
+    )
+
+
+def test_a_crossing_after_a_split_is_flagged() -> None:
+    """Split at 14:00:05, Cuenta 2 charged in full at :15, a beer moved onto it offline at :20."""
+    base = _split_at(_table(), 5)
+    owed = _totals(base)[1]
+    paid = edit(base, 15, payments=[payment(1, owed, check_n=2, t=15, method="cash")])
+    result = any_order(base, paid, _moved(base, 4, C[2], 20))
+    assert SyncFlag.sync_conflict in result.flags
+
+
+def test_a_resplit_after_another_tablet_charged_is_flagged() -> None:
+    """Tablet B charges Cuenta 2 in full; tablet A, offline, splits again ten minutes later and
+    puts seat 4's beer on Cuenta 2. A tablet never splits once a cobro stands (#1054)."""
+    base = _split_at(_table(), 5)
+    owed = _totals(base)[1]
+    paid = edit(base, 15, payments=[payment(1, owed, check_n=2, t=15, method="cash")])
+    later = 15 + 600
+    resplit = edit(
+        base, later, lines=with_line(base, uid(2, 4), t=later, check_id=C[2], share_check_ids=[])
+    )
+    resplit = resplit.model_copy(
+        update={"changed_at": resplit.changed_at.model_copy(update={"split": at(later)})}
+    )
+    result = any_order(base, paid, resplit)
+    assert next(c for c in result.checks if c.id == C[2]).totals.due == BEER
+    assert SyncFlag.sync_conflict in result.flags
+
+
+def test_a_move_then_a_later_resplit_is_still_flagged() -> None:
+    """Tablet A, offline, moves the beer onto the charged Cuenta 2 and then splits again ten
+    minutes later, leaving the beer there: the split's clock passes the move's, the flag stays."""
+    base = _split_at(_table(), 5)
+    owed = _totals(base)[1]
+    paid = edit(base, 15, payments=[payment(1, owed, check_n=2, t=15, method="cash")])
+    moved = _moved(base, 4, C[2], 20)
+    resplit = edit(moved, 620).model_copy(
+        update={"changed_at": moved.changed_at.model_copy(update={"split": at(620)})}
+    )
+    result = any_order(base, paid, resplit)
+    assert SyncFlag.sync_conflict in result.flags
+
+
 def test_charging_the_dish_that_crossed_clears_the_flag() -> None:
     """After the crossing, a person charges the moved beer on Cuenta 2: nothing is owed, nothing
     is left to look at."""

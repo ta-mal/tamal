@@ -353,7 +353,7 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         # #1737 (proposed): a dish moved onto a check after that check was charged (two tablets
         # crossed), so the check owes a dish its guests may never pay
         # TODO: #1748 a dish added offline onto a check another tablet charged meanwhile
-        or moved_onto_paid(order)
+        or moved_onto_paid(order, tolerance)
     )
 
 

@@ -137,20 +137,24 @@ def move_line(order: Order, line_id: UUID, to: UUID) -> Move:
     return Move()
 
 
-def moved_onto_paid(order: Order) -> bool:
-    """True when, in a split by dish, a check that still owes something holds a dish moved onto
-    it after the check was charged: the dish's check clock (`changed_at.check`) is later than a
-    payment that stands on that check, and later than the split (whose own clock every line's
-    check fact carries when the split is made). A tablet never moves a dish onto a charged check
-    (`check_paid`), so two tablets crossed: one took the check while the other, offline, moved a
-    dish onto it, and the check owes a dish its guests may never pay. The server stores it as
-    sent and a person looks (`sync_conflict`, `flags.needs_a_person`); charging the dish, or
-    reversing the cobro and moving it back, leaves nothing owed and clears it. Read from the
-    merged document, so any order of arrival ends the same. A move off a charged check shows
-    already as a check paid more than it owes.
+def moved_onto_paid(order: Order, tolerance: dt.timedelta) -> bool:
+    """True when, in a split by dish, a check that still owes something got a dish after it was
+    charged: a payment that stands on that check is older than the dish's check clock
+    (`changed_at.check`). A tablet never moves a dish onto a charged check (`check_paid`) and
+    never splits again once a cobro stands (#1054), so two tablets crossed: one took the check
+    while the other, offline, moved a dish onto it or split again, and the check owes a dish its
+    guests may never pay. The server stores it as sent and a person looks (`sync_conflict`,
+    `flags.needs_a_person`); once the check owes nothing (the dish charged, or the cobro
+    reversed) it clears. Read from the merged document, so any order of arrival ends the same. A
+    move off a charged check shows already as a check paid more than it owes.
 
-    Both clocks are tablets' own: a move stamped before the cobro (a tablet whose clock runs
-    behind, or one that lies) is not seen here (#1748)."""
+    A split stamps the check clock of each dish it places with its own clock (`changed_at.split`),
+    so a dish whose check clock is not past the split's is the split's: it counts only when the
+    split itself is later than the cobro by more than `tolerance` (the merge's clock skew), so a
+    tablet whose clock runs fast never flags an honest split, and a split clock sent far ahead
+    hides nothing. A move is later than the split by construction and counts as soon as it is
+    later than the cobro. Both clocks are tablets' own: a move stamped before the cobro (a clock
+    running behind, or one that lies) is not seen here (#1748)."""
     if order.split_mode is not SplitMode.by_item:
         return False
     owing = {c.id for c in order.checks if c.totals.due > 0}
@@ -161,9 +165,13 @@ def moved_onto_paid(order: Order) -> bool:
     split = order.changed_at.split
     for line in order.lines:
         moved = line.changed_at.check
-        if moved is None or not counts(line) or (split is not None and moved <= split):
+        if moved is None or not counts(line):
             continue
+        by_split = split is not None and moved <= split
         for check_id in {line.check_id, *line.share_check_ids}:
-            if any(at < moved for at in charged.get(check_id, [])):
-                return True
+            for at in charged.get(check_id, []):
+                if at >= moved:
+                    continue
+                if not by_split or (split is not None and split - at > tolerance):
+                    return True
     return False
