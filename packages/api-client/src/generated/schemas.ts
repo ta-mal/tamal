@@ -5159,11 +5159,11 @@ export type GetLossesParams = {
 };
 
 export type GetSalesReportParams = {
-  /** First business date, inclusive. */
-  start: string;
-  /** Last business date, inclusive. */
-  end: string;
   group_by: SalesGroupBy;
+  /** First business date, inclusive. Left out with `end`: today. */
+  start?: string | null;
+  /** Last business date, inclusive. Left out with `start`: today. */
+  end?: string | null;
   /** None = every location you can see. */
   location_id?: string | null;
 };

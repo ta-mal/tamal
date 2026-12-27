@@ -2229,7 +2229,7 @@ export const operations = {
     tag: 'reports',
     tags: ['Reports'],
     pathParams: [],
-    queryParams: ['start', 'end', 'group_by', 'location_id'],
+    queryParams: ['group_by', 'start', 'end', 'location_id'],
     serialization: {
       explode: [],
       arrayFormat: [],
