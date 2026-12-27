@@ -993,6 +993,10 @@ export const S = {
       // #1714: Enviar tapped just after the last dish to go was put "En espera": nothing goes,
       // the button now reads "Enviar en espera" and the waiter taps it if that is what she meant.
       allWaiting: 'Todo quedó en espera: no se envió nada.',
+      // #1714: "Enviar en espera" tapped just after a dish was let go sends that one; the note
+      // after "Enviado a Cocina." says the held ones are still waiting.
+      stillWaiting: (n: number) =>
+        n === 1 ? '1 platillo sigue en espera.' : `${n} platillos siguen en espera.`,
       // DECISION (proposed, recommended default (waiter loop r15, design addition), #1623): an
       // unsent dish that ran out wears a red chip, waits by itself (Enviar leaves it out), and
       // "Cambiar" opens the menu to swap it.

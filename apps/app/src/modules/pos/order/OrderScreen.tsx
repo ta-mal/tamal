@@ -299,12 +299,12 @@ export function OrderScreen({
       ),
     [rows],
   );
-  // #1714: flipped from the dish as saved when the tap's turn comes, not from this drawing.
+  // #1714: the opposite of what the circle showed; a quick second tap flips the first (the hook).
   const toggleHold = useCallback(
     (rowKey: string) => {
-      hold(rowKey);
+      hold(rowKey, held.has(rowKey));
     },
-    [hold],
+    [hold, held],
   );
   // #1623: the unsent rows whose dish ran out (live: the menu follows the availability pushes).
   const soldOutKeys = useMemo(() => {

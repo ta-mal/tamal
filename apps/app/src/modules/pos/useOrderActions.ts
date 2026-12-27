@@ -280,7 +280,8 @@ export interface OrderActions {
    */
   send: (out?: ReadonlySet<string>, which?: SendWhich) => void;
   /** #1714: a row not sent yet goes "En espera", or back to going with the next Enviar. */
-  hold: (rowKey: string, held?: boolean) => void;
+  /** #1714: a tap on a dish's circle; `shownHeld`: the circle showed the dish "En espera". */
+  hold: (rowKey: string, shownHeld: boolean) => void;
   /**
    * #1623 "Cambiar": the sold-out row not sent yet becomes `item`, keeping its count, note, seat
    * and the options that still apply (`input.options`).
@@ -544,16 +545,28 @@ export function useOrderActions(
   );
 
   // #1714: the hold is saved with the order at once, behind any change still being saved, so it
-  // is there when the table is opened again, on any tablet. With no `held`, a tap on the circle
-  // flips the dish as saved by then: two quick taps hold it and let it go, whatever the screen
-  // had drawn between them.
+  // is there when the table is opened again, on any tablet. A tap on the circle asks for the
+  // opposite of what it showed; a tap while an earlier tap on the same dish is still being saved
+  // flips the dish as saved by then, so two quick taps hold it and let it go. (A flip of the saved
+  // value alone would let go a dish another tablet held a moment before this screen caught up.)
+  const holdsQueued = useRef(new Map<string, number>());
   const hold = useCallback<OrderActions['hold']>(
-    (rowKey, held) => {
+    (rowKey, shownHeld) => {
+      const queued = holdsQueued.current;
+      const first = (queued.get(rowKey) ?? 0) === 0;
+      queued.set(rowKey, (queued.get(rowKey) ?? 0) + 1);
       queue(async (cmd, now) => {
-        const row = rowOf(now, rowKey);
-        if (now === null) return Promise.reject(new Error('no order'));
-        if (row === undefined) return now;
-        return cmd.holdDishes(now.id, [row.line.id], held ?? row.line.held !== true);
+        try {
+          const row = rowOf(now, rowKey);
+          if (now === null) return await Promise.reject(new Error('no order'));
+          if (row === undefined) return now;
+          const held = first ? !shownHeld : row.line.held !== true;
+          return await cmd.holdDishes(now.id, [row.line.id], held);
+        } finally {
+          const left = (queued.get(rowKey) ?? 1) - 1;
+          if (left > 0) queued.set(rowKey, left);
+          else queued.delete(rowKey);
+        }
       });
     },
     [queue],
@@ -735,6 +748,16 @@ export function useOrderActions(
               setSendNote({
                 tone: 'bad',
                 text: `${text} ${S.pos.ticket.soldOutNotSent(pieces(outNow))}`,
+              });
+              return;
+            }
+            // #1714: "Enviar en espera" that sent a dish let go (or just added) instead: the held
+            // dishes are still to send, so the waiter stays on the table and is told.
+            const stillHeld = unsentNow.filter((row) => row.line.held === true);
+            if (which === 'waiting' && pick === 'ready' && stillHeld.length > 0) {
+              setSendNote({
+                tone: 'warn',
+                text: `${text} ${S.pos.ticket.stillWaiting(pieces(stillHeld))}`,
               });
               return;
             }

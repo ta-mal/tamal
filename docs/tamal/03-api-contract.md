@@ -3589,7 +3589,9 @@ A waiter keeps a dish back from the send (the mains while the starters go): the 
 2. **Merge**: a changeable fact (section 5.1): the later clock wins; no clock is older than any
    change; equal clocks keep `true` (the value that sorts last as text, as every clocked fact).
 3. **What the device does**: Enviar sends the dishes not on hold; "Enviar en espera" sends the
-   held ones; "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
+   held ones, worked out from the order as saved when the tap's turn comes (a dish let go or added
+   just before goes instead, and the note says the held ones are still waiting; Enviar just after
+   the last dish to go was held sends nothing and says so); "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
    unsent dishes not on hold only, and that sheet's Enviar sends those. A changed dish (`replaces_line_id`)
    keeps the hold of the line it replaces; a tap of the same dish is a line of its own, never
    joined to a held one. A join's copy keeps `held` and its clock (a hold the other tablet taps

@@ -71,16 +71,9 @@ const line = (id: string, held: boolean, at: number): OrderLine =>
   }) as unknown as OrderLine;
 const bill = (lines: OrderLine[]) =>
   ({ id: 'O1', status: 'open', table_id: 'T1', lines }) as unknown as Order;
+const onSent = vi.fn();
 const screen = (order: Order) =>
-  render(() =>
-    useOrderActions(
-      target,
-      order,
-      () => undefined,
-      undefined,
-      () => undefined,
-    ),
-  );
+  render(() => useOrderActions(target, order, () => undefined, undefined, onSent));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function slowSave(): () => void {
@@ -96,6 +89,7 @@ beforeEach(() => {
   store.state.holds = [];
   store.state.sends = [];
   store.state.gate = Promise.resolve();
+  onSent.mockReset();
 });
 
 describe('a hold and Enviar tapped one after the other (#1714)', () => {
@@ -104,7 +98,7 @@ describe('a hold and Enviar tapped one after the other (#1714)', () => {
     store.state.order = order;
     const open = slowSave();
     const actions = screen(order);
-    actions.hold('X');
+    actions.hold('X', true);
     // The screen still shows both held: its button is "Enviar en espera (2)".
     actions.send(undefined, 'waiting');
     open();
@@ -112,6 +106,12 @@ describe('a hold and Enviar tapped one after the other (#1714)', () => {
     await settle();
     expect(store.state.holds).toEqual([false]);
     expect(store.state.sends).toEqual([{ only: ['X'], which: 'ready' }]);
+    // The held one is still to send: the waiter stays on the table and is told.
+    expect(onSent).not.toHaveBeenCalled();
+    expect(screen(store.state.order).sendNote).toEqual({
+      tone: 'warn',
+      text: `${S.pos.ticket.sentTo('Cocina')} ${S.pos.ticket.stillWaiting(1)}`,
+    });
   });
 
   it('two quick taps on one circle hold the dish and let it go', async () => {
@@ -119,8 +119,9 @@ describe('a hold and Enviar tapped one after the other (#1714)', () => {
     store.state.order = order;
     const open = slowSave();
     const actions = screen(order);
-    actions.hold('X');
-    actions.hold('X');
+    // Both taps come from a screen that still shows the dish not held.
+    actions.hold('X', false);
+    actions.hold('X', false);
     open();
     await settle();
     await settle();
@@ -128,11 +129,22 @@ describe('a hold and Enviar tapped one after the other (#1714)', () => {
     expect(store.state.order.lines?.find((l) => l.id === 'X')?.held).toBe(false);
   });
 
+  it('a tap that holds a dish another tablet held a moment before keeps it held', async () => {
+    // Pulled: X held by another tablet; the circle tapped was drawn before, not held.
+    const pulled = bill([line('X', true, 1), line('Y', false, 2)]);
+    store.state.order = pulled;
+    screen(pulled).hold('X', false);
+    await settle();
+    await settle();
+    expect(store.state.holds).toEqual([true]);
+    expect(store.state.order.lines?.find((l) => l.id === 'X')?.held).toBe(true);
+  });
+
   it('Enviar right after the last dish to go was held sends nothing and says so', async () => {
     const order = bill([line('X', true, 1), line('Y', false, 2)]);
     store.state.order = order;
     const actions = screen(order);
-    actions.hold('Y');
+    actions.hold('Y', false);
     actions.send(undefined, 'ready');
     await settle();
     await settle();
