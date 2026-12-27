@@ -16,6 +16,24 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* #1813: a manager's strip of waiter chips: one thin row that scrolls sideways when long. */
+.pos-floor-waiters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-block-end: 2px;
+}
+.pos-waiter-chip {
+  flex: none;
+  white-space: nowrap;
+}
+/* Past the kitchen's slow mark: the design's warning wash, the minutes are in words too. */
+.pos-waiter-chip.is-slow:not([aria-pressed='true']) {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
 @media (max-width: 720px) {
   .pos-floor-areas {
     flex: none;

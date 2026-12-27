@@ -11,6 +11,7 @@ import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor'
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
 import { useLongPress } from './useLongPress';
+import { unsentWaitOf } from './waiterWaits';
 import '../floor.css';
 import '../floorTiles.css';
 
@@ -155,6 +156,7 @@ export const TableTile = memo(function TableTile({
   // Once the bill is asked for or paid the food is out: the clock is the time open again.
   const wait =
     stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
+  const unsent = stage === 'open' && wait === null ? unsentWaitOf(orders, now) : null;
   const withActions = onActions !== undefined && first !== undefined;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
@@ -190,6 +192,7 @@ export const TableTile = memo(function TableTile({
           stage={stage}
           minutes={minutes}
           wait={wait}
+          unsent={unsent}
           serve={serve}
           who={who}
           dimmedFor={dimmedFor}
@@ -234,6 +237,7 @@ function TileBody({
   stage,
   minutes,
   wait,
+  unsent,
   serve,
   who,
   dimmedFor,
@@ -242,6 +246,8 @@ function TileBody({
   floorTable: FloorTable;
   stage: TableStage;
   minutes: number;
+  /** #1813: how long the oldest dish nobody sent has waited, or null. */
+  unsent: { minutes: number; slow: boolean } | null;
   /** #1541: the food's wait, or null (then the clock is the time open). */
   wait: KitchenWait | null;
   /** #1543: the chip is the button beside the tile; here it only keeps its place. */
@@ -301,6 +307,18 @@ function TileBody({
                 <Said
                   seen={S.pos.kitchen.waiting(wait.minutes)}
                   spoken={S.pos.kitchen.waitingSpoken(wait.minutes)}
+                />
+              </span>
+            ) : unsent !== null ? (
+              // #1813: a dish nobody sent is the quietest wait: it counts, and warns past the slow mark.
+              <span
+                className={`pos-table-time${unsent.slow ? ' is-slow' : ''}`}
+                data-testid="tile-unsent-wait"
+              >
+                <Icon name="clock" />
+                <Said
+                  seen={S.pos.unsentFor(unsent.minutes)}
+                  spoken={S.pos.unsentForSpoken(unsent.minutes)}
                 />
               </span>
             ) : (
