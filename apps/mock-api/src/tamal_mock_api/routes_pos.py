@@ -15,7 +15,7 @@ from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.identity import StaffSession
 from tamal_contracts.permissions import Permission as P
-from tamal_contracts.permissions import permissions_of
+from tamal_contracts.permissions import permissions_of, pin_session_permissions
 from tamal_contracts.sync import (
     MAX_PUSH_BYTES,
     PosSnapshot,
@@ -32,6 +32,7 @@ from tamal_mock_api.kit import (
     Limit,
     PushKey,
     device_bearer,
+    forbidden,
     not_found,
     page,
     perm,
@@ -41,6 +42,7 @@ from tamal_mock_api.routes_qr_pay import note_outbox
 from tamal_mock_api.sales_review import Caller as ReviewCaller
 from tamal_mock_api.state import STATE
 from tamal_pos_core import UNCHECKED
+from tamal_pos_core.blind_count import may_see_drawer_cash
 from tamal_pos_core.strays import decode_stray_cursor, encode_stray_cursor, stray_payments_page
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
@@ -292,12 +294,19 @@ def start_pin_session(body: p.PinSession, caller: ThisDevice) -> StaffSession:
     "/shifts/{id}/report",
     summary="Read a shift report from a device",
     description="The same report as `GET /v1/shifts/{id}`, for a shift of the device's "
-    "location: the server's count to print at the end of a shift.",
+    "location: the server's count to print at the end of a shift. Since v0.140.0 (#1666, the "
+    "blind count): a shift still open answers `403` `forbidden`, since its report holds what "
+    "the drawer should hold; someone who may reopen reads it with `GET /v1/shifts/{id}`.",
 )
 def get_pos_shift_report(id: UUID, caller: ThisDevice) -> p.ShiftReport:
     if id not in STATE.shifts:
         raise not_found("shift")
-    return STATE.shift_report(id)
+    report = STATE.shift_report(id)
+    # #1666 (proposed, "conteo-ciego"): a device token names nobody, so an open drawer's figure
+    # is never a device's (the real API's `pos_report`)
+    if not may_see_drawer_cash([], counted=report.shift.close is not None):
+        raise forbidden()
+    return report
 
 
 @office.get("/orders", summary="List orders", **perm(P.reports_read))
@@ -342,11 +351,18 @@ def list_shifts(
 
 
 @office.get("/shifts/{id}", summary="Read a shift report", **perm(P.reports_read))
-def get_shift_report(id: UUID) -> p.ShiftReport:
-    """The same numbers the device prints at the end of a shift, computed by the server."""
+def get_shift_report(id: UUID, caller: ReviewCaller) -> p.ShiftReport:
+    """The same numbers the device prints at the end of a shift, computed by the server.
+
+    Since v0.140.0 (#1666, the blind count): a shift still open answers only someone who may
+    reopen (`pos.reopen`), `403` `forbidden` to anyone else; a counted one, any reader."""
     if id not in STATE.shifts:
         raise not_found("shift")
-    return STATE.shift_report(id)
+    report = STATE.shift_report(id)
+    held = pin_session_permissions(caller.role) if caller.pin else permissions_of(caller.role)
+    if not may_see_drawer_cash(held, counted=report.shift.close is not None):
+        raise forbidden()
+    return report
 
 
 @office.get(

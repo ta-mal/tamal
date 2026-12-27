@@ -1,0 +1,19 @@
+{
+ "about": "Contract 03 section 5.5, the blind count (#1666, proposed, recommended default \"conteo-ciego\"; design 08 section 6.2). Who may see what a drawer should hold (the expected cash, \"Efectivo en caja ahora\", and any figure it can be worked out from) while its shift is open: only someone who may reopen (`pos.reopen`: an owner, an admin or a manager). Once the shift is counted (`counted`: it has its close) the figure is no secret. `permissions` is what a PIN session of `role` holds on the tablet (`pin_session_permissions`). The server (`tamal_pos_core.blind_count.may_see_drawer_cash`) and the tablet (`apps/app/src/local/blindCount.ts`) test themselves against these cases; the Python test proves the permission lists are current.",
+ "cases": [
+  {"role": "owner", "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.void", "reports.read"]},
+  {"role": "admin", "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.void", "reports.read"]},
+  {"role": "manager", "counted": false, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.void", "reports.read"]},
+  {"role": "cashier", "counted": false, "sees": false, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "counted": false, "sees": false, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "counted": false, "sees": false, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen"]},
+  {"role": "support", "counted": false, "sees": false, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]},
+  {"role": "owner", "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.void", "reports.read"]},
+  {"role": "admin", "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.void", "reports.read"]},
+  {"role": "manager", "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.count", "inventory.read", "pos.cash_movement", "pos.discount", "pos.kitchen", "pos.pay", "pos.reopen", "pos.sell", "pos.shift", "pos.void", "reports.read"]},
+  {"role": "cashier", "counted": true, "sees": true, "permissions": ["catalog.read", "pos.cash_movement", "pos.kitchen", "pos.pay", "pos.sell", "pos.shift"]},
+  {"role": "waiter", "counted": true, "sees": true, "permissions": ["catalog.read", "pos.kitchen", "pos.sell"]},
+  {"role": "kitchen", "counted": true, "sees": true, "permissions": ["catalog.read", "inventory.count", "inventory.read", "pos.kitchen"]},
+  {"role": "support", "counted": true, "sees": true, "permissions": ["alerts.read", "catalog.read", "inventory.read", "reports.read"]}
+ ]
+}

@@ -10,13 +10,16 @@ import { navigation } from './shell-helpers';
  * with no reason to pick; the corte prints the drops in their own section. A drop of more than
  * the drawer holds is said in words and still saved. Each test pairs a tablet of its own, which
  * keeps what it writes (`keepSalesOnTablet`), so the shared mock is untouched.
+ *
+ * #1666 (proposed, "conteo-ciego"): the figures are for someone who may reopen, so here Marisol,
+ * the manager (PIN 1111), runs the drawer; a cashier's blind Caja is `blind-count.spec.ts`.
  */
 
 async function openShift(page: Page, float: string): Promise<void> {
   await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Beto', '2222');
-  await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+  await enter(page, 'Marisol', '1111');
+  await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();
   await navigation(page).getByRole('button', { name: 'Caja' }).click();
   await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
   await page.getByLabel('Fondo de caja').fill(float);

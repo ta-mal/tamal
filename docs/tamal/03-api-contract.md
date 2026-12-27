@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.137.0** (`API_VERSION` 0.137.0; v0.137.0, 2026-12-26, #1656, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.140.0** (`API_VERSION` 0.140.0; v0.140.0, 2026-12-26, #1666, proposed, recommended
+default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
+hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
+`GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a
+counted shift is answered as before; the rule is `tamal_pos_core.blind_count.may_see_drawer_cash`, and the tablet shows the
+drawer's figure by the same rule (vectors `blind_count.json`); no schema change, no migration; minimum app unchanged (no app
+reads the device route); HEADS-UP: 0.138.0 and 0.139.0 are claimed by open PRs #1662 and #1650, so this takes 0.140.0;
+v0.137.0, 2026-12-26, #1656, proposed, recommended
 default "retiro-fuerte" (waiter loop r19, design addition): a cash drop to the safe is a `withdrawal` with the reserved reason
 `SAFE_DROP_REASON` ("safe_drop"); it leaves the drawer as any withdrawal (rule 14), with the same `pos.cash_movement` rule and
 manager's PIN proof; `ShiftReport.safe_drops` sums this shift's drops (each less its corrections, never below 0) and
@@ -681,7 +688,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders` | List orders | `reports.read` |
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
-| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` |
+| GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.140.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
@@ -2225,8 +2232,18 @@ whose shifts are all closed, does not get that order, so the device's expected c
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
-location. It is what a cashier prints at the end of a shift when there is a network; without
-one the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
+location. It is what a cashier prints at the end of a shift when there is a network. **The blind count** (since v0.140.0, #1666, proposed,
+recommended default "conteo-ciego"; design 08 section 6.2): while a shift is open, what its
+drawer should hold (`expected_cash`, and the report it can be worked out from) is only for
+someone who may reopen (`pos.reopen`), so the cashier counting the drawer never sees it before
+the count. A device token names nobody, so this route answers an open shift `403` `forbidden`;
+`GET /v1/shifts/{id}` answers an open shift only to a holder of `pos.reopen` (`403` to any other
+reader); a counted shift is answered as before. The tablet shows Caja's "Efectivo en caja
+ahora" and the drop sheet's figures by the same rule (`tamal_pos_core.blind_count`, the app's
+`blindCount.ts`, vectors `packages/api-contracts/vectors/blind_count.json`). The tablet still
+holds every document the figure is summed from (the snapshot and pulls send them so it can
+work offline), so the rule hides the figure from a cashier's screen, not from someone who
+reads the tablet's own storage. Without a network the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
 `payment_shifts` as its `shifts`), which the fields above make the same for every order with a
 payment into a shift of the location. An order with none, closed or cancelled on another device
 before this one's snapshot, is not in it (see below), so the device's own sum can lack it and
