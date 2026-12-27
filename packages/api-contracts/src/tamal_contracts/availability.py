@@ -20,7 +20,7 @@ with this device's keys and that its window still holds by the server's clock
 (`tamal_pos_core.availability.kitchen_mark_in_window`). A manager's PIN now needs `pos.sold_out`
 too (every role that held `pos.void` holds it).
 
-#1728 (proposed, v0.168.0, recommended default "agotado-por-hoy"): a mark says how long it lasts
+#1728 (proposed, v0.172.0, recommended default "agotado-por-hoy"): a mark says how long it lasts
 (`until`). "Por hoy" (`day_end`, the default, and what an older app's mark means) ends by itself
 at the start of the location's next business day, the boundary the corte uses, decided by the
 server from the mark's own clock (`tamal_pos_core.availability.sold_out_ends_at`); "Hasta que lo
@@ -57,7 +57,7 @@ AVAILABLE_PROOF_SUBJECT = "item_available"
 """The same for undoing it ("Hay de nuevo"): a proof that marked a dish sold out cannot put it
 back, nor the other way round, since the subject says which."""
 KEPT_SOLD_OUT_PROOF_SUBJECT = "item_sold_out_kept"
-"""Since v0.168.0 (#1728): a mark "Hasta que lo quite" signs its own subject, so a manager's proof
+"""Since v0.172.0 (#1728): a mark "Hasta que lo quite" signs its own subject, so a manager's proof
 of a mark "Por hoy" cannot be sent again as one that never ends."""
 AVAILABILITY_PROOF_SUBJECTS = (
     SOLD_OUT_PROOF_SUBJECT,
@@ -96,7 +96,7 @@ class ItemAvailabilityRequest(Model):
     )
     until: SoldOutUntil = Field(
         default=SoldOutUntil.day_end,
-        description="Since v0.168.0 (#1728, proposed): how long a sold-out mark lasts. "
+        description="Since v0.172.0 (#1728, proposed): how long a sold-out mark lasts. "
         '`day_end` ("Por hoy", the default and what an older app\'s mark means): until the '
         "start of the location's next business day, by the server. `removed` (\"Hasta que lo "
         "quite\"): until someone puts it back; a manager's proof signs `item_sold_out_kept`. "
@@ -138,7 +138,7 @@ class ItemAvailability(Model):
     )
     sold_out: SoldOut | None = Field(
         default=None,
-        description="Since v0.168.0 (#1728, proposed): the mark that keeps the dish sold out "
+        description="Since v0.172.0 (#1728, proposed): the mark that keeps the dish sold out "
         "(who, since when, when it ends by itself), as the menu document carries it; null when "
         '`is_available`. `is_available` is as of the server\'s clock: a mark "Por hoy" of an '
         "earlier business day that arrives late reads true.",

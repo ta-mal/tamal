@@ -5234,7 +5234,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.168.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark \"Por hoy\" of an earlier business day that arrives late reads true."
+            "description": "Since v0.172.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark \"Por hoy\" of an earlier business day that arrives late reads true."
           }
         },
         "required": [
@@ -5303,7 +5303,7 @@
           "until": {
             "$ref": "#/components/schemas/SoldOutUntil",
             "default": "day_end",
-            "description": "Since v0.168.0 (#1728, proposed): how long a sold-out mark lasts. `day_end` (\"Por hoy\", the default and what an older app's mark means): until the start of the location's next business day, by the server. `removed` (\"Hasta que lo quite\"): until someone puts it back; a manager's proof signs `item_sold_out_kept`. Ignored when `is_available` is true."
+            "description": "Since v0.172.0 (#1728, proposed): how long a sold-out mark lasts. `day_end` (\"Por hoy\", the default and what an older app's mark means): until the start of the location's next business day, by the server. `removed` (\"Hasta que lo quite\"): until someone puts it back; a manager's proof signs `item_sold_out_kept`. Ignored when `is_available` is true."
           }
         },
         "required": [
@@ -6629,7 +6629,7 @@
           },
           "is_available": {
             "default": true,
-            "description": "False = sold out ('86'). Since v0.168.0 (#1728) as of the server's clock when read: a mark \"Por hoy\" whose `sold_out.ends_at` has passed reads true.",
+            "description": "False = sold out ('86'). Since v0.172.0 (#1728) as of the server's clock when read: a mark \"Por hoy\" whose `sold_out.ends_at` has passed reads true.",
             "title": "Is Available",
             "type": "boolean"
           },
@@ -6738,7 +6738,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.168.0 (#1728, proposed): who marked it, when, and when it ends by itself; null while the dish is for sale."
+            "description": "Since v0.172.0 (#1728, proposed): who marked it, when, and when it ends by itself; null while the dish is for sale."
           },
           "sort_order": {
             "default": 0,
@@ -15708,7 +15708,7 @@
       },
       "SoldOut": {
         "additionalProperties": false,
-        "description": "#1728 (proposed, v0.168.0): the mark that keeps a dish sold out, for the \"Agotados\" list\n(\"Toño · 21:04 · por hoy\").",
+        "description": "#1728 (proposed, v0.172.0): the mark that keeps a dish sold out, for the \"Agotados\" list\n(\"Toño · 21:04 · por hoy\").",
         "properties": {
           "by": {
             "anyOf": [
@@ -15759,7 +15759,7 @@
         "type": "object"
       },
       "SoldOutUntil": {
-        "description": "#1728 (proposed, v0.168.0, recommended default \"agotado-por-hoy\"): how long a mark\n\"agotado\" lasts.",
+        "description": "#1728 (proposed, v0.172.0, recommended default \"agotado-por-hoy\"): how long a mark\n\"agotado\" lasts.",
         "enum": [
           "day_end",
           "removed"
@@ -15930,6 +15930,72 @@
           "permissions"
         ],
         "title": "StaffSession",
+        "type": "object"
+      },
+      "StaffToday": {
+        "additionalProperties": false,
+        "description": "Since v0.169.0 (#1736, proposed, recommended default \"caja-con-fondo\"): a person who\ntyped their PIN on a device of the location during its business day (a PIN session, the\nPOS's sign-in). Names a person, never money.",
+        "properties": {
+          "display_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "since": {
+            "description": "Their first PIN session of the business day, by the device's clock.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "staff_id": {
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "display_name",
+          "role",
+          "since"
+        ],
+        "title": "StaffToday",
+        "type": "object"
+      },
+      "StaffTodayList": {
+        "additionalProperties": false,
+        "description": "Since v0.169.0 (#1736, proposed, \"caja-con-fondo\"): who works today at a location (a\nmanager's \"Hoy trabajan\" on Caja), the first in first; a tie by name, then id.",
+        "properties": {
+          "business_date": {
+            "description": "The location's business day now (its time zone and `business_day_cutoff`).",
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffToday"
+            },
+            "maxItems": 500,
+            "title": "Items",
+            "type": "array"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location_id",
+          "business_date",
+          "items"
+        ],
+        "title": "StaffTodayList",
         "type": "object"
       },
       "StaffUpdate": {
@@ -18574,7 +18640,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.168.0"
+    "version": "0.172.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -32892,6 +32958,152 @@
           "Pay at the table"
         ],
         "x-permission": "catalog.read"
+      }
+    },
+    "/v1/locations/{id}/staff-today": {
+      "get": {
+        "description": "Since v0.169.0 (#1736, proposed, recommended default \"caja-con-fondo\"): every person who typed their PIN on a device of the location during its business day (a PIN session), once, at their first session of the day; the first in first, a tie by name, then id. A PIN session the server flagged `identity_unverified` counts for nobody. Only someone who may reopen (`pos.reopen`: an owner, an admin or a manager) is told, in their own account or in a PIN session on a device of the location (`tamal_pos_core.staff_today`, vectors `staff_today.json`); anyone else is `403`, before the location is looked at. A location the caller does not have is `404`. Names people, never money.",
+        "operationId": "get_staff_today",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffTodayList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: not there, or not yours."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userAuth": []
+          }
+        ],
+        "summary": "Who works today at a location",
+        "tags": [
+          "Staff and devices"
+        ],
+        "x-permission": "pos.reopen"
       }
     },
     "/v1/locations/{id}/tables/{table_id}/pay-token": {

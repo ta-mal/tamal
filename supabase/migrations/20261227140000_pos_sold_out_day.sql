@@ -1,4 +1,4 @@
--- #1728 (proposed, recommended default "agotado-por-hoy", waiter loop r32; contract v0.168.0): a dish
+-- #1728 (proposed, recommended default "agotado-por-hoy", waiter loop r32; contract v0.172.0): a dish
 -- marked agotado "Por hoy" is for sale again by itself at the start of the location's next business day.
 --
 -- 1. Two columns of menu_item_location: `sold_out_until`, the instant a mark "Por hoy" ends (the start of

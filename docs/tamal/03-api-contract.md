@@ -1,12 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.168.0** (`API_VERSION` 0.168.0; v0.168.0, 2026-12-27, #1728, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.172.0** (`API_VERSION` 0.172.0; v0.172.0, 2026-12-27, #1728, proposed, recommended default
 (waiter loop r32) "agotado-por-hoy": additive, `ItemAvailabilityRequest.until` (`day_end` "Por hoy", the default, or `removed`
 "Hasta que lo quite", whose manager proof signs `item_sold_out_kept`), `MenuItem.sold_out` and `ItemAvailability.sold_out`
 (`SoldOut`: `since`, `ends_at`, `by`); a mark "Por hoy" ends by itself at the start of the location's next business day (its
 `business_day_cutoff`), decided by the server, and `is_available` is read on the server's clock (section 5.11); migration
 `20261227140000_pos_sold_out_day.sql`; minimum app 0.28.0 (an older app keeps showing a dish "Por hoy" agotado after the day
-starts until someone marks it again); 0.166.0 (#1717) is on main and 0.167.0 is claimed by #1729;
+starts until someone marks it again); 0.169.0 (#1739) is on main and 0.170.0 and 0.171.0 are claimed by #1746, #1749 and
+#1729, so this takes 0.172.0 (it was 0.168.0);
+v0.169.0, 2026-12-27, #1736, proposed, recommended
+default "caja-con-fondo" (waiter loop r33): additive `GET /v1/locations/{id}/staff-today` (`StaffToday`, `StaffTodayList`), who
+typed a PIN at the location this business day, answered only to who may reopen (`pos.reopen`), see "Who works today"; no
+migration; minimum app unchanged (0.26.0); 0.166.0 (#1714) is on main and 0.167.0 and 0.168.0 are claimed by open PRs #1729
+and #1735, so this takes 0.169.0;
 v0.166.0, 2026-12-27, #1714, proposed, recommended
 default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
 back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
@@ -947,6 +953,17 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | PATCH | `/v1/staff/{id}` | Update a staff member | `staff.manage` |
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
+| GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+
+**Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
+Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
+who typed their PIN on a device of the location during its business day (a PIN session: the POS's
+sign-in), once, at their first session of the day (`since`, the device's clock), the first in
+first, a tie by name, then id; a session the server flagged `identity_unverified` counts for nobody.
+Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with their own account or
+a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
+`staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
+is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
 
 **Settings**
 
@@ -3625,7 +3642,7 @@ a manager's PIN every time, no new waiter permission.
   and puts the dish back as it was, telling the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
-- **"Por hoy" or "Hasta que lo quite"** (v0.168.0, #1728, proposed, recommended default
+- **"Por hoy" or "Hasta que lo quite"** (v0.172.0, #1728, proposed, recommended default
   "agotado-por-hoy"). A sold-out mark carries `until`: `day_end` ("Por hoy", the default and what a
   mark of an older app means) or `removed` ("Hasta que lo quite"; a manager's proof signs the subject
   `item_sold_out_kept`, so a proof of "Por hoy" is never sent again as one that never ends). "Por

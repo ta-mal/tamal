@@ -1,4 +1,4 @@
-"""#1728 (contract v0.168.0, proposed, recommended default "agotado-por-hoy"): a mark "Por hoy"
+"""#1728 (contract v0.172.0, proposed, recommended default "agotado-por-hoy"): a mark "Por hoy"
 (the default) ends at the start of the location's next business day, decided by the server;
 "Hasta que lo quite" stays; the dish's document says who marked it and when."""
 

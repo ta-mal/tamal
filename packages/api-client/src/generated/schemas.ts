@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.168.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.172.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -415,7 +415,7 @@ export interface ChangesMenuCategory {
 
 export type MenuItemKind = 'dish' | 'drink' | 'combo' | 'other';
 /**
- * #1728 (proposed, v0.168.0): the mark that keeps a dish sold out, for the "Agotados" list
+ * #1728 (proposed, v0.172.0): the mark that keeps a dish sold out, for the "Agotados" list
  * ("Toño · 21:04 · por hoy").
  */
 export interface SoldOut {
@@ -441,7 +441,7 @@ export interface MenuItem {
   id: string;
   /** False = archived: hidden, kept for reports. */
   is_active?: boolean;
-  /** False = sold out ('86'). Since v0.168.0 (#1728) as of the server's clock when read: a mark "Por hoy" whose `sold_out.ends_at` has passed reads true. */
+  /** False = sold out ('86'). Since v0.172.0 (#1728) as of the server's clock when read: a mark "Por hoy" whose `sold_out.ends_at` has passed reads true. */
   is_available?: boolean;
   kind: MenuItemKind;
   /** Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold by weight), for an `open_price` item: the tablet refuses a lower typed price, and a POS line whose `price`, or whose price after its money-off options, is under it, or a part of a plate of an item not sold by weight, raises `price_changed` and holds the sale for review (the sale is stored either way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while `open_price` is true. Set by who may change the menu (`catalog.write`). */
@@ -464,7 +464,7 @@ export interface MenuItem {
   sku?: string | null;
   /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
   sold_by_weight?: boolean;
-  /** Since v0.168.0 (#1728, proposed): who marked it, when, and when it ends by itself; null while the dish is for sale. */
+  /** Since v0.172.0 (#1728, proposed): who marked it, when, and when it ends by itself; null while the dish is for sale. */
   sold_out?: SoldOut | null;
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
@@ -1808,7 +1808,7 @@ export interface ItemAvailability {
   changed_at: string | null;
   is_available: boolean;
   menu_item_id: string;
-  /** Since v0.168.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark "Por hoy" of an earlier business day that arrives late reads true. */
+  /** Since v0.172.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark "Por hoy" of an earlier business day that arrives late reads true. */
   sold_out?: SoldOut | null;
 }
 
@@ -1835,7 +1835,7 @@ export interface PinSession {
 }
 
 /**
- * #1728 (proposed, v0.168.0, recommended default "agotado-por-hoy"): how long a mark
+ * #1728 (proposed, v0.172.0, recommended default "agotado-por-hoy"): how long a mark
  * "agotado" lasts.
  */
 export type SoldOutUntil = 'day_end' | 'removed';
@@ -1862,7 +1862,7 @@ export interface ItemAvailabilityRequest {
   is_available: boolean;
   /** Since v0.145.0 (#1664, proposed): the PIN session of the person who marks, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
   pin_session?: PinSession | null;
-  /** Since v0.168.0 (#1728, proposed): how long a sold-out mark lasts. `day_end` ("Por hoy", the default and what an older app's mark means): until the start of the location's next business day, by the server. `removed` ("Hasta que lo quite"): until someone puts it back; a manager's proof signs `item_sold_out_kept`. Ignored when `is_available` is true. */
+  /** Since v0.172.0 (#1728, proposed): how long a sold-out mark lasts. `day_end` ("Por hoy", the default and what an older app's mark means): until the start of the location's next business day, by the server. `removed` ("Hasta que lo quite"): until someone puts it back; a manager's proof signs `item_sold_out_kept`. Ignored when `is_available` is true. */
   until?: SoldOutUntil;
 }
 
@@ -4349,6 +4349,35 @@ export interface StaffSession {
   staff_id: string;
   /** Bearer token, used where `userAuth` is asked for. */
   token: string;
+}
+
+/**
+ * Since v0.169.0 (#1736, proposed, recommended default "caja-con-fondo"): a person who
+ * typed their PIN on a device of the location during its business day (a PIN session, the
+ * POS's sign-in). Names a person, never money.
+ */
+export interface StaffToday {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  display_name: string;
+  role: Role;
+  /** Their first PIN session of the business day, by the device's clock. */
+  since: string;
+  staff_id: string;
+}
+
+/**
+ * Since v0.169.0 (#1736, proposed, "caja-con-fondo"): who works today at a location (a
+ * manager's "Hoy trabajan" on Caja), the first in first; a tie by name, then id.
+ */
+export interface StaffTodayList {
+  /** The location's business day now (its time zone and `business_day_cutoff`). */
+  business_date: string;
+  /** @maxItems 500 */
+  items: StaffToday[];
+  location_id: string;
 }
 
 export interface StaffUpdate {

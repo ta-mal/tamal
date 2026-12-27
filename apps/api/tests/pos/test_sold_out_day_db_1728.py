@@ -1,4 +1,4 @@
-"""#1728 (contract v0.168.0, proposed, recommended default "agotado-por-hoy") against the database.
+"""#1728 (contract v0.172.0, proposed, recommended default "agotado-por-hoy") against the database.
 
 A mark "Por hoy" (the default) ends at the start of the location's next business day, decided by
 the server from the mark's own clock (`app.sold_out_ends_at`, the shared vectors
