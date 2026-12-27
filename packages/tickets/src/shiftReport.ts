@@ -59,6 +59,40 @@ function movementBlocks(
   return blocks;
 }
 
+/**
+ * #1758 (proposed, "pago-sin-corregir"): the corrections that point at a tip payout, directly or
+ * through other corrections, or marked `tip_amount_mismatch` by the server: not in "Debía haber"
+ * (the server's `payout_corrections`).
+ */
+function payoutFixes(movements: readonly CashMovement[]): Set<string> {
+  const byId = new Map(movements.map((m) => [m.id, m]));
+  const known = new Map<string, boolean>();
+  for (const start of movements) {
+    const path = new Set<string>();
+    let at: CashMovement | undefined = start;
+    let answer = false;
+    while (at?.kind === 'correction' && !path.has(at.id)) {
+      const settled = known.get(at.id);
+      if (settled !== undefined) {
+        answer = settled;
+        break;
+      }
+      path.add(at.id);
+      if ((at.flags ?? []).includes('tip_amount_mismatch')) {
+        answer = true;
+        break;
+      }
+      at = at.corrects_id == null ? undefined : byId.get(at.corrects_id);
+      if (at?.kind === 'tip_payout') {
+        answer = true;
+        break;
+      }
+    }
+    for (const id of path) known.set(id, answer);
+  }
+  return new Set([...known].filter(([, fixes]) => fixes).map(([id]) => id));
+}
+
 /** #1656: the ids of the drops to the safe: `withdrawal` movements with `SAFE_DROP_REASON`. */
 function safeDropIds(movements: readonly CashMovement[]): Set<string> {
   return new Set(
@@ -480,8 +514,11 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const others = report.cash_movements.filter((m) => !inDrops(m));
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
   if (others.length === 0) blocks.push(text(paper.shift.noMovements));
-  for (const movement of others)
+  const ignored = payoutFixes(others);
+  for (const movement of others) {
     blocks.push(...movementBlocks(movement, context, report.staff_names));
+    if (ignored.has(movement.id)) blocks.push(text(`   ${paper.shift.payoutFixIgnored}`));
+  }
 
   blocks.push(
     rule(),

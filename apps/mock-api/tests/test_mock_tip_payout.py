@@ -103,3 +103,42 @@ def test_a_payout_to_someone_else_is_flagged_and_an_honest_one_is_not() -> None:
     assert held[to_self.id].flags == [p.SyncFlag.tip_not_theirs, p.SyncFlag.tip_paid_self]
     assert held[honest.id].flags == []
     assert tips_paid_of(held.values(), orders=[paid]) == {card.id: honest.id}
+
+
+def test_a_correction_of_a_payout_is_stored_flagged_and_counts_nowhere() -> None:
+    """#1758 (proposed, "pago-sin-corregir"): another tablet corrects the payout by +$80.00
+    (it would read -$77.00): stored, flagged, and the corte's drawer stays the payout's."""
+    state = PosState()
+    drawer = _shift(demo.DEVICE, 12, demo.BETO)
+    _push(state, demo.at(12), shifts=[drawer])
+    table = demo.OPEN_ORDER
+    card = p.Payment(
+        id=uuid4(), check_id=table.checks[0].id, shift_id=drawer.id,
+        method=p.PaymentMethod.card, amount=1000, tip=300, created_at=demo.at(13),
+        created_by=demo.BETO, device_id=demo.DEVICE,
+    )  # fmt: skip
+    paid = compute_order(
+        table.model_copy(update={"payments": [*table.payments, card], "updated_at": demo.at(13)})
+    )
+    _push(state, demo.at(13), orders=[paid])
+    waiter = waiter_at(paid, card.created_at)
+    assert waiter is not None
+    payout = p.CashMovement(
+        id=uuid4(), shift_id=drawer.id, kind=p.CashMovementKind.tip_payout, amount=300,
+        reason_code="waiter_card_tips", from_staff_id=waiter, covers_payment_ids=[card.id],
+        created_at=demo.at(14), created_by=demo.BETO, device_id=demo.DEVICE,
+    )  # fmt: skip
+    _push(state, demo.at(14), cash_movements=[payout])
+    before = state.shift_report(drawer.id).expected_cash
+    fix = p.CashMovement(
+        id=uuid4(), shift_id=drawer.id, kind=p.CashMovementKind.correction, amount=8000,
+        reason_code="error_de_captura", corrects_id=payout.id, created_at=demo.at(15),
+        created_by=demo.BETO, device_id=demo.DEVICE,
+    )  # fmt: skip
+    _push(state, demo.at(15), cash_movements=[fix])
+    held = {m.id: m for _, m in state.cash.values()}
+    assert held[fix.id].flags == [p.SyncFlag.tip_amount_mismatch]
+    report = state.shift_report(drawer.id)
+    assert report.expected_cash == before
+    assert report.tips_paid_to_waiters == 300
+    assert fix.id in {m.id for m in report.cash_movements}
