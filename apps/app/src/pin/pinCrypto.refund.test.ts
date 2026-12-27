@@ -9,7 +9,7 @@ import {
 } from './pinCrypto';
 
 /**
- * #1689 (proposed, contract v0.153.0): the manager's PIN proof of a dish refund signs its money
+ * #1689 (proposed, contract v0.155.0): the manager's PIN proof of a dish refund signs its money
  * and dishes (message v4), byte for byte as the server checks it: the shared vectors
  * `packages/api-contracts/vectors/dish_refund_pin.json`, which the Python tests prove are current.
  */

@@ -307,7 +307,7 @@ def dish_refund_authorization_message(
     tip: int,
     reason_code: str | None,
 ) -> bytes:
-    """#1689 (proposed, v0.153.0): what the proof of a manager's allowing a dish refund on a
+    """#1689 (proposed, v0.155.0): what the proof of a manager's allowing a dish refund on a
     closed bill (`dish_refunded`, #1679) signs: this person allowed this event on this order, in
     this cycle (`data.cycle`), giving back `amount` and `tip` (whole centavos) on this payment,
     from this drawer (`data.shift_id`), for these dishes (each `line_id:qty` in the order the

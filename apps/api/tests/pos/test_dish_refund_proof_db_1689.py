@@ -1,4 +1,4 @@
-"""#1689 (proposed, contract v0.153.0): the server's checks of a dish refund, in the database.
+"""#1689 (proposed, contract v0.155.0): the server's checks of a dish refund, in the database.
 
 Through the real push and the real corte:
 - a manager's proof made for one refund (a smaller amount, another dish) does not check for

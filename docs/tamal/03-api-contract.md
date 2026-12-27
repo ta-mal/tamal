@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.153.0** (`API_VERSION` 0.153.0; v0.153.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.155.0** (`API_VERSION` 0.155.0; v0.155.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -8,8 +8,9 @@ its shortest form, the reason or `-`; vectors `dish_refund_pin.json`); a proof t
 marks the event `unproven` and flags `identity_unverified`, never refused; a new `dish_refunded` whose `authorized_by` is missing
 or lacked `pos.void` is marked `unproven` too; `DishRefund.unverified` (additive) is that mark on the corte row, printed
 "revisar"; a refund whose `shift_id` is no shift of the order's location the server holds or the push brings flags
-`sync_conflict`; no migration; app 0.18.0, minimum app unchanged (an older tablet's refunds are stored, marked and flagged);
-0.151.0 is on main and 0.146.0, 0.150.0 and 0.152.0 are claimed by open PRs #1683, #1694 and #1650, so this takes 0.153.0;
+`sync_conflict`; no migration; app 0.20.0, minimum app unchanged (an older tablet's refunds are stored, marked and flagged);
+0.151.0 is on main and 0.149.0, 0.152.0, 0.153.0 and 0.154.0 are claimed by open PRs #1683, #1650, #1694, #1700 and #1698, so
+this takes 0.155.0;
 v0.151.0, 2026-12-26, #1679, proposed, recommended
 default "devolver-platillo" (waiter loop r23, design addition): additive, the order event kind `dish_refunded` ("Devolver un
 platillo" on a closed bill; `data` is `DishRefundData`: `payment_id`, `shift_id`, `items`, `amount`, `tip`, `cycle`; a manager's PIN
@@ -2551,7 +2552,7 @@ say the same thing.
   `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
   `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
   the rule's amount, and give the tip back whole or not at all.
-  Since v0.153.0 (#1689, proposed) the proof is its own message,
+  Since v0.155.0 (#1689, proposed) the proof is its own message,
   `pin.dish_refund_authorization_message` (v4: the event, its `at`, the order, `data.cycle`, the
   payment, the drawer, the amount, the tip, the dishes as `line_id:qty` with each quantity in its
   shortest form, and the `reason_code` or `-`), so a proof made for one refund never passes for

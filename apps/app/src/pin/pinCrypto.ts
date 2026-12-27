@@ -404,7 +404,7 @@ export interface DishRefundSigned {
 
 /**
  * What a manager's PIN allows for a dish refunded on a closed bill (#1689, proposed, contract
- * v0.153.0, message v4): the event's id, the order, the cycle, the payment, the drawer, the
+ * v0.155.0, message v4): the event's id, the order, the cycle, the payment, the drawer, the
  * amount and the tip in centavos, the dishes (`line_id:qty`, each quantity in its shortest form,
  * joined by commas, in the event's order), the reason (`-` for none), the device that wrote it
  * and the event's `at`. So a proof made for a small refund is no proof of a bigger one, another

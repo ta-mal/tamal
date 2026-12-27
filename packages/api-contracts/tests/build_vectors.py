@@ -743,7 +743,7 @@ REFUND_PIN_TARGET = TARGET.with_name("dish_refund_pin.json")
 
 
 def build_refund_pin() -> str:
-    """#1689 (proposed, v0.153.0): worked cases of `pin.dish_refund_authorization_message`, for
+    """#1689 (proposed, v0.155.0): worked cases of `pin.dish_refund_authorization_message`, for
     the tablet's `dishRefundAuthorizationMessage`: the quantities as a device writes them in
     `data.items` (`1.000`, `0.250`), which the message signs in their shortest form."""
     cases = []
@@ -796,7 +796,7 @@ def build_refund_pin() -> str:
             }
         )
     doc = {
-        "about": "#1689 (proposed, v0.153.0): the manager's PIN proof of a dish refunded on a "
+        "about": "#1689 (proposed, v0.155.0): the manager's PIN proof of a dish refunded on a "
         "closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the "
         "manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, "
         "the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each "
