@@ -187,6 +187,11 @@
 .cocina-line-tap:hover {
   background: var(--muted);
 }
+/* #1712: a tap still waiting for the tablet to read it: same look, no second tap meanwhile. */
+.cocina-line-tap:disabled {
+  color: inherit;
+  cursor: progress;
+}
 .cocina-line-tap:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 0;

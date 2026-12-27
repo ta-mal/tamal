@@ -480,6 +480,7 @@ export function CocinaScreen() {
                 }
                 pace={minutes >= LATE_MIN ? 'late' : minutes >= SLOW_MIN ? 'slow' : 'ok'}
                 doneOf={(line) => toggled.get(dishKey(ticket, line))?.done ?? line.done}
+                busyOf={(line) => toggled.has(dishKey(ticket, line))}
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(ticket.key)}

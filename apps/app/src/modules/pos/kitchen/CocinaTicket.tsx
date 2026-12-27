@@ -17,6 +17,8 @@ interface CocinaTicketProps {
   pace: 'ok' | 'slow' | 'late';
   /** #1712: each dish as it shows now: done, with this screen's taps still saving counted. */
   doneOf: (line: KitchenLineView) => boolean;
+  /** #1712: a dish whose last tap the tablet has not read yet: no second tap until it has. */
+  busyOf: (line: KitchenLineView) => boolean;
   /** #1580: names of the staff, for "Listo de Chuy sin comprobar". */
   nameOf: (staffId: string) => string;
   /** #1580: a manager can confirm here (a PIN pad is reachable). */
@@ -46,6 +48,7 @@ export function CocinaTicket({
   pickup,
   pace,
   doneOf,
+  busyOf,
   nameOf,
   canVouch,
   checking,
@@ -110,6 +113,8 @@ export function CocinaTicket({
                   type="button"
                   className="cocina-line-tap"
                   aria-pressed={done}
+                  disabled={busyOf(line)}
+                  aria-busy={busyOf(line)}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
                   onClick={() => {
                     onDish(line);
