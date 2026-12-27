@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.145.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.149.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -3819,6 +3819,36 @@ export interface RecurringExpenseUpdate {
   version?: number | null;
 }
 
+/**
+ * One remake the corte counts (since v0.149.0, #1686, proposed): a `line_remade` event that
+ * `ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open
+ * in Cocina (#1673).
+ */
+export interface RemakeItem {
+  at: string;
+  /** A manager's PIN, when one was given. Named too. */
+  authorized_by?: string | null;
+  /** Who asked for it. Named in `ShiftReport.staff_names`. */
+  by: string;
+  event_id: string;
+  folio: string;
+  line_id: string;
+  /**
+   * The remade dish's name when it was sold.
+   * @pattern \S
+   */
+  name: string;
+  /** What changes. */
+  note?: string | null;
+  order_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /** The quick reason (`REMAKE_REASONS`), or none. */
+  reason_code?: string | null;
+  /** The event's `waste_cost`; null: no recipe cost (yet). */
+  waste_cost?: Centavos | null;
+}
+
 export interface ReorderLine {
   estimated_cost?: Centavos | null;
   ingredient_id: string;
@@ -3849,6 +3879,40 @@ export interface ReorderSuggestions {
   generated_at: string;
   groups: ReorderGroup[];
   location_id: string;
+}
+
+/**
+ * One payment of the shift's drawer that was reversed (since v0.149.0, #1686, proposed): a
+ * "Revertir cobro" with a manager's PIN, or a "Deshacer cobro" (`reason_code` `undo_charge`, no
+ * PIN, #1287). A reversal before the close leaves the payment out of the money; one after it
+ * keeps it there and `after_close` lists it too. Read from the documents alone.
+ */
+export interface ReversedPayment {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  /** The reversal's `at`. */
+  at: string;
+  /** The manager whose PIN allowed it; null for a no-PIN undo. Named too. */
+  authorized_by?: string | null;
+  /** Who reversed it. Named in `ShiftReport.staff_names`. */
+  by: string;
+  /** Who took the payment. Named in `ShiftReport.staff_names`. */
+  charged_by: string;
+  folio: string;
+  method: PaymentMethod;
+  note?: string | null;
+  order_id: string;
+  payment_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+  /** The waiter a payout had already paid its tip (`tips_paid_reversed_items`), or null. Named in `ShiftReport.staff_names`. */
+  tip_paid_to?: string | null;
 }
 
 export type ReviewOutcome = 'cleared' | 'acknowledged';
@@ -3944,6 +4008,41 @@ export interface TipPaidReversed {
   staff_id: string;
   /** Centavos, >= 0. */
   tip: Centavos;
+}
+
+/**
+ * One void the corte counts (since v0.149.0, #1686, proposed, recommended default
+ * "corte-con-detalle"): a dish taken off after a station got it, on an order of the shift's
+ * sales, with who took it off, who allowed it and why, so a manager can ask about each one and
+ * not only their sum (`ShiftReport.voids_count`, `voids_amount` count the same rows).
+ */
+export interface VoidItem {
+  /** What those units were worth (the gross). */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it. Named in `ShiftReport.staff_names`. */
+  authorized_by?: string | null;
+  /** Who took it off. Named in `ShiftReport.staff_names`. */
+  by: string;
+  folio: string;
+  line_id: string;
+  /**
+   * The dish's name when it was sold.
+   * @pattern \S
+   */
+  name: string;
+  note?: string | null;
+  order_id: string;
+  /** The units the void took: the line's quantity, or what a partial void left out of it (#1309). */
+  qty: DecimalString;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** The kitchen had already made it (waste). */
+  was_prepared: boolean;
 }
 
 /**
@@ -4056,6 +4155,16 @@ export interface ShiftReport {
   qr_in_review_omitted?: number;
   /** Since v0.54.0 (#954, proposed): the tips of every payment in review, listed or not. */
   qr_in_review_tips?: Centavos;
+  /**
+   * Since v0.149.0 (#1686, proposed): each remake `remakes_count` counts, by `at` (then the event's id). At most 50: the biggest `waste_cost` first (none counts 0), then the earliest, listed in `at` order; `remake_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  remake_items?: RemakeItem[];
+  /**
+   * Since v0.149.0 (#1686): how many remakes beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  remake_items_omitted?: number;
   /** Since v0.129.0 (#1597): the sum of their `waste_cost`: what the dishes thrown away cost at their recipe cost. */
   remakes_cost?: Centavos;
   /**
@@ -4068,6 +4177,23 @@ export interface ShiftReport {
    * @minimum 0
    */
   remakes_without_cost?: number;
+  /**
+   * Since v0.149.0 (#1686, proposed): each of them, by `at` (then the payment's id). At most 50: the biggest `amount` + `tip` first, then the earliest, listed in `at` order; `reversed_payments_omitted` counts the rest.
+   * @maxItems 50
+   */
+  reversed_payments?: ReversedPayment[];
+  /** Since v0.149.0 (#1686): their `amount` (without tips), every one. */
+  reversed_payments_amount?: Centavos;
+  /**
+   * Since v0.149.0 (#1686, proposed): the payments of this shift's drawer that were reversed, whenever (before the close they are in no money; after it they stay in it). Printed "Cobros revertidos" with their sum.
+   * @minimum 0
+   */
+  reversed_payments_count?: number;
+  /**
+   * Since v0.149.0 (#1686): how many beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  reversed_payments_omitted?: number;
   /** Since v0.137.0 (#1656, proposed, recommended default "retiro-fuerte"): the cash this shift's drawer took to the safe: its `withdrawal` movements with the reason `SAFE_DROP_REASON`, whatever their flags, each less what its corrections gave back (never below 0). Already in `expected_cash`. The corte prints them apart from bank deposits and other cash outs, "Retiros a caja fuerte". */
   safe_drops?: Centavos;
   /** Since v0.137.0 (#1656, proposed): on a corte with drops to the safe, how far `expected_cash` is below 0 (0 with no drop, or when it is not below 0): more cash left the drawer than it held, by a drop of more than the drawer held or by any other cash out; it blames no one movement. A drop is stored, never refused; the corte's drops section flags this amount. Read from the documents alone, so any order of arrival ends the same. */
@@ -4107,6 +4233,16 @@ export interface ShiftReport {
   tips_paid_reversed_omitted?: number;
   /** Since v0.133.0 (#1632, proposed): the `tip_payout` movements of this shift (`cash_movements`), whatever their flags: the tips this drawer paid out to waiters (#1576, #1632), printed "Pagadas a meseros" under the tips. Already in `expected_cash`. */
   tips_paid_to_waiters?: Centavos;
+  /**
+   * Since v0.149.0 (#1686, proposed): each void `voids_count` counts, with the dish, the reason, who took it off and who allowed it, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `void_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  void_items?: VoidItem[];
+  /**
+   * Since v0.149.0 (#1686): how many voids beyond the 50 listed are left out.
+   * @minimum 0
+   */
+  void_items_omitted?: number;
   /** Centavos, >= 0. */
   voids_amount: Centavos;
   voids_count: number;

@@ -273,6 +273,91 @@
 .cash-result .cash-diff-short dd {
   color: var(--destructive);
 }
+/* #1686: the shift's cases to review, each kind a closed group (56 px, the count in a pill, the
+   sum in mono) that opens in place to one row per case; a solid POS card, never glass. */
+.corte-cases {
+  display: grid;
+  gap: 8px;
+}
+.corte-cases h3 {
+  margin: 0;
+}
+.corte-case-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+.corte-case-group summary {
+  display: grid;
+  grid-template-columns: auto auto 1fr 20px;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 14px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+}
+.corte-case-group summary::-webkit-details-marker {
+  display: none;
+}
+.corte-case-group summary::after {
+  content: '';
+  justify-self: end;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--muted-foreground);
+  border-bottom: 2px solid var(--muted-foreground);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 150ms ease-out;
+}
+.corte-case-group[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.corte-case-group summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.corte-case-count {
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--secondary);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.corte-case-amount {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.corte-case-group ol {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0 14px 6px;
+  list-style: none;
+}
+.corte-case {
+  padding: 10px 0 10px 12px;
+  border-top: 1px solid var(--border);
+  border-left: 3px solid var(--input);
+}
+.corte-case-what {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.corte-case p {
+  margin: 2px 0 0;
+  color: var(--muted-foreground);
+}
+.corte-case-more {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--muted-foreground);
+}
 .cash-ticket {
   margin: 0;
   padding: 16px;

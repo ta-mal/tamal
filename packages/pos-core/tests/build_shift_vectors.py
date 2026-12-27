@@ -38,6 +38,7 @@ from pos_documents import (
 )
 from shift_vectors_cap import ranking_at_the_cap, sums_past_the_cap
 from shift_vectors_carried import carried_take_offs
+from shift_vectors_detail import corte_detail
 from shift_vectors_drawer_tips import COLLECTS, drawer_tips
 from shift_vectors_hand_ins import (
     hand_ins,
@@ -595,7 +596,7 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
     hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
-    safe_drops,
+    safe_drops, corte_detail,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

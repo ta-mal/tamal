@@ -1,0 +1,105 @@
+"""#1686: the shared corte case of the listed voids, remakes and reversed payments (see
+`build_shift_vectors.py`)."""
+
+from typing import Any
+
+from pos_documents import (
+    CASHIER,
+    MANAGER,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    shift,
+    shift_close,
+    uid,
+    void,
+)
+
+from tamal_contracts import pos as p
+
+S1 = uid(8, 1)
+
+
+def _sent(one: p.OrderLine, t: float) -> p.OrderLine:
+    return one.model_copy(update={"sent_at": at(t)})
+
+
+def _reversed(pay: p.Payment, t: float, *, undo: bool = False) -> p.Payment:
+    gone = p.PaymentReversal(
+        at=at(t), by=CASHIER, authorized_by=None if undo else MANAGER,
+        reason_code="undo_charge" if undo else "charged_wrong",
+        note=None if undo else "Era de otra mesa",
+    )  # fmt: skip
+    return pay.model_copy(update={"reversal": gone})
+
+
+def corte_detail() -> list[tuple[Any, ...]]:
+    """Waiter loop round 24: a Coca-Cola taken off after the bar made it with a manager's PIN, a
+    partial void of two of three tacos, a remake with its cost and one with none, a card payment
+    reverted with a manager's PIN (the bill reopened), and a cash payment undone with no PIN."""
+    closed = shift(1, close=shift_close(200, counted=154500, by=MANAGER))
+    quesadilla = _sent(line(1, 4500, item=1), 5)
+    coca = _sent(line(2, 3000, item=2), 5).model_copy(
+        update={
+            "void": void(20, by=WAITER, authorized_by=MANAGER, was_prepared=True).model_copy(
+                update={"reason_code": "quality", "note": "Sin gas"}
+            )
+        }
+    )
+    tacos = _sent(line(3, 2000, "3", item=3), 6).model_copy(
+        update={"void": void(22, by=WAITER, authorized_by=MANAGER)}
+    )
+    kept = _sent(line(4, 2000, "1", item=3), 6).model_copy(
+        update={"created_at": at(22), "created_by": WAITER, "round_id": tacos.round_id}
+    )
+    remakes = [
+        event(1, "line_remade", t=25, by=WAITER).model_copy(
+            update={
+                "data": {"line_id": str(quesadilla.id), "station_id": str(uid(40, 1))},
+                "reason_code": "mal_hecho", "waste_cost": 1101,
+            }
+        ),
+        event(2, "line_remade", t=26, by=WAITER).model_copy(
+            update={
+                "data": {"line_id": str(kept.id), "station_id": str(uid(40, 1))},
+                "note": "Sin cebolla",
+            }
+        ),
+    ]  # fmt: skip
+    mesa2 = order(
+        [quesadilla, coca, tacos, kept],
+        payments=[payment(1, 6500, t=40, method="cash", shift_id=S1)],
+        id=uid(9, 2),
+        folio="D-0002",
+    )
+    mesa2 = edit(
+        mesa2, 41, status=p.OrderStatus.closed, closed_at=at(41),
+        events=[*remakes, event(3, "closed", t=41)],
+    )  # fmt: skip
+    mesa1 = order(
+        [_sent(line(1, 15000, device=1), 5)],
+        payments=[
+            _reversed(payment(1, 15000, t=30, device=1, tip=2250, shift_id=S1), 60),
+            _reversed(payment(2, 4000, t=31, device=1, method="cash", shift_id=S1), 35, undo=True),
+        ],
+        id=uid(9, 1),
+        folio="D-0001",
+    )
+    return [
+        (
+            "corte_detail",
+            "Each void, remake and reversed payment the corte counts, one row each with who did "
+            "it and who allowed it: a void after the bar made it, a partial void, a remake with "
+            "its cost and one with none, a card reverted with a manager's PIN and a cash payment "
+            "undone with none.",
+            closed.id,
+            [closed],
+            [mesa2, edit(mesa1, 60, reopen_count=1)],
+            [],
+            [],
+        )
+    ]

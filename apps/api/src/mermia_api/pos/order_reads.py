@@ -39,6 +39,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
+from tamal_pos_core.corte_detail import case_people
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.tip_payout import is_tip_payout
@@ -415,6 +416,7 @@ def read_shift_report(
         for pay in o.payments
         if pay.method is PaymentMethod.qr
     }
+    people |= case_people(orders)  # #1686: each void, remake and reversed payment the corte lists
     if shift.close is not None:
         people.add(shift.close.by)
     receipts = Receipts(

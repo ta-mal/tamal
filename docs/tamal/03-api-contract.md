@@ -1,6 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.145.1** (`API_VERSION` 0.145.1; v0.145.1, 2026-12-26, #1669, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.149.0** (`API_VERSION` 0.149.0; v0.149.0, 2026-12-26, #1686, proposed, recommended
+default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
+(`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
+`reversed_payments_count` and `reversed_payments_amount`) with the dish or payment, the amount, the reason, who did it, who
+allowed it and when, each list at most 50 with an `*_omitted` count, like `courtesy_items`; additive, no migration, minimum app
+unchanged; the tablet works out the same lists (`apps/app/src/local/corteDetail.ts`, shared vector case `corte_detail`); who
+sees them is the report's rule (section 5.5, the blind count): an open shift only for `pos.reopen`; HEADS-UP: 0.145.1 is on
+main and 0.146.0, 0.147.0 and 0.148.0 are claimed by open PRs #1683, #1684, #1650 and #1676, so this takes 0.149.0;
+v0.145.1, 2026-12-26, #1669, proposed, recommended
 default "retiro-contado" (keeps design 08 section 6.2's blind count): no field changes, no migration; a new shared vector,
 `blind_drop.json`: while a shift is open, the amount of a drop to the safe someone else made in a drawer is only for someone who
 may reopen (`pos.reopen`), her own drop always (she chose it), a correction of a drop following it; the rule is
