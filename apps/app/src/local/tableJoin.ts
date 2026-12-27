@@ -1,5 +1,4 @@
 import type { Order } from '@tamal/api-client';
-import { tableAllergyOf } from '@tamal/tickets';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { copyPlan, stableId } from './foldIds';
 import type { Actor } from './orderDocs';
@@ -188,14 +187,6 @@ export async function foldBill(
     merged_out: await stableId('merged_out', source.id, survivor.id, ...carries),
     cancelled: await stableId('cancelled', source.id, survivor.id),
     merged_in: await stableId('merged_in', source.id, survivor.id, ...added, ...carries),
-    // #1775: two tablets folding the same bill carry its table allergy as one mark, not two; one
-    // that saw other marks of it writes its own (the id names the marks), so none is lost.
-    table_allergy: await stableId(
-      'table_allergy',
-      source.id,
-      survivor.id,
-      ...[...(tableAllergyOf(source)?.ids ?? [])].sort(),
-    ),
   };
   return mergeOrders(source, survivor, step, {
     plan,

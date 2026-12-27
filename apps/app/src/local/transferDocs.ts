@@ -215,13 +215,7 @@ export interface MergeInput {
    * #1431: the ids of the join's own events, so two tablets that fold the same bill into the same
    * one write the same facts (added by id, once), not two of each. Unset: new ids.
    */
-  eventIds?: {
-    merged_out: string;
-    cancelled: string;
-    merged_in: string;
-    /** #1775: the first carried table allergy mark's id (more marks, rare, get new ids). */
-    table_allergy?: string;
-  };
+  eventIds?: { merged_out: string; cancelled: string; merged_in: string };
   /**
    * #1440: the copies by source line id (`copyPlan`), ids made from each dish and the target. A
    * copy whose id the target already holds is not added again: the dish is there, as it is.
@@ -507,13 +501,12 @@ export function mergeOrders(
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
       },
       // #1775: the bill that goes away had a table allergy: the one that stays says it too, so
-      // its dishes keep it in the kitchen. A copy written twice (two tablets) says the same.
-      ...carried.map((mark, i) => ({
+      // its dishes keep it in the kitchen. Always new ids: an id anyone could work out ahead could be taken first by a forged event
+      // and the carried mark dropped. Two tablets folding the same bill write two marks: the
+      // reading puts them together; the cook taps "Revisado" once more (the safe side).
+      ...carried.map((mark) => ({
         ...eventOf('table_allergy', actor, at, { allergens: mark.allergens }),
         note: mark.note,
-        ...(i === 0 && input.eventIds?.table_allergy !== undefined
-          ? { id: input.eventIds.table_allergy }
-          : {}),
       })),
     ],
   );

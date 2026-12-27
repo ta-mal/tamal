@@ -185,6 +185,11 @@ describe('a table allergy reaches every dish in the kitchen (#1775)', () => {
       { allergens: [], note: long('b') },
     ]);
     expect(carriedTableAllergy(target, source)).toEqual([]);
+    // Review round 2: a mark that names nothing still raises the alarm: it is carried to a bill
+    // with no mark, and not again to one that has a mark.
+    const bare = { events: [mark(3, [], '')] };
+    expect(carriedTableAllergy(bare, { events: [] })).toEqual([{ allergens: [], note: null }]);
+    expect(carriedTableAllergy(bare, target)).toEqual([]);
   });
 
   it('joining the bill into another table carries its allergy to the one that stays', async () => {

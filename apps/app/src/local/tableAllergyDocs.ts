@@ -56,7 +56,10 @@ export function carriedTableAllergy(
   const known = new Set((into?.others ?? []).map((p) => p.toLowerCase()));
   const codes = from.allergens.filter((a) => !(into?.allergens ?? []).includes(a));
   const words = from.others.filter((p) => !known.has(p.toLowerCase()));
-  if (codes.length === 0 && words.length === 0) return [];
+  // A mark that names nothing still raises the alarm: a bill with no mark gets it too.
+  if (codes.length === 0 && words.length === 0) {
+    return into === null ? [{ allergens: [], note: null }] : [];
+  }
   const notes: string[] = [];
   for (const word of words) {
     const last = notes.length - 1;
