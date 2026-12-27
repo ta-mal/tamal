@@ -75,7 +75,7 @@ language plpgsql set search_path = ''
 as $$
 declare
   bill public.sale_ticket;
-  refunds constant jsonb := coalesce(p_facts -> 'refunds', '[]');
+  refunds constant jsonb := p_facts -> 'refunds';
   r jsonb;
   rid uuid;
   rday date;
@@ -142,9 +142,32 @@ $new$  if exists (select 1 from jsonb_array_elements(coalesce(p_facts -> 'refund
 $new$);
   perform pg_temp.patch('app.pos_sales_project(uuid, uuid, uuid, jsonb)',
 $old$  -- "Data as of" is the last change$old$,
-$new$  perform app.pos_sales_write_refunds(t, loc, tid, p_facts);  -- TM-1687
+$new$  if p_facts ? 'refunds' then
+    perform app.pos_sales_write_refunds(t, loc, tid, p_facts);  -- TM-1687
+  end if;
 
-  -- "Data as of" is the last change$new$);
+  -- "Data as of" is the last change$new$,
+$old$  paid := (select coalesce(sum((j ->> 'amount')::numeric), 0) from$old$,
+$new$  -- TM-1687: facts with no `refunds` key come from an API older than this function (it runs for some
+  -- minutes after the database migrates): its refunds stay as they are, for the hourly job to redo.
+  if not p_facts ? 'refunds' and exists (select 1 from public.pos_order_event e
+      where e.tenant_id = t and e.order_id = p_order_id and e.kind = 'dish_refunded') then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'refused', 'its dish refunds are not subtracted yet (TM-1687)');
+    return 'refused';
+  end if;
+  paid := (select coalesce(sum((j ->> 'amount')::numeric), 0) from$new$);
+  -- An order that only waits for its refunds has its own lines whole: a merge into it stays cleared.
+  perform pg_temp.patch('app.pos_sales_merge_target(uuid, uuid, uuid)',
+    'g.reason <> ''payments_differ''',
+    'g.reason <> ''payments_differ''
+                      and g.detail is distinct from ''its dish refunds are not subtracted yet (TM-1687)''');
+  perform pg_temp.patch('app.pos_sales_set_cutover(uuid, uuid, date, uuid)',
+    'select count(*) as tickets,', 'select count(*) filter (where s.refund_of is null) as tickets,');
+  -- what a held bill counts is net of its refunds of the period
+  perform pg_temp.patch('app.sales_held(uuid[], date, date, date, date)', 'sum(k.total)',
+    'sum(k.total + (select coalesce(sum(r.total), 0) from public.sale_ticket r
+                    where r.tenant_id = k.tenant_id and r.refund_of = k.id
+                      and (r.business_date between f and t or r.business_date between f2 and t2)))');
 end
 $change$;
 
@@ -248,6 +271,22 @@ begin
     'select v.location_id, v.business_date, v.menu_item_id, v.units + v.refunded_units as units, v.net, v.discount, c.cost, c.confidence');
   perform pg_temp.patch('app.ingredient_spend(uuid, date, date)',
     'sum(v.units) as units', 'sum(v.units + v.refunded_units) as units');
+
+  -- sales of $0 or less have no ratio: a negative one would rank as the best
+  perform pg_temp.patch('app.food_cost(uuid[], date, date)',
+    'nullif(round(sum(r.net_ex_iva)), 0)', 'nullif(greatest(round(sum(r.net_ex_iva)), 0), 0)');
+  perform pg_temp.patch('api.get_food_cost_pct(jsonb, uuid, text)',
+    'nullif(round(sum(c.net_ex_iva) filter (where c.cost is not null)), 0)',
+    'nullif(greatest(round(sum(c.net_ex_iva) filter (where c.cost is not null)), 0), 0)',
+    '100.0 * x.covered_net / x.total_net', '100.0 * x.covered_net / greatest(x.total_net, x.covered_net)');
+  perform pg_temp.patch('api.get_top_dishes(jsonb, text, text, integer, uuid, text)',
+    'nullif(round(sum(x.net_ex_iva)), 0)', 'nullif(greatest(round(sum(x.net_ex_iva)), 0), 0)',
+    -- as app.dish_performance: a dish given back as often as sold is listed while it costs something
+    'where metric in (''units'', ''revenue'') or x.cost is not null
+    group by x.menu_item_id',
+    'where metric in (''units'', ''revenue'') or x.cost is not null
+    group by x.menu_item_id
+    having metric not in (''units'', ''revenue'') or sum(x.units) > 0 or (sum(x.units) = 0 and max(x.cost) > 0)');
 end
 $change$;
 
@@ -316,7 +355,8 @@ $change$;
 
 -- The refunds stored before this migration ------------------------------------------------------------
 -- Their bills are listed for the hourly job, which projects them again and takes them off the list
--- (mermia_api.pos.reproject_job). One held for a person is projected when it is cleared.
+-- (mermia_api.pos.reproject_job). One listed for a reason the job redoes stays with it, and one held
+-- for a person is projected when it is cleared.
 insert into public.pos_sales_gap as g (tenant_id, location_id, order_id, business_date, reason, detail)
 select o.tenant_id, o.location_id, o.id, o.business_date, 'refused', 'its dish refunds are not subtracted yet (TM-1687)'
 from public.pos_order o
@@ -326,4 +366,4 @@ where o.status = 'closed'
   and exists (select 1 from public.sale_ticket s
               where s.tenant_id = o.tenant_id and s.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id))
 on conflict (tenant_id, order_id) do update set reason = excluded.reason, detail = excluded.detail
-where g.reason not like 'held: %';
+where g.reason in ('payments_differ', 'merged_away');

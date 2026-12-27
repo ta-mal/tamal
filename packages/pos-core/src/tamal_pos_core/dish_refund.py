@@ -224,11 +224,10 @@ def standing_refunds(order: Order) -> list[Refund]:
     parsed = [(e, d) for e in order.events if (d := refund_data(e)) is not None]
     lines, payments = _facts(order)
     worked = {w.id: w for w in work_out(lines, payments, (_asked(e, d) for e, d in parsed))}
-    out = [
-        Refund(event=e, data=d, computed=w.computed, over=w.over, shares=w.shares)
-        for e, d in parsed
-        for w in (worked[str(e.id)],)
-    ]
+    out = []
+    for e, d in parsed:
+        w = worked[str(e.id)]
+        out.append(Refund(event=e, data=d, computed=w.computed, over=w.over, shares=w.shares))
     return sorted(out, key=lambda r: (instant_ms(r.event.at), str(r.event.id)))
 
 

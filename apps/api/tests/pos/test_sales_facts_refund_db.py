@@ -6,7 +6,10 @@ the owner. Every bill is `test_dish_refund_db_1679._bill`: 2 Cokes at $30 and 2 
 5172, the quesadillas 9600 / 1.16 = 8276, the bill 13448. One Coke is 3000 / 1.16 = 2586, one
 quesadilla 4800 / 1.16 = 4138."""
 
+import datetime as dt
+import json
 from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
@@ -14,12 +17,12 @@ from uuid import UUID, uuid4
 
 import pytest
 from pairing_rig import CENTRO, OWNER, POLANCO
-from push_rig import Rig, at
-from sales_rig import admin, edited, gap, held_seq
+from push_rig import Rig, at, open_price
+from sales_rig import admin, audited, edited, gap, held_seq
 from shift_rig import a_shift, restaurant
 from test_dish_refund_db_1679 import _bill, _refund
 
-from mermia_api.pos import reproject_job, sales_approvals, sales_reproject
+from mermia_api.pos import reproject_job, sales_approvals, sales_facts, sales_reproject
 from tamal_contracts import pos as p
 
 pytestmark = pytest.mark.db
@@ -51,11 +54,16 @@ class Shop:
         answer = self.rig.push(device, orders=orders, shifts=shifts, sessions=who, sent=at(t + 30))
         assert all(r.code is None for r in answer.results), answer
 
-    def sell(self, t: float = 0) -> p.Order:
+    def sell(self, t: float = 0, *, coke: UUID | None = None) -> p.Order:
+        """`coke`: another dish of the menu for the Cokes' line."""
         bill = _bill(
             self.rig, self.tablet, self.cashier, self.shift.id, t, opened_at=at(t),
             business_date=at(t).date(), guests=2,
         )  # fmt: skip
+        if coke is not None:
+            lines = [x.model_copy(update={"menu_item_id": coke}) if x.price == 3000 else x
+                     for x in bill.lines]  # fmt: skip
+            bill = edited(bill, lines=lines)
         self.push(bill, t)
         return bill
 
@@ -99,6 +107,25 @@ class Shop:
         got = self.rig.conn.execute(sql, args).fetchall()
         self.rig.conn.rollback()
         return got
+
+    def ask(self, rpc: str, *args: Any) -> Any:
+        """An agent's RPC as the owner: its envelope."""
+        conn = self.rig.conn
+        claims = {"tenant_id": str(self.rig.tenant), "location_ids": None, "app_role": "owner",
+                  "session": "account"}  # fmt: skip
+        conn.execute("set local role authenticated")
+        conn.execute("select set_config('request.jwt.claims', %s, true)", [json.dumps(claims)])
+        row = conn.execute(f"select api.{rpc}", args).fetchone()
+        conn.rollback()
+        assert row is not None
+        return row[0]
+
+    def costs(self, item: UUID, date: str) -> None:
+        """The dish costs $10 to cook that day (the fixture deletes the row by its price)."""
+        admin(self.rig, "insert into public.dish_cost_snapshot (tenant_id, menu_item_id,"
+                        " location_id, date, cost, price_net, margin, confidence)"
+                        " values (%s, %s, %s, %s, 1000, 3001, 2001, 'confirmed')",
+              self.rig.tenant, item, CENTRO, date)  # fmt: skip
 
     def day(self, date: str, where: UUID = CENTRO) -> tuple[Any, ...] | None:
         """The day of the daily sales, with IVA: (net sales, tickets, guests, discounts)."""
@@ -146,6 +173,19 @@ def shop(conn: Any, db_url: str) -> Iterator[Shop]:
         rig.conn.execute("set app.today = '2027-01-31'")
         rig.conn.commit()
         yield Shop(rig, qr)
+        admin(rig, "delete from public.dish_cost_snapshot where cost = 1000 and price_net = 3001")
+
+
+@pytest.fixture
+def water(shop: Shop) -> Iterator[UUID]:
+    """Another dish of the seed's menu, sold at any price (as the rig's own)."""
+    ((item,),) = shop.rows(
+        "select id from public.menu_item where tenant_id = %s and name = 'Agua natural'",
+        shop.rig.tenant,
+    )
+    open_price(shop.rig.db_url, item, True)
+    yield item
+    open_price(shop.rig.db_url, item, False)
 
 
 def test_a_dish_refunded_the_same_day_lowers_that_days_sales_and_product_mix(shop: Shop) -> None:
@@ -377,34 +417,190 @@ def test_the_units_a_recipe_cost_is_taken_from_keep_the_refunded_dish(shop: Shop
     assert row == (D(4), 12600)  # four were cooked, three were paid
 
 
-def test_refunds_stored_before_this_change_are_picked_up_by_the_hourly_job(shop: Shop) -> None:
-    sat = shop.sell(2 * DAY)
-    shop.give_back(sat, [(0, "1")], 4 * DAY)
+def _as_before_the_migration(shop: Shop) -> None:
+    """The stored refunds with no facts, and the migration's last statement, which lists them."""
     rig = shop.rig
     admin(rig, "delete from public.payment y using public.sale_ticket t"
                " where t.id = y.ticket_id and t.refund_of is not null")  # fmt: skip
     admin(rig, "delete from public.sale_line l using public.sale_ticket t"
                " where t.id = l.ticket_id and t.refund_of is not null")  # fmt: skip
     admin(rig, "delete from public.sale_ticket where refund_of is not null")
-    assert shop.day(MON) is None
     queue = MIGRATION.read_text()
     rig.conn.execute("set local role postgres")
     rig.conn.execute(queue[queue.index("insert into public.pos_sales_gap as g") :])
     rig.conn.commit()
-    assert gap(rig, sat.id) == "refused"
 
-    reproject_job.heal(rig.conn)
 
-    assert gap(rig, sat.id) is None
+@contextmanager
+def _the_api_before_this_change() -> Iterator[None]:
+    """It still runs for minutes over the migrated database: its facts have no `refunds` key."""
+    whole = sales_facts.TicketFacts.as_json
+
+    def old(self: sales_facts.TicketFacts) -> dict[str, Any]:
+        return {k: v for k, v in whole(self).items() if k != "refunds"}
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sales_facts.TicketFacts, "as_json", old)
+        yield
+
+
+def test_refunds_stored_before_this_change_are_picked_up_by_the_hourly_job(shop: Shop) -> None:
+    sat = shop.sell(2 * DAY)
+    shop.give_back(sat, [(0, "1")], 4 * DAY)
+    _as_before_the_migration(shop)
+    assert shop.day(MON) is None
+    assert gap(shop.rig, sat.id) == "refused"
+
+    with _the_api_before_this_change():
+        reproject_job.heal(shop.rig.conn)
+    assert gap(shop.rig, sat.id) == "refused"  # still waiting for the job that can
+
+    reproject_job.heal(shop.rig.conn)
+    assert gap(shop.rig, sat.id) is None
     assert shop.day(MON) == (-3000, 0, 0, 0)
+
+
+def test_the_api_before_this_change_does_not_take_out_a_refund_already_counted(shop: Shop) -> None:
+    sat = shop.sell(2 * DAY)
+    shop.give_back(sat, [(0, "1")], 4 * DAY)
+    with _the_api_before_this_change():
+        sales_reproject.reproject(shop.rig.conn, shop.rig.tenant, order_id=sat.id)
+    assert shop.day(MON) == (-3000, 0, 0, 0)
+    assert gap(shop.rig, sat.id) == "refused"
+
+    reproject_job.heal(shop.rig.conn)
+    assert gap(shop.rig, sat.id) is None
+    assert shop.day(MON) == (-3000, 0, 0, 0)
+
+
+def test_a_refund_first_pushed_to_the_api_before_this_change_is_healed(shop: Shop) -> None:
+    with _the_api_before_this_change():
+        sat = shop.sell(2 * DAY)
+        assert gap(shop.rig, sat.id) is None  # nothing to redo in a bill with no refund
+        shop.give_back(sat, [(0, "1")], 4 * DAY)
+    assert (shop.day(SAT), shop.day(MON)) == ((15600, 1, 2, 0), None)
+    assert gap(shop.rig, sat.id) == "refused"
+
+    reproject_job.heal(shop.rig.conn)
+    assert gap(shop.rig, sat.id) is None
+    assert shop.day(MON) == (-3000, 0, 0, 0)
+
+
+@pytest.mark.parametrize("queued_by", ["the migration", "the API before this change"])
+@pytest.mark.parametrize("first", ["source", "target"])
+def test_a_cleared_merge_stays_cleared_while_its_targets_refunds_wait(
+    shop: Shop, first: str, queued_by: str
+) -> None:
+    """The job takes a day's bills by id: the merged one before the one it went into, or after."""
+    a, b = sorted((shop.sell(), shop.sell(30)), key=lambda x: x.id, reverse=first == "target")
+    merged = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.merged_out, at=at(120), by=shop.cashier,
+        device_id=shop.tablet,
+    )  # fmt: skip
+    shop.push(edited(a, merged_into_order_id=b.id, events=[*a.events, merged],
+                     updated_at=at(120)), 120)  # fmt: skip
+    _clear(shop, a)
+    shop.give_back(b, [(0, "1")], 130)
+    assert gap(shop.rig, a.id) == "merged_away"
+
+    if queued_by == "the migration":
+        _as_before_the_migration(shop)
+    else:
+        with _the_api_before_this_change():
+            sales_reproject.reproject(shop.rig.conn, shop.rig.tenant, order_id=b.id)
+    assert gap(shop.rig, b.id) == "refused"
+    reproject_job.heal(shop.rig.conn)
+
+    assert (gap(shop.rig, a.id), gap(shop.rig, b.id)) == ("merged_away", None)
+    assert shop.day(THU) == (15600 - 3000, 1, 2, 0)
+
+
+def test_the_agents_ratios_need_a_period_that_kept_some_money(shop: Shop) -> None:
+    """Two Saturday bills give back $108 each on Monday: a quesadilla on the card, the Cokes in
+    cash. Monday sells $156 or nothing, so it keeps less than $0."""
+    monday, item = json.dumps({"from": MON, "to": MON}), shop.rig.item
+    shop.costs(item, MON)
+    for n in range(2):
+        bill = shop.give_back(shop.sell(2 * DAY + n), [(1, "1")], 4 * DAY + n, pay=0)
+        shop.give_back(bill, [(0, "2")], 4 * DAY + 10 + n)
+
+    def refused(rpc: str, *args: Any) -> None:
+        answer = shop.ask(rpc, *args)
+        assert (answer["ok"], answer.get("error", {}).get("code")) == (False, "no_data"), answer
+
+    for sold in (0, 15600):
+        if sold:
+            shop.sell(4 * DAY + 60)
+        assert shop.day(MON) == (sold - 21600, 1 if sold else 0, 2 if sold else 0, 0)
+        refused("get_top_dishes(%s::jsonb, 'margin_pct', 'desc', 5, %s)", monday, CENTRO)
+        refused("compare_locations('food_cost_pct', %s::jsonb, %s)", monday, [CENTRO])
+        refused("compare_periods('food_cost_pct', %s::jsonb, %s::jsonb, %s)",
+                monday, monday, CENTRO)  # fmt: skip
+        refused("get_food_cost_pct(%s::jsonb, %s)", monday, CENTRO)
+        # nor is a dish given back more often than sold among the least sold
+        refused("get_top_dishes(%s::jsonb, 'units', 'asc', 5, %s)", monday, CENTRO)
+
+
+def test_a_dish_refunded_as_often_as_sold_is_listed_with_0_units_when_it_costs(
+    shop: Shop, water: UUID
+) -> None:
+    thu = json.dumps({"from": THU, "to": THU})
+    done = shop.give_back(shop.sell(coke=water), [(1, "1")], 60, pay=0)
+    shop.give_back(done, [(1, "1")], 70)
+    top = "get_top_dishes(%s::jsonb, 'units', 'asc', 5, %s)"
+
+    def listed() -> list[int]:
+        return [x["value"]["raw"] for x in shop.ask(top, thu, CENTRO)["data"]["rows"]]
+
+    assert listed() == [2]
+    shop.costs(shop.rig.item, THU)
+    assert listed() == [0, 2]
+
+
+def test_the_food_cost_by_category_and_its_coverage_stand_a_dish_that_gave_back_more(
+    shop: Shop, water: UUID
+) -> None:
+    """Monday: 2 quesadillas and 2 waters sold, and 4 waters of Saturday given back. The waters
+    keep -$60 (their category has no ratio), the quesadillas $96 / 1.16 = $82.76 for $20."""
+    monday = json.dumps({"from": MON, "to": MON})
+    for n in range(2):
+        shop.give_back(shop.sell(2 * DAY + n, coke=water), [(0, "2")], 4 * DAY + n)
+    shop.sell(4 * DAY + 60, coke=water)
+    shop.costs(shop.rig.item, MON)
+
+    data = shop.ask("get_food_cost_pct(%s::jsonb, %s, 'category')", monday, CENTRO)["data"]
+    assert data["theoretical"]["raw"] == pytest.approx(24.1663, abs=0.001)
+    assert data["coverage"]["raw"] == 100  # never over it: $96 of the $36 kept
+    shop.costs(water, MON)
+    data = shop.ask("get_food_cost_pct(%s::jsonb, %s, 'category')", monday, CENTRO)["data"]
+    assert [x["food_cost"]["raw"] > 0 for x in data["by_category"]] == [True]
+
+
+def test_moving_the_start_date_counts_the_bills_it_removes_not_their_refunds(shop: Shop) -> None:
+    shop.give_back(shop.sell(), [(0, "1")], 60)
+    moved = sales_approvals.set_cutover(
+        shop.rig.conn, shop.rig.tenant, CENTRO, dt.date(2026, 12, 20), user_id=OWNER
+    )
+    assert moved.code == "set"
+    _, _, _, now = audited(shop.rig, "pos_sales.cutover_set", CENTRO)[-1]
+    assert (now["tickets_removed"], now["total_removed"]) == (1, 12600)
+
+
+def test_a_bill_held_again_says_what_of_it_counts_net_of_its_refunds(shop: Shop) -> None:
+    done = shop.give_back(shop.sell(), [(0, "1")], 60)
+    shop.give_back(done, [(0, "1")], 70, manager=None)
+    assert gap(shop.rig, done.id) == "held: permission_missing"
+    thu = json.dumps({"from": THU, "to": THU})
+    held = shop.ask("get_sales_summary(%s::jsonb, %s)", thu, CENTRO)["meta"]["held_sales"]
+    assert (held["count"], held["counted"]["raw"]) == (1, 12600)
 
 
 def test_a_refund_dated_past_tomorrow_waits_and_the_sale_stays(shop: Shop) -> None:
     bill = shop.sell()
     late = shop.refund(bill, [(0, "1")], 400 * DAY)
     shop.push(edited(bill, events=[late], updated_at=at(60)), 60)
-    if gap(shop.rig, bill.id) != "out_of_window":
-        _clear(shop, bill)
+    assert gap(shop.rig, bill.id) == "held: identity_unverified"  # no PIN covers that instant
+    _clear(shop, bill)
     assert gap(shop.rig, bill.id) == "out_of_window"
     assert shop.sales(THU) == (13448, 1)
 

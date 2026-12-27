@@ -225,8 +225,9 @@ def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
         method = methods.get(r.data.payment_id)
         if method is None:
             continue
+        by_the_rule = r.computed == r.data.amount
         rows: dict[str, RefundLineFact] = {}
-        for line_id, qty, share in r.shares if r.computed == r.data.amount else ():
+        for line_id, qty, share in r.shares if by_the_rule else ():
             line, before = lines[line_id], given.get(line_id, 0)
             given[line_id] = before + share
             # the IVA of what is given back so far less what the earlier ones took, so a line
@@ -241,7 +242,7 @@ def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
                 tax=(same.tax if same else 0) - tax,
                 net=(same.net if same else 0) - share,
             )
-        if r.computed == r.data.amount:
+        if by_the_rule:
             tax = sum(x.tax for x in rows.values())
         else:  # no dish to take a rate from: the bill's own share of IVA
             total = order.totals.total

@@ -56,6 +56,8 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
   - A refund the rule does not give (over, once cleared) takes off the money that was given back; its dishes only when their parts add up to that money, so the product mix may then subtract less than the daily sales.
   - A bill merged into another keeps its own refunds, once.
   - Refunds stored before this change are picked up by the hourly job, on the day they were made.
+  - Known limit: a refund of a bill dated before the branch's cut-over is not subtracted, whatever day it was made: Soft Restaurant's data counts that bill, and its Tamal order has no sales facts to take it off.
+  - Sales of $0 or less have no food cost percent nor margin percent, and a dish given back more often than it was sold is not among the most or least sold.
 - Links: #1687, #1679 (`pos-sync.md`, "A dish refunded on a closed bill"), `supabase/migrations/20261227170000_sales_dish_refunds.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/tests/pos/test_sales_facts_refund_db.py`, `supabase/tests/99_sales_dish_refunds.test.sql`.
 
 ### 2026-12-24 · What counts as money lost, each peso once: TM-210
