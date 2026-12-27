@@ -47,6 +47,12 @@ export async function keptSalesSettled(page: Page): Promise<void> {
  * context is closing straight to the server, past every route (#759). Call it before the page
  * loads the app. A test that later cuts the network with a route still gets this 500 for the
  * push, not a network failure: the page answers it before any route sees it.
+ *
+ * The failure says `Retry-After: 0` (#1724). Without it the sync engine waits longer after each
+ * failed push (2 s, 4 s, 8 s... up to 2 minutes): a test that waits for what the tablet pushes
+ * next (a correction, a payment) would wait on that pause, and the pause it hits depends on how
+ * many pushes failed before, so on how fast the runner is. With it the tablet tries again at
+ * every poll (5 s), as it does with nothing failing.
  */
 export async function keepSalesOnTablet(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -62,7 +68,7 @@ export async function keepSalesOnTablet(page: Page): Promise<void> {
       return Promise.resolve(
         new Response(JSON.stringify({ error }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },
         }),
       );
     };

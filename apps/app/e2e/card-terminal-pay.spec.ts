@@ -51,7 +51,8 @@ async function withTerminals(page: Page, terminals: Terminal[]): Promise<void> {
         const error = { code: 'internal', message: 'e2e', message_es: 'e2e', details: [] };
         return new Response(JSON.stringify({ error }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' },
+          // tried again at the next poll, not after a pause that grows (#1724, `keepSalesOnTablet`)
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },
         });
       }
       const response = await send(input, init);
