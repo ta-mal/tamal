@@ -22,6 +22,7 @@ from uuid import UUID
 import psycopg
 import pytest
 from push_rig import Rig
+from reproject_rig import by_count
 from sales_rig import OWNER, audited, gap, on, paid_order, summary, ticket
 
 from mermia_api.pos import (
@@ -233,7 +234,7 @@ def test_the_date_change_commits_with_its_audit_row_and_a_failed_re_count_resume
     _fails_once_at(monkeypatch, orders[10].id)
 
     done = sales_approvals.set_cutover(
-        rig.conn, rig.tenant, rig.here, FIRST, user_id=OWNER, chunk=Chunk(orders=5)
+        rig.conn, rig.tenant, rig.here, FIRST, user_id=OWNER, chunk=by_count(5)
     )
 
     assert done.code == "set" and done.reprojection is not None and done.reprojection.cut
@@ -266,7 +267,7 @@ def test_while_days_go_back_to_sr_no_sr_batch_of_them_applies(
     _fails_once_at(monkeypatch, orders[6].id)
 
     removed = sales_approvals.set_cutover(
-        rig.conn, rig.tenant, rig.here, None, user_id=OWNER, chunk=Chunk(orders=5)
+        rig.conn, rig.tenant, rig.here, None, user_id=OWNER, chunk=by_count(5)
     )
 
     assert removed.code == "set" and _cutover(rig) is None
