@@ -61,6 +61,33 @@ describe('Caja’s list of movements (#1513)', () => {
     expect(rows[1]).not.toContain(S.pos.cash.removeFromDrawer);
   });
 
+  it('shows no amount and no correction on a drop it is told to hide (#1669)', () => {
+    const drop = { ...receipt(1), kind: 'withdrawal' as const, amount: centavos(75000) };
+    const mine = { ...receipt(2), kind: 'withdrawal' as const, amount: centavos(50000) };
+    const html = renderToStaticMarkup(
+      <Ledger
+        desk={{
+          movements: [drop, mine],
+          receivedTwice: new Set(),
+          refused: new Set(),
+          staffNames: new Map(),
+        }}
+        hidden={new Set([drop.id])}
+        labelOf={(code) => code}
+        onCorrect={() => undefined}
+        onRemoveTwice={() => Promise.resolve()}
+      />,
+    );
+    const rows = html.split('data-testid="cash-row"').slice(1);
+    expect(rows[0]).not.toContain('$750.00');
+    expect(rows[0]).toContain(S.pos.cash.dropAmountLater);
+    expect(rows[0]).toContain('data-testid="cash-amount-hidden"');
+    expect(rows[0]).not.toContain(S.pos.cash.correct);
+    expect(rows[1]).toContain('$500.00');
+    expect(rows[1]).toContain(S.pos.cash.correct);
+    expect(rows[1]).not.toContain(S.pos.cash.dropAmountLater);
+  });
+
   it('names the waiter whose cash a receipt took in (#1510)', () => {
     const named = { ...receipt(1), from_staff_id: '00000000-0000-4000-8000-000000000301' };
     const html = renderToStaticMarkup(

@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.143.0** (`API_VERSION` 0.143.0; v0.143.0, 2026-12-26, #1666, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.143.1** (`API_VERSION` 0.143.1; v0.143.1, 2026-12-26, #1669, proposed, recommended
+default "retiro-contado" (keeps design 08 section 6.2's blind count): no field changes, no migration; a new shared vector,
+`blind_drop.json`: while a shift is open, the amount of a drop to the safe someone else made in a drawer is only for someone who
+may reopen (`pos.reopen`), her own drop always (she chose it), a correction of a drop following it; the rule is
+`tamal_pos_core.blind_count.may_see_drop_amount`; minimum app unchanged; v0.143.0, 2026-12-26, #1666, proposed, recommended
 default "conteo-ciego" (keeps design 08 section 6.2's blind count): the report of a shift still open holds what its drawer should
 hold, so `GET /v1/pos/shifts/{id}/report` (a device token, which names nobody) answers an open shift `403` `forbidden`, and
 `GET /v1/shifts/{id}` answers it only to someone who may reopen (`pos.reopen`), `403` to any other reader (support included); a

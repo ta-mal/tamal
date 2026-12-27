@@ -37,7 +37,8 @@ interface Props {
  *
  * #1666 (proposed, recommended default "conteo-ciego"; design 08 section 6.2): for someone who
  * may not see the drawer (a cashier) the sheet keeps the count blind: no "Efectivo en caja
- * ahora", "Todo menos fondo" without its amount (the list of movements shows it once saved), and
+ * ahora", no "Todo menos fondo" (#1669, proposed, "retiro-contado": she counts what she takes
+ * out and picks or types that amount, so the drop is what reached the safe), and
  * no warning while typing (a warning that came and went with the amount would tell the drawer by
  * trying amounts): a drop of more than the drawer held is said in words, with no amount, after
  * it is saved (`onSavedOver`).
@@ -58,8 +59,11 @@ export function SafeDropSheet({
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const otherId = useId();
-  // TODO: #1669 "Todo menos fondo" records expected less float, so a shortage moves to the safe
-  const choices = dropChoices(cashNow, float).map((c) => ({
+  // #1669 (proposed, "retiro-contado"): "Todo menos fondo" only for one who sees the drawer: a
+  // cashier would know the drawer the moment it is saved, and it records the expected cash less
+  // the float, so a shortage would move into the safe; she drops what she counts instead.
+  // TODO: #1674 a manager's "Todo menos fondo" still moves a shortage into the safe
+  const choices = dropChoices(seesCash ? cashNow : null, float).map((c) => ({
     ...c,
     key: c.rest ? 'rest' : String(c.amount),
   }));
@@ -124,7 +128,7 @@ export function SafeDropSheet({
               }}
             >
               {choice.rest ? T.safeDropRest : formatCentavos(choice.amount)}
-              {choice.rest && seesCash && <small>{formatCentavos(choice.amount)}</small>}
+              {choice.rest && <small>{formatCentavos(choice.amount)}</small>}
             </button>
           ))}
         </div>
@@ -147,7 +151,9 @@ export function SafeDropSheet({
             }}
           />
         </div>
-        <p className="cash-note">{T.safeDropHint}</p>
+        <p className="cash-note">
+          {seesCash ? T.safeDropHint : `${T.safeDropCount} ${T.safeDropHint}`}
+        </p>
         {over && seesCash && (
           <p className="alert alert-warning" role="status" data-testid="safe-drop-over">
             {T.safeDropOver(formatCentavos(cashNow))}

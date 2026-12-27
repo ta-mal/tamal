@@ -1750,6 +1750,11 @@ export const S = {
       // in words with no amount, so the count stays blind
       safeDropOverSaved:
         'El retiro fue de más de lo que debería haber en caja. Se guardó y queda marcado en el corte.',
+      // DECISION (proposed, recommended default, 2026-12-26, #1669 "retiro-contado"): a cashier
+      // drops what she counts (no "Todo menos fondo"), and a drop someone else made in her
+      // drawer shows her no amount until the count
+      safeDropCount: 'Cuenta lo que sacas y elige o escribe esa cantidad.',
+      dropAmountLater: 'El monto se ve en el corte.',
       // DECISION (proposed, recommended default, 2026-12-24, #1449 "entrega-caja"): the cash a
       // waiter takes at the table is handed over to the cashier, who receives it here; until then
       // it is not in the drawer's count and not a shortage.

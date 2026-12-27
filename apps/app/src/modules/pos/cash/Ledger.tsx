@@ -26,8 +26,14 @@ export function Ledger(props: {
   onCorrect: (movement: CashMovement) => void;
   /** #1508: "Quitar de este cajón" on a receipt another drawer also took: one tap. */
   onRemoveTwice: (movement: CashMovement) => Promise<unknown>;
+  /**
+   * #1669 (proposed, "retiro-contado"): the movements whose amount the person may not see
+   * (`hiddenDropAmounts`): shown with no amount and no "Corregir", "El monto se ve en el corte".
+   */
+  hidden?: ReadonlySet<string>;
 }) {
   const { movements, receivedTwice, refused, staffNames } = props.desk;
+  const hidden = props.hidden ?? new Set<string>();
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -73,6 +79,7 @@ export function Ledger(props: {
                   <i> {T.fromWaiter(staffNames.get(m.from_staff_id) ?? '')}</i>
                 )}
                 {m.note != null && <i> {m.note}</i>}
+                {hidden.has(m.id) && <i> {T.dropAmountLater}</i>}
                 {receivedTwice.has(m.id) && (
                   // #1496: another drawer received the same cash of a closed corte
                   <span className="cash-twice" role="status" data-testid="cash-twice">
@@ -101,14 +108,22 @@ export function Ledger(props: {
                   </span>
                 )}
               </span>
-              <span className="cash-amount">
-                {m.kind === 'correction'
-                  ? `${m.amount > 0 ? '+' : ''}${formatCentavos(m.amount)}`
-                  : formatCentavos(m.amount)}
-              </span>
+              {hidden.has(m.id) ? (
+                <span className="cash-amount" data-testid="cash-amount-hidden" aria-hidden="true">
+                  —
+                </span>
+              ) : (
+                <span className="cash-amount">
+                  {m.kind === 'correction'
+                    ? `${m.amount > 0 ? '+' : ''}${formatCentavos(m.amount)}`
+                    : formatCentavos(m.amount)}
+                </span>
+              )}
               {/* #1502: a write-off is in no drawer, so it has no correction; nor has a
-                  movement the server refused (#1513), nor (#1576) a payout of card tips */}
-              {m.kind !== 'correction' &&
+                  movement the server refused (#1513), nor (#1576) a payout of card tips, nor
+                  (#1669) a drop whose amount is hidden (the correction sheet shows it) */}
+              {!hidden.has(m.id) &&
+              m.kind !== 'correction' &&
               m.kind !== 'write_off' &&
               m.kind !== 'tip_payout' &&
               !refused.has(m.id) ? (

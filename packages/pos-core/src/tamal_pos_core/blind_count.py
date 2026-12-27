@@ -28,3 +28,14 @@ def may_see_drawer_cash(permissions: Iterable[Permission | str], *, counted: boo
     if counted:
         return True
     return any(str(p) == SEES_OPEN_DRAWER.value for p in permissions)
+
+
+def may_see_drop_amount(
+    permissions: Iterable[Permission | str], *, counted: bool, own: bool
+) -> bool:
+    """#1669 (proposed, recommended default "retiro-contado"): True when a holder of
+    `permissions` may see the amount of a drop to the safe in a shift's drawer. A drop of "all
+    but the float" (only offered to who may see the drawer) tells what the drawer held, so a drop
+    someone else made (`own` false) is shown by `may_see_drawer_cash`; her own drop she chose
+    herself, so it tells her nothing and she always sees it. Its corrections follow it."""
+    return own or may_see_drawer_cash(permissions, counted=counted)
