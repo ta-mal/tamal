@@ -244,6 +244,9 @@ class PosState:
                 for _, m in self.cash.values()
                 if is_cross_receipt(m) or m.kind is CashMovementKind.correction
             },
+            # #1689: a dish refund paid from a shift the mock does not hold is `sync_conflict`
+            # (the merge adds every shift of the location it is given or merges)
+            refund_shifts=frozenset(),
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,

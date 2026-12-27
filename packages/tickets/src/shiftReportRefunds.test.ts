@@ -60,6 +60,16 @@ describe('dish refunds on the printed corte (#1679)', () => {
     expect(text).toContain('Y 2 más sin listar');
   });
 
+  // #1689 (proposed): a refund the server could not prove a manager allowed (the PIN did not
+  // check for its money, or nobody with pos.void) reads as clean no longer.
+  it('says "revisar" for a refund no manager’s PIN was proven for', () => {
+    const text = printed({
+      dish_refunds: centavos(3000),
+      dish_refund_items: [{ ...ROW, method: 'cash', unverified: true }],
+    });
+    expect(text).toMatch(/D-0001 Efectivo\s+\$30\.00\n\s+revisar/);
+  });
+
   it('prints nothing on a corte with none (or one from before v0.151.0)', () => {
     expect(printed({})).not.toContain('Devoluciones');
     expect(printed({ dish_refunds: centavos(0), dish_refund_items: [] })).not.toContain(

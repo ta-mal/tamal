@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { eventAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { dishRefundAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
@@ -121,15 +121,24 @@ describe('giving back a dish of a closed bill (#1679)', () => {
         cycle: 0,
       },
     });
-    const message = eventAuthorizationMessage(
+    // #1689: the proof signs this refund's money, dishes, drawer and reason (message v4)
+    const message = dishRefundAuthorizationMessage(
       MANAGER,
       WHO.deviceId,
       event?.id ?? '',
       Date.parse(event?.at ?? ''),
-      'dish_refunded',
-      closed.id,
-      0,
+      {
+        orderId: closed.id,
+        cycle: 0,
+        paymentId: payOf('card'),
+        shiftId: SHIFT.id,
+        items: [{ line_id: agua, qty: '1' }],
+        amount: 3000,
+        tip: 0,
+        reasonCode: 'no_llego',
+      },
     );
+    expect(message.split('\n').slice(10)).toEqual(['3000', '0', `${agua}:1`, 'no_llego']);
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
     // on the disk, waiting to be pushed, and the rule reads it as standing

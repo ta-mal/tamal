@@ -232,6 +232,12 @@ class PushContext:
     """Shifts that were closed on the server before this push, by id. `merge_push` adds the
     closed ones among the stored shifts it is given."""
 
+    refund_shifts: Collection[UUID] | None = None
+    """#1689 (proposed): shifts of the location the server holds, among those the dish refunds
+    of the push's orders (and of their stored copies) name. `merge_push` adds the stored shifts
+    it is given and the shifts the push merges. A readable refund naming a shift not here flags
+    its order `sync_conflict` (`dish_refund.unknown_refund_shift`). None: not checked."""
+
     device_id: UUID
     """The device of the token, never the one the push names. A push or a PIN session of
     another device is rejected `wrong_device`."""
