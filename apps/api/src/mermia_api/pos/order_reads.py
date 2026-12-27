@@ -39,6 +39,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
+from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.tip_payout import is_tip_payout
@@ -154,6 +155,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
+# #1679 (proposed): also the location's orders of a business date up to `REFUND_REACH_DAYS`
+# before the shift's (and a day after) with a dish refund (`dish_refunded`) whose `shift_id` is
+# this shift, or a closed shift of its register the refund came after (its drawer may be this
+# one, `shifts.drawer_at`): `tamal_pos_core.dish_refunds_of` decides.
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
                     where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""
@@ -191,6 +196,17 @@ with s as (
                 where y.tenant_id = o.tenant_id and y.order_id = o.id and y.at_table
                   and y.reversal_device_id = s.device_id and y.reversal_at >= s.opened_at
                   and y.reversal_at <= coalesce(s.closed_at, 'infinity'::timestamptz))
+  union
+  select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
+  where o.location_id = s.location_id
+    and o.business_date between s.business_date - {REFUND_REACH_DAYS} and s.business_date + 1
+    and exists (select 1 from public.pos_order_event e
+                join public.pos_shift z on z.tenant_id = e.tenant_id
+                  and z.id::text = e.data ->> 'shift_id'
+                where e.tenant_id = o.tenant_id and e.order_id = o.id
+                  and e.kind = 'dish_refunded'
+                  and z.location_id = s.location_id and z.device_id = s.device_id
+                  and (z.id = s.id or (z.closed_at is not null and e.at > z.closed_at)))
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id and o.business_date = s.business_date

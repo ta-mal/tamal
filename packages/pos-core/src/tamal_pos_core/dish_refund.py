@@ -1,0 +1,284 @@
+"""#1679 (proposed, recommended default "devolver-platillo"): a dish refunded on a closed bill.
+
+"Devolver un platillo" adds a `dish_refunded` event (`tamal_contracts.pos.DishRefundData`): the
+dishes, the payment the money goes back on, the drawer that pays it, the amount the device worked
+out and, if the cashier chose it, the payment's whole tip. The bill stays closed and nothing is
+rewritten: the refund is a fact added by id, and every number here is read from the merged
+document, so any order of arrival ends the same.
+
+- **Amount** (`refund_amount`): each dish's line `amounts.net` (its price with IVA, less its
+  share of every discount) shared by unit as a split shares centavos (`money.split_evenly`: the
+  first units take the leftover centavos), the units taken in the order of the line's refunds by
+  (`at` to the millisecond, then id). Integers only, nothing rounded. A line sold by weight, or
+  with a fractional quantity, is refunded whole (its whole `net`).
+- **Over** (`standing_refunds`): a refund that names an unknown, voided or replaced dish, more of
+  a dish than is left of it, an unknown or reversed payment, more than is left on its payment
+  (amount plus tip, less the earlier refunds on it), a tip that is not the payment's whole tip
+  (or one already given back), or an `amount` that is not the rule's. It is stored and counted as
+  given (the money went); `refunds_off` makes the order `sync_conflict`, for a person.
+- **Money** (`drawer_refunds`): the drawer that paid it is the shift its `shift_id` names, as a
+  payment's (`shifts.drawer_of`'s rule): a cash one leaves that drawer with its tip; a card one
+  was given back on the terminal.
+
+Pure: no clock, no database. The app's twin is `apps/app/src/local/dishRefund.ts`; both pass the
+shared vectors in `packages/api-contracts/vectors/dish_refund.json`.
+"""
+
+import datetime as dt
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import ValidationError
+
+from tamal_contracts.money import counts, split_evenly
+from tamal_contracts.pin import instant_ms
+from tamal_contracts.pos import (
+    DishRefund,
+    DishRefundData,
+    Order,
+    OrderEvent,
+    OrderEventKind,
+    PaymentMethod,
+)
+
+REFUND_REACH_DAYS = 7
+"""#1679 (proposed): the server's corte reads the dish refunds of bills of a business date up to
+this many days before its shift's (and a day after): a refund of an older bill is stored and
+counted on the bill, but no drawer's corte lists it."""
+
+
+@dataclass(frozen=True)
+class LineFact:
+    """What the rule reads of a line: its quantity, its `amounts.net`, and whether it counts."""
+
+    qty: Decimal
+    net: int
+    live: bool
+
+
+@dataclass(frozen=True)
+class PaymentFact:
+    """What the rule reads of a payment: its amount and tip, and whether it was reversed."""
+
+    amount: int
+    tip: int
+    reversed: bool
+
+
+@dataclass(frozen=True)
+class Asked:
+    """One refund as the device wrote it (`DishRefundData`, with its event's id and `at`)."""
+
+    id: str
+    at_ms: int
+    payment_id: str
+    items: tuple[tuple[str, Decimal], ...]
+    amount: int
+    tip: int
+
+
+@dataclass(frozen=True)
+class Worked:
+    """What the rule gives one refund: its amount by the rule, and whether it went over."""
+
+    id: str
+    computed: int
+    over: bool
+
+
+def _whole(value: Decimal) -> bool:
+    return value == value.to_integral_value()
+
+
+def unit_share(line: LineFact, done: Decimal, qty: Decimal) -> int | None:
+    """What `qty` of `line` is worth, after `done` of it was refunded: the units from `done` on of
+    the line's `net` split evenly by unit (the first units take the leftover centavos), or the
+    whole `net` for a line sold by weight or with a fractional quantity, refunded whole. None:
+    not a refund the line allows (voided or replaced, nothing asked, more than is left, a part of
+    a unit, or a part of a weighed line)."""
+    if not line.live or qty <= 0 or done + qty > line.qty:
+        return None
+    if _whole(line.qty) and _whole(qty) and _whole(done):
+        parts = split_evenly(line.net, int(line.qty))
+        return sum(parts[int(done) : int(done + qty)])
+    if done == 0 and qty == line.qty:
+        return line.net
+    return None
+
+
+def work_out(
+    lines: Mapping[str, LineFact], payments: Mapping[str, PaymentFact], asked: Iterable[Asked]
+) -> list[Worked]:
+    """Each refund's amount by the rule and whether it went over, in the order of (`at_ms`, id).
+    What a refund that went over asked of a dish is not taken from that dish, so a later honest
+    one still finds it; its money is taken from its payment (it was given back)."""
+    done: dict[str, Decimal] = {}
+    left = {pid: 0 if p.reversed else p.amount + p.tip for pid, p in payments.items()}
+    tips_back: set[str] = set()
+    worked: list[Worked] = []
+    for r in sorted(asked, key=lambda a: (a.at_ms, a.id)):
+        over = False
+        computed = 0
+        took: dict[str, Decimal] = {}
+        for line_id, qty in r.items:
+            line = lines.get(line_id)
+            before = done.get(line_id, Decimal(0)) + took.get(line_id, Decimal(0))
+            share = None if line is None else unit_share(line, before, qty)
+            if share is None:
+                over = True
+                continue
+            computed += share
+            took[line_id] = took.get(line_id, Decimal(0)) + qty
+        pay = payments.get(r.payment_id)
+        if pay is None:
+            over = True
+        else:
+            if r.tip not in (0, pay.tip) or (r.tip > 0 and r.payment_id in tips_back):
+                over = True
+            if r.amount + r.tip > left[r.payment_id]:
+                over = True
+            left[r.payment_id] = max(0, left[r.payment_id] - r.amount - r.tip)
+            if r.tip > 0:
+                tips_back.add(r.payment_id)
+        if r.amount != computed:
+            over = True
+        if not over:
+            for line_id, qty in took.items():
+                done[line_id] = done.get(line_id, Decimal(0)) + qty
+        worked.append(Worked(id=r.id, computed=computed, over=over))
+    return worked
+
+
+def refund_data(event: OrderEvent) -> DishRefundData | None:
+    """The refund a `dish_refunded` event says, or None: another kind, or `data` the contract
+    does not read (stored as sent, and the order is `sync_conflict`)."""
+    if event.kind is not OrderEventKind.dish_refunded:
+        return None
+    try:
+        return DishRefundData.model_validate(event.data)
+    except ValidationError:
+        return None
+
+
+@dataclass(frozen=True)
+class Refund:
+    """A standing dish refund of an order: its event, what it says, and the rule's view of it."""
+
+    event: OrderEvent
+    data: DishRefundData
+    computed: int
+    over: bool
+
+
+def _facts(order: Order) -> tuple[dict[str, LineFact], dict[str, PaymentFact]]:
+    lines = {
+        str(line.id): LineFact(qty=line.qty, net=line.amounts.net, live=counts(line))
+        for line in order.lines
+    }
+    payments = {
+        str(pay.id): PaymentFact(amount=pay.amount, tip=pay.tip, reversed=pay.reversal is not None)
+        for pay in order.payments
+    }
+    return lines, payments
+
+
+def _asked(event: OrderEvent, data: DishRefundData) -> Asked:
+    return Asked(
+        id=str(event.id),
+        at_ms=instant_ms(event.at),
+        payment_id=str(data.payment_id),
+        items=tuple((str(item.line_id), item.qty) for item in data.items),
+        amount=data.amount,
+        tip=data.tip,
+    )
+
+
+def standing_refunds(order: Order) -> list[Refund]:
+    """The order's dish refunds that the contract reads, by (`at` to the millisecond, id), each
+    with the rule's amount and whether it went over."""
+    parsed = [(e, d) for e in order.events if (d := refund_data(e)) is not None]
+    lines, payments = _facts(order)
+    worked = {w.id: w for w in work_out(lines, payments, (_asked(e, d) for e, d in parsed))}
+    out = [
+        Refund(event=e, data=d, computed=worked[str(e.id)].computed, over=worked[str(e.id)].over)
+        for e, d in parsed
+    ]
+    return sorted(out, key=lambda r: (instant_ms(r.event.at), str(r.event.id)))
+
+
+def refunds_off(order: Order) -> bool:
+    """A dish refund does not fit the bill: unreadable, or over (`standing_refunds`). The server
+    stores it and flags the order `sync_conflict` (`flags.needs_a_person`)."""
+    events = [e for e in order.events if e.kind is OrderEventKind.dish_refunded]
+    if not events:
+        return False
+    if any(refund_data(e) is None for e in events):
+        return True
+    return any(r.over for r in standing_refunds(order))
+
+
+def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | None:
+    """What a new refund of `items` is worth on `order` after its standing refunds (a device asks
+    this before it writes one), or None when the dishes do not allow it."""
+    lines, _ = _facts(order)
+    done: dict[str, Decimal] = {}
+    for r in standing_refunds(order):
+        if not r.over:
+            for item in r.data.items:
+                key = str(item.line_id)
+                done[key] = done.get(key, Decimal(0)) + item.qty
+    total = 0
+    for line_id, qty in items:
+        key = str(line_id)
+        line = lines.get(key)
+        share = None if line is None else unit_share(line, done.get(key, Decimal(0)), qty)
+        if share is None:
+            return None
+        total += share
+        done[key] = done.get(key, Decimal(0)) + qty
+    return total
+
+
+def tip_refunded_at(order: Order, payment_id: UUID) -> dt.datetime | None:
+    """When the payment's tip was first given back by a dish refund (by `at`, then id), or None."""
+    for r in standing_refunds(order):
+        if r.data.payment_id == payment_id and r.data.tip > 0:
+            return r.event.at
+    return None
+
+
+def drawer_refunds(
+    orders: Iterable[Order], shift_id: UUID, drawer: Callable[[UUID, dt.datetime], UUID]
+) -> list[DishRefund]:
+    """The dish refunds of `orders` whose drawer is `shift_id`: `drawer(data.shift_id, at)`, the
+    payment rule the caller passes (`shifts.drawer_at`), by (`at` to the millisecond, id). One
+    whose payment is not on its order pays from no drawer (it is `sync_conflict`)."""
+    rows: list[DishRefund] = []
+    for order in orders:
+        methods = {pay.id: pay.method for pay in order.payments}
+        for r in standing_refunds(order):
+            method = methods.get(r.data.payment_id)
+            if method is None or drawer(r.data.shift_id, r.event.at) != shift_id:
+                continue
+            rows.append(
+                DishRefund(
+                    order_id=order.id,
+                    folio=order.folio,
+                    event_id=r.event.id,
+                    payment_id=r.data.payment_id,
+                    method=method,
+                    amount=r.data.amount,
+                    tip=r.data.tip,
+                    authorized_by=r.event.authorized_by,
+                    at=r.event.at,
+                    over=r.over,
+                )
+            )
+    return sorted(rows, key=lambda d: (instant_ms(d.at), str(d.event_id)))
+
+
+def cash_out(rows: Iterable[DishRefund]) -> int:
+    """What the cash ones among `rows` took from the drawer: amount and tip."""
+    return sum(r.amount + r.tip for r in rows if r.method is PaymentMethod.cash)

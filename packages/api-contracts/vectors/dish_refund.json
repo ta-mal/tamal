@@ -1,0 +1,161 @@
+{
+  "about": "#1679 (proposed, recommended default \"devolver-platillo\"): a dish refunded on a closed bill. Each case gives the lines (qty, amounts.net, whether the line counts), the payments (amount, tip, reversed) and the refunds as devices wrote them; `expected` is each refund's amount by the rule and whether it went over, in the order of (at_ms, id). tamal_pos_core.dish_refund.work_out and apps/app/src/local/dishRefund.ts workOut must both give it.",
+  "cases": [
+    {
+      "name": "one Coca-Cola of two, its 10% discount and IVA inside the line's net",
+      "lines": {
+        "coca": { "qty": "2", "net": 5400, "live": true },
+        "quesadilla": { "qty": "2", "net": 9600, "live": true }
+      },
+      "payments": { "card": { "amount": 7500, "tip": 750, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["coca", "1"]], "amount": 2700, "tip": 0 }
+      ],
+      "expected": [{ "id": "r1", "computed": 2700, "over": false }]
+    },
+    {
+      "name": "the leftover centavo goes to the first units, like an even split",
+      "lines": { "agua": { "qty": "3", "net": 1000, "live": true } },
+      "payments": { "cash": { "amount": 1000, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r3", "at_ms": 3000, "payment_id": "cash", "items": [["agua", "1"]], "amount": 333, "tip": 0 },
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["agua", "1"]], "amount": 334, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["agua", "1"]], "amount": 333, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 334, "over": false },
+        { "id": "r2", "computed": 333, "over": false },
+        { "id": "r3", "computed": 333, "over": false }
+      ]
+    },
+    {
+      "name": "two units at once, then the last one takes what is left",
+      "lines": { "taco": { "qty": "3", "net": 10000, "live": true } },
+      "payments": { "card": { "amount": 10000, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "a", "at_ms": 500, "payment_id": "card", "items": [["taco", "2"]], "amount": 6667, "tip": 0 },
+        { "id": "b", "at_ms": 900, "payment_id": "card", "items": [["taco", "1"]], "amount": 3333, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "a", "computed": 6667, "over": false },
+        { "id": "b", "computed": 3333, "over": false }
+      ]
+    },
+    {
+      "name": "same millisecond: the lower id goes first",
+      "lines": { "agua": { "qty": "3", "net": 1000, "live": true } },
+      "payments": { "cash": { "amount": 1000, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "b", "at_ms": 1000, "payment_id": "cash", "items": [["agua", "1"]], "amount": 333, "tip": 0 },
+        { "id": "a", "at_ms": 1000, "payment_id": "cash", "items": [["agua", "1"]], "amount": 334, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "a", "computed": 334, "over": false },
+        { "id": "b", "computed": 333, "over": false }
+      ]
+    },
+    {
+      "name": "two devices refund the same last dish: the later one is over and takes nothing of the dish",
+      "lines": { "coca": { "qty": "1", "net": 3000, "live": true } },
+      "payments": { "cash": { "amount": 9000, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "x", "at_ms": 2000, "payment_id": "cash", "items": [["coca", "1"]], "amount": 3000, "tip": 0 },
+        { "id": "w", "at_ms": 1000, "payment_id": "cash", "items": [["coca", "1"]], "amount": 3000, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "w", "computed": 3000, "over": false },
+        { "id": "x", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "more than is left on the payment is over, never refused",
+      "lines": { "coca": { "qty": "2", "net": 6000, "live": true } },
+      "payments": { "card": { "amount": 4500, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3000, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3000, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 3000, "over": false },
+        { "id": "r2", "computed": 3000, "over": true }
+      ]
+    },
+    {
+      "name": "the tip given back too: all of it, once",
+      "lines": { "coca": { "qty": "2", "net": 6000, "live": true } },
+      "payments": { "card": { "amount": 7500, "tip": 750, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3000, "tip": 750 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3000, "tip": 750 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 3000, "over": false },
+        { "id": "r2", "computed": 3000, "over": true }
+      ]
+    },
+    {
+      "name": "a part of the tip is over",
+      "lines": { "coca": { "qty": "2", "net": 6000, "live": true } },
+      "payments": { "card": { "amount": 7500, "tip": 750, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3000, "tip": 300 }
+      ],
+      "expected": [{ "id": "r1", "computed": 3000, "over": true }]
+    },
+    {
+      "name": "an amount that is not the rule's is over",
+      "lines": { "coca": { "qty": "2", "net": 6000, "live": true } },
+      "payments": { "card": { "amount": 7500, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3500, "tip": 0 }
+      ],
+      "expected": [{ "id": "r1", "computed": 3000, "over": true }]
+    },
+    {
+      "name": "a reversed payment, an unknown payment and a voided dish are over",
+      "lines": {
+        "coca": { "qty": "2", "net": 6000, "live": true },
+        "flan": { "qty": "1", "net": 4000, "live": false }
+      },
+      "payments": { "card": { "amount": 7500, "tip": 0, "reversed": true } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["coca", "1"]], "amount": 3000, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "nope", "items": [["coca", "1"]], "amount": 3000, "tip": 0 },
+        { "id": "r3", "at_ms": 3000, "payment_id": "card", "items": [["flan", "1"]], "amount": 0, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 3000, "over": true },
+        { "id": "r2", "computed": 3000, "over": true },
+        { "id": "r3", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "a dish sold by weight is refunded whole; a part of it is over",
+      "lines": {
+        "arrachera": { "qty": "0.75", "net": 26250, "live": true },
+        "costilla": { "qty": "1.5", "net": 30000, "live": true }
+      },
+      "payments": { "cash": { "amount": 56250, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["arrachera", "0.75"]], "amount": 26250, "tip": 0 },
+        { "id": "r2", "at_ms": 2000, "payment_id": "cash", "items": [["costilla", "1"]], "amount": 20000, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 26250, "over": false },
+        { "id": "r2", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "two dishes in one refund",
+      "lines": {
+        "coca": { "qty": "2", "net": 5400, "live": true },
+        "quesadilla": { "qty": "2", "net": 9601, "live": true }
+      },
+      "payments": { "cash": { "amount": 15001, "tip": 0, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 1000, "payment_id": "cash", "items": [["coca", "1"], ["quesadilla", "1"]], "amount": 7501, "tip": 0 }
+      ],
+      "expected": [{ "id": "r1", "computed": 7501, "over": false }]
+    }
+  ]
+}
