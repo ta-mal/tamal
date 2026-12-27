@@ -44,6 +44,7 @@ function movementBlocks(
   // The amount as the document holds it: positive for an entry, an exit or a withdrawal (the
   // word says which), and signed for a correction.
   const blocks: TicketBlock[] = [row(label, formatCentavos(movement.amount))];
+  // TODO: #1696 print this note on one line (`oneLine`), as the corte's cases do
   const note = movement.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(`   ${paper.shift.note(note)}`));
   // The report names its own people: a device's list may lack someone who left.
