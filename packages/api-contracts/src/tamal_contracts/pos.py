@@ -834,7 +834,9 @@ class SyncFlag(StrEnum):
     # arrives before the server holds its payments gets neither of the first two; the tip it
     # names is still paid only to its own waiter. A second payout of a tip another standing
     # payout names (one not flagged `tip_not_theirs`) is `duplicate_hand_in`, whoever holds the
-    # table now.
+    # table now. Since v0.176.0, #1758 (proposed, "pago-sin-corregir"): `tip_amount_mismatch` also
+    # marks a `correction` whose target the server holds is a payout (or such a correction); a
+    # payout is never corrected, so any correction of one, flagged or not, is in no drawer.
     tip_not_theirs = "tip_not_theirs"
     tip_amount_mismatch = "tip_amount_mismatch"
     tip_paid_self = "tip_paid_self"

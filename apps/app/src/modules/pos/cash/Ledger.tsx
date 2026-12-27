@@ -2,6 +2,7 @@ import type { CashMovement } from '@tamal/api-client';
 import { useRef, useState } from 'react';
 import { isSafeDrop } from '../../../local/safeDrop';
 import type { CashDesk } from '../../../local/shiftStore';
+import { payoutCorrections } from '../../../local/tipPayout';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 
@@ -34,6 +35,7 @@ export function Ledger(props: {
 }) {
   const { movements, receivedTwice, refused, staffNames } = props.desk;
   const hidden = props.hidden ?? new Set<string>();
+  const payoutFixes = payoutCorrections(movements);
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -100,6 +102,12 @@ export function Ledger(props: {
                         {error}
                       </span>
                     )}
+                  </span>
+                )}
+                {payoutFixes.has(m.id) && (
+                  // #1758 (proposed, "pago-sin-corregir"): another tablet's correction of a payout
+                  <span className="cash-refused" role="status" data-testid="cash-payout-fix">
+                    {T.payoutFixIgnored}
                   </span>
                 )}
                 {refused.has(m.id) && (
