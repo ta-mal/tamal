@@ -8,7 +8,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { billBalance, type CreditShare, creditShares, lineShares } from '@tamal/money';
+import { billBalance, type CreditShare, creditShares, shareParts } from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
   formatCentavos,
@@ -108,7 +108,7 @@ function header(input: BillInput, title: string, when: string): TicketBlock[] {
   return blocks;
 }
 
-/** #1618: a check's part of a dish checks share, as `@tamal/money`'s `lineShares` gives it. */
+/** #1618: a check's part of a dish checks share, as `@tamal/money`'s `shareParts` gives it. */
 interface SharePart {
   parts: number;
   total: number;
@@ -237,8 +237,10 @@ function build(input: BillInput, paid: boolean): Ticket {
   // #1618: a dish some checks share prints on each of their bills, with that check's part.
   const parts = new Map<string, SharePart>();
   if (check !== undefined && !equal) {
+    // #1695: the dishes the same checks share are one pool, so a check's parts add up to it.
+    const pooled = shareParts(order.lines ?? [], order.checks);
     for (const line of allLines) {
-      const part = lineShares(line, order.checks).find((each) => each.checkId === check.id);
+      const part = pooled.get(line.id)?.find((each) => each.checkId === check.id);
       if (part !== undefined) parts.set(line.id, part);
     }
   }

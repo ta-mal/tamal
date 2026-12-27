@@ -210,6 +210,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* #1695 "Juntar cuentas": a dashed chip at the end of the Cuenta row, and once tapped the
+   row's confirm ("Dividir entre 4 · $55.00 c/u") under it, wide, with Cancelar beside it. */
+.pos-pay .pos-chip.pos-join {
+  border-style: dashed;
+  font-weight: 600;
+}
+.pos-join-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pos-join-row .btn-primary {
+  flex: 1 1 auto;
+}
+.pos-join-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
 /* #1136: the cash buttons pay on their own tap, so they are big and one row (design 6.1). */
 /* D22: "Dividir el pago" and its chips sit under the amount; the label shares the row. */
 .pos-divide {

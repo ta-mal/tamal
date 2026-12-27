@@ -342,7 +342,8 @@ first:
   needs many taps anyway.
 
 All three write the split as one action (contract 5.3.5). Once any payment exists the split is
-fixed, as today.
+fixed, as today; the checks not paid yet can still be joined to split equally from Cobrar
+(§6.1, "Juntar asientos", #1695).
 
 Design addition (#1621, waiter loop r14, proposed, recommended default; not in the approved
 design): after two tables are joined, every round and dish says where it came from ("Ronda de
@@ -493,6 +494,15 @@ bottom:
    **Cobrar $473.00** works with it empty, and the corte lists card payments without one.
    **Transfer / other:** the reference pad is open and focused (no field to tap first), 4 digits,
    then **Cobrar**; transfer still requires it.
+
+Design addition (#1695, waiter loop r26, proposed, recommended default "agrupar-asientos"; not in
+the approved design): when two or more checks of a split by seat or by dish still owe and have no
+payment, the check chips end with a dashed **Juntar asientos** ("Juntar cuentas" when they are
+not all seats). It picks every such check at once (a tap leaves one out or puts it back) and
+**Dividir entre 4 · $55.00 c/u** splits what they owe in equal parts, even after other seats
+paid: Cobrar, Juntar asientos, Dividir entre 4 = 3 taps, then each guest pays their part by any
+method. A paid check never joins and keeps what it paid. Once a payment stands, "Ver división"
+points here instead of the old dead end.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
