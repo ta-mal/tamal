@@ -35,7 +35,7 @@ def day(world: tuple[Rig, Pairing]) -> Day:
     return push_day(*world)
 
 
-def _mesa1(day: Day, shift: p.Shift, boss: UUID) -> p.Order:
+def _mesa1(day: Day, shift: p.Shift, boss: UUID, giver: UUID) -> p.Order:
     rig, tablet = day.rig, day.centro
     check = uuid4()
     beers = rig.line(tablet, check, boss, price=4500, qty="4", t=10)
@@ -49,7 +49,7 @@ def _mesa1(day: Day, shift: p.Shift, boss: UUID) -> p.Order:
     )  # fmt: skip
     staff_meal = p.Discount(
         kind=p.DiscountKind.percent, percent=Decimal("50"), reason_code="staff_meal", at=at(13),
-        by=boss,
+        by=giver,
     )  # fmt: skip
     mesa1 = rig.order(
         tablet, boss, [beers, tacos], check=check, t=10, table_label="Mesa 1", discount=staff_meal
@@ -66,11 +66,13 @@ def _mesa1(day: Day, shift: p.Shift, boss: UUID) -> p.Order:
     return mesa1
 
 
-def _assert_listed(report: p.ShiftReport, mesa1: p.Order, boss: UUID, cashier: UUID) -> None:
+def _assert_listed(
+    report: p.ShiftReport, mesa1: p.Order, boss: UUID, giver: UUID, cashier: UUID
+) -> None:
     # 4 beers $180.00 and one of 2 tacos $28.00 free; 50 % of the $208.00 left
     mine = [d for d in report.discount_items if d.order_id == mesa1.id]
     assert [(d.folio, d.table_label, d.line_id, d.percent, d.amount, d.by) for d in mine] == [
-        (mesa1.folio, "Mesa 1", None, Decimal("50"), 10400, boss)
+        (mesa1.folio, "Mesa 1", None, Decimal("50"), 10400, giver)
     ]
     assert [(d.reason_code, d.authorized_by, d.at) for d in mine] == [("staff_meal", None, at(13))]
     comped = [c for c in report.courtesy_items if c.order_id == mesa1.id]
@@ -86,27 +88,27 @@ def _assert_listed(report: p.ShiftReport, mesa1: p.Order, boss: UUID, cashier: U
     assert ("queja", 1, 2800) in [
         (r.reason_code, r.count, r.amount) for r in report.courtesy_reasons
     ]
-    # every person a row names is named, from the staff table
-    assert {boss, cashier} <= set(report.staff_names)
+    # every person a row names is named, from the staff table: `giver` only gave the bill's
+    assert {boss, giver, cashier} <= set(report.staff_names)
 
 
 def test_the_counted_corte_lists_each_discount_and_names_its_people(day: Day) -> None:
-    boss = day.rig.person("manager")
-    mesa1 = _mesa1(day, day.shift, boss)
+    boss, giver = day.rig.person("manager"), day.rig.person("manager")
+    mesa1 = _mesa1(day, day.shift, boss, giver)
     answer = day.device_get(day.centro, f"/v1/pos/shifts/{day.shift.id}/report")
     assert answer.status_code == 200, answer.text
-    _assert_listed(p.ShiftReport.model_validate(answer.json()), mesa1, boss, day.cashier)
+    _assert_listed(p.ShiftReport.model_validate(answer.json()), mesa1, boss, giver, day.cashier)
     # the back office reads the same report
     office = day.user_get(OWNER, f"/v1/shifts/{day.shift.id}")
     assert office.json() == answer.json()
 
 
 def test_an_open_drawers_discounts_are_only_for_someone_who_may_reopen(day: Day) -> None:
-    boss = day.rig.person("manager")
+    boss, giver = day.rig.person("manager"), day.rig.person("manager")
     shift = a_shift(day.centro, day.shift.location_id, day.cashier, closed=False)
     answer = day.rig.push(day.centro, shifts=[shift], sent=SENT)
     assert [r.code for r in answer.results] == [None], answer
-    mesa1 = _mesa1(day, shift, boss)
+    mesa1 = _mesa1(day, shift, boss, giver)
     path = f"/v1/shifts/{shift.id}"
     device = day.device_get(day.centro, f"/v1/pos/shifts/{shift.id}/report")
     assert device.status_code == 403 and "discount_items" not in device.text
@@ -116,4 +118,4 @@ def test_an_open_drawers_discounts_are_only_for_someone_who_may_reopen(day: Day)
         assert "discount_reasons" not in refused.text and "staff_meal" not in refused.text
     seen = day.user_get(MANAGER, path)
     assert seen.status_code == 200, seen.text
-    _assert_listed(p.ShiftReport.model_validate(seen.json()), mesa1, boss, day.cashier)
+    _assert_listed(p.ShiftReport.model_validate(seen.json()), mesa1, boss, giver, day.cashier)

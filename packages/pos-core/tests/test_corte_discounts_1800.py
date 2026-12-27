@@ -16,6 +16,7 @@ from test_shift_report import NAMES
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SHIFT_REPORT_LIST_MAX
+from tamal_pos_core.corte_discounts import discount_people
 from tamal_pos_core.shift_report import shift_report
 
 S1 = uid(8, 1)
@@ -130,6 +131,14 @@ def test_a_courtesy_on_some_units_is_a_courtesy_with_its_units_and_its_table() -
     ]  # fmt: skip
     # the comped Gringa is never a discount row as well
     assert all(d.kind is not p.DiscountKind.courtesy for d in report.discount_items)
+
+
+def test_the_server_names_whoever_gave_or_allowed_a_discount() -> None:
+    """The server reads names only for the people it is told (`read_shift_report`)."""
+    giver = uid(30, 1)
+    mesa = _closed(7, [_sent(line(1, 10000, device=7))], 5000, discount=STAFF_MEAL)
+    mesa = mesa.model_copy(update={"discount": STAFF_MEAL.model_copy(update={"by": giver})})
+    assert discount_people([*_day(), mesa]) == {MANAGER, WAITER, giver}
 
 
 def test_a_voided_dish_or_an_open_bill_gives_no_row() -> None:

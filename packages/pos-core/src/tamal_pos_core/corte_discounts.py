@@ -13,6 +13,7 @@ corte vectors keep the two equal. Pure: no clock, no database.
 """
 
 from collections.abc import Iterable, Sequence
+from uuid import UUID
 
 from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.money import counts, discount_amount
@@ -70,6 +71,19 @@ def discount_items(closed: Iterable[Order]) -> list[DiscountItem]:
             "" if d.line_id is None else str(d.line_id),
         ),
     )
+
+
+def discount_people(orders: Iterable[Order]) -> set[UUID]:
+    """Who gave and who allowed each discount and courtesy of `orders`, a line's or the whole
+    bill's, so the server can name everyone the corte's lists may name (`staff_names`)."""
+    people: set[UUID] = set()
+    for order in orders:
+        for off in [order.discount, *(line.discount for line in order.lines)]:
+            if off is not None:
+                people.add(off.by)
+                if off.authorized_by is not None:
+                    people.add(off.authorized_by)
+    return people
 
 
 def reason_totals(rows: Sequence[DiscountItem] | Sequence[CourtesyItem]) -> list[ReasonTotal]:
