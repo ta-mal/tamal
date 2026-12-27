@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Order, OrderEvent, OrderLine } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { remakeTotals } from './corteRemakes';
-import { replacementsOf } from './remakeReplaces';
+import { replacementsOf, replacesFor } from './remakeReplaces';
 
 /**
  * #1673 (proposed, recommended default, waiter loop r22): what a "Rehacer" replaces in Cocina,
@@ -99,4 +99,26 @@ describe('what a Rehacer replaces reads as on the server, in every order of arri
       }
     });
   }
+});
+
+describe('what a new Rehacer names in data.replaces (#1673)', () => {
+  const remake = (id: string, data: Record<string, unknown>, unproven = false) =>
+    eventOf({ id, kind: 'line_remade', by: 'waiter', unproven, data }, id === 'M1' ? 1 : 2);
+  const orderOf = (events: OrderEvent[]) =>
+    ({ id: 'o1', lines: LINES, events }) as unknown as Order;
+
+  it('the newest REHACER of the dish no other remake replaces', () => {
+    const m1 = remake('M1', { line_id: 'L1' });
+    expect(replacesFor(orderOf([]), VECTORS.lines.L1 ?? '')).toBeNull();
+    expect(replacesFor(orderOf([m1]), VECTORS.lines.L1 ?? '')).toBe(m1.id);
+    const m2 = remake('M2', { line_id: 'L1', replaces: 'M1' });
+    expect(replacesFor(orderOf([m1, m2]), VECTORS.lines.L1 ?? '')).toBe(m2.id);
+  });
+
+  it('skips a remake the server could not prove: it replaced nothing, so the one before stands', () => {
+    const m1 = remake('M1', { line_id: 'L1' });
+    const m2 = remake('M2', { line_id: 'L1', replaces: 'M1' }, true);
+    expect(replacesFor(orderOf([m1, m2]), VECTORS.lines.L1 ?? '')).toBe(m1.id);
+    expect(replacesFor(orderOf([m2]), VECTORS.lines.L1 ?? '')).toBeNull();
+  });
 });

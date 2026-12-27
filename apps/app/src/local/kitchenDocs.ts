@@ -217,8 +217,10 @@ export function stationOf(event: OrderEvent, stations: readonly Station[]): stri
 /**
  * #1673: what the remakes of `order` replace on the screens (Cocina, "Listas", the floor's tile,
  * the printed REHACER). A dish or a REHACER is struck only by a remake that shows where it shows:
- * the same station, sent inside the `KITCHEN_HOURS` window. A remake a modified tablet sent to
- * another station, or dated past the window, hides nothing, so no dish is left to nobody.
+ * the same station, sent inside the `KITCHEN_HOURS` window. A dish's ticket counts as where every
+ * `sent` naming it went (one a modified tablet also sent elsewhere is struck nowhere). A remake a
+ * modified tablet sent to another station, or dated past the window, hides nothing, so no dish is
+ * left to nobody.
  */
 export function replacementsAt(
   order: Order,
@@ -227,22 +229,26 @@ export function replacementsAt(
   nowMs: number,
 ): Replacements {
   const since = nowMs - KITCHEN_HOURS * 3600_000;
-  const stationOfId = new Map<string, string | null>();
+  // Lines and remakes apart: an event id a modified tablet made equal to a line id moves nothing.
+  const lineStations = new Map<string, Set<string | null>>();
+  const remakeStation = new Map<string, string | null>();
   for (const event of order.events ?? []) {
-    if (event.kind === 'line_remade') stationOfId.set(event.id, stationOf(event, stations));
+    if (event.kind === 'line_remade') remakeStation.set(event.id, stationOf(event, stations));
     if (event.kind !== 'sent' || !Array.isArray(event.data?.line_ids)) continue;
     for (const id of event.data.line_ids) {
-      if (typeof id === 'string' && !stationOfId.has(id)) {
-        stationOfId.set(id, stationOf(event, stations));
-      }
+      if (typeof id !== 'string') continue;
+      const found = lineStations.get(id) ?? new Set<string | null>();
+      found.add(stationOf(event, stations));
+      lineStations.set(id, found);
     }
   }
-  return replacementsOf(
-    order,
-    kitchen,
-    (replaced, remake) =>
-      Date.parse(remake.at) >= since && stationOfId.get(replaced) === stationOf(remake, stations),
-  );
+  return replacementsOf(order, kitchen, (replaced, remake, first) => {
+    if (Date.parse(remake.at) < since) return false;
+    const station = stationOf(remake, stations);
+    if (!first) return remakeStation.has(replaced) && remakeStation.get(replaced) === station;
+    const sentTo = lineStations.get(replaced);
+    return sentTo?.size === 1 && sentTo.has(station);
+  });
 }
 
 /** A dish as a Cocina ticket shows it (#1658: and a "Listas" row). */

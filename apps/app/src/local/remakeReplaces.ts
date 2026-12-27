@@ -95,12 +95,12 @@ function onLoops(targets: ReadonlyMap<string, Target>): Set<string> {
 /**
  * What the remakes of `order` replace, as every screen and the server read it. `shows` (the
  * screens' guard, `replacementsAt`): whether the `remake` replacing `replaced` (a dish's line id
- * or a remake's id) shows where `replaced` does; one that does not replaces nothing.
+ * when `first`, else a remake's id) shows where `replaced` does; one that does not replaces nothing.
  */
 export function replacementsOf(
   order: Order,
   kitchen: KitchenStaff,
-  shows?: (replaced: string, remake: OrderEvent) => boolean,
+  shows?: (replaced: string, remake: OrderEvent, first: boolean) => boolean,
 ): Replacements {
   const remakes = remakesOf(order);
   const targets = targetsOf(remakes);
@@ -122,7 +122,7 @@ export function replacementsOf(
     const first = 'first' in target;
     const replaced = first ? lineId : target.remake;
     if ((first ? readyLines : readyRemakes).has(replaced)) continue;
-    if (shows !== undefined && !shows(replaced, event)) continue;
+    if (shows !== undefined && !shows(replaced, event, first)) continue;
     (first ? found.firstTickets : found.remakes).add(replaced);
     found.replacing.add(id);
     const by = found.by.get(replaced);
@@ -142,21 +142,26 @@ export function replacementsOf(
 
 /**
  * What a new remake of `lineId` names in `data.replaces`: the newest REHACER of the dish this
- * tablet holds that no other remake replaces (null: none, so it replaces the dish's first
- * ticket). It names it whether or not that REHACER was marked Listo: the rule above decides.
+ * tablet holds that counts and that no other remake that counts replaces (null: none, so it
+ * replaces the dish's first ticket). It names it whether or not that REHACER was marked Listo: the
+ * rule above decides.
  */
 export function replacesFor(order: Order, lineId: string): string | null {
   const remakes = remakesOf(order);
   const targets = targetsOf(remakes);
   const loops = onLoops(targets);
+  const vouched = vouchedIds(order);
   const pointedAt = new Set<string>();
   for (const [id, target] of targets) {
+    const event = remakes.get(id)?.event;
+    // An unproven remake replaces nothing, so what it points at still stands.
+    if (event === undefined || !isProven(event, vouched)) continue;
     if (target !== null && 'remake' in target && !loops.has(id)) pointedAt.add(target.remake);
   }
   const heads = [...remakes.values()]
     .filter((each) => each.lineId === lineId && !pointedAt.has(each.event.id))
     .map((each) => each.event)
-    .filter((event) => CANONICAL.test(event.id))
+    .filter((event) => CANONICAL.test(event.id) && isProven(event, vouched))
     .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   return heads.at(-1)?.id ?? null;
 }

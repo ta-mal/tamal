@@ -61,6 +61,31 @@ describe('a remake strikes only where it shows (#1673)', () => {
     expect(readyTickets([order], STATIONS, KITCHEN, now, STAFF)).toEqual([]);
   });
 
+  it('a junk remake whose id is the dish line id moves nothing: the bar remake strikes nothing', () => {
+    const junk = {
+      ...ev('line_remade', 6, { line_id: 'no-such-line', station_id: BAR }),
+      id: line(1),
+    };
+    const atBar = ev('line_remade', 7, { line_id: line(1), station_id: BAR });
+    const tickets = pending(orderOf([sent, junk, atBar]));
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]?.lines[0]?.replaced).toBe(false);
+    expect(tickets[0]?.lineIds).toEqual([line(1)]);
+  });
+
+  it('a dish a modified tablet also sent to another station is struck nowhere', () => {
+    const twice = ev('sent', 6, { station_id: BAR, line_ids: [line(1)] });
+    const remake = ev('line_remade', 7, { line_id: line(1), station_id: KITCHEN });
+    for (const events of [
+      [sent, twice, remake],
+      [twice, remake, sent],
+    ]) {
+      const order = orderOf(events);
+      expect(pending(order).find((t) => t.remakeIds.length === 0)?.lines[0]?.replaced).toBe(false);
+      expect(pending(order, BAR)[0]?.lines[0]?.replaced).toBe(false);
+    }
+  });
+
   it('a remake dated past the 12-hour window leaves the ticket to cook, unstruck', () => {
     const old = ev('line_remade', -13 * 60, { line_id: line(1), station_id: KITCHEN });
     const tickets = pending(orderOf([sent, old]));

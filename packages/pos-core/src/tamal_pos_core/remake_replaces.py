@@ -22,6 +22,10 @@ offers the replaced dish to mark), so the dish was cooked first and the remake i
 own. Facts are a union by id, so any number of devices end the same in any order of arrival.
 The corte counts every remake once either way (`remakes.remake_totals`). The tablet's twin is
 `apps/app/src/local/remakeReplaces.ts`, held to this by `vectors/remake_replaces.json`.
+
+The screens add a guard this rule does not hold (`replacementsAt` in the tablet's `kitchenDocs.ts`):
+a remake strikes a dish or a REHACER only on the same station, sent inside Cocina's 12-hour window.
+Nothing on the server reads this rule yet; a server reader must apply the same guard.
 """
 
 from collections.abc import Collection, Mapping
@@ -103,6 +107,7 @@ def _on_loops(targets: Mapping[UUID, UUID | str | None]) -> set[UUID]:
     return loops
 
 
+# TODO: #1682 the screens' station and 12-hour guard here too, before the corte reads this rule.
 def replacements(order: Order, *, staff: Staff) -> Replacements:
     """What the remakes of `order` replace. Pass the current staff list, the one the tablets get."""
     lines: dict[UUID, UUID] = {}
