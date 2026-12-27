@@ -8,7 +8,13 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { billBalance, type CreditShare, creditShares, shareParts } from '@tamal/money';
+import {
+  billBalance,
+  courtesyUnitsOf,
+  type CreditShare,
+  creditShares,
+  shareParts,
+} from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
   formatCentavos,
@@ -141,10 +147,14 @@ function lineBlocks(
   if (note !== undefined && note !== '') blocks.push(row(`   ${paper.bill.note(note)}`, ''));
   const discount = line.discount;
   if (discount) {
+    // #1744: a courtesy on some of the units says how many: "Cortesía 1 de 2"
+    const units = courtesyUnitsOf(line);
     const label =
       discount.kind === 'percent' && discount.percent
         ? paper.bill.discountPercent(formatPercent(discount.percent))
-        : paper.bill.discountKind[discount.kind];
+        : units !== null
+          ? paper.bill.courtesyOf(units, Number(line.qty))
+          : paper.bill.discountKind[discount.kind];
     // With a discount on the whole order too, the line's amount mixes both: the total
     // discount is printed once, below, and the line only says that it has its own.
     const hasOrderDiscount = order.discount !== undefined && order.discount !== null;

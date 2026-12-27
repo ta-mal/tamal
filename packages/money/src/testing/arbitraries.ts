@@ -51,6 +51,8 @@ interface DiscountSeed {
   kind: 'percent' | 'amount' | 'courtesy';
   percent?: string;
   amount?: number;
+  /** #1744: a courtesy on this many of the line's units. */
+  qty?: number;
 }
 
 interface LineSeed {
@@ -127,6 +129,13 @@ function aDiscount(large: boolean): fc.Arbitrary<DiscountSeed | null> {
         .map((amount): DiscountSeed => ({ kind: 'amount', amount })),
     },
     { weight: 1, arbitrary: fc.constant<DiscountSeed>({ kind: 'courtesy' }) },
+    // #1744: a courtesy on some of a line's units (more than the line has: all of it)
+    {
+      weight: 1,
+      arbitrary: fc
+        .integer({ min: 1, max: large ? 9999 : 6 })
+        .map((qty): DiscountSeed => ({ kind: 'courtesy', qty })),
+    },
   );
 }
 
@@ -221,6 +230,7 @@ function discountOf(seed: DiscountSeed | null): { discount?: Discount } {
       kind: seed.kind,
       ...(seed.percent === undefined ? {} : { percent: seed.percent as DecimalString }),
       ...(seed.amount === undefined ? {} : { amount: seed.amount as Centavos }),
+      ...(seed.qty === undefined ? {} : { qty: seed.qty }),
       reason_code: 'promo',
       at: T0,
       by: STAFF,

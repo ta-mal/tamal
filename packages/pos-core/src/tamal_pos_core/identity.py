@@ -390,6 +390,7 @@ def all_proven(
                 act.discount.kind.value,
                 percent=act.discount.percent,
                 amount=act.discount.amount,
+                qty=act.discount.qty,  # #1744: a courtesy on some units signs how many
                 reason_code=act.discount.reason_code,
                 note=act.discount.note,
             )

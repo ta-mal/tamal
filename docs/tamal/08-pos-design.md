@@ -394,6 +394,15 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   reason tap applies it** (2 taps). Otherwise the PIN pad appears in the same sheet, already
   saying "Gerente: escribe tu PIN para autorizar 10 % en Gringa", and **the last digit applies
   it**.
+- **Cortesía on a line of 2 or more** (addition, proposed, recommended default
+  "cortesia-por-plato", #1744, waiter loop r35, 2026-12-27): Cortesía asks **"¿Cuántos?"** with a
+  stepper (`Uno menos · 1 de 2 · Uno más`) that **starts at 1**, and the preview says the new bill,
+  "Cortesía en 1 de 2 · −$65.00 · la cuenta queda en $95.00". Only those units go to $0.00, as a
+  courtesy (never an amount discount); the line reads **"1 cortesía"** and the bill prints
+  "Cortesía 1 de 2". The usual case, one of two, adds no tap; each further unit is one "Uno más",
+  and all of them is the whole-line courtesy. A line of one, or sold by weight, shows no stepper:
+  Cortesía sets it to $0.00 as before. Reasons and PIN work as above. A dish already paid, or on a
+  closed bill, says why in words and points to **Devolver un platillo**.
 - **Who approves.** With one approver on file, no picker, as today. With more, the picker stays
   (today's `order/useManagerPin.ts`), with the last approver first, until the location meets
   open question 10's rule: **every approver's PIN has the same length and no two are equal**,
