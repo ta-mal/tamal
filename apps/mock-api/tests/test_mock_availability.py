@@ -66,7 +66,7 @@ def _restore(item: UUID) -> None:
     STATE.availability_clock.pop(item, None)
     held = next(m for m in STATE.menu_items() if m.id == item)
     if not held.is_available:
-        STATE.change_menu_item(held.model_copy(update={"is_available": True}))
+        STATE.change_menu_item(held.model_copy(update={"is_available": True, "sold_out": None}))
 
 
 def test_a_manager_marks_a_dish_sold_out_and_back_and_the_pull_carries_it() -> None:
