@@ -17,6 +17,7 @@ export const ALL_PLACES = [
   'Mesas',
   'Caja',
   'Mi turno',
+  'Ventas de hoy',
   'Impresoras',
   'Cocina',
   'Reportes',
@@ -62,6 +63,25 @@ export async function bottomEdge(page: Page): Promise<{ y: number }> {
   const bar = navigation(page);
   if (await bar.isVisible()) return { y: (await bar.boundingBox())?.y ?? 0 };
   return { y: page.viewportSize()?.height ?? 0 };
+}
+
+/**
+ * Waits until every finite animation and transition on the page has ended (at most 5 s), so a
+ * check that reads colours (axe) never measures a sheet halfway through its fade (#1754, as
+ * accessibility.spec's `expectNoViolations`). A cancelled one (its element left) is over too.
+ */
+export async function animationsEnded(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((each) => each.effect?.getComputedTiming().iterations !== Infinity)
+          .map((each) => each.finished.catch(() => undefined)),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]),
+  );
 }
 
 /** Pairs a tablet and opens it with a demo person's PIN. */

@@ -527,6 +527,22 @@ when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names 
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
 
+### 5.12 Ventas de hoy (manager)
+
+Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
+approved design). A manager on the tablet could not see how the day was going without the back
+office. The POS rail gets a place **Ventas de hoy** for whoever may reopen (owner, admin, manager;
+never a cashier, a waiter, a cook or support), after the business areas so the phone's bar keeps
+Mesas, Caja and Mi turno: 1 tap from any screen. It shows the business day ("Día de trabajo:
+sábado, 27 de diciembre"), the total sold so far with "N cuentas cobradas" and "Propinas $X", a
+bar list "Por hora" (each hour's amount, the bar as long as its share of the best hour) and a list
+"Por mesero" (each waiter's sales, "N cuentas, propinas $X"). It reads `GET /v1/reports/sales`
+with no dates, so the server picks the business day by its corte boundary, never the tablet's
+clock, and refreshes every minute ("Actualizado 14:05"); the server answers only `reports.read`,
+so a cashier's or a waiter's token gets `403` and no list. Offline it keeps the last answer and
+says so ("No se pudieron leer las ventas; estas son las de las 14:05."). It is not the ERP's Reportes: no
+ranges, no export, no other grouping.
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a
@@ -616,6 +632,15 @@ manager's Caja (also on the opening form) adds **Hoy trabajan: Ana, Beto, Chuy**
 the location this business day, first in first, from the server, which answers only her; offline
 the row is not shown. It sits on Caja, the shift's screen, so Mesas keeps nothing new above the
 tables. Entry in `docs/decisions/pos-sync.md` ("Caja says who opened the drawer").
+
+Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
+addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
+cutoff, on the server's clock, never the tablet's) shows under Caja's title, in the warning colour,
+"Esta caja se abrió ayer (sáb 26 dic, 11:21 a. m.). Ciérrala antes de empezar el día." ("hace 3
+días" when older) with **Cerrar caja**, which opens the count above: 0 extra taps to notice, the
+usual 3 to close. The opening line names the date whenever it is not today ("abrió Beto el sáb 26
+dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
+`docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
 
 ### 6.3 Refund a dish of a closed bill (addition)
 

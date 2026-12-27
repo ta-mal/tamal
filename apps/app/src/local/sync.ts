@@ -45,6 +45,7 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
         query: { location_id: locationId, cursor, limit },
       });
       // The server's clock, for a QR hold it wrote (#908).
+      // TODO: #1776 also note the snapshot's server time, and skip a page whose run forget() ended
       noteServerTime(page.server_time);
       return page;
     },

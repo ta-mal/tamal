@@ -1,0 +1,83 @@
+import type { Order } from '@tamal/api-client';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import { applySnapshot } from './apply';
+import { GRINGA, id, LOCATION_ID, order, PASTOR, snapshotOf } from './fixtures.testing';
+import { noteServerTime, resetServerClock } from './serverClock';
+import { readTopSellersOfDay } from './topSellers';
+
+/**
+ * #1770 (waiter loop r38 nit, proposed with "caja-de-ayer"): "Lo más pedido" keeps one order for
+ * the whole business day. It ranks the 14 days before the day began (the location's cutoff, on
+ * the server's clock), so today's sales never move a tile under a waiter's thumb. The fixture
+ * location: Mexico City (UTC-6), cutoff 04:00; noon on 20 Dec, the day began at 10:00 UTC.
+ */
+
+const NOW = Date.parse('2026-12-20T18:00:00Z');
+const YESTERDAY = '2026-12-19T20:00:00Z';
+const THIS_MORNING = '2026-12-20T16:00:00Z';
+
+let lineNo = 2000;
+function sold(n: number, lines: { item: { id: string }; qty: string; at: string }[]): Order {
+  return {
+    ...order(n, 'closed'),
+    location_id: LOCATION_ID,
+    lines: lines.map((spec) => {
+      lineNo += 1;
+      return {
+        id: id(lineNo),
+        menu_item_id: spec.item.id,
+        qty: spec.qty,
+        sent_at: spec.at,
+        void: null,
+        superseded_by: null,
+        sold_by_weight: null,
+      };
+    }),
+  } as unknown as Order;
+}
+
+async function tablet(orders: Order[]) {
+  const db = openTestDb();
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ open_orders: [], shift_orders: orders }));
+  return db;
+}
+
+afterEach(() => {
+  resetServerClock();
+});
+
+describe('Lo más pedido keeps its order through the business day (#1770)', () => {
+  it("today's sales do not reorder the tiles", async () => {
+    const db = await tablet([
+      sold(601, [
+        { item: PASTOR, qty: '3', at: YESTERDAY },
+        { item: GRINGA, qty: '2', at: YESTERDAY },
+      ]),
+      // this morning gringas sold well: they would pass pastor if today counted
+      sold(602, [{ item: GRINGA, qty: '5', at: THIS_MORNING }]),
+    ]);
+    expect(await readTopSellersOfDay(db, NOW)).toEqual([PASTOR.id, GRINGA.id]);
+  });
+
+  it("a location's first day ranks what it has sold today", async () => {
+    const db = await tablet([sold(603, [{ item: GRINGA, qty: '1', at: THIS_MORNING }])]);
+    expect(await readTopSellersOfDay(db, NOW)).toEqual([GRINGA.id]);
+  });
+
+  it("the day begins on the server's clock, not the tablet's", async () => {
+    const db = await tablet([
+      sold(604, [{ item: PASTOR, qty: '3', at: YESTERDAY }]),
+      sold(605, [{ item: GRINGA, qty: '5', at: THIS_MORNING }]),
+    ]);
+    // The tablet reads 20 Dec 03:00 (before its cutoff: still the 19th's day, so the morning's
+    // gringas would count); the server says noon of the 20th.
+    const tablet20h = Date.parse('2026-12-20T09:00:00Z');
+    // a gap over 3 hours is taken when two answers agree (`serverClock`)
+    noteServerTime(new Date(NOW).toISOString(), tablet20h);
+    noteServerTime(new Date(NOW).toISOString(), tablet20h);
+    expect(await readTopSellersOfDay(db, tablet20h)).toEqual([PASTOR.id]);
+  });
+});

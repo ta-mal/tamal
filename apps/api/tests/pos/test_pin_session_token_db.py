@@ -95,6 +95,8 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
             "/v1/reports/losses",
         ):
             params = {"start": "2026-12-01", "end": "2026-12-07"}
+        if path == "/v1/reports/sales":  # #1757: a grouping is required; the day is the server's
+            params = {"group_by": "staff"}
         answer = pins.api.get(url, params=params, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
         if paths[path]["get"].get("x-permission") in EXCLUDED:  # needs an account: never read

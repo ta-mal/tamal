@@ -9,6 +9,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { handInRow, tipsOnRow } from './handInRows';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
 
@@ -20,7 +21,9 @@ import { navigation } from './shell-helpers';
  * Her Mi turno: "Entrega $137.00 al cajero (tus ventas en efectivo)", her cash tips "son tuyas",
  * her card tips "te las paga el cajero al recibir". Beto's Caja says, before the tap, the card
  * tips "Recibir" pays; after it the drawer lists the payout and her Mi turno says "ya te las
- * pagó". The mock is shared and never reset: Ana's tips are read before and after, as deltas.
+ * pagó". The mock is shared and never reset: Ana's tips are read before and after, as deltas,
+ * and Caja's list is the location's (#1754): only Ana's row is read, and the payout is checked
+ * against every tip her row says the tap pays (other specs may have left her some).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -179,15 +182,21 @@ for (const [name, viewport] of [
             // Beto's Caja says, before the tap, the card tips Recibir pays her.
             await enter(page, 'Beto', '2222');
             await cajaTab(page).click();
-            const row = page.getByTestId('cash-handin').filter({ hasText: 'Ana' });
+            const row = handInRow(page, 'Ana');
             await expect(row).toHaveCount(1);
             await expect(row).toContainText('Por entregar: Ana $137.00');
             const tips = row.getByTestId('cash-handin-tips');
             await expect(tips).toContainText('propinas con tarjeta');
             expect(centavosOf(await tips.textContent())).toBe(after.cardOwed);
+            // #1632: and the cash tips taken at the register on her tables, as her Mi turno says
+            const atRegister = row.getByTestId('cash-handin-cash-tips');
+            expect(
+              (await atRegister.count()) === 0 ? 0 : centavosOf(await atRegister.textContent()),
+            ).toBe(after.drawerOwed);
             await row.screenshot({ path: info.outputPath('caja-row.png') });
+            const pays = await tipsOnRow(row);
             await row.getByRole('button', { name: 'Recibir el efectivo de Ana' }).click();
-            await expect(page.getByTestId('cash-handins')).toHaveCount(0);
+            await expect(row).toHaveCount(0);
             await expect(
               page.getByTestId('cash-row').filter({ hasText: 'Entrega de mesero' }),
             ).toContainText('$137.00');
@@ -196,7 +205,7 @@ for (const [name, viewport] of [
               .getByTestId('cash-row')
               .filter({ hasText: 'Propinas pagadas a mesero' });
             await expect(paid).toContainText(
-              `$${((after.cardOwed + after.drawerOwed) / 100).toLocaleString('en-US', {
+              `$${(pays / 100).toLocaleString('en-US', {
                 minimumFractionDigits: 2,
               })}`,
             );

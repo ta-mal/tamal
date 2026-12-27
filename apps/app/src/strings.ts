@@ -183,6 +183,18 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
+  // #1757 (proposed, "ventas-hoy"): a manager's sales of the business day, on the tablet
+  today: {
+    label: 'Ventas de hoy',
+    description: 'Lo vendido hoy hasta ahora: el total, cada hora y cada mesero con sus propinas.',
+    sections: {
+      screen: {
+        label: 'Ventas de hoy',
+        description:
+          'Lo vendido hoy hasta ahora: el total, cada hora y cada mesero con sus propinas. Se ve en la tablet del restaurante.',
+      },
+    },
+  },
   settings: {
     label: 'Ajustes',
     description: 'Los ajustes del restaurante: IVA, propinas y motivos.',
@@ -1260,7 +1272,8 @@ export const S = {
         cash: '',
         // Optional since D21 (decided 2026-12-15); the corte lists a card payment with none.
         card: 'Últimos 4 dígitos o código de aprobación (opcional)',
-        transfer: 'Clave de rastreo de la transferencia',
+        // #1770 (waiter loop r38 nit): required, and the label says so from the start
+        transfer: 'Clave de rastreo de la transferencia (obligatoria)',
         other: 'Qué es (por ejemplo, Vale 123)',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
       referenceBad: {
@@ -1377,6 +1390,8 @@ export const S = {
       buttonLine: (name: string) => `Rehacer ${name}`,
       title: (name: string) => `Rehacer ${name}`,
       helper: 'Se manda otra vez a cocina. El precio no cambia.',
+      // #1757 (waiter loop r36): a dish made at the bar or another station says that station
+      helperTo: (station: string) => `Se manda otra vez a ${station}. El precio no cambia.`,
       change: 'Qué cambia',
       reason: '¿Por qué? (opcional)',
       // DECISION (proposed, recommended default "combo-por-estacion", 2026-12-27, #1725): a combo
@@ -1388,6 +1403,7 @@ export const S = {
       send: 'Enviar a cocina',
       sending: 'Enviando…',
       sentToast: 'Rehacer enviado a cocina.',
+      sentToastTo: (station: string) => `Rehacer enviado a ${station}.`,
       printFailed: (why: string) =>
         `El rehacer quedó guardado, pero no salió el ticket: ${why} Avisa a cocina.`,
     },
@@ -1929,6 +1945,28 @@ export const S = {
       openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
       staffToday: (names: string, count: number) =>
         count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1770 "caja-de-ayer", waiter loop
+      // r38): a drawer opened on another date names it ("el sáb 26 dic"); one of an earlier
+      // business day (the corte's cutoff, on the server's clock) is a warning with "Cerrar caja"
+      openedOn: {
+        withFloat: (amount: string, name: string, date: string, time: string) =>
+          `Fondo inicial ${amount} · abrió ${name} el ${date}, ${time}`,
+        withFloatNoName: (amount: string, date: string, time: string) =>
+          `Fondo inicial ${amount} · turno abierto el ${date} a las ${time}`,
+        by: (name: string, date: string, time: string) => `Abrió ${name} el ${date} a las ${time}`,
+        at: (date: string, time: string) => `Turno abierto el ${date} a las ${time}`,
+      },
+      // "ayer" and "hace N días" count calendar days, as the date beside them; a drawer of the
+      // day before opened after midnight (before the cutoff) has today's date
+      stale: (calendarDays: number, date: string, time: string) =>
+        `${
+          calendarDays > 1
+            ? `Esta caja se abrió hace ${calendarDays} días (${date}, ${time}).`
+            : calendarDays === 1
+              ? `Esta caja se abrió ayer (${date}, ${time}).`
+              : `Esta caja es del día anterior (se abrió el ${date} a las ${time}).`
+        } Ciérrala antes de empezar el día.`,
+      staleClose: 'Cerrar caja',
       inDrawer: 'Movimientos de efectivo',
       noMovements: 'Todavía no hay entradas ni salidas.',
       cashIn: 'Entrada',
