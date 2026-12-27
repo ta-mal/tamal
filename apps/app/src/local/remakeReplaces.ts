@@ -170,7 +170,7 @@ export function replacementsOf(
     if (target === null || !isProven(event, vouched) || loops.has(id)) continue;
     // #1725: a remake of one part of a combo (the drink at Barra) replaces nothing: its REHACER is
     // a ticket of its own at that part's station, the safe side.
-    // TODO: #1725 follow-up: replace the open ticket of that part only.
+    // TODO: #1730: replace the open ticket of that part only.
     const line = lines.get(lineId);
     if (line !== undefined && partStationsOf(line).size > 0) continue;
     const first = 'first' in target;

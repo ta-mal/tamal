@@ -10,6 +10,7 @@ import { applySnapshot } from './apply';
 import { ANA, id, item, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { kitchenTickets } from './kitchenDocs';
 import { readyTickets } from './kitchenListas';
+import { readyLineIds } from './kitchenRecall';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -63,15 +64,24 @@ const NO_STATION = item(751, 'Menú sin estación', 11900, {
   kind: 'combo',
   modifier_group_ids: [PLATILLO.id, BEBIDA.id],
 });
+// Skeptic review round 1: every option marked, the dish's own at Cocina, on a dish with no station.
+const PLATILLO_COCINA = group(760, 'Platillo', [[761, 'Molletes', COCINA.id]]);
+const ALL_MARKED = item(752, 'Menú todo marcado', 11900, {
+  kind: 'combo',
+  modifier_group_ids: [PLATILLO_COCINA.id, BEBIDA.id, POSTRE.id],
+});
 const TACO = { ...PASTOR, station_id: COCINA.id };
 const NOBODY = new Map<string, boolean>();
 
-async function tablet() {
+async function tablet(failAt: string | null = null) {
   const jobs: PrintJob[] = [];
   const driver: PrintDriver = {
     print: (job) => {
       jobs.push(job);
-      return Promise.resolve({ ok: true });
+      return Promise.resolve(
+        // `timeout`: the ticket may have come out, so the send marks nothing at that station.
+        job.stationName === failAt ? { ok: false, reason: 'timeout' } : { ok: true },
+      );
     },
   };
   const memory = openTestDb();
@@ -81,8 +91,8 @@ async function tablet() {
     db,
     snapshotOf({
       stations: STATIONS,
-      menu_items: [INFANTIL, NO_STATION, TACO],
-      modifier_groups: [PLATILLO, BEBIDA, POSTRE],
+      menu_items: [INFANTIL, NO_STATION, ALL_MARKED, TACO],
+      modifier_groups: [PLATILLO, BEBIDA, POSTRE, PLATILLO_COCINA],
       staff: [{ ...ANA, permissions: ['pos.sell', 'pos.void', 'pos.kitchen'] }],
     }),
   );
@@ -280,5 +290,49 @@ describe('a combo’s parts go to their own stations (#1725)', () => {
     await t.commands.sendOrder(milk.id);
     expect(t.jobs.map((job) => job.stationName)).toEqual(['Cocina']);
     expect(text(t.jobs[0]).toLowerCase()).toContain('leche');
+  });
+
+  it('Barra’s ticket timed out: sent another way, the drink is in the reroute record', async () => {
+    const t = await tablet('Barra');
+    const { sent, combo } = await soldAndSent(t);
+    expect(
+      (sent.events ?? []).some((e) => e.kind === 'sent' && e.data?.station_id === BARRA.id),
+    ).toBe(false);
+    await t.commands.confirmSent(sent.id, BARRA.id, [combo?.id ?? ''], {
+      printerId: 'p2',
+      name: 'Impresora de caja',
+      fromName: 'Barra',
+    });
+    const after = await saved(t.db, sent.id);
+    const moved = (after.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(moved.map((e) => e.data?.line_ids)).toEqual([[combo?.id]]);
+    expect(
+      (after.events ?? []).filter((e) => e.kind === 'sent' && e.data?.station_id === BARRA.id),
+    ).toHaveLength(1);
+  });
+
+  it('an option marked for the station a dish with no station goes to is the dish’s own part', async () => {
+    const t = await tablet();
+    const order = await t.commands.addDish(
+      { orderId: null, tableId: id(401) },
+      {
+        menuItemId: ALL_MARKED.id,
+        options: [{ optionId: id(761) }, { optionId: id(731) }, { optionId: id(741) }],
+      },
+    );
+    await t.commands.sendOrder(order.id);
+    const sent = await saved(t.db, order.id);
+    const combo = sent.lines?.[0];
+    expect(combo?.modifiers?.map((m) => m.station_id ?? null)).toEqual([null, BARRA.id, null]);
+    const byStation = Object.fromEntries(t.jobs.map((job) => [job.stationName, text(job)]));
+    expect(byStation.Cocina?.toLowerCase()).toContain('molletes');
+    expect(byStation.Cocina?.toLowerCase()).toContain('helado de vainilla');
+    expect(byStation.Barra?.toLowerCase()).not.toContain('helado');
+    await t.commands.markKitchenReady(sent.id, COCINA.id, [combo?.id ?? '']);
+    await t.commands.markKitchenReady(sent.id, BARRA.id, [combo?.id ?? '']);
+    const after = await saved(t.db, sent.id);
+    expect(kitchenTickets([after], STATIONS, COCINA.id, t.now(), NOBODY)).toEqual([]);
+    expect(kitchenTickets([after], STATIONS, BARRA.id, t.now(), NOBODY)).toEqual([]);
+    expect(readyLineIds(after, NOBODY).has(combo?.id ?? '')).toBe(true);
   });
 });

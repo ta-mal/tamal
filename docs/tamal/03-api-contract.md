@@ -3657,10 +3657,13 @@ at Barra, its dish at Cocina.
 1. **Where an option goes.** `ModifierOption.station_id` names the station of that option's part;
    null means the dish's station. The menu API refuses a station that is not the tenant's
    (`422`, `details[0].field` `options`). The snapshot gives it only to a device at that station's
-   location (a chain's other locations read null: the option goes with the dish there; a station
-   per location for an option is a follow-up).
+   location and only while the station is active (a chain's other locations, or an archived
+   station, read null: the option goes with the dish there; a station per location for an option
+   is a follow-up). Options are written as a whole list, so an edit that leaves `station_id` out
+   clears it: a menu editor sends it back.
 2. **The sale.** The device copies it onto `LineModifier.station_id` only when it differs from the
-   line's `station_id`; null otherwise. One line, one price: the money rules are unchanged.
+   station the dish goes to on that device (its own when the device knows it, else the first
+   kitchen station); null otherwise. One line, one price: the money rules are unchanged.
 3. **Parts.** A line's parts are its own (the dish's station) and one per other station its
    modifiers name. A line with no such modifier has one part and reads exactly as before.
    `tamal_pos_core.combo_parts` (`part_stations`, `part_of`, `parts_of`) and the tablet's
@@ -3672,7 +3675,8 @@ at Barra, its dish at Cocina.
    the options of its part.
 5. **Listo.** A `kitchen_ready` at a station marks that station's part. The line is ready
    (`kitchen_ready_lines`) when every part is marked by a counted "Listo" not taken back;
-   `kitchen_ready_parts` gives the parts. A tile counts a combo once, at the kitchen station.
+   `kitchen_ready_parts` gives the parts. A table's tile counts the parts at its kitchen-kind
+   stations (#1543), each as one plate; a part at Barra (kind `bar`) is not on the tile.
 6. **Rehacer.** `line_remade.data.station_id` names the part made again (the drink: Barra). A
    remake of a line with more than one part replaces nothing: it is a REHACER of its own (replacing
    only the open ticket of that part is a follow-up).

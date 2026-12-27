@@ -331,6 +331,12 @@ export interface LineInput {
   groups?: readonly ModifierGroup[];
   /** The options taken, by id. Each once unless `qty` says more. */
   options?: readonly { optionId: string; qty?: number }[];
+  /**
+   * #1725: the station this dish goes to on this device: its own when the device knows it, else
+   * the first kitchen station (as `sendOrder` routes it). An option made there is the dish's own
+   * part. Left out: the dish's `station_id`.
+   */
+  sentTo?: string | null;
   /** Whole, from 1. Left out: 1. */
   qty?: number;
   /** A dish sold by weight: the kilos as text ("0.35"), to the gram. `qty` is not used. */
@@ -400,16 +406,17 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
         throw new PosError('modifier_unavailable', `"${option.name}" is no longer offered`);
       }
       taken += times;
-      // #1725: an option made at another station than the dish's (a combo's drink at Barra)
-      // carries that station, so its part goes there.
+      // #1725: an option made at another station than the one the dish goes to (a combo's drink
+      // at Barra) carries that station, so its part goes there.
       const own = option.station_id ?? null;
+      const dish = input.sentTo !== undefined ? input.sentTo : (input.item.station_id ?? null);
       modifiers.push({
         group_id: group.id,
         option_id: option.id,
         name: option.name,
         price_delta: option.price_delta ?? ZERO,
         qty: times,
-        ...(own !== null && own !== (input.item.station_id ?? null) ? { station_id: own } : {}),
+        ...(own !== null && own !== dish ? { station_id: own } : {}),
       });
     }
     if (taken < (group.min_select ?? 0)) {

@@ -70,6 +70,19 @@ def test_an_option_keeps_its_station_and_only_its_location_gets_it(g: Groups) ->
     assert {o["station_id"] for o in audit[2]["options"]} == {str(m.bar_polanco), None}
 
 
+def test_an_archived_station_reaches_no_tablet(g: Groups) -> None:
+    # Security review round 1: a tablet would copy it onto the sale and wait for a "Listo" from
+    # a station nobody shows, so the combo would never read ready. Its option goes with the dish.
+    m = g.m
+    group = UUID(g.made_ok(_drinks(g, str(m.bar_polanco)))["id"])
+    a = m.qr.admin
+    a.execute("update public.prep_station set is_active = false where id = %s", (m.bar_polanco,))
+    try:
+        assert _snapshot_stations(m, group, POLANCO) == [None, None]
+    finally:
+        a.execute("update public.prep_station set is_active = true where id = %s", (m.bar_polanco,))
+
+
 def test_a_station_change_is_audited_and_the_same_again_writes_nothing(g: Groups) -> None:
     m = g.m
     got = g.made_ok(_drinks(g, None))

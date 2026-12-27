@@ -11,7 +11,7 @@ import {
   type Table,
 } from '@tamal/api-client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { lineStationsOf, partLine, partSent, unsentStationsOf } from './comboParts'; // #1725
+import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
@@ -645,6 +645,13 @@ const partsAt = <T extends OrderLine>(
   stationId: string,
   stations: readonly Station[],
 ): T[] => lines.map((line) => partLine(line, stationId, stations));
+/**
+ * #1725: this station already has a ticket with this dish: its own station's, sent (as before), or
+ * its part of a combo, sent (Barra's drink). A retried or copied ticket is then an addition.
+ */
+const sentHere = (order: Order, line: OrderLine, stationId: string): boolean =>
+  (line.sent_at != null && line.station_id === stationId) ||
+  (partStationsOf(line).has(stationId) && partSent(order, line, stationId));
 const printedKey = (orderId: string, stationId: string, lineId: string): string =>
   `${orderId}:${stationId}:${lineId}`;
 
@@ -894,6 +901,10 @@ async function lineInput(
     const group = await readDoc<ModifierGroup>(db, 'modifier_group', groupId);
     if (group !== null) groups.push(group);
   }
+  // #1725: where the dish goes on this device, so an option made there is its own part.
+  const stations = await readStations(db);
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  const sentTo = stations.find((s) => s.id === item.station_id)?.id ?? fallback?.id ?? null;
   // #750 (proposed): the manager's proof is for the id the line will take and the instant of
   // this change, both picked here before the line is built.
   const allowed = input.priceApproval;
@@ -917,6 +928,7 @@ async function lineInput(
   return {
     item,
     groups,
+    sentTo,
     ...(priceApproval === undefined ? {} : { priceApproval }),
     ...(input.qty === undefined ? {} : { qty: input.qty }),
     ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
@@ -2600,13 +2612,14 @@ export function createOrderCommands(
         const owed = unprintedKitchenLines(current, stationId);
         if (after !== current || lineIds.some((id) => owed.has(id))) {
           // Only the lines this call marked: ones already sent or voided are not "rerouted".
+          // #1725: a combo whose dish Cocina already has still owes this station its part.
           const unsent = new Set(
             (current.lines ?? [])
-              .filter((l) => l.sent_at == null || owed.has(l.id))
+              .filter((l) => !partSent(current, l, stationId) || owed.has(l.id))
               .map((l) => l.id),
           );
           const marked = (after.lines ?? [])
-            .filter((l) => unsent.has(l.id) && l.sent_at != null && l.void == null)
+            .filter((l) => unsent.has(l.id) && partSent(after, l, stationId) && l.void == null)
             .map((l) => l.id);
           const ids = lineIds.filter((lineId) => marked.includes(lineId));
           await db.batch(saveOrder(rerouted(after, stationId, ids, to, actor), now));
@@ -2657,9 +2670,7 @@ export function createOrderCommands(
               order: first,
               station,
               lines: partsAt(lines, station.id, stations),
-              addition: (first.lines ?? []).some(
-                (line) => line.sent_at != null && line.station_id === stationId,
-              ),
+              addition: (first.lines ?? []).some((line) => sentHere(first, line, stationId)),
               sentAt: new Date(now).toISOString(),
               context,
             }),
@@ -2735,9 +2746,7 @@ export function createOrderCommands(
                 order: first,
                 station,
                 lines: partsAt(lines, station.id, stations),
-                addition: (first.lines ?? []).some(
-                  (line) => line.sent_at != null && line.station_id === stationId,
-                ),
+                addition: (first.lines ?? []).some((line) => sentHere(first, line, stationId)),
                 firstMayBeMissing: true,
                 sentAt: new Date(now).toISOString(),
                 context,

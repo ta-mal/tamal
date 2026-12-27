@@ -171,7 +171,7 @@ def replacements(order: Order, *, staff: Staff) -> Replacements:
             continue
         # #1725: a remake of one part of a combo (the drink at Barra) replaces nothing: its
         # REHACER is a ticket of its own at that part's station, the safe side.
-        # TODO: #1725 follow-up: replace the open ticket of that part only.
+        # TODO: #1730: replace the open ticket of that part only.
         if part_stations(remade[remake_id]):
             continue
         if target == _FIRST:
