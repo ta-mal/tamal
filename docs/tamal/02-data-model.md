@@ -394,7 +394,9 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 **An open shift's money asks for `pos.reopen` too** (#1753, proposed "fondo-solo-reabre",
 `20261227160000_pos_open_shift_reopen_only.sql`). A `pos_shift` row still open, and a
 `pos_cash_movement` row unless the shift it names is a counted shift of its tenant and location,
-also ask for `pos.reopen` (owner, admin, manager; by account or PIN): its float with the cash
+also ask for `pos.reopen` (owner, admin, manager; by account or PIN), and so do their
+`audit_log` rows (`entity_type` `pos_shift` or `pos_cash_movement`: a pushed shift's whole
+document, a movement's amount, a cleared conflict's floats) until the shift is counted: its float with the cash
 rows adds up to what the drawer should hold, which the blind count keeps from whoever may not
 reopen (support reads them once the shift is counted). The rule follows `reports.read` in the
 same policy, as the alert's `costing.read` does. The device's snapshot and pull read as the

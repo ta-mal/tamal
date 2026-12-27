@@ -2,7 +2,8 @@
 -- open shift's money for who may reopen (`pos.reopen`), as the API does since #1743. A session
 -- with `reports.read` but not `pos.reopen` (support) reads no open shift (its opening_float,
 -- received and resolution) and no cash movement of one; a counted shift and its movements read as
--- before. Cashier, waiter and kitchen hold no `reports.read` and read neither. The device's
+-- before. Nor their audit rows (a pushed shift's whole document, a movement's amount). Cashier,
+-- waiter and kitchen hold no `reports.read` and read none of them. The device's
 -- snapshot and pull run as the backend (service_role) and still carry the open shift.
 begin;
 select * from no_plan();
@@ -116,6 +117,46 @@ select is(pg_temp.seen(jsonb_build_object('tenant_id', :TB, 'location_ids', null
           'nor does tenant B''s owner');
 select is(pg_temp.seen(jsonb_build_object('tenant_id', :T, 'location_ids', null)::text, 'pos_shift', 'opening_float'), '',
           'a claim without app_role reads no shift');
+select is(pg_temp.seen(jsonb_build_object('tenant_id', :TB, 'location_ids', null, 'session', 'account', 'app_role', 'owner')::text,
+                       'pos_cash_movement', 'note'), '',
+          'tenant B''s owner reads no cash movement of tenant A, not even the one naming B''s counted shift');
+select is(pg_temp.seen(jsonb_build_object('tenant_id', :T, 'location_ids', null)::text, 'pos_cash_movement', 'note'), '',
+          'a claim without app_role reads no cash movement');
+
+-- the audit log: a push of a shift carries its whole document, a cash movement its amount ---------
+insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, after)
+select :T, 'system', 'pos', a.action, a.entity_type, a.entity_id, a.after
+from (values
+  ('open-shift', 'pos_shift', :OPEN::uuid, '{"opening_float": 50000}'::jsonb),
+  ('closed-shift', 'pos_shift', :CLOSED::uuid, '{"opening_float": 70000}'::jsonb),
+  ('open-cash', 'pos_cash_movement', (select id from public.pos_cash_movement where note = 'open-shift'), '{"amount": 1000}'::jsonb),
+  ('closed-cash', 'pos_cash_movement', (select id from public.pos_cash_movement where note = 'closed-shift'), '{"amount": 2000}'::jsonb),
+  ('stray-cash', 'pos_cash_movement', (select id from public.pos_cash_movement where note = 'other-location-shift'), '{"amount": 4000}'::jsonb),
+  ('unknown-shift', 'pos_shift', 'd1753000-0000-7000-8000-0000000000ff'::uuid, '{"opening_float": 1}'::jsonb),
+  ('location', 'location', :L::uuid, '{"name": "Centro"}'::jsonb),
+  ('no-entity', null, null, null)) a(action, entity_type, entity_id, after);
+
+create function pg_temp.audit_seen(claims text) returns text language plpgsql as $$
+declare s text;
+begin
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', claims, true);
+  -- the cash outs above also wrote expense.from_cash_out rows, left aside here
+  -- TODO: #1766 an expense's audit rows ask for finance.read too
+  select coalesce(string_agg(action, ',' order by action), '') into s from public.audit_log
+  where tenant_id = 'd1753000-0000-7000-8000-000000000001' and entity_type is distinct from 'expense';
+  reset role;
+  return s;
+end $$;
+select is(pg_temp.audit_seen(pg_temp.claims('support', 'account')), 'closed-cash,closed-shift,location,no-entity',
+          'support reads the audit of a counted shift and its cash, and every other row, but not an open shift''s, its cash, a stray movement or an unknown shift');
+select is(pg_temp.audit_seen(pg_temp.claims('manager', 'account')),
+          'closed-cash,closed-shift,location,no-entity,open-cash,open-shift,stray-cash,unknown-shift',
+          'a manager with every location reads the whole audit log');
+select is(pg_temp.audit_seen(pg_temp.claims('owner', 'account')),
+          'closed-cash,closed-shift,location,no-entity,open-cash,open-shift,stray-cash,unknown-shift',
+          'and an owner');
+select is(pg_temp.audit_seen(pg_temp.claims('cashier', 'account')), '', 'a cashier reads no audit row');
 
 -- the shift is counted: support reads it and its movements ------------------------------------------
 update public.pos_shift set status = 'closed', closed_at = now(), closed_by = :WHO, counted_cash = 49000,
@@ -125,6 +166,8 @@ select is(pg_temp.seen(pg_temp.claims('support', 'account'), 'pos_shift', 'openi
           'once counted, support reads the shift''s float');
 select is(pg_temp.seen(pg_temp.claims('support', 'account'), 'pos_cash_movement', 'note'), 'closed-shift,open-shift',
           'and its cash movements');
+select is(pg_temp.audit_seen(pg_temp.claims('support', 'account')), 'closed-cash,closed-shift,location,no-entity,open-cash,open-shift',
+          'and their audit rows');
 
 -- the policy: reports.read first (00_catalog reads the first permission), then pos.reopen -------------
 select ok((select pg_get_expr(p.polqual, p.polrelid) from pg_policy p where p.polrelid = 'public.pos_shift'::regclass)
@@ -133,6 +176,9 @@ select ok((select pg_get_expr(p.polqual, p.polrelid) from pg_policy p where p.po
 select ok((select pg_get_expr(p.polqual, p.polrelid) from pg_policy p where p.polrelid = 'public.pos_cash_movement'::regclass)
             ~ $re$has_permission\('reports\.read'::text\).*has_permission\('pos\.reopen'::text\)$re$,
           'pos_cash_movement''s policy asks reports.read, then pos.reopen unless its shift is counted');
+select ok((select pg_get_expr(p.polqual, p.polrelid) from pg_policy p where p.polrelid = 'public.audit_log'::regclass)
+            ~ $re$has_permission\('reports\.read'::text\).*has_permission\('pos\.reopen'::text\)$re$,
+          'audit_log''s policy asks reports.read, then pos.reopen for a shift''s or a cash movement''s row');
 
 -- the backend's device reads (snapshot, pull) are not a person's: they still carry the open shift ----
 -- (a close is set once, so a second open shift stands in for the one counted above)
