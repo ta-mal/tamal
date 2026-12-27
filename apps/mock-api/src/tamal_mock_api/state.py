@@ -47,6 +47,7 @@ from tamal_contracts.sync import (
 )
 from tamal_mock_api import demo, demo_clock
 from tamal_mock_api.inventory import SCOPE, InventoryState
+from tamal_mock_api.roster import Roster
 from tamal_pos_core import (
     UNCHECKED,
     MenuPrices,
@@ -110,9 +111,16 @@ _CONTEXT = PushContext(
         QR_ACTOR: frozenset({Permission.pos_pay}),
     },
 )
-_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF} | {
-    QR_ACTOR: "Pago con QR"
-}
+_QR_NAME = {QR_ACTOR: "Pago con QR"}
+_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF} | _QR_NAME
+"""The demo's names. A report names whoever Personal added too (`Roster.people`, #1764)."""
+
+
+@dataclass(frozen=True, slots=True)
+class _StaffMark:
+    """#1764: a person of the team changed (the pull says what they are now)."""
+
+    staff_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +134,8 @@ class PullPage:
 class PosState:
     def __init__(self) -> None:
         self.seq = 0
+        # #1764: the team as Personal leaves it; each change takes a number of the sequence
+        self.roster = Roster(self._next)
         self.orders: dict[UUID, tuple[int, Order]] = {}
         self.shifts: dict[UUID, tuple[int, Shift]] = {}
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
@@ -210,6 +220,7 @@ class PosState:
         device_id: UUID,
         proof_keys: dict[UUID, bytes] | Literal[Unchecked.pin_proofs],
         check_prices: bool = True,
+        scope: str | None = None,
     ) -> list[PushResult]:
         """Merge a push into what the mock holds. Each changed document gets the next number
         of the sequence: that is what puts it in every device's next pull, also the pull of
@@ -232,10 +243,11 @@ class PosState:
         )
         # #1250: a waiter holds `pos.pay` while the location lets its waiters collect
         collect = self.location[1].waiters_collect
+        # #1764: the team as Personal left it (`roster.py`): a person given up is unknown here
+        roles = {person.id: person.role for person in self.roster.members(scope)}
         staff = {
-            person.id: frozenset(person.permissions)
-            | ({Permission.pos_pay} if collect and person.role is Role.waiter else set())
-            for person in demo.POS_STAFF
+            who: held | ({Permission.pos_pay} if collect and roles[who] is Role.waiter else set())
+            for who, held in self.roster.permissions(scope).items()
         } | {QR_ACTOR: frozenset({Permission.pos_pay})}
         context = replace(
             _CONTEXT,
@@ -576,11 +588,20 @@ class PosState:
         seen |= {m.id for m in late}
         return out + [m for m in payouts_of_orders(every, orders) if m.id not in seen]
 
-    def pull(self, cursor: str, limit: int) -> PullPage:
+    def pull(
+        self,
+        cursor: str,
+        limit: int,
+        *,
+        verifier_key: bytes | None = None,
+        scope: str | None = None,
+    ) -> PullPage:
         """What changed after `cursor`, oldest first, at most `limit` things, and where that
         page ends. A cursor this server never gave out (it was restarted, or the cursor is
         not one of its own) cannot be trusted to miss nothing: the device starts again from a
-        snapshot."""
+        snapshot. #1764: with the device's `verifier_key`, the people of `scope`'s team that
+        changed too, by id (a member with a verifier made for that device, anyone else
+        deleted)."""
         if not cursor.isdigit() or int(cursor) > self.seq:
             return PullPage(
                 PullChanges(), cursor=str(self.seq), has_more=False, reset_required=True
@@ -595,6 +616,8 @@ class PosState:
             self.location,
             self.settings,
         ]
+        if verifier_key is not None:
+            changed += [(n, _StaffMark(who)) for who, n in self.roster.marks(scope).items()]
         changed = sorted((entry for entry in changed if entry[0] > after), key=lambda e: e[0])
         page, more = changed[:limit], len(changed) > limit
         sent = [value for _, value in page]
@@ -614,6 +637,11 @@ class PosState:
             shifts=[x for x in sent if isinstance(x, Shift)],
             cash_movements=[x for x in sent if isinstance(x, CashMovement)],
         )
+        if verifier_key is not None:
+            people = [x.staff_id for x in sent if isinstance(x, _StaffMark)]
+            changes = changes.model_copy(
+                update={"staff": self.roster.changes(people, verifier_key, scope)}
+            )
         # The cursor is the number of the last thing sent, never "now": what a later page
         # holds is still after it.
         end = page[-1][0] if page else after
@@ -635,7 +663,7 @@ class PosState:
             [order for _, order in self.orders.values()],
             [movement for _, movement in self.cash.values()],
             location_name=self.location[1].name,
-            names=_STAFF_NAMES,
+            names=self.roster.names() | _QR_NAME,
             shifts=[shift for _, shift in self.shifts.values()],
             receipts=Receipts(
                 payments=self.payments_received,
