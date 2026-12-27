@@ -31,6 +31,8 @@ const SIZES = [
 const BUTTONS = {
   back: '.pos-order-head .pos-back-button',
   chip: '.pos-order-head .pos-name-chip',
+  // #1649: a take-out's "¿Para cuándo?" chip shares the bar.
+  pickup: '.pos-order-head .pos-pickup-chip',
   transfer: '.pos-order-head .pos-transfer-button:not(.pos-cancel-button)',
   cancel: '.pos-order-head .pos-cancel-button',
 } as const;
@@ -138,7 +140,7 @@ for (const size of SIZES) {
         expect(loading[key], `${key} is drawn from the first frame`).not.toBeNull();
       }
       // A tap on the others before the order is ready does nothing visible (back still leaves).
-      for (const key of ['chip', 'transfer', 'cancel'] as const) {
+      for (const key of ['chip', 'pickup', 'transfer', 'cancel'] as const) {
         const box = loading[key];
         if (box === null) continue;
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

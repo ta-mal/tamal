@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.159.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.163.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1104,7 +1104,7 @@ export interface DishRefund {
   payment_id: string;
   /** Centavos, >= 0. */
   tip: Centavos;
-  /** Since v0.159.0 (#1689, proposed): the server marked its event `unproven`: the manager's PIN proof did not check for this refund's money and dishes, nobody allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN session). The money still left the drawer; `authorized_by` is what the device said, not a proven manager. Printed "revisar", for a manager. */
+  /** Since v0.163.0 (#1689, proposed): the server marked its event `unproven`: the manager's PIN proof did not check for this refund's money and dishes, nobody allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN session). The money still left the drawer; `authorized_by` is what the device said, not a proven manager. Printed "revisar", for a manager. */
   unverified?: boolean;
 }
 
@@ -2346,6 +2346,8 @@ export interface OrderChangedAt {
   name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
+  /** Since v0.160.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
+  pickup?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
   split?: string | null;
   /** Clock of `table_id` and `table_label`. */
@@ -2378,7 +2380,8 @@ export type OrderEventKind =
   | 'event_vouched'
   | 'line_remade'
   | 'kitchen_recalled'
-  | 'dish_refunded';
+  | 'dish_refunded'
+  | 'kitchen_fired';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2395,7 +2398,7 @@ export interface OrderEvent {
   kind: OrderEventKind;
   note?: string | null;
   reason_code?: string | null;
-  /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. Since v0.127.0 (#1602, proposed): so is a `waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither `by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than the server's clock as it arrived, past the clock skew tolerance; a marked hand-over counts toward who held the order (whose card tips are whose) only once an `event_vouched` of the order that is not marked names it. Since v0.159.0 (#1689, proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` when it arrived; a marked refund still counts as given (the money went) and its corte row says `unverified`. */
+  /** Since v0.117.0 (#1575, proposed): the server could not prove this event's person when it first received it: no PIN session of `by` on the device that pushed it (or no proof of its `authorized_by`; section 5.7). The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the event, never changed. A Cocina screen, the waiter's order and the floor's tile count no `kitchen_ready` or `allergy_checked` marked so: a modified tablet cannot pass a forged cook's id for the kitchen's. False on an event the device made and the server has not answered yet. Since v0.121.0 (#1580, proposed): a `served` marked so does not count either; any of the three counts again once an `event_vouched` of the order that is not marked names it; and an `event_vouched` whose `authorized_by` is missing or lacked `pos.void` when it arrived is marked too. Since v0.127.0 (#1602, proposed): so is a `waiter_changed` whose `by` is neither its `data.from` nor its `data.to`, when neither `by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than the server's clock as it arrived, past the clock skew tolerance; a marked hand-over counts toward who held the order (whose card tips are whose) only once an `event_vouched` of the order that is not marked names it. Since v0.163.0 (#1689, proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` when it arrived; a marked refund still counts as given (the money went) and its corte row says `unverified`. */
   unproven?: boolean;
   /** Since v0.129.0 (#1597, proposed): on a `line_remade`, what the dish thrown away cost: the remade line's dish at its recipe cost per portion (per kilo when sold by weight) on the order's business date, times the line's quantity, rounded once. The server's, like `unproven`: set once when the server first stores the event, never changed, and what a push brings is ignored. Null: the dish has no recipe cost, the event is no remake, or the server has not answered yet. */
   waste_cost?: Centavos | null;
@@ -2560,6 +2563,10 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
+  /** Since v0.160.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  pickup_at?: string | null;
+  /** Since v0.160.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
+  pickup_due_at?: string | null;
   /**
    * @minimum 0
    * @maximum 9999

@@ -28,17 +28,14 @@ async function newTablet(browser: Browser, size: { width: number; height: number
   return page;
 }
 
-async function takeout(page: Page, dish: string, who: string): Promise<void> {
+/** An unnamed, untimed takeout with one dish, sent; its card is told apart by that dish. */
+async function takeout(page: Page, dish: string): Promise<void> {
   await page
     .getByRole('group', { name: 'Pedido sin mesa' })
     .getByRole('button', { name: 'Para llevar' })
     .click();
-  await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
-  await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
-  await page.keyboard.type(who);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
+  // #1649: a named takeout is never behind "Ver todos", so these are unnamed.
+  await expect(page.getByRole('heading', { name: /Para llevar/ })).toBeVisible();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
@@ -57,11 +54,10 @@ test.describe('every takeout is reachable from the floor (#1300)', () => {
       browser,
       page: apiPage,
     }) => {
-      const [dishName] = [unique('Agua')];
-      await makeDishes(apiPage, [dishName]);
+      const names = Array.from({ length: 5 }, (_, i) => unique(`Agua${String(i)}`));
+      await makeDishes(apiPage, names);
       const page = await newTablet(browser, screen);
-      const names = Array.from({ length: 5 }, (_, i) => unique(`Cli${i}`));
-      for (const who of names) await takeout(page, dishName, who);
+      for (const dish of names) await takeout(page, dish);
 
       const strip = page.getByRole('region', { name: 'Sin mesa' });
       // Round 8 (#1300): the first two cards are one row; "Ver todos (N)" opens the rest.

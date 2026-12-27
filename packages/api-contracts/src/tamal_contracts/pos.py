@@ -60,6 +60,11 @@ Proof = Annotated[
 # #1618: the most checks one dish can be shared by (the tablet splits a bill in 20 at most).
 MAX_SHARE_CHECKS = 20
 
+KITCHEN_LEAD_MINUTES = 15
+"""Since v0.160.0 (#1649, proposed, recommended default "para-cuando"): how long before a take-out's
+pickup its dishes reach the kitchen (`Order.pickup_due_at` less this). The one place it is set:
+the tablet reads the same number (`apps/app/src/local/pickup.ts`, held to it by the vectors)."""
+
 COVERS_MAX = 500
 """Since v0.93.0 (#1475): the most payments one waiter's receipt names
 (`CashMovement.covers_payment_ids`); a device that holds more writes several receipts."""
@@ -622,7 +627,7 @@ class OrderEventKind(StrEnum):
     # is not the rule's (`tamal_pos_core.dish_refund`), is stored and flags the order
     # `sync_conflict`. The kitchen's cost stays (no void); the corte lists it
     # (`ShiftReport.dish_refunds`).
-    # Since v0.159.0 (#1689, proposed): the manager's proof signs the refund's money too
+    # Since v0.163.0 (#1689, proposed): the manager's proof signs the refund's money too
     # (`tamal_contracts.pin.dish_refund_authorization_message`: the payment, the drawer, the
     # dishes and their quantities, the amount, the tip and the reason), so a proof made for a
     # small refund never passes for a bigger one; a proof that does not check (the v3 event
@@ -631,6 +636,12 @@ class OrderEventKind(StrEnum):
     # a shift of the order's location the server holds (or the push brings) flags the order
     # `sync_conflict`, worked out again on every push of it.
     dish_refunded = "dish_refunded"
+    # Since v0.160.0 (#1649, proposed): "Mandar ya" on a take-out held for later (`pickup_at`):
+    # its sent dishes go to the kitchen now, before the fire time. `data` is `{}`. No manager's
+    # PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without it). Added
+    # like any event (union by id); the order is fired from the earliest one, and nothing holds it
+    # again.
+    kitchen_fired = "kitchen_fired"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -715,7 +726,7 @@ class OrderEvent(Model):
         "`by` nor `authorized_by` held `pos.reopen` as it arrived, or whose `at` is later than "
         "the server's clock as it arrived, past the clock skew tolerance; a marked hand-over "
         "counts toward who held the order (whose card tips are whose) only once an "
-        "`event_vouched` of the order that is not marked names it. Since v0.159.0 (#1689, "
+        "`event_vouched` of the order that is not marked names it. Since v0.163.0 (#1689, "
         "proposed): so is a `dish_refunded` whose `authorized_by` is missing or lacked `pos.void` "
         "when it arrived; a marked refund still counts as given (the money went) and its corte "
         "row says `unverified`.",
@@ -823,6 +834,11 @@ class OrderChangedAt(Model):
     discount: AwareDatetime | None = Field(
         default=None, description="Clock of `discount`. Set it too when removing the discount."
     )
+    pickup: AwareDatetime | None = Field(
+        default=None,
+        description="Since v0.160.0 (#1649): clock of `pickup_at`. Set it too when going back to "
+        '"Ahora".',
+    )
     split: AwareDatetime | None = Field(
         default=None,
         description="Clock of the split: `split_mode`, which checks are `in_split` and their "
@@ -863,6 +879,25 @@ class Order(Model):
         "table (takeout, bar, 'Sin mesa'), up to 40 characters of free text typed by staff. Shown "
         "on the order's card, header, bill and kitchen ticket. It can change: it has its own "
         "clock, `changed_at.name`.",
+    )
+    pickup_at: AwareDatetime | None = Field(
+        default=None,
+        description='Since v0.160.0 (#1649, proposed, recommended default "para-cuando"): when '
+        "the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set "
+        "it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it "
+        "has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out "
+        "is ever held), the sent dishes are held from "
+        "the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, "
+        "or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`).",
+    )
+    pickup_due_at: AwareDatetime | None = Field(
+        default=None,
+        description="Since v0.160.0 (#1649): the server's, ignored on push. `pickup_at` put on "
+        "the server's clock: moved by how far the clock of the device whose push brought that "
+        "`pickup_at` was from the server's at that push (`PushRequest.sent_at` against the "
+        "receive time), worked out once when the server first holds that change and kept while "
+        "it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device "
+        "that changes `pickup_at` writes null here): the dishes stay held until it has.",
     )
     discount: Discount | None = None
     changed_at: OrderChangedAt = OrderChangedAt()
@@ -1540,7 +1575,7 @@ class DishRefund(Model):
     )
     unverified: bool = Field(
         default=False,
-        description="Since v0.159.0 (#1689, proposed): the server marked its event `unproven`: "
+        description="Since v0.163.0 (#1689, proposed): the server marked its event `unproven`: "
         "the manager's PIN proof did not check for this refund's money and dishes, nobody "
         "allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN "
         "session). The money still left the drawer; `authorized_by` is what the device said, "

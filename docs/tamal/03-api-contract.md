@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.159.0** (`API_VERSION` 0.159.0; v0.159.0, 2026-12-27, #1689, proposed (security
+Date: 2026-12-02. Status: **proposed, v0.163.0** (`API_VERSION` 0.163.0; v0.163.0, 2026-12-27, #1689, proposed (security
 follow-up of #1679): the manager's PIN proof of a `dish_refunded` signs its money and dishes with its own message,
 `pin.dish_refund_authorization_message` ("tamal/pin-authorization/v4", subject `dish_refund`: the event, its `at`, the order, the
 cycle, the payment, the drawer `shift_id`, the amount, the tip, the dishes `line_id:qty` in the event's order with each quantity in
@@ -8,9 +8,19 @@ its shortest form, the reason or `-`; vectors `dish_refund_pin.json`); a proof t
 marks the event `unproven` and flags `identity_unverified`, never refused; a new `dish_refunded` whose `authorized_by` is missing
 or lacked `pos.void` is marked `unproven` too; `DishRefund.unverified` (additive) is that mark on the corte row, printed
 "revisar"; a refund whose `shift_id` is no shift of the order's location the server holds or the push brings flags
-`sync_conflict`; no migration; app 0.20.0, minimum app unchanged by this (0.19.0, #1693; a tablet before 0.20.0 still signs a
-refund with the v3 event message, so its refunds are stored, marked and flagged); 0.158.0 is on main (#1698) and 0.156.0 is
-claimed by open PR #1650 and 0.157.0 by #1700 and #1710, so this takes 0.159.0 (it was 0.153.0, then 0.155.0);
+`sync_conflict`; no migration; app 0.23.0, minimum app unchanged by this (0.21.0, #1649; a tablet before 0.23.0 still signs a
+refund with the v3 event message, so its refunds are stored, marked and flagged); 0.160.0 is on main (#1650) and 0.157.0,
+0.161.0 and 0.162.0 are claimed by open PRs #1700, #1710 and #1715, so this takes 0.163.0 (it was 0.153.0, 0.155.0, then 0.159.0);
+v0.160.0, 2026-12-27, #1649, proposed, recommended default
+"para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
+device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
+server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
+later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
+`20261227110000_pos_order_pickup.sql` (after #1683's `20261227100000`); minimum app version
+0.21.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0, 0.17.0 and 0.19.0 are #1673's, #1685's, #1684's and
+#1698's, 0.18.0 and 0.20.0 are named by open PRs #1700 and #1703); 0.148.0, 0.149.0, 0.151.0, 0.153.0, 0.155.0 and 0.158.0
+went to #1676, #1690, #1684, #1694, #1683 and #1698, and open PRs #1700, #1710 and #1703 name 0.157.0 and 0.159.0, so this
+takes 0.160.0 (it held 0.147.0 until #1676 merged first, then 0.152.0 and 0.156.0 until #1694 and #1698 merged above them);
 v0.158.0, 2026-12-27, #1693, proposed, recommended
 default (waiter loop r25; design 08 section 5.7 row 17): an order with no table (a bar tab) moves to a free table as any move,
 no PIN: `table_id`/`table_label` with `changed_at.table`, `channel` to `dine_in` with `changed_at.channel`, and a `table_changed`
@@ -1308,7 +1318,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2597,7 +2607,7 @@ say the same thing.
   `sync_conflict`. Its `authorized_by` needs `pos.void` and its proof is an event proof (5.7) of
   `data.cycle`. The client must: offer it only on a closed bill, name its own open shift, write
   the rule's amount, and give the tip back whole or not at all.
-  Since v0.159.0 (#1689, proposed) the proof is its own message,
+  Since v0.163.0 (#1689, proposed) the proof is its own message,
   `pin.dish_refund_authorization_message` (v4: the event, its `at`, the order, `data.cycle`, the
   payment, the drawer, the amount, the tip, the dishes as `line_id:qty` with each quantity in its
   shortest form, and the `reason_code` or `-`), so a proof made for one refund never passes for
@@ -3546,6 +3556,34 @@ a manager's PIN every time, no new waiter permission.
   and puts the dish back as it was, telling the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
+
+### 5.12 A take-out for later (v0.160.0, #1649, proposed, recommended default "para-cuando")
+
+A cashier says when the guest comes ("¿Para cuándo?": Ahora, 15, 30 or 45 min, or another time).
+The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` and writes
+`pickup_due_at: null`; "Ahora" writes `pickup_at: null` (with the clock).
+
+1. **The server's clock decides.** When the server first holds a change of `pickup_at` (a new
+   instant or a new clock), it writes `pickup_due_at` = `pickup_at` + (its receive time −
+   `PushRequest.sent_at`): the same instant on its own clock, whatever the tablet's clock read
+   and however long it was offline. A later push carrying the same change keeps it; what a device
+   writes there is never read. Any order of arrival ends the same (`tamal_pos_core.pickup`).
+   `PushRequest.sent_at`, and the answer, are first held inside the calendar (section 5.2), so a
+   reset or hostile clock moves only that order's fire time and never breaks the push.
+2. **Held from the kitchen** (`held_from_kitchen`): a take-out (`channel: takeout`; a pickup time
+   on any other order holds nothing) with `pickup_at` and no
+   `kitchen_fired` event is on no Cocina screen until the server's clock reaches `fire_at` =
+   `pickup_due_at` − `KITCHEN_LEAD_MINUTES` (15), and stays held while `pickup_due_at` is null (the
+   server has not answered for it: an offline tablet keeps it and shows its time; the kitchen gets
+   it once it syncs, at once when the fire time already passed). Its lines are sent as usual
+   (`sent_at`, `sent` events): only the screens wait. Cocina lists held orders under "Programados".
+   The tablet reads the same rule (`apps/app/src/local/pickup.ts`, vectors
+   `packages/pos-core/tests/vectors/pickup.json`) on the server's clock (`server_time`).
+3. **"Mandar ya"**: an `OrderEvent` of kind `kitchen_fired` (`data` `{}`), added like any event;
+   the earliest stands and nothing holds the order again. Its `by` needs `pos.sell` (stored and
+   flagged `permission_missing` without it, never refused).
+4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
+   with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
 
 ## 6. Alert data
 

@@ -14,6 +14,15 @@ from tamal_contracts import pos as p
 pytestmark = pytest.mark.db
 
 
+def _db_now(rig: Rig) -> dt.datetime:
+    """The database's clock, read in a transaction of its own."""
+    row = rig.conn.execute("select clock_timestamp()").fetchone()
+    rig.conn.rollback()
+    assert row is not None
+    stamp: dt.datetime = row[0]
+    return stamp
+
+
 def test_a_void_stamped_by_a_fast_clock_is_received_by_the_servers(rig: Rig) -> None:
     tablet, waiter = rig.device(), rig.person("waiter")
     check = uuid4()
@@ -26,12 +35,14 @@ def test_a_void_stamped_by_a_fast_clock_is_received_by_the_servers(rig: Rig) -> 
     # The tablet's clock runs an hour ahead of the server's.
     off = p.LineVoid(at=at(65), by=waiter, reason_code="wrong_item", was_prepared=False)
     taken = order.model_copy(update={"lines": [dish.model_copy(update={"void": off})]})
-    before = dt.datetime.now(dt.UTC)
+    # on the database's clock, which stamps the receipt: this Mac's runs milliseconds apart from it
+    # (#1701)
+    before = _db_now(rig)
     rig.push(tablet, orders=[taken], sent=at(5))
     voids, _ = push_store.load_fold_receipts(rig.conn, tablet, [order.id])
     rig.conn.rollback()
     assert set(voids) == {dish.id}
-    assert before - dt.timedelta(seconds=5) <= voids[dish.id] <= dt.datetime.now(dt.UTC)
+    assert before <= voids[dish.id] <= _db_now(rig)
     assert voids[dish.id] != off.at
     # Pushed again later: the receipt stays the first one.
     rig.push(tablet, orders=[taken], sent=at(9))

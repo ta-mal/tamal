@@ -10,6 +10,7 @@ import {
 } from './kitchenDocs';
 import { countedReady, idsOf } from './kitchenRecall';
 import { liveLineIds } from './orderDocs';
+import { heldFromKitchen } from './pickup';
 
 /**
  * #1658 (proposed, recommended default, waiter loop r20): Cocina's "Listas". The station's tickets
@@ -85,6 +86,8 @@ export function readyTickets(
   nowMs: number,
   kitchen: KitchenStaff,
   weightItems: ReadonlySet<string> = new Set(),
+  /** #1649: now on the server's clock (`onServerClock(now)`), which a hold on the kitchen reads. */
+  serverNowMs: number = nowMs,
 ): ReadyTicketView[] {
   const sentSince = nowMs - KITCHEN_HOURS * 3600_000;
   const since = nowMs - LISTAS_MINUTES * 60_000;
@@ -92,6 +95,9 @@ export function readyTickets(
   for (const order of orders) {
     // A cancelled order is never cooked again: nothing to take back.
     if (order.status === 'cancelled') continue;
+    // #1649: a take-out for later is off every list while held (a "Rehacer" meanwhile strikes a
+    // ticket the kitchen never had).
+    if (heldFromKitchen(order, serverNowMs)) continue;
     const counted = countedReady(order, kitchen);
     // #1673: a ticket a "Rehacer" replaced is off the pending list too, so it is here, struck.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);

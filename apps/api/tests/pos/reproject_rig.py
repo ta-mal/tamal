@@ -1,7 +1,9 @@
 """What the hourly re-project job's database tests share: facts the database refuses, a paid
-order whose facts were refused at its push (gap `refused`), and spies on what the job does."""
+order whose facts were refused at its push (gap `refused`), spies on what the job does, and
+chunks that only their order count ends."""
 
 import datetime as dt
+import math
 from collections.abc import Collection
 from typing import Any
 from uuid import UUID
@@ -11,9 +13,20 @@ from push_rig import Rig
 from sales_rig import gap, on, paid_order
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
+from mermia_api.pos.reproject_chunk import Chunk
 from tamal_contracts import pos as p
 
 REAL_PROJECT = sales_facts.project
+
+
+def by_count(orders: int) -> Chunk:
+    """A chunk of exactly `orders` orders, for a test that asserts which orders each chunk did.
+
+    A real chunk also ends once it has held the sync lock about `CHUNK_SECONDS`, and after its
+    first order it predicts the next ones from that one: a first step of about 0.1 s ends it at one
+    order. On a busy machine (other test runs alongside) that happens, the chunks shift and such a
+    test fails at random (#1701). With no time limit the order count alone ends each chunk."""
+    return Chunk(orders=orders, seconds=math.inf)
 
 
 def _fields(facts: sales_facts.TicketFacts) -> dict[str, Any]:
