@@ -248,6 +248,8 @@ export const paper = {
     countedBy: (name: string) => `Contó ${name}`,
     recountApproved: (name: string, time: string) => `Autorizó ${name} a las ${time}`,
     recountNoPin: 'Sin PIN de gerente',
+    // review of #175: a recount that does not stand names its manager without vouching for them
+    recountUnconfirmed: (name: string) => `PIN de ${name} sin confirmar`,
     recountReason: (reason: string) => `Por qué: ${reason}`,
     recountNotCounted: 'No cuenta: en revisión',
     recountSet: 'No cuenta',

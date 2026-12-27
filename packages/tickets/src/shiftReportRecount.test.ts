@@ -60,6 +60,18 @@ describe('the corte prints the first count beside the recount (#175)', () => {
     expect(text).toContain('No cuenta: en revisión');
   });
 
+  it('does not vouch for the manager of a recount that does not stand (review of #175)', () => {
+    const held = recount('17:30', 680000, MAYA);
+    const text = printed({
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [MAYA]: 'Maya' },
+      shift: { ...shift, flags: ['sync_conflict'], received: [received(first), received(held)] },
+    });
+    expect(text).toContain('PIN de Maya sin confirmar');
+    expect(text).not.toContain('Autorizó Maya');
+    expect(text).toContain('No cuenta: en revisión');
+  });
+
   it('prints no such section when nobody counted again', () => {
     expect(printed(SAMPLE_SHIFT_REPORT)).not.toContain('CONTEOS DEL CAJÓN');
   });

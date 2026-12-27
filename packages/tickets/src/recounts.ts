@@ -74,9 +74,14 @@ export function recountBlocks(
   }
   for (const close of recounts) {
     const time = formatClock(close.at, zone);
+    const stands = standing !== undefined && sameClose(standing, close);
+    // Review of #175: only a recount that stands had its manager's PIN checked (by the server, or
+    // by this tablet before it sent it); another one names the manager without vouching for them.
     const allowed =
       close.authorized_by != null
-        ? paper.shift.recountApproved(name(close.authorized_by), time)
+        ? stands
+          ? paper.shift.recountApproved(name(close.authorized_by), time)
+          : paper.shift.recountUnconfirmed(name(close.authorized_by))
         : first !== null && close.by === first.by
           ? paper.shift.recountNoPin
           : null;
@@ -86,7 +91,7 @@ export function recountBlocks(
     );
     if (allowed !== null) blocks.push(text(`   ${allowed}`));
     blocks.push(text(`   ${paper.shift.recountReason(close.recount_reason ?? '')}`));
-    if (standing === undefined || !sameClose(standing, close)) {
+    if (!stands) {
       const held = (shift.flags ?? []).includes('sync_conflict');
       blocks.push(text(`   ${held ? paper.shift.recountNotCounted : paper.shift.recountSet}`));
     }

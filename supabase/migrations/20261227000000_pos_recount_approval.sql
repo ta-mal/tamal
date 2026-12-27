@@ -1,4 +1,4 @@
--- TM-175 (proposed, recommended default "recontar-pin"; contract v0.145.0): the person who closed a
+-- TM-175 (proposed, recommended default "recontar-pin"; contract v0.146.0): the person who closed a
 -- shift saw the expected cash and the difference, so their recount stands only when someone else
 -- who may reopen allowed it with their PIN (tamal_contracts.pos.ShiftClose.authorized_by and
 -- authorization_proof, checked by the push: tamal_pos_core.recount_pin, identity).
@@ -10,6 +10,8 @@
 -- the server, so a modified one); keeping them means the document reads back as it was sent.
 -- `received` and `recount` are the closes as sent (jsonb), so they carry them with no change here.
 -- The proof takes the one spelling the contract takes (20261214210000_pos_proof_one_spelling.sql).
+-- Nothing ties the two columns together: a close is stored as the device sent it (a proof with no
+-- manager means nothing and stands behind nothing), so a push is never refused over it.
 --
 -- pos_push_write_shift is its latest definition with the columns added, made on the text the
 -- database holds (`pg_get_functiondef`), as 20261225120000_pos_close_hand_ins_left.sql did, so
@@ -19,10 +21,10 @@ alter table public.pos_shift
   add column close_authorized_by uuid,
   add column close_authorization_proof text,
   add constraint pos_shift_close_authorization_proof_check check (
-    close_authorization_proof ~ '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'),
-  add constraint pos_shift_close_authorization check (
-    (close_authorized_by is null and close_authorization_proof is null)
-    or (status = 'closed' and close_authorized_by is not null));
+    close_authorization_proof ~ '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$');
+
+-- A person and a proof have no unit: nothing to tag with app.tag (docs/tamal/02-data-model.md 3.4).
+select app.add_text_checks('public.pos_shift');
 
 -- As 20261225120000_pos_close_hand_ins_left.sql, plus the two columns in the close's list.
 drop trigger guard_fact_update on public.pos_shift;

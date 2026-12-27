@@ -17,6 +17,9 @@ from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.shifts import standing_count, standing_float
 
 CONFLICT = [SyncFlag.sync_conflict]
+# #175 review: the kept close's person sent another count with no reason: held, and flagged as a
+# change of a count they had seen with no manager's PIN
+CLOSER_CHANGED = [SyncFlag.permission_missing, SyncFlag.sync_conflict]
 OWNER_TABLET, HOSTILE_TABLET = UUID(int=20), UUID(int=21)
 OWNER_USER = UUID(int=99)
 KNOWS = replace(CTX, staff=STAFF)
@@ -115,7 +118,8 @@ def test_a_resolution_stands_and_seen_values_do_not_hold_the_shift_again(opened:
         assert again.result.outcome is PushOutcome.unchanged and again.result.flags == []
     # a value never seen holds it again; the resolution still stands until the next clearance
     new = merged(cleared, shift(t=40, close=shift_close(40, 7, by=FAKER)), ctx(HOSTILE_TABLET, 21))
-    assert new.flags == CONFLICT and new.resolution == cleared.resolution
+    # #175: the kept close's person counted again with no reason and no manager's PIN
+    assert new.flags == CLOSER_CHANGED and new.resolution == cleared.resolution
     assert (report(new).counted_cash, len(closes(new))) == (150500, 3)
 
 
@@ -190,7 +194,8 @@ def test_received_is_bounded_per_device_and_the_flag_still_rises(opened: p.Shift
     for n in range(25):
         close = shift_close(10 + n, n)
         current = merged(current, shift(t=10, close=close), ctx(HOSTILE_TABLET, 2 + n))
-    assert len(current.received) == 1 + p.SHIFT_RECEIVED_PER_DEVICE and current.flags == CONFLICT
+    assert len(current.received) == 1 + p.SHIFT_RECEIVED_PER_DEVICE
+    assert current.flags == CLOSER_CHANGED  # #175: the closer's other counts, no manager's PIN
 
 
 def test_what_a_device_sends_in_received_or_resolution_is_ignored(opened: p.Shift) -> None:

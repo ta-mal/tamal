@@ -864,6 +864,17 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         flags.add(SyncFlag.clock_skew)
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
+    # #175 review: a close the server takes as the first one that names a manager's approval (a
+    # recount sent before the close it follows: only a modified tablet) has that proof checked
+    # too, so the corte never names an approver nobody proved. Against a held close,
+    # `_merge_stored_shift` checks it.
+    if (
+        pushed.close is not None
+        and pushed.close.authorized_by is not None
+        and (stored is None or stored.close is None)
+        and _unproven([recount_act(pushed.id, pushed.close, typed_close)], ctx)
+    ):
+        flags.add(SyncFlag.identity_unverified)
     if pushed.close is not None:
         # `difference` is counted_cash - expected_cash by definition (ShiftClose). The count
         # and the device's expected cash are stored as sent; a device whose difference says

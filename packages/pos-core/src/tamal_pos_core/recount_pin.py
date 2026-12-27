@@ -87,6 +87,25 @@ def unapproved_recount(shift: Shift, staff: Mapping[UUID, Collection[Permission]
     if shift.close is None:
         return False
     closer = shift.close.by
+    if shift.close.recount_reason is not None and recount_approval(shift.close, closer, staff) in (
+        RecountApproval.missing,
+        RecountApproval.not_allowed,
+    ):
+        # #175 review: a recount the server took as the first close (it arrived before the count
+        # it follows: only a modified tablet) is the closer's own: it needs the PIN too.
+        return True
+    if any(
+        value.close is not None
+        and value.close.by == closer
+        and value.close.recount_reason is None
+        and not same_close(value.close, shift.close)
+        for value in values_of(shift)
+    ):
+        # #175 review: two different counts of the closer's own with no reason (a close dated
+        # before theirs, only a modified tablet's, becomes the earliest and so the kept one): one
+        # of them changed a count they had seen with no manager's PIN. Which one is kept follows
+        # "the earliest close", so any order of arrival ends the same; the shift is held either way.
+        return True
     return any(
         recount_approval(close, closer, staff)
         in (RecountApproval.missing, RecountApproval.not_allowed)
