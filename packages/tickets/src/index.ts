@@ -15,6 +15,7 @@ export { type BillInput, billTicket, receiptTicket } from './bill';
 export {
   destinationOf,
   HAND_IN_REASON,
+  SAFE_DROP_REASON,
   type TicketContext,
   TIP_PAYOUT_REASON,
   WRITE_OFF_REASONS,
