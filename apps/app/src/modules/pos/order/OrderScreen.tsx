@@ -14,6 +14,7 @@ import {
   cancelVoidedLineIds,
   PosError,
   voidWouldOverpay,
+  wholeUnits,
 } from '../../../local/orderDocs';
 import {
   useLocalCatalog,
@@ -40,7 +41,7 @@ import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
 import { ChecksStrip, ChecksStripSpace, isSplit, splitWords } from './ChecksStrip';
 import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
-import { orderBase } from './discount';
+import { orderBase, totalWith } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { RefundSheet } from './RefundSheet';
 import { useNow } from '../floor/FloorScreen';
@@ -1372,6 +1373,11 @@ export function OrderScreen({
         <DiscountSheet
           dish={discounting.line?.name ?? null}
           base={discounting.line === null ? orderBase(order) : discounting.line.amounts.gross}
+          qty={discounting.line?.qty ?? null}
+          units={discounting.line === null ? null : wholeUnits(discounting.line, weightItems)}
+          totalWith={(value) =>
+            discounting.line === null ? null : totalWith(order, discounting.line.id, value)
+          }
           canGive={hasPermission(pos.permissions, 'pos.discount')}
           authority={pos.authority}
           reasons={voidInfo.discountReasons}

@@ -440,6 +440,7 @@
     "kind": "percent",
     "percent": "10",
     "amount": null,
+    "qty": null,
     "reason_code": "promo",
     "note": null,
     "at": "2026-12-01T13:10:00-06:00",

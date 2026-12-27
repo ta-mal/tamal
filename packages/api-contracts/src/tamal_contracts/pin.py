@@ -386,15 +386,21 @@ _REASON = re.compile(r"[a-z0-9_]{1,60}")  # the contract's `Code`
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
-def discount_value(kind: str, percent: Decimal | None, amount: int | None) -> str:
+def discount_value(
+    kind: str, percent: Decimal | None, amount: int | None, *, qty: int | None = None
+) -> str:
     """#847 (proposed, v0.49.0): the value a discount proof signs. A percent in its shortest
-    form (`5.0000` and `5` are one value), an amount in whole centavos, a courtesy `-`."""
+    form (`5.0000` and `5` are one value), an amount in whole centavos, a courtesy `-`. #1744
+    (proposed, v0.171.0): a courtesy on some of a line's units signs how many (`1`), so a proof
+    for one Gringa of two is no proof for both; a whole courtesy still signs `-`."""
+    if qty is not None and kind != "courtesy":
+        raise ValueError(f"only a courtesy carries qty, not a {kind} discount")
     if kind == "percent" and percent is not None and amount is None:
         return format(percent.normalize(), "f")
     if kind == "amount" and amount is not None and percent is None:
         return str(amount)
     if kind == "courtesy" and percent is None and amount is None:
-        return "-"
+        return "-" if qty is None else str(qty)
     raise ValueError(f"a {kind} discount has its own value and no other: {percent} {amount}")
 
 
@@ -408,6 +414,7 @@ def discount_authorization_message(
     *,
     percent: Decimal | None = None,
     amount: int | None = None,
+    qty: int | None = None,
     reason_code: str,
     note: str | None = None,
 ) -> bytes:
@@ -429,7 +436,7 @@ def discount_authorization_message(
         subject_id,
         instant_ms(at),
         kind,
-        discount_value(kind, percent, amount),
+        discount_value(kind, percent, amount, qty=qty),
         reason_code,
         "-" if note is None else b64(_LONE_SURROGATE.sub("�", note).encode("utf-8")),
     )

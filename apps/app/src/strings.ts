@@ -1520,6 +1520,20 @@ export const S = {
       amount: 'Monto',
       courtesy: 'Cortesía',
       courtesyNote: 'La cortesía deja el artículo en $0.00.',
+      // DECISION (proposed, recommended default "cortesia-por-plato", waiter loop r35, #1744): on a
+      // dish of 2 or more, Cortesía asks how many with a stepper that starts at 1.
+      howMany: '¿Cuántos?',
+      unitsOf: (count: number, units: number) => `${String(count)} de ${String(units)}`,
+      fewer: 'Uno menos',
+      more: 'Uno más',
+      courtesyNoteSome: (count: number) =>
+        count === 1
+          ? 'La cortesía deja sin costo 1 artículo.'
+          : `La cortesía deja sin costo ${String(count)} artículos.`,
+      courtesyPreview: (count: number, units: number, off: string, total: string) =>
+        `Cortesía en ${String(count)} de ${String(units)} · −${off} · la cuenta queda en ${total}`,
+      courtesyUnitsTag: (count: number) =>
+        count === 1 ? '1 cortesía' : `${String(count)} cortesías`,
       percentLabel: 'Porcentaje de descuento',
       percentOther: 'Otro porcentaje',
       percentPlaceholder: 'Ej. 12.5',
@@ -2203,6 +2217,13 @@ export const S = {
       // DECISION (proposed, 2026-12-14, #169): refusals of a discount.
       discount_invalid: 'Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.',
       line_discounted: 'Ese artículo tiene un descuento. Quítalo antes de cambiar el platillo.',
+      // DECISION (proposed, recommended default "cortesia-por-plato", #1744)
+      courtesy_qty_invalid: 'Elige cuántos son de cortesía: desde 1 y menos que los del platillo.',
+      // A unit already paid (or given back) cannot be made free: the existing guards, in words.
+      courtesy_paid:
+        'Ese platillo ya está pagado, así que no se puede dar de cortesía. Si lo regresan después de cerrar la cuenta, usa Devolver un platillo.',
+      courtesy_closed:
+        'La cuenta ya está cerrada: no se puede dar una cortesía. Para regresar un platillo pagado usa Devolver un platillo.',
       pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
       sell_permission_missing:
         'Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.',

@@ -35,7 +35,11 @@ export interface Requests {
   split_evenly: { request: { total: string; parts: string }; answer: { result: string[] } };
   allocate: { request: { total: string; weights: string[] }; answer: { result: string[] } };
   tax_included: { request: { net: string; rate: string }; answer: { result: string } };
-  discount_amount: { request: { base: string; discount: unknown }; answer: { result: string } };
+  discount_amount: {
+    // #1744: `qty` is the line's quantity, for a courtesy on some of its units
+    request: { base: string; discount: unknown; qty?: string };
+    answer: { result: string };
+  };
   round_half_up: { request: { value: string }; answer: { result: string } };
   expected_cash: {
     request: {

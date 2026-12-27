@@ -1,5 +1,5 @@
 import type { Order, OrderEvent } from '@tamal/api-client';
-import { counts } from '@tamal/money';
+import { counts, courtesyUnitsOf } from '@tamal/money';
 
 /**
  * #1679 (proposed, recommended default "devolver-platillo"): the tablet's twin of
@@ -34,11 +34,15 @@ function micro(value: unknown): bigint | null {
 const isWhole = (value: bigint): boolean => value % SCALE === 0n;
 const unitsOf = (value: bigint): number => Number(value / SCALE);
 
-/** What the rule reads of a line: its quantity, its `amounts.net`, and whether it counts. */
+/**
+ * What the rule reads of a line: its quantity, its `amounts.net`, whether it counts, and how many
+ * of its units a courtesy freed (`Discount.qty`, #1744; none when absent or the whole line).
+ */
 export interface LineFact {
   qty: string;
   net: number;
   live: boolean;
+  free?: number;
 }
 
 /** What the rule reads of a payment: its amount and tip, and whether it was reversed. */
@@ -68,13 +72,15 @@ export interface Worked {
 function unitShare(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): number | null {
   if (!line.live || qty <= 0n || done + qty > qtyLine) return null;
   if (isWhole(qtyLine) && isWhole(qty) && isWhole(done)) {
-    // `net` shared by unit as an even split: the first `net % n` units take one centavo more
-    const n = unitsOf(qtyLine);
-    const base = Math.floor(line.net / n);
-    const extra = line.net - base * n;
-    const from = unitsOf(done);
-    const count = unitsOf(qty);
-    return base * count + Math.max(0, Math.min(from + count, extra) - from);
+    // `net` shared by unit as an even split: the first `net % n` units take one centavo more.
+    // The units a courtesy freed (#1744) come last and are worth nothing: `net` is what the paid
+    // ones cost, so a refund takes them first.
+    const paid = unitsOf(qtyLine) - (line.free ?? 0);
+    const base = Math.floor(line.net / paid);
+    const extra = line.net - base * paid;
+    const from = Math.min(unitsOf(done), paid);
+    const to = Math.min(unitsOf(done + qty), paid);
+    return base * (to - from) + Math.max(0, Math.min(to, extra) - from);
   }
   return done === 0n && qty === qtyLine ? line.net : null;
 }
@@ -211,7 +217,10 @@ function factsOf(order: Order): {
 } {
   return {
     lines: new Map(
-      (order.lines ?? []).map((l) => [l.id, { qty: l.qty, net: l.amounts.net, live: counts(l) }]),
+      (order.lines ?? []).map((l) => [
+        l.id,
+        { qty: l.qty, net: l.amounts.net, live: counts(l), free: courtesyUnitsOf(l) ?? 0 },
+      ]),
     ),
     payments: new Map(
       (order.payments ?? []).map((p) => [

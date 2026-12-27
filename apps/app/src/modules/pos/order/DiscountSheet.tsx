@@ -1,23 +1,44 @@
+import type { DecimalString } from '@tamal/api-client';
 import { useCallback, useId, useState } from 'react';
 import type { VoidInfo } from '../../../local/queries';
-import type { DiscountCommandInput } from '../../../local/orderStore';
+import { type DiscountCommandInput, PosError } from '../../../local/orderStore';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
-import { type DiscountDraft, previewOff, readDraft } from './discount';
+import { type DiscountDraft, type DiscountValue, previewOff, readDraft } from './discount';
 import { useManagerPin } from './useManagerPin';
 
 const T = S.pos.discount;
 const PRESETS = ['5', '10', '15', '20', '50'] as const;
+
+/**
+ * #1744: the existing guards, said for a courtesy: a unit already paid (`paid_over_total`) or a
+ * closed bill (`order_not_open`, where a dish was refunded) cannot be made free.
+ */
+export function courtesyRefusal(error: unknown): unknown {
+  if (!(error instanceof PosError)) return error;
+  if (error.code === 'paid_over_total') return new PosError('courtesy_paid', error.message);
+  if (error.code === 'order_not_open') return new PosError('courtesy_closed', error.message);
+  return error;
+}
 
 interface Props {
   /** The dish's name, for a discount on one dish; null for the whole order. */
   dish: string | null;
   /** What the discount comes off, in centavos: the dish, or the order's dishes after their own. */
   base: number;
+  /**
+   * #1744: the dish's quantity and its whole units when it has 2 or more (null: one, sold by
+   * weight, or the whole order). With units, Cortesía asks "¿Cuántos?" (1 at first).
+   */
+  qty?: DecimalString | null;
+  units?: number | null;
+  /** #1744: what the table's bill would come to with that discount on the dish (the preview). */
+  totalWith?: (value: DiscountValue) => number | null;
   /** This person holds `pos.discount`: they give it on their own name, with no PIN. */
   canGive: boolean;
   authority: Authority;
@@ -35,6 +56,9 @@ interface Props {
 export function DiscountSheet({
   dish,
   base,
+  qty = null,
+  units = null,
+  totalWith,
   canGive,
   authority,
   reasons,
@@ -47,20 +71,29 @@ export function DiscountSheet({
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const reading = readDraft(draft, base);
+  // #1744: a dish of 2 or more asks how many units the courtesy frees; 1 at first, so a mis-tap
+  // gives the least away. A dish of one never sees the stepper: no extra tap.
+  const asksHowMany = draft.kind === 'courtesy' && units !== null && units > 1;
+  const count = Math.min(Math.max(draft.count ?? 1, 1), units ?? 1);
+  const reading = readDraft({ ...draft, count }, base, units);
   const valid = reading.ok && reason !== null;
-  const off = reading.ok ? previewOff(base, reading.value) : null;
+  const off = reading.ok ? previewOff(base, reading.value, qty ?? undefined) : null;
+  const total = asksHowMany && reading.ok && totalWith ? totalWith(reading.value) : null;
   const kinds =
     dish === null ? (['percent', 'amount'] as const) : (['percent', 'amount', 'courtesy'] as const);
 
   const submit = useCallback(
     async (authorizer: DiscountCommandInput['authorizer']) => {
       if (!reading.ok || reason === null) return;
-      await onConfirm({
-        ...reading.value,
-        reasonCode: reason,
-        ...(authorizer === undefined ? {} : { authorizer }),
-      });
+      try {
+        await onConfirm({
+          ...reading.value,
+          reasonCode: reason,
+          ...(authorizer === undefined ? {} : { authorizer }),
+        });
+      } catch (error) {
+        throw reading.value.kind === 'courtesy' ? courtesyRefusal(error) : error;
+      }
     },
     [onConfirm, reading, reason],
   );
@@ -116,8 +149,48 @@ export function DiscountSheet({
                   </button>
                 ))}
               </div>
-              {draft.kind === 'courtesy' && <small>{T.courtesyNote}</small>}
+              {draft.kind === 'courtesy' && (
+                <small>{asksHowMany ? T.courtesyNoteSome(count) : T.courtesyNote}</small>
+              )}
             </div>
+            {asksHowMany && (
+              <div className="pos-stepper-row" role="group" aria-labelledby={`${formId}-units`}>
+                <span className="pos-label" id={`${formId}-units`}>
+                  {T.howMany}
+                </span>
+                <span className="pos-stepper">
+                  <button
+                    type="button"
+                    className="pos-step"
+                    aria-label={T.fewer}
+                    disabled={count <= 1}
+                    onClick={() => {
+                      setDraft({ ...draft, count: count - 1 });
+                    }}
+                  >
+                    <Icon name="minus" />
+                  </button>
+                  <output
+                    className="pos-stepper-value pos-discount-count"
+                    aria-live="polite"
+                    data-testid="courtesy-count"
+                  >
+                    {T.unitsOf(count, units)}
+                  </output>
+                  <button
+                    type="button"
+                    className="pos-step"
+                    aria-label={T.more}
+                    disabled={count >= units}
+                    onClick={() => {
+                      setDraft({ ...draft, count: count + 1 });
+                    }}
+                  >
+                    <Icon name="plus" />
+                  </button>
+                </span>
+              </div>
+            )}
             {draft.kind === 'percent' && (
               <div className="pos-group">
                 <span className="pos-label" id={`${formId}-pct`}>
@@ -182,7 +255,9 @@ export function DiscountSheet({
             )}
             {off !== null && (
               <p className="pos-discount-preview" role="status" data-testid="discount-preview">
-                {T.preview(formatCentavos(off), formatCentavos(Math.max(0, base - off)))}
+                {asksHowMany && total !== null
+                  ? T.courtesyPreview(count, units, formatCentavos(off), formatCentavos(total))
+                  : T.preview(formatCentavos(off), formatCentavos(Math.max(0, base - off)))}
               </p>
             )}
             <div className="pos-group" role="radiogroup" aria-labelledby={`${formId}-reason`}>

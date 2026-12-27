@@ -1564,6 +1564,11 @@ export interface DiscountInput {
   percent?: string;
   /** `amount` only: whole centavos, above 0. */
   amount?: number;
+  /**
+   * #1744 (proposed, "cortesia-por-plato"): `courtesy` on a dish only: how many of its units it
+   * makes free, fewer than the line has (1 of 2 Gringas). Left out: all of them.
+   */
+  qty?: number;
   reasonCode: string;
   note?: string | null;
   /** The manager who allowed it and the proof of their PIN for this line (or order) and instant. */
@@ -1585,7 +1590,12 @@ function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
     authorized_by: input.authorizedBy ?? null,
     authorization_proof: input.authorizationProof ?? null,
   };
-  if (input.kind === 'courtesy') return { kind: 'courtesy', ...base };
+  if (input.kind === 'courtesy') {
+    return { kind: 'courtesy', ...(input.qty === undefined ? {} : { qty: input.qty }), ...base };
+  }
+  if (input.qty !== undefined) {
+    throw new PosError('discount_invalid', 'only a courtesy is for some of the units');
+  }
   if (input.kind === 'percent') {
     const percent = input.percent ?? '';
     const value = /^\d{1,3}(\.\d{1,4})?$/.test(percent) ? Number(percent) : 0;
@@ -1599,6 +1609,18 @@ function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
     throw new PosError('discount_invalid', 'an amount is whole centavos above 0');
   }
   return { kind: 'amount', amount: amount as Centavos, ...base };
+}
+
+/**
+ * #1744: a courtesy on some of a dish's units is a whole number of them, fewer than it has (all
+ * of them is a courtesy with no `qty`); a dish sold by weight has no units.
+ */
+function requireFewerUnits(line: OrderLine, qty: number | undefined): void {
+  if (qty === undefined) return;
+  const units = Number(line.qty);
+  if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isInteger(units) || qty >= units) {
+    throw new PosError('courtesy_qty_invalid', 'a courtesy is on 1 to fewer than all the units');
+  }
 }
 
 /** Whether a manager's name and proof came together: one without the other proves nothing. */
@@ -1624,6 +1646,7 @@ export function discountLine(
     throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
   }
   requireWhole(input);
+  requireFewerUnits(line, input.qty);
   // Newer than the clock of what it replaces or removed, whatever this tablet's clock says: the
   // later change wins the merge (contract 5.3), and the proof signs this very instant.
   const at = later(line.changed_at?.discount, instantOf(actor.now));
@@ -1698,6 +1721,7 @@ function removedEvent(
     kind: removed.kind,
     ...(removed.percent == null ? {} : { percent: removed.percent }),
     ...(removed.amount == null ? {} : { amount: removed.amount }),
+    ...(removed.qty == null ? {} : { qty: removed.qty }), // #1744: a courtesy on some units
     reason_code: removed.reason_code,
   });
 }
