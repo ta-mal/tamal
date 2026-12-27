@@ -22,6 +22,9 @@ from tamal_pos_core.context import PushContext
 from tamal_pos_core.shifts import standing_count
 
 CONFLICT = [SyncFlag.sync_conflict]
+# #175 review: the fake closes are the closer's own (the kept close's person) with no reason, so
+# they are also a change of a count she had seen with no manager's PIN
+CLOSER_CHANGED = [SyncFlag.permission_missing, SyncFlag.sync_conflict]
 OWNER_TABLET, HOSTILE_TABLET, BACK_TABLET = UUID(int=20), UUID(int=21), UUID(int=22)
 OTHER_CASHIER = UUID(int=15)
 KNOWS = replace(CTX, staff={**STAFF, OTHER_CASHIER: ROLE_PERMISSIONS[Role.cashier]})
@@ -70,7 +73,7 @@ def counts(shift_: p.Shift) -> set[int]:
 def test_a_flood_of_fake_closes_first_cannot_push_out_the_honest_close() -> None:
     before = flood(opened(), 2)
     answer = merge_shift(before, honest(), ctx(OWNER_TABLET, 9))
-    assert answer.result.outcome is PushOutcome.merged and answer.result.flags == CONFLICT
+    assert answer.result.outcome is PushOutcome.merged and answer.result.flags == CLOSER_CHANGED
     after = answer.document
     assert after is not None and HONEST in counts(after)
     assert [r.close.counted_cash for r in values_of(after, OWNER_TABLET) if r.close] == [HONEST]
@@ -84,11 +87,11 @@ def test_a_flood_of_fake_closes_first_cannot_push_out_the_honest_close() -> None
 def test_a_flood_of_fake_closes_after_the_honest_close_cannot_push_it_out() -> None:
     closed = merged(opened(), honest(), ctx(OWNER_TABLET, 2))
     after = flood(closed, 3)
-    assert after.flags == CONFLICT and HONEST in counts(after)
+    assert after.flags == CLOSER_CHANGED and HONEST in counts(after)
     assert len(values_of(after, HOSTILE_TABLET)) == p.SHIFT_RECEIVED_PER_DEVICE
     # and it never stops being held: one more fake close still holds it
     again = merge_shift(after, fake(FLOOD + 1), ctx(HOSTILE_TABLET, 9))
-    assert again.result.flags == CONFLICT and again.document is not None
+    assert again.result.flags == CLOSER_CHANGED and again.document is not None
     assert HONEST in counts(again.document)
 
 
@@ -118,7 +121,12 @@ def test_each_tablet_keeps_at_most_its_first_and_latest_of_each_kind() -> None:
 
 
 def recount(t: float, counted: int, by: UUID) -> p.Shift:
-    close = shift_close(t, counted, by=by).model_copy(update={"recount_reason": "Conté otra vez"})
+    """#175: the closer's (the cashier's) recount names the manager who allowed it; the PIN
+    proofs are not checked here (`test_recount_pin_175.py` checks them)."""
+    approver = MANAGER if by == CASHIER else None
+    close = shift_close(t, counted, by=by).model_copy(
+        update={"recount_reason": "Conté otra vez", "authorized_by": approver}
+    )
     return shift(t=t, close=close)
 
 

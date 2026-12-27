@@ -6,6 +6,7 @@ import type {
   Location,
   Payment,
   Shift,
+  ShiftClose,
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
 import { HAND_IN_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
@@ -350,9 +351,25 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
   const at = iso(Math.max(actor.now, latest + 1, notAfterSkew(input.lateUntil, actor.now)));
   // The new close is the one that stands here: the old `recount` goes, or the corte would keep
   // reading it. A pull brings the server's own back.
+  // #175: what it replaces stays in `received`, as the server keeps it, so the corte still prints
+  // the first count beside the recount until that pull (the server ignores `received` on push).
+  const kept = [...(shift.received ?? [])];
+  const had = (close: ShiftClose) =>
+    kept.some(
+      (r) =>
+        r.close != null &&
+        Date.parse(r.close.at) === Date.parse(close.at) &&
+        r.close.by === close.by &&
+        r.close.counted_cash === close.counted_cash,
+    );
+  if (!had(shift.close)) {
+    kept.push({ device_id: actor.deviceId, received_at: shift.close.at, close: shift.close });
+  }
+  if (shift.recount?.close != null && !had(shift.recount.close)) kept.push(shift.recount);
   return {
     ...shift,
     recount: null,
+    received: kept,
     updated_at: at,
     close: {
       at,

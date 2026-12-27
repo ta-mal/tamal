@@ -75,6 +75,17 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ntip\n00000000-0000-0000-0000-0000000007d1\n1796155260123\n5001",
     "proof": "o0V+MZAcM8MiHTUu4vA0RJN2UJ6Nd1fFf2GXJTYQBf4="
    },
+   "recount_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b59",
+    "device_id": "00000000-0000-0000-0000-000000001f41",
+    "shift_id": "00000000-0000-0000-0000-000000002329",
+    "by": "00000000-0000-0000-0000-000000002711",
+    "counted_cash": 150001,
+    "reason": "Faltó contar un billete",
+    "at": "2026-12-01T14:01:00.123000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nshift_recount\n00000000-0000-0000-0000-000000002329\n1796155260123\n00000000-0000-0000-0000-000000002711\n150001\nRmFsdMOzIGNvbnRhciB1biBiaWxsZXRl",
+    "proof": "C2e5KKMBFujKRE1f/7MVxUbe22qWpZsXxBqLsaJuS4g="
+   },
    "cash_movement_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b59",
@@ -250,6 +261,17 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ntip\n00000000-0000-0000-0000-0000000007d2\n1796155320246\n5002",
     "proof": "5s2BitHFSYkYkzJuVnY2FrkymygaW086gbHhoWp5phc="
    },
+   "recount_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5a",
+    "device_id": "00000000-0000-0000-0000-000000001f42",
+    "shift_id": "00000000-0000-0000-0000-00000000232a",
+    "by": "00000000-0000-0000-0000-000000002712",
+    "counted_cash": 150002,
+    "reason": "Conté\notra vez: 50 % 🧾",
+    "at": "2026-12-01T14:02:00.246000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nshift_recount\n00000000-0000-0000-0000-00000000232a\n1796155320246\n00000000-0000-0000-0000-000000002712\n150002\nQ29udMOpCm90cmEgdmV6OiA1MCAlIPCfp74=",
+    "proof": "auknCMa7hfvBYkQtQK3WSY9cz+D/Nv+cVrRpO1uA3vc="
+   },
    "cash_movement_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5a",
@@ -424,6 +446,17 @@
     "at": "2026-12-01T14:03:00.369000-06:00",
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ntip\n00000000-0000-0000-0000-0000000007d3\n1796155380369\n5003",
     "proof": "c+AzbVoxkuLRZdMecr46H3jTTI7t66BXcHe5N/wd93M="
+   },
+   "recount_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5b",
+    "device_id": "00000000-0000-0000-0000-000000001f43",
+    "shift_id": "00000000-0000-0000-0000-00000000232b",
+    "by": "00000000-0000-0000-0000-000000002713",
+    "counted_cash": 150003,
+    "reason": "Revisión",
+    "at": "2026-12-01T14:03:00.369000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nshift_recount\n00000000-0000-0000-0000-00000000232b\n1796155380369\n00000000-0000-0000-0000-000000002713\n150003\nUmV2aXNpw7Nu",
+    "proof": "54bcEQIm5orJo3ysbd7GeQafJrs/Wx1bFNIQP6Z2crs="
    },
    "cash_movement_authorizations": [
     {

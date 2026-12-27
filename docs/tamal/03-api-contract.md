@@ -5,11 +5,17 @@ Date: 2026-12-02. Status: **proposed, v0.156.0** (`API_VERSION` 0.156.0; v0.156.
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
 later is held from every Cocina screen until `KITCHEN_LEAD_MINUTES` (15) before `pickup_due_at`, section 5.12; migration
-`20261227030000_pos_order_pickup.sql` (after #1684's `20261227020000` and open PR #1683's `20261227000000`); minimum app version
+`20261227110000_pos_order_pickup.sql` (after #1683's `20261227100000`); minimum app version
 0.21.0 (an older tablet's Cocina would show it at once; 0.13.0, 0.15.0 and 0.17.0 are #1673's, #1685's and #1684's, 0.18.0 to
-0.20.0 are named by open PRs #1700, #1698 and #1703); 0.148.0, 0.149.0, 0.151.0 and 0.153.0 went to #1676, #1690, #1684 and
-#1694, and open PRs #1698, #1700 and #1703 name 0.154.0 and 0.155.0 (#1683 names 0.149.0), so this takes 0.156.0 (it held
+0.20.0 are named by open PRs #1700, #1698 and #1703); 0.148.0, 0.149.0, 0.151.0, 0.153.0 and 0.155.0 went to #1676, #1690,
+#1684, #1694 and #1683, and open PRs #1698, #1700 and #1703 name 0.154.0 and 0.155.0, so this takes 0.156.0 (it held
 0.147.0 until #1676 merged first, then 0.152.0 until #1694 merged 0.153.0 above it);
+v0.155.0, 2026-12-27, #175, proposed, recommended
+default "recontar-pin" (keeps design 08 section 6.2's blind count): additive, `ShiftClose.authorized_by` and
+`authorization_proof`; the closer's recount stands only with another manager's PIN proof of it, else it is stored, held and
+flagged `permission_missing` (section 5.1 rule 6); migration `20261227100000_pos_recount_approval.sql`; minimum app unchanged;
+0.153.0 (#1686) is on main and open PRs #1650, #1700, #1703 and #1698 claim up to 0.154.0, so this takes 0.155.0 (it was
+0.146.0, then 0.149.0);
 v0.153.0, 2026-12-26, #1686, proposed, recommended
 default "corte-con-detalle" (waiter loop r24): `ShiftReport` lists each void (`void_items`, `VoidItem`), remake
 (`remake_items`, `RemakeItem`) and reversed payment of its drawer (`reversed_payments`, `ReversedPayment`, with
@@ -1685,6 +1691,23 @@ The details:
      the shift, and a person picks in the clearance (an unproven one also raises
      `identity_unverified`). The kept close never changes: the recount is in `received`, and
      the push's audit row shows it.
+   - **The closer's recount needs another manager's PIN** (since v0.155.0, #175, proposed,
+     recommended default "recontar-pin", keeps design 08 section 6.2's blind count): the person
+     who closed the shift saw "Debía haber" and the difference, so their recount also stands
+     only when `close.authorized_by` names someone else who holds `pos.reopen` and
+     `close.authorization_proof` is that person's PIN proof of this very recount, typed on the
+     pushing device (message `tamal/pin-authorization/v2` with subject `shift_recount`: the
+     shift, the recount's `at`, its `by`, `counted_cash` and `recount_reason`; section 5.7). A
+     manager who closed their own shift follows the same rule; a manager counting another
+     person's shift needs none. Without it the recount is stored, never refused, holds the shift
+     (`sync_conflict`) and flags it `permission_missing`; a proof made for anything else (a cash
+     movement, another reason, count, person, instant or shift) flags it `identity_unverified`.
+     A recount the server takes as the first close (sent before the close it follows: only a
+     modified tablet) is the kept close and is flagged the same way, with no hold; and a shift
+     that holds two different counts with no reason by the kept close's person is flagged
+     `permission_missing` besides its hold.
+     `tamal_pos_core.recount_pin`, the tablet's `recountPin.ts`, vectors `recount_pin.json`; the
+     corte prints the first count beside each recount, with who allowed it and when.
    - **Known limits of a recount** (#1030, proposed; not fixed, written so nobody counts on
      more): (1) cash a tablet only receives after a recount, stamped before it (a payment
      another device pushed late), is not added by that tablet to its expected cash; the
