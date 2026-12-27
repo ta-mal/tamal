@@ -493,11 +493,12 @@ export function expectedCashOf(
   const out = reversedOutOf(shift, taken, known, closedWeekdays);
   const all = new Map(known).set(shift.id, shift);
   // #1758 (proposed, "pago-sin-corregir"): a correction of a tip payout changes nothing
-  const fixes = payoutCorrections(movements);
+  const own = movements.filter((m) => m.shift_id === shift.id);
+  const fixes = payoutCorrections(own);
   return (capped ? cappedSum : sumCentavos)([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
-    ...movements.filter((m) => m.shift_id === shift.id && !fixes.has(m.id)).map(movementEffect),
+    ...own.filter((m) => !fixes.has(m.id)).map(movementEffect),
     // a waiter's cash that left the drawer again: a refund the drawer paid (#1475, #1485)
     tableCash(shift, counted, out, movements, paidElsewhere(shift, out, all)).takenBack,
     // #1489: another drawer's waiter's cash this one paid back (`taken` holds every order)

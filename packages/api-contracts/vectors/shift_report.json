@@ -136000,7 +136000,7 @@
   },
   {
    "name": "drawer_tips_payout_corrected",
-   "why": "A payout is never corrected (#1758, pago-sin-corregir): a correction of +80.00 that would take Pedro's 57.90 payout below zero, and one of -30.00 that would pay past his tip, change nothing in the drawer; the tip stays paid and the corte's paid to waiters stays 57.90.",
+   "why": "A payout is never corrected (#1758, pago-sin-corregir): a correction of +80.00 that would take Pedro's 57.90 payout below zero, and one of -30.00 that would pay past his tip, change nothing in the drawer, nor does a marked one of another drawer's payout; the tip stays paid and the corte's paid to waiters stays 57.90.",
    "shift_id": "00000000-0000-0000-0000-0000007a1201",
    "shifts": [
     {
@@ -137011,6 +137011,27 @@
      "authorization_proof": null,
      "device_id": "00000000-0000-0000-0000-000000000014",
      "flags": []
+    },
+    {
+     "id": "00000000-0000-0000-0000-0000003d0903",
+     "shift_id": "00000000-0000-0000-0000-0000007a1201",
+     "kind": "correction",
+     "amount": 5000,
+     "reason_code": "error_de_captura",
+     "note": null,
+     "expense_category_id": null,
+     "corrects_id": "00000000-0000-0000-0000-0000005b8de3",
+     "from_staff_id": null,
+     "covers_payment_ids": null,
+     "from_shift_id": null,
+     "created_at": "2026-12-01T14:01:13-06:00",
+     "created_by": "00000000-0000-0000-0000-00000000000c",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "00000000-0000-0000-0000-000000000014",
+     "flags": [
+      "tip_amount_mismatch"
+     ]
     }
    ],
    "names": {
@@ -137170,6 +137191,27 @@
       "authorization_proof": null,
       "device_id": "00000000-0000-0000-0000-000000000014",
       "flags": []
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000003d0903",
+      "shift_id": "00000000-0000-0000-0000-0000007a1201",
+      "kind": "correction",
+      "amount": 5000,
+      "reason_code": "error_de_captura",
+      "note": null,
+      "expense_category_id": null,
+      "corrects_id": "00000000-0000-0000-0000-0000005b8de3",
+      "from_staff_id": null,
+      "covers_payment_ids": null,
+      "from_shift_id": null,
+      "created_at": "2026-12-01T14:01:13-06:00",
+      "created_by": "00000000-0000-0000-0000-00000000000c",
+      "authorized_by": null,
+      "authorization_proof": null,
+      "device_id": "00000000-0000-0000-0000-000000000014",
+      "flags": [
+       "tip_amount_mismatch"
+      ]
      }
     ],
     "safe_drops": 0,

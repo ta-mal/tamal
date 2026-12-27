@@ -146,23 +146,27 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             "drawer_tips_payout_corrected",
             "A payout is never corrected (#1758, pago-sin-corregir): a correction of +80.00 that "
             "would take Pedro's 57.90 payout below zero, and one of -30.00 that would pay past "
-            "his tip, change nothing in the drawer; the tip stays paid and the corte's paid to "
-            "waiters stays 57.90.",
+            "his tip, change nothing in the drawer, nor does a marked one of another drawer's "
+            "payout; the tip stays paid and the corte's paid to waiters stays 57.90.",
             S1, [open_shift, other], orders, [*moves, *_payout_fixes(moves[0])], [],
         ),
     ]  # fmt: skip
 
 
 def _payout_fixes(payout: p.CashMovement) -> list[p.CashMovement]:
-    """#1758: two corrections of `payout` another tablet wrote (the tablet never offers one)."""
-    return [
+    """#1758: two corrections of `payout` another tablet wrote (the tablet never offers one), and
+    one in this drawer of a payout of another drawer, which the corte does not hold: the server
+    marked it `tip_amount_mismatch` when it arrived, so it counts nowhere either."""
+    fixes = [
         p.CashMovement(
             id=uid(4, n), shift_id=payout.shift_id, kind=p.CashMovementKind.correction,
-            amount=amount, reason_code="error_de_captura", corrects_id=payout.id,
+            amount=amount, reason_code="error_de_captura", corrects_id=aim,
             created_at=at(70 + n), created_by=CASHIER, device_id=payout.device_id,
         )
-        for n, amount in ((1, 8000), (2, -3000))
+        for n, amount, aim in ((1, 8000, payout.id), (2, -3000, payout.id), (3, 5000, uid(6, 99)))
     ]  # fmt: skip
+    marked = fixes[2].model_copy(update={"flags": [p.SyncFlag.tip_amount_mismatch]})
+    return [*fixes[:2], marked]
 
 
 def _table_changed(n: int, t: float, data: dict[str, Any]) -> p.OrderEvent:

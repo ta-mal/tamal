@@ -109,6 +109,22 @@ def test_a_correction_of_such_a_correction_changes_nothing_either() -> None:
     assert _expected([CARD], [payout, a, b]) == PAID + 1000
 
 
+def test_a_correction_in_another_drawer_of_a_payout_changes_nothing_once_marked() -> None:
+    # the payout is the other register's; a forged correction names this drawer. Each corte and
+    # tablet holds only its own drawer's movements, so the mark it got on arrival decides
+    payout = _to(WAITER, into=OTHER)
+    fix = _fix(1, TIP + 5000, payout.id)
+    held = _arrive([CARD], payout, fix)
+    assert held[fix.id].flags == [SyncFlag.tip_amount_mismatch]
+    assert _expected([CARD], [held[fix.id]]) == 150000
+    assert _expected([CARD], list(held.values())) == 150000
+    # arriving ahead of the payout it has no target the server holds: a manager's, and it counts
+    # (TODO #1760 in tip_payout.py)
+    early = _arrive([CARD], fix)
+    assert early[fix.id].flags == [SyncFlag.permission_missing]
+    assert _expected([CARD], [early[fix.id]]) == 150000 + TIP + 5000
+
+
 def test_a_correction_of_another_movement_still_counts() -> None:
     payout = _to(WAITER)
     out = p.CashMovement(

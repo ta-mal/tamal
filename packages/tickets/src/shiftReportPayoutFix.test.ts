@@ -60,6 +60,12 @@ describe('a correction of a tip payout on the corte (#1758)', () => {
     expect(flat.split('No cuenta: un pago de propinas no se corrige')).toHaveLength(3);
   });
 
+  it('says it under a correction the server marked, whose payout is another drawer’s', () => {
+    const marked: CashMovement = { ...fix('m6', 'elsewhere'), flags: ['tip_amount_mismatch'] };
+    const text = printed({ cash_movements: [out, marked] });
+    expect(text).toContain('No cuenta');
+  });
+
   it('prints nothing more when no payout was corrected', () => {
     const text = printed({ cash_movements: [payout, out, fix('m4', 'm3')] });
     expect(text).not.toContain('No cuenta');

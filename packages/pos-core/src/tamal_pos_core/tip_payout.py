@@ -76,31 +76,40 @@ def payout_stands(movement: CashMovement) -> bool:
 
 def payout_corrections(cash_movements: Iterable[CashMovement]) -> frozenset[UUID]:
     """#1758 (proposed, recommended default "pago-sin-corregir"): the corrections among
-    `cash_movements` that point at a tip payout among them, directly or through other
-    corrections (the tablet corrects no correction either). A payout is never corrected (the
-    tablet never offers it): such a correction is stored and flagged when it arrives
-    (`corrects_a_payout`) and changes nothing in the drawer (`shifts.expected_cash_of`), so a
-    payout's effect stays its own amount, never below zero nor past what it paid. Read from the
-    documents alone, so it ends the same in any order of arrival. The app's
+    `cash_movements` (a shift's own, as every corte and tablet holds them) that point at a tip
+    payout among them, directly or through other corrections (the tablet corrects no correction
+    either), and any correction the server marked `tip_amount_mismatch` when it arrived
+    (`corrects_a_payout`: it held the payout, in whatever shift). A payout is never corrected
+    (the tablet never offers it): such a correction is stored, flagged, and changes nothing in
+    the drawer (`shifts.expected_cash_of`), so a payout's effect stays its own amount, never
+    below zero nor past what it paid. Read from the documents alone (the mark travels with the
+    correction), so it ends the same in any order of arrival and on every reader. The app's
     `payoutCorrections`."""
+    # TODO: #1760 a correction in another drawer that arrives before its payout is not marked
+    # and still counts in its own drawer; a chained one whose middle link arrived first is not
+    # marked.
     by_id = {m.id: m for m in cash_movements}
-    return frozenset(i for i, m in by_id.items() if _root_is_payout(m, by_id))
-
-
-def _root_is_payout(movement: CashMovement, by_id: Mapping[UUID, CashMovement]) -> bool:
-    seen: set[UUID] = set()
-    at = movement
-    while at.kind is CashMovementKind.correction and at.corrects_id is not None:
-        if at.id in seen:  # a loop of forged corrections reaches no payout
-            return False
-        seen.add(at.id)
-        aim = by_id.get(at.corrects_id)
-        if aim is None:
-            return False
-        if is_tip_payout(aim):
-            return True
-        at = aim
-    return False
+    known: dict[UUID, bool] = {}
+    for start in by_id.values():
+        path: set[UUID] = set()
+        at: CashMovement | None = start
+        answer = False
+        while at is not None and at.kind is CashMovementKind.correction:
+            if at.id in known:
+                answer = known[at.id]
+                break
+            if at.id in path:  # a loop of forged corrections reaches no payout
+                break
+            path.add(at.id)
+            if SyncFlag.tip_amount_mismatch in (at.flags or ()):
+                answer = True
+                break
+            at = by_id.get(at.corrects_id) if at.corrects_id is not None else None
+            if at is not None and is_tip_payout(at):
+                answer = True
+                break
+        known.update(dict.fromkeys(path, answer))
+    return frozenset(i for i, fixes in known.items() if fixes)
 
 
 def corrects_a_payout(movement: CashMovement, target: CashMovement | None) -> bool:

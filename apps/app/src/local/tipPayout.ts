@@ -47,29 +47,42 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 
 /**
  * #1758 (proposed, recommended default "pago-sin-corregir"): the corrections among `movements`
- * that point at a tip payout among them, directly or through other corrections. A payout is
- * never corrected (`correctMovement` refuses); one another tablet wrote anyway is flagged by the
- * server and changes nothing in the drawer (`expectedCashOf`), so a payout's effect stays its own
- * amount, never below zero nor past what it paid. The server's `payout_corrections`.
+ * (a shift's own) that point at a tip payout among them, directly or through other corrections,
+ * and any the server marked `tip_amount_mismatch` when it arrived (it held the payout, in whatever
+ * shift). A payout is never corrected (`correctMovement` refuses); one another tablet wrote anyway
+ * changes nothing in the drawer (`expectedCashOf`), so a payout's effect stays its own amount,
+ * never below zero nor past what it paid. The server's `payout_corrections`.
  */
 export function payoutCorrections(
-  movements: readonly Pick<CashMovement, 'id' | 'kind' | 'corrects_id'>[],
+  movements: readonly Pick<CashMovement, 'id' | 'kind' | 'corrects_id' | 'flags'>[],
 ): Set<string> {
   const byId = new Map(movements.map((m) => [m.id, m]));
-  const rootIsPayout = (start: Pick<CashMovement, 'id' | 'kind' | 'corrects_id'>): boolean => {
-    const seen = new Set<string>();
-    let at = start;
-    while (at.kind === 'correction' && at.corrects_id != null) {
-      if (seen.has(at.id)) return false; // a loop of forged corrections reaches no payout
-      seen.add(at.id);
-      const aim = byId.get(at.corrects_id);
-      if (aim === undefined) return false;
-      if (isTipPayout(aim)) return true;
-      at = aim;
+  const known = new Map<string, boolean>();
+  for (const start of byId.values()) {
+    const path = new Set<string>();
+    let at = byId.get(start.id);
+    let answer = false;
+    while (at?.kind === 'correction') {
+      const settled = known.get(at.id);
+      if (settled !== undefined) {
+        answer = settled;
+        break;
+      }
+      if (path.has(at.id)) break; // a loop of forged corrections reaches no payout
+      path.add(at.id);
+      if ((at.flags ?? []).includes('tip_amount_mismatch')) {
+        answer = true;
+        break;
+      }
+      at = at.corrects_id == null ? undefined : byId.get(at.corrects_id);
+      if (at !== undefined && isTipPayout(at)) {
+        answer = true;
+        break;
+      }
     }
-    return false;
-  };
-  return new Set([...byId.values()].filter(rootIsPayout).map((m) => m.id));
+    for (const id of path) known.set(id, answer);
+  }
+  return new Set([...known].filter(([, fixes]) => fixes).map(([id]) => id));
 }
 
 /**

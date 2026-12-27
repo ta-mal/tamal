@@ -351,7 +351,7 @@ def expected_cash_of(
     by_kind = dict.fromkeys(CashMovementKind, 0)
     every = list(cash_movements)
     movements = [m for m in every if m.shift_id == shift.id]
-    fixes = payout_corrections(every)  # #1758 (proposed): a payout's correction changes nothing
+    fixes = payout_corrections(movements)  # #1758 (proposed): a payout's fix changes nothing
     for movement in (m for m in movements if m.id not in fixes):
         by_kind[movement.kind] += movement.amount
     out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)

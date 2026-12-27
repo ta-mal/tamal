@@ -83,6 +83,14 @@ describe('a correction of a tip payout (#1758)', () => {
     expect(drawer([PAYOUT, a, b])).toBe(PAID + 1000);
   });
 
+  it('changes nothing once the server marked it, though its payout is another drawer’s', () => {
+    const marked = { ...fix(6, 8683, id(899)), flags: ['tip_amount_mismatch' as const] };
+    expect(drawer([marked])).toBe(150000);
+    // and it counts only in its own drawer's sum, as the server's corte reads it
+    const elsewhere = { ...fix(7, 500, PAYOUT.id), shift_id: id(701) };
+    expect(drawer([PAYOUT, elsewhere])).toBe(PAID);
+  });
+
   it('leaves a correction of any other movement counting', () => {
     const out = move(3, { amount: centavos(2000) });
     expect(drawer([PAYOUT, out, fix(4, 500, out.id)])).toBe(PAID - 2000 + 500);

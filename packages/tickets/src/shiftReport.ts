@@ -61,21 +61,36 @@ function movementBlocks(
 
 /**
  * #1758 (proposed, "pago-sin-corregir"): the corrections that point at a tip payout, directly or
- * through other corrections: not in "Debía haber" (the server's `payout_corrections`).
+ * through other corrections, or marked `tip_amount_mismatch` by the server: not in "Debía haber"
+ * (the server's `payout_corrections`).
  */
 function payoutFixes(movements: readonly CashMovement[]): Set<string> {
   const byId = new Map(movements.map((m) => [m.id, m]));
-  const fixes = new Set<string>();
+  const known = new Map<string, boolean>();
   for (const start of movements) {
-    const seen = new Set<string>();
+    const path = new Set<string>();
     let at: CashMovement | undefined = start;
-    while (at?.kind === 'correction' && at.corrects_id != null && !seen.has(at.id)) {
-      seen.add(at.id);
-      at = byId.get(at.corrects_id);
-      if (at?.kind === 'tip_payout') fixes.add(start.id);
+    let answer = false;
+    while (at?.kind === 'correction' && !path.has(at.id)) {
+      const settled = known.get(at.id);
+      if (settled !== undefined) {
+        answer = settled;
+        break;
+      }
+      path.add(at.id);
+      if ((at.flags ?? []).includes('tip_amount_mismatch')) {
+        answer = true;
+        break;
+      }
+      at = at.corrects_id == null ? undefined : byId.get(at.corrects_id);
+      if (at?.kind === 'tip_payout') {
+        answer = true;
+        break;
+      }
     }
+    for (const id of path) known.set(id, answer);
   }
-  return fixes;
+  return new Set([...known].filter(([, fixes]) => fixes).map(([id]) => id));
 }
 
 /** #1656: the ids of the drops to the safe: `withdrawal` movements with `SAFE_DROP_REASON`. */
