@@ -170,3 +170,15 @@ def test_the_mock_keeps_at_most_so_many_scopes_dropping_the_one_that_added_least
     assert sorted(s for s in team._scopes if s is not None) == ["one", "three"]
     assert first.id in {r.id for r in team.rows("one")}
     assert [r.id for r in team.rows("two")] == [r.id for r in demo.STAFF]
+
+
+def test_the_shared_team_is_never_dropped_by_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(roster, "MOST_SCOPES", 2)
+    team = roster.Roster(itertools.count(1).__next__)
+    body = i.StaffCreate(display_name="Pepe", role=Role.waiter, location_ids=[demo.LOC])
+    by_hand = team.add(None, body)  # no header: the shared team, the oldest
+    for scope in ("one", "two", "three"):
+        team.add(scope, body)
+    assert None in team._scopes
+    assert by_hand.id in {r.id for r in team.rows(None)}
+    assert sorted(s for s in team._scopes if s is not None) == ["three"]

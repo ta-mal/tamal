@@ -94,7 +94,7 @@ What it does:
   header is the shared team), and so do the tablets that see them. #1768: the team of the
   scope also decides who may mark a dish agotado and who may authorize a QR refund, "Ventas de
   hoy" names everyone ever added, and the mock keeps at most 1,000 scopes (a new one drops the
-  scope that added a person least recently).
+  scope that added a person least recently; the shared team with no header is never dropped).
 - **Keeps one sequence of changes.** A cursor is a place in it. A pull answers what changed
   after the cursor, oldest first, in pages of `limit`, and the cursor of the last thing it
   sent; a push answers no cursor. A cursor from before a restart of the mock answers

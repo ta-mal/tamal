@@ -70,11 +70,15 @@ class Roster:
 
     def _kept(self, scope: str | None) -> _Kept:
         """A scope's people to write to: made on its first added person. #1768: at most
-        `MOST_SCOPES` are kept; a new one drops the scope that added a person least recently."""
+        `MOST_SCOPES` are kept; a new one drops the scope that added a person least recently.
+        The shared team (no header, people added by hand) is never dropped."""
         kept = self._scopes.pop(scope, None) or _Kept()
         self._scopes[scope] = kept  # the newest add goes last
         while len(self._scopes) > MOST_SCOPES:
-            del self._scopes[next(iter(self._scopes))]
+            oldest = next((s for s in self._scopes if s is not None), None)
+            if oldest is None:
+                break
+            del self._scopes[oldest]
         return kept
 
     def _seen(self, scope: str | None) -> _Kept:
