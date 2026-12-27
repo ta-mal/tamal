@@ -1,6 +1,7 @@
 import type { CashMovement } from '@tamal/api-client';
 import { useRef, useState } from 'react';
 import { isSafeDrop } from '../../../local/safeDrop';
+import type { CajaStamp } from '../../../local/shiftDay';
 import type { CashDesk } from '../../../local/shiftStore';
 import { payoutCorrections } from '../../../local/tipPayout';
 import { formatCentavos, S } from '../../../strings';
@@ -8,8 +9,7 @@ import { messageOf } from '../useOrderActions';
 
 const T = S.pos.cash;
 
-// TODO: #1776 read on the server's clock (onServerClock) in the location's time zone, as the
-// opening line does
+/** A time on the tablet's own clock and zone; Caja's rows read `stampOf` (#1776). */
 export const time = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
@@ -21,6 +21,17 @@ const KIND_WORD: Record<CashMovement['kind'], string> = {
   write_off: T.writeOff,
   tip_payout: T.tipPayout,
 };
+
+/** "11:21 a. m.", or "sáb 26 dic" above it when the row is not of today (#1776). */
+function Stamp({ stamp }: { stamp: CajaStamp | null }) {
+  if (stamp === null) return null;
+  if (stamp.date === null) return <>{stamp.time}</>;
+  return (
+    <>
+      <span className="cash-date">{stamp.date}</span> {stamp.time}
+    </>
+  );
+}
 
 /** The drawer's cash movements, oldest first, each with its "Corregir" where it has one. */
 export function Ledger(props: {
@@ -34,8 +45,14 @@ export function Ledger(props: {
    * (`hiddenDropAmounts`): shown with no amount and no "Corregir", "El monto se ve en el corte".
    */
   hidden?: ReadonlySet<string>;
+  /**
+   * #1776: Caja's clock (`useCajaStamps`): each row's time on the server's clock, in the
+   * location's zone, dated when not today, as the opening line reads. Default: the tablet's.
+   */
+  stampOf?: (iso: string) => CajaStamp | null;
 }) {
   const { movements, receivedTwice, refused, staffNames } = props.desk;
+  const stampOf = props.stampOf ?? ((iso: string) => ({ date: null, time: time(iso) }));
   const hidden = props.hidden ?? new Set<string>();
   const payoutFixes = payoutCorrections(movements);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -68,7 +85,9 @@ export function Ledger(props: {
         <ul>
           {movements.map((m) => (
             <li key={m.id} className={`cash-row cash-${m.kind}`} data-testid="cash-row">
-              <span className="cash-time">{time(m.created_at)}</span>
+              <span className="cash-time">
+                <Stamp stamp={stampOf(m.created_at)} />
+              </span>
               <span className="cash-what">
                 {/* #1656: a drop to the safe reads "Retiro a caja fuerte", its word once */}
                 {isSafeDrop(m) ? (

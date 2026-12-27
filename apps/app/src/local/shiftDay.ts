@@ -86,6 +86,60 @@ export function openedOnServerMs(
   return earliest;
 }
 
+/** "11:21 a. m." in a time zone (the tablet's own when none); null when the zone is unreadable. */
+function clockTime(ms: number, timeZone?: string): string | null {
+  try {
+    return new Date(ms).toLocaleTimeString('es-MX', {
+      hour: '2-digit',
+      minute: '2-digit',
+      ...(timeZone === undefined ? {} : { timeZone }),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** A time Caja shows: its date ("sáb 26 dic") only when that is not today's. */
+export interface CajaStamp {
+  date: string | null;
+  time: string;
+}
+
+/**
+ * #1776: an instant this tablet stamped (a cash movement's `created_at`, the opening's), as Caja
+ * reads it beside the opening line (#1770): put on the server's clock (`toServerClock`), in the
+ * location's time zone, with its date when its calendar date or its business day is not today's
+ * on the server's clock (`serverNowMs`). With no location (or one it cannot read, or a clock past
+ * the calendar): the time alone, still on the server's clock. Null for a stamp it cannot read.
+ */
+export function stampOnServer(
+  iso: string,
+  location: DayRule | null | undefined,
+  serverNowMs: number,
+  toServerClock: (tabletMs: number) => number = (ms) => ms,
+): CajaStamp | null {
+  const stamped = finite(Date.parse(iso));
+  const ms = stamped === null ? null : finite(toServerClock(stamped));
+  if (ms === null) return null;
+  const alone = (): CajaStamp | null => {
+    const time = clockTime(ms);
+    return time === null ? null : { date: null, time };
+  };
+  if (location == null || finite(serverNowMs) === null) return alone();
+  const time = clockTime(ms, location.timezone);
+  if (time === null) return alone();
+  const at = new Date(ms).toISOString();
+  const now = new Date(serverNowMs).toISOString();
+  const date = calendarDate(at, location.timezone);
+  const today = calendarDate(now, location.timezone);
+  const day = businessToday(location, at);
+  const businessNow = businessToday(location, now);
+  if (date === null || today === null || day === null || businessNow === null) {
+    return { date: null, time };
+  }
+  return { date: date === today && day === businessNow ? null : dayLabel(date), time };
+}
+
 const daysBetween = (from: string, to: string): number => {
   const days = Math.round((dateMs(to) - dateMs(from)) / DAY_MS);
   return Number.isFinite(days) ? Math.max(0, days) : 0;
@@ -112,16 +166,8 @@ export function shiftDayOf(
   const openedDate = calendarDate(opened, location.timezone);
   const nowDate = calendarDate(now, location.timezone);
   if (today === null || openedDay === null || openedDate === null || nowDate === null) return null;
-  let time: string;
-  try {
-    time = new Date(openedMs).toLocaleTimeString('es-MX', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: location.timezone,
-    });
-  } catch {
-    return null;
-  }
+  const time = clockTime(openedMs, location.timezone);
+  if (time === null) return null;
   return {
     daysBehind: daysBetween(openedDay, today),
     calendarDays: daysBetween(openedDate, nowDate),
