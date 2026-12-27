@@ -477,6 +477,11 @@ export const S = {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
       waitingSpoken: (minutes: number) => `En cocina ${elapsedSpokenText(minutes)}`,
       ready: 'Lista para servir',
+      // DECISION (proposed, recommended default "listo-por-platillo", waiter loop r28, #1712):
+      // while the cook has marked some dishes done, not all, the tile counts plates.
+      partial: (ready: number, total: number) => `${String(ready)} de ${String(total)} listos`,
+      partialSpoken: (ready: number, total: number) =>
+        `${String(ready)} de ${String(total)} platillos listos`,
       // DECISION (proposed, recommended default, waiter loop r11, #1600): a take-out card in
       // "Sin mesa" says its bag is ready the way a tile does, in the words of a bag.
       readyTakeout: 'Lista para entregar',

@@ -280,6 +280,14 @@ function TileBody({
               <span className="pos-pill is-ready" data-testid="tile-kitchen-ready">
                 {S.pos.kitchen.ready}
               </span>
+            ) : wait?.state === 'waiting' && wait.done !== undefined ? (
+              // #1712: some dishes done, not all: "2 de 3 listos" in the ready pill's style.
+              <span className="pos-pill is-ready" data-testid="tile-kitchen-partial">
+                <Said
+                  seen={S.pos.kitchen.partial(wait.done.ready, wait.done.total)}
+                  spoken={S.pos.kitchen.partialSpoken(wait.done.ready, wait.done.total)}
+                />
+              </span>
             ) : wait?.state === 'waiting' ? (
               <span
                 className={`pos-table-time${wait.slow ? ' is-slow' : ''}`}

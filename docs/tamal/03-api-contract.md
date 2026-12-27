@@ -1,12 +1,22 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.164.0** (`API_VERSION` 0.164.0; v0.164.0, 2026-12-27, #1714, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.166.0** (`API_VERSION` 0.166.0; v0.166.0, 2026-12-27, #1714, proposed, recommended
 default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
 back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
 not voided and not replaced, so a send wins over a hold in any order of arrival; section 5.13; migration
-`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.24.0 (an older tablet ignores
-`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.23.0 is #1695's); 0.163.0 (#1700) is on
-main, so this takes 0.164.0 (it was 0.162.0, then 0.163.0);
+`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.26.0 (an older tablet ignores
+`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.24.0 is #1712's, 0.25.0 is claimed by open
+PR #1703); 0.164.0 (#1715) is on main and open PR #1703 claims 0.165.0, so this takes 0.166.0 (it was 0.162.0, then
+0.163.0 and 0.164.0);
+v0.164.0, 2026-12-27, #1712, proposed, recommended
+default (waiter loop r28, change to design 08 section 5.10) "listo-por-platillo": additive, a cook marks one dish of a Cocina
+ticket done (a `kitchen_ready` naming only its line) and takes one dish back with an optional `kitchen_recalled.data.line_ids`
+(only those dishes of the "Listo" events it names; the rest of each, and its `remake_ids`, still count; left out or null, the
+whole "Listo"); see "A 'Listo' taken back"; shared vectors `kitchen_recall.json` and `remake_replaces.json`; no migration;
+minimum app 0.24.0 (an app before it reads a dish taken back as its whole "Listo" taken back: its Cocina shows the ticket's
+other dishes as still to cook and its tile never says "Lista para servir" for it, and its Rehacer of a dish still done would
+replace instead of being a REHACER of its own; 0.23.0 is #1695's on main); 0.163.0 (#1695) is on main and open PRs #1703
+and #1717 name 0.163.0, so this takes 0.164.0 (it was 0.162.0 until #1700 merged above it);
 v0.163.0, 2026-12-27, #1695, proposed, recommended
 default (waiter loop r26, design addition) "agrupar-asientos": no field change; money rule 9 now divides the dishes that exactly the
 same checks share as one pool, once (net, IVA and discount each, the first check by `seq` taking the leftover centavos), so checks
@@ -1337,7 +1347,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.164.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -2759,6 +2769,19 @@ stored and flagged `permission_missing`, never refused), and a recall counts by 
 one the server marked `unproven` unless a counted `event_vouched` names it, nor one by a person the staff
 list shows without `pos.kitchen`; a person the list no longer has still counts.
 
+**One dish done, one dish taken back** (since v0.164.0, #1712, proposed, recommended default
+"listo-por-platillo", waiter loop r28). A cook taps one dish of a Cocina ticket to mark it done: a
+`kitchen_ready` naming only that line. The ticket leaves Cocina once a counted `kitchen_ready` names each
+of its dishes; the last dish's tap names everything left of the ticket. Tapping a done dish again, or
+"Volver a cocina" on one dish of a ticket on "Listas", adds a `kitchen_recalled` whose optional
+`data.line_ids` names that dish (canonical form): it takes back only those dishes of each `kitchen_ready`
+it names in `event_ids`, and the rest of each, its `remake_ids` included, still count. A `line_ids` left
+out or null takes the whole `kitchen_ready` back, as above; one that is not a list, or names none of its
+lines, takes nothing back. Each recall only subtracts from the events it names, so two screens taking
+back different dishes of one ticket both stay back, in any order of arrival; a later `kitchen_ready` of
+the dish counts again. A dish counts as "Listo" for the remake rule ("A remake replaces a ticket still
+open") exactly when it is ready here. Same permission and counting rule as any recall.
+
 **Dishes served** (since v0.103.0, #1543, proposed): a waiter's tap on a table tile's "Lista para
 servir" adds an `OrderEvent` of kind `served` with `by`, `at` and `data`: `line_ids` (the dishes that
 went to the table). It is added like any event (union by id), so every tablet ends with the same
@@ -3605,7 +3628,7 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
 
-### 5.13 A dish kept back from Enviar, "En espera" (v0.164.0, #1714, proposed, recommended default "en-espera")
+### 5.13 A dish kept back from Enviar, "En espera" (v0.166.0, #1714, proposed, recommended default "en-espera")
 
 A waiter keeps a dish back from the send (the mains while the starters go): the device writes
 `OrderLine.held: true` and moves `changed_at.hold`; letting it go writes `false` with a new clock.

@@ -91,7 +91,7 @@ import {
   recordServed,
   replacementsAt,
 } from './kitchenDocs';
-import { recordKitchenRecalled } from './kitchenRecall';
+import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund } from './refundDocs';
 import {
   type Catalog,
@@ -357,6 +357,18 @@ export interface OrderCommands {
   recallKitchenReady(
     orderId: string,
     stationId: string,
+    readyEventIds: readonly string[],
+  ): Promise<Order>;
+  /**
+   * #1712 (proposed, recommended default "listo-por-platillo"): one dish of a ticket taken back
+   * (a done dish tapped again on Cocina, or its "Volver a cocina" on Listas): adds
+   * `kitchen_recalled` naming the "Listo" events that mark it and, in `line_ids`, only that dish
+   * (`pos.kitchen`). The rest of those "Listo" events still count.
+   */
+  recallKitchenDish(
+    orderId: string,
+    stationId: string,
+    lineId: string,
     readyEventIds: readonly string[],
   ): Promise<Order>;
   /**
@@ -2049,6 +2061,20 @@ export function createOrderCommands(
             recordKitchenRecalled(
               order,
               { station_id: stationId, event_ids: [...readyEventIds] },
+              actor,
+            ),
+          false,
+        ),
+      ),
+
+    recallKitchenDish: (orderId, stationId, lineId, readyEventIds) =>
+      kitchening(() =>
+        onOrder(
+          orderId,
+          (order, actor) =>
+            recordDishRecalled(
+              order,
+              { station_id: stationId, event_ids: [...readyEventIds], line_id: lineId },
               actor,
             ),
           false,

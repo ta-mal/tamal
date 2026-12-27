@@ -307,7 +307,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   held lines; with only held lines left it reads "Enviar en espera (2)" and sends them (from
   Mesas: the table, then that button, 2 taps). Leaving asks only about lines not on hold, so a
   table with only held lines asks nothing. The tile says "2 en espera" in the warning colour
-  beside any "sin enviar". "Enviar y cobrar" and closing a paid bill still send everything. A
+  beside any "sin enviar"; the kitchen's "2 de 3 listos" (#1712) counts only dishes already
+  sent, so a held main is in neither of its numbers. "Enviar y cobrar" and closing a paid bill still send everything. A
   take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
   dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.
 - **Leaving with unsent lines** (back, or tapping Mesas in the rail) asks once, in a small sheet:
@@ -462,6 +463,19 @@ cocina) after the Deshacer is gone. The table's tile drops "Lista para servir" a
 drops its ready mark; a dish the waiter already marked served stays served. Only a person with
 `pos.kitchen` may tap it (the server flags anybody else's). **Ver pendientes** or the chip again
 closes Listas without a change. It works offline like Listo (a new fact, `kitchen_recalled`).
+
+Change (#1712, waiter loop r28, proposed, recommended default "listo-por-platillo"; the design had
+one **Listo** per ticket; courses stay out of the MVP). Each dish of a ticket is a button at least
+48 px tall: one tap marks it done (a check, the name struck and grey, **Deshacer** on it), one more
+takes it back; it saves at once. **Listo** stays for the whole ticket and, once some dishes are
+done, reads "Listo lo que falta (1)". The last dish still to make is the ticket's **Listo**: the
+ticket goes to Listas with the 5-second "Mesa 1 lista / Deshacer". A dish under "NO PREPARAR" or
+replaced by a REHACER is not tappable. On Listas, **Volver a cocina** takes the whole ticket back;
+a row with two or more dishes done shows each as a button with **Volver**, which sends only that
+dish back (2 taps). The table's tile says "2 de 3 listos" (plates) in the ready pill while some,
+not all, dishes are done; **Lista para servir** only once all are. A dish marked done counts as
+Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
+18 px in ink.
 
 ### 5.11 Cocina: Agotar and Agotados
 

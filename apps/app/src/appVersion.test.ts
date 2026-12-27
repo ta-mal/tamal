@@ -141,12 +141,12 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.21.0')).toBe(true);
   });
 
-  // #1714 (proposed, recommended default "en-espera"): an app from before 0.24.0 does not read
+  // #1714 (proposed, recommended default "en-espera"): an app from before 0.26.0 does not read
   // `OrderLine.held`: it shows the mains another tablet held "En espera" as plain unsent dishes,
-  // "Enviar (4)", and one tap sends them to the kitchen early. 0.24.0 is the first that keeps
-  // them out of Enviar (0.23.0 is #1695's).
-  it('is 0.24.0 or newer, so a tablet that sends held mains with Enviar is stopped', () => {
-    expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
+  // "Enviar (4)", and one tap sends them to the kitchen early. 0.26.0 is the first that keeps
+  // them out of Enviar (0.23.0 is #1695's, 0.24.0 #1712's, 0.25.0 is claimed by open PR #1703).
+  it('is 0.26.0 or newer, so a tablet that sends held mains with Enviar is stopped', () => {
+    expect(atLeast(least ?? '0', '0.26.0')).toBe(true);
   });
 
   // #1695 (proposed, recommended default): an app from before 0.23.0 divides every shared dish on
@@ -157,6 +157,16 @@ describe('the least app version the server asks for (#1369)', () => {
   // #1703 and #1715).
   it('is 0.23.0 or newer, so seats grouped to split equally owe the same on every tablet', () => {
     expect(atLeast(least ?? '0', '0.23.0')).toBe(true);
+  });
+
+  // #1712 (proposed, recommended default "listo-por-platillo"): an app from before 0.24.0 reads a
+  // dish taken back (`kitchen_recalled.data.line_ids`) as its whole "Listo" taken back: its Cocina
+  // shows the ticket's other dishes as still to cook, its tile never says "Lista para servir" for
+  // that ticket, and its Rehacer of a dish still done would replace it instead of being a REHACER
+  // of its own. 0.24.0 is the first that reads it (0.23.0 is #1695's; this PR held 0.22.0 until
+  // #1700 merged above it).
+  it('is 0.24.0 or newer, so a dish taken back never takes back the rest of its ticket', () => {
+    expect(atLeast(least ?? '0', '0.24.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {
