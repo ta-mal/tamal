@@ -10,8 +10,9 @@ import {
   vouchedIds,
 } from '../modules/pos/order/allergy';
 import { remadeLine } from './corteRemakes';
-import { countedReady, idsOf, namedByRecalls, readyLineIds } from './kitchenRecall';
+import { namedByRecalls, readyLineIds, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
+import { type Replacements, replacementsOf } from './remakeReplaces';
 
 /**
  * The Cocina screen (TM-1407): the tickets a station was sent, and the "Listo" that clears one.
@@ -158,6 +159,11 @@ export interface KitchenLineView {
    * out) and this dish is agotado on the menu now: the cook sees "Agotado" and tells the waiter.
    */
   soldOut: boolean;
+  /**
+   * #1673: a "Rehacer" replaced the dish while this ticket was still open: the cook sees it struck,
+   * "REEMPLAZADO · ver REHACER", and makes the REHACER instead.
+   */
+  replaced: boolean;
 }
 
 export interface KitchenTicketView {
@@ -168,7 +174,7 @@ export interface KitchenTicketView {
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;
-  /** The ids the "Listo" names: the lines as they were sent. */
+  /** The ids the "Listo" names: the lines as they were sent, but those replaced (#1673). */
   lineIds: string[];
   lines: KitchenLineView[];
   /** The station already got a ticket of this order before this one. */
@@ -184,8 +190,11 @@ export interface KitchenTicketView {
   doubtful: DoubtfulEvent[];
   /** #1597: the remake a REHACER ticket is (its "Listo" names it); empty on a sent ticket. */
   remakeIds: string[];
-  /** #1597: a dish to make again: what changes and why, in words; null on a sent ticket. */
-  remake: { change: string | null; reason: string | null } | null;
+  /**
+   * #1597: a dish to make again: what changes and why, in words; null on a sent ticket. #1673:
+   * `replaces`, it replaces a ticket of the dish that was still open ("REEMPLAZA al anterior").
+   */
+  remake: { change: string | null; reason: string | null; replaces: boolean } | null;
 }
 
 /**
@@ -203,6 +212,43 @@ export function stationOf(event: OrderEvent, stations: readonly Station[]): stri
   if (typeof named === 'string' && stations.some((s) => s.id === named)) return named;
   const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
   return fallback?.id ?? null;
+}
+
+/**
+ * #1673: what the remakes of `order` replace on the screens (Cocina, "Listas", the floor's tile,
+ * the printed REHACER). A dish or a REHACER is struck only by a remake that shows where it shows:
+ * the same station, sent inside the `KITCHEN_HOURS` window. A dish's ticket counts as where every
+ * `sent` naming it went (one a modified tablet also sent elsewhere is struck nowhere). A remake a
+ * modified tablet sent to another station, or dated past the window, hides nothing, so no dish is
+ * left to nobody.
+ */
+export function replacementsAt(
+  order: Order,
+  kitchen: KitchenStaff,
+  stations: readonly Station[],
+  nowMs: number,
+): Replacements {
+  const since = nowMs - KITCHEN_HOURS * 3600_000;
+  // Lines and remakes apart: an event id a modified tablet made equal to a line id moves nothing.
+  const lineStations = new Map<string, Set<string | null>>();
+  const remakeStation = new Map<string, string | null>();
+  for (const event of order.events ?? []) {
+    if (event.kind === 'line_remade') remakeStation.set(event.id, stationOf(event, stations));
+    if (event.kind !== 'sent' || !Array.isArray(event.data?.line_ids)) continue;
+    for (const id of event.data.line_ids) {
+      if (typeof id !== 'string') continue;
+      const found = lineStations.get(id) ?? new Set<string | null>();
+      found.add(stationOf(event, stations));
+      lineStations.set(id, found);
+    }
+  }
+  return replacementsOf(order, kitchen, (replaced, remake, first) => {
+    if (Date.parse(remake.at) < since) return false;
+    const station = stationOf(remake, stations);
+    if (!first) return remakeStation.has(replaced) && remakeStation.get(replaced) === station;
+    const sentTo = lineStations.get(replaced);
+    return sentTo?.size === 1 && sentTo.has(station);
+  });
 }
 
 /** A dish as a Cocina ticket shows it (#1658: and a "Listas" row). */
@@ -223,22 +269,17 @@ export function kitchenLineView(
     seat: line.seat ?? null,
     voided: line.void != null,
     soldOut: false,
+    replaced: false,
   };
-}
-
-/**
- * #1597: the remakes a "Listo" (one this screen counts, `marksReady`; #1580 a vouched one too)
- * cleared. #1658: not one "Volver a cocina" took back (`countedReady`).
- */
-function readyRemakes(order: Order, kitchen: KitchenStaff): Set<string> {
-  return new Set(countedReady(order, kitchen).flatMap((event) => idsOf(event.data?.remake_ids)));
 }
 
 /**
  * #1597 (proposed, "rehacer-libre"): each remake of a dish of `order` sent to `stationId` (its
  * event's `station_id`, else where "Enviar" sends a dish with no station) is a ticket of its own,
- * marked REHACER with what changes, until a "Listo" names it (`remake_ids`). A dish's earlier
- * "Listo" never hides its remake, and the remake's never hides the dish's first ticket.
+ * marked REHACER with what changes, until a "Listo" names it (`remake_ids`; one this screen
+ * counts, `marksReady`, #1580 a vouched one too, #1658 not one "Volver a cocina" took back). A
+ * dish's earlier "Listo" never hides its remake. #1673: a later remake that replaced it while it
+ * was still open hides it (it is on "Listas", struck), and one that replaces says so.
  */
 // TODO: #1605 a REHACER ticket waiting here brings "En cocina" back on the table's tile.
 function remakeTickets(
@@ -249,15 +290,20 @@ function remakeTickets(
   kitchen: KitchenStaff,
   weightItems: ReadonlySet<string>,
   checked: ReadonlyMap<string, string>,
+  replaced: Replacements,
+  /** #1626: the dish reached the kitchen while agotado and still is on this tablet's menu. */
+  soldOutOf: (line: OrderLine) => boolean,
 ): KitchenTicketView[] {
-  const ready = readyRemakes(order, kitchen);
+  const ready = readyRemakeIds(order, kitchen);
   return (order.events ?? []).flatMap((event) => {
     const line = remadeLine(order, event);
     // A dish nobody sent has nothing to remake (only a modified tablet pushes one; the corte
     // does not count it either).
     if (line?.sent_at == null || ready.has(event.id) || Date.parse(event.at) < since) return [];
+    if (replaced.remakes.has(event.id)) return [];
     if (stationOf(event, stations) !== stationId) return [];
     const reason = event.reason_code ?? null;
+    const voided = order.status === 'cancelled' || line.void != null;
     return [
       {
         key: `${order.id}:${event.id}`,
@@ -269,7 +315,11 @@ function remakeTickets(
         lines: [
           {
             ...kitchenLineView(line, weightItems),
-            voided: order.status === 'cancelled' || line.void != null,
+            voided,
+            // #1673: a REHACER that replaces carries the "Agotado" of the dish it replaces, which
+            // is no longer what the cook reads.
+            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
+            soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
           },
         ],
         addition: false,
@@ -282,6 +332,7 @@ function remakeTickets(
         remake: {
           change: event.note ?? null,
           reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
+          replaces: replaced.replacing.has(event.id),
         },
       },
     ];
@@ -311,6 +362,9 @@ export function kitchenTickets(
     const checked = checkedAllergies(order, kitchen);
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket.
     const ready = readyLineIds(order, kitchen);
+    // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
+    const replaced = replacementsAt(order, kitchen, stations, nowMs);
+    const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -320,7 +374,8 @@ export function kitchenTickets(
       const ids = Array.isArray(listed)
         ? listed.filter((id): id is string => typeof id === 'string')
         : [];
-      if (ids.length === 0 || ids.every((id) => ready.has(id))) return;
+      const open = ids.filter((id) => !replaced.firstTickets.has(id));
+      if (ids.length === 0 || open.every((id) => ready.has(id))) return;
       const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
       const shown = [...liveLineIds(order, ids)]
         .map((id) => byId.get(id))
@@ -343,14 +398,17 @@ export function kitchenTickets(
         order,
         stationId,
         sentAt: event.at,
-        lineIds: ids,
+        // #1673: its "Listo" names only what is still cooked here, so it never reads as the
+        // replaced dish cooked (that would make the REHACER a dish of its own).
+        lineIds: open,
         lines: shown.map((line) => {
           const voided = cancelled || line.void != null;
           return {
             ...kitchenLineView(line, weightItems),
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
-            soldOut: flagged && !voided && soldOutItems.has(line.menu_item_id),
+            soldOut: !voided && soldOutOf(line),
+            replaced: replaced.firstTickets.has(line.id),
           };
         }),
         addition: index > 0,
@@ -360,7 +418,19 @@ export function kitchenTickets(
         remake: null,
       });
     });
-    found.push(...remakeTickets(order, stations, stationId, since, kitchen, weightItems, checked));
+    found.push(
+      ...remakeTickets(
+        order,
+        stations,
+        stationId,
+        since,
+        kitchen,
+        weightItems,
+        checked,
+        replaced,
+        soldOutOf,
+      ),
+    );
   }
   return found.sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.key.localeCompare(b.key));
 }

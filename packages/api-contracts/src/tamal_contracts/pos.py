@@ -583,6 +583,14 @@ class OrderEventKind(StrEnum):
     # remake. The corte counts it (`ShiftReport.remakes_count`) at the dish's recipe cost the
     # server wrote when it first stored it (`OrderEvent.waste_cost`). A Cocina screen shows it as
     # its own ticket, cleared by a `kitchen_ready` whose `data.remake_ids` names it.
+    # Since v0.148.0 (#1673, proposed, recommended default): it replaces its dish's first ticket
+    # while no counted `kitchen_ready` names the dish (struck on Cocina, not cooked). An optional
+    # `data.replaces` names an earlier `line_remade` of the same dish (the newest REHACER the
+    # device saw): then it replaces that REHACER instead, while no counted `kitchen_ready` names
+    # it in `remake_ids`. Only a remake that counts (`unproven` unless vouched) replaces; a
+    # pointer at anything else, or in a loop, replaces nothing. Nothing is rewritten and no clock
+    # decides (`tamal_pos_core.replacements`, vectors `remake_replaces.json`); the corte counts
+    # every remake once either way.
     line_remade = "line_remade"
     # Since v0.138.0 (#1658, proposed, recommended default): "Volver a cocina" on a ticket of
     # Cocina's "Listas": a "Listo" taken back. `data` is `{station_id, event_ids}`: the station
@@ -594,7 +602,7 @@ class OrderEventKind(StrEnum):
     # refused; it counts by "Listo"'s rule (`unproven` and the staff list): a marked one counts
     # once a counted `event_vouched` names it, though no screen offers that vouch yet (#1663).
     kitchen_recalled = "kitchen_recalled"
-    # Since v0.147.0 (#1679, proposed, recommended default "devolver-platillo"): "Devolver un
+    # Since v0.150.0 (#1679, proposed, recommended default "devolver-platillo"): "Devolver un
     # platillo" on a closed bill: dishes given back to the guest after paying, the money returned
     # on the payment's own method (a card on its terminal, cash from the drawer). `data` is
     # `DishRefundData`. The bill stays closed and its payments are never rewritten: the refund is
@@ -613,7 +621,7 @@ REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
 wrong, it was dropped. Another code is stored as sent and printed as it is."""
 
 REFUND_REASONS = ("no_llego", "calidad", "cobro_de_mas", "otro")
-"""Since v0.147.0 (#1679, proposed): the reasons the app offers for a dish refund
+"""Since v0.150.0 (#1679, proposed): the reasons the app offers for a dish refund
 (`OrderEvent.reason_code` of a `dish_refunded`): it never came to the table, a quality problem,
 it was charged too much, another reason. Another code is stored as sent and printed as it is."""
 
@@ -633,7 +641,7 @@ class RefundItem(Model):
 
 
 class DishRefundData(Model):
-    """Since v0.147.0 (#1679, proposed): the `data` of a `dish_refunded` event."""
+    """Since v0.150.0 (#1679, proposed): the `data` of a `dish_refunded` event."""
 
     payment_id: UUID = Field(description="The order's payment the money goes back on.")
     shift_id: UUID = Field(
@@ -1466,13 +1474,13 @@ class TipPaidReversed(Model):
     )
     payout_id: UUID = Field(description="The `tip_payout` movement that paid the tip.")
     reversed_at: AwareDatetime = Field(
-        description="The payment's `reversal.at`; since v0.147.0 (#1679), for a tip given back "
+        description="The payment's `reversal.at`; since v0.150.0 (#1679), for a tip given back "
         "by a dish refund, the earliest such refund's `at`."
     )
 
 
 class DishRefund(Model):
-    """Since v0.147.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid."""
+    """Since v0.150.0 (#1679, proposed): one "Devolver un platillo" a shift's drawer paid."""
 
     order_id: UUID
     folio: str
@@ -1653,25 +1661,25 @@ class ShiftReport(Model):
     )
     dish_refunds: NonNegativeCents = Field(
         default=0,
-        description='Since v0.147.0 (#1679, proposed, recommended default "devolver-platillo"): '
+        description='Since v0.150.0 (#1679, proposed, recommended default "devolver-platillo"): '
         "what this drawer gave back for dishes refunded on closed bills (`dish_refunded`), "
         "whose drawer is this shift's, by any method. The sale stays where it was "
         "(`net_sales`); this says what of it went back. A cash one is out of `expected_cash` "
         '(with its tip); a card one was given back on the terminal. Printed "Devoluciones".',
     )
     dish_refund_tips: NonNegativeCents = Field(
-        default=0, description="Since v0.147.0 (#1679): the tips those refunds gave back too."
+        default=0, description="Since v0.150.0 (#1679): the tips those refunds gave back too."
     )
     dish_refund_items: list[DishRefund] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.147.0 (#1679): each refund in `dish_refunds`, by `at` (then the "
+        description="Since v0.150.0 (#1679): each refund in `dish_refunds`, by `at` (then the "
         "event's id). At most 50: the biggest `amount` + `tip` are kept, listed in that order; "
         "`dish_refund_items_omitted` counts the rest.",
     )
     dish_refund_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.147.0 (#1679): how many refunds beyond the 50 listed are left out.",
+        description="Since v0.150.0 (#1679): how many refunds beyond the 50 listed are left out.",
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]

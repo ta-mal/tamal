@@ -1,7 +1,13 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
 import { remadeLine } from './corteRemakes';
-import { KITCHEN_HOURS, kitchenLineView, type KitchenLineView, stationOf } from './kitchenDocs';
+import {
+  KITCHEN_HOURS,
+  kitchenLineView,
+  type KitchenLineView,
+  replacementsAt,
+  stationOf,
+} from './kitchenDocs';
 import { countedReady, idsOf } from './kitchenRecall';
 import { liveLineIds } from './orderDocs';
 
@@ -10,8 +16,9 @@ import { liveLineIds } from './orderDocs';
  * marked "Listo" in the last `LISTAS_MINUTES`, newest first, each with the "Listo" events that
  * cleared it, which "Volver a cocina" names (`recordKitchenRecalled`). It reads the same facts as
  * the pending list (`kitchenTickets`), so a ticket is never on both (a cancelled order's tickets
- * are on neither once marked Listo: nothing to take back). Nothing here reads a clock but the one
- * it is given.
+ * are on neither once marked Listo: nothing to take back). #1673: a ticket a "Rehacer" replaced
+ * while it was open is here too, struck, from the replacing remake on, with nothing to take back.
+ * Nothing here reads a clock but the one it is given.
  */
 
 /** How far back "Listas" reaches: a slip of the thumb is noticed well within it. */
@@ -32,6 +39,11 @@ export interface ReadyTicketView {
   lines: KitchenLineView[];
   /** A REHACER ticket (#1597). */
   remake: boolean;
+  /**
+   * #1673: a "Rehacer" replaced the ticket while it was open and no "Listo" cleared any of it:
+   * struck, "REEMPLAZADO · ver REHACER", nothing to take back (`eventIds` is empty).
+   */
+  replaced: boolean;
 }
 
 /** Each id a counted "Listo" names (`line_ids` or `remake_ids`), with the events naming it. */
@@ -47,17 +59,23 @@ function coverOf(events: readonly OrderEvent[], field: 'line_ids' | 'remake_ids'
   return cover;
 }
 
-/** The row of a ticket the `covering` events cleared, or null when that was too long ago. */
+/**
+ * The row of a ticket the `covering` "Listo" events cleared and the `replacing` remakes replaced
+ * (#1673), or null when the latest of them was too long ago.
+ */
 function rowOf(
-  base: Omit<ReadyTicketView, 'readyAt' | 'eventIds'>,
+  base: Omit<ReadyTicketView, 'readyAt' | 'eventIds' | 'replaced'>,
   covering: readonly OrderEvent[],
+  replacing: readonly OrderEvent[],
   since: number,
 ): ReadyTicketView | null {
   const unique = [...new Map(covering.map((e) => [e.id, e] as const)).values()];
-  if (unique.length === 0) return null;
-  const readyAt = unique.map((e) => e.at).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+  const all = [...unique, ...replacing];
+  if (all.length === 0) return null;
+  const readyAt = all.map((e) => e.at).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
   if (Date.parse(readyAt) < since) return null;
-  return { ...base, readyAt, eventIds: unique.map((e) => e.id).sort() };
+  const eventIds = unique.map((e) => e.id).sort();
+  return { ...base, readyAt, eventIds, replaced: eventIds.length === 0 };
 }
 
 export function readyTickets(
@@ -75,7 +93,9 @@ export function readyTickets(
     // A cancelled order is never cooked again: nothing to take back.
     if (order.status === 'cancelled') continue;
     const counted = countedReady(order, kitchen);
-    if (counted.length === 0) continue;
+    // #1673: a ticket a "Rehacer" replaced is off the pending list too, so it is here, struck.
+    const replaced = replacementsAt(order, kitchen, stations, nowMs);
+    if (counted.length === 0 && replaced.by.size === 0) continue;
     const byLine = coverOf(counted, 'line_ids');
     const byRemake = coverOf(counted, 'remake_ids');
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
@@ -84,21 +104,30 @@ export function readyTickets(
       const base = { key: `${order.id}:${event.id}`, orderId: order.id, order, stationId };
       if (event.kind === 'sent') {
         const ids = idsOf(event.data?.line_ids);
-        if (ids.length === 0 || !ids.every((id) => byLine.has(id))) continue;
+        const gone = (id: string) => byLine.has(id) || replaced.firstTickets.has(id);
+        if (ids.length === 0 || !ids.every(gone)) continue;
         const shown = [...liveLineIds(order, ids)]
           .map((id) => byId.get(id))
           .filter((line): line is OrderLine => line !== undefined);
         if (shown.length === 0) continue;
-        const lines = shown.map((line) => kitchenLineView(line, weightItems));
+        const lines = shown.map((line) => ({
+          ...kitchenLineView(line, weightItems),
+          replaced: replaced.firstTickets.has(line.id),
+        }));
         const covering = ids.flatMap((id) => byLine.get(id) ?? []);
-        const row = rowOf({ ...base, sentAt: event.at, lines, remake: false }, covering, since);
+        const replacing = ids.flatMap((id) => replaced.by.get(id) ?? []);
+        const head = { ...base, sentAt: event.at, lines, remake: false };
+        const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       } else if (event.kind === 'line_remade') {
         const line = remadeLine(order, event);
         if (line?.sent_at == null) continue;
-        const lines = [kitchenLineView(line, weightItems)];
+        const struck = replaced.remakes.has(event.id);
+        const lines = [{ ...kitchenLineView(line, weightItems), replaced: struck }];
         const covering = byRemake.get(event.id) ?? [];
-        const row = rowOf({ ...base, sentAt: event.at, lines, remake: true }, covering, since);
+        const replacing = struck ? (replaced.by.get(event.id) ?? []) : [];
+        const head = { ...base, sentAt: event.at, lines, remake: true };
+        const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       }
     }

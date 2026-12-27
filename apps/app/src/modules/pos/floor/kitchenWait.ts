@@ -3,6 +3,7 @@ import {
   KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   minutesSince,
+  replacementsAt,
   stationOf,
 } from '../../../local/kitchenDocs';
 import { readyLineIds } from '../../../local/kitchenRecall';
@@ -92,6 +93,11 @@ function waitingTickets(
   const found: Ticket[] = [];
   for (const order of orders) {
     const ready = namedIds(order, 'kitchen_ready', kitchen);
+    // #1673: a dish a "Rehacer" replaced is never in a "Listo" `line_ids`: it is ready once the
+    // REHACER that replaced it (the last of its chain) is, as Cocina shows it.
+    for (const lineId of replacementsAt(order, kitchen ?? NOBODY, stations, nowMs).ready) {
+      ready.add(lineId);
+    }
     const served = namedIds(order, 'served');
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
