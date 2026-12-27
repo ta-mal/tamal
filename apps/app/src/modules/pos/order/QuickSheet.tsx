@@ -231,6 +231,13 @@ export function QuickForm({
               item={item}
               allergy={allergy}
               noteId={`${formId}-note`}
+              note={note}
+              hints={target.allergyHints}
+              // #1775: a typed allergy marks "Otra" with its word: "Agregar" adds it (#1572).
+              onTyped={(next, text) => {
+                setAllergy(next);
+                setNote(text);
+              }}
               onChange={(next, added) => {
                 setAllergy(next);
                 // #1547: like a quick note, the allergen tapped on adds the dish, once the required

@@ -6,12 +6,15 @@ import {
   allergyText,
   checkedAllergies,
   checksAllergy,
+  dishAllergy,
   marksReady,
   sameAllergy,
   stillMarking,
   toggleAllergen,
   toggleOther,
+  typedAllergies,
 } from './allergy';
+import { toggleTyped } from './AllergyRow';
 
 // #1547: the "Alergia" chips of the note sheet and what the order and Cocina say of them.
 
@@ -31,12 +34,26 @@ const KITCHEN = new Map([
 ]);
 
 describe('the Alergia chips', () => {
-  it("offer the dish's own allergens the app knows, in the list's order", () => {
-    expect(allergyChoices({ allergens: ['sesame', 'peanut', 'kiwi'] } as never)).toEqual([
+  it("offer the dish's own allergens the app knows first, in the list's order", () => {
+    expect(
+      allergyChoices({ allergens: ['sesame', 'peanut', 'kiwi'] } as never).slice(0, 2),
+    ).toEqual(['peanut', 'sesame']);
+  });
+
+  // #1775 (waiter loop r39): a nut allergy is one tap on a dish whose menu lists no nuts.
+  it('always offer the common allergens, whatever the menu lists, once each', () => {
+    const common = ['peanut', 'tree_nuts', 'shellfish', 'gluten', 'milk', 'egg', 'soy'];
+    expect(allergyChoices({ allergens: [] } as never)).toEqual(common);
+    expect(allergyChoices({} as never)).toEqual(common);
+    expect(allergyChoices({ allergens: ['milk', 'gluten'] } as never)).toEqual([
+      'milk',
+      'gluten',
       'peanut',
-      'sesame',
+      'tree_nuts',
+      'shellfish',
+      'egg',
+      'soy',
     ]);
-    expect(allergyChoices({ allergens: [] } as never)).toEqual([]);
   });
 
   it('toggle an allergen or "Otra", and none left is no allergy', () => {
@@ -163,5 +180,65 @@ describe('a dish being marked (#1572)', () => {
     expect(stillMarking(one, { allergens: ['sesame'], other: false })).toBe(false);
     expect(stillMarking(two, null)).toBe(false);
     expect(stillMarking(one, null)).toBe(false);
+  });
+
+  // #1775: a common chip the dish does not list only marks: "Agregar" adds it.
+  it('waits for "Agregar" on a common allergen the menu does not list', () => {
+    expect(stillMarking(one, { allergens: ['peanut'], other: false })).toBe(true);
+    expect(stillMarking({ allergens: [] } as never, { allergens: ['peanut'], other: false })).toBe(
+      true,
+    );
+  });
+});
+
+describe('what was typed as "Otra" on this table (#1775)', () => {
+  const dish = (id: string, note: string | null, other: boolean): OrderLine =>
+    ({ id, note, allergy: { allergens: [], other } }) as unknown as OrderLine;
+
+  it('comes back as chips, newest dish first, without the ready-made notes', () => {
+    const order = {
+      lines: [
+        dish('1', 'Fresa, Sin cebolla', true),
+        dish('2', 'kiwi', true),
+        dish('3', 'Mango', false),
+      ],
+      events: [],
+    };
+    expect(typedAllergies(order, ['Sin cebolla'])).toEqual(['kiwi', 'Fresa']);
+  });
+
+  it('adds the table mark’s words once, case aside, and none for no order', () => {
+    const mark: OrderEvent = {
+      id: 'e',
+      kind: 'table_allergy',
+      at: '2026-12-27T12:00:00Z',
+      by: 'w',
+      device_id: 'd',
+      note: 'FRESA, Chile',
+      data: { allergens: [] },
+    };
+    const order = { lines: [dish('1', 'Fresa', true)], events: [mark] };
+    expect(typedAllergies(order, [])).toEqual(['Fresa', 'Chile']);
+    expect(typedAllergies(null, [])).toEqual([]);
+  });
+
+  it('a chip puts its word on the note with "Otra", and takes it off again', () => {
+    const on = toggleTyped(null, 'Sin cebolla', 'Fresa');
+    expect(on).toEqual({ allergy: { allergens: [], other: true }, note: 'Sin cebolla, Fresa' });
+    expect(toggleTyped(on.allergy, on.note, 'fresa')).toEqual({
+      allergy: { allergens: [], other: true },
+      note: 'Sin cebolla',
+    });
+    expect(toggleTyped({ allergens: [], other: true }, 'Fresa', 'Fresa')).toEqual({
+      allergy: null,
+      note: '',
+    });
+  });
+
+  it('the bar names the typed allergy, and the note is not repeated', () => {
+    expect(
+      dishAllergy({ allergy: { allergens: [], other: true }, note: 'Cacahuate' }, null),
+    ).toEqual({ text: 'Cacahuate', noteShown: true });
+    expect(allergyText({ allergens: ['milk'], other: true }, 'Fresa')).toBe('Leche, Fresa');
   });
 });

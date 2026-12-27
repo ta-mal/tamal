@@ -15,7 +15,7 @@ import { Icon } from '../../../ui/Icon';
 import { amountLeft, amountText, isSent } from '../orders';
 import { sendToLine } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
-import { allergyText, checkedAllergies } from './allergy';
+import { checkedAllergies, dishAllergy } from './allergy';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
 import {
@@ -134,6 +134,8 @@ function LineBody({
   // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
   const pick = pickOnTablet;
   const byWeight = weight;
+  // #1775: "Otra" reads what its note says ("Alergia: Fresa"), and the note is not repeated.
+  const own = line.allergy == null ? null : dishAllergy(line, null);
   return (
     <span
       className="pos-tline-main"
@@ -165,9 +167,9 @@ function LineBody({
           {origin}
         </span>
       )}
-      {line.allergy != null && (
+      {own !== null && (
         <span className="pos-tline-sub is-allergy" data-testid="line-allergy">
-          <b>{S.pos.allergy.line(allergyText(line.allergy))}</b>
+          <b>{S.pos.allergy.line(own.text)}</b>
           {allergyChecked && (
             <span className="pos-allergy-checked" data-testid="allergy-checked">
               <Icon name="check" />
@@ -176,7 +178,7 @@ function LineBody({
           )}
         </span>
       )}
-      {line.note != null && line.note !== '' && (
+      {line.note != null && line.note !== '' && own?.noteShown !== true && (
         <span className="pos-tline-sub is-note">“{line.note}”</span>
       )}
       {discountNote != null && (

@@ -1,0 +1,103 @@
+/* #1775: "Alergia" in the order's header. Unmarked it is a quiet wine outline beside "Mover o
+   unir"; marked it fills in wine and names the allergy, so nobody misses it on the order. */
+.pos-table-allergy {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 48px;
+  max-width: 40%;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 14px 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--destructive-line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--destructive);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-table-allergy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-table-allergy > svg {
+  flex: none;
+}
+.pos-table-allergy.is-marked {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: #fff;
+}
+.pos-table-allergy:focus-visible {
+  outline: 3px solid var(--destructive-line);
+  outline-offset: 2px;
+}
+.pos-table-allergy:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* The buttons after it keep their place next to it. */
+.pos-name-chip + .pos-table-allergy,
+.pos-pickup-chip + .pos-table-allergy,
+.pos-order-head .pos-table-allergy + .pos-transfer-button {
+  margin-left: 0;
+}
+/* On a phone the unmarked button is its icon (its name stays for a screen reader and as its
+   tip); a marked one keeps its words, cut with an ellipsis. */
+@media (max-width: 720px) {
+  .pos-order-head .pos-table-allergy:not(.is-marked) {
+    justify-content: center;
+    width: 48px;
+    min-height: 48px;
+    padding: 0;
+  }
+  .pos-order-head .pos-table-allergy:not(.is-marked) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-order-head .pos-table-allergy.is-marked {
+    min-height: 48px;
+    max-width: 45%;
+    font-size: 14px;
+  }
+}
+/* A short phone's bar buttons are 44 px wide and 40 tall (orderShort.css): this one matches, so
+   the bar keeps its height and the menu its two rows of dishes. */
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head .pos-table-allergy:not(.is-marked) {
+    width: 44px;
+    min-height: 40px;
+  }
+  .pos-order-head .pos-table-allergy.is-marked {
+    min-height: 40px;
+  }
+}
+/* In the note sheet: the table's own allergy, above the chips. */
+.pos-allergy-table {
+  margin: 0;
+  color: var(--destructive);
+  font-weight: 700;
+}
+.pos-table-allergy-already,
+.pos-table-allergy-keep {
+  margin: 0 0 10px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-table-allergy-already {
+  color: var(--destructive);
+  font-weight: 700;
+}
+.pos-table-allergy-error {
+  margin: 0;
+  color: var(--destructive);
+  font-weight: 700;
+}

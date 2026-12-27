@@ -1,8 +1,8 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
-import { formatLineQty, paper } from '@tamal/tickets';
+import { formatLineQty, paper, type TableAllergy, tableAllergyOf } from '@tamal/tickets';
 import {
-  allergyText,
   checkedAllergies,
+  dishAllergy,
   checksAllergy,
   isProven,
   type KitchenStaff,
@@ -44,22 +44,33 @@ export const KITCHEN_SLOW_MIN = 10;
  */
 export function recordAllergyChecked(
   order: Order,
-  checked: { station_id: string; line_ids: string[] },
+  checked: { station_id: string; line_ids: string[]; table_allergy_ids?: string[] },
   actor: Actor,
 ): Order {
   const at = instantOf(actor.now);
-  return saved(order, at, {}, [eventOf('allergy_checked', actor, at, { ...checked })]);
+  // #1775: the table's marks the cook saw on the ticket; left out when the table has none.
+  const { table_allergy_ids: marks, ...rest } = checked;
+  const data =
+    marks === undefined || marks.length === 0 ? rest : { ...rest, table_allergy_ids: [...marks] };
+  return saved(order, at, {}, [eventOf('allergy_checked', actor, at, data)]);
 }
 
-/** The ticket's dishes with an allergy, and whether the kitchen checked every one of them. */
+/**
+ * The ticket's dishes with an allergy (#1775: every live dish when its table has one), whether
+ * the kitchen checked every one of them, and the table's marks a "Revisado" says it saw.
+ */
 function allergyOfTicket(
   lines: readonly OrderLine[],
   checked: ReadonlyMap<string, string>,
-): { allergyLineIds: string[]; allergyChecked: boolean } {
-  const allergyLineIds = lines.filter((l) => l.allergy != null && l.void == null).map((l) => l.id);
+  table: TableAllergy | null,
+): { allergyLineIds: string[]; allergyChecked: boolean; tableAllergyIds: string[] } {
+  const allergyLineIds = lines
+    .filter((l) => (table !== null || l.allergy != null) && l.void == null)
+    .map((l) => l.id);
   return {
     allergyLineIds,
     allergyChecked: allergyLineIds.length > 0 && allergyLineIds.every((id) => checked.has(id)),
+    tableAllergyIds: table?.ids ?? [],
   };
 }
 
@@ -200,6 +211,8 @@ export interface KitchenTicketView {
   allergyLineIds: string[];
   /** #1547: the kitchen checked every dish with an allergy on this ticket ("Revisado"). */
   allergyChecked: boolean;
+  /** #1775: the table's allergy marks shown on this ticket: what its "Revisado" says it saw. */
+  tableAllergyIds: string[];
   /**
    * #1580: its "Listo" or "Revisado" events the server could not prove, nobody vouched for and
    * that still matter (a "Revisado" only while the allergy reads unchecked).
@@ -289,9 +302,14 @@ export function replacementsAt(
 export function kitchenLineView(
   line: OrderLine,
   weightItems: ReadonlySet<string>,
+  /** #1775: the allergy of the dish's table (`tableAllergyOf` its order), shown in its bar. */
+  table: TableAllergy | null = null,
 ): KitchenLineView {
   const sold = line.short_name?.trim();
   const count = Number(line.qty);
+  const note = line.note?.trim() === undefined || line.note.trim() === '' ? null : line.note.trim();
+  // #1775: "Otra" names what its note says in the bar ("ALERGIA: CACAHUATE"), not repeated under.
+  const allergy = dishAllergy(line, table);
   return {
     id: line.id,
     qty: formatLineQty(line, weightItems),
@@ -299,8 +317,8 @@ export function kitchenLineView(
     modifiers: (line.modifiers ?? []).map((m) =>
       m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ${m.name}` : m.name,
     ),
-    note: line.note?.trim() === undefined || line.note.trim() === '' ? null : line.note.trim(),
-    allergy: line.allergy == null ? null : allergyText(line.allergy),
+    note: allergy?.noteShown === true ? null : note,
+    allergy: allergy?.text ?? null,
     seat: line.seat ?? null,
     voided: line.void != null,
     soldOut: false,
@@ -347,6 +365,8 @@ function remakeTickets(
     if (replaced.remakes.has(event.id)) return [];
     if (stationOf(event, stations) !== stationId) return [];
     const reason = event.reason_code ?? null;
+    // #1775: a remade dish of a table with an allergy carries it too.
+    const table = tableAllergyOf(order);
     const voided = order.status === 'cancelled' || line.void != null;
     return [
       {
@@ -359,7 +379,7 @@ function remakeTickets(
         lines: [
           {
             // #1725: remaking a combo's drink shows only the drink, at Barra.
-            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             voided,
             // #1673: a REHACER that replaces carries the "Agotado" of the dish it replaces, which
             // is no longer what the cook reads.
@@ -368,7 +388,7 @@ function remakeTickets(
           },
         ],
         addition: false,
-        ...allergyOfTicket([line], checked),
+        ...allergyOfTicket([line], checked, table),
         // A REHACER's "Listo" the server marked brings the ticket back; vouching for it from
         // here is not offered yet (its `line_ids` is empty, `doubtfulOf` reads lines).
         // TODO: #1608 "sin comprobar" and Confirmar for a marked REHACER "Listo".
@@ -423,6 +443,8 @@ export function kitchenTickets(
     if (cancelledWhileHeld(order)) continue;
     const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
+    // #1775: the table's allergy goes on every dish of its tickets, sent before it or after.
+    const table = tableAllergyOf(order);
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket. #1712: nor
     // the dish a recall of some dishes took back; each ready dish with the "Listo" marking it.
     // #1725: only the "Listo" of this station's part of a combo (Barra's drink is not Cocina's).
@@ -450,7 +472,7 @@ export function kitchenTickets(
       // A cancelled order keeps its dishes as they were (they are not voided one by one): the
       // cook still sees the ticket, with every dish under "NO PREPARAR", until "Listo".
       const cancelled = order.status === 'cancelled';
-      const allergy = allergyOfTicket(shown, checked);
+      const allergy = allergyOfTicket(shown, checked, table);
       const doubtful = doubtfulOf(
         order,
         ids,
@@ -473,7 +495,7 @@ export function kitchenTickets(
           const doneBy = struck ? [] : (cover.get(line.id) ?? []);
           return {
             // #1725: a combo shows here with only this station's part ("INFANTIL" + its drink).
-            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: !voided && soldOutOf(line),

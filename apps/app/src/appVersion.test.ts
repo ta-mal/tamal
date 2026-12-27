@@ -187,6 +187,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.27.0')).toBe(true);
   });
 
+  // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.31.0 ignores a
+  // table's allergy (`table_allergy`): its Cocina and its kitchen paper show the table's dishes
+  // with no allergy at all, and its "Revisado" names no table marks. 0.31.0 is the first that
+  // shows it on every dish (0.29.0 is open PR #1752's, 0.30.0 open PR #1772's).
+  it('is 0.31.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
+    expect(atLeast(least ?? '0', '0.31.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

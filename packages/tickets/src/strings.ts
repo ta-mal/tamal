@@ -51,6 +51,10 @@ export const paper = {
     allergy: (what: string) => `ALERGIA: ${what}`,
     allergyOther: 'otra (ver nota)',
     allergyAndOther: (names: string) => `${names} y otra (ver nota)`,
+    // DECISION (proposed, recommended default, waiter loop r39, 2026-12-27, #1775): "otra" with a
+    // note prints the note in the bar ("ALERGIA: FRESA"), and a table's allergy prints under
+    // every dish of the table; a table mark that names nothing says to ask.
+    allergyUnnamed: 'pregunta al mesero',
     // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): a dish sent
     // again with "Rehacer" opens with an inverted REHACER, says what changes and who asked.
     remake: 'REHACER',

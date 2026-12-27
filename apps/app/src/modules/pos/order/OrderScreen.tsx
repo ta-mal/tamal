@@ -75,6 +75,8 @@ import { quickNotesOf } from './quickNotes';
 import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
+import { typedAllergies } from './allergy';
+import { TableAllergyButton, tableAllergyText } from './TableAllergy';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
@@ -810,6 +812,13 @@ export function OrderScreen({
           />
         ) : undefined
       }
+      allergy={
+        // #1775: once the first dish opened the order, for an open order of a person who sells;
+        // in its place from the first frame of an order being read (TM-1346), not pressable yet.
+        canSell && shown?.status === 'open' ? (
+          <TableAllergyButton order={shown} pending={provisional !== null} />
+        ) : undefined
+      }
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
         // #1330: a send still in flight settles first; the question comes only if dishes remain.
@@ -1469,7 +1478,21 @@ export function OrderScreen({
         />
       )}
       <ItemSheet
-        target={sheet}
+        target={
+          // #1775: what was typed as "Otra" on this table, and the table's allergy.
+          sheet === null
+            ? null
+            : {
+                ...sheet,
+                allergyHints: {
+                  typed: typedAllergies(
+                    order,
+                    quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes),
+                  ),
+                  atTable: tableAllergyText(order),
+                },
+              }
+        }
         quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
         onClose={() => {
