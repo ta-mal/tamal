@@ -137,6 +137,28 @@ describe('a take-out for later at Enviar (#1649)', () => {
     expect(readOwed().has(eventId ?? '')).toBe(false);
   });
 
+  it('a dish remade between the end of the hold and its print is not printed again (#1673)', async () => {
+    const { db, commands, jobs } = await tablet();
+    const open = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: TACO.id },
+    );
+    await commands.setPickup(open.id, PICKUP);
+    await commands.sendOrder(open.id);
+    const order = await readOrder(db, open.id);
+    const eventId = order?.events?.find((e) => e.kind === 'sent')?.id ?? '';
+    const lineId = order?.lines?.[0]?.id ?? '';
+    // "Mandar ya" from another tablet: the hold is over before this one printed the ticket, and
+    // "Rehacer" is offered again. Its REHACER carries the dish ("REEMPLAZA al anterior").
+    await commands.fireKitchen(open.id);
+    await commands.remakeDish(open.id, lineId, { note: 'Sin cebolla', reasonCode: null });
+    expect(jobs).toHaveLength(1);
+    // The held ticket then has nothing left to print: the dish would be cooked twice.
+    expect(await commands.printHeldKitchenForDevice(open.id, eventId)).toBeNull();
+    expect(jobs).toHaveLength(1);
+    expect(readOwed().has(eventId)).toBe(false);
+  });
+
   it('the device prints a held ticket with nobody logged in, and a person still needs to sell', async () => {
     const { db, commands, device, jobs } = await tablet();
     const open = await commands.addDish(

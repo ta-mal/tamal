@@ -52,4 +52,12 @@ describe('"Listas" leaves a held take-out alone (#1649, #1673)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.replaced).toBe(true);
   });
+
+  it('shows the struck ticket once the fire time passed on the server clock', () => {
+    // Pickup at minute 20: the fire time is minute 5, before "now" (minute 12).
+    const due = { ...heldTakeout(), pickup_at: at(20), pickup_due_at: at(20) };
+    const rows = readyTickets([due], STATIONS, KITCHEN, now, STAFF, new Set(), now);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.replaced).toBe(true);
+  });
 });

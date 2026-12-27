@@ -1081,8 +1081,20 @@ export function createOrderCommands(
         const ids = new Set(
           Array.isArray(event.data?.line_ids) ? event.data.line_ids.map(String) : [],
         );
+        // #1673: a dish remade once the hold ended (another tablet's "Mandar ya", or the fire time
+        // before this tablet woke) went out on its REHACER, which replaces this ticket's dish.
+        const remade = new Set(
+          (order.events ?? [])
+            .filter((e) => e.kind === 'line_remade')
+            .map((e) => e.data?.line_id)
+            .filter((lineId): lineId is string => typeof lineId === 'string'),
+        );
         const lines = (order.lines ?? []).filter(
-          (line) => ids.has(line.id) && line.void == null && line.superseded_by == null,
+          (line) =>
+            ids.has(line.id) &&
+            line.void == null &&
+            line.superseded_by == null &&
+            !remade.has(line.id),
         );
         if (lines.length === 0) return null;
         return {
