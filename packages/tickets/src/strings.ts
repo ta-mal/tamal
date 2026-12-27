@@ -234,6 +234,13 @@ export const paper = {
     strays: 'PAGOS SIN TURNO DE ESTA SUCURSAL',
     strayTip: 'Propina',
     omitted: (count: number) => `Y ${count} más sin listar`,
+    // #1656 (proposed, "retiro-fuerte"): drops to the safe, apart from deposits and cash outs
+    safeDrops: 'RETIROS A CAJA FUERTE',
+    safeDropReason: 'Retiro a caja fuerte',
+    safeDropsTotal: 'Total a caja fuerte',
+    safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
+    safeDropsOver: (amount: string) =>
+      `El efectivo esperado quedó ${amount} bajo cero: salió más efectivo del que había. Revisa los retiros y las salidas.`,
     movements: 'MOVIMIENTOS DE EFECTIVO',
     noMovements: 'Sin movimientos.',
     movement: {

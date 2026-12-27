@@ -5,8 +5,9 @@ import {
   minutesSince,
   stationOf,
 } from '../../../local/kitchenDocs';
+import { readyLineIds } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
-import { isProven, type KitchenStaff, marksReady, vouchedIds } from '../order/allergy';
+import { isProven, type KitchenStaff, vouchedIds } from '../order/allergy';
 
 /**
  * #1541: what a table's tile says about its food. The clock of a table with food in the kitchen
@@ -53,13 +54,14 @@ function namedIds(
   kind: 'kitchen_ready' | 'served',
   kitchen: KitchenStaff = NOBODY,
 ): Set<string> {
+  // #1658: a "Listo" taken back with "Volver a cocina" clears nothing, as on Cocina.
+  if (kind === 'kitchen_ready') return readyLineIds(order, kitchen);
   const found = new Set<string>();
   const vouched = vouchedIds(order);
   for (const event of order.events ?? []) {
     if (event.kind !== kind) continue;
     // #1580: a `served` the server marked counts no more than a marked "Listo", until vouched.
-    if (kind === 'kitchen_ready' ? !marksReady(event, kitchen, vouched) : !isProven(event, vouched))
-      continue;
+    if (!isProven(event, vouched)) continue;
     const ids = event.data?.line_ids;
     if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') found.add(id);
   }
