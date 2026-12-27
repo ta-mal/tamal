@@ -9,6 +9,7 @@ order, or whole tables by a plan kept from when they were small.
 """
 
 import datetime as dt
+import statistics
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -154,6 +155,14 @@ def test_an_id_already_used_by_another_order_rejects_the_document(rig: Rig, kind
     assert [r.code for r in rig.push(tablet, orders=[taken]).results] == [PushRejection.invalid]
 
 
+def steady(reads: list[int]) -> float:
+    """The calls' usual count: the median after the first one (which fills the caches). Each call
+    plans its statements, so one that comes right after an autovacuum ANALYZE of a table it reads
+    also reads the new statistics: a one-off, which the median leaves out (the old queries read
+    many blocks on every call)."""
+    return statistics.median(reads[1:])
+
+
 def blocks_read(rig: Rig, device: UUID, orders: list[UUID]) -> int:
     row = rig.conn.execute(
         "explain (analyze, buffers, format json) select * from app.pos_push_folio_twins(%s, %s)",
@@ -180,7 +189,7 @@ def test_flagging_the_twins_of_a_push_reads_a_handful_of_blocks_on_a_full_day(ri
     # for the connection (the old query's read the location's orders once for each order).
     reads = [blocks_read(rig, other, ids) for _ in range(6)]
 
-    assert max(reads[1:]) < MOST_BLOCKS, reads
+    assert steady(reads) < MOST_BLOCKS, reads
 
 
 def test_checking_an_orders_ids_reads_a_handful_of_blocks_on_a_full_day(rig: Rig) -> None:
@@ -206,7 +215,7 @@ def test_checking_an_orders_ids_reads_a_handful_of_blocks_on_a_full_day(rig: Rig
             plan: dict[str, Any] = row[0][0]["Plan"]
             reads.append(int(plan["Shared Hit Blocks"]) + int(plan["Shared Read Blocks"]))
 
-    assert max(reads[1:]) < MOST_ID_BLOCKS, reads
+    assert steady(reads) < MOST_ID_BLOCKS, reads
 
 
 def test_both_statements_are_planned_on_each_call(rig: Rig) -> None:
