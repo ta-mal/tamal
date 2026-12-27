@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * - `TAMAL_E2E_BASE_URL` set: test the app already running there (its dev server passes /v1 to
  *   a mock or a real API). Unset: start the mock on 8600 and the app on 5173 (CI).
+ * - login.spec.ts needs the app built with the sign-in on (5183 below). With `TAMAL_E2E_BASE_URL`
+ *   it runs only when `TAMAL_E2E_LOGIN_URL` names such a server you started; otherwise it skips.
  * - Chromium and Firefox only, muted. WebKit grabs the keyboard focus on macOS even headless.
  */
 const external = process.env.TAMAL_E2E_BASE_URL;
