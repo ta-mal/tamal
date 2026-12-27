@@ -186,6 +186,7 @@ function reversedTipBlocks(report: ShiftReport): TicketBlock[] {
 }
 
 /** Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. */
+// TODO: #1751 say how many units a courtesy freed ("1 de 2") when it is not the whole line.
 function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const blocks: TicketBlock[] = [];
   for (const item of report.courtesy_items ?? []) {

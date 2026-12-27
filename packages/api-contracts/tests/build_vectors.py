@@ -75,11 +75,14 @@ def line(
     )
 
 
-def disc(kind: str, *, percent: str | None = None, amount: int | None = None) -> p.Discount:
+def disc(
+    kind: str, *, percent: str | None = None, amount: int | None = None, qty: int | None = None
+) -> p.Discount:
     return p.Discount(
         kind=p.DiscountKind(kind),
         percent=D(percent) if percent else None,
         amount=amount,
+        qty=qty,
         reason_code="promo",
         at=T0,
         by=STAFF,
@@ -183,6 +186,42 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         "A courtesy is free but stays on the order: it shows as a discount.",
         order([line(1, 5500, discount=disc("courtesy")), line(2, 2800)]),
         {"total": 2800, "discount": 5500},
+    ),
+    (
+        "courtesy_some_units",
+        "#1744: a courtesy on 1 of 2 Gringas at $85.00 takes one unit's even share of the "
+        "line, $85.00; with a $45.00 beer the bill is $130.00.",
+        order([line(1, 8500, "2", discount=disc("courtesy", qty=1)), line(2, 4500)]),
+        {"total": 13000, "discount": 8500},
+    ),
+    (
+        "courtesy_some_units_modifiers",
+        "#1744: 2 of 3 at $40.00 with a $5.00 extra each: the comped units take their extras "
+        "too, $90.00; IVA inside the $45.00 left is 45.00 - 38.79 = 6.21.",
+        order([line(1, 4000, "3", mods=(500,), discount=disc("courtesy", qty=2))]),
+        {"total": 4500, "discount": 9000, "tax": 621},
+    ),
+    (
+        "courtesy_units_not_fewer",
+        "#1744: a courtesy on as many units as the line has (or more) makes the line free whole.",
+        order([line(1, 8500, "2", discount=disc("courtesy", qty=2)), line(2, 4500)]),
+        {"total": 4500, "discount": 17000},
+    ),
+    (
+        "courtesy_units_weighed",
+        "#1744: a dish sold by weight has no units: a courtesy with qty makes it free whole.",
+        order([line(1, 20000, "1.5", discount=disc("courtesy", qty=1)), line(2, 4500)]),
+        {"total": 4500, "discount": 30000},
+    ),
+    (
+        "courtesy_units_order_discount",
+        "#1744: 10 % off the order comes off what the courtesy left: 85.00 + 45.00 = 130.00, "
+        "13.00 shared 8.50 : 4.50.",
+        order(
+            [line(1, 8500, "2", discount=disc("courtesy", qty=1)), line(2, 4500)],
+            discount=disc("percent", percent="10"),
+        ),
+        {"total": 11700, "discount": 9800},
     ),
     (
         "voided_line",
@@ -639,6 +678,18 @@ def build_pin() -> str:
             reason_code="staff_meal",
             note=notes[(n + 1) % 3],
         )
+        # #1744 (proposed, v0.181.0): a courtesy on some of a line's units signs how many
+        some_units = pin.discount_authorization_message(
+            staff,
+            device,
+            "line_discount",
+            voided_line,
+            started,
+            "courtesy",
+            qty=n,
+            reason_code="complaint",
+            note=notes[(n + 2) % 3],
+        )
         cases.append(
             {
                 "pin": digits,
@@ -745,7 +796,9 @@ def build_pin() -> str:
                 # reason and note (message v3). `value` is a percent in its shortest form, an
                 # amount in centavos, `-` for a courtesy; `percent` is the percent as typed
                 # (`5.0000`, `012.50`: a client signs the shortest form of it), null for the
-                # other kinds; `note` is null when there is none.
+                # other kinds; `note` is null when there is none. #1744 (v0.181.0): `qty` is how
+                # many units a courtesy on some of a line's units makes free (it signs that
+                # number), null otherwise.
                 "discount_authorizations": [
                     {
                         "staff_id": str(staff),
@@ -754,6 +807,7 @@ def build_pin() -> str:
                         "subject_id": str(voided_line),
                         "kind": kind,
                         "percent": as_typed,
+                        "qty": int(value) if kind == "courtesy" and value != "-" else None,
                         "value": value,
                         "reason_code": reason,
                         "note": note,
@@ -788,6 +842,15 @@ def build_pin() -> str:
                             "staff_meal",
                             notes[(n + 1) % 3],
                             courtesy,
+                        ),
+                        (
+                            "line_discount",
+                            "courtesy",
+                            None,
+                            str(n),
+                            "complaint",
+                            notes[(n + 2) % 3],
+                            some_units,
                         ),
                     ]
                 ],
