@@ -1,36 +1,52 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { Ingredient, PaymentMethod, Purchase, PurchaseLine } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
+import { useServerData } from '../../admin/kit';
 import { pesos } from '../costing/costing';
+import { useBusinessDate } from '../finance/businessDay';
 import { METHODS } from '../finance/expenses/expenses';
 import { INVENTORY_ES } from '../inventory/inventoryStrings';
 import {
+  before,
   Choose,
   dateText,
+  dayText,
   Field,
   FormSheet,
   type InventoryAccess,
+  Loading,
   Num,
   Pick,
   sayWithUndo,
   useSave,
 } from '../inventory/kit';
-import { big } from '../inventory/rules';
+import { big, qtyText } from '../inventory/rules';
 import {
   type Answer,
   asksHolds,
+  type Came,
   type Category,
   comesIn,
   decision,
   lineQty,
+  NEAR_DAYS,
   pick,
   startAnswer,
+  twinsOf,
+  typedByHand,
 } from './purchases';
 import { PURCHASING_ES as T } from './purchasingStrings';
 import { Sums } from './Sums';
 
 const G = T.gasto;
+const M = T.mismo;
+/** By the id of what was typed by hand: is it the same goods as the invoice's? */
+type Same = Readonly<Record<string, boolean>>;
+/** By the same id: which of its ingredients were counted since. Kept for a second try, when the
+ * entry may be cancelled and no longer say it. */
+type Recount = Readonly<Record<string, readonly string[]>>;
 const FEW_CATEGORIES = 3;
 
 /** An invoice that was read and is not saved yet. */
@@ -42,7 +58,12 @@ export interface Draft {
   ingredients: readonly Ingredient[];
   categories: readonly Category[];
   /** What was already answered, when the person comes back to it. */
-  saved: { answers: readonly Answer[]; method: PaymentMethod | null } | null;
+  saved: {
+    answers: readonly Answer[];
+    method: PaymentMethod | null;
+    same: Same;
+    recount: Recount;
+  } | null;
 }
 
 // shortcut: as in Contar, kept in memory so opening another module does not lose the answers but
@@ -72,6 +93,24 @@ export function Review({
     () =>
       draft.saved?.method ?? METHODS.find(({ value }) => value === draft.lastMethod)?.value ?? null,
   );
+  const [same, setSame] = useState<Same>(() => draft.saved?.same ?? {});
+  // Read when the review opens, also when the person comes back to it: it may be cancelled by then.
+  const today = useBusinessDate();
+  const readNear = async () =>
+    typedByHand(
+      await api.listAll('listPurchases', {
+        query: {
+          location_id: draft.place,
+          status: 'confirmed',
+          start: before(purchase.document_date, NEAR_DAYS),
+          end: before(purchase.document_date, -NEAR_DAYS),
+        },
+      }),
+    );
+  const near = useServerData(readNear, purchase.id, onExpired, INVENTORY_ES.errores.cargar);
+  /** Somebody typed the same goods while this was open. */
+  const [late, setLate] = useState(false);
+  const [recount, setRecount] = useState<Recount>(() => draft.saved?.recount ?? {});
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The line opened with Cambiar: its button is gone, so its question takes the focus. */
@@ -83,11 +122,18 @@ export function Review({
     title.current?.focus();
   }, []);
 
-  const keep = (next: { answers?: readonly Answer[]; method?: PaymentMethod }) => {
-    const saved = { answers, method, ...next };
+  const keep = (next: {
+    answers?: readonly Answer[];
+    method?: PaymentMethod;
+    same?: Same;
+    recount?: Recount;
+  }) => {
+    const saved = { answers, method, same, recount, ...next };
     unfinished.set(draft.place, { ...draft, saved });
     setAnswers(saved.answers);
     setMethod(saved.method);
+    setSame(saved.same);
+    setRecount(saved.recount);
   };
   const set = (id: string, more: Partial<Answer>) => {
     keep({
@@ -101,12 +147,18 @@ export function Review({
 
   const nameOfCategory = (id: string | null) =>
     id === null ? null : (categories.find((c) => c.id === id)?.name ?? null);
+  const twins = twinsOf(answers, near.data ?? []);
   const rows = purchase.lines.flatMap((line, n) => {
     const a = answers[n];
-    return a === undefined ? [] : [{ line, a, i: pool.get(a.id ?? '') }];
+    const typed = twins[n] ?? [];
+    const asks = typed.find((t) => same[t.purchase.id] === undefined);
+    return a === undefined ? [] : [{ line, a, i: pool.get(a.id ?? ''), typed, asks }];
   });
-  const open = rows.filter(({ a }) => !a.done);
-  const ready = rows.filter(({ a }) => a.done);
+  const open = rows.filter(({ a, asks }) => !a.done || asks !== undefined);
+  const ready = rows.filter(({ a, asks }) => a.done && asks === undefined);
+  // Of the answers, not of the list just read: after a save whose answer was lost, what it cancelled
+  // is no longer there.
+  const repeated = Object.keys(same).filter((id) => same[id] === true);
   const spends = ready.some(({ a }) => a.what === 'other' && a.category !== null);
   const unpaid = spends && method === null;
 
@@ -121,6 +173,7 @@ export function Review({
     });
   };
   const submit = () => {
+    if (near.data === null) return;
     if (open.length > 0 || unpaid) {
       setTried(true);
       requestAnimationFrame(() => {
@@ -128,21 +181,48 @@ export function Review({
       });
       return;
     }
+    setLate(false);
     save(async () => {
       const { id } = purchase;
+      const now = await readNear();
+      if (twinsOf(answers, now).some((l) => l.some((t) => same[t.purchase.id] === undefined))) {
+        near.change(() => now);
+        setLate(true);
+        throw new Error('the same goods were typed by hand while this was open');
+      }
+      // What was counted since already has these goods, and the invoice adds them to it.
+      const counted = { ...recount };
+      for (const typedId of repeated) {
+        const typed = await api.call('getPurchase', { path: { id: typedId } });
+        if (typed.status === 'confirmed') counted[typedId] = typed.cancel?.stock_stays ?? [];
+      }
+      keep({ recount: counted });
       await api.call('confirmPurchase', {
         path: { id },
         body: {
           lines: rows.map(({ line, a, i }) => decision(line, a, i)),
           payment_method: spends ? method : null,
+          location_id: draft.place,
+          same_goods: repeated,
         },
       });
-      sayWithUndo(
-        T.guardada,
-        T.deshecha,
-        () => api.call('reversePurchase', { path: { id } }),
-        onSaved,
-      );
+      if (repeated.length > 0) toast.success(T.guardada);
+      else {
+        sayWithUndo(
+          T.guardada,
+          T.deshecha,
+          () => api.call('reversePurchase', { path: { id } }),
+          onSaved,
+          id,
+        );
+      }
+      const again = new Set(repeated.flatMap((typedId) => counted[typedId] ?? []));
+      if (again.size > 0) {
+        toast.warning(M.contar([...again]), {
+          duration: Infinity,
+          action: { label: M.entendido, onClick: () => undefined },
+        });
+      }
       onSaved();
       leave();
     });
@@ -183,24 +263,39 @@ export function Review({
           <section>
             <h3>{T.porAclarar}</h3>
             <ul className="buy-cards">
-              {open.map(({ line, a, i }) => (
+              {open.map(({ line, a, i, asks }) => (
                 <li key={line.id} className={tried ? 'is-bad' : ''}>
-                  <Ask
-                    line={line}
-                    a={a}
-                    ingredient={i}
-                    draft={draft}
-                    tried={tried}
-                    focused={reopened === line.id}
-                    onChange={(more) => {
-                      set(line.id, more);
-                    }}
-                    onDone={(more) => {
-                      set(line.id, { ...more, done: true });
-                      setReopened(null);
-                      next();
-                    }}
-                  />
+                  {asks !== undefined && i !== undefined ? (
+                    <Twin
+                      key={asks.purchase.id}
+                      line={line}
+                      ingredient={i}
+                      typed={asks}
+                      today={today}
+                      tried={tried}
+                      onAnswer={(yes) => {
+                        keep({ same: { ...same, [asks.purchase.id]: yes } });
+                        next();
+                      }}
+                    />
+                  ) : (
+                    <Ask
+                      line={line}
+                      a={a}
+                      ingredient={i}
+                      draft={draft}
+                      tried={tried}
+                      focused={reopened === line.id}
+                      onChange={(more) => {
+                        set(line.id, more);
+                      }}
+                      onDone={(more) => {
+                        set(line.id, { ...more, done: true });
+                        setReopened(null);
+                        next();
+                      }}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -210,13 +305,13 @@ export function Review({
           <section>
             <h3>{T.listos}</h3>
             <ul className="inv-moves buy-lines">
-              {ready.map(({ line, a, i }) => (
+              {ready.map(({ line, a, i, typed }) => (
                 <li key={line.id}>
                   <span>
                     <b>{a.what === 'other' ? line.description : i?.name}</b>
                     <small>
                       {a.what === 'ingredient'
-                        ? enters(line, a, i)
+                        ? [enters(line, a, i), ...told(typed, same)].join('. ')
                         : a.category === null
                           ? G.fuera
                           : G.va(
@@ -231,7 +326,18 @@ export function Review({
                     aria-label={T.a11y.cambiar(line.description)}
                     onClick={() => {
                       setReopened(line.id);
-                      set(line.id, { done: false, guess: false });
+                      const again = near.data?.filter((t) => t.ingredientId === a.id) ?? [];
+                      const gone = new Set(again.map((t) => t.purchase.id));
+                      keep({
+                        answers: answers.map((x, n) =>
+                          purchase.lines[n]?.id === line.id
+                            ? { ...x, done: false, guess: false }
+                            : x,
+                        ),
+                        same: Object.fromEntries(
+                          Object.entries(same).filter(([id]) => !gone.has(id)),
+                        ),
+                      });
                     }}
                   >
                     {T.cambiar}
@@ -269,11 +375,20 @@ export function Review({
       <footer className="inv-bottom">
         {failure !== null && (
           <p className="field-error" role="alert">
-            {failure}
+            {late ? M.nueva : failure}
           </p>
         )}
-        <p role="status">{T.faltan(open.length, unpaid)}</p>
-        <button type="button" className="btn btn-primary" disabled={saving} onClick={submit}>
+        {near.data === null ? (
+          <Loading failed={near.failed} reload={near.reload} />
+        ) : (
+          <p role="status">{T.faltan(open.length, unpaid)}</p>
+        )}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={saving || near.data === null}
+          onClick={submit}
+        >
           {saving && <Spinner />}
           {saving ? INVENTORY_ES.shell.guardando : T.guardar}
         </button>
@@ -300,6 +415,79 @@ export function Review({
     </div>
   );
 }
+
+/** What happens to what was typed by hand. */
+function told(typed: readonly Came[], same: Same): string[] {
+  const says = typed.map((t) => (same[t.purchase.id] === true ? M.seCancela : M.seSuma));
+  return [...new Set(says)];
+}
+
+/** The same goods were typed by hand around this date: are they these? */
+function Twin({
+  line,
+  ingredient: i,
+  typed,
+  today,
+  tried,
+  onAnswer,
+}: {
+  line: PurchaseLine;
+  ingredient: Ingredient;
+  typed: Came;
+  today: string;
+  tried: boolean;
+  onAnswer: (yes: boolean) => void;
+}) {
+  const { document_date, total } = typed.purchase;
+  return (
+    <div className="buy-ask">
+      <Says line={line} />
+      {tried && (
+        <p className="buy-fix" role="alert">
+          {T.errorAclara}
+        </p>
+      )}
+      <h4>{M.pregunta}</h4>
+      <p className="hint">
+        {M.texto(
+          dayText(document_date, today),
+          qtyText(typed.qty, i.base_unit),
+          i.name,
+          pesos(total),
+        )}
+      </p>
+      <div className="buy-answers">
+        <button
+          type="button"
+          className="btn btn-outline is-yes"
+          onClick={() => {
+            onAnswer(true);
+          }}
+        >
+          {M.si}
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => {
+            onAnswer(false);
+          }}
+        >
+          {M.no}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const Says = ({ line }: { line: PurchaseLine }) => (
+  <p className="buy-says">
+    <b className="mono">{line.description}</b>
+    <span>
+      {T.unidad(line.qty, line.unit)}, {pesos(line.line_total)}
+    </span>
+  </p>
+);
 
 /** "20 kg a $31.00 por kg, antes $28.00" */
 function enters(line: PurchaseLine, a: Answer, i: Ingredient | undefined): string {
@@ -349,14 +537,7 @@ function Ask({
   }, [step]);
 
   const short = missed || tried;
-  const says = (
-    <p className="buy-says">
-      <b className="mono">{line.description}</b>
-      <span>
-        {T.unidad(line.qty, line.unit)}, {pesos(line.line_total)}
-      </span>
-    </p>
-  );
+  const says = <Says line={line} />;
   const unanswered = tried && (
     <p className="buy-fix" role="alert">
       {T.errorAclara}

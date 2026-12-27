@@ -71,6 +71,10 @@ export const INVENTORY_ES = {
   },
 
   llego: {
+    yaEntro: (qty: string) =>
+      `Ya ${qty.startsWith('1 ') ? 'entró' : 'entraron'} ${qty} con una factura`,
+    yaEntroTexto: (invoice: string, supplier: string | null, day: string) =>
+      `${invoice}${supplier === null ? '' : ` de ${supplier}`}, ${day}. Anótalo solo si llegó más.`,
     titulo: 'Llegó mercancía',
     insumo: '¿Qué llegó?',
     buscar: 'Buscar insumo',

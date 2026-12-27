@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.140.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.141.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -232,6 +232,8 @@ export interface CancelPreview {
   costs: CostAfterCancel[];
   /** The expenses it made that are still there. Null = without `finance.read`. */
   expenses?: CancelledExpense[] | null;
+  /** Ingredients counted since: their stock does not change. */
+  stock_stays?: string[];
 }
 
 export type CaptureMethod = 'manual' | 'cfdi' | 'photo';
@@ -2293,7 +2295,7 @@ export interface OrderChangedAt {
   name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
-  /** Since v0.140.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
+  /** Since v0.141.0 (#1649): clock of `pickup_at`. Set it too when going back to "Ahora". */
   pickup?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
   split?: string | null;
@@ -2509,9 +2511,9 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
-  /** Since v0.140.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
+  /** Since v0.141.0 (#1649, proposed, recommended default "para-cuando"): when the guest comes for a take-out ('¿Para cuándo?'), by the clock of the device that set it. Null: now (the dishes go to the kitchen when sent, as before). It can change: it has its own clock, `changed_at.pickup`. While it is set on a take-out (only a take-out is ever held), the sent dishes are held from the kitchen until `pickup_due_at` less `KITCHEN_LEAD_MINUTES` on the server's clock, or a `kitchen_fired` event (`tamal_pos_core.pickup.held_from_kitchen`). */
   pickup_at?: string | null;
-  /** Since v0.140.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
+  /** Since v0.141.0 (#1649): the server's, ignored on push. `pickup_at` put on the server's clock: moved by how far the clock of the device whose push brought that `pickup_at` was from the server's at that push (`PushRequest.sent_at` against the receive time), worked out once when the server first holds that change and kept while it stands. Null: no `pickup_at`, or the server has not answered for it yet (a device that changes `pickup_at` writes null here): the dishes stay held until it has. */
   pickup_due_at?: string | null;
   /**
    * @minimum 0
@@ -2821,11 +2823,19 @@ export interface PageProductionBatch {
   next_cursor?: string | null;
 }
 
+export interface PurchasedGood {
+  ingredient_id: string;
+  /** Of all its lines, in the ingredient's base unit. */
+  qty: DecimalString;
+}
+
 export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
 export interface PurchaseSummary {
   capture: CaptureMethod;
   document_date: string;
   folio?: string | null;
+  /** What it brings in, to see that the same goods are not saved twice. */
+  goods?: PurchasedGood[];
   id: string;
   /** To name and find a purchase with no supplier. */
   ingredient_names?: string[];
@@ -3545,8 +3555,15 @@ export interface PurchaseConfirm {
    * @maxItems 500
    */
   lines: PurchaseLineDecision[];
+  /** Where the person reviewed it. A draft uploaded again at another location moves there; then this answers 409 and saves nothing. */
+  location_id?: string | null;
   /** How it was paid. Needed when a line is an expense. */
   payment_method?: PaymentMethod | null;
+  /**
+   * Purchases typed by hand that brought these same goods: cancelled in the same step, or nothing is saved. 409 when the invoice was already saved and one still stands.
+   * @maxItems 100
+   */
+  same_goods?: string[];
 }
 
 export interface PurchaseLineInput {
