@@ -297,13 +297,17 @@ test.describe('a take-out for later (TM-1649)', () => {
   }
 });
 
-// #1775: a take-out with no name and its hour set holds the most buttons a bar has on a phone;
-// with "Alergia" they still stay inside the bar, every one a whole tap target (44x40 at least).
+// #1775: a take-out with no name and its hour set holds the most buttons a bar has (a phone, and
+// a 1024 px tablet where the bar is a column); with "Alergia", marked or not, they still stay
+// inside the bar, every one a whole tap target (44x40 at least). Under 380 px there is no room
+// for it in that bar: it shows once the take-out has a name, at the end of the name's row.
 test.describe('an unnamed take-out with its hour on a phone (#1775)', () => {
   test.setTimeout(120_000);
   for (const size of [
     { width: 360, height: 640 },
+    { width: 360, height: 800 },
     { width: 390, height: 844 },
+    { width: 1024, height: 768 },
   ]) {
     test(`the bar's buttons stay inside it, ${String(size.width)}x${String(size.height)}`, async ({
       page,
@@ -317,20 +321,38 @@ test.describe('an unnamed take-out with its hour on a phone (#1775)', () => {
         await addDish(page, dish);
         await preset(page, '30 min');
         await expect(chip(page)).toHaveAccessibleName(/Recoge \d{1,2}:\d{2}/);
-        await expect(page.locator('.pos-order-head > .pos-table-allergy')).toBeVisible();
-        const wrong = await page.locator('.pos-order-head').evaluate((head) => {
-          const bar = head.getBoundingClientRect();
-          const out: string[] = [];
-          for (const button of head.querySelectorAll(':scope > button')) {
-            const r = button.getBoundingClientRect();
-            const what = `${button.className} ${String(Math.round(r.width))}x${String(Math.round(r.height))}`;
-            if (r.right > bar.right + 1 || r.left < bar.left - 1) out.push(`${what} outside`);
-            if (r.width < 44 || r.height < 40) out.push(`${what} too small`);
-          }
-          if (head.scrollWidth > head.clientWidth + 1) out.push('the bar scrolls sideways');
-          return out;
-        });
-        expect(wrong).toEqual([]);
+        const allergy = page.getByTestId('table-allergy');
+        const wrong = () =>
+          page.locator('.pos-order-head').evaluate((head) => {
+            const bar = head.getBoundingClientRect();
+            const out: string[] = [];
+            for (const button of head.querySelectorAll(':scope > button')) {
+              const r = button.getBoundingClientRect();
+              if (getComputedStyle(button).display === 'none') continue;
+              const what = `${button.className} ${String(Math.round(r.width))}x${String(Math.round(r.height))}`;
+              if (r.right > bar.right + 1 || r.left < bar.left - 1) out.push(`${what} outside`);
+              if (r.width < 44 || r.height < 40) out.push(`${what} too small`);
+            }
+            if (head.scrollWidth > head.clientWidth + 1) out.push('the bar scrolls sideways');
+            return out;
+          });
+        if (size.width < 380) {
+          await expect(allergy).toBeHidden();
+          expect(await wrong()).toEqual([]);
+          await name(page, unique('Rosa'));
+        }
+        await expect(allergy).toBeVisible();
+        expect(await wrong()).toEqual([]);
+        expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+        // Marked, it is filled in wine and named for the allergy; the bar still holds it.
+        await allergy.click();
+        const sheet = page.getByRole('dialog', { name: 'Alergia en la mesa' });
+        await sheet.getByRole('button', { name: 'Cacahuate', exact: true }).click();
+        await sheet.getByRole('button', { name: 'Marcar alergia' }).click();
+        await expect(sheet).toBeHidden();
+        await expect(allergy).toHaveAccessibleName(/Cacahuate/);
+        await expect(allergy).toHaveClass(/is-marked/);
+        expect(await wrong()).toEqual([]);
         expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
       } finally {
         await removeDish(page, id);

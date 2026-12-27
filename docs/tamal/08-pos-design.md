@@ -276,9 +276,10 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   names the allergen ("ALERGIA: CACAHUATE"). A guest's allergy for the whole table is one mark
   from the order's header ("Alergia" → chips → "Marcar alergia", 3 taps once), shown on every
   dish of the table in the kitchen: 0 taps for the next dishes (design departure, ERMO asked).
-  On a named order's bar (a take-out's) "Alergia" is its icon like the bar's other buttons,
-  filled in wine once marked; a take-out's bar, which already holds the hour chip, puts it last,
-  at the end of the name's row when the name has a row of its own.
+  On a take-out's bar (named or not) "Alergia" is its icon like the bar's other buttons, filled
+  in wine once marked, and last, at the end of the name's row when the name has a row of its
+  own; under 380 px an unnamed take-out's bar has no room for it, so it shows once the take-out
+  has a name (#1805).
 - **Required groups come first on every path.** When the dish has a required group, the Extras
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
