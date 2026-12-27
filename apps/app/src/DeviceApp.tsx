@@ -238,6 +238,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
             ? await tablet.replaceStaff(change.all, change.at)
             : await tablet.mergeStaff(change.upserts, change.deletedIds, change.at);
         if (changed) await showSaved();
+        // TODO: #1768 lock the tablet when the person signed in left the list
       },
     });
     void localSync.syncNow();
