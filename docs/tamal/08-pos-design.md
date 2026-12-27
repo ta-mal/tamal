@@ -521,6 +521,16 @@ rule), so every waiter's tablet shows it at its next pull: the tile goes grey an
 wears "Agotado" (5.2, section 9). A waiter or cashier on Cocina sees no Agotar (no `pos.sold_out`):
 they still mark from the menu card with a manager's PIN (decision D4).
 
+**Por hoy** (#1728, waiter loop r32, proposed, recommended default "agotado-por-hoy"; design
+addition). A dish that ran out tonight is usually back tomorrow, so "Agotar un platillo" asks
+**¿Hasta cuándo?** above the search with **Por hoy** already chosen and **Hasta que lo quite**
+beside it: marking stays 2 taps, a dish out for days is 3. "Por hoy" is for sale again by itself
+at the start of the next business day (the location's cutoff, the corte's boundary, 5:00 in the
+demo), on every tablet, with no tap. Each **Agotados** row says under the dish who marked it,
+when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names it: "24 dic 21:04 ·
+hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
+card's mark (manager's PIN) is "Por hoy" with no extra question.
+
 ## 6. Cashier flows
 
 A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a

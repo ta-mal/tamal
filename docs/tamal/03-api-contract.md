@@ -9,8 +9,16 @@ a device puts a new dish of a split by dish on the check the waiter picked (neve
 `packages/pos-core/tests/vectors/active_check.json` (`tamal_pos_core.active_check`, the tablet's `activeCheck.ts`); the server
 merges a move as any change of that fact, never refusing, and flags `sync_conflict` a check paid more than it now owes and a
 dish put on a check after that check was charged, while it still owes (`moved_onto_paid`); minimum
-app unchanged (0.27.0, #1725's: an older tablet reads the moved dish where it is); 0.176.0 (#1759) is on main and 0.177.0,
-0.178.0 and 0.179.0 are claimed by open PRs #1763, #1735 and #1772, so this takes 0.180.0 (it was 0.170.0, then 0.175.0);
+app unchanged (0.28.0, #1735's: an older tablet reads the moved dish where it is); 0.178.0 (#1735) is on main and 0.179.0
+and 0.181.0 are claimed by open PRs #1772, #1763 and #1752, so this takes 0.180.0 (it was 0.170.0, then 0.175.0);
+v0.178.0, 2026-12-27, #1728, proposed, recommended default
+(waiter loop r32) "agotado-por-hoy": additive, `ItemAvailabilityRequest.until` (`day_end` "Por hoy", the default, or `removed`
+"Hasta que lo quite", whose manager proof signs `item_sold_out_kept`), `MenuItem.sold_out` and `ItemAvailability.sold_out`
+(`SoldOut`: `since`, `ends_at`, `by`); a mark "Por hoy" ends by itself at the start of the location's next business day (its
+`business_day_cutoff`), decided by the server, and `is_available` is read on the server's clock (section 5.11); migration
+`20261227160000_pos_sold_out_day.sql`; minimum app 0.28.0 (an older app keeps showing a dish "Por hoy" agotado after the day
+starts until someone marks it again); 0.176.0 (#1759) is on main and 0.174.0, 0.175.0 and 0.177.0 are claimed by open PRs
+#1752, #1746 and #1763, so this takes 0.178.0 (it was 0.168.0, then 0.172.0);
 v0.176.0, 2026-12-27, #1758, proposed,
 recommended default "pago-sin-corregir": no model or route change; a correction that points at a `tip_payout`, directly or
 through other corrections of the same drawer, or that the server marked `tip_amount_mismatch` on arrival, is in no drawer's
@@ -3691,6 +3699,27 @@ a manager's PIN every time, no new waiter permission.
   and puts the dish back as it was, telling the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
+- **"Por hoy" or "Hasta que lo quite"** (v0.178.0, #1728, proposed, recommended default
+  "agotado-por-hoy"). A sold-out mark carries `until`: `day_end` ("Por hoy", the default and what a
+  mark of an older app means) or `removed` ("Hasta que lo quite"; a manager's proof signs the subject
+  `item_sold_out_kept`, so a proof of "Por hoy" is never sent again as one that never ends). "Por
+  hoy" ends by itself at the start of the location's next business day after `changed_at`: its
+  `business_day_cutoff` in its time zone, the boundary the corte uses, never midnight and never the
+  tablet's clock (`tamal_pos_core.availability.sold_out_ends_at`, `app.sold_out_ends_at`). The
+  server decides it and writes it on the mark (`sold_out.ends_at`); nothing runs at night and
+  nothing is rewritten at the boundary: every read asks `shown_available` with the server's clock, so
+  `MenuItem.is_available` and `ItemAvailability.is_available` read true from then on, and a mark of
+  an earlier business day that arrives late is stored and reads true at once. A device shows a dish
+  for sale once `sold_out.ends_at` has passed on its estimate of the server's clock (the pull's
+  `server_time`), and a later pull or snapshot says the same. At an equal clock sold out still wins,
+  "Hasta que lo quite" wins over "Por hoy", then the greater `by` (who marked), so every order of
+  arrival ends the same. `MenuItem.sold_out` and `ItemAvailability.sold_out` (`since`, `ends_at`,
+  `by`; null while for sale) say who marked it and when, for the "Agotados" list. The back office's
+  `PATCH` keeps a mark until someone puts it back (`ends_at` null, `by` null). The audit row says
+  which way the mark came (`via`: `manager_pin` or `pin_session`, with `pin_session_id`; #1671),
+  `until` and `ends_at`, and a change of `until` alone writes one too. A dish sent at or after its
+  mark ended raises no `sold_out_sent` (the push reads `sold_out_ends`). Shared vectors
+  `packages/pos-core/tests/vectors/sold_out_day.json` (pos-core, the mock, the database, the tablet).
 
 ### 5.12 A take-out for later (v0.160.0, #1649, proposed, recommended default "para-cuando")
 
