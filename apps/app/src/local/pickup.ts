@@ -40,6 +40,7 @@ export function heldFromKitchen(
   serverNowMs: number,
 ): boolean {
   if (order.channel !== 'takeout') return false;
+  // TODO: #1652 a seating then "Deshacer" (#1693) should end the hold like `kitchen_fired`: its tickets already printed.
   if (order.pickup_at == null || firedEarly(order)) return false;
   const fire = fireAtMs(order);
   return fire === null || serverNowMs < fire;

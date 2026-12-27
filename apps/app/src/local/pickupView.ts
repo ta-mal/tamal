@@ -154,6 +154,7 @@ export function staleOwed(orders: readonly Order[], owed: ReadonlySet<string>): 
  * and a "Mandar ya"); never the original Enviar of a dish held for an hour.
  */
 export function waitingSince(order: Order, sentAt: string): string {
+  // TODO: #1652 a take-out seated on a table (#1693) left the hold at its `table_changed`: count from there, not the old fire time.
   if (order.pickup_at == null) return sentAt;
   const fired = firedEarly(order)
     ? Math.min(
