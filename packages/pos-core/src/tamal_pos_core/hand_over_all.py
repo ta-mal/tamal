@@ -10,7 +10,8 @@ number of devices in any order of arrival end the same) and checks each hand-ove
 (`pos.reopen`) is stored and marked, flags the order and moves no tip; never refused. A tip stays
 with whoever held the table when it was paid (`hand_overs.waiter_at`, #1640).
 
-The tablet's twin is `apps/app/src/local/handOverAll.ts`; both read the cases in
+No server code calls it: the rules below are the tablet's, pinned here so both sides read them
+the same. The tablet's twin is `apps/app/src/local/handOverAll.ts`; both read the cases in
 `packages/pos-core/tests/vectors/hand_over_all.json`. Pure."""
 
 from collections.abc import Collection, Iterable
@@ -32,8 +33,11 @@ def held_orders(orders: Iterable[Order], holder: UUID) -> list[Order]:
 def may_hand_over_all(permissions: Collection[Permission], me: UUID, holder: UUID) -> bool:
     """Whether the tablet offers "Pasar todas sus mesas a…" to `me` for `holder`'s orders: a
     person who may sell (`pos.sell`, as "Cambiar mesero") who is the holder herself (each
-    hand-over's giver) or a manager (`pos.reopen`). Both are makers the server proves, so a bulk
-    hand-over from the stock app is never marked. The app's `mayHandOverAll`."""
+    hand-over's giver) or a manager (`pos.reopen`). Both are makers #1602's maker check accepts
+    (`event_proofs.unbacked_hand_overs`); a hand-over can still be marked for its date
+    (`ahead_hand_overs`), and the order flagged when another tablet took the table meanwhile. A
+    screen rule, not a permission: the server checks each hand-over again. The app's
+    `mayHandOverAll`."""
     if Permission.pos_sell not in permissions:
         return False
     return me == holder or Permission.pos_reopen in permissions

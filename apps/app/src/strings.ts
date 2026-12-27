@@ -647,6 +647,14 @@ export const S = {
         // #1718: every table of a waiter at once.
         handedAll: (n: number, name: string) =>
           n === 1 ? `1 mesa pasó a ${name}.` : `${n} mesas pasaron a ${name}.`,
+        // Some did not move: how many, and why (the save's own words).
+        handedSome: (n: number, why: string) =>
+          n === 1 ? `1 mesa no se pasó: ${why}` : `${n} mesas no se pasaron: ${why}`,
+        // A Deshacer that gave back some, not all (another tablet changed the rest first).
+        undonePart: (back: number, left: number) =>
+          `${back === 1 ? 'Se regresó 1 mesa' : `Se regresaron ${back} mesas`}; ${
+            left === 1 ? '1 no se pudo regresar' : `${left} no se pudieron regresar`
+          }: otra tablet las cambió antes.`,
         undo: 'Deshacer',
         undone: 'Listo, quedó como estaba.',
         changedMeanwhile: 'Otra tablet la cambió antes: no se deshizo.',

@@ -9,6 +9,7 @@ import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
+import { handOverAll as handAll, STALE, undoFailure } from './handAll';
 import { servedTargets } from './kitchenWait';
 import { createServeQueue } from './serveQueue';
 import { undoStillApplies } from './tableActions';
@@ -20,8 +21,6 @@ import '../floorActions.css';
 export const UNDO_MS = 5_000;
 
 const D = S.pos.floor.done;
-/** What Deshacer throws when the order is no longer as this tablet left it. */
-const STALE = 'stale-undo';
 
 interface Toast {
   text: string;
@@ -210,46 +209,24 @@ export function useFloorActions({
     [commands, floorTable, say],
   );
 
-  /**
-   * #1718 "pasar-todas": every open order of a waiter to another, each its own hand-over (the
-   * same `changeWaiter`, so the server checks each as one). An order another tablet took from the
-   * holder meanwhile is left as it is. "Deshacer" hands back those still with the new waiter.
-   */
+  /** #1718 "pasar-todas": every open order of a waiter to another (`handAll.handOverAll`). */
   const handOverAll = useCallback(
     async (orders: readonly Order[], staffId: string, name: string) => {
       if (commands === null) return;
-      const handed: { id: string; before: string }[] = [];
-      let failed: unknown = null;
-      for (const order of orders) {
-        const now = latest.current.find((each) => each.id === order.id);
-        if (now?.assigned_to !== order.assigned_to) continue;
-        try {
-          await commands.changeWaiter(order.id, staffId);
-          handed.push({ id: order.id, before: order.assigned_to });
-        } catch (error: unknown) {
-          failed ??= error;
-        }
-      }
-      if (handed.length === 0) {
-        throw new Error(failed === null ? D.changedMeanwhile : messageOf(failed));
-      }
-      setTableId(null);
-      if (failed !== null) setFailure(messageOf(failed));
-      say({
-        text: D.handedAll(handed.length, name),
-        undo: async () => {
-          let stale = false;
-          for (const { id, before } of handed) {
-            const now = latest.current.find((each) => each.id === id);
-            if (!undoStillApplies(now, { staffId })) {
-              stale = true;
-              continue;
-            }
-            await commands.changeWaiter(id, before);
-          }
-          if (stale) throw new Error(STALE);
+      await handAll(
+        {
+          current: () => latest.current,
+          changeWaiter: (orderId, to) => commands.changeWaiter(orderId, to),
+          say,
+          setFailure,
+          close: () => {
+            setTableId(null);
+          },
         },
-      });
+        orders,
+        staffId,
+        name,
+      );
     },
     [commands, say],
   );
@@ -373,11 +350,7 @@ export function useFloorActions({
                       say({ text: D.undone });
                     },
                     (error: unknown) => {
-                      setFailure(
-                        error instanceof Error && error.message === STALE
-                          ? D.changedMeanwhile
-                          : messageOf(error),
-                      );
+                      setFailure(undoFailure(error));
                     },
                   );
                 }}

@@ -309,17 +309,14 @@ export function OrderScreen({
     );
   }, [rows, catalog]);
   // #1626: "N platillos sin enviar" counts only what can go: a sold-out dish is never sent, so
-  // the leave question and Cobrar's question name it apart (`soldOutCount`).
+  // the leave question and Cobrar's question name it apart (`leaveSoldOut`).
   const unsentCount = useMemo(
     () => pieces(unsentRows(rows).filter((row) => !soldOutKeys.has(row.key))),
     [rows, soldOutKeys],
   );
-  const soldOutCount = useMemo(
-    () => pieces(unsentRows(rows).filter((row) => soldOutKeys.has(row.key))),
-    [rows, soldOutKeys],
-  );
   // #1718: leaving asks only about her own unsent dishes on a table she does not hold: another
-  // waiter's draft stays unsent for whoever holds it (Cobrar and Cuenta still count it).
+  // waiter's draft (sold-out ones too) stays unsent for whoever holds it (Cobrar and Cuenta still
+  // count it).
   const othersKeys = useMemo(
     () => othersDrafts(unsentRows(rows), order, pos?.staffId ?? null),
     [rows, order, pos?.staffId],
@@ -328,6 +325,13 @@ export function OrderScreen({
     () =>
       pieces(
         unsentRows(rows).filter((row) => !soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
+      ),
+    [rows, soldOutKeys, othersKeys],
+  );
+  const leaveSoldOut = useMemo(
+    () =>
+      pieces(
+        unsentRows(rows).filter((row) => soldOutKeys.has(row.key) && !othersKeys.has(row.key)),
       ),
     [rows, soldOutKeys, othersKeys],
   );
@@ -1217,7 +1221,7 @@ export function OrderScreen({
       {leaving && (
         <LeaveSheet
           unsent={leaveCount}
-          soldOut={soldOutCount}
+          soldOut={leaveSoldOut}
           onClose={() => {
             setLeaving(false);
           }}
