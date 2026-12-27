@@ -7,8 +7,14 @@ grouped by "Juntar cuentas" (every dish only theirs shared by all of them, `tama
 `seat_groups.json`) pay equal parts to the centavo; a pool of one dish divides as before; client rule 5.3.5 lets a device group
 checks with no payment standing after another check was paid; no migration; minimum app version 0.23.0 (an older tablet divides
 each shared dish alone, so grouped seats would owe it other centavos than the server; 0.21.0 is #1649's on main, 0.20.0 and
-0.22.0 are claimed by #1703 and #1715); 0.160.0 (#1649) is on main, 0.159.0, 0.161.0 and 0.162.0 are claimed by open PRs
-#1703, #1710 and #1715, so this takes 0.163.0 (it was 0.153.0, then 0.155.0, 0.157.0 and 0.161.0);
+0.22.0 are claimed by #1703 and #1715); 0.161.0 (#1708) is on main, 0.162.0 is claimed by open PR #1715, so this takes
+0.163.0 (it was 0.153.0, then 0.155.0, 0.157.0 and 0.161.0);
+v0.161.0, 2026-12-27, #1708, proposed, recommended
+default "spei-caja" (waiter loop r27, extends #1576 and #1632): rule text only, no field or route change: a tip paid by
+`transfer`, `voucher` or `other` is owed to the waiter like a card tip (`tip_payout.owed_by_drawer`), so a `tip_payout` pays
+it, `ShiftReport.tips_owed_to_waiters` counts it and a payout naming it is no longer `tip_not_theirs`; a `qr` tip is not
+(yet); shared corte vector `drawer_tips_not_cash`; no migration; minimum app unchanged (0.21.0); 0.160.0 (#1649) is on main
+and open PRs #1700 and #1703 claim 0.157.0 and 0.159.0, so this takes 0.161.0 (it was 0.157.0);
 v0.160.0, 2026-12-27, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the

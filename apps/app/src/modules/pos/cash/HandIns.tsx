@@ -17,12 +17,25 @@ interface Row {
   tips: number;
   /** #1632: her cash tips taken at the register "Recibir" pays from the drawer. */
   cashTips: number;
+  /** #1708 (proposed, "spei-caja"): her transfer tips, paid the same way. */
+  transferTips: number;
+  /** #1708: her voucher and "Otro" tips, paid the same way. */
+  otherTips: number;
 }
 
-/** #1632: which tips a row pays, for its words. */
-function kindsOf(row: Row): 'card' | 'cash' | 'both' {
-  if (row.cashTips <= 0) return 'card';
-  return row.tips > 0 ? 'both' : 'cash';
+/** #1632, #1708: which tips a row pays, for its words: the one kind, or "mixed". */
+function kindsOf(row: Row): 'card' | 'cash' | 'transfer' | 'other' | 'mixed' {
+  const kinds = (
+    [
+      ['card', row.tips],
+      ['cash', row.cashTips],
+      ['transfer', row.transferTips],
+      ['other', row.otherTips],
+    ] as const
+  ).filter(([, amount]) => amount > 0);
+  const [only] = kinds;
+  if (kinds.length > 1) return 'mixed';
+  return only === undefined ? 'card' : only[0];
 }
 
 function rowsOf(
@@ -42,6 +55,8 @@ function rowsOf(
       elsewhere: [],
       tips: 0,
       cashTips: 0,
+      transferTips: 0,
+      otherTips: 0,
     };
     rows.set(staffId, fresh);
     return fresh;
@@ -61,6 +76,8 @@ function rowsOf(
     row.name = t.name ?? row.name;
     row.tips += t.card;
     row.cashTips += t.cash;
+    row.transferTips += t.transfer;
+    row.otherTips += t.other;
   }
   return [...rows.values()];
 }
@@ -73,7 +90,8 @@ function rowsOf(
  * on her row; the same tap receives it too. #1576 (proposed, "propina-tuya"): her row also says
  * the card tips the same tap pays her from the drawer, before it; a waiter owed only card tips
  * has a row whose tap pays them. #1632 (proposed, "como-tarjeta"): and the cash tips taken at the
- * register on her tables, said on their own line.
+ * register on her tables, said on their own line. #1708 (proposed, "spei-caja"): and her transfer,
+ * voucher and "Otro" tips, each kind on its own line.
  */
 export function HandIns(props: {
   handIns: readonly DeskHandIn[];
@@ -136,6 +154,16 @@ export function HandIns(props: {
               {h.cashTips > 0 && (
                 <small className="cash-note cash-pay-tips" data-testid="cash-handin-cash-tips">
                   {T.handInPayCashTips(formatCentavos(h.cashTips as Centavos))}
+                </small>
+              )}
+              {h.transferTips > 0 && (
+                <small className="cash-note cash-pay-tips" data-testid="cash-handin-transfer-tips">
+                  {T.handInPayTransferTips(formatCentavos(h.transferTips as Centavos))}
+                </small>
+              )}
+              {h.otherTips > 0 && (
+                <small className="cash-note cash-pay-tips" data-testid="cash-handin-other-tips">
+                  {T.handInPayOtherTips(formatCentavos(h.otherTips as Centavos))}
                 </small>
               )}
             </span>
