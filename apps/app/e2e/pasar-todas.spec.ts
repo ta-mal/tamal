@@ -89,7 +89,10 @@ test.describe('Pasar todas sus mesas (#1718)', () => {
     await tap(more(page, first));
     const sheet = page.getByRole('dialog', { name: `Mesa ${first}` });
     const row = sheet.getByRole('button', { name: /^Pasar todas sus mesas a…/ });
-    await expect(row).toContainText(`Mesa ${first}`);
+    // The row names Ana's first 3 tables, then "y N más". Other tests leave tables of Ana's open
+    // on the shared mock, so this test's own may be among the "más" (#1738): it checks that the
+    // row is Ana's and lists tables, and below that its own three all go to Beto.
+    await expect(row).toContainText(/Ana: Mesa \S/);
     await tap(row);
     const names = page.getByRole('dialog', { name: 'Mesas de Ana' });
     await expect(names).toContainText('Toca el nombre de quien las atiende.');

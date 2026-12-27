@@ -132,9 +132,13 @@ def list_shifts(
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[p.Shift]:
-    # TODO: #1743 decide whether an open shift's float is hidden from a reader without pos.reopen
+    """#1743 (proposed, the blind count of #1666): a shift still open is listed only to someone
+    who may reopen; its float and the values its tablets sent complete what its drawer should
+    hold. Left out in the query, so a page is still `limit` long."""
+    # TODO: #1753 row-level security on an open shift's row for pos.reopen (the API is the gate)
     locations = _locations(s, location_id)
-    where = ShiftFilter(start=start, end=end, status=status)
+    open_too = may_see_drawer_cash(s.caller.permissions, counted=False)
+    where = ShiftFilter(start=start, end=end, status=status, counted_only=not open_too)
     with _backend(s):
         rows = order_reads.shift_rows(
             s.conn, s.caller.tenant_id, locations, where, after(cursor), limit + 1

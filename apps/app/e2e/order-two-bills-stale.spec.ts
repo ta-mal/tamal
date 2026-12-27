@@ -99,7 +99,10 @@ test.describe('the tablet that made a bill is gone: another tablet joins it (#14
               status: 429,
               headers: { 'retry-after': '3' },
               contentType: 'application/json',
-              body: JSON.stringify({ code: 'rate_limited', message: 'wait' }),
+              // the contract's error body, or the client never reads `retry-after` (#1724)
+              body: JSON.stringify({
+                error: { code: 'rate_limited', message: 'wait', message_es: 'espera', details: [] },
+              }),
             }),
       );
     await a.context().setOffline(false);
