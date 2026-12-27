@@ -86,6 +86,45 @@ describe('a remake strikes only where it shows (#1673)', () => {
     }
   });
 
+  it('the REHACER that replaces carries the dish\'s "Agotado"; one after Listo does not', () => {
+    const DISH = id(600);
+    const soldOut = new Set([DISH]);
+    const flaggedOrder = (events: OrderEvent[]): Order => ({
+      ...openOrderOf(1, {
+        lines: [lineOf(1, 'Gringa', 6500, { sent_at: at(5), menu_item_id: DISH })],
+      }),
+      flags: ['sold_out_sent'],
+      events,
+    });
+    const remake = ev('line_remade', 7, { line_id: line(1), station_id: KITCHEN });
+    const shown = kitchenTickets(
+      [flaggedOrder([sent, remake])],
+      STATIONS,
+      KITCHEN,
+      now,
+      STAFF,
+      new Set(),
+      soldOut,
+    );
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.remake?.replaces).toBe(true);
+    expect(shown[0]?.lines[0]?.soldOut).toBe(true);
+    const listo = ev('kitchen_ready', 6, { station_id: KITCHEN, line_ids: [line(1)] });
+    const cook = new Map([...STAFF, [WAITER, true]]);
+    const after = kitchenTickets(
+      [flaggedOrder([sent, listo, remake])],
+      STATIONS,
+      KITCHEN,
+      now,
+      cook,
+      new Set(),
+      soldOut,
+    );
+    expect(after).toHaveLength(1);
+    expect(after[0]?.remake?.replaces).toBe(false);
+    expect(after[0]?.lines[0]?.soldOut).toBe(false);
+  });
+
   it('a remake dated past the 12-hour window leaves the ticket to cook, unstruck', () => {
     const old = ev('line_remade', -13 * 60, { line_id: line(1), station_id: KITCHEN });
     const tickets = pending(orderOf([sent, old]));

@@ -291,6 +291,8 @@ function remakeTickets(
   weightItems: ReadonlySet<string>,
   checked: ReadonlyMap<string, string>,
   replaced: Replacements,
+  /** #1626: the dish reached the kitchen while agotado and still is on this tablet's menu. */
+  soldOutOf: (line: OrderLine) => boolean,
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
   return (order.events ?? []).flatMap((event) => {
@@ -301,6 +303,7 @@ function remakeTickets(
     if (replaced.remakes.has(event.id)) return [];
     if (stationOf(event, stations) !== stationId) return [];
     const reason = event.reason_code ?? null;
+    const voided = order.status === 'cancelled' || line.void != null;
     return [
       {
         key: `${order.id}:${event.id}`,
@@ -312,7 +315,11 @@ function remakeTickets(
         lines: [
           {
             ...kitchenLineView(line, weightItems),
-            voided: order.status === 'cancelled' || line.void != null,
+            voided,
+            // #1673: a REHACER that replaces carries the "Agotado" of the dish it replaces, which
+            // is no longer what the cook reads.
+            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
+            soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
           },
         ],
         addition: false,
@@ -357,6 +364,7 @@ export function kitchenTickets(
     const ready = readyLineIds(order, kitchen);
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
+    const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -399,7 +407,7 @@ export function kitchenTickets(
             ...kitchenLineView(line, weightItems),
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
-            soldOut: flagged && !voided && soldOutItems.has(line.menu_item_id),
+            soldOut: !voided && soldOutOf(line),
             replaced: replaced.firstTickets.has(line.id),
           };
         }),
@@ -411,7 +419,17 @@ export function kitchenTickets(
       });
     });
     found.push(
-      ...remakeTickets(order, stations, stationId, since, kitchen, weightItems, checked, replaced),
+      ...remakeTickets(
+        order,
+        stations,
+        stationId,
+        since,
+        kitchen,
+        weightItems,
+        checked,
+        replaced,
+        soldOutOf,
+      ),
     );
   }
   return found.sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.key.localeCompare(b.key));
