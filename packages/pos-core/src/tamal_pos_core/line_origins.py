@@ -119,6 +119,13 @@ def _table_at(bill: Order, at: int | None, moves: list[OrderEvent] | None = None
     return Origin(bill.table_id, _text(bill.table_label))
 
 
+def table_when(bill: Order, at: dt.datetime) -> UUID | None:
+    """#1693 (#1643's first half): the table `bill` was on at instant `at`, from its
+    `table_changed` events (a seated bar tab's has no `from_*` table, its "Deshacer" no `to_*`);
+    None: no table then. With no move, the table it has. The app's `tableWhen`."""
+    return _table_at(bill, _us(at)).table
+
+
 def _sources(bill: Order) -> dict[UUID, UUID]:
     """The bill each dish copied into `bill` came from: its oldest join that carries it."""
     found: dict[UUID, UUID] = {}

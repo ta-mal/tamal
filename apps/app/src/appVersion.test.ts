@@ -123,6 +123,15 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.17.0')).toBe(true);
   });
 
+  // #1693 (proposed, recommended default): a bar tab seated on a table after its cash tip was
+  // rung into a drawer keeps that tip the drawer's (the table when it was paid). An app from
+  // before 0.19.0 reads the table it has now: its "Por pagar a meseros" would list that tip and
+  // a payout of it would be flagged `tip_not_theirs`. 0.19.0 is the first that reads it (0.18.0
+  // and 0.21.0 are claimed by #1700 and #1650).
+  it('is 0.19.0 or newer, so a seated tab never makes its drawer tip a waiter’s', () => {
+    expect(atLeast(least ?? '0', '0.19.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

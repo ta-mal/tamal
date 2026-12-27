@@ -30,6 +30,7 @@ COLLECTS = frozenset(
         "drawer_tips_owed",
         "drawer_tips_paid_elsewhere",
         "drawer_tips_paid_then_reversed",
+        "drawer_tips_table_when_paid",
         "drawer_tips_not_cash",
     }
 )
@@ -126,6 +127,13 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             S1, [open_shift, other], *_reversed_after_payouts(orders, moves), [],
         ),
         (
+            "drawer_tips_table_when_paid",
+            "The drawer reads the table an order had when its cash tip was paid (#1693): a bar "
+            "tab seated after its tip leaves the tip the drawer's; a table taken off its table "
+            "after its tip (Deshacer) still owes it to the waiter.",
+            S1, [open_shift, other], _moved_after_tips(), [], [],
+        ),
+        (
             "drawer_tips_not_cash",
             "Tips paid by transfer, voucher and Otro are owed like card tips (#1708, "
             "spei-caja): Pedro's transfer tip paid from the drawer, his Otro and voucher tips "
@@ -134,6 +142,25 @@ def drawer_tips() -> list[tuple[Any, ...]]:
             S1, [open_shift, other], *_not_cash(), [],
         ),
     ]  # fmt: skip
+
+
+def _table_changed(n: int, t: float, data: dict[str, Any]) -> p.OrderEvent:
+    return p.OrderEvent(
+        id=uid(5, 100 + n), kind=p.OrderEventKind.table_changed, at=at(t), by=WAITER,
+        device_id=UUID(int=20), data=data,
+    )  # fmt: skip
+
+
+def _moved_after_tips() -> list[p.Order]:
+    """#1693: a bar tab (no table) with a cash tip at second 20, seated on the table at 30; and
+    a table with a cash tip at 20, taken off it at 30."""
+    seat = _table_changed(1, 30, {"from_channel": "takeout", "to_table_id": str(TABLE),
+                                  "to_table_label": "5"})  # fmt: skip
+    off = _table_changed(2, 30, {"from_table_id": str(TABLE), "from_table_label": "5",
+                                 "to_channel": "takeout"})  # fmt: skip
+    seated = _closed(11, _pay(11, 9000, 900), seat)
+    taken_off = _closed(12, _pay(12, 9000, 700), off, table=None)
+    return [seated, taken_off]
 
 
 def _not_cash() -> tuple[list[p.Order], list[p.CashMovement]]:

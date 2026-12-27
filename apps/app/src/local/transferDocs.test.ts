@@ -60,15 +60,13 @@ describe('moving a table (#170)', () => {
     );
   });
 
-  it('changes nothing for the table it is on, and refuses a closed order or no table', () => {
+  it('changes nothing for the table it is on, and refuses a closed order', () => {
     const order = table(1, '1');
     expect(moveTable(order, { id: id(401), label: '1' }, by(300, 1))).toBe(order);
     expect(() =>
       moveTable({ ...order, status: 'closed' }, { id: id(402), label: '2' }, by(300, 1)),
     ).toThrow(PosError);
-    expect(() =>
-      moveTable({ ...order, table_id: null }, { id: id(402), label: '2' }, by(300, 1)),
-    ).toThrow(/no table/);
+    // #1693: an order with no table moves too (transferDocs.seat.test.ts).
   });
 });
 

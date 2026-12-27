@@ -512,6 +512,11 @@ class Payment(Model):
 class OrderEventKind(StrEnum):
     opened = "opened"
     sent = "sent"
+    # `data`: `from_table_id`, `from_table_label`, `to_table_id`, `to_table_label`. Since v0.158.0
+    # (#1693, proposed): an order with no table moved to one (a bar tab seated) has no `from_*`
+    # table and `data.from_channel` (the channel it had); every move to a table writes `channel`
+    # `dine_in` with a new `changed_at.channel`. "Deshacer" of a seat has no `to_*` table and
+    # `data.to_channel`. Its `by` needs `pos.sell`, no authorizer.
     table_changed = "table_changed"
     waiter_changed = "waiter_changed"
     split_changed = "split_changed"
@@ -760,7 +765,7 @@ class SyncFlag(StrEnum):
     # her card tips), each set when it arrives and kept; none holds or refuses it (its cash
     # left). `tip_not_theirs`: it names a payment the server holds that is not a card tip of the
     # waiter it pays (another waiter's, another location's, not a card payment, no tip; since
-    # v0.157.0, #1708, a transfer, voucher or `other` payment counts as a card one); that
+    # v0.161.0, #1708, a transfer, voucher or `other` payment counts as a card one); that
     # tip stays owed to its own waiter whatever the flag (`CashMovement.covers_payment_ids`).
     # `tip_amount_mismatch`: its amount is below the tips of the payments it names that the
     # server holds, or, holding them all, is not their sum. `tip_paid_self`: the person who wrote
@@ -1176,7 +1181,7 @@ class CashMovementKind(StrEnum):
     # Since v0.120.0 (#1576, proposed, "propina-tuya"): the cashier pays a waiter
     # (`from_staff_id`) her card tips from the drawer when she hands in her cash
     # ("Recibir"), naming the card payments whose tips it pays (`covers_payment_ids`). It leaves
-    # the drawer like a `cash_out`, whatever its flags. Since v0.157.0 (#1708, proposed,
+    # the drawer like a `cash_out`, whatever its flags. Since v0.161.0 (#1708, proposed,
     # "spei-caja"): her transfer, voucher and `other` tips are paid as card tips.
     tip_payout = "tip_payout"
 
@@ -1249,7 +1254,7 @@ class CashMovement(Model):
         "payment as it arrives. Only payouts are matched against payouts (`duplicate_hand_in`), "
         "and receipts against receipts: a payout of a tip is a duplicate when another stored "
         "payout pays it, or names it and goes to a waiter who ever held the order (assigned, "
-        "handed, opened it or rang a line on it). Since v0.157.0 (#1708, proposed, "
+        "handed, opened it or rang a line on it). Since v0.161.0 (#1708, proposed, "
         '"spei-caja"): a transfer, voucher or `other` payment\'s tip is paid as a card tip; a '
         "`qr` one is not such a tip.",
     )
@@ -1785,11 +1790,12 @@ class ShiftReport(Model):
         "where waiters collect at the table (`Location.waiters_collect`, else 0), the tips of "
         "this shift's money (`by_method`'s payments) the drawer owes a waiter and no standing "
         "payout of any drawer paid: card tips (#1576), and cash tips taken into the drawer "
-        "(not `Payment.at_table`) on a table (`Order.table_id`) by someone other than the "
-        "waiter who held the table when it "
-        'was paid (`tip_payout.owed_by_drawer`). Printed "Por pagar a meseros" under the tips. A '
+        "(not `Payment.at_table`) on a table by someone other than the waiter who held the "
+        "table when it was paid (`tip_payout.owed_by_drawer`; since v0.158.0, #1693, the table "
+        "the order had when it was paid, by its `table_changed` events, not `Order.table_id`). "
+        'Printed "Por pagar a meseros" under the tips. A '
         "cash one is still in `expected_cash` (the cash is in the drawer until it is paid out). "
-        'Since v0.157.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher '
+        'Since v0.161.0 (#1708, proposed, recommended default "spei-caja"): transfer, voucher '
         "and `other` tips too, as card tips (the restaurant holds that money; the drawer pays "
         "the waiter in cash); a `qr` tip is not owed.",
     )

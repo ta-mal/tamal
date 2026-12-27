@@ -3,6 +3,7 @@ import { cappedSum } from '@tamal/money';
 import { tipRefundedAt } from './dishRefund';
 import { waiterAt } from './handOvers';
 import { atTable, crossStands } from './handIn';
+import { tableWhen } from './lineOrigins';
 
 // #1602: who held the table, from the hand-overs the server can verify (`handOvers.ts`)
 export { waiterAt };
@@ -56,10 +57,13 @@ export function isTipPayout(m: Pick<CashMovement, 'kind'>): boolean {
 export function owedByDrawer(pay: Payment, order: Order): boolean {
   if ((pay.tip ?? 0) <= 0) return false;
   if (NOT_CASH_OWED.has(pay.method)) return true;
-  // TODO: #1643 read the table the order had when it was paid, and decide named orders (#1246).
+  // #1693: the table the order had when it was paid, not now: a bar tab seated after its tip
+  // (no PIN) must not turn the drawer's tip into a waiter's, nor "Deshacer" turn it back.
+  // TODO: #1643 decide a waiter's named order with no table (#1246).
+  // TODO: #1702 ignore a back-dated or unproven `table_changed` here, as hand-overs do.
   return (
     pay.method === 'cash' &&
-    order.table_id != null &&
+    tableWhen(order, pay.created_at) !== null &&
     !atTable(pay) &&
     waiterAt(order, Date.parse(pay.created_at)) !== pay.created_by
   );

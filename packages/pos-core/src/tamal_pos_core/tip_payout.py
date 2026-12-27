@@ -58,6 +58,7 @@ from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.hand_overs import canonical_staff as _staff
 from tamal_pos_core.hand_overs import tip_in_doubt
 from tamal_pos_core.hand_overs import waiter_at as waiter_at  # #1602: the rule is `hand_overs`
+from tamal_pos_core.line_origins import table_when
 from tamal_pos_core.table_cash import at_table, cross_stands
 
 
@@ -103,11 +104,13 @@ def owed_by_drawer(pay: Payment, order: Order) -> bool:
         return False
     if pay.method in NOT_CASH_OWED:
         return True
-    # TODO: #1643 read the table the order had when it was paid (`table_id` can change later),
-    # and decide a waiter's named order with no table (#1246).
+    # #1693: the table the order had when it was paid, not now: a bar tab seated after its tip
+    # (no PIN) must not turn the drawer's tip into a waiter's, nor "Deshacer" turn it back.
+    # TODO: #1643 decide a waiter's named order with no table (#1246).
+    # TODO: #1702 ignore a back-dated or unproven `table_changed` here, as hand-overs do.
     return (
         pay.method is PaymentMethod.cash
-        and order.table_id is not None
+        and table_when(order, pay.created_at) is not None
         and not at_table(pay)
         and waiter_at(order, pay.created_at) != pay.created_by
     )
