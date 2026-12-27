@@ -6,6 +6,7 @@ import {
   PosError,
   type RemakeDishInput,
   type RerouteTarget,
+  type SendWhich,
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
@@ -272,10 +273,14 @@ export interface OrderActions {
   /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
   undoRows: (rowKeys: readonly string[]) => void;
   /**
-   * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
-   * keys of the rows kept back; the lines to send are worked out from the saved order.
+   * "Enviar": prints one ticket per station and marks what came out as sent. The lines to send
+   * are worked out from the saved order: #1714, the dishes not "En espera" (`ready`, the plain
+   * Enviar), only those on hold (`waiting`, "Enviar en espera") or both (`all`, "Enviar y
+   * cobrar"). `out` are the sold-out rows: they never go.
    */
-  send: (held?: ReadonlySet<string>, out?: ReadonlySet<string>) => void;
+  send: (out?: ReadonlySet<string>, which?: SendWhich) => void;
+  /** #1714: a row not sent yet goes "En espera", or back to going with the next Enviar. */
+  hold: (rowKey: string, held: boolean) => void;
   /**
    * #1623 "Cambiar": the sold-out row not sent yet becomes `item`, keeping its count, note, seat
    * and the options that still apply (`input.options`).
@@ -538,6 +543,20 @@ export function useOrderActions(
     [queue],
   );
 
+  // #1714: the hold is saved with the order at once, behind any change still being saved, so it
+  // is there when the table is opened again, on any tablet.
+  const hold = useCallback<OrderActions['hold']>(
+    (rowKey, held) => {
+      queue(async (cmd, now) => {
+        const row = rowOf(now, rowKey);
+        if (now === null) return Promise.reject(new Error('no order'));
+        if (row === undefined) return now;
+        return cmd.holdDishes(now.id, [row.line.id], held);
+      });
+    },
+    [queue],
+  );
+
   const remove = useCallback<OrderActions['remove']>(
     (rowKey) => {
       queue(async (cmd, now) => {
@@ -635,7 +654,7 @@ export function useOrderActions(
   onSentRef.current = onSent;
 
   const send = useCallback<OrderActions['send']>(
-    (held, out) => {
+    (out, which = 'ready') => {
       if (commands === null || known.current.id === null) return;
       const tapped = known.current.id;
       setSending(true);
@@ -654,17 +673,17 @@ export function useOrderActions(
             return;
           }
           // The lines to send are worked out from the order as saved by now: a dish tapped just
-          // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
+          // before "Enviar" is in it, and so is a hold tapped just before (#1714: the holds are
+          // the order's own, `held`, never this screen's).
           const saved = known.current.order;
           const unsentNow = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
-          // #1623: a dish that ran out never goes, with or without a hold.
-          const outNow = unsentNow.filter((row) => out?.has(row.key) === true);
-          const stays = unsentNow.filter(
-            (row) =>
-              out?.has(row.key) === true ||
-              (held !== undefined && unsentNow.length >= 2 && held.has(row.key)),
+          const inSend = unsentNow.filter(
+            (row) => which === 'all' || (which === 'waiting') === (row.line.held === true),
           );
-          if (stays.length > 0 && stays.length === unsentNow.length) {
+          // #1623: a dish that ran out never goes, with or without a hold.
+          const outNow = inSend.filter((row) => out?.has(row.key) === true);
+          const going = inSend.filter((row) => out?.has(row.key) !== true);
+          if (unsentNow.length > 0 && going.length === 0) {
             if (outNow.length > 0) {
               setSendNote({
                 tone: 'bad',
@@ -673,11 +692,11 @@ export function useOrderActions(
             }
             return;
           }
+          // With nothing left out, the store takes every unsent dish of `which` (and saves a
+          // ticket on paper whose save failed, #1148, even with nothing to send).
           const only =
-            stays.length === 0
-              ? undefined
-              : unsentNow.filter((row) => !stays.includes(row)).map((row) => row.line.id);
-          const result = await commands.sendOrder(orderId, only, setPrintingAt);
+            going.length === unsentNow.length ? undefined : going.map((row) => row.line.id);
+          const result = await commands.sendOrder(orderId, only, setPrintingAt, which);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');
@@ -1165,6 +1184,7 @@ export function useOrderActions(
     drop,
     remove,
     send,
+    hold,
     sending,
     saving: savingCount > 0,
     printingAt,

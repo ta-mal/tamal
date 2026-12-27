@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.160.0** (`API_VERSION` 0.160.0; v0.160.0, 2026-12-27, #1649, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.162.0** (`API_VERSION` 0.162.0; v0.162.0, 2026-12-27, #1714, proposed, recommended
+default "en-espera" (waiter loop r29, design addition): additive, `OrderLine.held` (default false; a dish the waiter keeps
+back from Enviar, "En espera") with its clock `OrderLine.changed_at.hold`; a line is on hold only while it is also unsent,
+not voided and not replaced, so a send wins over a hold in any order of arrival; section 5.13; migration
+`20261227120000_pos_line_hold.sql` (after #1649's `20261227110000`); minimum app version 0.22.0 (an older tablet ignores
+`held`, shows the held dishes as plain unsent ones and its Enviar sends them; 0.21.0 is #1649's); 0.157.0, 0.159.0 and
+0.161.0 are named by open PRs #1700, #1703 and #1710, so this takes 0.162.0; v0.160.0, 2026-12-27, #1649, proposed, recommended default
 "para-cuando" (waiter loop r18, design addition): additive, `Order.pickup_at` (when the guest comes for a take-out, by the clock of the
 device that set it, with its clock `changed_at.pickup`), `Order.pickup_due_at` (the server's, ignored on push: `pickup_at` on the
 server's clock) and order event kind `kitchen_fired` ("Mandar ya", `pos.sell`, after #1679's `dish_refunded`); a take-out for
@@ -1307,7 +1313,7 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.162.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
 | **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
@@ -3564,6 +3570,26 @@ The device writes `Order.pickup_at` on its own clock, moves `changed_at.pickup` 
    flagged `permission_missing` without it, never refused).
 4. **Paper**: the tablet that sent the dishes prints their kitchen ticket when the hold ends, once,
    with "RECOGE 13:40" (the time from `pickup_due_at`, else `pickup_at`).
+
+### 5.13 A dish kept back from Enviar, "En espera" (v0.162.0, #1714, proposed, recommended default "en-espera")
+
+A waiter keeps a dish back from the send (the mains while the starters go): the device writes
+`OrderLine.held: true` and moves `changed_at.hold`; letting it go writes `false` with a new clock.
+
+1. **On hold** (`tamal_pos_core.line_hold.on_hold`): `held` and no `sent_at`, no `void` and no
+   `superseded_by`. A send of the line ends its hold without touching `held`, so a tablet that
+   held the dish and one that sent it end the same in any order of arrival.
+2. **Merge**: a changeable fact (section 5.1): the later clock wins; no clock is older than any
+   change; equal clocks keep `true` (the value that sorts last as text, as every clocked fact).
+3. **What the device does**: Enviar sends the dishes not on hold; "Enviar en espera" sends the
+   held ones; "Enviar y cobrar" and closing a paid bill send all. Leaving the order asks about
+   unsent dishes not on hold only, and that sheet's Enviar sends those. A changed dish (`replaces_line_id`)
+   keeps the hold of the line it replaces; a tap of the same dish is a line of its own, never
+   joined to a held one. A join's copy keeps `held` and its clock.
+4. **The server** stores and merges it, and never refuses or flags a line for it; the hold says
+   nothing about money, the corte or the kitchen.
+5. The tablet reads the same rule (`apps/app/src/local/lineHold.ts`, vectors
+   `packages/pos-core/tests/vectors/line_hold.json`).
 
 ## 6. Alert data
 

@@ -299,6 +299,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   is therefore visible on the button the waiter is about to press. The held lines stay unsent and
   the table tile says "2 sin enviar". No contract change: `sent_at` is per line. The phone shows
   the same circles in its order sheet.
+- **Design addition, "En espera"** (#1714, 2026-12-27, proposed, recommended default, waiter loop
+  r29; replaces the two sentences above on the held lines): a held line is saved with the order
+  (`OrderLine.held`, a synced fact), so it stays held when the waiter leaves and reopens the
+  table, on another tablet and after a restart. Each held line shows an "En espera" chip and its
+  unticked box, a single one too. The button reads "Enviar (2) · 2 en espera" and never sends the
+  held lines; with only held lines left it reads "Enviar en espera (2)" and sends them (from
+  Mesas: the table, then that button, 2 taps). Leaving asks only about lines not on hold, so a
+  table with only held lines asks nothing. The tile says "2 en espera" in the warning colour
+  beside any "sin enviar". "Enviar y cobrar" and closing a paid bill still send everything. A
+  take-out for later (§"¿Para cuándo?", #1649) is another hold: it delays the kitchen tickets of
+  dishes already sent ("Programado"); "En espera" keeps dishes from being sent at all.
 - **Leaving with unsent lines** (back, or tapping Mesas in the rail) asks once, in a small sheet:
   "Hay 3 platillos sin enviar" — **Enviar** / **Dejar sin enviar**. This replaces a forgotten
   comanda with one tap.

@@ -1,5 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
+import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -52,7 +53,9 @@ export function OrderFacts({
   /** #1600: the food's wait (whole minutes): shown as "En cocina N min" in place of the time open. */
   waiting?: { minutes: number; slow: boolean };
 }) {
-  const unsent = unsentLines(order).length;
+  // #1714: dishes held on purpose ("2 en espera", calm) read apart from forgotten ones (red).
+  const held = waitingLines(order).length;
+  const unsent = unsentLines(order).length - held;
   const facts: ReactNode[] = [];
   // #1693: a bar tab moved to a table keeps its name ("Don Memo" on Mesa 5).
   const name = order.table_id != null ? (order.name?.trim() ?? '') : '';
@@ -83,6 +86,13 @@ export function OrderFacts({
     facts.push(<Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />);
   }
   if (unsent > 0) facts.push(<b className="pos-unsent">{S.pos.unsent(unsent)}</b>);
+  if (held > 0) {
+    facts.push(
+      <b className="pos-waiting" data-testid="tile-waiting">
+        {S.pos.waiting(held)}
+      </b>,
+    );
+  }
   return facts.map((fact, index) => (
     // The facts of one order never change places: the index is their identity. The dot holds
     // on to the fact before it, so a line never starts with one.

@@ -396,6 +396,8 @@ export function mergeOrders(
       changed_at: {
         check: null,
         discount: line.discount == null || !head || spec?.voided === true ? null : at,
+        // #1714: a dish "En espera" stays held on the bill that stays, with the clock of its hold.
+        hold: line.changed_at?.hold ?? null,
       },
     };
   });
