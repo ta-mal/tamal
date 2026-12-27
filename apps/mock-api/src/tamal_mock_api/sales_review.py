@@ -381,7 +381,9 @@ _DATE_LINE = (
     summary="POS sales held or not whole, to review",
     description="The reconcile for people: held sales (`clear`), merged-away orders "
     "(`acknowledge`) and sales whose facts are not whole yet (no action). `before_cutover` "
-    "rows are left out unless asked for.",
+    "rows are left out unless asked for. Since v0.171.0 (#1743, the blind count): a held shift "
+    "still open is listed only to someone who may reopen (`pos.reopen`), since its floats add "
+    "up to what its drawer should hold.",
     **perm(P.reports_read),
 )
 def list_sales_review(

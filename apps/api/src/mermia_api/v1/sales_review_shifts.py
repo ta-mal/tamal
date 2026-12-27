@@ -34,6 +34,7 @@ where s.tenant_id = %(tenant)s and s.flags && array['sync_conflict', 'totals_mis
   and (%(location)s::uuid is null or s.location_id = %(location)s::uuid)
   and (%(start)s::date is null or s.business_date >= %(start)s::date)
   and (%(end)s::date is null or s.business_date <= %(end)s::date)
+  and not (%(counted_only)s and s.status = 'open')
   and (s.business_date, s.id) > (%(after_day)s, %(after_id)s)
 order by s.business_date, s.id
 limit %(limit)s
@@ -58,14 +59,16 @@ def rows(
     end: dt.date | None = None,
     after: tuple[dt.date, UUID] = FIRST,
     limit: int = 1000,
+    counted_only: bool = False,
 ) -> list[s.ShiftReviewItem]:
     """The held shifts of the caller's locations, by business date then shift id: the first
     `limit` the contract can read. One it can't (a later contract tightening, a backfill) is left
     off and logged at ERROR with its ids only; the read goes on past it, so a page of such rows
     never ends the list early. `ShiftReviewItem` needs the shift's own fields, so a row can't be
-    listed degraded. Support clears it by hand."""
+    listed degraded. Support clears it by hand. `counted_only` (#1743, the blind count): a shift
+    still open is left out, since its floats are only for someone who may reopen."""
     args = {"tenant": who.tenant_id, "scope": scope, "location": location, "start": start}
-    args |= {"end": end, "limit": limit}
+    args |= {"end": end, "limit": limit, "counted_only": counted_only}
     shifts: list[tuple[int, p.Shift]] = []
     while True:
         found = conn.execute(_ROWS, args | {"after_day": after[0], "after_id": after[1]}).fetchall()
