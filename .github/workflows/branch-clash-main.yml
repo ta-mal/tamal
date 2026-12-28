@@ -1,0 +1,33 @@
+name: Branch clash on main
+
+# Every push to main is clash-checked against the tip before that push (`--before`, see push_base in
+# scripts/check_branch_clash.py): a migration added by any commit of a multi-commit push counts.
+# This is its own cheap one-job workflow with a group per sha, so a newer push never replaces it.
+# CI's own group keeps only the newest waiting run on main (TM-1917), and a replaced run would
+# leave its commits unchecked, since the next push's `before` is the tip of the replaced one (#484).
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: branch-clash-main-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  branch-clash:
+    name: Branch clash (migrations, contract version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: No migration or contract version clash with the tip before the push
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/check_branch_clash.py --before "$BEFORE"
