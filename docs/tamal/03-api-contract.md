@@ -2693,8 +2693,8 @@ that took it:
    event and no payment at all (`tamal_pos_core.release.released_to_nothing`; vectors
    `table_release.json` `expect.ticket`). A dish put on the wrong table and taken back is no
    cancel for "Cuentas canceladas"; anything another device added, sent or charged makes it a
-   ticket again. The server writes no sales facts for it either (`sales_facts.project` answers
-   none, which removes any it had), so the back office's daily cancellations agree.
+   ticket again. The server's sales facts still write it as a cancelled ticket (the back
+   office's daily cancellations count it) until #1940 lets the sales gaps skip it.
 2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
    order, with or without voids; an order paid only into another location's shift or an
    unknown one, #379) counts in the shift of its location that was open at its first end: the

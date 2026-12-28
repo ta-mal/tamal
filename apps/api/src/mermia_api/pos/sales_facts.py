@@ -32,7 +32,6 @@ from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.money import compute_order, discount_amount, line_gross, tax_included
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
 from tamal_pos_core.references import redact_note, redact_reference
-from tamal_pos_core.release import released_to_nothing
 from tamal_pos_core.voided_qty import voided_qty
 
 _FISCAL_RANK = {  # it only moves forward, in this order (as tamal_pos_core.merge ranks it)
@@ -162,9 +161,10 @@ def project(order: Order) -> TicketFacts | None:
     and 5, `held: merged_into`); an empty one, so its voids are never lost (no live sale, so
     nothing counts twice with the order its lines went into; the database writes them only when
     the order was closed or cancelled before its merge, TM-333, by the order the server received
-    the two in, TM-339). A table released with nothing on it (#1922, proposed) has none either,
-    as it is no ticket in the corte (contract 03 section 5.5 rule 1): None removes any it had."""
-    if order.status is OrderStatus.open or released_to_nothing(order):
+    the two in, TM-339)."""
+    # TODO: #1940 no facts for a table released with nothing on it (`release.released_to_nothing`,
+    # no ticket in the corte since #1922); needs `app.pos_sales_gaps` to skip it first (migration)
+    if order.status is OrderStatus.open:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried
     lines = tuple(
