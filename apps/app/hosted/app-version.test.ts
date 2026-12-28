@@ -36,6 +36,12 @@ describe('the app version counted from the min_app notes (TM-1931)', () => {
     expect(versionFromNotes('contract', root)).toBe('0.223.0');
   });
 
+  it('fails the build when a note folder is missing instead of counting zero', () => {
+    const root = changes();
+    rmSync(path.join(root, 'min_app'), { recursive: true });
+    expect(() => versionFromNotes('min_app', root)).toThrow(/ENOENT/);
+  });
+
   it('fails the build on unreadable bases instead of guessing', () => {
     for (const bases of ['{"contract": 223}', '{"min_app": "41", "contract": 1}', '[]', 'null']) {
       expect(() => versionFromNotes('min_app', changes(bases))).toThrow(/bases\.json/);

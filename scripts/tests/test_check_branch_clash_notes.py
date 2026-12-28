@@ -113,6 +113,20 @@ def test_git_a_renamed_note_fails(repo: Path, capsys: pytest.CaptureFixture[str]
     assert "TM-1.md" in out
 
 
+def test_git_a_note_turned_into_a_symlink_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Git calls it a type change, not a deletion; the package would no longer count it.
+    _main_has_note(repo, f"{CONTRACT_NOTES}/TM-1.md")
+    note = repo / CONTRACT_NOTES / "TM-1.md"
+    note.unlink()
+    note.symlink_to("nowhere")
+    commit_all(repo, "pr swaps the note for a link")
+    code, out = run_main(repo, capsys)
+    assert code == 1
+    assert "TM-1.md" in out
+
+
 def test_git_editing_an_existing_note_is_not_a_new_one(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

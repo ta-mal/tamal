@@ -206,6 +206,7 @@ jobs:
   # by the check. Migrations are compared with main as it is when CI runs: two PRs that clash with
   # each other can both be green, so `/pr merge` re-runs it on current main, and a push to main is
   # checked against the commit before it. The note rules read only the PR's own changes.
+  # TODO: #1947 run main's copy of the script, so a PR cannot switch its own check off.
   branch-clash:
     name: Branch clash (migrations, contract version)
     runs-on: ubuntu-latest

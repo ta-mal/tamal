@@ -81,6 +81,40 @@ def test_a_file_in_the_note_folder_that_is_not_a_note_does_not_count(
     assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is True
 
 
+@pytest.mark.parametrize(
+    ("seen", "holds"),
+    [
+        ("0.41.0", True),
+        ("0.42.0", True),
+        ("1.0", True),
+        ("0.40.9", False),
+        ("0.1.0", False),
+        (None, False),
+        ("None", False),
+        ("", False),
+        ("latest", False),
+    ],
+)
+def test_the_deployed_least_app_must_be_the_counted_one_or_higher(
+    seen: str | None, holds: bool
+) -> None:
+    assert smoke_health.least_app_holds(seen, "0.41.0") is holds
+
+
+@pytest.mark.parametrize(("least_seen", "code"), [("0.0.1", 1), ("99.0.0", 0)])
+def test_the_wait_fails_when_the_deployed_least_app_is_below_the_counted_one(
+    monkeypatch: pytest.MonkeyPatch, least_seen: str, code: int
+) -> None:
+    answers = {
+        ("/health", "commit"): "abc123",
+        ("/v1/health", "api_version"): smoke_health.expected_version(),
+        ("/v1/health", "min_app_version"): least_seen,
+    }
+    monkeypatch.setattr(smoke_health, "_get", lambda _url, path, field: answers[(path, field)])
+
+    assert smoke_health.main(["https://x", "--commit", "abc123", "--timeout", "5"]) == code
+
+
 def test_this_checkouts_version_is_counted_from_its_folder(tmp_path: Path) -> None:
     changes = tmp_path / "changes"
     (changes / "contract").mkdir(parents=True)

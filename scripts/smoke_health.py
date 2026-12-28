@@ -27,18 +27,29 @@ CHANGES_DIR = Path(__file__).resolve().parent.parent / CHANGES_PATH
 NOTE = re.compile(r"TM-[0-9]+(?:-[a-z0-9]+)*\.md")
 
 
-def counted(bases_text: str, names: list[str]) -> str:
-    base = json.loads(bases_text)["contract"]
+def counted(bases_text: str, names: list[str], kind: str = "contract") -> str:
+    base = json.loads(bases_text)[kind]
     if type(base) is not int or base < 0:
-        raise ValueError("changes/bases.json has no whole number for 'contract'")
+        raise ValueError(f"changes/bases.json has no whole number for {kind!r}")
     return f"0.{base + sum(1 for name in names if NOTE.fullmatch(name))}.0"
 
 
-def expected_version(changes: Path = CHANGES_DIR) -> str:
-    """This checkout's API_VERSION, counted from its contract notes."""
-    folder = changes / "contract"
-    names = [p.name for p in folder.iterdir() if p.is_file()] if folder.is_dir() else []
-    return counted((changes / "bases.json").read_text(encoding="utf-8"), names)
+def expected_version(changes: Path = CHANGES_DIR, kind: str = "contract") -> str:
+    """This checkout's API_VERSION (or, with kind "min_app", its least app), counted from its
+    notes."""
+    folder = changes / kind  # missing: an error, never a count of zero
+    names = [p.name for p in folder.iterdir() if p.is_file()]
+    return counted((changes / "bases.json").read_text(encoding="utf-8"), names, kind)
+
+
+def least_app_holds(seen: str | None, least: str) -> bool:
+    """Whether the deployed least app is this checkout's counted one or higher (the host's
+    TAMAL_MIN_APP_VERSION may raise it, never lower it)."""
+    if seen is None or re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){0,3}", seen) is None:
+        return False
+    a, b = [int(x) for x in seen.split(".")], [int(x) for x in least.split(".")]
+    width = max(len(a), len(b))
+    return a + [0] * (width - len(a)) >= b + [0] * (width - len(b))
 
 
 def _get(base_url: str, path: str, field: str) -> str | None:
@@ -109,7 +120,12 @@ def main(argv: list[str] | None = None) -> int:
     while time.monotonic() < deadline:
         ok, seen = live(args.base_url, args.commit, want)
         if ok:
-            print(f"live: {seen}")
+            least = expected_version(kind="min_app")
+            seen_least = _get(args.base_url, "/v1/health", "min_app_version")
+            if not least_app_holds(seen_least, least):
+                print(f"live: {seen}, but min_app_version {seen_least} is below {least}")
+                return 1
+            print(f"live: {seen}, min_app_version {seen_least}")
             return 0
         time.sleep(15)
     print(f"not live after {args.timeout} s: want {args.commit}, api_version {want}; saw {seen}")

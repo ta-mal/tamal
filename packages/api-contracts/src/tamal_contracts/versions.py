@@ -57,9 +57,11 @@ def bases(changes: Traversable | None = None) -> dict[Kind, int]:
 
 
 def note_count(kind: Kind, changes: Traversable | None = None) -> int:
+    """The notes of `kind`. A missing folder stops the import (each holds a `.gitkeep`): counting
+    zero there would put a version below one already deployed."""
     folder = (changes_folder() if changes is None else changes) / kind
     if not folder.is_dir():
-        return 0
+        raise ValueError(f"changes/{kind}/ is missing: the package was built without its notes")
     return sum(1 for entry in folder.iterdir() if entry.is_file() and is_note(entry.name))
 
 

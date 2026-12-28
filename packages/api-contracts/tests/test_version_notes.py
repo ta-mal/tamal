@@ -70,6 +70,16 @@ def test_a_file_that_is_not_a_note_does_not_count(tmp_path: Path, name: str) -> 
     assert versions.version("contract", changes=root) == "0.223.0"
 
 
+@pytest.mark.parametrize("kind", ["contract", "min_app"])
+def test_a_missing_note_folder_stops_the_import_instead_of_counting_zero(
+    tmp_path: Path, kind: versions.Kind
+) -> None:
+    root = _changes(tmp_path)
+    (root / kind).rmdir()
+    with pytest.raises(ValueError, match="missing"):
+        versions.version(kind, changes=root)
+
+
 def test_a_folder_named_like_a_note_does_not_count(tmp_path: Path) -> None:
     root = _changes(tmp_path)
     (root / "contract" / "TM-1900.md").mkdir()

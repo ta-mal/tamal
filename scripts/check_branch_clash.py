@@ -109,8 +109,9 @@ def check_notes(changed: Sequence[str], added: Sequence[str], removed: Sequence[
         place = _note_place(path)
         if path == BASES_FILE or (place is not None and is_note(place[1])):
             errors.append(
-                f"The PR deletes or renames {path}: a version would go back (and a lower least "
-                f"app would let old tablets sync). Restore it; a revert keeps its note."
+                f"The PR deletes, renames or replaces {path}: a version would go back (and a "
+                f"lower least app would let old tablets sync). Restore it as a plain file; a "
+                "revert keeps its note."
             )
     added_notes: dict[str, int] = dict.fromkeys(KINDS, 0)
     for path in sorted(added):
@@ -294,7 +295,8 @@ def run(base: str) -> list[str]:
     errors += check_notes(
         changed,
         added=_diff(base, f"{CHANGES_DIR}/", only="A"),
-        removed=_diff(base, f"{CHANGES_DIR}/", only="D"),
+        # T: a note turned into a symlink (or the like) no longer counts as a file.
+        removed=_diff(base, f"{CHANGES_DIR}/", only="DT"),
     )
     return errors + check_bases(show("HEAD", BASES_FILE), base_bases)
 
