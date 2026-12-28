@@ -193,6 +193,11 @@
 .pos-table.is-open {
   --band: var(--primary);
 }
+/* TM-1830: a table another table's bill took in: solid like an open one, its line in the text colour. */
+.pos-table.is-joined .pos-table-who {
+  color: var(--foreground);
+  font-weight: 600;
+}
 .pos-table.is-bill {
   --band: var(--warning);
   background: var(--warning-soft);
@@ -317,6 +322,20 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+.pos-table-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.25em;
+  min-width: 0;
+}
+.pos-table-also {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--foreground);
 }
 .pos-table-label {
   font-size: 24px;
