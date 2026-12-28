@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
+import { useSteadyWhilePressed } from '../lib/pressHold';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
@@ -3533,7 +3534,10 @@ export function useLocalOrder(orderId: string | null): { order: Order | null; lo
       stopped = true;
     };
   }, [orderId, changes]);
-  return orderId === state.id
-    ? { order: state.order, loaded: true }
+  // TM-1878: a read that lands while a pointer is pressed (a save, a pull) shows once the press
+  // ends, so the lines never move between a tap's press and its release.
+  const steady = useSteadyWhilePressed(state);
+  return orderId === steady.id
+    ? { order: steady.order, loaded: true }
     : { order: null, loaded: false };
 }
