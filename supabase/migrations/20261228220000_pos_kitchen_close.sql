@@ -142,7 +142,7 @@ begin
       state := held.state;
       changed_at := held.changed_at;
       minutes := held.minutes;
-      by := held.changed_by;
+      "by" := held.changed_by;
       ends_at := held.ends_at;
       applied := false;
       return;
@@ -152,7 +152,7 @@ begin
       state := held.state; -- sent twice: nothing to write
       changed_at := held.changed_at;
       minutes := held.minutes;
-      by := held.changed_by;
+      "by" := held.changed_by;
       ends_at := held.ends_at;
       applied := true;
       return;
@@ -173,7 +173,7 @@ begin
   state := p_state;
   changed_at := p_changed_at;
   minutes := p_minutes;
-  by := p_by;
+  "by" := p_by;
   ends_at := ends;
   applied := true;
 end
