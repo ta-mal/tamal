@@ -138,6 +138,15 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+- **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
+  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
+  the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
+  the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
+  table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
+  same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
+  not count.
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -710,6 +719,19 @@ propina** is on; a tip already paid to the waiter is said before the PIN. Then *
 cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto $30.00 de Tarjeta";
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
+
+**Devolver toda la cuenta** (#1851 "devolver-toda", proposed, recommended default, 2026-12-27,
+waiter loop r57, design addition): beside **Devolver un platillo** while the bill has something
+left to give back. The sheet says what goes back, one line per payment with its tip ("Tarjeta:
+devolver $201.25 en la terminal", "Efectivo: entregar $100.00 del cajón"); no dish to pick and no
+tip switch (the guest gets back what was charged; a tip already paid to the waiter is said before
+the PIN). The same reason chips, the manager (only with two or more) and one PIN; then one line
+per payment ("Devuelve $201.25 en la terminal de tarjeta. Aquí solo se anota.") and **Listo**.
+About 8 taps and one PIN, where giving back a three-dish card bill one dish at a time took 25 taps,
+three PINs and three terminal refunds. Each payment lists "Devuelto $175.00 de Tarjeta · toda la
+cuenta". Once "Total actual" is $0.00 the bill says "Cuenta devuelta por completo" and offers no
+**Devolver toda la cuenta**, **Devolver un platillo** or **Reabrir cuenta**. Entry in
+`docs/decisions/pos-sync.md`.
 
 ## 7. Layout per device
 

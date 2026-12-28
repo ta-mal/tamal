@@ -1,13 +1,17 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.209.0** (`API_VERSION` 0.209.0; v0.209.0, 2026-12-28, #1838, proposed,
+Date: 2026-12-02. Status: **proposed, v0.228.0** (`API_VERSION` 0.228.0; v0.228.0, 2026-12-28, #1838, proposed,
 recommended default (waiter loop r55) "nota-en-cortesia": additive `OrderLine.changed_at.note` and the server's
 `OrderLine.sent_words_at`, migration
 `20261228180000_pos_line_kitchen_words.sql`, minimum app unchanged (0.32.0 on main); the note, `allergy`, `seat` and the
 free options of an unsent line may change in place under that clock (section 5 merge table, client rule 2, section 5.7),
-which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.203.0
-(#1810) is on main and open PRs claim up to 0.208.0, so this takes 0.209.0 (it was 0.196.0, 0.198.0, 0.201.0, then
-0.206.0);
+which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.211.0
+(#1857) is on main and open PRs claim up to 0.227.0, so this takes 0.228.0 (it was 0.196.0, 0.198.0, 0.201.0, 0.206.0,
+then 0.209.0; the code comments and field descriptions that say "since v0.209.0" mean this change);
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2877,6 +2881,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 

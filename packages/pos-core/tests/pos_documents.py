@@ -463,6 +463,7 @@ def refund_authorization(
         "amount": data.amount,
         "tip": data.tip,
         "reason_code": refund.reason_code,
+        "whole_bill_id": data.whole_bill_id,
     } | signed
     message = pin.dish_refund_authorization_message(who, device_id, refund.id, refund.at, **parts)
     return pin.prove(PROOF_KEYS[who], message)
