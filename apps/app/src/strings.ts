@@ -651,6 +651,39 @@ export const S = {
           longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
         }`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1923 "apartar-mesa"): a free table
+      // is kept for a guest ("Apartada 21:00 · García"), or taken out of use ("Fuera de
+      // servicio"), from the table's "⋯": 3 taps. A person with the sell permission holds; one
+      // with the void permission marks it out of service. Seating asks first, never forbids.
+      tableMark: {
+        title: (label: string) => `Mesa ${label}`,
+        subtitle: 'Qué quieres hacer con esta mesa libre.',
+        hold: 'Apartar',
+        holdSubtitle: 'Toca la hora para apartarla.',
+        nameLabel: 'A nombre de',
+        namePlaceholder: 'Nombre (opcional)',
+        noTime: 'Sin hora',
+        clear: 'Quitar apartado',
+        out: 'Fuera de servicio',
+        back: 'Volver a servicio',
+        backToMenu: 'Volver',
+        pillHeld: 'Apartada',
+        pillOut: 'Fuera de servicio',
+        // "21:00 · García"; the parts that are none are left out
+        heldLine: (heldFor: string | null, name: string | null) =>
+          [heldFor, name].filter((part) => part !== null && part !== '').join(' · '),
+        askHeld: (label: string, heldFor: string | null, name: string | null) =>
+          `Mesa ${label} está apartada${heldFor === null ? '' : ` para las ${heldFor}`}${
+            name === null ? '' : ` (${name})`
+          }. ¿Sentar aquí de todos modos?`,
+        askOut: (label: string) =>
+          `Mesa ${label} está fuera de servicio. ¿Sentar aquí de todos modos?`,
+        seat: 'Sentar',
+        cancel: 'Cancelar',
+        failed: 'No se pudo guardar el cambio de la mesa. Inténtalo de nuevo.',
+        refused: (label: string, why: string) =>
+          `No se guardó el cambio de la Mesa ${label}: ${why}`,
+      },
       actions: {
         title: (label: string) => `Mesa ${label}`,
         subtitle: 'Qué quieres hacer con esta mesa.',

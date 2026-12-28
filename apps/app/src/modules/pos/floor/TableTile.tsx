@@ -10,10 +10,12 @@ import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
+import { holdParts, tableMark } from './tableMarkView';
 import { useLongPress } from './useLongPress';
 import { unsentWaitOf } from './waiterWaits';
 import '../floor.css';
 import '../floorTiles.css';
+import '../floorMarks.css';
 
 /** The pill of each state. The words say the state; the colour only repeats it. */
 export const STAGE_PILL: Readonly<Record<TableStage, string>> = {
@@ -157,7 +159,9 @@ export const TableTile = memo(function TableTile({
   const wait =
     stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
   const unsent = stage === 'open' && wait === null ? unsentWaitOf(orders, now) : null;
-  const withActions = onActions !== undefined && first !== undefined;
+  // #1923: a free table has its "⋯" too (hold it, take it out of service) when the floor offers it.
+  const withActions = onActions !== undefined;
+  const mark = first === undefined ? tableMark(table) : null;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
   const press = useLongPress(() => {
@@ -166,6 +170,8 @@ export const TableTile = memo(function TableTile({
   const classes = [
     'pos-table',
     `is-${stage}`,
+    mark === 'held' ? 'is-held' : '',
+    mark === 'out' ? 'is-out' : '',
     dimmedFor != null ? 'is-dimmed' : '',
     pick === 'target' ? 'is-pick' : '',
     pick === 'blocked' ? 'is-blocked' : '',
@@ -258,6 +264,10 @@ function TileBody({
 }) {
   const { table, orders } = floorTable;
   const first = orders[0];
+  const mark = first === undefined ? tableMark(table) : null;
+  const held = holdParts(table);
+  // "21:00 · García", or nothing when the hold has neither (the pill already says "Apartada")
+  const heldText = S.pos.floor.tableMark.heldLine(held.heldFor, held.name);
   return (
     <>
       <span className="pos-table-head">
@@ -265,11 +275,19 @@ function TileBody({
           <span className="pos-sr">{S.pos.floor.tableWord} </span>
           {table.label}
         </span>
-        <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+        {mark === 'out' ? (
+          <span className="pos-pill is-service">{S.pos.floor.tableMark.pillOut}</span>
+        ) : mark === 'held' ? (
+          <span className="pos-pill is-held">{S.pos.floor.tableMark.pillHeld}</span>
+        ) : (
+          <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+        )}
       </span>
       {first === undefined ? (
         <span className="pos-table-who">
-          {table.seats != null && S.pos.floor.seats(table.seats)}
+          {mark === 'held' && heldText !== ''
+            ? heldText
+            : table.seats != null && S.pos.floor.seats(table.seats)}
         </span>
       ) : (
         <>

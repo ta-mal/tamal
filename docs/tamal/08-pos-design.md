@@ -251,6 +251,22 @@ agent knows the contract part). "Today" names the file it changes.
 - Today: `floor/FloorSheet.tsx` (the free-table sheet is gone, #1134; the occupied-table sheet and
   its "Seguir pedido" step are gone for tables, #1166; the sheet remains for a table with several
   orders and for orders with no table); `order/GuestChips.tsx`.
+- **Apartar / Fuera de servicio (design addition, #1923, proposed, recommended default
+  "apartar-mesa"; waiter loop r75):** a free table's card has the "⋯" the occupied cards have
+  (a long press does the same). Its sheet offers **Apartar** to anyone who sells and **Fuera de
+  servicio** / **Volver a servicio** only to a person with `pos.void` (the floor's manager); a
+  held table offers **Quitar apartado** instead of Apartar, and a table out of service offers
+  no Apartar. **Apartar** shows "A nombre de" (an optional name, 24 characters) and the next
+  half hours as chips plus **Sin hora**: the chip tap saves (3 taps: ⋯, Apartar, 21:00; typing
+  the name before is optional). The card then reads **Apartada** with "21:00 · García" under the
+  label; out of service it is grey with **Fuera de servicio**. Neither counts as a free table.
+  Tapping a held card asks "Mesa 7 está apartada para las 21:00 (García). ¿Sentar aquí de todos
+  modos?" (**Sentar** / **Cancelar**); Sentar opens the order as row 1 does and takes the hold
+  off (one tap more than a free table, a written exception to principle 2 that protects a
+  reservation). A card out of service asks "Mesa 7 está fuera de servicio. ¿Sentar aquí de todos
+  modos?" and stays out of service. Opening a table to hold it, which left an "Abierta $0.00"
+  table, is no longer needed. Rules: `docs/decisions/pos-sync.md` entry "A free table is held
+  for a reservation or put out of service", contract section 5.15. A reservations book is v1.1.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
 - **Para cuándo (design addition, #1649, proposed, recommended default "para-cuando"; waiter

@@ -1,0 +1,72 @@
+{
+ "about": "Contract 03 section 5.15 (#1923, proposed, \"apartar-mesa\"). A table's hold and its service are two facts, each with its own clock. `hold_stands` / `service_stands`: whether an incoming mark becomes the one that stands over the one held (null: none yet): the later clock wins; at an equal clock a hold beats no hold, then the later hour, then the greater name by code point, then the greater `by`; out of service beats in service, then the greater `by`. `hold_orders` / `service_orders`: marks of one table from several devices; every order of arrival ends with `ends`. `permission`: what the person must hold for each kind of change, whatever is held. `names`: the name as stored. The pure rules (`tamal_pos_core.table_marks`), the mock, the database (`app.pos_set_table_mark`) and the tablet (`apps/app/src/local/tableMarks.ts`) test themselves against these.",
+ "hold_stands": [
+  { "name": "nothing held", "held": null, "incoming": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "later clear", "held": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "held": false, "at": "2026-12-28T20:30:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "stands": true },
+  { "name": "older clear", "held": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:30:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "held": false, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "stands": false },
+  { "name": "equal clock, hold over clear", "held": { "held": false, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "incoming": { "held": true, "held_for": null, "name": null, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "equal clock, clear under hold", "held": { "held": true, "held_for": null, "name": null, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "held": false, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "stands": false },
+  { "name": "equal clock, later hour", "held": { "held": true, "held_for": "20:30", "name": "Ruiz", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "incoming": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "equal clock, an hour beats none", "held": { "held": true, "held_for": "21:00", "name": null, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "held": true, "held_for": null, "name": "Zapata", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "stands": false },
+  { "name": "equal clock and hour, greater name by code point", "held": { "held": true, "held_for": "21:00", "name": "Zapata", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "incoming": { "held": true, "held_for": "21:00", "name": "Ávila", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "the same hold twice", "held": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true }
+ ],
+ "hold_orders": [
+  {
+   "name": "Laura holds Mesa 7, Don Chuy seats it later",
+   "marks": [
+    { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" },
+    { "held": false, "at": "2026-12-28T21:02:00Z", "by": "a0000000-0000-4000-8000-000000000002" }
+   ],
+   "ends": { "held": false, "at": "2026-12-28T21:02:00Z", "by": "a0000000-0000-4000-8000-000000000002" }
+  },
+  {
+   "name": "an offline tablet's old hold arrives after the clear",
+   "marks": [
+    { "held": true, "held_for": "20:30", "name": "Ruiz", "at": "2026-12-28T19:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" },
+    { "held": false, "at": "2026-12-28T19:30:00Z", "by": "a0000000-0000-4000-8000-000000000001" },
+    { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }
+   ],
+   "ends": { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }
+  },
+  {
+   "name": "two tablets hold it in the same millisecond",
+   "marks": [
+    { "held": true, "held_for": "21:00", "name": "García", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" },
+    { "held": true, "held_for": "21:00", "name": "Ruiz", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" },
+    { "held": false, "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000003" }
+   ],
+   "ends": { "held": true, "held_for": "21:00", "name": "Ruiz", "at": "2026-12-28T20:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }
+  }
+ ],
+ "service_stands": [
+  { "name": "nothing held", "held": null, "incoming": { "out": true, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "later back in service", "held": { "out": true, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "out": false, "at": "2026-12-28T19:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "older back in service", "held": { "out": true, "at": "2026-12-28T19:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "out": false, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": false },
+  { "name": "equal clock, out over in", "held": { "out": false, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "incoming": { "out": true, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "stands": true },
+  { "name": "equal clock, in under out", "held": { "out": true, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" }, "incoming": { "out": false, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000002" }, "stands": false }
+ ],
+ "service_orders": [
+  {
+   "name": "two managers, the later one puts it back",
+   "marks": [
+    { "out": true, "at": "2026-12-28T18:00:00Z", "by": "a0000000-0000-4000-8000-000000000001" },
+    { "out": false, "at": "2026-12-28T19:00:00Z", "by": "a0000000-0000-4000-8000-000000000004" },
+    { "out": true, "at": "2026-12-28T18:30:00Z", "by": "a0000000-0000-4000-8000-000000000004" }
+   ],
+   "ends": { "out": false, "at": "2026-12-28T19:00:00Z", "by": "a0000000-0000-4000-8000-000000000004" }
+  }
+ ],
+ "permission": [
+  { "kind": "hold", "on": true, "needs": "pos.sell" },
+  { "kind": "hold", "on": false, "needs": "pos.sell" },
+  { "kind": "out_of_service", "on": true, "needs": "pos.void" },
+  { "kind": "out_of_service", "on": false, "needs": "pos.void" }
+ ],
+ "names": [
+  { "raw": "  García  ", "clean": "García" },
+  { "raw": "Familia   López\tRuiz", "clean": "Familia López Ruiz" },
+  { "raw": "   ", "clean": null },
+  { "raw": null, "clean": null }
+ ]
+}

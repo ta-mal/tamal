@@ -1,0 +1,70 @@
+/* #1923 (proposed, "apartar-mesa"): a free table that is held for a guest ("Apartada 21:00 ·
+   García") or out of service, and the sheet that holds it. Loaded after floor.css. */
+
+/* Held: still a free table (dashed), kept: the primary colour on its edge and a light tint, its
+   words in the text colour so they read on the tint. */
+.pos-table.is-held {
+  --band: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 8%, var(--card));
+  color: var(--foreground);
+}
+.pos-pill.is-held {
+  background: color-mix(in oklab, var(--primary) 16%, var(--card));
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.pos-table.is-held .pos-table-who {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* Out of service: grey and flat, a dotted edge. Not `opacity` (faded text fails the contrast
+   check); the words stay in the muted text colour. */
+.pos-table.is-out {
+  --band: var(--border);
+  border-style: dotted;
+  border-color: var(--border);
+  background: var(--muted);
+  box-shadow: none;
+  color: var(--muted-foreground);
+}
+.pos-pill.is-service {
+  background: var(--border);
+  color: var(--foreground);
+}
+
+/* "Apartar": the optional name above, the hours as chips under it. */
+.pos-hold-name {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 14px;
+  font-weight: 600;
+}
+.pos-hold-name input {
+  min-block-size: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 400;
+}
+.pos-hold-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-end: 16px;
+}
+.pos-hold-times .pos-chip {
+  min-block-size: 52px;
+  min-inline-size: 84px;
+  font-size: 18px;
+}
+.pos-seat-ask {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+}

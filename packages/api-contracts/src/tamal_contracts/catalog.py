@@ -404,6 +404,43 @@ class AreaUpdate(Model):
     version: int | None = None
 
 
+HOLD_NAME_MAX = 24
+"""#1923: the most characters of the name a table is held for ("García"): a short name, never a
+phone number or a note."""
+HOLD_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+"""#1923: "21:00", the hour a table is held for, in the location's own time (24 hours)."""
+
+
+class TableHold(Model):
+    """#1923 (proposed, v0.246.0, recommended default "apartar-mesa"): a free table kept for a
+    reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.15)."""
+
+    held: bool = Field(description="True: Apartada. False: the hold was taken off (or seated).")
+    held_for: str | None = Field(
+        default=None,
+        pattern=HOLD_TIME_PATTERN,
+        description='The hour it is kept for, "21:00", in the location\'s time; null: no hour.',
+    )
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=HOLD_NAME_MAX,
+        description="Who it is kept for, a short name; null: none. Personal data: never logged "
+        "or written to the audit trail.",
+    )
+    changed_at: AwareDatetime = Field(description="The fact's own clock: the latest one wins.")
+    by: UUID | None = Field(default=None, description="Who changed it last.")
+
+
+class TableService(Model):
+    """#1923 (proposed, v0.246.0): a table out of use ("Fuera de servicio": a broken chair). Its own
+    fact with its own clock, apart from the hold, so who may change it never depends on the hold."""
+
+    out_of_service: bool = Field(description="True: Fuera de servicio. False: back in service.")
+    changed_at: AwareDatetime = Field(description="The fact's own clock: the latest one wins.")
+    by: UUID | None = Field(default=None, description="Who changed it last.")
+
+
 class Table(Model):
     id: UUID
     area_id: UUID
@@ -412,6 +449,17 @@ class Table(Model):
     sort_order: int = 0
     is_active: bool = True
     version: int
+    hold: TableHold | None = Field(
+        default=None,
+        description="Since v0.246.0 (#1923, proposed): the table's hold, kept with its clock also "
+        "once taken off; null: never held. Only a POS device sets it (`PUT "
+        "/v1/pos/tables/{table_id}/marks`).",
+    )
+    service: TableService | None = Field(
+        default=None,
+        description="Since v0.246.0 (#1923, proposed): whether the table is out of service, with "
+        "its clock; null: never marked (in service).",
+    )
 
 
 class TableCreate(Model):

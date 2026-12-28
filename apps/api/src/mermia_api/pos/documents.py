@@ -35,6 +35,7 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel, ValidationError
 
+from mermia_api.pos.table_marks import table_hold, table_service
 from mermia_api.server_secret import ServerSecrets
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
@@ -269,15 +270,19 @@ class Reader:
 
     def tables(self, ids: Sequence[UUID]) -> list[c.Table]:
         rows = self._rows(
-            f"""select t.id, t.area_id, t.label, t.seats, t.sort_order, t.is_active, t.version
+            f"""select t.id, t.area_id, t.label, t.seats, t.sort_order, t.is_active, t.version,
+                       m.held, m.held_for, m.hold_name, m.hold_changed_at, m.hold_by,
+                       m.out_of_service, m.service_changed_at, m.service_by
                 from {_IDS} join public.dining_table t
                   on t.tenant_id = %(tenant)s and t.location_id = %(location)s and t.id = x.id
+                left join public.pos_table_mark m on m.tenant_id = t.tenant_id and m.table_id = t.id
                 order by x.n""",
             ids,
         )
         return [
             c.Table(id=r[0], area_id=r[1], label=r[2], seats=r[3], sort_order=r[4],
-                    is_active=r[5], version=r[6])
+                    is_active=r[5], version=r[6], hold=table_hold(r[7:12]),
+                    service=table_service(r[12:15]))
             for r in rows
         ]  # fmt: skip
 

@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 030ae490b8ee4ddb2e1b835b935bd1907ae357ac889df9aeed062927442bf7fa
+migrations_sha256: 6c3807d33e47770f9306c867a6c8b11749fc798ca4ce10b0283f6eea9fe9de48
 """
 
 import datetime as dt
@@ -1504,6 +1504,23 @@ class PosShiftRow(RowModel):
     close_hand_ins_left: JsonValue | None = None
     close_authorized_by: UUID | None = None
     close_authorization_proof: str | None = None
+
+
+class PosTableMarkRow(RowModel):
+    """Row of public.pos_table_mark. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    table_id: UUID
+    held: bool | None = None
+    held_for: str | None = None
+    hold_name: str | None = None
+    hold_changed_at: AwareDatetime | None = None
+    hold_by: UUID | None = None
+    out_of_service: bool | None = None
+    service_changed_at: AwareDatetime | None = None
+    service_by: UUID | None = None
 
 
 class PrepStationRow(RowModel):

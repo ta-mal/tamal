@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.222.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.240.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -663,8 +663,40 @@ export interface ChangesStation {
   upserts?: Station[];
 }
 
+/**
+ * #1923 (proposed, v0.240.0, recommended default "apartar-mesa"): a free table kept for a
+ * reservation ("Apartada 21:00 · García"). A fact with its own clock (contract section 5.15).
+ */
+export interface TableHold {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Apartada. False: the hold was taken off (or seated). */
+  held: boolean;
+  /** The hour it is kept for, "21:00", in the location's time; null: no hour. */
+  held_for?: string | null;
+  /** Who it is kept for, a short name; null: none. Personal data: never logged or written to the audit trail. */
+  name?: string | null;
+}
+
+/**
+ * #1923 (proposed, v0.240.0): a table out of use ("Fuera de servicio": a broken chair). Its own
+ * fact with its own clock, apart from the hold, so who may change it never depends on the hold.
+ */
+export interface TableService {
+  /** Who changed it last. */
+  by?: string | null;
+  /** The fact's own clock: the latest one wins. */
+  changed_at: string;
+  /** True: Fuera de servicio. False: back in service. */
+  out_of_service: boolean;
+}
+
 export interface Table {
   area_id: string;
+  /** Since v0.240.0 (#1923, proposed): the table's hold, kept with its clock also once taken off; null: never held. Only a POS device sets it (`PUT /v1/pos/tables/{table_id}/marks`). */
+  hold?: TableHold | null;
   id: string;
   is_active?: boolean;
   /**
@@ -673,6 +705,8 @@ export interface Table {
    */
   label: string;
   seats?: number | null;
+  /** Since v0.240.0 (#1923, proposed): whether the table is out of service, with its clock; null: never marked (in service). */
+  service?: TableService | null;
   sort_order?: number;
   version: number;
 }
@@ -4563,6 +4597,39 @@ export interface TableCreate {
   label: string;
   seats?: number | null;
   sort_order?: number;
+}
+
+/**
+ * Which fact of the table a request changes.
+ */
+export type TableMarkKind = 'hold' | 'out_of_service';
+/**
+ * One change of one fact of one table of the device's location.
+ */
+export interface TableMarkRequest {
+  /** When the person tapped, by the device's estimate of the server's clock: the fact's own clock. More than 5 minutes ahead of the server's clock: `422`. */
+  changed_at: string;
+  /** Only with `kind: hold` and `on: true`: "21:00", or null for no hour. */
+  held_for?: string | null;
+  kind: TableMarkKind;
+  /** Only with `kind: hold` and `on: true`: a short name (at most 24 characters once trimmed), or null. */
+  name?: string | null;
+  /** hold: true Apartada, false Quitar apartado. out_of_service: true Fuera de servicio, false Volver a servicio. */
+  on: boolean;
+  /** The PIN session of the person at the screen, on this device. Its `flags` are ignored. */
+  pin_session: PinSession;
+}
+
+/**
+ * What the server holds for the table after the request, which may not be what it asked
+ * for: a change with a later clock already stood.
+ */
+export interface TableMarks {
+  /** True: this request's change is the one that stands. False: a later change of the same fact stands; the tablet shows what this answer holds. */
+  applied: boolean;
+  hold: TableHold | null;
+  service: TableService | null;
+  table_id: string;
 }
 
 /**

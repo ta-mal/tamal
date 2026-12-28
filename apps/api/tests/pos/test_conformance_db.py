@@ -39,6 +39,7 @@ from mermia_api.v1.files import storage
 from mermia_api.v1.ingredient_import import XLSX
 from mermia_api.v1.session import token_verifier
 from tamal_contracts import pin
+from tamal_contracts.pos import PinSession
 
 pytestmark = pytest.mark.db
 
@@ -515,6 +516,7 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
         review.admin.execute("set session_replication_role = origin")
     typed = session(rig, device, manager, dt.datetime.now(dt.UTC))
     body = typed.model_dump(mode="json", exclude={"flags"})
+    hold_a_table(w, review, typed, tablet)
     staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)
     me = w.call("GET", "/v1/me", 200, auth(staff["token"]))
     assert (me["session"], me["device_id"]) == ("pin", str(device))
@@ -580,6 +582,38 @@ def refusals(w: Walk, who: dict[str, str]) -> None:
     w.call("GET", "/v1/locations/{id}", 422, who, id="not-a-uuid")
     w.call("PATCH", "/v1/settings", 422, who, body={"default_tax_rate": "0.5"})
     w.call("PATCH", "/v1/settings", 409, who, body={"tip_presets_pct": ["5"], "version": 1})
+
+
+def hold_a_table(w: Walk, review: Review, typed: PinSession, tablet: dict[str, str]) -> None:
+    """#1923: the manager holds a Centro table for 21:00 in her PIN session; the mark is taken
+    off the table after (the seeded snapshot tests of this run read the same tables)."""
+    row = review.admin.execute(
+        "select t.id from public.dining_table t join public.dining_area a"
+        " on a.tenant_id = t.tenant_id and a.id = t.area_id"
+        " where t.tenant_id = %s and t.location_id = %s and t.is_active and a.is_active"
+        " order by t.id limit 1",
+        (review.rig.tenant, CENTRO),
+    ).fetchone()
+    assert row is not None, "the walk's tenant has a table at Centro"
+    try:
+        w.call(
+            "PUT", "/v1/pos/tables/{table_id}/marks", 200, tablet, table_id=row[0],
+            body={
+                "kind": "hold", "on": True, "held_for": "21:00",
+                "changed_at": dt.datetime.now(dt.UTC).isoformat(),
+                "pin_session": typed.model_dump(mode="json", exclude={"flags"}),
+            },
+        )  # fmt: skip
+    finally:
+        review.admin.execute("set session_replication_role = replica")
+        try:
+            review.admin.execute("delete from public.pos_table_mark where table_id = %s", (row[0],))
+            review.admin.execute(
+                "delete from public.audit_log where entity_id = %s and action = 'table.hold_set'",
+                (row[0],),
+            )
+        finally:
+            review.admin.execute("set session_replication_role = origin")
 
 
 def test_the_real_api_answers_what_the_contract_says(

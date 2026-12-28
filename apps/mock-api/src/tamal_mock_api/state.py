@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
 
-from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
+from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup, Table
 from tamal_contracts.finance import CardTerminal
 from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.permissions import Permission, Role
@@ -145,6 +145,9 @@ class PosState:
         # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
         # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
         self.availability_clock: dict[UUID, dt.datetime] = {}
+        # #1923: demo tables whose hold or service a tablet changed, each with the number of its
+        # last change, so the pull sends it to every device whose cursor is before it.
+        self.tables_changed: dict[UUID, tuple[int, Table]] = {}
         # TM-158: modifier groups made or changed in the menu editor, by id (demo ones included
         # once changed), each with the number of its last change.
         self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}
@@ -361,6 +364,16 @@ class PosState:
         """Remember a changed menu item. It gets a sequence number, like a pushed document, so
         the pull sends it to every device whose cursor is before it."""
         self.menu[item.id] = (self._next(), item)
+
+    def change_table(self, table: Table) -> None:
+        """#1923: remember a table whose hold or service changed; devices get it in their pull."""
+        self.tables_changed[table.id] = (self._next(), table)
+
+    def tables(self) -> list[Table]:
+        """#1923: the demo's tables, with their holds and service marks as tablets left them."""
+        return [
+            self.tables_changed[t.id][1] if t.id in self.tables_changed else t for t in demo.TABLES
+        ]
 
     def categories(self) -> list[MenuCategory]:
         """The demo's categories, as changed, and the ones made in the menu editor."""
@@ -613,6 +626,7 @@ class PosState:
             *self.cash.values(),
             *self.menu.values(),
             *self.groups.values(),
+            *self.tables_changed.values(),
             self.location,
             self.settings,
         ]
@@ -633,6 +647,7 @@ class PosState:
             modifier_groups=Changes[ModifierGroup](
                 upserts=[x for x in sent if isinstance(x, ModifierGroup)]
             ),
+            tables=Changes[Table](upserts=[x for x in sent if isinstance(x, Table)]),
             orders=[x for x in sent if isinstance(x, Order)],
             shifts=[x for x in sent if isinstance(x, Shift)],
             cash_movements=[x for x in sent if isinstance(x, CashMovement)],

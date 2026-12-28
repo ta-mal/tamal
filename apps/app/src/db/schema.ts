@@ -203,6 +203,21 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // (`heldServes.ts`, its JSON in `doc`) so a tablet that closes within it saves it at the next
   // start. It is not in DATA_TABLES (a snapshot keeps it); `clearLocal` empties it.
   [`CREATE TABLE serve_held (id TEXT PRIMARY KEY, doc TEXT NOT NULL) STRICT, WITHOUT ROWID`],
+  // 14. #1923 (proposed, "apartar-mesa"): a hold or an out-of-service mark of a table made on this
+  // device that the server has not answered. One row per table and fact (`kind`): a newer mark
+  // replaces the older (the latest clock wins on the server anyway). `fact` (JSON) is what the
+  // table shows for it; `was` (JSON, 'null' when none) is what it showed before the first
+  // unanswered mark, to put back if the server refuses. The PIN session goes with it; `name` is
+  // personal data of a guest and is never logged.
+  [
+    `CREATE TABLE table_mark_pending (
+       table_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('hold', 'out_of_service')),
+       on_ INTEGER NOT NULL CHECK (on_ IN (0, 1)), held_for TEXT, name TEXT,
+       changed_ms INTEGER NOT NULL, authorized_by TEXT NOT NULL, pin_session TEXT NOT NULL,
+       fact TEXT NOT NULL, was TEXT NOT NULL, queued_at INTEGER NOT NULL,
+       PRIMARY KEY (table_id, kind)
+     ) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -228,6 +243,7 @@ export const DATA_TABLES = [
   'cash_batch',
   'pin_session_pending',
   'availability_pending',
+  'table_mark_pending',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

@@ -9,6 +9,7 @@ import {
 } from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
 import { type AvailabilityCall, pushMarks } from './availability';
+import { pushTableMarks, type TableMarkCall } from './tableMarks';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
 import { nextSessionBatch, sessionsWaiting, settleSessions } from './sessionOutbox';
@@ -38,6 +39,8 @@ export interface PushApi {
   ) => Promise<PushResponse>;
   /** A manager's mark of a dish (#1244), sent before the orders; optional like `pushSessions`. */
   putAvailability?: AvailabilityCall;
+  /** #1923: a table's hold or out-of-service mark, sent right after the dish marks. */
+  putTableMark?: TableMarkCall;
 }
 
 /** What a cycle that did not throw says. */
@@ -223,6 +226,15 @@ export async function pushOutbox(
     } catch (error) {
       if (!isApiError(error) || passingFailure(error)) throw error;
       marksFailure = error;
+    }
+  }
+  // #1923: a table's hold or out-of-service mark goes the same way, right after the dish marks.
+  if (api.putTableMark !== undefined) {
+    try {
+      await pushTableMarks(db, api.putTableMark);
+    } catch (error) {
+      if (!isApiError(error) || passingFailure(error)) throw error;
+      marksFailure ??= error;
     }
   }
   // The cash goes next. A refusal of the server that is the cash push's alone (a 500, a second

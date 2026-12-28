@@ -35,6 +35,7 @@ from tamal_mock_api import (
     routes_qr_office,
     routes_qr_pay,
     routes_staff_today,
+    routes_tables,
     sales_review,
 )
 from tamal_mock_api.devices import DEVICES, is_pin_token
@@ -277,6 +278,7 @@ app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
 app.include_router(routes_pos.mock)
 app.include_router(routes_availability.device)
+app.include_router(routes_tables.device)  # #1923: a table held, or out of service
 app.include_router(sales_review.router)
 app.include_router(routes_erp.router)
 app.include_router(routes_qr_pay.guest)

@@ -151,6 +151,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,stamp_close,took_part,touch_sync',
+            'pos_table_mark:sync_catalog',
             'prep_station:sync_catalog',
             'recipe:sync_catalog',
             'staff:pin_change_ends_tokens,staff_push_active,sync_catalog',

@@ -31,7 +31,9 @@ insert into pos_tables values
   -- TM-291 (20261208200000_pos_sales_facts.sql part 7)
   ('pos_sales_gap'), ('pos_sales_cutover'), ('pos_sales_hold_clear'),
   -- TM-314 (20261209200000_pos_cutover_batches.sql)
-  ('pos_sales_cutover_pending');
+  ('pos_sales_cutover_pending'),
+  -- #1923 (20261229210000_pos_table_marks.sql)
+  ('pos_table_mark');
 grant select on pos_tables to service_role;
 
 -- every table of the POS migration is in the list above (a new POS table must be added here)
