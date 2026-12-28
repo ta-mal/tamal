@@ -465,7 +465,9 @@ function movedTickets(
   const cancelled = order.status === 'cancelled';
   const found: KitchenTicketView[] = [];
   for (const [lineId, move] of moves) {
-    if (moveStationOf(move, stations) !== stationId || reads.sentHere.has(lineId)) continue;
+    if (moveStationOf(move, stations) !== stationId) continue;
+    // Moved back to a station that sent it here: it is on that first ticket again.
+    if (move.stationId === stationId && reads.sentHere.has(lineId)) continue;
     const moved = byId.get(lineId);
     if (moved?.sent_at == null || Date.parse(moved.sent_at) < since) continue;
     if (reads.replaced.firstTickets.has(lineId) || reads.cover.has(lineId)) continue;
@@ -479,7 +481,10 @@ function movedTickets(
       key: `${order.id}:${move.eventId}`,
       orderId: order.id,
       order,
-      stationId,
+      // The station the move names, even when this screen stands in for one this tablet does not
+      // have (archived, unknown): its "Listo" then names that station, the only one whose "Listo"
+      // marks a moved dish ready, on the server as here (skeptic review round 1).
+      stationId: move.stationId,
       sentAt: waitingSince(order, moved.sent_at),
       lineIds: [lineId],
       lines: [
@@ -552,11 +557,13 @@ export function kitchenTickets(
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
-    // #1811: a dish "Pasar a…" moved to another station leaves this station's ticket.
+    // #1811: a dish "Pasar a…" moved to another station leaves this station's ticket, even when
+    // this screen stands in for that station (one this tablet does not have): it then shows here
+    // as a ticket of its own, whose "Listo" names the station the move names.
     const moves = movesOf(order, kitchen);
     const movedAway = (id: string) => {
       const move = moves.get(id);
-      return move !== undefined && moveStationOf(move, stations) !== stationId;
+      return move !== undefined && move.stationId !== stationId;
     };
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)

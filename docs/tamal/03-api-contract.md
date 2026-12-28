@@ -4,7 +4,7 @@ Date: 2026-12-02. Status: **proposed, v0.190.0** (`API_VERSION` 0.190.0; v0.190.
 approved by ERMO 2026-12-27 (waiter loop r47), "pasar-a-estacion": order event kind `kitchen_moved`
 (`{line_id, from_station_id, to_station_id}`, `pos.kitchen`), section 5.15; migration
 `20261227230000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
-that is not the location's active one flags `sync_conflict`); shared vectors
+that is not the location's, archived ones counting as its own, flags `sync_conflict`); shared vectors
 `packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.33.0 (0.31.0 and 0.32.0 are claimed by
 open PRs #1783 and #1814); 0.186.0 (#1737) is on main and 0.183.0, 0.184.0 and 0.187.0 to 0.189.0 are claimed
 by open PRs, so this takes 0.190.0; v0.186.0, 2026-12-27, #1737, proposed, recommended
@@ -3916,10 +3916,13 @@ A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves i
    the cook's "Deshacer" time is over; a "Rehacer" of it goes there; the waiter's order reads
    "Enviado 17:14 · En Barra". A failed print is `print_failed` with `ticket.move_id` and
    `line_ids: []` (Enviar owes nothing).
-7. **The server checks the station.** A `kitchen_moved` whose `to_station_id` is not an active
-   station of the device's location (another location's, archived, unknown, not canonical)
-   flags the order `sync_conflict`; it is stored, as every sale is, and the tablet shows such a
-   dish at the location's first kitchen station.
+7. **The server checks the station.** A `kitchen_moved` whose `to_station_id` is not a station
+   of the device's location (another location's or tenant's, unknown, not canonical) flags the
+   order `sync_conflict`; it is stored, as every sale is. Archived stations of the location count
+   as its own (as tables do, TM-850): flags are worked out again on every push, so a move made
+   before its station was archived holds nothing later. A tablet shows a dish moved to a station
+   it does not have (unknown or archived) at the location's first kitchen station, as a ticket of
+   its own that prints there; its `kitchen_ready` names the station the move names (rule 4).
 
 Minimum app 0.33.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
 dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,

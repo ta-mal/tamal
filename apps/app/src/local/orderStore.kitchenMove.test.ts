@@ -47,13 +47,13 @@ function printer(answer: PrintOutcome = { ok: true }) {
   return { jobs, driver };
 }
 
-async function tablet(driver: PrintDriver) {
+async function tablet(driver: PrintDriver, extra: Station[] = []) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ stations: STATIONS, menu_items: [TACO, CERVEZA], staff: [ANA] }),
+    snapshotOf({ stations: [...STATIONS, ...extra], menu_items: [TACO, CERVEZA], staff: [ANA] }),
   );
   let clock = Date.parse('2026-12-16T18:00:00Z');
   const tick = () => (clock += 1000);
@@ -76,7 +76,8 @@ async function tablet(driver: PrintDriver) {
     kitchenTickets(await readKitchenOrders(db, now()), STATIONS, at.id, now(), KITCHEN);
   const listas = async (at: Station) =>
     readyTickets(await readKitchenOrders(db, now()), STATIONS, at.id, now(), KITCHEN);
-  const sent = (await readOrder(db, order.id)) as Order;
+  const sent = await readOrder(db, order.id);
+  if (sent === null) throw new Error('the order was not saved');
   const beer = sent.lines?.find((l) => l.menu_item_id === CERVEZA.id);
   return { db, order: sent, beer: beer?.id ?? '', as, waiter, tickets, listas };
 }
@@ -180,6 +181,33 @@ describe('"Pasar a…" on a real tablet (#1811)', () => {
       'Cerveza Victoria',
     ]);
     expect(await listas(COCINA)).toEqual([]);
+  });
+
+  it('a dish moved to a station this tablet no longer has shows at Cocina, and its Listo there clears it', async () => {
+    const POSTRES = station(702, 'Postres', 'kitchen');
+    const { jobs, driver } = printer();
+    const { db, order, beer, as } = await tablet(driver, [POSTRES]);
+    const cook = as(['pos.kitchen']);
+    const { eventId } = await cook.moveKitchenDish(order.id, beer, POSTRES.id);
+    // Postres is archived: the next snapshot no longer has it.
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: STATIONS, menu_items: [TACO, CERVEZA], staff: [ANA] }),
+    );
+    let clock = Date.parse('2026-12-16T18:10:00Z');
+    const now = () => (clock += 1000);
+    const cocina = async () =>
+      kitchenTickets(await readKitchenOrders(db, now()), STATIONS, COCINA.id, now(), KITCHEN);
+    const moved = (await cocina()).find((t) => t.movedFrom !== null);
+    expect(moved?.lines.map((l) => l.name)).toEqual(['Cerveza Victoria']);
+    // Its Listo names the station the move names, the one the server counts for a moved dish.
+    expect(moved?.stationId).toBe(POSTRES.id);
+
+    expect(await cook.printKitchenMove(order.id, eventId ?? '')).toEqual({ ok: true });
+    expect(jobs.at(-1)?.stationId).toBe(COCINA.id);
+    await cook.markKitchenReady(order.id, moved?.stationId ?? '', [beer]);
+
+    expect((await cocina()).flatMap((t) => t.lines.map((l) => l.name))).toEqual(['Taco al pastor']);
   });
 
   it('a Rehacer of the moved beer goes to Barra', async () => {

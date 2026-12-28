@@ -1,9 +1,9 @@
 """#1811 (contract v0.190.0, approved by ERMO 2026-12-27, waiter loop r47, "pasar-a-estacion"):
 "Pasar a…" is a `kitchen_moved` event stored with its order like any other (migration
 20261227230000). The line is not rewritten. A move by a person without `pos.kitchen` is stored and
-flagged `permission_missing`; a move to a station that is not an active one of the device's
-location is stored and flagged `sync_conflict`; never refused. Two tablets in either order of
-arrival end the same."""
+flagged `permission_missing`; a move to a station that is not one of the device's location
+(archived ones count as its own) is stored and flagged `sync_conflict`; never refused. Two
+tablets in either order of arrival end the same."""
 
 import datetime as dt
 from collections.abc import Iterator
@@ -149,15 +149,14 @@ def test_a_move_by_a_person_without_pos_kitchen_is_stored_and_flagged(
     assert any(e.id == move.id for e in stored.events)
 
 
-@pytest.mark.parametrize("target", ["archived", "elsewhere", "unknown", "upper"])
-def test_a_move_to_a_station_not_active_here_is_stored_and_flagged(
+@pytest.mark.parametrize("target", ["elsewhere", "unknown", "upper"])
+def test_a_move_to_a_station_not_of_this_location_is_stored_and_flagged(
     rig: Rig, stations: Stations, target: str
 ) -> None:
     tablet = rig.device()
     cook = rig.person("kitchen")
     waiter = rig.person("cashier")
     to = {
-        "archived": str(stations.archived),
         "elsewhere": str(stations.elsewhere),
         "unknown": str(uuid4()),
         "upper": str(stations.bar).upper(),
@@ -179,7 +178,29 @@ def test_a_move_to_a_station_not_active_here_is_stored_and_flagged(
     assert any(e.id == move.id for e in stored.events)
 
 
-def test_the_push_reads_only_the_active_stations_of_the_devices_location(
+def test_a_move_whose_station_was_archived_later_holds_nothing(
+    rig: Rig, stations: Stations
+) -> None:
+    """Security review round 1: the order flags are worked out again on every push, so a move to
+    a station archived since (the payment pushed later) must not hold the order."""
+    tablet = rig.device()
+    cook = rig.person("kitchen")
+    waiter = rig.person("cashier")
+    order = _sent(rig, tablet, waiter, stations)
+    move = _move(
+        tablet, cook, on(DAY, 13) + dt.timedelta(minutes=8), order.lines[0].id,
+        stations.kitchen, str(stations.archived),
+    )  # fmt: skip
+    order = edited(order, events=[*order.events, move])
+
+    _, answer = pushed(rig, tablet, [order])
+
+    (result,) = answer.results
+    assert result.outcome is PushOutcome.applied, result
+    assert p.SyncFlag.sync_conflict not in result.flags, result
+
+
+def test_the_push_reads_every_station_of_the_devices_location_only(
     rig: Rig, stations: Stations
 ) -> None:
     here, there = rig.device(), rig.device(rig.there)
@@ -193,8 +214,7 @@ def test_the_push_reads_only_the_active_stations_of_the_devices_location(
         for device in (here, there)
     }
     rig.conn.rollback()
-    assert {stations.kitchen, stations.bar} <= read[here]
-    assert stations.archived not in read[here]
+    assert {stations.kitchen, stations.bar, stations.archived} <= read[here]
     assert stations.elsewhere not in read[here]
     assert stations.elsewhere in read[there]
     assert not ({stations.kitchen, stations.bar, stations.archived} & read[there])

@@ -6,7 +6,7 @@ A move is a `kitchen_moved` event; the line is never rewritten. The cases are th
 `kitchenMoves.vectors.test.ts` reads, so a dish is at the same station and reads ready or not alike
 on the server and every tablet, in every order of arrival. The server stores and flags a move by a
 person without `pos.kitchen` (`permission_missing`) or to a station that is not one of the
-location's active ones (`sync_conflict`), never refusing it.
+location's, archived ones included (`sync_conflict`), never refusing it.
 """
 
 import datetime as dt

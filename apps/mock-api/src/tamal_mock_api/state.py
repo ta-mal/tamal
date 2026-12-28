@@ -260,9 +260,8 @@ class PosState:
             sold_out=self.sold_out(),
             sold_out_ends=self.sold_out_ends(),  # #1728: a mark "Por hoy" that ended
             # #1811: a dish moved with "Pasar a…" to a station the location has not is held
-            station_ids=frozenset(
-                s.id for s in demo.STATIONS if s.is_active and s.location_id == demo.LOC
-            ),
+            # (archived ones count, as on the server)
+            station_ids=frozenset(s.id for s in demo.STATIONS if s.location_id == demo.LOC),
             # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`

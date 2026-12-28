@@ -40,6 +40,8 @@ interface MovedDish {
   eventId: string;
   /** Where it was: "Deshacer" moves it back here. */
   fromStationId: string;
+  /** The station it went to, by name. */
+  toName: string;
   text: string;
 }
 
@@ -114,6 +116,7 @@ export function CocinaScreen() {
   // paper prints at the other station once that time is over (or when the screen goes).
   const [moving, setMoving] = useState<{ ticketKey: string; lineId: string } | null>(null);
   const [moved, setMoved] = useState<MovedDish | null>(null);
+  // TODO: #1819 keep the waiting paper on the tablet, so a reload inside the 5 s still prints it.
   const movedRef = useRef<{ dish: MovedDish; timer: number } | null>(null);
   const printMoved = useCallback((dish: MovedDish) => {
     void Promise.resolve(commandsRef.current?.printKitchenMove(dish.orderId, dish.eventId)).catch(
@@ -394,7 +397,12 @@ export function CocinaScreen() {
         orderId: ticket.orderId,
         lineId: line.id,
         eventId,
-        fromStationId: ticket.stationId,
+        // Back to the station the ticket names, or this screen's when it stands in for one this
+        // tablet does not have (a move must name a station the tablet knows).
+        fromStationId: stations.some((s) => s.id === ticket.stationId)
+          ? ticket.stationId
+          : (station?.id ?? ticket.stationId),
+        toName: to.name,
         text: K.moved(line.name, to.name),
       };
       const timer = window.setTimeout(() => {
@@ -420,8 +428,10 @@ export function CocinaScreen() {
     try {
       if (commands === null) throw new Error('no order commands');
       await commands.moveKitchenDish(dish.orderId, dish.lineId, dish.fromStationId);
-    } catch {
-      setError(K.moveUndoFailed);
+    } catch (failure) {
+      // The move stands: say why (marked done over there meanwhile) and print it there.
+      const code = (failure as { code?: unknown } | null)?.code;
+      setError(code === 'dish_ready' ? K.moveUndoDone(dish.toName) : K.moveUndoFailed);
       printMoved(dish);
     }
   }

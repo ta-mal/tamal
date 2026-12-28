@@ -115,8 +115,8 @@ class Known:
     """#1728: of those, the ones whose mark "Por hoy" ends by itself, with the instant
     (`PushContext.sold_out_ends`)."""
     station_ids: frozenset[UUID] | None = None
-    """#1811: the active stations of the device's location (`PushContext.station_ids`). None: not
-    checked."""
+    """#1811: every station of the device's location, archived ones too
+    (`PushContext.station_ids`). None: not checked."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -363,8 +363,9 @@ def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> di
 
 
 def load_stations(conn: Conn, device_id: UUID) -> frozenset[UUID]:
-    """#1811: the active stations of the device's location (`PushContext.station_ids`): a dish
-    moved with "Pasar a…" to any other station is stored and held `sync_conflict`."""
+    """#1811: every station of the device's location, archived ones too
+    (`PushContext.station_ids`): a dish moved with "Pasar a…" to any other station is stored and
+    held `sync_conflict`."""
     rows = conn.execute("select station_id from app.pos_push_stations(%s)", (device_id,)).fetchall()
     return frozenset(station_id for (station_id,) in rows)
 

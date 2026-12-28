@@ -524,7 +524,7 @@ its note and allergy; its paper prints there ("PASÓ DE COCINA") once the 5 seco
 Deshacer prints nothing). The waiter's order reads "Enviado 17:14 · En Barra"; a **Rehacer** of it
 goes to Barra. A dish already done is not moved: the long press says "Ya está hecho, no se puede
 pasar. Toca Deshacer en el platillo y luego pásalo." Only a person with `pos.kitchen` moves dishes,
-and only to an active station of the location (the server checks both). A combo with parts at
+and only to a station of the location (the server checks both). A combo with parts at
 other stations is not moved. Fixing the menu slip from here ("¿Siempre a Barra?") is #1818.
 
 ### 5.11 Cocina: Agotar and Agotados

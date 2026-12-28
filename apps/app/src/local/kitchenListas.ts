@@ -128,7 +128,7 @@ export function readyTickets(
     const moves = movesOf(order, kitchen);
     const here = (id: string) => {
       const move = moves.get(id);
-      return move === undefined || moveStationOf(move, stations) === stationId;
+      return move === undefined || move.stationId === stationId;
     };
     const sentHere = new Set<string>();
     for (const event of order.events ?? []) {
@@ -177,7 +177,8 @@ export function readyTickets(
       }
     }
     for (const [lineId, move] of moves) {
-      if (moveStationOf(move, stations) !== stationId || sentHere.has(lineId)) continue;
+      if (moveStationOf(move, stations) !== stationId) continue;
+      if (move.stationId === stationId && sentHere.has(lineId)) continue;
       const line = byId.get(lineId);
       if (line?.sent_at == null || Date.parse(line.sent_at) < sentSince) continue;
       const covering = byLine.get(lineId) ?? [];

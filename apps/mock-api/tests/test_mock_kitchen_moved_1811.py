@@ -1,7 +1,7 @@
 """#1811 (approved by ERMO 2026-12-27, waiter loop r47, "pasar-a-estacion"): the cook moves a
 dish from Cocina to Barra with a `kitchen_moved` fact. The mock stores it as pushed and a pull
-gives it to the other tablets; a move to a station that is not one of the location's active
-stations is stored and flagged `sync_conflict`, never refused."""
+gives it to the other tablets; a move to a station that is not one of the location's (archived
+ones count) is stored and flagged `sync_conflict`, never refused."""
 
 import datetime as dt
 from decimal import Decimal as D

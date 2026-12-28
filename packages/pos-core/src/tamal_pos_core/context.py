@@ -233,9 +233,11 @@ class PushContext:
     stored and held `sync_conflict`. None: tables are not checked."""
 
     station_ids: Collection[UUID] | None = None
-    """#1811 (proposed): the location's active stations. A dish moved with "Pasar a…"
-    (`kitchen_moved`) to a station not here (another location's, archived, unknown or not in
-    its canonical spelling) is stored and the order held `sync_conflict`. None: not checked."""
+    """#1811: every station of the location, archived ones too (as `table_ids`: flags are worked
+    out again on every push, so a move made before its station was archived holds nothing
+    later). A dish moved with "Pasar a…" (`kitchen_moved`) to a station not here (another
+    location's, unknown or not in its canonical spelling) is stored and the order held
+    `sync_conflict`. None: not checked."""
 
     business_date_of: Callable[[dt.datetime], dt.date] | None = None
     """The location's business date for an instant (see `business_date`). None: the device's

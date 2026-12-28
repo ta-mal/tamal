@@ -89,6 +89,7 @@ import {
 } from './transferDocs';
 import {
   dishStationOf,
+  moveStationOf,
   recordAllergyChecked,
   recordEventVouched,
   recordKitchenReady,
@@ -1477,7 +1478,9 @@ export function createOrderCommands(
         const move = typeof lineId === 'string' ? movesOf(order, kitchen).get(lineId) : undefined;
         const line = order.lines?.find((l) => l.id === lineId);
         if (move?.eventId !== eventId || line?.sent_at == null || line.void != null) return null;
-        const station = stations.find((s) => s.id === move.stationId);
+        // A station this tablet does not have (archived, unknown): the screen that shows the dish.
+        const shownAt = moveStationOf(move, stations);
+        const station = stations.find((s) => s.id === shownAt);
         if (station === undefined) return null;
         const from = stations.find((s) => s.id === move.fromStationId)?.name ?? '';
         return {
@@ -2250,8 +2253,12 @@ export function createOrderCommands(
             if (!stations.some((s) => s.id === toStationId)) {
               throw new PosError('not_found', `station ${toStationId} is not on this device`);
             }
-            const from = dishStationOf(current, line, stations, kitchen);
-            if (from === toStationId) return current;
+            // Where the shared rule has the dish (its raw station, as the server reads it), so a
+            // move this tablet skips is one the server would not count either.
+            const here =
+              movesOf(current, kitchen).get(lineId)?.stationId ?? line.station_id ?? null;
+            if (here === toStationId) return current;
+            const from = here ?? dishStationOf(current, line, stations, kitchen);
             if (readyLineIds(current, kitchen).has(lineId)) {
               throw new PosError('dish_ready', `line ${lineId} is ready where it is`);
             }

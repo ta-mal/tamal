@@ -104,9 +104,10 @@ KITCHEN_EVENTS = frozenset(
 
 
 def moved_elsewhere(order: Order, station_ids: Collection[UUID]) -> bool:
-    """#1811 (proposed): some "Pasar a…" (`kitchen_moved`) names a destination that is not one of
-    the location's active stations, in its canonical spelling: the dish would go to a screen
-    nobody here has. Stored as sent; a person looks (`sync_conflict`)."""
+    """#1811: some "Pasar a…" (`kitchen_moved`) names a destination that is not one of the
+    location's stations (archived ones count, `PushContext.station_ids`), in its canonical
+    spelling: the dish would go to a screen nobody here has. Stored as sent; a person looks
+    (`sync_conflict`)."""
     for event in order.events:
         if event.kind is not OrderEventKind.kitchen_moved:
             continue
@@ -390,7 +391,7 @@ def state_flags_of_order(
         and order.table_id not in ctx.table_ids
     ):
         flags.add(SyncFlag.sync_conflict)
-    # #1811 (proposed): a dish moved to a station that is not one of the location's active ones.
+    # #1811: a dish moved to a station that is not one of the location's.
     if ctx.station_ids is not None and moved_elsewhere(order, ctx.station_ids):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the

@@ -245,15 +245,20 @@ export function CocinaTicket({
 function useLongPress(onLong: (line: KitchenLineView) => void) {
   const timer = useRef<number | null>(null);
   const fired = useRef(false);
+  const down = useRef(false);
   const stop = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
+    down.current = false;
   };
   return {
     handlers: (line: KitchenLineView) => ({
-      onPointerDown: () => {
+      onPointerDown: (event: { button: number }) => {
         stop();
         fired.current = false;
+        // Only the main button (a finger, a left click) holds; a right click is the context menu.
+        if (event.button !== 0) return;
+        down.current = true;
         timer.current = window.setTimeout(() => {
           timer.current = null;
           fired.current = true;
@@ -265,9 +270,11 @@ function useLongPress(onLong: (line: KitchenLineView) => void) {
       onPointerCancel: stop,
       onContextMenu: (event: { preventDefault: () => void }) => {
         event.preventDefault();
-        stop();
-        // No click follows a context menu, so the next tap is a plain "hecho" again.
-        fired.current = false;
+        // A finger held down (Android sends a context menu on a long press too): the click a
+        // browser may send when it lifts is swallowed. A right click sends no click after it.
+        fired.current = down.current;
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        timer.current = null;
         onLong(line);
       },
     }),
