@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Order, OrderEvent, OrderLine } from '@tamal/api-client';
+import type { Order, OrderEvent, OrderLine, Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { AGUA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import {
@@ -22,6 +22,7 @@ import {
   releasedOverALine,
   releaseOrder,
 } from './release';
+import { addPayment } from './paymentDocs';
 import { countsAsTicket } from './shiftRules';
 
 /**
@@ -33,6 +34,7 @@ interface Ops {
   add?: string[];
   send?: string[];
   cancel?: boolean;
+  pay?: boolean;
 }
 interface RawOrder {
   lines?: { void?: boolean; sent?: boolean }[];
@@ -54,7 +56,13 @@ const spec = JSON.parse(
     name: string;
     a: Ops;
     b: Ops | null;
-    expect: { status: string; live: string[]; flags: string[]; ticket: boolean };
+    expect: {
+      status: string;
+      live: string[];
+      flags: string[];
+      ticket: boolean;
+      over_a_line?: boolean;
+    };
   }[];
   can_release: { name: string; order: RawOrder; auto: boolean; menu: boolean }[];
 };
@@ -63,6 +71,7 @@ const LOCATION = { id: LOCATION_ID, timezone: 'America/Mexico_City', business_da
 const T = Date.parse('2026-12-13T18:00:00Z');
 const TABLE = { id: id(401), label: '5' };
 const STATION = id(700);
+const SHIFT = id(800);
 const tablet = (device: number, offset: number): Actor => ({
   by: id(300),
   deviceId: id(900 + device),
@@ -99,6 +108,15 @@ function run(order: Order, ops: Ops, names: Map<string, string>, device: number)
   for (const name of ops.remove ?? []) {
     next = removeLine(next, names.get(name) ?? '', tablet(device, 12));
   }
+  if (ops.pay === true) {
+    const checkId = next.checks[0]?.id ?? '';
+    next = addPayment(
+      next,
+      { checkId, method: 'card', amount: 1000, tip: 0 },
+      tablet(device, 12),
+      SHIFT,
+    );
+  }
   if (ops.cancel === true) {
     next = cancelOrder(
       next,
@@ -131,6 +149,7 @@ function union(a: Order, b: Order): Order {
     cancelled_at: ended.cancelled_at ?? null,
     lines: [...lines.values()],
     events: byId<OrderEvent>(a.events ?? [], b.events ?? []),
+    payments: byId<Payment>(a.payments ?? [], b.payments ?? []),
   };
 }
 
@@ -142,7 +161,9 @@ describe('the shared vectors: what another tablet did meanwhile', () => {
       const merged = c.b === null ? a : union(a, run(order, c.b, names, 2));
       expect(merged.status).toBe(c.expect.status);
       expect(live(merged).sort()).toEqual(c.expect.live.map((n) => names.get(n)).sort());
-      expect(releasedOverALine(merged)).toBe(c.expect.flags.includes('sync_conflict'));
+      expect(releasedOverALine(merged)).toBe(
+        c.expect.over_a_line ?? c.expect.flags.includes('sync_conflict'),
+      );
       // The corte and the day's sales: a release nothing came of is no cancelled ticket.
       expect(countsAsTicket(merged)).toBe(c.expect.ticket);
     });

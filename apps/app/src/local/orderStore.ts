@@ -200,7 +200,8 @@ export interface OrderCommands {
    * A line nobody sent, taken off the order. `free` (#1922, proposed, "liberar-mesa"): when it
    * was the last dish of a table's bill nothing came of and the waiter set nothing else on it
    * (`release.freesItself`), the table is freed in the same save (the bill is cancelled as a
-   * release). Left out: the bill stays open, as for the 5 s Deshacer of a dish just added.
+   * release); the trash and the 5 s Deshacer of a dish just added pass it. Left out: the bill
+   * stays open.
    */
   removeDish(orderId: string, lineId: string, options?: { free?: boolean }): Promise<Order>;
   /**

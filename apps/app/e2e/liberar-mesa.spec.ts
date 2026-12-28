@@ -97,6 +97,31 @@ test.describe('a table opened by mistake goes back to free (#1922)', () => {
     await expect(ticket(page).getByText(dish)).toBeVisible();
   });
 
+  test('a dish tapped while the trash saves goes on a new bill the screen shows, once', async ({
+    page,
+  }) => {
+    const { label, dish } = await tablet(page);
+    await addOne(page, label, dish);
+    // The trash and the dish in one go, before the trash is saved: the swap of a wrong dish.
+    const trash = await quitar(page, dish).elementHandle();
+    const face = await menu(page)
+      .getByRole('button', { name: new RegExp(dish) })
+      .elementHandle();
+    await page.evaluate(
+      ([a, b]) => {
+        (a as HTMLElement).click();
+        (b as HTMLElement).click();
+      },
+      [trash, face],
+    );
+    await expect(page.locator('.pos-order-head .pos-folio')).toBeVisible();
+    await expect(ticket(page).getByRole('button', { name: `Quitar ${dish}` })).toHaveCount(1);
+    await expect(page.getByTestId('order-total')).toHaveText('$40.00');
+    // The table is taken again: nothing to undo, and no "liberada" notice over the new bill.
+    await expect(released(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+  });
+
   test('guests counted keep the table open; "Liberar mesa" on its menu frees it', async ({
     page,
   }) => {

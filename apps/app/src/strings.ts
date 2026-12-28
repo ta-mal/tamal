@@ -1587,7 +1587,7 @@ export const S = {
       done: (title: string) => `${title} liberada.`,
       overTitle: 'Otra tablet liberó esta mesa',
       overBody:
-        'Tu platillo quedó en una cuenta ya liberada y un gerente lo revisará. Si los clientes siguen en la mesa, avisa al gerente antes de volver a pedirlo, para que cocina no lo prepare dos veces.',
+        'Tu platillo quedó en una cuenta ya liberada y un gerente lo revisará. Si los clientes siguen en la mesa, avisa al gerente antes de volver a pedirlo.',
     },
     // DECISION (proposed, 2026-12-16, #168): cancelling a whole check. One tap when nothing was
     // sent or paid; otherwise a reason, an optional note and a manager's PIN. It stays on the trail.

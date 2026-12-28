@@ -15,7 +15,20 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from pos_documents import CTX, ITEMS, MANAGER, STAFF, WAITER, at, edit, event, line, order, uid
+from pos_documents import (
+    CTX,
+    ITEMS,
+    MANAGER,
+    STAFF,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    uid,
+)
 
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushOutcome
@@ -79,6 +92,8 @@ def _device_b(ops: dict[str, Any]) -> p.Order:
         document = edit(document, 23, lines=lines, events=events)
     if removed := ops.get("remove"):
         document = _removed(document, removed, 24)
+    if ops.get("pay"):
+        document = edit(document, 24, payments=[payment(70, 1000, t=24, device=2)])
     if ops.get("cancel"):
         cancelled = event(61, "cancelled", t=25, device=2, cycle=0)
         cancelled = cancelled.model_copy(update={"reason_code": "opened_by_mistake"})
@@ -119,7 +134,8 @@ def test_vectors_end_the_same_in_either_order_of_arrival(case: dict[str, Any]) -
         # Every line any tablet made is kept, by id.
         assert {x.id for x in document.lines} >= {x.id for d in arrival for x in d.lines}
         assert sorted(f.value for f in flags) == expect["flags"]
-        assert released_over_a_line(document) == ("sync_conflict" in expect["flags"])
+        over = expect.get("over_a_line", "sync_conflict" in expect["flags"])
+        assert released_over_a_line(document) == over
         # The corte and the day's sales: a release nothing came of is no cancelled ticket.
         assert counts_as_ticket(document) == expect["ticket"]
 

@@ -235,15 +235,6 @@ export function OrderScreen({
   // #1922: the last dish this screen took off freed the table (a release of this tablet's, of a
   // bill the screen saw open): it turns into the free table again, with Deshacer.
   const releasedHere = order !== null && sawOpen.current ? releasedOn(order, pos?.deviceId) : null;
-  useEffect(() => {
-    if (releasedHere === null || order?.table_id == null) return;
-    onReleased?.({
-      title: orderTitle(order),
-      tableId: order.table_id,
-      tableLabel: order.table_label ?? null,
-      dishes: undoDishes(order, releasedHere),
-    });
-  }, [releasedHere, order, onReleased]);
   const paidHere = useRef(false);
   // The order as this screen last saw it open (#1128).
   const lastOpen = useRef<Order | null>(null);
@@ -305,6 +296,19 @@ export function OrderScreen({
       });
     },
   );
+  // #1922: told once nothing this screen asked is still saving. A dish tapped while the trash was
+  // saving goes on a new bill of the table (`add`), and the screen follows it there: turning
+  // into the free table first would hide that bill and invite the same dish again.
+  const { saving } = actions;
+  useEffect(() => {
+    if (saving || releasedHere === null || order?.table_id == null) return;
+    onReleased?.({
+      title: orderTitle(order),
+      tableId: order.table_id,
+      tableLabel: order.table_label ?? null,
+      dishes: undoDishes(order, releasedHere),
+    });
+  }, [saving, releasedHere, order, onReleased]);
   const stations = useStations();
   // Send only some (design 5.3): the dishes the waiter holds back stay unsent. #1714: the hold is
   // the line's own (`held`), saved with the order, so it is there when the table is opened again.

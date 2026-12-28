@@ -17,6 +17,8 @@ import type { DishInput } from './orderStore';
 /** The reason the release's `cancelled` event gives, as the one-tap "Cancelar cuenta" does. */
 export const RELEASE_REASON = 'opened_by_mistake';
 
+const MAX_CYCLE = 9999;
+
 const counts = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
 
 /** A `cancelled` event a tablet made to free the table, approved by nobody. */
@@ -27,7 +29,10 @@ export function isRelease(event: OrderEvent): boolean {
 /** The cycle an event names in `data.cycle`: a whole number, else none (an old tablet's). */
 function cycleOf(event: OrderEvent): number | null {
   const cycle = event.data?.cycle;
-  return typeof cycle === 'number' && Number.isInteger(cycle) && cycle >= 0 ? cycle : null;
+  // The server's `event_cycle`: a whole number from 0 to its `MAX_COUNT` (9999).
+  return typeof cycle === 'number' && Number.isInteger(cycle) && cycle >= 0 && cycle <= MAX_CYCLE
+    ? cycle
+    : null;
 }
 
 /** The order's cycle: its `reopen_count`, or the highest a `reopened` event started. */
