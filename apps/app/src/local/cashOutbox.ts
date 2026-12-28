@@ -70,7 +70,33 @@ async function count(db: LocalDb, select: string, locationId: string): Promise<n
   return Number(rows[0]?.n ?? 0);
 }
 
-async function take(db: LocalDb, locationId: string): Promise<Taken> {
+/**
+ * #1810 review (proposed): the shifts the waiting orders' change corrections name
+ * (`data.shift_id` of a `change_corrected` event). `pushOutbox` sends the closes of these shifts
+ * after the orders: the server marks a cashier's own correction that reaches it once it holds
+ * the shift closed, so one made before the close must get there first.
+ */
+export async function shiftsAwaitingFixes(
+  db: LocalDb,
+  locationId: string,
+): Promise<ReadonlySet<string>> {
+  const rows = await db.query(
+    `SELECT DISTINCT json_extract(e.value, '$.data.shift_id') AS shift_id
+       FROM order_pending p
+       JOIN pos_order o ON o.id = p.order_id, json_each(o.doc, '$.events') AS e
+      WHERE p.refused IS NULL AND json_extract(o.doc, '$.location_id') = ?
+        AND json_extract(e.value, '$.kind') = 'change_corrected'`,
+    [locationId],
+  );
+  return new Set(rows.map((r) => r.shift_id).filter((id): id is string => typeof id === 'string'));
+}
+
+/** A closed shift of `hold` waits, with its movements (the server takes a shift before them). */
+async function take(
+  db: LocalDb,
+  locationId: string,
+  hold: ReadonlySet<string> = new Set(),
+): Promise<Taken> {
   const shifts = await db.query(`${SHIFTS} ORDER BY p.queued_at, p.shift_id LIMIT ?`, [
     locationId,
     MAX_SHIFTS_IN_A_PUSH,
@@ -80,9 +106,18 @@ async function take(db: LocalDb, locationId: string): Promise<Taken> {
     locationId,
     MAX_MOVEMENTS_IN_A_PUSH,
   ]);
+  const held = new Set(
+    shifts
+      .filter((r) => hold.has(String(r.id)) && (JSON.parse(String(r.doc)) as Shift).close != null)
+      .map((r) => String(r.id)),
+  );
   return {
-    shifts: shifts.map((r) => ({ id: String(r.id), rev: Number(r.rev), doc: String(r.doc) })),
-    movements: movements.map((r) => ({ id: String(r.id), doc: String(r.doc) })),
+    shifts: shifts
+      .filter((r) => !held.has(String(r.id)))
+      .map((r) => ({ id: String(r.id), rev: Number(r.rev), doc: String(r.doc) })),
+    movements: movements
+      .filter((r) => !held.has((JSON.parse(String(r.doc)) as CashMovement).shift_id))
+      .map((r) => ({ id: String(r.id), doc: String(r.doc) })),
     totalShifts: await count(db, SHIFTS, locationId),
     totalMovements: await count(db, MOVEMENTS, locationId),
   };
@@ -94,13 +129,17 @@ const fingerprint = (t: Taken): string =>
     ...t.movements.map((m) => `m:${m.id}:${m.doc}`),
   ]);
 
-/** The next cash push, or null when nothing of this location waits. */
+/**
+ * The next cash push, or null when nothing of this location waits. `hold`: shifts whose close
+ * waits for the orders (`shiftsAwaitingFixes`).
+ */
 export async function nextCashBatch(
   db: LocalDb,
   locationId: string,
   nowMs: number,
+  hold: ReadonlySet<string> = new Set(),
 ): Promise<CashBatch | null> {
-  const taken = await take(db, locationId);
+  const taken = await take(db, locationId, hold);
   if (taken.shifts.length === 0 && taken.movements.length === 0) return null;
   const digest = fingerprint(taken);
   const [held] = await db.query(`SELECT key, digest FROM cash_batch`);
