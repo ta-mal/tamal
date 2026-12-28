@@ -31,6 +31,7 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { doneButtonClasses } from './doneButtons';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -224,7 +225,7 @@ export function PaySheet({
             {left > 0 && (
               <button
                 type="button"
-                className="btn btn-outline btn-pos"
+                className={doneButtonClasses(left).rest}
                 onClick={() => {
                   setDone(null);
                   setRound((n) => n + 1);
@@ -246,7 +247,7 @@ export function PaySheet({
                 } else setUndone(payment.id);
               }}
             />
-            <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={finish}>
+            <button type="button" className={doneButtonClasses(left).finish} onClick={finish}>
               {T.finish}
             </button>
           </>

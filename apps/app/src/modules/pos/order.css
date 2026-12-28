@@ -1367,6 +1367,9 @@
   height: 16px;
   color: var(--success, var(--foreground));
 }
+.pos-all-sent.is-pending .icon {
+  color: var(--warning, var(--muted-foreground));
+}
 .pos-send-note {
   margin: 0 0 8px;
   padding: 10px 12px;

@@ -26,7 +26,8 @@ import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
-import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
+import { hasSeenFloor, peekFloorOrder, useLocalFloor, useSyncState } from '../../../local/store';
+import { sendPending } from './sendPending';
 import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
 import { lineOrigins } from '../../../local/lineOrigins';
@@ -210,6 +211,9 @@ export function OrderScreen({
   const refunds = useQrRefunds(order);
   // #1592: a payment being reversed whose tip a cashier already paid a waiter
   const tipPaidOut = useTipPaidOut(order, reversing?.id ?? null);
+  // TM-1895: no internet or unsent changes: the ticket never says "Todo enviado".
+  const syncState = useSyncState();
+  const pending = sendPending(syncState, Date.now());
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
@@ -1289,6 +1293,7 @@ export function OrderScreen({
           sendTo={sendTo}
           // The bill sheet says it itself while it is open.
           sendNote={billing === null ? actions.sendNote : null}
+          pending={pending}
           offer={
             <RerouteOffer
               failures={actions.failures}

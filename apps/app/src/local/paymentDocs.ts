@@ -67,6 +67,8 @@ export function cardReference(text: string | null | undefined): string | null {
 }
 
 const TRANSFER_REFERENCE_MAX = 30;
+/** A SPEI tracking key is much longer; 4 only catches a slip of the finger (TM-1895). */
+const TRANSFER_REFERENCE_MIN = 4;
 
 function luhnValid(digits: string): boolean {
   let sum = 0;
@@ -133,7 +135,8 @@ function holdsAccountNumber(text: string): boolean {
  */
 export function transferReference(text: string | null | undefined): string | null {
   const clean = (text ?? '').normalize('NFKC').trim();
-  if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
+  // TM-1895: at least 4 characters: one letter typed by mistake never closes the sale.
+  if (clean.length < TRANSFER_REFERENCE_MIN || clean.length > TRANSFER_REFERENCE_MAX) return null;
   if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
   if (holdsAccountNumber(clean)) return null;
   return clean;

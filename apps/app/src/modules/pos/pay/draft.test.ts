@@ -137,6 +137,18 @@ describe('what the cashier typed, read as a payment', () => {
     ).toMatchObject({ ok: false, problem: 'reference_bad' });
   });
 
+  // TM-1895 (waiter loop r66): a one-character key asks again, in the same words as no key.
+  it('a transfer key under 4 characters asks again', () => {
+    expect(readDraft(form({ method: 'transfer', reference: 'A' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
+    expect(readDraft(form({ method: 'transfer', reference: 'AB1' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
+  });
+
   it('a transfer needs its tracking key, takes a tip and has no change', () => {
     expect(readDraft(form({ method: 'transfer', reference: ' ' }), CHECK)).toMatchObject({
       ok: false,
