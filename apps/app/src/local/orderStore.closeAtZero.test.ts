@@ -7,6 +7,8 @@ import { applySnapshot } from './apply';
 import { canCloseAtZero, closeAtZero } from './closeAtZero';
 import { ANA, GRINGA, id, LOCATION_ID, shiftOf, snapshotOf } from './fixtures.testing';
 import { createOrderCommands, PosError } from './orderStore';
+import { messageOf } from '../modules/pos/useOrderActions';
+import { S } from '../strings';
 import { readOrder } from './queries';
 import { localShiftReport } from './shiftReport';
 
@@ -140,7 +142,9 @@ describe('Cerrar cuenta · $0.00 (#1854)', () => {
     try {
       closeAtZero(paying, actor);
     } catch (failure: unknown) {
-      expect((failure as PosError).code).toBe('qr_in_progress');
+      expect((failure as PosError).code).toBe('zero_close_qr');
+      expect(messageOf(failure)).toBe(S.pos.errors.zero_close_qr);
+      expect(messageOf(failure)).toContain('cierra la cuenta');
     }
     // once the hold has passed, the bill closes
     expect(closeAtZero(paying, { ...actor, now: now + 700_000 }).status).toBe('closed');

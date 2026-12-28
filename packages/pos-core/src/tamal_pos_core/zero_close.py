@@ -12,7 +12,9 @@ the usual one.
   (`zero_closers`, read by `flags`).
 - `missed_by_zero_close`: a bill stored closed with no payment standing that holds a line that
   counts named by no such event: a dish another tablet added while it was closed at $0.00, or a
-  close with no payment that names nothing (an older tablet). It is stored as merged, never
+  close with no payment that names nothing (an older tablet), or more different named lists than
+  the bill's reopenings plus one (a second close naming a dish added after the first; a
+  reopening counts once per cycle, never a "Deshacer cobro"). It is stored as merged, never
   refused, and is `sync_conflict` for a person (`flags.needs_a_person`): under a whole-bill
   100 % discount the new dish is free too, so `due` alone never shows it. Pure, read from the
   merged document (events are a union by id), so any order of arrival ends the same.
@@ -25,6 +27,7 @@ from uuid import UUID
 
 from tamal_contracts.money import counts
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
+from tamal_pos_core.undo_charge import undo_charge_of
 
 ZERO_CLOSE_LINES = "line_ids"
 """The key of a $0.00 close's `closed` event `data` that names the lines it saw."""
@@ -75,7 +78,8 @@ def zero_closers(order: Order) -> list[UUID]:
 
 def missed_by_zero_close(order: Order) -> bool:
     """Stored closed with no payment standing, and a line that counts is named by no $0.00
-    close of the order: a person looks (`sync_conflict`)."""
+    close of the order, or its $0.00 closes name more different lists than its reopenings plus
+    one: a person looks (`sync_conflict`)."""
     if order.status is not OrderStatus.closed or _paid(order):
         return False
     lists = {named for event in order.events if (named := zero_close_lines(event)) is not None}
@@ -84,7 +88,18 @@ def missed_by_zero_close(order: Order) -> bool:
     # close the same bill name the same dishes; a reopening and a new close may name more.
     # Counts, never clocks, so any order of arrival reads the same. A tampered tablet can still
     # name a dish it has yet to add in its one close: its limit is the PIN the 100 % needed.
-    reopenings = sum(1 for event in order.events if event.kind is OrderEventKind.reopened)
+    # A reopening counts once per cycle (two tablets may send the same one), and never the
+    # `reopened` half of a "Deshacer cobro" (#1287), which needs no PIN: a charge and its undo
+    # would otherwise buy a second list. Not read by clocks either: a PIN-proven reopening of an
+    # earlier, paid cycle still allows one more list (written down in contract 03 section 5.2).
+    undo = undo_charge_of(order).events
+    reopenings = len(
+        {
+            event.data.get("cycle", str(event.id))
+            for event in order.events
+            if event.kind is OrderEventKind.reopened and event.id not in undo
+        }
+    )
     if len(lists) > reopenings + 1:
         return True
     seen: set[UUID] = set().union(*lists)

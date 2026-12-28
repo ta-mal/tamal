@@ -586,7 +586,8 @@ class OrderEventKind(StrEnum):
     # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
     # `permission_missing` without it). A bill stored closed with no payment standing that holds
     # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
-    # such events name more different lists than its `reopened` events plus one, is
+    # such events name more different lists than its reopenings plus one (once per cycle, never
+    # a "Deshacer cobro"), is
     # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"

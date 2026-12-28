@@ -44,6 +44,7 @@ from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.undo_charge import undo_charge_of
 from tamal_pos_core.zero_close import closes_at_zero, missed_by_zero_close
 
 VECTORS = json.loads(
@@ -280,3 +281,52 @@ def test_a_second_close_at_zero_naming_a_later_dish_is_for_a_person() -> None:
         seen=[x.id for x in later.lines],
     )
     assert not missed_by_zero_close(honest)
+
+
+def _later_dish_closed_again(reopenings: list[p.OrderEvent], **more: Any) -> p.Order:
+    """A staff meal closed at $0.00 naming its one dish at second 10; then a dish added at 11,
+    the `reopenings` (and `more`), and a second $0.00 close at 16 naming both dishes."""
+    staff_meal = _bill(VECTORS["cases"][0])
+    first = _closed(staff_meal, 10, device=1, seen=[x.id for x in staff_meal.lines])
+    dish = line(2, 4500, t=11, device=1).model_copy(update={"sent_at": at(11)})
+    later = edit(first, 11, lines=[*first.lines, dish])
+    reopened = edit(
+        later,
+        15,
+        events=[*later.events, *reopenings],
+        reopen_count=len(reopenings),
+        **more,
+    )
+    return _closed(reopened, 16, device=2, seen=[x.id for x in reopened.lines])
+
+
+def test_a_deshacer_cobro_reopening_never_lets_a_second_close_name_a_later_dish() -> None:
+    """Security review round 2: a 1-centavo cash charge closing the bill and its "Deshacer cobro"
+    (a reversal and a `reopened` event of the same instant, no PIN) must not count as the
+    reopening that lets a second $0.00 close name a dish added after the first."""
+    charge = payment(1, 1, t=12, method="cash", device=1)
+    plain_close = event(83, "closed", t=12, by=CASHIER)
+    back = reversal(15, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    undo = event(84, "reopened", t=15, by=CASHIER, cycle=1).model_copy(
+        update={"reason_code": "undo_charge", "data": {"cycle": 1, "payment_id": str(charge.id)}}
+    )
+    tampered = _later_dish_closed_again(
+        [plain_close, undo], payments=[charge.model_copy(update={"reversal": back})]
+    )
+    assert undo.id in undo_charge_of(tampered).events  # it reads as the charger's undo
+    assert tampered.status is p.OrderStatus.closed and tampered.totals.due == 0
+    assert missed_by_zero_close(tampered)
+
+
+def test_one_reopening_sent_by_two_tablets_counts_once() -> None:
+    """Skeptic review round 2: the same cycle's reopening from two tablets is one reopening."""
+    twice = [
+        event(85, "reopened", t=13, by=MANAGER, authorized_by=MANAGER, cycle=1, device=d)
+        for d in (1, 2)
+    ]
+    # the two closes name different dishes and there is one reopening: nothing more to look at
+    assert not missed_by_zero_close(_later_dish_closed_again(twice[:1]))
+    # three different lists, one cycle reopened (twice over): a person looks
+    again = _later_dish_closed_again(twice)
+    third = _closed(again, 17, device=3, seen=[again.lines[-1].id])  # only the later dish
+    assert missed_by_zero_close(third)

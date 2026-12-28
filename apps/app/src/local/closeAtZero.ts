@@ -41,7 +41,7 @@ export function closeAtZero(order: Order, actor: Actor): Order {
   // as `closeIfPaid` and `cancelOrder` refuse too. Kept out of `canCloseAtZero` (the shared rule):
   // the hold is a fact of the moment, read on the server's clock.
   if (activeQrCheckouts(order, actor.now).length > 0) {
-    throw new PosError('qr_in_progress', `order ${order.folio} has a guest paying by QR`);
+    throw new PosError('zero_close_qr', `order ${order.folio} has a guest paying by QR`);
   }
   const at = instantOf(actor.now);
   const lineIds = (order.lines ?? []).filter(counts).map((l) => l.id);

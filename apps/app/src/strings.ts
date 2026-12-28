@@ -2417,6 +2417,11 @@ export const S = {
       // DECISION (proposed, 2026-12-18, #1036): a guest paying by QR is its own refusal.
       qr_in_progress:
         'Un invitado está pagando por QR. Espera a que termine y luego cancela la cuenta.',
+      // DECISION (proposed, recommended default (waiter loop r58), #1854): "Cerrar cuenta ·
+      // $0.00" refused, in its own words.
+      zero_close_qr:
+        'Un invitado está pagando por QR. Espera a que termine; si su pago no pasa, cierra la cuenta.',
+      not_free: 'Esta cuenta ya no está en $0.00. Revísala y cóbrala.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
