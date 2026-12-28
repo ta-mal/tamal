@@ -111,6 +111,32 @@ describe('Cocina: a dish sent after it ran out (#1626)', () => {
     ]);
   });
 
+  // #1903 round 1: Cocina reads the waiter's rule, so "Avisar al mesero" never says a tablet shows
+  // a mark it does not: not on an order no longer open (Cocina lists closed ones for a day), nor
+  // on a dish the waiter served with no "Listo".
+  it('a closed order is never marked (#1903)', async () => {
+    const { order, now } = await sentOrder();
+    const closed: Order = { ...order, status: 'closed' };
+    expect(marks(closed, TACO_OUT, now).map(([, out]) => out)).toEqual([false, false]);
+  });
+
+  it('a dish the waiter already served is never marked (#1903)', async () => {
+    const { order, now } = await sentOrder();
+    const taco = (order.lines ?? []).find((l) => l.menu_item_id === TACO.id);
+    const served = {
+      id: id(8902),
+      kind: 'served',
+      at: new Date(now - 500).toISOString(),
+      by: ANA.id,
+      data: { line_ids: [taco?.id ?? ''] },
+    } as unknown as NonNullable<Order['events']>[number];
+    const done: Order = { ...order, events: [...(order.events ?? []), served] };
+    expect(marks(done, TACO_OUT, now)).toEqual([
+      ['Taco al pastor', false],
+      ['Agua de horchata', false],
+    ]);
+  });
+
   it('a dish back on the menu is not marked, flag or not', async () => {
     const { order, now } = await sentOrder();
     const flagged: Order = { ...order, flags: ['sold_out_sent'] };

@@ -14,7 +14,10 @@ interface Props {
  * that ran out before the kitchen finished it, "Agotado: ofrece otra cosa" with one tap to
  * replace it or to take it off. A person the screen gives no handler reads the words alone.
  */
-export function SoldOutSentRow({ line, onSwap, onDrop }: Props) {
+export function SoldOutSentRow({ line, onSwap: swapHandler, onDrop }: Props) {
+  // A dish several checks share (#1618) has no one check for the new dish: only "Quitar"; the
+  // waiter adds the new dish and shares it as any other.
+  const onSwap = (line.share_check_ids ?? []).length > 0 ? undefined : swapHandler;
   return (
     <div className="pos-tline-out is-sent-out" data-testid="sold-out-sent">
       <span className="pos-sent-out-words">{S.pos.ticket.soldOutSent}</span>

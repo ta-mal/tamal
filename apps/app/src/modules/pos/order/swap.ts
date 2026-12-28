@@ -1,4 +1,5 @@
 import type { LineAllergy, MenuItem, OrderLine } from '@tamal/api-client';
+import type { DishInput } from '../../../local/orderStore';
 import { wholeQty } from './lines';
 import type { GroupRule } from './modifiers';
 
@@ -20,6 +21,41 @@ export function replacementOf(line: OrderLine): {
     allergy: line.allergy ?? null,
     seat: line.seat ?? null,
   };
+}
+
+/** What the new dish is added with: `addDish`'s input apart from the dish. */
+export type ReplacementInput = Omit<DishInput, 'menuItemId'>;
+
+/**
+ * #1903 "Cambiar" on a sent dish that ran out: the input the new dish is added with, once the old
+ * one is voided. `chosen` is what was picked for the new dish (its options; from its sheet when it
+ * asks: a required group, a weight, an open price). The old dish's note and allergy mark stay
+ * unless the sheet set its own; its seat and its check stay (a split by dish bills the new dish
+ * where the old one was, never on the check lit on the strip); a count stays at the units voided
+ * (the whole line unless the void took fewer), except for a weight or an open price, which the
+ * sheet typed.
+ */
+export function sentReplacement(
+  old: OrderLine,
+  item: MenuItem,
+  chosen: ReplacementInput,
+  voidedUnits?: number,
+): ReplacementInput {
+  const kept = replacementOf(old);
+  const typed = item.sold_by_weight === true || item.open_price === true;
+  const units = kept.qty === undefined ? undefined : (voidedUnits ?? kept.qty);
+  const qty = typed ? chosen.qty : (units ?? chosen.qty);
+  const input: ReplacementInput = {
+    ...chosen,
+    note: chosen.note != null && chosen.note !== '' ? chosen.note : kept.note,
+    allergy: chosen.allergy ?? kept.allergy,
+    seat: kept.seat,
+    // Only a split by dish reads it (`placeNewDish`); a check no longer open falls back there.
+    checkId: old.check_id,
+  };
+  if (qty === undefined) delete input.qty;
+  else input.qty = qty;
+  return input;
 }
 
 /**

@@ -16,6 +16,7 @@ import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs'
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
 import { type Replacements, replacementsOf } from './remakeReplaces';
+import { soldOutSentLines } from './soldOutSent';
 
 /**
  * The Cocina screen (TM-1407): the tickets a station was sent, and the "Listo" that clears one.
@@ -460,8 +461,11 @@ export function kitchenTickets(
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     // #1903 (proposed, recommended default "avisar-meseros"): a dish agotado on the menu now that
     // the kitchen has not finished cannot be made, sent before the mark or after it (#1626's
-    // `sold_out_sent`, which managers still see); the waiter's tablet derives the same mark.
-    const soldOutOf = (line: OrderLine) => soldOutItems.has(line.menu_item_id);
+    // `sold_out_sent`, which managers still see). The one rule the waiter's tablet reads too
+    // (`soldOutSentLines`: an open order, no counted "Listo" or "Lista para servir"), so Cocina
+    // never says "Agotado" of a dish a closed order or a served dish holds.
+    const marked = new Set(soldOutSentLines(order, soldOutItems, kitchen).map((line) => line.id));
+    const soldOutOf = (line: OrderLine) => marked.has(line.id);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));

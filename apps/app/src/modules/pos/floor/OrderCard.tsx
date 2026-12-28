@@ -24,6 +24,8 @@ interface OrderCardProps {
   summary?: string | undefined;
   /** #1649: "13:40", when the guest comes for a take-out for later; left out: none. */
   pickup?: string | null | undefined;
+  /** #1903: the sent dishes that ran out before the kitchen finished them; left out: none. */
+  outDishes?: readonly string[] | undefined;
 }
 
 /**
@@ -39,6 +41,7 @@ export const OrderCard = memo(function OrderCard({
   wait,
   summary,
   pickup,
+  outDishes,
 }: OrderCardProps) {
   const stage = stageOf(order, now);
   const minutes = minutesOpen(order, now);
@@ -86,6 +89,12 @@ export const OrderCard = memo(function OrderCard({
           <span className="pos-pill is-ready pos-card-ready" data-testid="card-kitchen-ready">
             <Icon name="check" />
             {S.pos.kitchen.readyTakeout}
+          </span>
+        )}
+        {outDishes !== undefined && outDishes.length > 0 && (
+          // #1903: a take-out's dish that will not come, in red like a table's tile.
+          <span className="pos-table-out" data-testid="card-sold-out">
+            {S.pos.floor.soldOut(outDishes)}
           </span>
         )}
       </span>

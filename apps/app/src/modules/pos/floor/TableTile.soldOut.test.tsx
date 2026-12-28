@@ -2,6 +2,7 @@ import type { Order, OrderEvent } from '@tamal/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { id } from '../../../local/fixtures.testing';
+import { OrderCard } from './OrderCard';
 import { lineOf, MINUTE, openOrderOf, T0_MS } from './orders.testing';
 import { TableTile } from './TableTile';
 
@@ -58,5 +59,32 @@ describe('the tile of a table whose sent dish ran out (#1903)', () => {
     const gringa = lineOf(2, 'Gringa', 6500, { menu_item_id: id(602), sent_at: at(6) });
     const two = openOrderOf(1, { table: TABLE, lines: [sentPozole, gringa] });
     expect(tile(two, new Set([POZOLE, id(602)]))).toContain('Agotado: Pozole y 1 más');
+  });
+});
+
+// #1903 round 1: a take-out has no tile; its card on Mesas says it the same way, so Cocina's
+// "Las tablets ya muestran…" is true for it too.
+describe('the card of a take-out whose sent dish ran out (#1903)', () => {
+  const takeout = openOrderOf(2, { channel: 'takeout', lines: [sentPozole] });
+  const card = (outDishes?: readonly string[]) =>
+    renderToStaticMarkup(
+      <OrderCard
+        order={takeout}
+        now={T0_MS + 20 * MINUTE}
+        who={() => 'Ana'}
+        onOpen={() => undefined}
+        outDishes={outDishes}
+      />,
+    );
+
+  it('says "Agotado: Pozole" in red', () => {
+    const markup = card(['Pozole']);
+    expect(markup).toContain('data-testid="card-sold-out"');
+    expect(markup).toContain('Agotado: Pozole');
+  });
+
+  it('says nothing with no dish out', () => {
+    expect(card([])).not.toContain('card-sold-out');
+    expect(card()).not.toContain('card-sold-out');
   });
 });

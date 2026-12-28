@@ -76,7 +76,7 @@ import { usePayAsk } from './usePayAsk';
 import { ClosedAccount } from './ClosedAccount';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
-import { replacementOf, swapOptions } from './swap';
+import { type ReplacementInput, sentReplacement, swapOptions } from './swap';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
 import { SeatStrip } from './SeatStrip';
@@ -414,6 +414,11 @@ export function OrderScreen({
   const [swappingSent, setSwappingSent] = useState<OrderLine | null>(null);
   // #1903: the void sheet is open from "Quitar" or "Cambiar" on a sent dish that ran out.
   const [voidOut, setVoidOut] = useState(false);
+  // #1903: the dish picked to replace it, added only once the old one's void stands.
+  const [pendingSwap, setPendingSwap] = useState<{
+    item: MenuItem;
+    chosen: ReplacementInput;
+  } | null>(null);
   const swapName =
     swappingSent !== null
       ? swappingSent.name
@@ -693,10 +698,11 @@ export function OrderScreen({
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
       const seats = seatsOf(order, guestState.target, seatNow);
-      // #1903: "Cambiar" on a sent dish that ran out: this dish is added in its place (its count,
-      // note, allergy, seat and the options it also offers), then the old one's void sheet opens.
-      // A sent line is never rewritten: the void follows its own rules (a manager's PIN unless
-      // the person may void).
+      // #1903: "Cambiar" on a sent dish that ran out: the old one's void sheet opens, and once
+      // the void stands this dish is added in its place (`sentReplacement`: its count, note,
+      // allergy, seat, check and the options it also offers). Closing the sheet adds nothing. A
+      // sent line is never rewritten: the void follows its own rules (a manager's PIN unless the
+      // person may void).
       if (swappingSent !== null) {
         const old = swappingSent;
         setSwappingSent(null);
@@ -712,7 +718,7 @@ export function OrderScreen({
               : { mode: 'face' as const }),
           });
         } else {
-          actions.add(item, { ...replacementOf(old), options, ...checkFor(old.seat) }, false);
+          setPendingSwap({ item, chosen: { options } });
           setVoidOut(true);
           setVoiding(old);
         }
@@ -1646,11 +1652,25 @@ export function OrderScreen({
           weightItems={weightItems}
           preset={voidOut ? SOLD_OUT_VOID : undefined}
           onClose={() => {
+            // #1903: no void, no new dish: the old one stays on the bill with its red band, so
+            // the table is never charged for both.
+            pendingSwap?.chosen.priceApproval?.keys.proofKey.fill(0);
+            setPendingSwap(null);
             setVoiding(null);
             setVoidOut(false);
           }}
           onConfirm={async (input) => {
+            // A refused void rejects here: the sheet says why and stays, the new dish waits.
             await actions.voidSent(voiding, input);
+            if (pendingSwap !== null) {
+              // #1903: the new dish goes where the old one was (its seat, its check).
+              actions.add(
+                pendingSwap.item,
+                sentReplacement(voiding, pendingSwap.item, pendingSwap.chosen, input.qty),
+                false,
+              );
+            }
+            setPendingSwap(null);
             setVoiding(null);
             setVoidOut(false);
           }}
@@ -1713,8 +1733,8 @@ export function OrderScreen({
           if (chosen.swap !== undefined) {
             actions.swap(chosen.swap, chosen.item, choice);
           } else if (chosen.replacesSent !== undefined) {
-            // #1903: the dish that replaces a sent one that ran out, then the old one's void.
-            actions.add(chosen.item, { ...choice, ...checkFor(choice.seat) }, false);
+            // #1903: the old dish's void sheet first; the new one is added once the void stands.
+            setPendingSwap({ item: chosen.item, chosen: choice });
             setVoidOut(true);
             setVoiding(chosen.replacesSent);
           } else if (chosen.editing === undefined) {

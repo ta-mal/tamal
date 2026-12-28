@@ -47,8 +47,8 @@ export interface ItemSheetTarget {
   /** #1623: the sold-out row this dish takes the place of ("Cambiar"); a new dish on that row. */
   swap?: string;
   /**
-   * #1903: the sent dish that ran out this new dish replaces ("Cambiar" on a sent line): once it
-   * is added, the old one's void sheet opens.
+   * #1903: the sent dish that ran out this new dish replaces ("Cambiar" on a sent line): the old
+   * one's void sheet opens, and the new dish is added once that void stands.
    */
   replacesSent?: OrderLine;
   /** The order's guests and the seats its lines already use, for the seat chooser. */

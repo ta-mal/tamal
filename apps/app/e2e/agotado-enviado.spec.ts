@@ -18,9 +18,10 @@ import { addDish, voidedRows } from './ticket-helpers';
  * agotado on Cocina after a table already sent it. With no tap, the waiter's tablet shows it:
  * Cocina reads "AGOTADO" with "Avisar al mesero" on the ticket, the table's tile on Mesas says
  * "Agotado: <dish>", and the order line "Agotado: ofrece otra cosa". "Cambiar" then the new dish
- * (2 taps) puts the replacement on the order, keeping its note, and opens the old dish's void
- * with "Se acabó" chosen; a waiter's void of a sent dish still takes a manager's PIN (the rules
- * do not change). Every dish here is this test's own; the one marked agotado is put back.
+ * (2 taps) opens the old dish's void with "Se acabó" chosen; a waiter's void of a sent dish still
+ * takes a manager's PIN (the rules do not change). Once the void stands the replacement goes on,
+ * keeping the note; closing the sheet adds nothing. Every dish here is this test's own; the one
+ * marked agotado is put back.
  *
  * The brief said "Beto marks it": Beto is the demo's cashier, who has no `pos.sold_out`; the cook
  * (Chuy, round 68's cook) marks it from Cocina, as the waiter loop did.
@@ -145,7 +146,20 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     const face = menu(page).getByRole('button', { name: tinga });
     await expect(face).toBeVisible();
 
-    // Cambiar, then the dish: 2 taps put the Tinga on, with the Pozole's note.
+    // Cambiar, then the dish: 2 taps open the Pozole's void. The Tinga waits for the void, so
+    // closing the sheet leaves the bill as it was: never both dishes on it.
+    const sheet = page.getByRole('dialog', { name: `Anular ${pozole}` });
+    await out.getByTestId('swap-sent').click();
+    await expect(page.getByTestId('swap-pick')).toContainText(pozole);
+    await tapDish(face);
+    await expect(sheet).toBeVisible();
+    await expect(line(page, tinga)).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(line(page, tinga)).toHaveCount(0);
+    await expect(out).toBeVisible();
+
+    // Again, for real: Cambiar, then the dish (2 taps).
     let taps = 0;
     await out.getByTestId('swap-sent').click();
     taps += 1;
@@ -153,10 +167,8 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     await tapDish(face);
     taps += 1;
     expect(taps).toBe(2);
-    await expect(line(page, tinga)).toContainText('Sin cebolla');
 
     // The Pozole's void opens with "Se acabó" and "No, no se preparó" chosen: a manager's PIN.
-    const sheet = page.getByRole('dialog', { name: `Anular ${pozole}` });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole('radio', { name: 'Se acabó' })).toHaveAttribute(
       'aria-checked',
@@ -169,6 +181,8 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     await typePin(page, '1111');
     await expect(sheet).toHaveCount(0);
     await expect(await voidedRows(page)).toContainText(pozole);
+    // Once the void stands the Tinga is on, with the Pozole's note.
+    await expect(line(page, tinga)).toContainText('Sin cebolla');
     await expect(ticket(page).getByTestId('sold-out-sent')).toHaveCount(0);
     await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeEnabled();
     await leaveOrder(page);

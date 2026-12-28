@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useLocalCatalog, useVoidInfo } from '../../../local/orderStore';
 import { pickupClock } from '../../../local/pickupView';
+import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
@@ -418,6 +419,11 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
                     wait={takeoutKitchen(order, now, kitchenOptions)}
                     summary={dishSummary(order, catalog?.weightItems)}
                     pickup={pickupClock(order, timeZone)}
+                    outDishes={
+                      floor.soldOut === undefined
+                        ? undefined
+                        : soldOutSentDishes([order], floor.soldOut, floor.kitchen)
+                    }
                     onOpen={(chosen) => {
                       setPicked({ kind: 'order', orderId: chosen.id });
                     }}

@@ -5,6 +5,7 @@ import type { TicketRow } from './lines';
 
 // The staff list comes from the tablet's database: not what this test is about.
 vi.mock('../../../local/useKitchen', () => ({ useKitchenStaff: () => new Map() }));
+import { SoldOutSentRow } from './SoldOutSentRow';
 import { Ticket } from './Ticket';
 
 /**
@@ -72,6 +73,16 @@ describe('a sent dish that ran out, on the order (#1903)', () => {
   it('shows nothing when no sent dish ran out', () => {
     expect(html(new Set())).not.toContain('sold-out-sent');
     expect(html()).not.toContain('sold-out-sent');
+  });
+
+  // #1903 round 1: a dish several checks share has no one check for the new dish.
+  it('a dish several checks share offers only Quitar', () => {
+    const shared: OrderLine = { ...line('a', 'Pozole'), share_check_ids: ['c1', 'c2'] };
+    const markup = renderToStaticMarkup(
+      <SoldOutSentRow line={shared} onSwap={() => undefined} onDrop={() => undefined} />,
+    );
+    expect(markup).not.toContain('data-testid="swap-sent"');
+    expect(markup).toContain('data-testid="drop-sent"');
   });
 
   it('keeps the words with no buttons for a person the screen gives no handlers', () => {
