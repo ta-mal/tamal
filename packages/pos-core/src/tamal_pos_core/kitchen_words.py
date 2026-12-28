@@ -3,7 +3,7 @@ of an unsent line change in place.
 
 Don Chuy makes the birthday flan a courtesy with a manager's PIN, then writes "Con una vela". A
 manager's proof of a discount signs the line's id, so a new version of the line (`replaces_line_id`)
-would carry a discount no proof stands behind. Since contract v0.198.0 the note, the allergy marks,
+would carry a discount no proof stands behind. Since contract v0.201.0 the note, the allergy marks,
 the seat and the options that cost nothing are one fact of the line itself (`kitchen` below), with
 its own clock (`changed_at.note`): the later change wins, all four together, fact by fact like the
 check, the discount and the hold (`merge._LINE_FACTS`). The discount never leaves the id its proof
@@ -59,17 +59,25 @@ def words_clock(line: OrderLine) -> dt.datetime:
 
 def sent_words(old: OrderLine, new: OrderLine, merged: dt.datetime) -> dt.datetime | None:
     """`sent_words_at` of two versions of a line whose words now have the clock `merged`: the
-    clock of the words the station received, from the version that holds the earliest
-    `sent_at`, kept only when it is not `merged` (null: sent with the words it has, or unsent).
-    A version with none holds the words it was sent with (`words_clock`; no device changes a
-    sent line in place). Same instant on both: the earlier clock. Read the same whichever side
-    is `old`."""
-    sent = [v for v in (old, new) if v.sent_at is not None]
-    if not sent:
+    earliest clock of the words any version that sent the line had (each sender's ticket went
+    to the station), kept only when it is not `merged` (null: every send had the words it has,
+    or unsent). A version with none was sent with its own words (`words_clock`; no device
+    changes a sent line in place). Clocks only grow, so the earliest one stays whatever arrives
+    later: a push claiming an earlier send never clears it. Read the same whichever side is
+    `old`, and in any order of arrival."""
+    received = [v.sent_words_at or words_clock(v) for v in (old, new) if v.sent_at is not None]
+    if not received or min(received) == merged:
         return None
-    first = min(v.sent_at for v in sent if v.sent_at is not None)
-    received = min(v.sent_words_at or words_clock(v) for v in sent if v.sent_at == first)
-    return None if received == merged else received
+    return min(received)
+
+
+def without_sent_words(order: Order) -> Order:
+    """The pushed document with no `sent_words_at`: the server works it out (`sent_words`),
+    never takes it from a device."""
+    if all(line.sent_words_at is None for line in order.lines):
+        return order
+    lines = [line.model_copy(update={"sent_words_at": None}) for line in order.lines]
+    return order.model_copy(update={"lines": lines})
 
 
 def changed_after_send(order: Order) -> bool:

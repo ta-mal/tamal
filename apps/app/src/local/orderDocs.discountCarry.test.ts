@@ -82,7 +82,7 @@ describe('a change that keeps the price on a line with a courtesy (#1838)', () =
       chuy(10),
     );
     const after = flanOf(noted);
-    // In place: the manager's proof is for this id (contract v0.198.0).
+    // In place: the manager's proof is for this id (contract v0.201.0).
     expect((noted.lines ?? []).map((l) => l.id)).toEqual([before.id]);
     expect(after.replaces_line_id ?? null).toBeNull();
     expect(after.note).toBe('Cantar Las Mañanitas');

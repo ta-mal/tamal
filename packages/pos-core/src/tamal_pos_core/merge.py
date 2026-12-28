@@ -91,7 +91,12 @@ from tamal_pos_core.identity import (
     signed_times,
     void_act,
 )
-from tamal_pos_core.kitchen_words import KITCHEN_FIELDS, kitchen_modifiers, sent_words
+from tamal_pos_core.kitchen_words import (
+    KITCHEN_FIELDS,
+    kitchen_modifiers,
+    sent_words,
+    without_sent_words,
+)
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
@@ -677,6 +682,7 @@ def merge_order(
         redacted = redacted or held_one
     pushed, table_cash_cleared = _table_cash_checked(stored, pushed, ctx)
     pushed, reversal_disagreed = _reversal_devices_stamped(stored, pushed, ctx)
+    pushed = without_sent_words(pushed)  # #1838: the server's, never the device's
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:

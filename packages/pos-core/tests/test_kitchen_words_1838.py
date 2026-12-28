@@ -3,7 +3,7 @@
 Don Chuy makes a birthday flan a courtesy with Marisol's PIN, then writes the kitchen's note "Con
 una vela". The manager's proof signs the flan's line id, so the tablet changes the note, the
 allergy marks, the seat and the free options of that very line, in place, under the clock
-`changed_at.note` (contract v0.198.0, `tamal_pos_core.kitchen_words`). The courtesy never moves to
+`changed_at.note` (contract v0.201.0, `tamal_pos_core.kitchen_words`). The courtesy never moves to
 another id, so a removal, a void or a send on another tablet merges with the note like any two
 facts of one line, in any order of arrival. What the line charges never changes in place.
 """
@@ -229,6 +229,39 @@ def test_a_send_that_had_the_note_is_clean_whatever_the_clocks() -> None:
         stored, _ = run(*steps)
         assert SyncFlag.sync_conflict not in stored.flags
         assert stored.lines[0].sent_words_at is None
+
+
+def test_a_push_claiming_an_earlier_send_never_clears_the_conflict() -> None:
+    """Review round 6: a tablet sent the flan without the note and the server flagged it; a
+    push of the noted line claiming it was sent earlier still leaves the kitchen with other
+    words."""
+    first = flan()
+    sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
+    noted = order([words(first, 10, note="Con una vela")], t=10)
+    earlier = words(first, 12, note="Con dos velas").model_copy(update={"sent_at": at(7)})
+    for steps in (
+        ((order([first]), ONE), (sent, OTHER), (noted, ONE), (order([earlier], t=12), ONE)),
+        ((order([first]), ONE), (order([earlier], t=12), ONE), (noted, ONE), (sent, OTHER)),
+    ):
+        stored, _ = run(*steps)
+        assert SyncFlag.sync_conflict in stored.flags
+        assert stored.lines[0].sent_words_at == first.created_at
+
+
+def test_the_server_never_takes_sent_words_from_a_device() -> None:
+    """`sent_words_at` is the server's: a device that writes one, on a new line or a known one,
+    neither raises a conflict nor hides one."""
+    first = flan()
+    forged = first.model_copy(update={"sent_at": at(8), "sent_words_at": at(3)})
+    stored, flags = run((order([forged], t=8), ONE))
+    assert stored.lines[0].sent_words_at is None
+    assert SyncFlag.sync_conflict not in flags
+    sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
+    noted = words(first, 10, note="Con una vela")
+    hidden = noted.model_copy(update={"sent_words_at": at(10)})
+    stored, _ = run((order([first]), ONE), (sent, OTHER), (order([hidden], t=10), ONE))
+    assert stored.lines[0].sent_words_at == first.created_at
+    assert SyncFlag.sync_conflict in stored.flags
 
 
 def test_a_priced_option_swapped_for_another_of_the_same_price_is_flagged() -> None:

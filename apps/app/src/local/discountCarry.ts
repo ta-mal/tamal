@@ -3,7 +3,7 @@ import type { OrderLine } from '@tamal/api-client';
 /**
  * #1838 (proposed, recommended default "nota-en-cortesia", waiter loop r55): whether a changed
  * version of a line charges what the line charged, so the change may be made in place on a line
- * with a discount or courtesy (`replaceLine`, contract v0.198.0 `changed_at.note`). Only the
+ * with a discount or courtesy (`replaceLine`, contract v0.201.0 `changed_at.note`). Only the
  * kitchen's words and the line's place change: the note, the allergy marks, the seat (and so its
  * check), an option that costs nothing. The same dish, count or kilos, price, IVA and the options
  * that cost something (same option, amount and times) are the price; a line a manager allowed

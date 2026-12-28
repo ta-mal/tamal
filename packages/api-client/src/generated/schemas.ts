@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.198.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.201.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1909,7 +1909,7 @@ export interface LineChangedAt {
   discount?: string | null;
   /** Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold. */
   hold?: string | null;
-  /** Since v0.198.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a sent line whose clock is not the one it was sent with (`sent_words_at`) raises `sync_conflict` (the kitchen has other words). Null: as created. */
+  /** Since v0.201.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a sent line whose clock is not the one it was sent with (`sent_words_at`) raises `sync_conflict` (the kitchen has other words). Null: as created. */
   note?: string | null;
 }
 
@@ -1933,7 +1933,7 @@ export interface LineModifier {
    * @maximum 9999
    */
   qty?: number;
-  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed (since v0.198.0 a free option of an unsent line may change in place, `changed_at.note`, with its station). The price, IVA and money of the line do not change. */
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed (since v0.201.0 a free option of an unsent line may change in place, `changed_at.note`, with its station). The price, IVA and money of the line do not change. */
   station_id?: string | null;
 }
 
@@ -2444,12 +2444,12 @@ export interface OrderEvent {
  * One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
  * after creation. To change a line nobody sent yet, add another that names it
  * (`replaces_line_id`); to change one a station received, void it and add another. Since
- * v0.198.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost
+ * v0.201.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost
  * nothing of an unsent line may also change in place, under the clock `changed_at.note` (what
  * a device does for a line with a discount, whose proof is for this line's id).
  */
 export interface OrderLine {
-  /** Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set with the line and fixed like the note (since v0.198.0 both may change in place under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; its note may still say it). */
+  /** Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set with the line and fixed like the note (since v0.201.0 both may change in place under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; its note may still say it). */
   allergy?: LineAllergy | null;
   amounts: LineAmounts;
   changed_at?: LineChangedAt;
@@ -2482,7 +2482,7 @@ export interface OrderLine {
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
-  /** Since v0.198.0 (#1838, proposed): computed by the server, like the amounts. The clock `changed_at.note` the line had in the version that sent it (the one with the earliest `sent_at`): which words the station received. A line that counts, is sent and whose `changed_at.note` is another raises `sync_conflict` (a change in place crossed the send: the kitchen has other words). Null: sent as created, or not sent. A device leaves it as it got it. */
+  /** Since v0.201.0 (#1838, proposed): computed by the server, like the amounts. The earliest clock of the words (`changed_at.note`, or `created_at` when never changed) that any version that sent the line had: words a station received. Kept only while the line has other words, which raises `sync_conflict` (a change in place crossed a send: the kitchen has other words); a push claiming an earlier send never clears it. Null: every send had the words the line has, or not sent. The server ignores a value a device sends. */
   sent_words_at?: string | null;
   /**
    * Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Since v0.163.0 (#1695, proposed): the dishes that exactly the same checks share are one pool, divided once (seats grouped by 'Juntar cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
