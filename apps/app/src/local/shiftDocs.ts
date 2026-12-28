@@ -4,17 +4,19 @@ import type {
   DenominationCount,
   HandInLeft,
   Location,
+  Order,
   Payment,
   Shift,
   ShiftClose,
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
 import { HAND_IN_REASON, TIP_PAYOUT_REASON } from '@tamal/tickets';
+import { drawerChangeFixed } from './changeFix';
 import { CLOCK_SKEW_MS } from './copyOf';
 import { atTable, COVERS_MAX, type PendingHandIn, tableCash } from './handIn';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
-import { payoutCorrections } from './tipPayout';
+import { uncountedCorrections } from './uncountedCorrections';
 
 /**
  * The cash shift of a drawer as pure functions (contract 03 section 5.1 rules 6 and 7, money
@@ -264,16 +266,20 @@ export function expectedCash(
   shift: Pick<Shift, 'id' | 'opening_float' | 'device_id'>,
   payments: readonly Payment[],
   movements: readonly CashMovement[],
+  /** #1810: the orders of these payments, whose "Corregir cambio" move the drawer. */
+  orders: readonly Order[] = [],
 ): Centavos {
   const live = payments.filter((p) => p.shift_id === shift.id && (p.reversal ?? null) === null);
   const back = payments.filter((p) => p.shift_id === shift.id && (p.reversal ?? null) !== null);
   // #1449: a waiter's cash counts once the cashier receives it
   const cash = live.filter((p) => p.method === 'cash' && !atTable(p));
   const own = movements.filter((m) => m.shift_id === shift.id);
-  const fixes = payoutCorrections(own); // #1758: a payout's correction changes nothing
+  const fixes = uncountedCorrections(own); // #1758, #1760: one that corrects nothing here
   return sumCentavos([
     shift.opening_float,
     ...cash.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]),
+    // #1810 (proposed, "corregir-cambio"): the change its cashier really gave on those payments
+    drawerChangeFixed(orders, new Set(live.map((p) => p.id))) as Centavos,
     ...own.filter((m) => !fixes.has(m.id)).map((m) => signedEffect(m) as Centavos),
     tableCash(shift, live, back, movements).takenBack,
   ]);

@@ -7,12 +7,21 @@ import { codeFromLocation, isTypedCode } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
 import { forgetLocal, localSync, rememberSession, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
-import { checkPaired, type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
+import { createPickerRefresh } from './device/pickerRefresh';
+import { accessLost } from './device/staffList';
+import {
+  checkPaired,
+  refreshStaff,
+  type StaffRefresh,
+  startStaffRefresh,
+  unpairedBy,
+} from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
 import { dropHeld, holdFor, onKitchenScreen } from './pin/resume';
 import { useIdleLock } from './pin/useIdleLock';
 import { HomeScreen } from './screens/HomeScreen';
+import { HeldServes } from './modules/pos/HeldServes';
 import { ScheduledPrint } from './modules/pos/ScheduledPrint';
 import { LockScreen } from './screens/LockScreen';
 import { PairScreen } from './screens/PairScreen';
@@ -32,7 +41,11 @@ type View =
   | { k: 'pair'; code: string }
   | { k: 'device' };
 
-/** Staff and verifiers are refreshed this often while the app is open (and at every start). */
+/**
+ * Staff and verifiers are downloaded whole this often while the app is open (and at every
+ * start). Since #1764 a change arrives sooner with the sync's pull (`onStaff`) and when the
+ * picker shows; this is the fallback.
+ */
 const REFRESH_MS = 5 * 60_000;
 
 const tablet = new Tablet(new IndexedDbKeyValue());
@@ -131,6 +144,14 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     })();
   }, []);
 
+  /** Shows the staff list the tablet keeps now. */
+  const showSaved = useCallback(async () => {
+    const fresh = (await tablet.loadStaff())?.staff ?? null;
+    // The same list is not a new list: a new one rebuilds the PIN check under a sheet and
+    // wipes the digits a manager is typing (#727). Compared by content, never shown.
+    setStaff((now) => (JSON.stringify(now) === JSON.stringify(fresh) ? now : fresh));
+  }, []);
+
   // While paired: take the staff list again now and then; notice an un-pairing.
   const paired = device?.paired ?? null;
   useEffect(() => {
@@ -140,10 +161,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       if (stopped) return;
       if (result === 'ok') {
         setOnline(true);
-        const fresh = (await tablet.loadStaff())?.staff ?? null;
-        // The same list is not a new list: a new one rebuilds the PIN check under a sheet and
-        // wipes the digits a manager is typing (#727). Compared by content, never shown.
-        setStaff((now) => (JSON.stringify(now) === JSON.stringify(fresh) ? now : fresh));
+        await showSaved();
       } else if (result === 'later') {
         setOnline(false);
       } else {
@@ -161,7 +179,36 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       stopped = true;
       stop();
     };
-  }, [api, paired, unpair]);
+  }, [api, paired, unpair, showSaved]);
+
+  // #1764 ("personal-al-momento"): the "¿Quién eres?" picker asks for the staff list when it
+  // shows (a sync cycle, at most every 15 s) and on "¿No apareces? Actualizar" (also the whole
+  // list, downloaded). What arrives reaches the screen through `onStaff` and `showSaved`.
+  const pickerRefresh = useMemo(() => {
+    if (paired === null) return undefined;
+    return createPickerRefresh({
+      now: Date.now,
+      pull: async () => {
+        await localSync.syncNow();
+        // A sync that another tab ran or that brought nothing still leaves the saved list newer
+        // than the screen's at times: show what the tablet keeps now.
+        await showSaved();
+        return localSync.getState().problem === null;
+      },
+      download: async () => {
+        const result = await refreshStaff(api, tablet, paired);
+        if (result === 'ok') {
+          setOnline(true);
+          await showSaved();
+        } else if (result === 'later') {
+          setOnline(false);
+        } else {
+          unpair(result);
+        }
+        return result === 'ok';
+      },
+    });
+  }, [api, paired, unpair, showSaved]);
 
   // At the start: ask the server once with the device token, without waiting for the local
   // database to open (the sync does that first, and cold it can take seconds): an un-paired
@@ -189,10 +236,20 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
           unpair(reason);
         });
       },
+      // #1764: the staff list rides the sync: a person added or given up shows within a poll
+      onStaff: async (change) => {
+        const here = paired.location.id; // #1768: saved only while still paired here
+        if ('all' in change) await tablet.replaceStaff(change.all, change.at, here);
+        else await tablet.mergeStaff(change.upserts, change.deletedIds, change.at, here);
+        // Always, even when this tab saved nothing: another tab of the same tablet may have
+        // saved the change first (one list, shared storage), and this screen must show it.
+        // #1768: a person signed in who left it is signed out (the effect on `staff` below).
+        await showSaved();
+      },
     });
     void localSync.syncNow();
     return stop;
-  }, [api, paired, unpair]);
+  }, [api, paired, unpair, showSaved]);
 
   const lock = useCallback((message: string | null) => {
     // A lock the person asked for, or a session that ended, starts from Mesas.
@@ -202,6 +259,16 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     setNotice(message);
   }, []);
   const personId = person?.who.id ?? null;
+  // #1768: a person given up in Personal (or moved off the location) while signed in is signed
+  // out as soon as the tablet's list says so (the next sync, seconds), back to "¿Quién eres?"
+  // with a notice; so is one the idle lock was holding the screen for. The server already
+  // refuses them. What they recorded stays in the outbox and goes up as usual.
+  const accessGone =
+    (personId !== null && accessLost(staff, personId)) ||
+    (person === null && returning !== null && accessLost(staff, returning));
+  useEffect(() => {
+    if (accessGone) lock(S.lock.accessChanged);
+  }, [accessGone, lock]);
   const idle = useCallback(() => {
     lock(S.lock.idle);
     if (personId !== null) {
@@ -303,6 +370,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         <>
           {/* #1649: the scheduled kitchen tickets come out while locked or in any module. */}
           <ScheduledPrint deviceId={device.paired.deviceId} />
+          {/* #1762: the "Lista para servir" taps a closed page could not save. */}
+          <HeldServes deviceId={device.paired.deviceId} />
           {person === null ? (
             <LockScreen
               paired={device.paired}
@@ -314,6 +383,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
               returning={returning}
               onSomebodyElse={somebodyElse}
               onEnter={enter}
+              onRefresh={pickerRefresh}
             />
           ) : (
             <HomeScreen

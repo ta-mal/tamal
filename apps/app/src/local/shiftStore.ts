@@ -4,6 +4,7 @@ import type {
   DenominationCount,
   Location,
   Order,
+  Payment,
   PosStaff,
   Shift,
 } from '@tamal/api-client';
@@ -33,8 +34,10 @@ import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/t
 import { COVERS_MAX, type PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import { allStandingMovements, type OtherHandIn, otherHandInsOf } from './crossHandIns';
+import { changeFixRows, fixable, standingFixOf } from './changeFix';
 import {
   cashAfterClose,
+  countedPayments,
   expectedCashOf,
   latestCounted,
   mayRecount,
@@ -124,6 +127,15 @@ export interface CashDesk {
   managerFixes: ReadonlySet<string>;
   /** #1510: the people this tablet knows by id, so a receipt can say whose cash it was. */
   staffNames: ReadonlyMap<string, string>;
+  /** #1810: this drawer's latest cash payments into it, newest first (at most 8). */
+  cashSales: DeskCashSale[];
+  /** #1810: the counted change corrections of this drawer, by time. */
+  changeFixes: DeskChangeFix[];
+  /**
+   * #1770 ("caja-de-ayer"): the location's day rule (time zone and corte cutoff), so Caja tells a
+   * drawer of an earlier business day; null before the tablet holds its location.
+   */
+  location?: Pick<Location, 'timezone' | 'business_day_cutoff'> | null;
 }
 
 /**
@@ -137,6 +149,28 @@ export interface DeskTipReversed {
   folio: string;
   tip: Centavos;
 }
+
+/** #1810: a cash payment of this drawer, offered by Caja's "Corregir cambio" (newest first). */
+export interface DeskCashSale {
+  orderId: string;
+  folio: string;
+  payment: Payment;
+  /** The change its standing correction says was given, or null when it has none. */
+  given: number | null;
+}
+
+/** #1810: a counted change correction of this drawer, listed in Caja as "Cambio corregido". */
+export interface DeskChangeFix {
+  eventId: string;
+  orderId: string;
+  folio: string;
+  /** What it adds to the drawer (below 0: less). */
+  difference: number;
+  at: string;
+}
+
+/** The most sales Caja's "Corregir cambio" offers. */
+const CASH_SALES_MAX = 8;
 
 export interface DeskHandIn extends PendingHandIn {
   /** The waiter's name, or null when this tablet does not know her. */
@@ -413,6 +447,8 @@ export async function readCashDesk(
     receivedTwice,
     managerFixes,
     staffNames,
+    ...(await changeFixDeskOf(db, shift)),
+    location: await readState<Location>(db, 'location'),
   };
   try {
     return { ...desk, expected: await expectedOf(db, shift, standing) };
@@ -424,6 +460,50 @@ export async function readCashDesk(
     }
     throw error;
   }
+}
+
+/**
+ * #1810 (proposed, "corregir-cambio"): the cash payments this drawer counts (newest first, at
+ * most 8, none reversed or at the table) and its counted change corrections, from the orders this
+ * tablet holds of the location.
+ */
+async function changeFixDeskOf(
+  db: LocalDb,
+  shift: Shift,
+): Promise<{ cashSales: DeskCashSale[]; changeFixes: DeskChangeFix[] }> {
+  const known = shiftsById([...(await heldShifts(db)), shift]);
+  const weekdays = (await readState<Location>(db, 'location'))?.closed_weekdays ?? [];
+  const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+  const taken = ordersTaken(shift, ours, known, weekdays);
+  const sales = taken.flatMap((order) =>
+    countedPayments(shift, [order], known, weekdays)
+      .filter((p) => fixable(p))
+      .map((payment) => ({
+        orderId: order.id,
+        folio: order.folio,
+        payment,
+        given: standingFixOf(order, payment.id)?.data.change_given ?? null,
+      })),
+  );
+  const ids = new Set(sales.map((s) => s.payment.id));
+  return {
+    cashSales: [...sales]
+      .sort(
+        (a, b) =>
+          Date.parse(b.payment.created_at) - Date.parse(a.payment.created_at) ||
+          (a.payment.id < b.payment.id ? -1 : 1),
+      )
+      .slice(0, CASH_SALES_MAX),
+    changeFixes: changeFixRows(ours, ids)
+      .filter((row) => row.counted !== false)
+      .map((row) => ({
+        eventId: row.event_id,
+        orderId: row.order_id,
+        folio: row.folio,
+        difference: row.difference,
+        at: row.at,
+      })),
+  };
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { handInRow } from './handInRows';
 import { withLocationLock } from './locationLock';
 import { navigation } from './shell-helpers';
 
@@ -19,7 +20,8 @@ import { navigation } from './shell-helpers';
  * $137.00 al cajero" more than before (#1576), Beto's Caja says "Por entregar: Ana $137.00" (not a
  * shortage: the drawer still expects the float only), and "Recibir" moves it into the drawer.
  * The mock is shared and never reset, so Ana's Mi turno is read before and after, never as an
- * absolute; the shift in Caja is this test's own (a tablet of its own).
+ * absolute; the shift in Caja is this test's own (a tablet of its own). Caja's list is the
+ * location's (#1754): only Ana's row is read (other waiters' tips may be listed too).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -104,7 +106,7 @@ for (const [name, viewport] of [
           await page.getByLabel('Fondo de caja').fill('1000');
           await page.getByRole('button', { name: 'Abrir turno' }).click();
           await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
-          await expect(page.getByTestId('cash-handins')).toHaveCount(0);
+          await expect(handInRow(page, 'Ana').filter({ hasText: 'Por entregar' })).toHaveCount(0);
           await lockTablet(page);
 
           // Ana charges $137.00 in cash at her table.
@@ -138,11 +140,11 @@ for (const [name, viewport] of [
           // Beto's Caja: Por entregar, and no shortage at the close of an empty drawer.
           await enter(page, 'Beto', '2222');
           await cajaTab(page).click();
-          const owed = page.getByTestId('cash-handin');
+          const owed = handInRow(page, 'Ana');
           await expect(owed).toHaveCount(1);
           await expect(owed).toContainText('Por entregar: Ana $137.00');
           await owed.getByRole('button', { name: 'Recibir el efectivo de Ana' }).click();
-          await expect(page.getByTestId('cash-handins')).toHaveCount(0);
+          await expect(owed).toHaveCount(0);
           await expect(
             page.getByTestId('cash-row').filter({ hasText: 'Entrega de mesero' }),
           ).toContainText('$137.00');

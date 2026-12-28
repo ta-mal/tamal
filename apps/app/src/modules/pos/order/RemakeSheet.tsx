@@ -7,7 +7,8 @@ import { S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
-import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
+import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
+import { remakeStationName } from './remakeStation';
 
 interface Props {
   line: OrderLine;
@@ -27,7 +28,7 @@ export function remakeInput(
   /** #1725: the station of the combo's part made again; null: the dish's own. */
   stationId: string | null = null,
 ): RemakeDishInput {
-  const text = note.trim();
+  const text = normalizeNote(note);
   return {
     note: text === '' ? null : text,
     reasonCode,
@@ -65,6 +66,8 @@ export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClos
   const [part, setPart] = useState<string | null>(null);
   const chosen = parts.find((each) => each.stationId === part) ?? parts[0];
   const other = chosen !== undefined && chosen !== parts[0];
+  // #1757: where it goes, by name, when that is not the kitchen ("Barra").
+  const goesTo = remakeStationName(line, other ? chosen.stationId : parts[0]?.stationId, stations);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,7 +87,7 @@ export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClos
     <Sheet
       onClose={onClose}
       title={S.pos.remake.title(line.name)}
-      subtitle={S.pos.remake.helper}
+      subtitle={goesTo === null ? S.pos.remake.helper : S.pos.remake.helperTo(goesTo)}
       footer={
         <button
           type="submit"
@@ -97,7 +100,9 @@ export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClos
               ? S.pos.remake.sending
               : other
                 ? S.pos.remake.sendTo(stations.find((s) => s.id === chosen.stationId)?.name ?? '')
-                : S.pos.remake.send}
+                : goesTo !== null
+                  ? S.pos.remake.sendTo(goesTo)
+                  : S.pos.remake.send}
           </span>
         </button>
       }

@@ -10,6 +10,7 @@ import type {
 import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
 import {
   billBalance,
+  chargedOf,
   courtesyUnitsOf,
   type CreditShare,
   creditShares,
@@ -33,8 +34,9 @@ import { paper } from './strings';
  * Every amount printed is one the order already carries (`amounts` of a line, `totals` of a
  * check or of the order, the fields of a payment), computed once by `@tamal/money`. Nothing
  * is added, subtracted or multiplied here: a number that is not on the document is not
- * printed. The one exception is what a payment on another check covers of a check (#1058),
- * which `@tamal/money` computes (`creditShares`).
+ * printed. The exceptions are what a payment on another check covers of a check (#1058),
+ * which `@tamal/money` computes (`creditShares`), and what a tipped payment charged (#1787,
+ * `chargedOf`).
  */
 export interface BillInput {
   /** The order as `computeOrder` left it. */
@@ -64,6 +66,12 @@ export interface BillInput {
    * server does not hold the order yet): the bill prints one short line instead of the QR.
    */
   payUnavailable?: boolean;
+  /**
+   * #1787: a receipt of a whole closed order reprinted after its dish refunds: what they gave
+   * back and what the bill is worth now (`@tamal/money`'s `billAfterRefunds`, the figures the
+   * closed account shows). Left out or null: no refund lines.
+   */
+  refunds?: { refunded: Centavos; now: Centavos } | null;
 }
 
 const PAY_LINK_PAGE = 'https://tamal.app/p#';
@@ -222,6 +230,9 @@ function paymentBlocks(payment: Payment, check: Check | undefined): TicketBlock[
   }
   if (payment.tendered !== undefined && payment.tendered !== null) {
     blocks.push(row(`   ${paper.bill.tendered}`, formatCentavos(payment.tendered)));
+  } else if (payment.tip !== undefined && payment.tip > 0) {
+    // #1787: what the payment charged, as the guest's card slip and the closed account say it
+    blocks.push(row(`   ${paper.bill.charged}`, formatCentavos(chargedOf(payment))));
   }
   if (payment.change !== undefined && payment.change !== null && payment.change > 0) {
     blocks.push(row(`   ${paper.bill.change}`, formatCentavos(payment.change)));
@@ -358,6 +369,13 @@ function build(input: BillInput, paid: boolean): Ticket {
       if (totals.tip > 0) {
         blocks.push(row(paper.bill.tips, formatCentavos(totals.tip), { bold: true }));
       }
+    }
+    // #1787: a dish refund is the whole order's (its payment may be any check's)
+    if (check === undefined && input.refunds != null) {
+      blocks.push(
+        row(paper.bill.refunded, formatDeduction(input.refunds.refunded)),
+        row(paper.bill.totalNow, formatCentavos(input.refunds.now), { bold: true }),
+      );
     }
     if (totals.due > 0) {
       blocks.push(row(paper.bill.paid, formatCentavos(totals.paid)));

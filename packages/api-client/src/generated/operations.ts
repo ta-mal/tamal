@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.181.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.211.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -2229,7 +2229,7 @@ export const operations = {
     tag: 'reports',
     tags: ['Reports'],
     pathParams: [],
-    queryParams: ['start', 'end', 'group_by', 'location_id'],
+    queryParams: ['group_by', 'start', 'end', 'location_id'],
     serialization: {
       explode: [],
       arrayFormat: [],

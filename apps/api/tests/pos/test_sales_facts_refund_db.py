@@ -17,18 +17,19 @@ from uuid import UUID, uuid4
 
 import pytest
 from pairing_rig import CENTRO, OWNER, POLANCO
-from push_rig import Rig, at, open_price
+from push_rig import Rig, at, open_price, verifier_key
 from sales_rig import admin, audited, edited, gap, held_seq
 from shift_rig import a_shift, restaurant
 from test_dish_refund_db_1679 import _bill, _refund
 
 from mermia_api.pos import reproject_job, sales_approvals, sales_facts, sales_reproject
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 
 pytestmark = pytest.mark.db
 
 THU, SAT, MON = "2026-12-03", "2026-12-05", "2026-12-07"
-MIGRATION = Path(__file__).parents[4] / "supabase/migrations/20261227190000_sales_dish_refunds.sql"
+MIGRATION = Path(__file__).parents[4] / "supabase/migrations/20261228180000_sales_dish_refunds.sql"
 DAY = 24 * 60.0
 """Minutes: `at(4 * DAY)` is Monday 7 at 14:00 (`push_rig.T0` is Thursday 3 at 14:00)."""
 
@@ -259,6 +260,43 @@ def test_two_refunds_of_one_line_give_back_exactly_the_line(shop: Shop) -> None:
     shop.give_back(once, [(0, "1")], 70)
     assert shop.sales(THU) == (8276, 1)  # the quesadillas alone: no centavo of IVA is left over
     assert shop.mix(THU) == (D(2), 9600, D(2))
+
+
+def test_a_whole_bill_given_back_on_two_payments_leaves_nothing_sold(shop: Shop) -> None:
+    """#1851, "Devolver toda la cuenta": the card's $75 and the cash's $81 are one refund."""
+    bill, t = shop.sell(), 4 * DAY
+    whole, items = uuid4(), [(x.id, D(2)) for x in bill.lines]
+    parts = []
+    for pay in bill.payments:
+        said: dict[str, Any] = {
+            "payment_id": pay.id, "shift_id": shop.shift.id, "items": items,
+            "amount": pay.amount, "tip": pay.tip, "cycle": 0, "whole_bill_id": whole,
+        }  # fmt: skip
+        event_id = uuid4()
+        key = pin.proof_key(
+            verifier_key(shop.rig.salts[shop.tablet]), shop.rig.pin_keys[shop.manager]
+        )
+        message = pin.dish_refund_authorization_message(
+            shop.manager,
+            shop.tablet,
+            event_id,
+            at(t),
+            order_id=bill.id,
+            reason_code="no_llego",
+            **said,
+        )
+        listed = [p.RefundItem(line_id=x, qty=q) for x, q in items]
+        parts.append(p.OrderEvent(
+            id=event_id, kind=p.OrderEventKind.dish_refunded, at=at(t), by=shop.cashier,
+            authorized_by=shop.manager, authorization_proof=pin.prove(key, message),
+            device_id=shop.tablet, reason_code="no_llego",
+            data=p.DishRefundData(**said | {"items": listed}).model_dump(mode="json"),
+        ))  # fmt: skip
+    shop.push(edited(bill, events=[*bill.events, *parts], updated_at=at(t)), t)
+    assert shop.sales(THU) == (13448, 1)
+    assert shop.day(MON) == (-15600, 0, 0, 0)
+    assert shop.mix(MON) == (D(-4), -15600, D(4))
+    assert shop.sales(THU, MON) == (0, 1)
 
 
 def test_two_dishes_refunded_apart_leave_what_was_kept(shop: Shop) -> None:

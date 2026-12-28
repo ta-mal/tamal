@@ -10,9 +10,16 @@ import {
   type Tries,
 } from '../pin/throttle';
 import type { PairingAttempt } from './pairing';
+import { mergeStaff } from './staffList';
 import { type KeyValue, Vault } from './store';
 
 const SAVE_ATTEMPTS = 3;
+
+/** One server time before another; a time that does not read is never older. */
+function isOlder(at: string, than: string): boolean {
+  const [a, b] = [Date.parse(at), Date.parse(than)];
+  return Number.isFinite(a) && Number.isFinite(b) && a < b;
+}
 
 /** What the tablet knows about its own pairing (not secret). */
 export interface Paired {
@@ -115,7 +122,18 @@ export class Tablet {
     await this.kv.set('unpaired', reason);
     await this.vault.remove('secrets');
     await this.kv.delete('paired');
-    await this.kv.delete('staff');
+    // #1764: under the staff list's lock, so a download on its way cannot save it again after
+    // (`replaceStaff` and `mergeStaff` save only while the tablet is paired).
+    await exclusive('staff', () => this.kv.delete('staff'));
+  }
+
+  /**
+   * Paired, and (#1768) to the location a download or pull was asked for: one on its way while the
+   * tablet was un-paired and paired to another location never saves the old location's staff.
+   */
+  private async isPairedTo(locationId: string): Promise<boolean> {
+    const paired: unknown = await this.kv.get('paired');
+    return isPaired(paired) && paired.location.id === locationId;
   }
 
   async unpairedReason(): Promise<UnpairedReason | null> {
@@ -135,6 +153,45 @@ export class Tablet {
   async loadStaff(): Promise<StaffList | null> {
     const s = (await this.kv.get('staff')) as StaffList | undefined;
     return s !== undefined && Array.isArray(s.staff) ? s : null;
+  }
+
+  /**
+   * #1764: a download's whole list, taken at `at` by the server's clock, unless the list kept
+   * is newer (a pull merged after that download was made). True when the list changed. Under
+   * one lock every tab shares, as `mergeStaff`; nothing once the tablet is no longer paired to
+   * `locationId`, the location it was asked for.
+   */
+  async replaceStaff(staff: PosStaff[], at: string, locationId: string): Promise<boolean> {
+    return exclusive('staff', async () => {
+      if (!(await this.isPairedTo(locationId))) return false;
+      const kept = await this.loadStaff();
+      if (kept !== null && isOlder(at, kept.savedAt)) return false;
+      await this.saveStaff(staff, at);
+      return kept === null || JSON.stringify(kept.staff) !== JSON.stringify(staff);
+    });
+  }
+
+  /**
+   * #1764: what a pull answered at `at` (the server's clock) about the staff, merged into the
+   * list kept, by id (`mergeStaff`). Nothing when the tablet has no list yet (its download
+   * brings the whole of it), the list kept is newer, or the tablet is no longer paired to
+   * `locationId`, the location the pull was asked for. True when the list changed.
+   */
+  async mergeStaff(
+    upserts: PosStaff[],
+    deletedIds: string[],
+    at: string,
+    locationId: string,
+  ): Promise<boolean> {
+    return exclusive('staff', async () => {
+      const kept = await this.loadStaff();
+      if (kept === null || isOlder(at, kept.savedAt)) return false;
+      if (!(await this.isPairedTo(locationId))) return false;
+      const staff = mergeStaff(kept.staff, upserts, deletedIds);
+      const changed = JSON.stringify(kept.staff) !== JSON.stringify(staff);
+      if (changed || at !== kept.savedAt) await this.saveStaff(staff, at);
+      return changed;
+    });
   }
 
   /** The stored count, or the one kept in memory when the store refused to save a newer one. */

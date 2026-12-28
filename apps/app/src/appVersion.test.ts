@@ -195,6 +195,34 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.27.0')).toBe(true);
   });
 
+  // #1760 (proposed, recommended default "corrige-su-cajon"): an app from before 0.30.0 adds to
+  // its drawer a correction that corrects nothing in it: one of a tip payout (#1758), of another
+  // drawer's movement, of one it never got or the server refused, or a forged loop. Its "Efectivo
+  // en caja ahora" and the "Debía haber" its close shows and prints would differ from the
+  // server's corte, so the cashier counts against another number. 0.30.0 is the first that reads
+  // them as the server does (0.28.0 is #1728's, 0.29.0 #1744's).
+  it('is 0.30.0 or newer, so a correction that corrects nothing in a drawer never counts in it', () => {
+    expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
+  });
+
+  // #1810 (proposed, recommended default "corregir-cambio"): an app from before 0.32.0 does not
+  // know the event kind `change_corrected`: it adds none of a "Corregir cambio" to its drawer, so
+  // its "Efectivo en caja ahora" and the "Debía haber" its close shows and prints would differ
+  // from the server's corte once any tablet of the location corrected a change, and the cashier
+  // counts against another number. 0.32.0 is the first that reads them as the server does.
+  it('is 0.32.0 or newer, so a tablet that does not count a change correction in its drawer is stopped', () => {
+    expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
+  });
+
+  // #1851 (proposed, recommended default "devolver-toda"): an app from before 0.36.0 cannot read
+  // a refund with `whole_bill_id` (its reader refuses a key it does not know): it would count no
+  // money as given back on that bill and offer "Devolver un platillo" again, a second refund the
+  // server only flags. 0.36.0 is the first that reads the parts of a whole-bill refund as one
+  // (0.33.0 and 0.35.0 are claimed by open PRs #1841 and #1836).
+  it('is 0.36.0 or newer, so a bill given back whole is never offered again', () => {
+    expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
+  });
+
   it('is never above the version of the app this repo builds', () => {
     expect(atLeast(APP_VERSION, least ?? '999')).toBe(true);
   });

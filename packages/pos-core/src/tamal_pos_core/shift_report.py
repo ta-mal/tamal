@@ -63,6 +63,7 @@ from tamal_contracts.pos import (
     AfterCloseKind,
     CashMovement,
     CashMovementKind,
+    ChangeFix,
     CourtesyItem,
     DiscountKind,
     DishRefund,
@@ -85,10 +86,17 @@ from tamal_contracts.pos import (
     TipPaidReversed,
     VoidItem,
 )
+from tamal_pos_core.change_fix import change_fix_rows
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
+from tamal_pos_core.open_orders import (
+    kept_open_orders,
+    open_orders_due,
+    open_orders_of,
+    paid_on_open_orders,
+)
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.refund_drawer import late_reversals
 from tamal_pos_core.remakes import remake_totals
@@ -474,6 +482,12 @@ def shift_report(
         refunds, [(not (r.over or r.unverified), -(r.amount + r.tip)) for r in refunds]
     )
     people |= {r.authorized_by for r in refunds_kept if r.authorized_by is not None}
+    # #1810 (proposed, "corregir-cambio"): the change corrections of this drawer's cash payments;
+    # a marked one first, so the cap never leaves out the one a manager must check
+    fixes = change_fix_rows(ours, in_money)
+    fixes_kept = _kept(fixes, [(f.counted, -abs(f.difference)) for f in fixes])
+    people |= {f.by for f in fixes_kept}
+    people |= {f.authorized_by for f in fixes_kept if f.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}
     courtesies = _courtesies(closed)
@@ -491,6 +505,17 @@ def shift_report(
     )
     reversals_kept = _kept(reversals, [-(r.amount + r.tip) for r in reversals])
     people |= people_of(voids_kept, remakes_kept, reversals_kept)
+    # the payments in the money of orders whose sale is not a closed ticket of the shift
+    not_in_sales = {
+        str(o.id): [
+            pay
+            for pay in counted_payments_of(shift, [o], shifts=known.values(), closed_weekdays=week)
+            if pay.id not in review_ids
+        ]
+        for o in taken
+        if o.id not in in_sales
+    }
+    open_rows = open_orders_of(shift, ours)  # #1822: the tables open at the cut
     report = ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -536,6 +561,9 @@ def shift_report(
         dish_refund_tips=capped(r.tip for r in refunds),
         dish_refund_items=refunds_kept,
         dish_refund_items_omitted=_omitted(refunds),
+        change_fixed=max(-MAX_CENTS, min(MAX_CENTS, sum(f.difference for f in fixes))),
+        change_fix_items=fixes_kept,
+        change_fix_items_omitted=_omitted(fixes),
         by_method=by_method,
         cash_movements=movements,
         safe_drops=drops,
@@ -544,13 +572,12 @@ def shift_report(
         expected_cash=expected,
         counted_cash=count,
         difference=None if count is None else max(-MAX_CENTS, min(MAX_CENTS, count - expected)),
-        paid_not_in_sales=capped(
-            pay.amount
-            for o in taken
-            if o.id not in in_sales
-            for pay in counted_payments_of(shift, [o], shifts=known.values(), closed_weekdays=week)
-            if pay.id not in review_ids
-        ),
+        paid_not_in_sales=capped(pay.amount for row in not_in_sales.values() for pay in row),
+        # #1822 (proposed, "mesas-abiertas"): the part of it on tables open at the cut
+        paid_on_open_orders=paid_on_open_orders(shift, taken, not_in_sales),
+        open_orders=kept_open_orders(open_rows),
+        open_orders_count=len(open_rows),
+        open_orders_due=open_orders_due(open_rows),
         sales_paid_elsewhere=capped(
             pay.amount
             for o in closed
@@ -752,6 +779,7 @@ def _kept[
         RemakeItem,
         ReversedPayment,
         DishRefund,
+        ChangeFix,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
@@ -774,7 +802,8 @@ def _omitted(
     | list[VoidItem]
     | list[RemakeItem]
     | list[ReversedPayment]
-    | list[DishRefund],
+    | list[DishRefund]
+    | list[ChangeFix],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

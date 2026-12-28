@@ -169,7 +169,7 @@ def test_a_correction_that_arrives_before_its_cash_out_is_counted_when_the_cash_
         """insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code,
              created_at_device, created_by, device_id, change_seq)
            values (%s, %s, %s, %s, 'cash_out', 350000, 'otro', now(), %s, %s, 0)""",
-        (out, w.mine.tenant, w.loc, uuid4(), uuid4(), uuid4()),
+        (out, w.mine.tenant, w.loc, w.shift, uuid4(), uuid4()),
     )
     assert w.expense_of(out)[3] == 35000  # type: ignore[index]
 
@@ -182,7 +182,7 @@ def test_a_correction_that_arrives_before_its_own_parent_correction_is_counted_t
         """insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code,
              created_at_device, created_by, device_id, change_seq)
            values (%s, %s, %s, %s, 'cash_out', 1000, 'otro', now(), %s, %s, 0)""",
-        (out, w.mine.tenant, w.loc, uuid4(), uuid4(), uuid4()),
+        (out, w.mine.tenant, w.loc, w.shift, uuid4(), uuid4()),
     )
     w.cash("correction", 100, corrects=first)  # its parent is not here yet
     assert w.expense_of(out)[3] == 1000  # type: ignore[index]
@@ -190,7 +190,7 @@ def test_a_correction_that_arrives_before_its_own_parent_correction_is_counted_t
         """insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code,
              corrects_id, created_at_device, created_by, device_id, change_seq)
            values (%s, %s, %s, %s, 'correction', 300, 'otro', %s, now(), %s, %s, 0)""",
-        (first, w.mine.tenant, w.loc, uuid4(), out, uuid4(), uuid4()),
+        (first, w.mine.tenant, w.loc, w.shift, out, uuid4(), uuid4()),
     )
     assert w.expense_of(out)[3] == 600  # type: ignore[index]  # 1000 - 300 - 100
 

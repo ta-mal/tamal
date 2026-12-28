@@ -1,13 +1,15 @@
 import type { CashMovement } from '@tamal/api-client';
 import { useRef, useState } from 'react';
 import { isSafeDrop } from '../../../local/safeDrop';
+import type { CajaStamp } from '../../../local/shiftDay';
 import type { CashDesk } from '../../../local/shiftStore';
-import { payoutCorrections } from '../../../local/tipPayout';
+import { uncountedCorrections } from '../../../local/uncountedCorrections';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 
 const T = S.pos.cash;
 
+/** A time on the tablet's own clock and zone; Caja's rows read `stampOf` (#1776). */
 export const time = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
@@ -20,9 +22,21 @@ const KIND_WORD: Record<CashMovement['kind'], string> = {
   tip_payout: T.tipPayout,
 };
 
+/** "11:21 a. m.", or "sáb 26 dic" above it when the row is not of today (#1776). */
+function Stamp({ stamp }: { stamp: CajaStamp | null }) {
+  if (stamp === null) return null;
+  if (stamp.date === null) return <>{stamp.time}</>;
+  return (
+    <>
+      <span className="cash-date">{stamp.date}</span> {stamp.time}
+    </>
+  );
+}
+
 /** The drawer's cash movements, oldest first, each with its "Corregir" where it has one. */
 export function Ledger(props: {
-  desk: Pick<CashDesk, 'movements' | 'receivedTwice' | 'refused' | 'staffNames'>;
+  desk: Pick<CashDesk, 'movements' | 'receivedTwice' | 'refused' | 'staffNames'> &
+    Partial<Pick<CashDesk, 'changeFixes'>>;
   labelOf: (code: string) => string;
   onCorrect: (movement: CashMovement) => void;
   /** #1508: "Quitar de este cajón" on a receipt another drawer also took: one tap. */
@@ -32,10 +46,18 @@ export function Ledger(props: {
    * (`hiddenDropAmounts`): shown with no amount and no "Corregir", "El monto se ve en el corte".
    */
   hidden?: ReadonlySet<string>;
+  /**
+   * #1776: Caja's clock (`useCajaStamps`): each row's time on the server's clock, in the
+   * location's zone, dated when not today, as the opening line reads. Default: the tablet's.
+   */
+  stampOf?: (iso: string) => CajaStamp | null;
 }) {
   const { movements, receivedTwice, refused, staffNames } = props.desk;
+  const changeFixes = props.desk.changeFixes ?? [];
+  const stampOf = props.stampOf ?? ((iso: string) => ({ date: null, time: time(iso) }));
   const hidden = props.hidden ?? new Set<string>();
-  const payoutFixes = payoutCorrections(movements);
+  // #1760: read as the drawer's sum reads them: from the movements the server did not refuse
+  const uncounted = uncountedCorrections(movements.filter((m) => !refused.has(m.id)));
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -60,13 +82,32 @@ export function Ledger(props: {
   return (
     <div className="cash-ledger">
       <h3>{T.inDrawer}</h3>
-      {movements.length === 0 ? (
+      {movements.length === 0 && changeFixes.length === 0 ? (
         <p className="cash-note">{T.noMovements}</p>
       ) : (
         <ul>
+          {/* #1810 (proposed, "corregir-cambio"): the change corrections that count in this
+              drawer, one row each, with what they moved (a cashier knows it: she typed it) */}
+          {changeFixes.map((f) => (
+            <li key={f.eventId} className="cash-row cash-correction" data-testid="cash-fix-row">
+              <span className="cash-time">
+                <Stamp stamp={stampOf(f.at)} />
+              </span>
+              <span className="cash-what">
+                {S.pos.changeFix.ledger(
+                  f.folio,
+                  `${f.difference > 0 ? '+' : ''}${formatCentavos(f.difference)}`,
+                )}
+              </span>
+              <span />
+              <span />
+            </li>
+          ))}
           {movements.map((m) => (
             <li key={m.id} className={`cash-row cash-${m.kind}`} data-testid="cash-row">
-              <span className="cash-time">{time(m.created_at)}</span>
+              <span className="cash-time">
+                <Stamp stamp={stampOf(m.created_at)} />
+              </span>
               <span className="cash-what">
                 {/* #1656: a drop to the safe reads "Retiro a caja fuerte", its word once */}
                 {isSafeDrop(m) ? (
@@ -104,10 +145,16 @@ export function Ledger(props: {
                     )}
                   </span>
                 )}
-                {payoutFixes.has(m.id) && (
+                {uncounted.get(m.id) === 'payout' && (
                   // #1758 (proposed, "pago-sin-corregir"): another tablet's correction of a payout
                   <span className="cash-refused" role="status" data-testid="cash-payout-fix">
                     {T.payoutFixIgnored}
+                  </span>
+                )}
+                {uncounted.get(m.id) === 'elsewhere' && (
+                  // #1760 (proposed, "corrige-su-cajon"): it corrects no movement of this drawer
+                  <span className="cash-refused" role="status" data-testid="cash-fix-elsewhere">
+                    {T.fixElsewhere}
                   </span>
                 )}
                 {refused.has(m.id) && (

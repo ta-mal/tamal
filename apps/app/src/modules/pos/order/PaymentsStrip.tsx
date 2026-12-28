@@ -1,5 +1,7 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
+import { chargedOf } from '@tamal/money';
 import { formatCentavos, S } from '../../../strings';
+import { fixable, standingFixOf } from '../../../local/changeFix';
 import { standingRefunds } from '../../../local/dishRefund';
 import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
 import { readableReason } from './reopenTrail';
@@ -27,26 +29,47 @@ interface Props {
   onReverse?: ((payment: Payment) => void) | undefined;
   /** #880: "Reembolsar" on a QR payment, for a person who may take payments (a manager's PIN). */
   onRefund?: ((payment: Payment) => void) | undefined;
+  /** #1810: "Corregir cambio" on a cash payment into the drawer. Left out: no button. */
+  onFixChange?: ((payment: Payment) => void) | undefined;
   /** How the server says each QR payment's refund stands (a payment with none is absent). */
   refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
-  /** #1326: a closed account's read-only list also says who charged, when, and the change given. */
+  /**
+   * #1326: a closed account's read-only list also says who charged and when; #1787: each
+   * payment's line then carries its tip, what it charged, and cash what was handed over.
+   */
   detail?: boolean | undefined;
 }
 
-/** "Cobró Beto · 11:10 · Cambio $345.00": who took the payment, when, and the change given. */
+/**
+ * #1787: a payment of a closed account with its tip, so its figures add up on screen: "Efectivo
+ * $85.00 + propina $8.50 · recibido $200.00 · cambio $106.50" (received = amount + tip + change,
+ * the contract's rule) or "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados". Every figure is
+ * the payment's own; what it charged is `@tamal/money`'s. The receipt prints the same figures
+ * (`receiptTicket`: "Recibido" when cash was handed over, else "Cobrado" with a tip). A QR payment
+ * keeps its own words.
+ */
+export function closedPaymentText(payment: Payment): string {
+  const tip = payment.tip ?? 0;
+  const charged = tip > 0 ? formatCentavos(chargedOf(payment)) : null;
+  if (payment.method === 'qr') return T.closedQr(paymentText(payment), charged);
+  const change = payment.change ?? 0;
+  return T.closedPayment(
+    paymentLabel(payment),
+    tip > 0 ? formatCentavos(tip) : null,
+    charged,
+    payment.tendered == null ? null : formatCentavos(payment.tendered),
+    change > 0 ? formatCentavos(change) : null,
+  );
+}
+
+/** "Cobró Beto · 11:10": who took the payment and when (the change is on the payment's line). */
 function detailText(payment: Payment, names: Readonly<Record<string, string>>): string {
   const when = new Date(payment.created_at);
   const time = Number.isNaN(when.getTime())
     ? ''
     : when.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
   const who = names[payment.created_by];
-  return [
-    who === undefined ? null : T.chargedBy(who),
-    time === '' ? null : time,
-    payment.method === 'cash' && (payment.change ?? 0) > 0
-      ? T.changeGiven(formatCentavos(payment.change ?? 0))
-      : null,
-  ]
+  return [who === undefined ? null : T.chargedBy(who), time === '' ? null : time]
     .filter((part): part is string => part !== null)
     .join(' · ');
 }
@@ -55,7 +78,15 @@ function detailText(payment: Payment, names: Readonly<Record<string, string>>): 
  * The payments of an open check (#803): each one with its amount and, when it was reversed, why
  * and who allowed it. A live payment has "Revertir" for a person who may ask for it.
  */
-export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates, detail }: Props) {
+export function PaymentsStrip({
+  order,
+  names,
+  onReverse,
+  onRefund,
+  onFixChange,
+  refundStates,
+  detail,
+}: Props) {
   const payments = order.payments ?? [];
   const scroll = useScrollStop<HTMLUListElement>();
   if (payments.length === 0) return null;
@@ -78,8 +109,11 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates,
           const reversal = payment.reversal ?? null;
           return (
             <li key={payment.id} data-reversed={reversal !== null}>
-              <span className={reversal === null ? undefined : 'pos-payment-struck'}>
-                {paymentText(payment)}
+              <span
+                className={reversal === null ? undefined : 'pos-payment-struck'}
+                data-testid={detail === true ? 'payment-line' : undefined}
+              >
+                {detail === true ? closedPaymentText(payment) : paymentText(payment)}
               </span>
               {detail === true && (
                 <span className="pos-void-trail" data-testid="payment-detail">
@@ -94,13 +128,42 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates,
                       {S.pos.refund.returned(
                         formatCentavos(r.data.amount),
                         T.methods[payment.method] ?? payment.method,
-                        r.data.items
-                          .map((i) => `${i.qty} ${lineNames.get(i.line_id) ?? ''}`.trim())
-                          .join(', '),
+                        // #1851: each part of a whole-bill refund names every dish: say so once
+                        r.data.whole_bill_id !== undefined
+                          ? S.pos.wholeRefund.dishes
+                          : r.data.items
+                              .map((i) => `${i.qty} ${lineNames.get(i.line_id) ?? ''}`.trim())
+                              .join(', '),
                         r.data.tip > 0 ? formatCentavos(r.data.tip) : null,
                       )}
                     </span>
                   ))}
+              {/* #1810: the change the cashier says she really gave, and "Corregir cambio" */}
+              {reversal === null &&
+                (() => {
+                  const fixed = standingFixOf(order, payment.id);
+                  return (
+                    <>
+                      {fixed !== null && (
+                        <span className="pos-void-trail" data-testid="payment-change-fix">
+                          {S.pos.changeFix.fixed(formatCentavos(fixed.data.change_given))}
+                        </span>
+                      )}
+                      {onFixChange !== undefined && fixable(payment) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-pos"
+                          data-testid="fix-change-button"
+                          onClick={() => {
+                            onFixChange(payment);
+                          }}
+                        >
+                          {S.pos.changeFix.button}
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
               {reversal !== null ? (
                 <span className="pos-void-trail">
                   {reversal.reason_code === UNDO_CHARGE_REASON

@@ -30,15 +30,18 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.active_check import moved_onto_paid
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
+from tamal_pos_core.change_fix import marked_fixes
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
+from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
-from tamal_pos_core.tip_payout import corrects_a_payout, paid_twice, payout_flags
+from tamal_pos_core.tip_payout import paid_twice, payout_flags
 from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -200,6 +203,10 @@ def _order_has_permissions(
     # a manager's PIN. A small one needs nobody else.
     if big_tip_checks(order, staff):
         return False
+    # #1810 (proposed, "corregir-cambio"): a change correction the server marked as it arrived
+    # (neither the payment's cashier in its open shift nor a manager's PIN), counted nowhere
+    if marked_fixes(order):
+        return False
     # Selling has no authorizer either: whoever added a line, sent to the kitchen or changed the
     # split needs `pos.sell` (#838). A modified or old tablet may still push it.
     # A person the server does not know is `unknown_staff`'s business, not raised twice.
@@ -349,6 +356,10 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         or open_after_closing(order, tolerance)
         # #1679 (proposed): a dish refund that gave back more than was left, or another amount
         or refunds_off(order)
+        # #1737 (proposed): a dish moved onto a check after that check was charged (two tablets
+        # crossed), so the check owes a dish its guests may never pay
+        # TODO: #1748 a dish added offline onto a check another tablet charged meanwhile
+        or moved_onto_paid(order, tolerance)
     )
 
 
@@ -551,7 +562,10 @@ def _held_closed(named: UUID | None, ctx: PushContext) -> bool:
 
 
 def flags_of_cash_movement(
-    movement: CashMovement, ctx: PushContext, target: CashMovement | None = None
+    movement: CashMovement,
+    ctx: PushContext,
+    target: CashMovement | None = None,
+    held: Held | None = None,
 ) -> set[SyncFlag]:
     """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
     needs `pos.cash_movement`, and `pos.reopen` too for a receipt of a closed shift's cash
@@ -560,7 +574,8 @@ def flags_of_cash_movement(
     than the one pushing it is held `identity_unverified` (#1032): its manager proof is of the
     pushing device's, and the drawer it says it came from is not vouched for. #1524: `target` is
     the movement a correction points at, when the server holds it (None: it does not, and the
-    correction is a manager's). Stored, never refused."""
+    correction is a manager's). #1760: `held`, the other movements the server holds, by id, to
+    follow a chain of corrections past `target`. Stored, never refused."""
     flags: set[SyncFlag] = set()
     if movement.device_id != ctx.device_id:
         flags.add(SyncFlag.identity_unverified)
@@ -592,10 +607,14 @@ def flags_of_cash_movement(
         # #1527: so is correcting a receipt of a closed shift's left cash (`is_left_receipt`, a
         # manager's itself): it changes what that corte says was received after the close, and
         # changes nothing there while flagged (`table_cash.received_after_close`)
+        # #1760 (proposed, "corrige-su-cajon"): so is a correction of a movement the server holds
+        # in another shift: it counts in no drawer nor expense (`correction_chain`), and a tablet
+        # writes a correction in its movement's own shift (skeptic review round 1)
         if movement.kind is CashMovementKind.correction:
             aimed = target if target is not None and target.id == movement.corrects_id else None
             if (
                 aimed is None
+                or aimed.shift_id != movement.shift_id
                 or is_left_receipt(aimed)
                 or (is_cross_receipt(aimed) and _held_closed(aimed.from_shift_id, ctx))
             ):
@@ -611,9 +630,10 @@ def flags_of_cash_movement(
     ):
         flags.add(SyncFlag.duplicate_hand_in)
     # #1591 (proposed): a payout of card tips that is not its waiter's, not their sum, or paid
-    # by the cashier to herself; #1758 (proposed): or a correction of a payout the server holds
+    # by the cashier to herself; #1758 (proposed): or a correction of a payout the server holds,
+    # #1760: through a whole chain of the corrections it holds
     flags |= payout_flags(movement, ctx)
-    if corrects_a_payout(movement, target):
+    if corrects_a_payout(movement, target, held):
         flags.add(SyncFlag.tip_amount_mismatch)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)

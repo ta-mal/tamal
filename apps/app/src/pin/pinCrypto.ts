@@ -473,6 +473,8 @@ export interface DishRefundSigned {
   amount: number;
   tip: number;
   reasonCode: string | null;
+  /** #1851: the "Devolver toda la cuenta" it is part of (`data.whole_bill_id`); none: null. */
+  wholeBillId?: string | null;
 }
 
 /**
@@ -481,7 +483,8 @@ export interface DishRefundSigned {
  * amount and the tip in centavos, the dishes (`line_id:qty`, each quantity in its shortest form,
  * joined by commas, in the event's order), the reason (`-` for none), the device that wrote it
  * and the event's `at`. So a proof made for a small refund is no proof of a bigger one, another
- * dish, another payment or another drawer.
+ * dish, another payment or another drawer. #1851 (v0.211.0): a part of a "Devolver toda la
+ * cuenta" adds its `whole_bill_id` on one more line.
  */
 export function dishRefundAuthorizationMessage(
   staffId: string,
@@ -517,6 +520,8 @@ export function dishRefundAuthorizationMessage(
     String(refund.tip),
     refund.items.map((i) => `${i.line_id.toLowerCase()}:${shortDecimal(i.qty)}`).join(','),
     refund.reasonCode ?? '-',
+    // #1851: a part of a whole-bill refund signs its id on one more line
+    ...(refund.wholeBillId == null ? [] : [refund.wholeBillId.toLowerCase()]),
   ].join('\n');
 }
 
@@ -534,6 +539,73 @@ export async function proveDishRefundAuthorization(
       await hmac(
         keys.proofKey,
         utf8(dishRefundAuthorizationMessage(staffId, deviceId, eventId, atMs, refund)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
+/** What a change correction proof signs besides its event (#1810): the sale, drawer and change. */
+export interface ChangeFixSigned {
+  orderId: string;
+  /** The order's `reopen_count` when it was made (`data.cycle`). */
+  cycle: number;
+  paymentId: string;
+  /** The drawer the change came out of (`data.shift_id`). */
+  shiftId: string;
+  /** The change the guest really got, in whole centavos (`data.change_given`). */
+  changeGiven: number;
+}
+
+/**
+ * What a manager's PIN allows for a "Corregir cambio" (#1810, proposed, contract v0.203.0,
+ * message v4): the event's id, the order, the cycle, the payment, the drawer and the change given
+ * in centavos, the device that wrote it and the event's `at`. So a proof made for one amount is
+ * no proof of another, another payment or another drawer.
+ */
+export function changeFixAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  fix: ChangeFixSigned,
+): string {
+  if (!Number.isInteger(fix.cycle) || fix.cycle < 0 || fix.cycle > MAX_CYCLE) {
+    throw new Error(`A change correction's cycle is a whole number from 0 to ${MAX_CYCLE}.`);
+  }
+  if (!Number.isSafeInteger(fix.changeGiven) || fix.changeGiven < 0) {
+    throw new Error("A change correction's change given is whole centavos, 0 or more.");
+  }
+  return [
+    'tamal/pin-authorization/v4',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'change_fix',
+    eventId.toLowerCase(),
+    String(Math.floor(atMs)),
+    fix.orderId.toLowerCase(),
+    String(fix.cycle),
+    fix.paymentId.toLowerCase(),
+    fix.shiftId.toLowerCase(),
+    String(fix.changeGiven),
+  ].join('\n');
+}
+
+/** The proof of `changeFixAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveChangeFixAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  fix: ChangeFixSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(changeFixAuthorizationMessage(staffId, deviceId, eventId, atMs, fix)),
       ),
     );
   } finally {

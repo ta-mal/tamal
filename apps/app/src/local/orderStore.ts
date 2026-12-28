@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
+import { useSteadyWhilePressed } from '../lib/pressHold';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
@@ -63,6 +64,7 @@ import { repeatLines, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
+  proveChangeFixAuthorization,
   proveDiscountAuthorization,
   proveDishRefundAuthorization,
   proveEventAuthorization,
@@ -71,8 +73,10 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
+import { moveLineTo } from './moveLine';
 import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
   changeWaiter,
@@ -94,7 +98,9 @@ import {
   replacementsAt,
 } from './kitchenDocs';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
-import { recordDishRefund, refundSigned } from './refundDocs';
+import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
+import { billNow } from './dishRefund';
+import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
   readCatalog,
@@ -149,6 +155,8 @@ export interface DishInput {
   /** #1547: the guest's allergy, marked with the note sheet's "Alergia" chips. */
   allergy?: LineAllergy | null;
   seat?: number | null;
+  /** #1737: the current check of a split by dish, the one the waiter is ordering for. */
+  checkId?: string | null;
   /**
    * #750 (proposed): an open price under the dish's floor allowed by a manager's PIN.
    * `keys` is what that PIN gave, used for the one proof of this line and zeroed whatever
@@ -190,9 +198,14 @@ export interface OrderCommands {
   removeDish(orderId: string, lineId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
-   * note and seat, at today's menu price; a dish sold out or gone is skipped and named.
+   * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
+   * after a split by dish they go on `checkId`, the current check, like any dish added.
    */
-  repeatRound(orderId: string, lineIds: readonly string[]): Promise<RepeatResult>;
+  repeatRound(
+    orderId: string,
+    lineIds: readonly string[],
+    checkId?: string | null,
+  ): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
    * a reason. Needs `pos.discount` or a manager's PIN (`authorizer`, zeroed whatever happens).
@@ -255,6 +268,12 @@ export interface OrderCommands {
    * payment standing; nothing paid changes.
    */
   groupChecks(orderId: string, checkIds: readonly string[]): Promise<Order>;
+  /**
+   * #1737 "Pasar a Cuenta 2": one dish whole onto another check of a split by dish (its check
+   * fact). Refused (`move_line_paid`, `move_check_paid` and the like) when a payment stands on
+   * its check or on that one.
+   */
+  moveLine(orderId: string, lineId: string, checkId: string): Promise<Order>;
   /**
    * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
    * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
@@ -406,13 +425,29 @@ export interface OrderCommands {
    * #1550: `tappedAt` is when the chip was tapped (saved up to 5 s later, after "Deshacer"): the
    * event takes it, so the tapper's PIN session window is read at the tap; never later than now.
    * #1685: `remakeIds`, the REHACERs it serves of a dish a "Rehacer" replaced (`remake_ids`).
+   * #1762: `eventId`, made at the tap: an order that already has that event is left as it is.
    */
   markServed(
     orderId: string,
     lineIds: readonly string[],
     tappedAt?: number,
     remakeIds?: readonly string[],
+    eventId?: string,
   ): Promise<Order>;
+  /**
+   * #1762: a "Lista para servir" tap a closed page wrote down (`heldServes`) and could not save,
+   * saved by the device when the tablet opens again: in the tapper's name (`by`, who must hold
+   * `pos.sell` on this tablet's staff list), at the tap's time, with the tap's event id, so a tap
+   * that was saved after all adds nothing.
+   */
+  saveHeldServedForDevice(mark: {
+    orderId: string;
+    lineIds: readonly string[];
+    remakeIds?: readonly string[] | undefined;
+    eventId: string;
+    by: string;
+    tappedAt: number;
+  }): Promise<Order>;
   /**
    * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
    * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
@@ -440,6 +475,22 @@ export interface OrderCommands {
    * with the amount the rule gives. For people who may take payments (`pos.pay`).
    */
   refundDish(orderId: string, input: RefundDishInput): Promise<Order>;
+  /**
+   * #1851 (proposed, "devolver-toda"): "Devolver toda la cuenta" on a closed bill: one manager's
+   * PIN (`authorizer.keys`, zeroed whatever happens) makes one proof per payment with money left;
+   * one `dish_refunded` per payment, all with one `whole_bill_id`. Refused (`refund_changed`)
+   * when the bill no longer gives back `expectedParts`. For people who may take payments.
+   */
+  refundWholeBill(orderId: string, input: RefundWholeBillInput): Promise<Order>;
+  /**
+   * #1810 (proposed, "corregir-cambio"): "Corregir cambio" on a cash payment: adds one
+   * `change_corrected` event with the change the guest really got; the payment is never
+   * rewritten. With no `authorizer` the person must be the one who took the payment, hold
+   * `pos.cash_movement`, and the payment must be in this tablet's open shift
+   * (`authorization_needed` otherwise); with one, a manager who may reopen typed their PIN and
+   * `authorizer.keys` makes the one proof of it, zeroed whatever happens.
+   */
+  fixChange(orderId: string, input: FixChangeInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
   /**
@@ -548,6 +599,22 @@ export interface RefundDishInput {
   authorizer: { staffId: string; keys: PinKeys };
 }
 
+/** #1851: "Devolver toda la cuenta": why, what the sheet said goes back, and the manager's PIN. */
+export interface RefundWholeBillInput {
+  reasonCode: string;
+  /** What the sheet showed goes back from each payment, in its order (centavos). */
+  expectedParts: readonly WholePart[];
+  authorizer: { staffId: string; keys: PinKeys };
+}
+
+/** #1810: what the cashier typed for "Corregir cambio". */
+export interface FixChangeInput {
+  paymentId: string;
+  /** The change the guest really got, in centavos. */
+  changeGiven: number;
+  authorizer?: { staffId: string; keys: PinKeys };
+}
+
 export interface CancelOrderInput {
   reasonCode: string;
   note: string | null;
@@ -641,6 +708,15 @@ async function requireMayVoid(db: LocalDb, staffId: string): Promise<void> {
   const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
   if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.void')) {
     throw new PosError('approver_not_allowed', 'that person may not allow a void or a cancel');
+  }
+}
+
+/** #1810: the manager whose PIN allows a change correction holds `pos.reopen` (the server's rule). */
+async function requireMayReopen(db: LocalDb, staffId: string): Promise<void> {
+  const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+  const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+  if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.reopen')) {
+    throw new PosError('approver_not_allowed', 'that person may not allow a change correction');
   }
 }
 
@@ -952,6 +1028,7 @@ async function lineInput(
     note: input.note ?? null,
     allergy: input.allergy ?? null,
     seat: input.seat ?? null,
+    ...(input.checkId == null ? {} : { checkId: input.checkId }),
   };
 }
 
@@ -1505,7 +1582,14 @@ export function createOrderCommands(
                 ...(checkId === undefined ? {} : { checkId }),
                 ...pay,
               })
-            : receiptTicket({ order: first, printedAt, context, openDrawer });
+            : // #1787: after a dish refund the receipt says what was given back, as the screen does
+              receiptTicket({
+                order: first,
+                printedAt,
+                context,
+                openDrawer,
+                refunds: billNow(first),
+              });
         const job: PrintJob = {
           id: jobId,
           stationId: 'cashier',
@@ -1735,12 +1819,16 @@ export function createOrderCommands(
         );
       }),
 
-    repeatRound: (orderId, lineIds) =>
+    repeatRound: (orderId, lineIds, checkId) =>
       selling(async () => {
         const held: { result?: RepeatResult } = {};
         const order = await onOrder(orderId, async (current, actor, db) => {
-          const made = await repeatLines(current, lineIds, actor, (input, at) =>
-            lineInput(db, input, at),
+          const made = await repeatLines(
+            current,
+            lineIds,
+            actor,
+            (input, at) => lineInput(db, input, at),
+            checkId,
           );
           held.result = made;
           return made.order;
@@ -1847,6 +1935,8 @@ export function createOrderCommands(
     unsplit: (orderId) => selling(() => onOrder(orderId, (order, actor) => unsplit(order, actor))),
     groupChecks: (orderId, checkIds) =>
       selling(() => onOrder(orderId, (order, actor) => groupBills(order, checkIds, actor))),
+    moveLine: (orderId, lineId, checkId) =>
+      selling(() => onOrder(orderId, (order, actor) => moveLineTo(order, lineId, checkId, actor))),
     billShown: (orderId, checkId) =>
       selling(async () => {
         await onOrder(orderId, (order, actor) => recordBillShown(order, actor, checkId));
@@ -2160,7 +2250,7 @@ export function createOrderCommands(
       }
     },
 
-    markServed: (orderId, lineIds, tappedAt, remakeIds) =>
+    markServed: (orderId, lineIds, tappedAt, remakeIds, eventId) =>
       selling(() =>
         onOrder(
           orderId,
@@ -2170,9 +2260,27 @@ export function createOrderCommands(
               lineIds,
               tappedAt === undefined ? actor : { ...actor, now: Math.min(tappedAt, actor.now) },
               remakeIds,
+              eventId,
             ),
           false,
         ),
+      ),
+
+    saveHeldServedForDevice: ({ orderId, lineIds, remakeIds, eventId, by, tappedAt }) =>
+      onOrder(
+        orderId,
+        async (order, actor, db) => {
+          // Deliberately no `is_active` check: the tap happened while they worked; a person let
+          // go since still stands behind it (the server checks their PIN session at the tap).
+          const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [by]);
+          const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+          if (person === null || !hasPermission(person.permissions, 'pos.sell')) {
+            throw new PosError('sell_permission_missing', 'the person who tapped may not sell');
+          }
+          const tapper = { by, deviceId: actor.deviceId, now: Math.min(tappedAt, actor.now) };
+          return recordServed(order, lineIds, tapper, remakeIds, eventId);
+        },
+        false,
       ),
 
     setName: (orderId, name) =>
@@ -2464,6 +2572,107 @@ export function createOrderCommands(
         );
       } finally {
         keys.proofKey.fill(0);
+      }
+    },
+
+    refundWholeBill: async (orderId, { authorizer, reasonCode, expectedParts }) => {
+      const { staffId, keys } = authorizer;
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const shift = await readPaymentShift(db, who.deviceId);
+            if (shift === null) {
+              throw new PosError('no_open_shift_refund', 'no cash shift is open on this tablet');
+            }
+            const parts = wholeBillRefund(order)?.parts.length ?? 0;
+            const eventIds = Array.from({ length: parts }, () => uuidv7(actor.now));
+            const asked = {
+              wholeBillId: uuidv7(actor.now),
+              eventIds,
+              shiftId: shift.id,
+              reasonCode,
+              expectedParts,
+              authorizedBy: staffId,
+            };
+            // Validated first (no proof is made for a refund that will be refused); each part's
+            // proof signs the money and dishes its event says, read from it, from the one PIN.
+            const checking = recordWholeBillRefund(
+              order,
+              { ...asked, proofs: Object.fromEntries(eventIds.map((e) => [e, 'checking'])) },
+              actor,
+            );
+            const proofs: Record<string, string> = {};
+            for (const eventId of eventIds) {
+              proofs[eventId] = await proveDishRefundAuthorization(
+                { proofKey: Uint8Array.from(keys.proofKey) },
+                staffId,
+                actor.deviceId,
+                eventId,
+                actor.now,
+                refundSigned(checking, eventId),
+              );
+            }
+            return recordWholeBillRefund(order, { ...asked, proofs }, actor);
+          },
+          false,
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
+    fixChange: async (orderId, { authorizer, paymentId, changeGiven }) => {
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const eventId = uuidv7(actor.now);
+            const asked = { eventId, paymentId, changeGiven };
+            if (authorizer === undefined) {
+              // No PIN: the person who took the payment, in the drawer it went into
+              const pay = (order.payments ?? []).find((p) => p.id === paymentId);
+              const shift = await readPaymentShift(db, who.deviceId);
+              if (
+                pay?.created_by !== who.staffId ||
+                !hasPermission(who.permissions, 'pos.cash_movement') ||
+                shift?.id !== pay.shift_id
+              ) {
+                throw new PosError(
+                  'authorization_needed',
+                  'authorization needed: a manager must allow this correction with their PIN',
+                );
+              }
+              return recordChangeFix(order, asked, actor);
+            }
+            await requireMayReopen(db, authorizer.staffId);
+            // Validated first (no proof is made for a correction that will be refused).
+            // #1810: the proof signs the change, payment and drawer the event says, read from it
+            const checking = recordChangeFix(
+              order,
+              { ...asked, authorizedBy: authorizer.staffId, authorizationProof: 'checking' },
+              actor,
+            );
+            const proof = await proveChangeFixAuthorization(
+              authorizer.keys,
+              authorizer.staffId,
+              actor.deviceId,
+              eventId,
+              actor.now,
+              changeFixSigned(checking, eventId),
+            );
+            return recordChangeFix(
+              order,
+              { ...asked, authorizedBy: authorizer.staffId, authorizationProof: proof },
+              actor,
+            );
+          },
+          false,
+        );
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
       }
     },
 
@@ -3162,11 +3371,11 @@ export function useOrderCommands(): OrderCommands | null {
 /**
  * The device's own commands, for what the tablet does by itself with nobody logged in (the
  * scheduled kitchen tickets, #1649). It holds no permission and hands out only
- * `printHeldKitchenForDevice`.
+ * `printHeldKitchenForDevice` and `saveHeldServedForDevice` (#1762).
  */
 export function useDeviceOrderCommands(
   deviceId: string | null,
-): Pick<OrderCommands, 'printHeldKitchenForDevice'> | null {
+): Pick<OrderCommands, 'printHeldKitchenForDevice' | 'saveHeldServedForDevice'> | null {
   return useMemo(
     () =>
       deviceId === null
@@ -3304,7 +3513,10 @@ export function useLocalOrder(orderId: string | null): { order: Order | null; lo
       stopped = true;
     };
   }, [orderId, changes]);
-  return orderId === state.id
-    ? { order: state.order, loaded: true }
+  // TM-1878: a read that lands while a pointer is pressed (a save, a pull) shows once the press
+  // ends, so the lines never move between a tap's press and its release.
+  const steady = useSteadyWhilePressed(state);
+  return orderId === steady.id
+    ? { order: steady.order, loaded: true }
     : { order: null, loaded: false };
 }

@@ -186,6 +186,30 @@ def test_a_line_refunded_unit_by_unit_gives_back_exactly_its_own_iva() -> None:
     assert facts(gone).refunds == ()
 
 
+def test_a_whole_bill_refund_takes_its_dishes_once_over_its_payments() -> None:
+    """#1851: one part per payment, all naming every dish; each part is its payment's money and
+    the dishes go with the first."""
+    document = closed(
+        order([line(1, 1003, qty="3")], payments=[payment(1, 2000), payment(2, 1009, t=1)])
+    )
+    sold, whole = document.lines[0], uid(7, 1)
+    parts = [
+        p.OrderEvent(
+            id=uid(8, n), kind=p.OrderEventKind.dish_refunded, at=at(90), by=WAITER,
+            device_id=document.device_id, authorized_by=MANAGER,
+            data=p.DishRefundData(
+                payment_id=paid.id, shift_id=paid.shift_id, amount=paid.amount, cycle=0,
+                items=[p.RefundItem(line_id=sold.id, qty=D(3))], whole_bill_id=whole,
+            ).model_dump(mode="json"),
+        )
+        for n, paid in enumerate(document.payments, 1)
+    ]  # fmt: skip
+    got = facts(document.model_copy(update={"events": [*document.events, *parts]}))
+    assert [x.total for x in got.refunds] == [-2000, -1009]
+    assert [(y.qty, y.net) for x in got.refunds for y in x.lines] == [(D(-3), -3009)]
+    assert sum(x.tax for x in got.refunds) == -got.tax
+
+
 def test_the_facts_do_not_depend_on_the_order_of_lines_and_payments() -> None:
     lines = [line(1, 2800), line(2, 4500, t=1), line(3, 1000, t=2)]
     pays = [payment(1, 5000), payment(2, 3300, t=1, method="cash")]

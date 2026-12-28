@@ -30,6 +30,9 @@ const EVERYTHING = [
   'staff',
   'devices',
   'settings',
+  // #1757: who may reopen reads the day's sales; after the admin areas, so the phone bar keeps
+  // its places
+  'today.screen',
   'printers.list',
   'kitchen.screen',
 ];
@@ -133,6 +136,7 @@ describe('a tablet before the server answers', () => {
       'pos.floor',
       'pos.cash',
       'pos.mine',
+      'today.screen',
       'printers.list',
       'kitchen.screen',
     ]);
@@ -189,6 +193,7 @@ describe('a PIN session, once the server answers', () => {
       'reports',
       'inventory',
       'alerts',
+      'today.screen',
       'printers.list',
       'kitchen.screen',
     ]);

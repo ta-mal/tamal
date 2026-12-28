@@ -744,6 +744,7 @@ def merge_order(
     merged = with_event_marks(  # #1580: and vouches; #1602: and hand-overs
         stored, merged, unproven, ctx.staff,
         received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
+        closed_shifts=frozenset(ctx.closed_shifts),  # #1810: the server's record, not a clock
     )  # fmt: skip
     # #1597 (proposed): what a new remake's dish cost, the server's like the mark (set once)
     merged = with_waste_costs(stored, merged, ctx.remake_cost_on)
@@ -989,12 +990,14 @@ def merge_cash_movement(
     shift: Shift | None = None,
     signed: CashMovement | None = None,
     target: CashMovement | None = None,
+    held: Callable[[UUID], CashMovement | None] | None = None,
 ) -> Merged[CashMovement]:
     """Append-only: the first version of an id wins, and so do the flags it got when it
     arrived. `signed` (#1023): `pushed` before its far-off instants were held at the edge; the
     manager's proof signs the time as the device wrote it. `shift` is the movement's shift when
     the server has it; it is how a movement of another location is recognized. `target` (#1524):
-    the movement a correction points at, when the server holds it."""
+    the movement a correction points at, when the server holds it; `held` (#1760): the others
+    it holds, by id, to follow a chain of corrections."""
     _same_id(stored, pushed)
     entity = PushEntity.cash_movement
     if shift is not None and shift.location_id != ctx.location_id:
@@ -1004,7 +1007,7 @@ def merge_cash_movement(
             entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
         )
         return Merged(document=stored, result=result)
-    raised = flags_of_cash_movement(pushed, ctx, target)
+    raised = flags_of_cash_movement(pushed, ctx, target, held)
     sent_times = signed_times(acts_of_cash_movement(signed)) if signed is not None else None
     if _unproven(acts_of_cash_movement(pushed), ctx, sent_times):
         raised.add(SyncFlag.identity_unverified)

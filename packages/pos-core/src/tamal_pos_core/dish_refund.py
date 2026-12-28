@@ -18,6 +18,11 @@ document, so any order of arrival ends the same.
   (amount plus tip, less the earlier refunds on it), a tip that is not the payment's whole tip
   (or one already given back), or an `amount` that is not the rule's. It is stored and counted as
   given (the money went); `refunds_off` makes the order `sync_conflict`, for a person.
+- **A whole bill** (#1851, proposed, recommended default "devolver-toda"): the parts of one
+  "Devolver toda la cuenta" (one refund per payment, the same `data.whole_bill_id`, the same
+  dishes) are one refund (`work_out`): the dishes are taken once, the parts' `amount`s add up to
+  their worth, each part's money is checked on its own payment, and if one is over all are.
+  What one gives back is `whole_bill.plan`.
 - **Money** (`drawer_refunds`): the drawer that paid it is the shift its `shift_id` names, as a
   payment's (`shifts.drawer_of`'s rule): a cash one leaves that drawer with its tip; a card one
   was given back on the terminal.
@@ -73,7 +78,8 @@ class PaymentFact:
 
 @dataclass(frozen=True)
 class Asked:
-    """One refund as the device wrote it (`DishRefundData`, with its event's id and `at`)."""
+    """One refund as the device wrote it (`DishRefundData`, with its event's id and `at`), and
+    the "Devolver toda la cuenta" it is part of (`whole`, `data.whole_bill_id`, #1851)."""
 
     id: str
     at_ms: int
@@ -81,6 +87,7 @@ class Asked:
     items: tuple[tuple[str, Decimal], ...]
     amount: int
     tip: int
+    whole: str | None = None
 
 
 @dataclass(frozen=True)
@@ -125,17 +132,62 @@ def work_out(
 ) -> list[Worked]:
     """Each refund's amount by the rule and whether it went over, in the order of (`at_ms`, id).
     What a refund that went over asked of a dish is not taken from that dish, so a later honest
-    one still finds it; its money is taken from its payment (it was given back)."""
+    one still finds it; its money is taken from its payment (it was given back).
+
+    #1851 (proposed, "devolver-toda"): the parts of one "Devolver toda la cuenta" (the same
+    `whole`) are one refund, worked out where its first part falls: every part names the same
+    dishes (else all are over), the dishes are taken once, each part's money is checked on its
+    own payment, and their `amount`s add up to the dishes' worth. If one part is over, all are,
+    and none of the dishes is taken; each part's `computed` is the dishes' worth."""
+    return _work(lines, payments, asked).worked
+
+
+@dataclass(frozen=True)
+class Ledger:
+    """What `_work` leaves: each refund's view, how much of each line the refunds took, what is
+    left on each payment (amount and tip less its refunds, 0 once reversed), and the payments
+    whose tip went back."""
+
+    worked: list[Worked]
+    done: dict[str, Decimal]
+    left: dict[str, int]
+    tips_back: frozenset[str]
+
+
+def _groups(asked: Iterable[Asked]) -> list[list[Asked]]:
+    """The refunds by (`at_ms`, id), the parts of one whole-bill refund (#1851) together where
+    the first of them falls."""
+    out: list[list[Asked]] = []
+    wholes: dict[str, list[Asked]] = {}
+    for r in sorted(asked, key=lambda a: (a.at_ms, a.id)):
+        if r.whole is None:
+            out.append([r])
+        elif r.whole in wholes:
+            wholes[r.whole].append(r)
+        else:
+            wholes[r.whole] = [r]
+            out.append(wholes[r.whole])
+    return out
+
+
+def _same_dishes(a: Sequence[tuple[str, Decimal]], b: Sequence[tuple[str, Decimal]]) -> bool:
+    return len(a) == len(b) and all(x == y for x, y in zip(a, b, strict=True))
+
+
+def _work(
+    lines: Mapping[str, LineFact], payments: Mapping[str, PaymentFact], asked: Iterable[Asked]
+) -> Ledger:
     done: dict[str, Decimal] = {}
     left = {pid: 0 if p.reversed else p.amount + p.tip for pid, p in payments.items()}
     tips_back: set[str] = set()
     worked: list[Worked] = []
-    for r in sorted(asked, key=lambda a: (a.at_ms, a.id)):
-        over = False
+    for group in _groups(asked):
+        lead = group[0]
+        over = not all(_same_dishes(r.items, lead.items) for r in group)
         computed = 0
         took: dict[str, Decimal] = {}
         shares: list[tuple[str, Decimal, int]] = []
-        for line_id, qty in r.items:
+        for line_id, qty in lead.items:
             line = lines.get(line_id)
             before = done.get(line_id, Decimal(0)) + took.get(line_id, Decimal(0))
             share = None if line is None else unit_share(line, before, qty)
@@ -145,10 +197,11 @@ def work_out(
             computed += share
             shares.append((line_id, qty, share))
             took[line_id] = took.get(line_id, Decimal(0)) + qty
-        pay = payments.get(r.payment_id)
-        if pay is None:
-            over = True
-        else:
+        for r in group:
+            pay = payments.get(r.payment_id)
+            if pay is None:
+                over = True
+                continue
             if r.tip not in (0, pay.tip) or (r.tip > 0 and r.payment_id in tips_back):
                 over = True
             if r.amount + r.tip > left[r.payment_id]:
@@ -156,13 +209,15 @@ def work_out(
             left[r.payment_id] = max(0, left[r.payment_id] - r.amount - r.tip)
             if r.tip > 0:
                 tips_back.add(r.payment_id)
-        if r.amount != computed:
+        if sum(r.amount for r in group) != computed:
             over = True
         if not over:
             for line_id, qty in took.items():
                 done[line_id] = done.get(line_id, Decimal(0)) + qty
-        worked.append(Worked(id=r.id, computed=computed, over=over, shares=tuple(shares)))
-    return worked
+        worked.extend(
+            Worked(id=r.id, computed=computed, over=over, shares=tuple(shares)) for r in group
+        )
+    return Ledger(worked=worked, done=done, left=left, tips_back=frozenset(tips_back))
 
 
 def refund_data(event: OrderEvent) -> DishRefundData | None:
@@ -178,9 +233,12 @@ def refund_data(event: OrderEvent) -> DishRefundData | None:
         return None
     raw = event.data
     items = raw.get("items")
+    # #1851: a whole-bill refund's id in its canonical spelling too (null or absent: none)
+    whole = None if data.whole_bill_id is None else str(data.whole_bill_id)
     spelled = (
         raw.get("payment_id") == str(data.payment_id)
         and raw.get("shift_id") == str(data.shift_id)
+        and raw.get("whole_bill_id") == whole
         and isinstance(items, list)
         and all(
             isinstance(row, dict) and row.get("line_id") == str(item.line_id)
@@ -227,7 +285,16 @@ def _asked(event: OrderEvent, data: DishRefundData) -> Asked:
         items=tuple((str(item.line_id), item.qty) for item in data.items),
         amount=data.amount,
         tip=data.tip,
+        whole=None if data.whole_bill_id is None else str(data.whole_bill_id),
     )
+
+
+def ledger(order: Order) -> Ledger:
+    """#1851: what the order's readable dish refunds leave (`_work`): what each took of a line,
+    what is left on each payment and whose tip went back."""
+    parsed = [(e, d) for e in order.events if (d := refund_data(e)) is not None]
+    lines, payments = _facts(order)
+    return _work(lines, payments, (_asked(e, d) for e, d in parsed))
 
 
 def standing_refunds(order: Order) -> list[Refund]:
@@ -279,14 +346,10 @@ def refunds_off(order: Order) -> bool:
 
 def refund_amount(order: Order, items: Sequence[tuple[UUID, Decimal]]) -> int | None:
     """What a new refund of `items` is worth on `order` after its standing refunds (a device asks
-    this before it writes one), or None when the dishes do not allow it."""
+    this before it writes one), or None when the dishes do not allow it. #1851: the dishes of a
+    whole-bill refund count once, not once per part (`ledger`)."""
     lines, _ = _facts(order)
-    done: dict[str, Decimal] = {}
-    for r in standing_refunds(order):
-        if not r.over:
-            for item in r.data.items:
-                key = str(item.line_id)
-                done[key] = done.get(key, Decimal(0)) + item.qty
+    done = dict(ledger(order).done)
     total = 0
     for line_id, qty in items:
         key = str(line_id)

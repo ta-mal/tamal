@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PinSession, PosStaff } from '@tamal/api-client';
+import type { PickerRefreshResult } from '../device/pickerRefresh';
 import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
 import { assertCheckable, checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
@@ -21,7 +22,16 @@ interface Props {
   /** "Soy otra persona": the person who was away is not the one at the tablet. */
   onSomebodyElse?: () => void;
   onEnter: (person: PosStaff, session: PinSession) => void;
+  /**
+   * #1764: asks for the staff list (`device/pickerRefresh.ts`): `false` when the picker shows
+   * (at most every 15 s), `true` for "¿No apareces? Actualizar". The answer arrives through
+   * `staff`.
+   */
+  onRefresh?: ((force: boolean) => Promise<PickerRefreshResult>) | undefined;
 }
+
+/** The link's state: idle, asking, or the one line after an answer. */
+type Asked = 'idle' | 'asking' | 'ok' | 'failed';
 
 const ignore = () => undefined;
 
@@ -36,9 +46,13 @@ export function LockScreen({
   returning = null,
   onSomebodyElse,
   onEnter,
+  onRefresh,
 }: Props) {
   const people = (staff ?? []).filter((p) => p.is_active && p.pin !== null);
-  const [who, setWho] = useState<PosStaff | null>(null);
+  const [chosen, setWho] = useState<PosStaff | null>(null);
+  // #1764: the person as the list has them now, so a PIN the manager just changed is the one
+  // checked, not the one the list had when the name was tapped; one who left the list has no pad.
+  const who = chosen === null ? null : (people.find((p) => p.id === chosen.id) ?? null);
   const [typed, setTyped] = useState(0);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -47,6 +61,49 @@ export function LockScreen({
   const [now, setNow] = useState(readClock());
   const digits = useRef<number[]>([]);
   const pad = useRef<HTMLElement>(null);
+  const [asked, setAsked] = useState<Asked>('idle');
+  const mounted = useRef(false);
+
+  // #1764: the picker asks for the staff list each time it shows, and each time the tablet
+  // comes back to the front on it; the list the tablet holds shows meanwhile.
+  useEffect(() => {
+    mounted.current = true;
+    if (onRefresh !== undefined) void onRefresh(false);
+    const back = () => {
+      if (document.visibilityState === 'visible') void onRefresh?.(false);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [onRefresh]);
+  async function askNow() {
+    if (onRefresh === undefined || asked === 'asking') return;
+    setAsked('asking');
+    const got = await onRefresh(true);
+    if (mounted.current) setAsked(got === 'failed' ? 'failed' : 'ok');
+  }
+
+  // #1764: a person given up leaves the list while picked: their PIN pad goes with them.
+  // #1768: any time the list has no pad for them (a list that is not there too), never only when a
+  // list says so, so the pad cannot come back later with the old digits.
+  const pickedGone = chosen !== null && who === null;
+  useEffect(() => {
+    if (!pickedGone) return;
+    digits.current = [];
+    setTyped(0);
+    setWho(null);
+  }, [pickedGone]);
+
+  // #1768: a manager gave the picked person a PIN of another length while they typed: the digits
+  // typed are for the old one, so they start again. Keyed on the length, never the verifier
+  // object (every new list gives each person a new one).
+  const pinLength = who?.pin?.digits ?? null;
+  useEffect(() => {
+    digits.current = [];
+    setTyped(0);
+  }, [pinLength]);
 
   // One column or a zoomed screen: bring the pad into view when a person is picked.
   useEffect(() => {
@@ -191,6 +248,21 @@ export function LockScreen({
                 </li>
               ))}
             </ul>
+          )}
+          {staff !== null && onRefresh !== undefined && (
+            <div className="lock-refresh">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={asked === 'asking' || checking}
+                onClick={() => void askNow()}
+              >
+                {asked === 'asking' ? S.lock.refreshing : S.lock.refresh}
+              </button>
+              <p className="hint" role="status">
+                {asked === 'ok' ? S.lock.refreshed : asked === 'failed' ? S.lock.refreshFailed : ''}
+              </p>
+            </div>
           )}
         </section>
         {who?.pin != null ? (

@@ -66,6 +66,26 @@ describe('a correction of a tip payout on the corte (#1758)', () => {
     expect(text).toContain('No cuenta');
   });
 
+  it('says a correction of a movement not in this drawer does not count either (#1760)', () => {
+    const text = printed({ cash_movements: [out, fix('m7', 'elsewhere')] });
+    const flat = text.replace(/\s+/g, ' ');
+    expect(flat).toContain('No cuenta: corrige un movimiento que este cajón no tiene');
+    expect(flat).not.toContain('un pago de propinas no se corrige');
+  });
+
+  it('reads a chain through a correction of a drop to the safe as counting (#1760)', () => {
+    // the drops are printed apart; a correction of a drop's correction still corrects the drop
+    const drop: CashMovement = {
+      ...base,
+      id: 'm8',
+      kind: 'withdrawal',
+      amount: centavos(50000),
+      reason_code: 'safe_drop',
+    };
+    const text = printed({ cash_movements: [drop, fix('m9', 'm8'), fix('m10', 'm9')] });
+    expect(text).not.toContain('No cuenta');
+  });
+
   it('prints nothing more when no payout was corrected', () => {
     const text = printed({ cash_movements: [payout, out, fix('m4', 'm3')] });
     expect(text).not.toContain('No cuenta');

@@ -143,6 +143,12 @@ export const paper = {
     tip: 'Propina',
     tendered: 'Recibido',
     change: 'Cambio',
+    // DECISION (proposed, recommended default, 2026-12-27, #1787 "propina-en-cuenta-cerrada"):
+    // a tipped payment with nothing handed over prints what it charged; a receipt reprinted after
+    // a dish refund prints what was given back and what the bill is worth now.
+    charged: 'Cobrado',
+    refunded: 'Devuelto',
+    totalNow: 'TOTAL ACTUAL',
     tips: 'Propinas',
     paid: 'Pagado',
     due: 'Por pagar',
@@ -223,6 +229,19 @@ export const paper = {
     cardNoReference: (count: number) => `Tarjeta sin referencia (${count})`,
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
+    // DECISION (proposed, recommended default "mesas-abiertas", 2026-12-27, #1822): the tables
+    // open at the cut at the top of the corte; their cobros apart from other cortes'; "Venta
+    // neta" less this drawer's refunds; and a block where the sales and the money add up.
+    openOrders: (count: number, due: string) => `Mesas abiertas: ${count} · ${due} pendientes`,
+    openOrderPaid: (paid: string, total: string) => `Cobrado ${paid} de ${total}`,
+    openOrdersNote: 'Su venta cuenta en el corte en que se cierren.',
+    paidOnOpenOrders: 'Cobros a cuenta de mesas abiertas',
+    closedSales: 'Ventas de cuentas cerradas',
+    taxClosedSales: 'IVA de cuentas cerradas',
+    tieOut: 'CUADRE DE COBROS',
+    tieOutRefundTips: 'Propinas devueltas',
+    tieOutRest: 'Diferencia por revisar',
+    tieOutTotal: 'Total cobrado neto',
     // Wording proposed (#950), not yet approved.
     // Wording proposed (#1250), not yet approved.
     // Wording proposed (#1449), not yet approved: the cash a waiter took at the table is in the
@@ -268,6 +287,13 @@ export const paper = {
     refunds: 'Devoluciones',
     refundTip: 'Propina devuelta',
     refundReview: 'revisar',
+    // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): the change a
+    // cashier says she really gave on a cash sale, one line each, with what it moved in the drawer
+    changeFixed: 'Cambio corregido',
+    changeFixLine: (who: string, time: string, change: string, given: string) =>
+      `${who} ${time} · cambio ${change}, dio ${given}`,
+    changeFixAuthorized: (name: string) => `autorizó ${name}`,
+    changeFixNotCounted: 'No cuenta: falta el PIN de un gerente',
     strays: 'PAGOS SIN TURNO DE ESTA SUCURSAL',
     strayTip: 'Propina',
     omitted: (count: number) => `Y ${count} más sin listar`,
@@ -306,6 +332,8 @@ export const paper = {
     authorizedBy: (name: string) => `Autorizó ${name}`,
     // #1758 (proposed, "pago-sin-corregir"): a correction of a tip payout counts nowhere
     payoutFixIgnored: 'No cuenta: un pago de propinas no se corrige',
+    // #1760 (proposed, "corrige-su-cajon"): nor one that corrects no movement of this drawer
+    fixElsewhere: 'No cuenta: corrige un movimiento que este cajón no tiene',
     paidIntoClosed: 'COBROS A TURNOS CERRADOS',
     movedSales: 'VENTAS MOVIDAS DESPUÉS DEL CIERRE',
     // Wording proposed in contract 03 section 5.5 rule 8, not yet approved.

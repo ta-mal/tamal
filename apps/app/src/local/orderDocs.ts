@@ -12,6 +12,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import { newDishCheck } from './activeCheck'; // #1737
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
 import { partSent } from './comboParts'; // #1725
 import { type Births, birthsOf, instantUs } from './copyOf'; // #1445
@@ -104,14 +105,20 @@ export function businessDate(instant: string, timeZone: string, cutoff: string):
     minute: '2-digit',
     second: '2-digit',
   });
-  for (const part of format.formatToParts(new Date(instant))) parts[part.type] = Number(part.value);
+  const moment = new Date(instant);
+  for (const part of format.formatToParts(moment)) parts[part.type] = Number(part.value);
   const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
-  const match = /^(\d{2}):(\d{2})/.exec(cutoff);
+  // #1776: the cutoff as the server sends it, `HH:MM:SS` with any fraction, compared to the
+  // millisecond as the server compares it (the shared vectors, business_day.json). Not anchored
+  // at the end: a tail it does not know is ignored, never a sale the tablet refuses to write
+  const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?/.exec(cutoff);
   if (match === null) throw new PosError('invalid', `not a time of day: ${cutoff}`);
-  const cutoffSeconds = Number(match[1]) * 3600 + Number(match[2]) * 60;
-  const date = new Date(
-    Date.UTC(year, month - 1, hour * 3600 + minute * 60 + second < cutoffSeconds ? day - 1 : day),
-  );
+  const micros = Number((match[4] ?? '').padEnd(6, '0'));
+  const cutoffMs =
+    (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] ?? '0')) * 1000 +
+    Math.ceil(micros / 1000);
+  const localMs = (hour * 3600 + minute * 60 + second) * 1000 + moment.getUTCMilliseconds();
+  const date = new Date(Date.UTC(year, month - 1, localMs < cutoffMs ? day - 1 : day));
   return date.toISOString().slice(0, 10);
 }
 
@@ -348,6 +355,11 @@ export interface LineInput {
   allergy?: LineAllergy | null;
   seat?: number | null;
   /**
+   * #1737: the check the waiter is ordering for (the current check of a split by dish). Ignored
+   * when it may not be picked (another split, a payment standing on it, gone from the split).
+   */
+  checkId?: string | null;
+  /**
    * Join the unsent line that is this very dish (same price, options, note, seat) by replacing
    * it with one line of both quantities: five taps are one line of five for the kitchen.
    */
@@ -445,7 +457,7 @@ export function firstCheck(order: Order): string {
  * dishes (a seat the split has no check for yet goes where any new dish goes); otherwise, as
  * `firstCheck`.
  */
-function newDishCheck(order: Order, seat: number | null | undefined): string {
+function seatOrFirstCheck(order: Order, seat: number | null | undefined): string {
   return seatCheck(order, seat) ?? firstCheck(order);
 }
 
@@ -459,8 +471,14 @@ function newDishCheck(order: Order, seat: number | null | undefined): string {
 export function placeNewDish(
   order: Order,
   seat: number | null | undefined,
+  picked?: string | null,
 ): { seat: number | null; check_id: string } {
-  const check_id = newDishCheck(order, seat);
+  // #1737: in a split by dish the dish goes on the check the waiter picked, else on the one the
+  // Cuentas strip lights (`activeCheck.ts`).
+  const check_id =
+    order.split_mode === 'by_item'
+      ? (newDishCheck(order, picked) ?? firstCheck(order))
+      : seatOrFirstCheck(order, seat);
   if (seat != null) return { seat: wholeQty(seat), check_id };
   const anyPaid = order.checks.some((c) => c.in_split !== false && c.status === 'paid');
   if (order.split_mode !== 'by_seat' || !anyPaid) return { seat: null, check_id };
@@ -608,7 +626,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     modifiers,
     note: textOrNull(input.note),
     ...(input.allergy == null ? {} : { allergy: allergyOf(input.allergy) }),
-    ...placeNewDish(order, input.seat),
+    ...placeNewDish(order, input.seat, input.checkId),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
     created_by: actor.by,
@@ -699,7 +717,7 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     if (replaces.seat == null && input.seat == null) added.seat = null;
     // #1289: in a split by seat a dish moved to another seat is billed to that seat's check.
     if (order.split_mode === 'by_seat' && added.seat !== replaces.seat) {
-      added.check_id = newDishCheck(order, added.seat);
+      added.check_id = seatOrFirstCheck(order, added.seat);
       added.share_check_ids = [];
     }
     if (replaces.discount != null) added.discount = replaces.discount;

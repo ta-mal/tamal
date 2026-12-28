@@ -17,7 +17,7 @@ import {
   type Ticket,
   ticketToText,
 } from '@tamal/escpos';
-import { computeOrder, totalsMatch } from '@tamal/money';
+import { chargedOf, computeOrder, totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import {
   billTicket,
@@ -179,6 +179,12 @@ describe('money on paper', () => {
     'the %s prints only amounts that are on the document',
     (_, ticket, document) => {
       const onDocument = amountsIn(document);
+      // #1787: on a receipt, what a tipped payment charged is `@tamal/money`'s (`chargedOf`)
+      if (ticket.kind === 'receipt') {
+        for (const payment of (document as Order).payments ?? []) {
+          if ((payment.tip ?? 0) > 0) onDocument.add(formatCentavos(chargedOf(payment)));
+        }
+      }
       const printed = printedAmounts(ticket);
       expect(printed.length).toBeGreaterThan(3);
       // A discount is on the document as a positive amount and printed with a minus in front.
@@ -859,7 +865,8 @@ describe('what the contract says a ticket prints (#673)', () => {
         sales_paid_elsewhere: centavos(8050),
       });
       expect(out).toMatch(/Cobros de ventas de otros cortes +\$120\.00/);
-      expect(out).toMatch(/Ventas cobradas en otro turno +\$80\.50/);
+      // #1822: in "CUADRE DE COBROS", where it is taken off the sales
+      expect(out).toMatch(/Ventas cobradas en otro turno +-\$80\.50/);
     });
 
     it('prints neither line when the report has none or they are zero', () => {

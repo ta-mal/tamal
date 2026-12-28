@@ -62,7 +62,8 @@ test.describe('Deshacer cobro in words, and the closed account (#1319, #1326)', 
     await expect(account.getByTestId('closed-total')).toHaveText('$210.00');
     const details = account.getByRole('listitem').filter({ hasText: 'Efectivo $210.00' });
     await expect(details.last()).toContainText('Cobró Beto');
-    await expect(details.last()).toContainText('Cambio $90.00');
+    // #1787: the payment's line says what was handed over and the change
+    await expect(details.last()).toContainText('recibido $300.00 · cambio $90.00');
     await expect(account).toContainText('Cobro deshecho.');
     await expect(account.getByRole('button', { name: 'Reimprimir recibo' })).toBeVisible();
     await expect(account.getByRole('button', { name: 'Reabrir cuenta' })).toBeVisible();

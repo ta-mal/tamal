@@ -62,6 +62,29 @@
 .cash-now .btn {
   margin-left: auto;
 }
+/* #1770 ("caja-de-ayer"): a drawer of an earlier business day, in the calm warning colour, with
+   the way out beside the words; the same ledger card as the cash now */
+.cash-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--warning-line);
+  border-left: 4px solid var(--warning);
+  border-radius: 10px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
+.cash-stale p {
+  flex: 1 1 280px;
+  margin: 0;
+  font-weight: 600;
+}
+.cash-stale .btn {
+  margin-left: auto;
+}
 .cash-drop-chips {
   margin-top: 4px;
 }
@@ -154,6 +177,12 @@
 .cash-time {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
+}
+/* #1776: a row of another day than today names it, small, above its time */
+.cash-date {
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.2;
 }
 .cash-what i {
   color: var(--muted-foreground);
@@ -357,6 +386,22 @@
   margin: 0;
   padding: 0 14px 10px;
   color: var(--muted-foreground);
+}
+/* #1810: under the reason "Cambio", the hint to "Corregir cambio" and the sales to pick from */
+.cash-change-hint {
+  display: grid;
+  gap: 8px;
+}
+.cash-sales {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cash-sales .btn {
+  width: 100%;
+  justify-content: flex-start;
 }
 .cash-ticket {
   margin: 0;

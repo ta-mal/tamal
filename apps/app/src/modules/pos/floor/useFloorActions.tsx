@@ -2,7 +2,10 @@ import { hasPermission, type Order } from '@tamal/api-client';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { mayHandOverAll } from '../../../local/handOverAll';
+import { handOverCounts } from '../../../local/handOverTipRule';
+import { dropHeldServe, PAGE, putHeldServe } from '../../../local/heldServes';
 import { useOrderCommands } from '../../../local/orderStore';
+import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
 import { BillSheet } from '../order/BillSheet';
 import { TransferSheet } from '../order/TransferSheet';
@@ -11,7 +14,8 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { handOverAll as handAll, STALE, undoFailure } from './handAll';
 import { servedTargets } from './kitchenWait';
-import { createServeQueue } from './serveQueue';
+import { handedToast } from './tipRuleText';
+import { createServeQueue, servedIds, untakenTargets } from './serveQueue';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import { useJoinBills } from './useJoinBills';
@@ -105,17 +109,35 @@ export function useFloorActions({
   // #1543: "Lista para servir" hides the chip at once; `serveQueue` saves the `served` mark after
   // UNDO_MS with the tapper's own commands, so "Deshacer" can take back a wrong tap. Leaving the
   // floor saves what waits. A saved mark's ids stay held, so the chip does not flicker back
-  // before the floor re-reads; a failed one's are let go and the error shows.
+  // before the floor re-reads; a failed one's are let go and the error shows. #1762: each tap is
+  // written down in the tablet's database before the chip goes, so a tablet that closes within
+  // the 5 s saves it when it opens again (`HeldServes`). `taken`: the same ids from the tap on,
+  // so a second tap before the chip goes (while written down, or before the redraw) marks
+  // nothing again, and one on a ticket that turned ready meanwhile marks only that ticket.
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const taken = useRef(new Set<string>());
   const release = useCallback((ids: readonly string[]) => {
     const gone = new Set(ids);
+    for (const id of ids) taken.current.delete(id);
     setHeld((all) => new Set([...all].filter((one) => !gone.has(one))));
   }, []);
+  // The device of the person at the tap, read when the tap is written down.
+  const device = useRef('');
+  device.current = pos?.deviceId ?? '';
   const [queue] = useState(() =>
-    createServeQueue((error, targets) => {
-      setFailure(messageOf(error));
-      release(targets.flatMap((t) => t.lineIds));
-    }, UNDO_MS),
+    createServeQueue(
+      (error, targets) => {
+        setFailure(messageOf(error));
+        release(targets.flatMap(servedIds));
+      },
+      UNDO_MS,
+      Date.now,
+      {
+        put: (mark) => putHeldServe(localDb, { ...mark, device: device.current }),
+        drop: (id) => dropHeldServe(localDb, id),
+      },
+      PAGE,
+    ),
   );
   useEffect(
     () => () => {
@@ -123,24 +145,37 @@ export function useFloorActions({
     },
     [queue],
   );
-  const serve = useCallback(
-    (each: FloorTable) => {
-      if (commands === null) return;
-      const targets = servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen);
+  const serveNow = useCallback(
+    async (each: FloorTable) => {
+      if (commands === null || pos === null) return;
+      const targets = untakenTargets(
+        servedTargets(each.orders, Date.now(), floor.stations ?? [], floor.kitchen),
+        taken.current,
+      );
       if (targets.length === 0) return;
-      const ids = targets.flatMap((t) => t.lineIds);
+      // #1605: with the REHACERs it serves, so a Rehacer made after this tap still counts.
+      // TODO: #1792 hold ids per order and kind (line or remake), and a test of this hold.
+      const ids = targets.flatMap(servedIds);
+      for (const id of ids) taken.current.add(id);
+      // Written down before the chip goes (#1762); `hold` never throws.
+      const key = await queue.hold(targets, commands, pos.staffId);
       setHeld((all) => new Set([...all, ...ids]));
-      const key = queue.hold(targets, commands);
       say({
         text: S.pos.kitchen.served(each.table.label),
-        undo: () => {
-          if (!queue.undo(key)) return Promise.reject(new Error(STALE));
+        undo: async () => {
+          // TODO: #1801 a refused undo whose tap was saved anyway should say it stayed served.
+          if (!(await queue.undo(key))) throw new Error(STALE);
           release(ids);
-          return Promise.resolve();
         },
       });
     },
-    [commands, floor.stations, floor.kitchen, queue, release, say],
+    [commands, pos, floor.stations, floor.kitchen, queue, release, say],
+  );
+  const serve = useCallback(
+    (each: FloorTable) => {
+      void serveNow(each);
+    },
+    [serveNow],
   );
 
   /** The new table was tapped while "Cambiar de mesa" is picking. */
@@ -194,11 +229,16 @@ export function useFloorActions({
     async (order: Order, staffId: string, name: string) => {
       if (commands === null) return;
       const before = order.assigned_to;
+      // #1806: what the toast says about tips, read from the order as it is just before the change
+      const text = handedToast(
+        latest.current.find((each) => each.id === order.id) ?? order,
+        { permissions: pos?.permissions ?? [], me: pos?.staffId ?? null, who },
+        { to: staffId, name, label: floorTable?.table.label ?? '' },
+      );
       await commands.changeWaiter(order.id, staffId);
       setTableId(null);
-      const label = floorTable?.table.label ?? '';
       say({
-        text: D.handed(label, name),
+        text,
         undo: async () => {
           const now = latest.current.find((each) => each.id === order.id);
           if (!undoStillApplies(now, { staffId })) throw new Error(STALE);
@@ -206,7 +246,7 @@ export function useFloorActions({
         },
       });
     },
-    [commands, floorTable, say],
+    [commands, floorTable, say, pos, who],
   );
 
   /** #1718 "pasar-todas": every open order of a waiter to another (`handAll.handOverAll`). */
@@ -222,13 +262,15 @@ export function useFloorActions({
           close: () => {
             setTableId(null);
           },
+          counts: (order, to) =>
+            handOverCounts(order, pos?.permissions ?? [], pos?.staffId ?? null, to),
         },
         orders,
         staffId,
         name,
       );
     },
-    [commands, say],
+    [commands, say, pos],
   );
   const me = pos?.staffId ?? null;
   const permissions = pos?.permissions;
@@ -296,6 +338,7 @@ export function useFloorActions({
           onHandOver={handOver}
           mayHandAll={mayHandAll}
           me={me}
+          permissions={permissions ?? []}
           onHandOverAll={handOverAll}
           onClose={closeSheet}
         />

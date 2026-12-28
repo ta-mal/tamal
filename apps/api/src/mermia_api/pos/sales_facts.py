@@ -41,7 +41,7 @@ from tamal_contracts.money import (
     tax_included,
 )
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
-from tamal_pos_core.dish_refund import standing_refunds
+from tamal_pos_core.dish_refund import Refund, standing_refunds
 from tamal_pos_core.references import redact_note, redact_reference
 from tamal_pos_core.voided_qty import voided_qty
 
@@ -216,18 +216,21 @@ def _line_fact(line: OrderLine, lines: Sequence[OrderLine]) -> LineFact:
 def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
     """The dish refunds of a closed bill the corte counts (one of a payment the bill does not have
     is paid from no drawer, `dish_refund.drawer_refunds`). The dishes are named only when their
-    parts add up to what was given back: money the rule does not give has no dish."""
+    parts add up to what was given back: money the rule does not give has no dish. The parts of a
+    whole bill's refund (#1851, one per payment) are one refund: its dishes go with the first."""
     lines = {str(x.id): x for x in order.lines}
     methods = {x.id: x.method.value for x in order.payments}
     given: dict[str, int] = {}  # what each line gave back so far, with its IVA
-    facts = []
+    groups: dict[UUID, list[Refund]] = {}
     for r in standing_refunds(order):
-        method = methods.get(r.data.payment_id)
-        if method is None:
-            continue
-        by_the_rule = r.computed == r.data.amount
+        if r.data.payment_id in methods:
+            groups.setdefault(r.data.whole_bill_id or r.event.id, []).append(r)
+    facts = []
+    for parts in groups.values():
+        amount = sum(r.data.amount for r in parts)
+        by_the_rule = parts[0].computed == amount
         rows: dict[str, RefundLineFact] = {}
-        for line_id, qty, share in r.shares if by_the_rule else ():
+        for line_id, qty, share in parts[0].shares if by_the_rule else ():
             line, before = lines[line_id], given.get(line_id, 0)
             given[line_id] = before + share
             # the IVA of what is given back so far less what the earlier ones took, so a line
@@ -243,22 +246,29 @@ def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
                 net=(same.net if same else 0) - share,
             )
         if by_the_rule:
-            tax = sum(x.tax for x in rows.values())
+            taxed, whole = -sum(x.tax for x in rows.values()), amount
         else:  # no dish to take a rate from: the bill's own share of IVA
-            total = order.totals.total
-            tax = -round_half_up(Decimal(r.data.amount * order.totals.tax) / total) if total else 0
-        facts.append(
-            RefundFact(
-                id=r.event.id,
-                at=r.event.at,
-                payment_id=r.data.payment_id,
-                method=method,
-                tax=tax,
-                total=-r.data.amount,
-                lines=tuple(rows.values()),
+            taxed, whole = order.totals.tax, order.totals.total
+        so_far = 0
+        for n, r in enumerate(parts):
+            before, so_far = so_far, so_far + r.data.amount
+            facts.append(
+                RefundFact(
+                    id=r.event.id,
+                    at=r.event.at,
+                    payment_id=r.data.payment_id,
+                    method=methods[r.data.payment_id],
+                    tax=_part(taxed, before, whole) - _part(taxed, so_far, whole),
+                    total=-r.data.amount,
+                    lines=() if n else tuple(rows.values()),
+                )
             )
-        )
     return tuple(facts)
+
+
+def _part(tax: int, amount: int, whole: int) -> int:
+    """The IVA in the first `amount` of a `whole` that holds `tax`."""
+    return round_half_up(Decimal(tax * amount) / whole) if whole else 0
 
 
 def project(order: Order) -> TicketFacts | None:

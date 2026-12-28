@@ -1,4 +1,10 @@
-import { type ApiClient, isApiError, type PosSnapshot, type PullResponse } from '@tamal/api-client';
+import {
+  type ApiClient,
+  isApiError,
+  type PosSnapshot,
+  type PosStaff,
+  type PullResponse,
+} from '@tamal/api-client';
 import {
   type Connectivity,
   type ConnectivityState,
@@ -32,6 +38,12 @@ import { noteServerTime, onServerClock, resetServerClock } from './serverClock';
 export interface SyncApi extends PushApi {
   snapshot(locationId: string): Promise<PosSnapshot>;
   pull(locationId: string, cursor: string, limit: number): Promise<PullResponse>;
+  /**
+   * The server's clock as an answer of the current run said it (a snapshot's `generated_at`, a
+   * page's `server_time`), for a QR hold it wrote (#908) and Caja's day (#1770). The engine calls
+   * it only while the answer's run is still the current one (#1776): never after `forget()`.
+   */
+  noteServerTime?: (serverTime: string) => void;
 }
 
 /** The app's client, with the tablet's device token, as the engine calls it. */
@@ -40,13 +52,12 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
     deviceId,
     snapshot: (locationId) =>
       api.call('getPosSnapshot', { query: { location_id: locationId }, timeoutMs: 30_000 }),
-    pull: async (locationId, cursor, limit) => {
-      const page = await api.call('pullPosChanges', {
+    pull: (locationId, cursor, limit) =>
+      api.call('pullPosChanges', {
         query: { location_id: locationId, cursor, limit },
-      });
-      // The server's clock, for a QR hold it wrote (#908).
-      noteServerTime(page.server_time);
-      return page;
+      }),
+    noteServerTime: (serverTime) => {
+      noteServerTime(serverTime);
     },
     push: (locationId, orders, key) =>
       api.call('pushPosChanges', {
@@ -88,10 +99,21 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
 }
 
 /** Whose data to sync, and what to do when the server says the tablet is no longer paired. */
+/**
+ * #1764 ("personal-al-momento"): what a download (`all`) or a pull (by id) said about the staff,
+ * PIN verifiers included, with the server's time of the answer. The local database keeps the
+ * people without their verifiers (`apply.ts`); the tablet's own list, which the lock screen and
+ * the PIN sheets read, takes this.
+ */
+export type StaffChange =
+  { all: PosStaff[]; at: string } | { upserts: PosStaff[]; deletedIds: string[]; at: string };
+
 export interface SyncRun {
   api: SyncApi;
   locationId: string;
   onUnpaired: (reason: UnpairedReason) => void;
+  /** #1764: told each staff change as it is applied. A failure is not the sync's. */
+  onStaff?: (change: StaffChange) => Promise<void>;
 }
 
 export type SyncProblem =
@@ -193,6 +215,20 @@ interface StuckOrder {
 function retryAfterMs(error: unknown): number | null {
   if (!isApiError(error) || error.retryAfterSeconds === null) return null;
   return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, error.retryAfterSeconds * 1000));
+}
+
+/** #1764: the staff change goes to the run's tablet list; a list that fails to save waits. */
+async function tellStaff(
+  run: SyncRun,
+  change: StaffChange,
+  stillMine: () => boolean,
+): Promise<void> {
+  if (run.onStaff === undefined || !stillMine()) return;
+  try {
+    await run.onStaff(change);
+  } catch {
+    // The next download (every 5 minutes, or "Actualizar") brings the whole list again.
+  }
 }
 
 function problemOf(error: unknown): SyncProblem {
@@ -430,7 +466,13 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         set({ phase: 'snapshot' });
         const snapshot = await run.api.snapshot(run.locationId);
         if (!stillMine()) return null;
+        // #1776: after a reload the snapshot is the first answer: Caja is on the server's clock
+        // from it, not from the first pull page. `generated_at` is when the server began it, so
+        // a slow snapshot sets the estimate early by its build time until the pull right after
+        // (display only)
+        run.api.noteServerTime?.(snapshot.generated_at);
         await applySnapshot(db, snapshot);
+        await tellStaff(run, { all: snapshot.staff, at: snapshot.generated_at }, stillMine);
         changed();
         set({ hasSnapshot: true });
         return snapshot.cursor;
@@ -461,7 +503,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       while (cursor !== null) {
         set({ phase: 'pulling' });
         const page = await run.api.pull(run.locationId, cursor, PAGE_SIZE);
+        // #1776: a page of a run `forget()` ended sets no clock: the reset stays
         if (!stillMine()) return;
+        run.api.noteServerTime?.(page.server_time);
         if (page.reset_required === true) {
           // The cursor is too old: take a snapshot and pull from its cursor (contract 5).
           if (snapshots > 0) throw new Error('The server asks for a snapshot right after one.');
@@ -473,6 +517,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           continue;
         }
         await applyPull(db, page);
+        const staff = page.changes.staff;
+        if ((staff?.upserts?.length ?? 0) > 0 || (staff?.deleted_ids?.length ?? 0) > 0) {
+          const [upserts, deletedIds] = [staff?.upserts ?? [], staff?.deleted_ids ?? []];
+          await tellStaff(run, { upserts, deletedIds, at: page.server_time }, stillMine);
+        }
         if (Object.keys(page.changes).length > 0) changed();
         if (!page.has_more) break;
         if (page.cursor === cursor) {

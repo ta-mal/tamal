@@ -16,6 +16,24 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* #1813: a manager's strip of waiter chips: one thin row that scrolls sideways when long. */
+.pos-floor-waiters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-block-end: 2px;
+}
+.pos-waiter-chip {
+  flex: none;
+  white-space: nowrap;
+}
+/* Past the kitchen's slow mark: the design's warning wash, the minutes are in words too. */
+.pos-waiter-chip.is-slow:not([aria-pressed='true']) {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
 @media (max-width: 720px) {
   .pos-floor-areas {
     flex: none;
@@ -231,6 +249,19 @@
   .pos-join-note {
     inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
   }
+}
+
+/* #1806: whose the tips are, above the names of a hand-over: read before the tap, never louder
+   than the names themselves. */
+.pos-tip-rule {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 /* #1259: "Mesa 6 tiene 2 cuentas · Unir", under a tile and at the top of a bill. */

@@ -3,7 +3,6 @@ import {
   isApiError,
   type ItemAvailability,
   type ItemAvailabilityRequest,
-  type Location,
   type PinSession,
   type SoldOut,
   type SoldOutUntil,
@@ -12,6 +11,7 @@ import type { LocalDb, SqlStatement } from '../db/types';
 import { type AuthorizedThing, type PinKeys, proveAuthorization } from '../pin/pinCrypto';
 import { S } from '../strings';
 import { shownAvailable, soldOutEndsAt } from './soldOutDay';
+import { readDayRule } from './storedLocation';
 
 /**
  * A manager's mark of a dish "agotado" (or "hay de nuevo") written on this device (#1244,
@@ -148,14 +148,13 @@ async function localSoldOut(
 ): Promise<SoldOut> {
   const since = new Date(changedMs).toISOString();
   let endsAt: string | null = null;
-  if (until === 'day_end') {
-    const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
-    if (row !== undefined) {
-      const place = JSON.parse(String(row.value)) as Pick<
-        Location,
-        'timezone' | 'business_day_cutoff'
-      >;
+  // #1776: a location row it cannot read is none: the dish is still marked, with no end
+  const place = until === 'day_end' ? await readDayRule(db) : null;
+  if (place !== null) {
+    try {
       endsAt = soldOutEndsAt(since, place.timezone, place.business_day_cutoff);
+    } catch {
+      endsAt = null; // a zone or cutoff it cannot read
     }
   }
   return { since, ends_at: endsAt, by };

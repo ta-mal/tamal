@@ -5,7 +5,7 @@ the rule and the list are `tamal_pos_core.staff_today`'s."""
 import datetime as dt
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from tamal_contracts import identity as i
 from tamal_contracts.common import ErrorResponse
@@ -41,7 +41,7 @@ def _now() -> dt.datetime:
     },
     **perm(P.pos_reopen),
 )
-def get_staff_today(id: UUID, auth: UserAuth) -> i.StaffTodayList:
+def get_staff_today(id: UUID, auth: UserAuth, request: Request) -> i.StaffTodayList:
     me = me_of(auth.credentials if auth else "")
     if not may_see_staff_today(me.permissions):
         raise forbidden()
@@ -50,7 +50,8 @@ def get_staff_today(id: UUID, auth: UserAuth) -> i.StaffTodayList:
         raise not_found("location")
     here = {d.id for d in DEVICES.devices() if d.location_id == id}
     sessions = [s for s in STATE.pin_sessions.values() if s.device_id in here]
-    people = {p.id: (p.display_name, p.role) for p in demo.POS_STAFF}
+    # #1764: whoever Personal added in the caller's scope too
+    people = STATE.roster.people(request.headers.get("x-mock-scope"))
     location = demo.LOCATION
     now = _now()
     zone, cutoff = location.timezone, location.business_day_cutoff

@@ -1,4 +1,7 @@
 import type { CashMovement, DenominationCount, Shift } from '@tamal/api-client';
+import { PosError } from '../../../local/orderDocs';
+import { useOrderCommands } from '../../../local/orderStore';
+import { FixChangeSheet } from '../order/FixChangeSheet';
 import {
   type FocusEvent,
   type MouseEvent,
@@ -13,6 +16,7 @@ import { localDb, useSyncState } from '../../../local/store';
 import { localWrites } from '../../../local/writes';
 import {
   type CashApproval as Approval,
+  type DeskCashSale,
   readLastClosedShift,
   readRecountBlock,
   useCashDesk,
@@ -27,7 +31,14 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
-import { OpenedLine, StaffTodayRow } from './ShiftHead';
+import {
+  OpenedLine,
+  StaffTodayRow,
+  StaleShiftNotice,
+  useCajaStamps,
+  useShiftDay,
+} from './ShiftHead';
+import { OpenTablesAsk, readOpenTables } from './OpenTablesAsk';
 import { Ledger } from './Ledger';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
@@ -59,6 +70,8 @@ import './cash.css';
 
 const T = S.pos.cash;
 const PT = PRINT.shiftReport;
+/** #1810: the location's cash-out reason "Cambio" (the change fund); its form points at "Corregir cambio". */
+const CHANGE_FUND_REASON = 'change_fund';
 
 type RecountBlock = NonNullable<Awaited<ReturnType<typeof readRecountBlock>>>;
 
@@ -75,8 +88,11 @@ interface Reason {
 type Panel =
   | { kind: 'move'; type: 'cash_in' | 'cash_out' }
   | { kind: 'drop' }
+  | { kind: 'fixChange'; sale: DeskCashSale }
   | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
+  // #1822: "Hay 4 mesas abiertas. ¿Cerrar el turno de todos modos?", before the count
+  | { kind: 'openTables'; tables: string[] }
   | null;
 
 /**
@@ -87,6 +103,7 @@ type Panel =
  */
 export function CashScreen() {
   const commands = useShiftCommands();
+  const orderCommands = useOrderCommands();
   const { desk, ready } = useCashDesk();
   const [panel, setPanel] = useState<Panel>(null);
   // #1666: the shift whose drawer a cashier's drop overdrew, said on that shift's Caja after
@@ -137,6 +154,11 @@ export function CashScreen() {
       stopped = true;
     };
   }, [finished, changes, outbox, writes]);
+  // #1770 (proposed, "caja-de-ayer"): the open drawer's business day against today's, on the
+  // server's clock; read here, before any early return, and again every minute
+  const day = useShiftDay(desk?.shift ?? null, desk?.location ?? null);
+  // #1776: the ledger's times (and the opening's with no day) on the same clock and zone
+  const stampOf = useCajaStamps(desk?.location ?? null);
   const recountable = (shift: Shift | null) =>
     shift !== null &&
     pos !== null &&
@@ -223,6 +245,18 @@ export function CashScreen() {
   const close = () => {
     setPanel(null);
   };
+  // #1822 (proposed, "mesas-abiertas"): with tables still open, asked once before the count
+  const shiftNow = desk.shift;
+  const askClose = () => {
+    void readOpenTables(shiftNow).then(
+      (tables) => {
+        setPanel(tables.length > 0 ? { kind: 'openTables', tables } : { kind: 'close' });
+      },
+      () => {
+        setPanel({ kind: 'close' }); // an unreadable list never blocks the close
+      },
+    );
+  };
   // A person without the cash permission has a manager's PIN allow each movement (#1028)
   const askManager =
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
@@ -252,6 +286,8 @@ export function CashScreen() {
             shift={desk.shift}
             staffNames={desk.staffNames}
             permissions={pos?.permissions ?? []}
+            day={day}
+            stampOf={stampOf}
           />
           <StaffTodayRow />
         </div>
@@ -259,13 +295,15 @@ export function CashScreen() {
           type="button"
           className="btn btn-primary btn-pos"
           disabled={desk.expected === null}
-          onClick={() => {
-            setPanel({ kind: 'close' });
-          }}
+          onClick={askClose}
         >
           {T.close}
         </button>
       </header>
+      {/* #1770 (proposed, "caja-de-ayer"): yesterday's drawer says so, and closes from here */}
+      {panel?.kind !== 'close' && (
+        <StaleShiftNotice day={day} disabled={desk.expected === null} onClose={askClose} />
+      )}
       {desk.expected === null && (
         <p className="alert alert-error" role="alert" data-testid="cash-too-big">
           {T.tooBig}
@@ -336,6 +374,7 @@ export function CashScreen() {
       <TipsReversed rows={desk.tipsReversed} />
       <Ledger
         desk={desk}
+        stampOf={stampOf}
         hidden={hiddenDropAmounts(desk.movements, pos?.staffId ?? null, pos?.permissions ?? [])}
         labelOf={labelOf}
         onCorrect={(movement) => {
@@ -362,8 +401,32 @@ export function CashScreen() {
           type={panel.type}
           reasons={reasons}
           authority={askManager}
+          sales={desk.cashSales}
+          onFixChange={(sale) => {
+            setPanel({ kind: 'fixChange', sale });
+          }}
           onSave={(input) => commands.record({ kind: panel.type, ...input })}
           onClose={close}
+        />
+      )}
+      {panel?.kind === 'fixChange' && pos !== null && (
+        <FixChangeSheet
+          folio={panel.sale.folio}
+          payment={panel.sale.payment}
+          given={panel.sale.given}
+          authority={pos.authority}
+          mayAlone={
+            panel.sale.payment.created_by === pos.staffId &&
+            pos.permissions.includes('pos.cash_movement')
+          }
+          onClose={close}
+          onConfirm={async (input) => {
+            if (orderCommands === null) throw new PosError('not_found', 'the tablet has no orders');
+            await orderCommands.fixChange(panel.sale.orderId, {
+              ...input,
+              paymentId: panel.sale.payment.id,
+            });
+          }}
         />
       )}
       {panel?.kind === 'drop' && (
@@ -399,6 +462,15 @@ export function CashScreen() {
           ask={askToCorrect(panel.movement)}
           onSave={(input) => commands.correct(panel.movement.id, input)}
           onClose={close}
+        />
+      )}
+      {panel?.kind === 'openTables' && (
+        <OpenTablesAsk
+          tables={panel.tables}
+          onGo={() => {
+            setPanel({ kind: 'close' });
+          }}
+          onBack={close}
         />
       )}
       {panel?.kind === 'close' && (
@@ -671,6 +743,10 @@ function MovementSheet(props: {
   reasons: Reason[];
   /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */
   authority: Authority | null;
+  /** #1810: this drawer's latest cash sales, for "Corregir cambio" under the reason "Cambio". */
+  sales: readonly DeskCashSale[];
+  /** #1810: a sale picked for "Corregir cambio": this sheet closes and its own sheet opens. */
+  onFixChange: (sale: DeskCashSale) => void;
   onSave: (input: {
     amount: number;
     reasonCode: string;
@@ -682,9 +758,12 @@ function MovementSheet(props: {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  const [picking, setPicking] = useState(false);
   const noteId = useId();
   const save = useSave(props.onClose);
   const typed = parsePesos(amount);
+  // #1810 (proposed, "corregir-cambio"): a cash out for "Cambio" is often change given wrong
+  const changeHint = props.type === 'cash_out' && reason === CHANGE_FUND_REASON;
   return (
     <SaveSheet
       title={props.type === 'cash_in' ? T.newIn : T.newOut}
@@ -702,7 +781,53 @@ function MovementSheet(props: {
       }}
     >
       <AmountField label={T.amount} value={amount} onChange={setAmount} />
-      <ReasonField reasons={props.reasons} value={reason} onChange={setReason} />
+      <ReasonField
+        reasons={props.reasons}
+        value={reason}
+        onChange={(code) => {
+          setReason(code);
+          setPicking(false);
+        }}
+      />
+      {changeHint && (
+        <div className="cash-change-hint" data-testid="change-fix-hint">
+          <p className="cash-note">{S.pos.changeFix.hint}</p>
+          {!picking ? (
+            <button
+              type="button"
+              className="btn btn-outline btn-pos"
+              onClick={() => {
+                setPicking(true);
+              }}
+            >
+              {S.pos.changeFix.button}
+            </button>
+          ) : props.sales.length === 0 ? (
+            <p className="cash-note">{S.pos.changeFix.noSales}</p>
+          ) : (
+            <ul className="cash-sales" aria-label={S.pos.changeFix.pick}>
+              {props.sales.map((sale) => (
+                <li key={sale.payment.id}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-pos"
+                    data-testid="change-fix-sale"
+                    onClick={() => {
+                      props.onFixChange(sale);
+                    }}
+                  >
+                    {S.pos.changeFix.sale(
+                      sale.folio,
+                      formatCentavos(sale.payment.amount),
+                      formatCentavos(sale.payment.change ?? 0),
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <label htmlFor={noteId} className="cash-label">
         {T.note}
       </label>
