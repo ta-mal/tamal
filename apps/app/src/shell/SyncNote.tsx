@@ -85,6 +85,10 @@ export function SyncNote({ tablets = null }: { tablets?: TabletsSource | null })
   // come; that chip explains itself instead).
   const [listing, setListing] = useState(false);
   const tabletsOpen = listing && tablets !== null && shown !== 'offline';
+  // closed for good by an outage, so it never opens again by itself when the network is back
+  useEffect(() => {
+    if (shown === 'offline' || tablets === null) setListing(false);
+  }, [shown, tablets]);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(
     explainOpen || tabletsOpen,
@@ -100,7 +104,7 @@ export function SyncNote({ tablets = null }: { tablets?: TabletsSource | null })
         // D29: tapping the chip says what "se guarda aquí" means.
         <button
           type="button"
-          className={`${CHIP.offline} chip-button`}
+          className={`${CHIP.offline} chip-button sync-offline`}
           aria-expanded={explainOpen}
           onClick={() => {
             setExplaining((open) => !open);

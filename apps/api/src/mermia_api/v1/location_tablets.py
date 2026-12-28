@@ -67,6 +67,7 @@ def get_location_tablets(id: UUID, s: UserSession) -> TabletStatusList:
         log.warning("tablets: the read ran past %s, answered 503", STATEMENT_TIMEOUT)
         raise unavailable(RETRY_AFTER) from None
     s.conn.execute("set local role authenticated")
+    s.conn.execute("set local statement_timeout = default")
     assert now_row is not None
     now = now_row[0]
     seen = [

@@ -518,15 +518,16 @@
   .greeting-notes:has(> .conn-link .chip-warn) .sync-note .chip-ok:not([data-testid]) {
     display: none;
   }
-  /* A change more than a day old says what to do, and nothing else would fit beside it. */
+  /* A change more than a day old says what to do, and nothing else would fit beside it.
+     #1927: `.sync-offline` is the offline chip; a manager's status chip is a button too. */
   .greeting-notes
     .sync-note:has([data-testid='outbox-late'])
-    > :not([data-testid='outbox-late'], .chip-button, .sync-explain) {
+    > :not([data-testid='outbox-late'], .sync-offline, .sync-explain) {
     display: none;
   }
   /* But with no internet that is the first thing to say: both stay, each cut to its head
      ("Sin internet", "Más de un día sin subir"), which fits 360 px. */
-  .greeting-notes .sync-note:has([data-testid='outbox-late']):has(.chip-button) .chip-tail {
+  .greeting-notes .sync-note:has([data-testid='outbox-late']):has(.sync-offline) .chip-tail {
     display: none;
   }
   .greeting-notes [data-testid='outbox-late'] {

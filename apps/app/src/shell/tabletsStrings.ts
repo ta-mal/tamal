@@ -11,6 +11,10 @@ export const TABLETS_ES = {
   unsentTablets: (n: number) =>
     n === 1 ? '1 tablet sin subir ventas' : `${n} tablets sin subir ventas`,
   offlineTablets: (n: number) => (n === 1 ? '1 tablet sin conexión' : `${n} tablets sin conexión`),
+  /** Connected, but the server does not know what it holds (a push under way, an older app). */
+  unknownTablets: (n: number) =>
+    n === 1 ? '1 tablet sin confirmar' : `${n} tablets sin confirmar`,
+  unconfirmed: 'Conectada · sin confirmar',
   none: 'No hay tablets vinculadas',
   thisOne: 'esta tablet',
   synced: 'Al día',

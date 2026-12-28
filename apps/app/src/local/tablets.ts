@@ -21,6 +21,8 @@ export function maySeeTablets(permissions: readonly string[]): boolean {
 export const TABLETS_EVERY_MS = 15_000;
 
 const holds = (t: TabletStatus): boolean => t.unsent !== null && t.unsent > 0;
+/** Connected, and the server does not know its count: never "al día" (skeptic review r1). */
+const unknown = (t: TabletStatus): boolean => t.connected && t.unsent === null;
 
 export interface TabletsSummary {
   text: string;
@@ -31,16 +33,19 @@ export interface TabletsSummary {
 /**
  * The panel's one line: "Todas las tablets al día", or what is not: the tablets whose last report
  * holds something not uploaded, then those the server has not heard from lately (with nothing
- * known waiting). A tablet connected whose count is unknown (it is pushing) is up to date.
+ * known waiting), then those connected whose count it does not know (a push that began and never
+ * answered empties the report, and an older app sends none): none of those is "al día".
  */
 export function tabletsSummary(items: readonly TabletStatus[]): TabletsSummary {
   if (items.length === 0) return { text: T.none, ok: true };
   const holding = items.filter(holds).length;
   const offline = items.filter((t) => !holds(t) && !t.connected).length;
-  if (holding === 0 && offline === 0) return { text: T.allSynced, ok: true };
+  const unsure = items.filter(unknown).length;
+  if (holding === 0 && offline === 0 && unsure === 0) return { text: T.allSynced, ok: true };
   const parts = [
     ...(holding > 0 ? [T.unsentTablets(holding)] : []),
     ...(offline > 0 ? [T.offlineTablets(offline)] : []),
+    ...(unsure > 0 ? [T.unknownTablets(unsure)] : []),
   ];
   return { text: parts.join(' · '), ok: false };
 }
@@ -86,7 +91,9 @@ export function tabletRow(t: TabletStatus, now: string, timeZone?: string): Tabl
   const state = t.connected
     ? waiting
       ? T.connected
-      : T.synced
+      : unknown(t)
+        ? T.unconfirmed
+        : T.synced
     : t.last_seen_at === null
       ? T.neverSeen
       : T.offlineSince(since(t.last_seen_at, now, timeZone));
@@ -94,13 +101,16 @@ export function tabletRow(t: TabletStatus, now: string, timeZone?: string): Tabl
     name: t.this_device ? `${t.name} · ${T.thisOne}` : t.name,
     state,
     unsent: waiting && t.unsent !== null ? T.unsent(t.unsent) : null,
-    ok: t.connected && !waiting,
+    ok: t.connected && !waiting && !unknown(t),
   };
 }
 
-/** Rows that need a look first (holding sales, then offline), each group by the server's order. */
+/**
+ * Rows that need a look first (holding sales, then offline, then unconfirmed), each group by the
+ * server's order.
+ */
 export function attentionFirst(items: readonly TabletStatus[]): TabletStatus[] {
-  const rank = (t: TabletStatus) => (holds(t) ? 0 : t.connected ? 2 : 1);
+  const rank = (t: TabletStatus) => (holds(t) ? 0 : !t.connected ? 1 : unknown(t) ? 2 : 3);
   return items
     .map((t, i) => ({ t, i }))
     .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)

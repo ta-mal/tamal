@@ -55,8 +55,13 @@ export function TabletsPanel({ source }: { source: TabletsSource }) {
   const { list, failed } = shown;
   if (list === null) {
     return (
-      <section className="sync-explain tablets-panel" aria-label={T.title} data-testid="tablets">
-        <p className="tablets-note" role={failed ? 'alert' : 'status'}>
+      <section
+        className="sync-explain tablets-panel"
+        aria-label={T.title}
+        aria-live="off"
+        data-testid="tablets"
+      >
+        <p className="tablets-note" role={failed ? 'alert' : undefined}>
           {failed ? T.failed : T.loading}
         </p>
       </section>
@@ -64,7 +69,13 @@ export function TabletsPanel({ source }: { source: TabletsSource }) {
   }
   const summary = tabletsSummary(list.items);
   return (
-    <section className="sync-explain tablets-panel" aria-label={T.title} data-testid="tablets">
+    // inside the chip's status region: not read aloud again at every refresh
+    <section
+      className="sync-explain tablets-panel"
+      aria-label={T.title}
+      aria-live="off"
+      data-testid="tablets"
+    >
       <p
         className={`tablets-summary ${summary.ok ? 'is-ok' : 'is-warn'}`}
         data-testid="tablets-summary"

@@ -29,8 +29,14 @@ describe('who may ask', () => {
 
 describe('the summary line', () => {
   it('says every tablet is up to date when all are connected with nothing waiting', () => {
-    const all = [tablet(), tablet({ name: 'Terraza', unsent: null })];
+    const all = [tablet(), tablet({ name: 'Terraza' })];
     expect(tabletsSummary(all)).toEqual({ text: 'Todas las tablets al día', ok: true });
+  });
+
+  it('never calls a connected tablet whose count the server does not know up to date', () => {
+    // its push keeps failing after it began (the report was emptied), or an older app
+    const items = [tablet(), tablet({ name: 'Terraza', unsent: null })];
+    expect(tabletsSummary(items)).toEqual({ text: '1 tablet sin confirmar', ok: false });
   });
 
   it('counts a tablet that went offline with a sale it did not upload', () => {
@@ -109,6 +115,15 @@ describe('a row', () => {
       ZONE,
     );
     expect(never.state).toBe('Sin conexión');
+  });
+
+  it('says a connected tablet of unknown count is connected and unconfirmed', () => {
+    expect(tabletRow(tablet({ unsent: null }), NOW, ZONE)).toEqual({
+      name: 'Caja',
+      state: 'Conectada · sin confirmar',
+      unsent: null,
+      ok: false,
+    });
   });
 
   it('says a connected tablet still holding sales is connected, not up to date', () => {

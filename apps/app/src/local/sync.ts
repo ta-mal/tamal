@@ -510,11 +510,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       }
       cursor ??= await takeSnapshot();
       if (forcedSnapshot && cursor !== null) snapshotDeferrals = 0;
-      // #1927: read after this cycle's push, so it says what is still waiting
-      const report =
-        cursor === null ? undefined : outboxReport(await readOutbox(db, run.locationId));
       while (cursor !== null) {
         set({ phase: 'pulling' });
+        // #1927: read for each page, after this cycle's push: a sale made while a long pull runs
+        // is told at once (the QR checkout's gate reads it too)
+        const report = outboxReport(await readOutbox(db, run.locationId));
         const page = await run.api.pull(run.locationId, cursor, PAGE_SIZE, report);
         // #1776: a page of a run `forget()` ended sets no clock: the reset stays
         if (!stillMine()) return;

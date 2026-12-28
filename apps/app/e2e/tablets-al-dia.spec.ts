@@ -64,7 +64,10 @@ test('Laura sees that another tablet went off with a sale it never uploaded', as
   // Before the sale both tablets are up to date: one tap on Laura's chip says so.
   await laura.getByRole('button', { name: 'Al día', exact: true }).click();
   await expect(panel(laura).getByTestId('tablets-row')).toHaveCount(2);
-  await expect(panel(laura).getByTestId('tablets-summary')).toHaveText('Todas las tablets al día');
+  // (a push empties a tablet's report until its next pull: the panel asks again every 15 s)
+  await expect(panel(laura).getByTestId('tablets-summary')).toHaveText('Todas las tablets al día', {
+    timeout: 40_000,
+  });
   await expect(panel(laura).getByText('Tablet de prueba · esta tablet')).toBeVisible();
 
   // Ana sells a dish; its push fails, so the sale waits on her tablet and her pulls say so.
@@ -103,5 +106,19 @@ test('Laura sees that another tablet went off with a sale it never uploaded', as
 
   // Escape (or a tap outside it) closes it.
   await laura.keyboard.press('Escape');
+  await expect(panel(laura)).toHaveCount(0);
+
+  // Open when the network goes, it is closed for good: back online it does not pop up again.
+  await laura.getByRole('button', { name: 'Al día', exact: true }).click();
+  await expect(panel(laura)).toBeVisible();
+  await laura.context().setOffline(true);
+  await expect(laura.getByRole('button', { name: 'Sin internet · se guarda aquí' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(panel(laura)).toHaveCount(0);
+  await laura.context().setOffline(false);
+  await expect(laura.getByRole('button', { name: 'Al día', exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(panel(laura)).toHaveCount(0);
 });
