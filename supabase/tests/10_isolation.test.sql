@@ -27,6 +27,10 @@ update cls set eff_perm = coalesce(perm, case when cls = 'LP' then (select p.per
 -- besides alerts.read (every holder of alerts.read by account holds costing.read). A low-stock
 -- alert needs alerts.read alone (99_pin_session_count_alert_costs).
 update cls set eff_perm = 'costing.read' where tbl = 'alert';
+-- TM-1753: the generated shift is open, and the generated cash movement names no shift the server
+-- holds: both ask for pos.reopen besides reports.read (every holder of pos.reopen holds
+-- reports.read), so support reads neither (99_pos_open_shift_float_rls has the counted ones).
+update cls set eff_perm = 'pos.reopen' where tbl in ('pos_shift', 'pos_cash_movement');
 
 -- columns whose check constraint refuses the type-based dummy (replica mode keeps the checks on)
 create temp table pins (tbl text primary key, pins jsonb not null);
@@ -197,6 +201,8 @@ insert into perm_role values
   ('inventory.read', 'owner'), ('inventory.read', 'admin'), ('inventory.read', 'manager'), ('inventory.read', 'kitchen'),
   ('inventory.read', 'support'),
   ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager'),
+  -- TM-1753: an open shift and its cash (who may reopen; a PIN session keeps it)
+  ('pos.reopen', 'owner'), ('pos.reopen', 'admin'), ('pos.reopen', 'manager'),
   -- TM-122: the finance tables (a count's expected quantities ask for costing.read since TM-659)
   ('finance.read', 'owner'), ('finance.read', 'admin');
 
@@ -267,7 +273,9 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 -- account only).
 -- Readable claim shapes: 3 for a class L or LP table (A all, A centro, B all), 6 for class T
 -- (every shape with a valid tenant), 2 for F.
---   L/LP reports: 15 + 1 tables, 9 pairs, 3 shapes                           = 432
+--   L/LP reports: 13 + 1 tables, 9 pairs, 3 shapes                           = 378
+--   L open shift and its cash (TM-1753, pos.reopen): 2 tables, 7 pairs (the 9 of reports
+--     less support by account and by PIN), 3 shapes                         =  42
 --   L costing: 7 tables, 4 pairs, 3 shapes                                   =  84
 --     (TM-562: stock_movement, waste_entry_cost and production_batch_cost are L costing tables;
 --     TM-659: so are stock_count_expected and, for its margin breach, alert)
@@ -281,12 +289,12 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   L inventory.read: 7 tables, 10 pairs, 3 shapes                           = 210
 --     (TM-562: stock_movement left for costing.read)
 --   L finance.read: 5 tables, 2 pairs, 3 shapes                              =  30
-select is((select count(*) from result where perm is not null and expected <> '0'), 1173::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1161::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1173::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1161::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
-           where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')
+           where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read', 'pos.reopen')
              and (r.scenario like '% as cashier%' or r.scenario like '% as waiter%' or r.scenario like '% as kitchen%')
              and r.actual <> '0'), 0::bigint,
           'a cashier, a waiter or a kitchen login reads no sales, costs, purchases, alerts, imports, pending changes or audit log');
