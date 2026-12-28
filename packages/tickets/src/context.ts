@@ -49,6 +49,19 @@ export interface TicketContext {
    * server's corte has no such field). The corte prints one line when `count` is above 0.
    */
   cardsNoReference?: { count: number; amount: Centavos };
+  /**
+   * #1888 (proposed, waiter loop r64): the "Otro" payments of the shift's drawer each delivery
+   * app pays, as the tablet counts them (the server's corte has no such field). The corte prints
+   * "Apps de reparto" with one row per app when the list has any.
+   */
+  deliveryApps?: readonly DeliveryAppTotal[];
+}
+
+/** #1888: what one delivery app paid in a shift's drawer ("Otro" payments; never cash). */
+export interface DeliveryAppTotal {
+  app: string;
+  count: number;
+  amount: Centavos;
 }
 
 /** Where the order goes, as a cook or a customer reads it: "Mesa 4", "Para llevar". */
