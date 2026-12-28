@@ -3883,6 +3883,61 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
+### 5.15 The kitchen's last call and its close (v0.195.0, #1837, proposed, recommended default "ultima-llamada")
+
+Stopping the kitchen at closing was "Agotar" dish by dish (about 78 taps for the demo menu) and the
+floor was never told. Now the kitchen of a location has one state, `KitchenState`: `open`,
+`last_call` or `closed` (`tamal_contracts.kitchen`).
+
+- **The request.** `PUT /v1/pos/kitchen`, device token, body `KitchenStateRequest` (`state`,
+  `minutes` only with `last_call`: 1 to 120, 15 when left out, `changed_at`, and either
+  `pin_session` or `authorized_by` with `authorization_proof`, one way only: `422` otherwise),
+  answer `200 KitchenMarkResult` (the mark that stands, `applied`, `server_time`). The person needs
+  `pos.sold_out` at the device's location (the kitchen role, owner, admin, manager: the same as
+  "Agotar", 5.11). The PIN-session way is checked as 5.11's (the session names this device, its
+  proof checks, the server holds no other or flagged session with its id, `changed_at` and the
+  server's own clock are inside its window). A manager's proof signs
+  `pin.kitchen_authorization_message(authorized_by, device, location, changed_at, state, minutes)`
+  (the subject `kitchen_state`), so a proof of a last call never passes for a close, a reopening or
+  another number of minutes. A proof that does not check, or a person who may not: `403`. A
+  `changed_at` more than 5 minutes ahead of the server's clock: `422`, never moved. Safe to send
+  twice. Never `426`. Rate limited like 5.11 (`429`); a busy database `503`. Each applied change
+  writes one audit row (who, which way, the PIN session, the state, the minutes, when it ends).
+- **One fact with its own clock.** The latest `changed_at` stands, whatever the order of arrival;
+  at an equal clock `closed` beats `last_call` beats `open`, then the greater `by` (as text), then
+  the fewer minutes, so any number of devices end the same (`tamal_pos_core.kitchen`,
+  `app.pos_set_kitchen_state`, the tablet's `kitchenClose.ts`, shared vectors
+  `packages/api-contracts/vectors/kitchen_state.json`). An older change answers `applied: false`
+  with what stands.
+- **What holds now** is worked out from the standing mark and a clock, never written at the time:
+  the server uses its own clock, a tablet its estimate of the server's (the pull's
+  `server_time`). A last call reads `last_call` until `closes_at` (`changed_at` + `minutes`) and
+  `closed` from then on, with nobody tapping; `closed` reads closed from `changed_at`. Every mark
+  ends by itself at `ends_at`, the start of the location's next business day after `changed_at`
+  (its `business_day_cutoff` in its time zone, as an agotado "Por hoy", 5.11): from then on the
+  kitchen reads open.
+- **Every device reads it.** `PosSnapshot.kitchen` and `PullChanges.kitchen` on every page of every
+  pull (`KitchenStatus`: `state`, `changed_at`, `minutes`, `closes_at`, `ends_at`, `by`). Null from
+  an older server: open.
+- **Sending after the close.** While the kitchen reads closed, a dish that goes to a kitchen station
+  needs a manager's PIN: the tablet adds an order event `kitchen_closed_allowed` (`data`:
+  `{line_ids, cycle}`; `authorized_by` with the v3 event proof, 5.7) naming the lines it lets
+  through. A dish goes to a kitchen station when its own station, or a part's (5.14), is not of kind
+  `bar`; a dish with no station, or a station the device or server does not know, counts as
+  kitchen. A dish that goes only to bar stations ("Barra") still goes with no PIN.
+- **The server never refuses a sale that already happened.** A line the server first learns was sent
+  while the kitchen reads closed by the server's clock as the push arrives, going to a kitchen
+  station and named by no counted `kitchen_closed_allowed` event, flags the order
+  `kitchen_closed_sent` (sticky, holds nothing). The line's own `sent_at` (the tablet's clock) is
+  never read: a dish sent offline before the close that arrives after it is stored and flagged. An
+  allowance the server cannot prove, with no `authorized_by`, or whose `authorized_by` lacks
+  `pos.sold_out` as it arrives, is stored and marked `unproven`, and lets nothing through.
+- **Minimum app 0.33.0.** An older tablet neither shows the last call nor asks the PIN, so its
+  waiters would keep sending after the close (every such dish flagged); it is asked to update.
+
+Not in this version: a closing time on the location ("La cocina cierra a las 11:00 p. m.") that
+calls the last call by itself, and closing only some kitchen stations.
+
 ## 6. Alert data
 
 `Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,

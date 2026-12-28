@@ -138,6 +138,11 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+- **Mesas says when the kitchen closes** (#1837, proposed, recommended default "ultima-llamada";
+  design addition). During Cocina's last call every device's Mesas shows an amber bar at the top,
+  "Última llamada · cocina cierra 22:45"; once the kitchen is closed, a red bar "Cocina cerrada".
+  No bar while it is open. The waiter taps nothing: he is told before he takes the next order,
+  and Enviar asks a manager's PIN only for kitchen dishes after the close (5.11).
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -553,6 +558,25 @@ when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names 
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
 
+**Última llamada and Cerrar cocina** (#1837, waiter loop r54, proposed, recommended default
+"ultima-llamada"; design addition, not in the approved design). Stopping the kitchen at closing was
+"Agotar" dish by dish (about 78 taps for the demo menu) and the floor was never told. Cocina gets a
+chip **Última llamada** beside Agotar, for the same people (`pos.sold_out`, in their own PIN
+session): **1 tap** calls the last call for 15 minutes, toast "Última llamada: la cocina cierra a
+las 22:45." with **Deshacer**. While it runs, Cocina's banner reads "Última llamada · cocina cierra
+22:45" with **Cerrar cocina** (1 tap, at once), **Cambiar hora** ("¿En cuántos minutos cierra?":
+5, 10, 15, 20, 30 min, one tap) and **Reabrir cocina**. At that time the kitchen closes by itself,
+on the server's clock (every tablet uses its estimate of it, never its own): the banner reads
+"Cocina cerrada" with **Reabrir cocina** (1 tap). It also opens again by itself at the next
+business day (the corte's cutoff), like "Por hoy". During the last call new dishes still go.
+After the close, Enviar of a dish for a kitchen station asks a manager's PIN (someone with
+`pos.sold_out`): a sheet "La cocina cerró" lists the dishes, **Pedir PIN de gerente** (then the
+PIN) sends them all, **Enviar solo barra (N)** sends only the drinks, **Cancelar** keeps them. A
+dish that goes only to Barra goes with no PIN. The server checks the PIN and the time itself: a
+dish it learns was sent after the close with no manager's PIN (an offline tablet's included) is
+kept and flagged for the kitchen and the manager, never refused. Mesas shows it on every device
+(section 3).
+
 ### 5.12 Ventas de hoy (manager)
 
 Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
@@ -764,6 +788,8 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Sold out** | tile | grey, "Agotado · se acabó el aguacate" | tap says why, nothing is added |
 | **Sold out, already on the order, not sent** (design addition, waiter loop r15, #1623; proposed, recommended default) | the unsent line | red chip "Agotado" and a "Cambiar" button on the line the moment the dish runs out; a line under the foot, "1 platillo agotado: quítalo o cámbialo" | "Enviar" leaves that line behind, sends the rest and says "1 platillo agotado no se envió"; "Cambiar" then one tap on the menu swaps the dish, keeping count, note, seat and the options the new dish also offers. Dishes already sent are the kitchen's |
 | **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO: avisa al mesero" on the Cocina ticket |
+| **Kitchen last call** (#1837; proposed, recommended default) | amber bar on Mesas; Cocina's banner | "Última llamada · cocina cierra 22:45" | keep selling: new dishes still go |
+| **Kitchen closed** (#1837; proposed, recommended default) | red bar on Mesas; Cocina's banner; Enviar | "Cocina cerrada"; Enviar of a kitchen dish opens "La cocina cerró" | **Pedir PIN de gerente** to send it, **Enviar solo barra (N)**, or **Cancelar**; drinks for Barra go as before. A dish that reached the kitchen after the close with no PIN shows on the Cocina ticket (flag `kitchen_closed_sent`) |
 | **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
 | **A new person not on the picker yet** (#1764; proposed, recommended default) | lock screen, under the names | "¿No apareces? Actualizar" | tap it: "Buscando…", then the name appears and "Lista al día."; offline the saved list keeps working |
 | **Busy (saving)** | the button pressed | ring spinner before the label, `aria-busy` | wait; a local write, or the kitchen printer on Enviar (8 s at most) |
