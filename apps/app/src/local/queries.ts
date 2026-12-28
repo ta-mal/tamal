@@ -14,6 +14,7 @@ import {
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { readTopSellersOfDay } from './topSellers';
+import { awaitingPickup } from './handedOut';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -181,9 +182,35 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Orde
       ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT 30`,
   );
   const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  return (
+    rows
+      .map((row) => JSON.parse(String(row.doc)) as Order)
+      .filter((order) => Date.parse(order.closed_at ?? '') >= since)
+      // #1817: a paid take-out not handed over yet is on Mesas' "Para llevar" instead.
+      .filter((order) => !awaitingPickup(order))
+  );
+}
+
+/**
+ * #1817 "para-llevar-en-mesas": this location's take-outs paid before pickup and not handed over
+ * yet ("Entregar"), closed within the same 12 hours as the closed checks, oldest first.
+ */
+export async function readAwaitingPickup(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
+  const rows = await db.query(
+    `SELECT doc FROM pos_order WHERE status = 'closed'
+        AND json_extract(doc, '$.channel') = 'takeout'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND json_extract(doc, '$.closed_at') >= ?
+      ORDER BY json_extract(doc, '$.closed_at'), id`,
+    // Compared as text, so a day earlier: an instant written with another offset is not lost;
+    // the exact window is read below on the instants themselves.
+    [new Date(since - 24 * 3600_000).toISOString()],
+  );
   return rows
     .map((row) => JSON.parse(String(row.doc)) as Order)
-    .filter((order) => Date.parse(order.closed_at ?? '') >= since);
+    .filter((order) => Date.parse(order.closed_at ?? '') >= since && awaitingPickup(order))
+    .sort((a, b) => Date.parse(a.closed_at ?? '') - Date.parse(b.closed_at ?? ''));
 }
 
 /**

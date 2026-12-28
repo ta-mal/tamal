@@ -1,5 +1,6 @@
 import { hasPermission, type Order } from '@tamal/api-client';
 import { useId, useState } from 'react';
+import { handedOutAtMs } from '../../../local/handedOut';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
@@ -9,6 +10,14 @@ import { messageOf, type OrderTarget, printFailureText } from '../useOrderAction
 
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+
+/** #1817: a take-out handed over says when it went out; any other check when it closed. */
+function closedText(order: Order): string {
+  const out = order.channel === 'takeout' ? handedOutAtMs(order) : null;
+  return out === null
+    ? S.pos.floor.closedAt(timeOf(order.closed_at))
+    : S.pos.floor.handedOutAt(timeOf(new Date(out).toISOString()));
+}
 
 /**
  * The checks closed in the last 12 hours (#727): where a person finds one to reopen. Tapping
@@ -85,7 +94,7 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
                     <b>
                       {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
                     </b>
-                    <small>{S.pos.floor.closedAt(timeOf(order.closed_at))}</small>
+                    <small>{closedText(order)}</small>
                   </span>
                   <span className="pos-card-end">
                     <span className="pos-card-amount">{formatCentavos(order.totals.total)}</span>

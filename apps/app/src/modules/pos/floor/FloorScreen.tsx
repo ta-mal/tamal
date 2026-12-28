@@ -11,6 +11,7 @@ import { filterAreas, openOrdersOf, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
+import { PickupRow } from './PickupRow';
 import { TableTile } from './TableTile';
 import { dishSummary, takeoutKitchen, takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
@@ -317,6 +318,9 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         </span>
         {shown.bills > 0 && <span>{S.pos.floor.bills(shown.bills)}</span>}
       </p>
+
+      {/* #1817: paid take-outs waiting for "Entregar", near the top; hidden while choosing a table. */}
+      {!moving && <PickupRow now={now} kitchen={kitchenOptions} onOrder={onOrder} />}
 
       {floor.areas.length === 0 && (
         <div className="pos-empty">

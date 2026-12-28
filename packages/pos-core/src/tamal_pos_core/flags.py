@@ -80,6 +80,7 @@ STICKY = frozenset(
 # #1693 (proposed): a move of the order to a table (a bar tab seated, or "Deshacer" of it)
 # needs `pos.sell` as on the tablet (#170 rule 5), with no PIN.
 # #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
+# #1817 (approved by ERMO 2026-12-27): and "Entregar" on a take-out paid before pickup.
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
@@ -87,6 +88,7 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.line_remade,
         OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
+        OrderEventKind.picked_up,
     }
 )
 

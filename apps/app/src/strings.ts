@@ -580,6 +580,26 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (approved by ERMO 2026-12-27, waiter loop r49, #1817 "para-llevar-en-mesas"): a
+      // take-out paid before pickup waits near the top of Mesas until "Entregar".
+      pickupRow: 'Para llevar',
+      pickupRowHint: 'Pagados, por entregar',
+      pickupPaid: (methods: string) => `Pagado · ${methods}`,
+      pickupMethods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        voucher: 'Vales',
+        other: 'Otro',
+        qr: 'QR',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr', string>>,
+      pickupReady: 'Listo',
+      pickupAdd: '+ Agregar',
+      pickupAddLabel: (name: string) => `Agregar a ${name}: una cuenta aparte`,
+      pickupHandOut: 'Entregar',
+      pickupHandOutLabel: (name: string) => `Entregar ${name}`,
+      pickupHandedOut: (name: string) => `${name}: entregado.`,
+      handedOutAt: (time: string) => `Entregada a las ${time}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',
@@ -2325,6 +2345,7 @@ export const S = {
       // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
       kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
+      not_awaiting_pickup: 'Este pedido ya se entregó o todavía no se cobra.',
       // DECISION (proposed, recommended default, waiter loop r26, #1695): "Juntar cuentas" refused.
       group_check_paid:
         'Esa cuenta ya tiene un cobro y se queda como está. Junta solo las que no han pagado.',

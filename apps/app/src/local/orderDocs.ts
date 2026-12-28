@@ -235,6 +235,11 @@ export interface OpenOrder {
   guests?: number | null;
   /** #1246: the optional name of an order with no table (already cleaned by the caller). */
   name?: string | null;
+  /**
+   * #1817: "+ Agregar" on a paid take-out: the id of the bill this one goes out with, kept on the
+   * `opened` event (`data.add_on_of`). Only for a take-out with no table.
+   */
+  addOnOf?: string | null;
 }
 
 /** The longest name of an order with no table (contract `OrderName`). */
@@ -313,7 +318,13 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
         device_id: actor.deviceId,
         reason_code: null,
         note: null,
-        data: {},
+        data:
+          input.table === null &&
+          (input.channel ?? 'takeout') === 'takeout' &&
+          input.addOnOf != null &&
+          input.addOnOf !== ''
+            ? { add_on_of: input.addOnOf }
+            : {},
       },
     ],
     totals: noTotals(),

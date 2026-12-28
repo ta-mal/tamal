@@ -1,0 +1,61 @@
+import type { Order, Payment } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { groupTotal, paidMethods, pickupGroups } from './pickupGroups';
+
+// #1817: a paid bag and its "+ Agregar" bills are one card of "Para llevar".
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+function bill(n: number, total: number, payments: Partial<Payment>[], addOnOf?: number): Order {
+  return {
+    id: uuid(n),
+    folio: `D-000${String(n)}`,
+    totals: { total },
+    payments: payments.map((p, i) => ({
+      id: uuid(100 + n * 10 + i),
+      method: 'cash',
+      created_at: `2026-12-27T18:0${String(n)}:0${String(i)}Z`,
+      reversal: null,
+      ...p,
+    })),
+    events: [
+      {
+        id: uuid(500 + n),
+        kind: 'opened',
+        at: '2026-12-27T18:00:00Z',
+        data: addOnOf === undefined ? {} : { add_on_of: uuid(addOnOf) },
+      },
+    ],
+  } as unknown as Order;
+}
+
+describe('the cards of "Para llevar" (#1817)', () => {
+  it('puts a + Agregar bill under the bag it names, and adds their totals', () => {
+    const lucia = bill(1, 16000, [{ method: 'transfer' }]);
+    const other = bill(2, 9000, [{ method: 'card' }]);
+    const beer = bill(3, 4500, [{ method: 'cash' }], 1);
+    const groups = pickupGroups([lucia, other, beer]);
+    expect(groups.map((g) => g.orders.map((o) => o.folio))).toEqual([
+      ['D-0001', 'D-0003'],
+      ['D-0002'],
+    ]);
+    expect(groupTotal(groups[0]?.orders ?? [])).toBe(20500);
+    expect(paidMethods(groups[0]?.orders ?? [])).toEqual(['transfer', 'cash']);
+  });
+
+  it('a + Agregar bill whose bag no longer waits is a card of its own', () => {
+    const beer = bill(3, 4500, [{ method: 'cash' }], 1);
+    expect(pickupGroups([beer]).map((g) => g.lead.id)).toEqual([beer.id]);
+  });
+
+  it('a reversed payment is not how it was paid', () => {
+    const fixed = bill(4, 16000, [
+      {
+        method: 'card',
+        reversal: { at: '2026-12-27T18:05:00Z' } as NonNullable<Payment['reversal']>,
+      },
+      { method: 'transfer' },
+    ]);
+    expect(paidMethods([fixed])).toEqual(['transfer']);
+  });
+});

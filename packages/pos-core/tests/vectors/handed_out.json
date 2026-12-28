@@ -1,0 +1,134 @@
+{
+  "about": "#1817 (approved by ERMO 2026-12-27, waiter loop r49, \"para-llevar-en-mesas\"): a take-out paid before pickup stays on Mesas (\"Para llevar\") until a person taps \"Entregar\" (a `picked_up` event, set once: the earliest stands, nothing takes it back). Read by packages/pos-core/tests/test_handed_out_1817.py and apps/app/src/local/handedOut.vectors.test.ts. An event is {kind, t, device?, by?, data?}: t is seconds after the order opened, device N's event ids start at N billion (pos_documents.uid(7, n, device), n its place in the list from 1), a person is UUID(int=n). `awaiting`: still waits on Mesas (a closed take-out with no `picked_up`). `handed_out_at`: seconds of the earliest `picked_up` (null: none). `add_on_of`: the order a \"+ Agregar\" bill goes with (`data.add_on_of` of the earliest `opened` event, only a canonical id that is not the order's own). `merge` cases: each device pushes its own events on the same base order; every order of arrival must end with the same document and read the same.",
+  "people": { "ana": 11, "beto": 12, "marisol": 13, "cook": 15 },
+  "parent": "00000000-0000-0000-0000-000000000901",
+  "cases": [
+    {
+      "name": "a take-out paid before pickup waits on Mesas",
+      "order": { "channel": "takeout", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }] },
+      "expect": { "awaiting": true, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "Entregar hands it over: it waits no more",
+      "order": { "channel": "takeout", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }, { "kind": "picked_up", "t": 300 }] },
+      "expect": { "awaiting": false, "handed_out_at": 300, "add_on_of": null }
+    },
+    {
+      "name": "two Entregar: the earliest stands, in any order of the list",
+      "order": { "channel": "takeout", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "picked_up", "t": 420, "device": 1 }, { "kind": "closed", "t": 60 }, { "kind": "picked_up", "t": 300, "device": 2 }] },
+      "expect": { "awaiting": false, "handed_out_at": 300, "add_on_of": null }
+    },
+    {
+      "name": "Listo after Entregar brings nothing back",
+      "order": { "channel": "takeout", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }, { "kind": "picked_up", "t": 300 }, { "kind": "kitchen_ready", "t": 360, "by": "cook", "data": { "station_id": "00000000-0000-0000-0000-000000000031", "line_ids": [] } }] },
+      "expect": { "awaiting": false, "handed_out_at": 300, "add_on_of": null }
+    },
+    {
+      "name": "an unpaid take-out keeps today's place (Sin mesa)",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0 }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "a charge undone after Entregar: open, and once paid again it is already handed over",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }, { "kind": "picked_up", "t": 60 }] },
+      "expect": { "awaiting": false, "handed_out_at": 60, "add_on_of": null }
+    },
+    {
+      "name": "reopened and closed again, never handed over: it still waits",
+      "order": { "channel": "takeout", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }, { "kind": "reopened", "t": 120, "by": "marisol" }, { "kind": "closed", "t": 180 }] },
+      "expect": { "awaiting": true, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "a table's closed order never waits",
+      "order": { "channel": "dine_in", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "a quick sale (Venta rápida) never waits",
+      "order": { "channel": "counter", "status": "closed", "events": [{ "kind": "opened", "t": 0 }, { "kind": "closed", "t": 60 }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "a cancelled take-out never waits",
+      "order": { "channel": "takeout", "status": "cancelled", "events": [{ "kind": "opened", "t": 0 }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "a + Agregar bill names the bill it goes with",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0, "data": { "add_on_of": "00000000-0000-0000-0000-000000000901" } }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": "00000000-0000-0000-0000-000000000901" }
+    },
+    {
+      "name": "a paid + Agregar bill waits too, with its bill",
+      "order": { "channel": "takeout", "status": "closed", "events": [{ "kind": "opened", "t": 0, "data": { "add_on_of": "00000000-0000-0000-0000-000000000901" } }, { "kind": "closed", "t": 30 }] },
+      "expect": { "awaiting": true, "handed_out_at": null, "add_on_of": "00000000-0000-0000-0000-000000000901" }
+    },
+    {
+      "name": "an id not in canonical form names nothing",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0, "data": { "add_on_of": "00000000-0000-0000-0000-00000000090A" } }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "not text names nothing",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0, "data": { "add_on_of": 901 } }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "the order's own id names nothing",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0, "data": { "add_on_of": "SELF" } }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    },
+    {
+      "name": "only the earliest opened event names it",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 5, "device": 1, "data": { "add_on_of": "00000000-0000-0000-0000-000000000902" } }, { "kind": "opened", "t": 0, "data": { "add_on_of": "00000000-0000-0000-0000-000000000901" } }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": "00000000-0000-0000-0000-000000000901" }
+    },
+    {
+      "name": "add_on_of on another event names nothing",
+      "order": { "channel": "takeout", "status": "open", "events": [{ "kind": "opened", "t": 0 }, { "kind": "sent", "t": 5, "data": { "add_on_of": "00000000-0000-0000-0000-000000000901" } }] },
+      "expect": { "awaiting": false, "handed_out_at": null, "add_on_of": null }
+    }
+  ],
+  "merge": [
+    {
+      "name": "Entregar from two devices: both stored, the earliest stands",
+      "devices": [
+        [{ "kind": "picked_up", "t": 420, "device": 1, "by": "beto" }],
+        [{ "kind": "picked_up", "t": 300, "device": 2, "by": "ana" }]
+      ],
+      "expect": { "awaiting": false, "handed_out_at": 300, "picked_up_events": 2 }
+    },
+    {
+      "name": "Listo, then Entregar",
+      "devices": [
+        [{ "kind": "kitchen_ready", "t": 240, "device": 1, "by": "cook", "data": { "station_id": "00000000-0000-0000-0000-000000000031", "line_ids": ["LINE"] } }],
+        [{ "kind": "picked_up", "t": 300, "device": 2, "by": "beto" }]
+      ],
+      "expect": { "awaiting": false, "handed_out_at": 300, "picked_up_events": 1 }
+    },
+    {
+      "name": "Entregar before the cook's Listo (the guest took it from the pass)",
+      "devices": [
+        [{ "kind": "picked_up", "t": 200, "device": 2, "by": "beto" }],
+        [{ "kind": "kitchen_ready", "t": 240, "device": 1, "by": "cook", "data": { "station_id": "00000000-0000-0000-0000-000000000031", "line_ids": ["LINE"] } }]
+      ],
+      "expect": { "awaiting": false, "handed_out_at": 200, "picked_up_events": 1 }
+    },
+    {
+      "name": "the same Entregar pushed twice is one",
+      "devices": [
+        [{ "kind": "picked_up", "t": 300, "device": 1, "by": "beto" }],
+        [{ "kind": "picked_up", "t": 300, "device": 1, "by": "beto" }]
+      ],
+      "expect": { "awaiting": false, "handed_out_at": 300, "picked_up_events": 1 }
+    },
+    {
+      "name": "only Listo: it still waits",
+      "devices": [
+        [{ "kind": "kitchen_ready", "t": 240, "device": 1, "by": "cook", "data": { "station_id": "00000000-0000-0000-0000-000000000031", "line_ids": ["LINE"] } }],
+        []
+      ],
+      "expect": { "awaiting": true, "handed_out_at": null, "picked_up_events": 0 }
+    }
+  ]
+}

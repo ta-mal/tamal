@@ -1,0 +1,43 @@
+/* #1817 "para-llevar-en-mesas": Mesas' "Para llevar" row. A paid bag waits here, near the top,
+   until "Entregar": its card (tap: the paid bill) and two buttons under it, "+ Agregar" and
+   "Entregar", each a full touch target. Loaded with the floor's other sheets. */
+
+.pos-pickup-row .pos-card-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.pos-pickup {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.pos-pickup .pos-card {
+  border-color: var(--success);
+}
+.pos-pickup-paid {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.pos-card-text .pos-pickup-kitchen {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.pos-pickup-kitchen .icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.pos-pickup-kitchen.is-slow {
+  background: var(--destructive);
+  color: #fff;
+}
+.pos-pickup-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.pos-pickup-actions .btn {
+  min-height: 48px;
+  width: 100%;
+}

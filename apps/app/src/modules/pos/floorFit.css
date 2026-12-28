@@ -48,8 +48,12 @@
 
   /* The order the floor reads in: its own tables, the orders with no table ("Para llevar", "Venta
      rápida") that need somebody, then every area; an empty "Sin mesa" and the closed checks last. */
-  .pos-floor > .pos-area:not(.pos-mine):not(.pos-elsewhere) {
+  .pos-floor > .pos-area:not(.pos-mine):not(.pos-elsewhere):not(.pos-pickup-row) {
     order: 2;
+  }
+  /* #1817: the paid bags waiting for "Entregar" come right after the summary, before any table. */
+  .pos-floor > .pos-pickup-row {
+    order: 0;
   }
   .pos-floor > .pos-elsewhere.has-orders {
     order: 1;

@@ -1,0 +1,48 @@
+import type { Order, PaymentMethod } from '@tamal/api-client';
+import { addOnOf } from '../../../local/handedOut';
+
+/**
+ * #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"): the cards of
+ * Mesas' "Para llevar" row. A paid take-out and the "+ Agregar" bills that go out with it are one
+ * card: one kitchen state, one "Entregar" for all of them.
+ */
+export interface PickupGroup {
+  /** The bag's own bill: the name, the folio and "+ Agregar" are its. */
+  lead: Order;
+  /** The lead first, then its paid "+ Agregar" bills, oldest first. */
+  orders: Order[];
+}
+
+/**
+ * The waiting take-outs (`awaitingPickup`, oldest first) as cards: each "+ Agregar" bill under
+ * the bill it names when that one waits too; else a card of its own (its bag was handed over on
+ * another tablet first, say).
+ */
+export function pickupGroups(awaiting: readonly Order[]): PickupGroup[] {
+  const ids = new Set(awaiting.map((order) => order.id));
+  const extras = new Map<string, Order[]>();
+  const leads: Order[] = [];
+  for (const order of awaiting) {
+    const parent = addOnOf(order);
+    if (parent !== null && ids.has(parent)) {
+      extras.set(parent, [...(extras.get(parent) ?? []), order]);
+    } else {
+      leads.push(order);
+    }
+  }
+  return leads.map((lead) => ({ lead, orders: [lead, ...(extras.get(lead.id) ?? [])] }));
+}
+
+/** How the card's bills were paid, each method once in the order paid; reversed payments left out. */
+export function paidMethods(orders: readonly Order[]): PaymentMethod[] {
+  const payments = orders
+    .flatMap((order) => order.payments ?? [])
+    .filter((payment) => payment.reversal == null)
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  return [...new Set(payments.map((payment) => payment.method))];
+}
+
+/** What the card's bills add up to (centavos, each bill's own total). */
+export function groupTotal(orders: readonly Order[]): number {
+  return orders.reduce((sum, order) => sum + order.totals.total, 0);
+}

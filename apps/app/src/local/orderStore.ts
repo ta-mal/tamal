@@ -96,8 +96,11 @@ import {
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
+import { handsOutWithPayment, recordPickedUp } from './handedOutDocs';
+import { kitchenWaitOf } from '../modules/pos/floor/kitchenWait';
 import {
   type Catalog,
+  readAwaitingPickup,
   readCatalog,
   readClosedChecks,
   readKitchenStaff,
@@ -181,6 +184,8 @@ export interface OrderCommands {
       guests?: number | null;
       /** #1246: the name an order with no table opens with (said before the first dish). */
       name?: string | null;
+      /** #1817 "+ Agregar": the paid take-out this new bill goes out with. */
+      addOnOf?: string | null;
     },
     input: DishInput,
     options?: { merge?: boolean },
@@ -481,6 +486,11 @@ export interface OrderCommands {
   setPickup(orderId: string, pickupAt: string | null): Promise<Order>;
   /** #1649 "Mandar ya": the held dishes go to the kitchen now (one `kitchen_fired` event). */
   fireKitchen(orderId: string): Promise<Order>;
+  /**
+   * #1817 "Entregar": each paid take-out named (a bag and its "+ Agregar" bills) is handed over,
+   * one `picked_up` each, no PIN (`pos.sell`). One already handed over is left as it is.
+   */
+  handOut(orderIds: readonly string[]): Promise<Order[]>;
   /**
    * #1649: prints the kitchen ticket of a `sent` event this tablet made while the order was held,
    * the same way "Enviar" prints, for the device's own timer (`ScheduledPrint`, mounted while
@@ -974,6 +984,18 @@ function saveOrder(order: Order, nowMs: number): SqlStatement[] {
       params: [order.id, nowMs],
     },
   ];
+}
+
+/**
+ * #1817: the kitchen has nothing left for this order, as Mesas reads it (`kitchenWaitOf`): every
+ * dish sent to a kitchen marked Listo, or none sent there. A take-out held for later is not done.
+ */
+async function kitchenDone(db: LocalDb, order: Order, nowMs: number): Promise<boolean> {
+  const wait = kitchenWaitOf([order], nowMs, {
+    stations: await readStations(db),
+    kitchen: await readKitchenStaff(db),
+  });
+  return wait === null || wait.state === 'ready';
 }
 
 export function createOrderCommands(
@@ -1718,6 +1740,7 @@ export function createOrderCommands(
               ...(target.channel === undefined ? {} : { channel: target.channel }),
               guests: table === null ? null : (target.guests ?? null),
               name: table === null ? (target.name ?? null) : null,
+              addOnOf: table === null ? (target.addOnOf ?? null) : null,
             },
             actor,
           );
@@ -1782,8 +1805,8 @@ export function createOrderCommands(
 
     // The payment that settles the last check closes the order in the same save.
     pay: async (orderId, { authorizer, ...base }) => {
-      try {
-        return await onOrder(orderId, async (order, actor, db) => {
+      const takePayment = async (order: Order, actor: Actor, db: LocalDb): Promise<Order> => {
+        {
           requirePay(who);
           const shift = await readPaymentShift(db, who.deviceId);
           if (shift === null) {
@@ -1828,6 +1851,17 @@ export function createOrderCommands(
             actor,
             shift.id,
           );
+        }
+      };
+      try {
+        return await onOrder(orderId, async (order, actor, db) => {
+          const paid = await takePayment(order, actor, db);
+          // #1817: a take-out paid when the kitchen has nothing left for it goes with its guest.
+          const closed = closeIfPaid(paid, actor);
+          if (!handsOutWithPayment(order, closed, await kitchenDone(db, closed, actor.now))) {
+            return paid;
+          }
+          return recordPickedUp(closed, actor);
         });
       } finally {
         authorizer?.keys.proofKey.fill(0);
@@ -2216,6 +2250,15 @@ export function createOrderCommands(
 
     fireKitchen: (orderId) =>
       selling(() => onOrder(orderId, (order, actor) => recordKitchenFired(order, actor))),
+
+    handOut: (orderIds) =>
+      selling(async () => {
+        const done: Order[] = [];
+        for (const orderId of orderIds) {
+          done.push(await onOrder(orderId, (order, actor) => recordPickedUp(order, actor)));
+        }
+        return done;
+      }),
 
     // The device's own entry (a ticket for dishes already sent is no sale act): no person needed.
     printHeldKitchenForDevice: (orderId, eventId) => printHeld(orderId, eventId),
@@ -3259,6 +3302,32 @@ export function useVoidInfo(): VoidInfo {
     };
   }, [changes]);
   return info;
+}
+
+/**
+ * #1817: the take-outs paid before pickup that wait on Mesas ("Para llevar"), read again on a
+ * change, oldest first.
+ */
+export function useAwaitingPickup(): Order[] {
+  const changes = useChanges();
+  const [orders, setOrders] = useState<Order[]>([]);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then((db) => readAwaitingPickup(db, Date.now()))
+      .then(
+        (found) => {
+          if (!stopped) setOrders(found);
+        },
+        () => {
+          if (!stopped) setOrders([]);
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return orders;
 }
 
 /** The checks closed in the last 12 hours on this tablet's location (#727), read again on a change. */
