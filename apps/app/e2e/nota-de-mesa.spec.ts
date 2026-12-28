@@ -185,6 +185,17 @@ test.describe('"Nota de mesa" (#1883)', () => {
         );
         expect(await cut(), 'the name is not cut (a note)').toBeLessThanOrEqual(1);
         expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+        // #1775's "Alergia" beside it, marked: still the whole name on one row.
+        const allergy = page.getByTestId('table-allergy');
+        await expect(allergy).toBeEnabled();
+        await allergy.click();
+        const allergySheet = page.getByRole('dialog', { name: 'Alergia en la mesa' });
+        await allergySheet.getByRole('button', { name: 'Cacahuate', exact: true }).click();
+        await allergySheet.getByRole('button', { name: 'Marcar alergia' }).click();
+        await expect(allergySheet).toBeHidden();
+        await expect(allergy).toHaveAttribute('title', /Cacahuate/u);
+        expect(await cut(), 'the name is not cut (a note and an allergy)').toBeLessThanOrEqual(1);
+        expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
         const after = await page.locator('.pos-order-head').boundingBox();
         expect(after?.height, 'the bar keeps its height').toBeLessThanOrEqual(
           (bar?.height ?? 0) + 1,

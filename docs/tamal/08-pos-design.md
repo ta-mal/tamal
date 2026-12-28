@@ -250,7 +250,9 @@ agent knows the contract part). "Today" names the file it changes.
   or a payment, and shows on the Mesas tile as one short line with a note icon, at the top of the
   kitchen ticket ("NOTA DE MESA: Silla para bebé", under the table) and above the dishes on
   Cocina. The table's allergy is #1775's own "Alergia" button, right after this chip in the bar,
-  so the note's sheet has no "Alergia" chip: an allergy is marked in one place. Today:
+  so the note's sheet has no "Alergia" chip: an allergy is marked in one place. Below 1440 px,
+  beside this chip, "Alergia" is its icon too (filled in wine once marked, its words its name and
+  tip), as on a take-out's bar, so the table's name is never cut. Today:
   `order/TableNoteSheet.tsx`, `order/useTableNote.ts`, `floor/TileNote.tsx`.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than

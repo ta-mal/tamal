@@ -239,6 +239,45 @@
     min-height: 40px;
   }
 }
+/* With this chip in the bar, #1775's "Alergia" beside it is its icon below 1440 px too, filled in
+   wine once marked, as on a take-out's bar (tableAllergy.css): its words stay its name and tip, and
+   every dish and the kitchen still show the allergy. Otherwise the table's name is cut. A phone's
+   bar buttons sit 4 px apart then, as a take-out's do. */
+@media (max-width: 1439px) {
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy,
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy.is-marked {
+    flex: none;
+    justify-content: center;
+    width: 48px;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+  }
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 720px) {
+  .pos-order-head:has(> .pos-table-note-chip) {
+    gap: 4px;
+  }
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy,
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy.is-marked {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy,
+  .pos-order-head .pos-table-note-chip + .pos-table-allergy.is-marked {
+    min-height: 40px;
+  }
+}
 
 /* #1325: the letters left under the name field (the bar itself shows the name whole, #1306). */
 .pos-name-left {
