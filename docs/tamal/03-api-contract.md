@@ -6,6 +6,11 @@ stays taken while that bill is open, and an order a tablet that had not heard of
 flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
 held; migration `20261228100000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.187.0 to 0.193.0 are
 claimed by open PRs #1803, #1799, #1814, #1821 and #1808, #1823, #1825 and #1782, and #1833, so this takes 0.194.0;
+v0.190.0, 2026-12-27, #1806, approved by ERMO
+2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
+`packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
+hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
+minimum app unchanged (0.30.0); 0.186.0 (#1746) is on main and open PRs claim 0.187.0 to 0.189.0, so this takes 0.190.0;
 v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
