@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.203.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.210.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -386,6 +386,31 @@ export interface CategoryAmount {
   amount: Centavos;
   category_id: string;
   name: string;
+}
+
+/**
+ * Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+ * payment in this drawer, printed under "Cambio corregido".
+ */
+export interface ChangeFix {
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** Who recorded it. Named in `staff_names`. */
+  by: string;
+  /** The payment's `change` (0 when none). */
+  change: Centavos;
+  /** `ChangeFixData.change_given`. */
+  change_given: Centavos;
+  /** False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed "No cuenta", for a manager. */
+  counted?: boolean;
+  /** `change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count. */
+  difference: Centavos;
+  /** The `change_corrected` event. */
+  event_id: string;
+  folio: string;
+  order_id: string;
+  payment_id: string;
 }
 
 export interface ChangesArea {
@@ -2415,7 +2440,8 @@ export type OrderEventKind =
   | 'line_remade'
   | 'kitchen_recalled'
   | 'dish_refunded'
-  | 'kitchen_fired';
+  | 'kitchen_fired'
+  | 'change_corrected';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2500,7 +2526,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since v0.203.0, #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since v0.210.0, #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**
@@ -2548,7 +2574,7 @@ export interface Payment {
   method: PaymentMethod;
   /** Card last digits, transfer ref. */
   reference?: string | null;
-  /** Since v0.203.0 (#1829, proposed, recommended default "cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.15). Set once with the payment. Null: a payment that replaces none. */
+  /** Since v0.210.0 (#1829, proposed, recommended default "cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.15). Set once with the payment. Null: a payment that replaces none. */
   replaces_payment_id?: string | null;
   /** The earliest one stands. */
   reversal?: PaymentReversal | null;
@@ -4151,6 +4177,18 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
+  /**
+   * Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  change_fix_items?: ChangeFix[];
+  /**
+   * Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.
+   * @minimum 0
+   */
+  change_fix_items_omitted?: number;
+  /** Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
+  change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */

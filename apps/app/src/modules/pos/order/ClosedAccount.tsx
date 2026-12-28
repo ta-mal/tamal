@@ -34,6 +34,7 @@ export function ClosedAccount({
   weightItems,
   onRemake,
   onRefund,
+  onFixChange,
   onChangeMethod,
   onReopen,
 }: {
@@ -44,6 +45,8 @@ export function ClosedAccount({
   onRemake?: (line: OrderLine) => void;
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
+  /** #1810: "Corregir cambio" on a cash payment (a person who may take payments). Left out: none. */
+  onFixChange?: ((payment: Payment) => void) | undefined;
   /** #1829: "Cambiar forma de pago" on a payment (a manager's PIN asks for itself). */
   onChangeMethod?: ((payment: Payment) => void) | undefined;
   onReopen: () => void;
@@ -191,6 +194,7 @@ export function ClosedAccount({
             order={order}
             names={names}
             detail
+            onFixChange={mayReprint ? onFixChange : undefined}
             // #1829: for a person who may take payments, as Reimprimir and Devolver
             onChangeMethod={mayReprint ? onChangeMethod : undefined}
           />

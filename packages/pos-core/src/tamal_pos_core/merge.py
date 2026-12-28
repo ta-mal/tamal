@@ -794,6 +794,7 @@ def merge_order(
     merged = with_event_marks(  # #1580: and vouches; #1602: and hand-overs
         stored, merged, unproven, ctx.staff,
         received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
+        closed_shifts=frozenset(ctx.closed_shifts),  # #1810: the server's record, not a clock
     )  # fmt: skip
     merged, change_cash_cleared = _change_cash_checked(stored, merged, ctx)
     if change_cash_cleared:  # #1474: a mark that stays (`STICKY`)

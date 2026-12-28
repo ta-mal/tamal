@@ -1846,6 +1846,36 @@ export const S = {
         `Cambiado a ${method}${time === '' ? '' : ` a las ${time}`}.${who === null ? '' : ` Autorizó ${who}.`}`,
       changedFrom: (method: string) => `En lugar de ${method}.`,
     },
+    // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): "Corregir
+    // cambio" on a paid cash sale: the change the guest really got. The person who took the
+    // payment says it with no PIN while the drawer is open; anyone else needs a manager's PIN.
+    changeFix: {
+      button: 'Corregir cambio',
+      title: 'Corregir cambio',
+      subtitle: (folio: string) => `Cuenta ${folio}`,
+      paid: (paid: string, change: string) => `Pagó ${paid} · Cambio ${change}`,
+      amount: '¿Cuánto cambio diste?',
+      missing: (amount: string) => `Faltan ${amount} de cambio al cliente.`,
+      tooMuch: (amount: string) => `Diste ${amount} de más.`,
+      right: 'El cambio está bien.',
+      alreadyGave: 'Ya se los di',
+      guestLeft: 'El cliente se fue',
+      save: 'Guardar',
+      who: 'Gerente que autoriza',
+      typePin: (name: string) => pinAsk(name, 'para corregir el cambio'),
+      needManager: 'Esta corrección necesita el PIN de un gerente.',
+      noManagers:
+        'Nadie con permiso para reabrir tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // under the payment of the bill: "Cambio corregido: dio $5.00"
+      fixed: (given: string) => `Cambio corregido: dio ${given}`,
+      // Caja: the movement form's hint and the list of sales to pick from
+      hint: '¿Diste cambio de más o de menos? Usa «Corregir cambio» en la venta.',
+      pick: 'Elige la venta',
+      noSales: 'Todavía no hay ventas en efectivo en este turno.',
+      sale: (folio: string, total: string, change: string) =>
+        `${folio} · ${total} · cambio ${change}`,
+      ledger: (folio: string, amount: string) => `Cambio corregido · ${folio} · ${amount}`,
+    },
     reopen: {
       button: 'Reabrir cuenta',
       closedTitle: 'Cuenta cerrada',

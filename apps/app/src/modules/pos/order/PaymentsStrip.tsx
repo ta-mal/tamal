@@ -2,6 +2,7 @@ import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { chargedOf } from '@tamal/money';
 import { useState } from 'react';
 import { formatCentavos, S } from '../../../strings';
+import { fixable, standingFixOf } from '../../../local/changeFix';
 import { cannotChange, changedPayments } from '../../../local/changeMethod';
 import { standingRefunds } from '../../../local/dishRefund';
 import { UNDO_CHARGE_REASON } from '../../../local/undoCharge';
@@ -30,6 +31,8 @@ interface Props {
   onReverse?: ((payment: Payment) => void) | undefined;
   /** #880: "Reembolsar" on a QR payment, for a person who may take payments (a manager's PIN). */
   onRefund?: ((payment: Payment) => void) | undefined;
+  /** #1810: "Corregir cambio" on a cash payment into the drawer. Left out: no button. */
+  onFixChange?: ((payment: Payment) => void) | undefined;
   /** How the server says each QR payment's refund stands (a payment with none is absent). */
   refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
   /**
@@ -92,6 +95,7 @@ export function PaymentsStrip({
   names,
   onReverse,
   onRefund,
+  onFixChange,
   refundStates,
   detail,
   onChangeMethod,
@@ -190,6 +194,32 @@ export function PaymentsStrip({
                       )}
                     </span>
                   ))}
+              {/* #1810: the change the cashier says she really gave, and "Corregir cambio" */}
+              {reversal === null &&
+                (() => {
+                  const fixed = standingFixOf(order, payment.id);
+                  return (
+                    <>
+                      {fixed !== null && (
+                        <span className="pos-void-trail" data-testid="payment-change-fix">
+                          {S.pos.changeFix.fixed(formatCentavos(fixed.data.change_given))}
+                        </span>
+                      )}
+                      {onFixChange !== undefined && fixable(payment) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-pos"
+                          data-testid="fix-change-button"
+                          onClick={() => {
+                            onFixChange(payment);
+                          }}
+                        >
+                          {S.pos.changeFix.button}
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
               {reversal !== null ? (
                 <span className="pos-void-trail" data-testid="payment-reversal">
                   {reversal.reason_code === UNDO_CHARGE_REASON

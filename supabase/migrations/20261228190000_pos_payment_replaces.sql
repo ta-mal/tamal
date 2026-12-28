@@ -1,4 +1,4 @@
--- #1829 (proposed, recommended default "cambiar-forma-de-pago", waiter loop r51; contract v0.203.0,
+-- #1829 (proposed, recommended default "cambiar-forma-de-pago", waiter loop r51; contract v0.210.0,
 -- Payment.replaces_payment_id): "Cambiar forma de pago" on a closed bill, with one manager's PIN and
 -- no reopening. The tablet reverses the payment (reason `change_method`) and adds a new payment of
 -- the same check, amount and tip with another method that names the one it replaces. The rules are
