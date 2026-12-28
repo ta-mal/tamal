@@ -1,9 +1,10 @@
-import type { Location } from '@tamal/api-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { LocalDb } from '../db/types';
 import { wordsOf } from '../modules/pos/order/dishInfo';
 import { markWrites } from './availability';
 import { type MenuEntry, type MenuSection, readMenu } from './queries';
 import { localDb, useSyncState } from './store';
+import { readDayRule } from './storedLocation';
 
 /**
  * #1664 (proposed, recommended default "cocina-agota"): what Cocina's "Agotar" and "Agotados"
@@ -65,6 +66,8 @@ export interface SoldOutPlace {
   names: ReadonlyMap<string, string>;
   timeZone: string;
   cutoff: string;
+  /** #1740: the location the tablet is paired to, when its row was read. */
+  locationId?: string;
 }
 
 /**
@@ -98,6 +101,19 @@ export function soldOutMeta(
   return words.join(parts);
 }
 
+/** The staff's names and the location's zone, cutoff and id, as this tablet holds them. */
+export async function readSoldOutPlace(db: LocalDb): Promise<SoldOutPlace> {
+  const staff = await db.query(`SELECT id, name FROM staff`);
+  // #1776: a row it cannot read is none: the names stay, the zone and cutoff are the defaults
+  const location = await readDayRule(db);
+  return {
+    names: new Map(staff.map((s) => [String(s.id), String(s.name)])),
+    timeZone: location?.timezone ?? 'America/Mexico_City',
+    cutoff: location?.business_day_cutoff ?? '05:00',
+    ...(location?.id === undefined ? {} : { locationId: location.id }),
+  };
+}
+
 /** The staff's names and the location's zone and cutoff, read again after every sync. */
 export function useSoldOutPlace(): SoldOutPlace | null {
   const { changes } = useSyncState();
@@ -105,20 +121,7 @@ export function useSoldOutPlace(): SoldOutPlace | null {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then(async (db) => {
-        const staff = await db.query(`SELECT id, name FROM staff`);
-        const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'location'`);
-        // TODO: #1776 an unreadable location row should read as none, not throw
-        const location =
-          row === undefined
-            ? null
-            : (JSON.parse(String(row.value)) as Pick<Location, 'timezone' | 'business_day_cutoff'>);
-        return {
-          names: new Map(staff.map((s) => [String(s.id), String(s.name)])),
-          timeZone: location?.timezone ?? 'America/Mexico_City',
-          cutoff: location?.business_day_cutoff ?? '05:00',
-        };
-      })
+      .then(readSoldOutPlace)
       .then(
         (read) => {
           if (!stopped) setPlace(read);

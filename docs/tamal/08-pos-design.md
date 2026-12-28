@@ -565,6 +565,14 @@ when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names 
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
 
+**The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
+addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
+day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
+stay tappable): "Ayer se agotaron 3 platillos; hoy ya están a la venta. 1 sigue agotado: Pozole."
+with **Ver agotados** (1 tap, Cocina with the list open), or **Entendido** when nothing is still
+agotado. Said once per tablet and business day (the corte's day, on the server's clock);
+waiters and cashiers see nothing.
+
 ### 5.12 Ventas de hoy (manager)
 
 Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
@@ -679,6 +687,12 @@ días" when older) with **Cerrar caja**, which opens the count above: 0 extra ta
 usual 3 to close. The opening line names the date whenever it is not today ("abrió Beto el sáb 26
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
+
+Note, proposed (#1776 "caja-reloj-servidor", 2026-12-27, recommended default): the movement rows
+read their time on the same clock and zone as the opening line (the server's, the location's), and
+a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
+m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
+clock").
 
 ### 6.3 Refund a dish of a closed bill (addition)
 

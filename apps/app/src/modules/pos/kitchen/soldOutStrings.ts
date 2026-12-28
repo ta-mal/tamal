@@ -18,6 +18,44 @@ export function atHour(label: string): string {
   return label.startsWith('1:') ? `a la ${label}` : `a las ${label}`;
 }
 
+/**
+ * DECISION (proposed, recommended default "agotados-de-ayer", #1740): the first time a manager
+ * opens Mesas in a business day, one quiet notice: "Ayer se agotaron 3 platillos; hoy ya están a
+ * la venta. 1 sigue agotado: Pozole." with "Ver agotados" (one tap to Cocina's list), or
+ * "Entendido" when nothing is still agotado. Said only when a "por hoy" dish came back.
+ */
+const MAX_NAMES = 3;
+
+function names(list: readonly string[]): string {
+  if (list.length <= MAX_NAMES) return list.join(', ');
+  return `${list.slice(0, MAX_NAMES).join(', ')} y ${String(list.length - MAX_NAMES)} más`;
+}
+
+/** `consecutive`: the dishes were agotado on the business day just before today ("Ayer"). */
+export function noticeText(
+  back: readonly string[],
+  still: readonly string[],
+  consecutive: boolean,
+): string {
+  const when = consecutive ? 'Ayer' : 'Antes de hoy';
+  const n = back.length;
+  const first =
+    n === 1
+      ? `${when} se agotó 1 platillo; hoy ya está a la venta.`
+      : `${when} se agotaron ${String(n)} platillos; hoy ya están a la venta.`;
+  if (still.length === 0) return first;
+  const rest =
+    still.length === 1
+      ? `1 sigue agotado: ${names(still)}.`
+      : `${String(still.length)} siguen agotados: ${names(still)}.`;
+  return `${first} ${rest}`;
+}
+
+export const NOTICE = {
+  see: 'Ver agotados',
+  ok: 'Entendido',
+} as const;
+
 export const KS = {
   agotar: 'Agotar',
   agotarLabel: 'Agotar un platillo',

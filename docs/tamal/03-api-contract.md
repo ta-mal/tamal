@@ -1,10 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.197.0** (`API_VERSION` 0.197.0; v0.197.0, 2026-12-27, TM-1844, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.203.0** (`API_VERSION` 0.203.0; v0.203.0, 2026-12-27, TM-1844, proposed, recommended default
 (ERMO did not answer, waiter loop r56) "pedir-lo-mismo": no field, route or migration; `PosSnapshot.shift_orders` carries the orders no
 longer open of the last 7 business days (today and the 6 before), not only today, and a device keeps them 7 business days: the tablet's
 "Cuentas cerradas" lists a week and "Pedir lo mismo" copies a closed bill into a new unsent order at today's menu prices; minimum app
-unchanged; HEADS-UP: main is 0.190.0 and open PRs claim 0.191.0 to 0.196.0, so this takes 0.197.0;
+unchanged; HEADS-UP: main is 0.199.0 and open PRs claim 0.194.0 to 0.202.0, so this takes 0.203.0 (it was 0.197.0);
+v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -745,7 +750,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -2536,7 +2543,7 @@ does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does no
 order with no payment into a shift of the location (a courtesy, a cancelled order, an order
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
-is carried (`shift_orders`), and since v0.197.0 (TM-1844, proposed) those of the 6 business days before it too (a device keeps
+is carried (`shift_orders`), and since v0.203.0 (TM-1844, proposed) those of the 6 business days before it too (a device keeps
 them 7 business days, so "Cuentas cerradas" finds a regular's last order; the read is the same location-scoped one by the device's
 token, so no one reads more than before, only more days); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
 One known gap (#1489, proposed): an open shift's register that paid back a waiter's cash at the table of an order of an earlier business day,
@@ -3960,7 +3967,7 @@ with `location_id` it keeps the prices, which are every location's.
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the
   location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
   order, an order paid only into another location's shift; since v0.97.0, #1507, only those of
-  an earlier business day: the day's closed orders are in `shift_orders`, and since v0.197.0,
+  an earlier business day: the day's closed orders are in `shift_orders`, and since v0.203.0,
   TM-1844, those of the 6 days before it too: only those older than 7 business days). Its own printed sum can lack their
   sales, courtesies, voids and cancellations, and their stray payments; the server's report
   (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid
