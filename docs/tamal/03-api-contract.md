@@ -3960,7 +3960,8 @@ with `location_id` it keeps the prices, which are every location's.
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the
   location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
   order, an order paid only into another location's shift; since v0.97.0, #1507, only those of
-  an earlier business day: the day's closed orders are in `shift_orders`). Its own printed sum can lack their
+  an earlier business day: the day's closed orders are in `shift_orders`, and since v0.197.0,
+  TM-1844, those of the 6 days before it too: only those older than 7 business days). Its own printed sum can lack their
   sales, courtesies, voids and cancellations, and their stray payments; the server's report
   (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid
   and was later reopened and paid (rule 1 sends it there by rule 2) when no payment names that
