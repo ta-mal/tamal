@@ -3,12 +3,14 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import type { PickerRefreshResult } from '../device/pickerRefresh';
 import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
+import { hiddenForNoPin } from '../local/staffToday';
 import { assertCheckable, checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
 import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { PinPad } from './PinPad';
+import { refreshedText } from './refreshedText';
 
 interface Props {
   paired: Paired;
@@ -260,7 +262,11 @@ export function LockScreen({
                 {asked === 'asking' ? S.lock.refreshing : S.lock.refresh}
               </button>
               <p className="hint" role="status">
-                {asked === 'ok' ? S.lock.refreshed : asked === 'failed' ? S.lock.refreshFailed : ''}
+                {asked === 'ok'
+                  ? refreshedText(hiddenForNoPin(staff))
+                  : asked === 'failed'
+                    ? S.lock.refreshFailed
+                    : ''}
               </p>
             </div>
           )}

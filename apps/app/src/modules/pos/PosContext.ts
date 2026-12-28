@@ -1,4 +1,4 @@
-import type { Permission, PinSession } from '@tamal/api-client';
+import type { Permission, PinSession, PosStaff } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
 import type { KitchenCall } from '../../local/kitchenCloseDb';
 import type { PayLinkCall } from '../../local/payLink';
@@ -29,6 +29,11 @@ export interface PosContextValue {
    * agotado from Cocina with it, with no manager's PIN. Absent in tests that need none.
    */
   pinSession?: PinSession;
+  /**
+   * #1884: the people of this tablet's location as the tablet holds them (a PIN only as a
+   * verifier, never the digits): a manager's Caja names those with no PIN. Absent in tests.
+   */
+  staff?: readonly PosStaff[] | null;
   /** Who may allow a void with their PIN, and how that PIN is checked (#168). */
   authority: Authority;
   /** #880: asks the server to refund a QR payment (online only); the tablet saves nothing. */

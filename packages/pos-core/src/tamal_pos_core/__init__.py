@@ -54,6 +54,7 @@ from tamal_pos_core.shifts import (
     standing_count,
     standing_float,
 )
+from tamal_pos_core.table_allergy import TableAllergy, table_allergy
 
 __all__ = [
     "DEFAULT_CLOCK_SKEW_TOLERANCE",
@@ -65,6 +66,7 @@ __all__ = [
     "PushMerge",
     "Replacements",
     "StoredDocuments",
+    "TableAllergy",
     "Unchecked",
     "allergy_checked_at",
     "business_date",
@@ -97,5 +99,6 @@ __all__ = [
     "served_at",
     "standing_count",
     "standing_float",
+    "table_allergy",
     "values_of",
 ]

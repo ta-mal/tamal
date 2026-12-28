@@ -133,4 +133,18 @@ describe('Cocina "Listas" (#1658)', () => {
     expect(pending([back])).toEqual([]);
     expect(listas([back])).toEqual([b.id]);
   });
+
+  // #1775: a done dish of a table with an allergy still says it in "Listas".
+  it("shows a table's allergy on a done dish", () => {
+    const done = ticket(6, 5, [20]);
+    const marked = {
+      ...done,
+      events: [
+        ...(done.events ?? []),
+        { ...ev('table_allergy', 6, { allergens: ['peanut'] }, WAITER.by), note: 'Fresa' },
+      ],
+    };
+    const [view] = readyTickets([marked], STATIONS, COCINA, NOW, STAFF);
+    expect(view?.lines.map((l) => l.allergy)).toEqual(['Cacahuate, Fresa']);
+  });
 });

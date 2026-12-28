@@ -143,6 +143,15 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   "Última llamada · cocina cierra 22:45"; once the kitchen is closed, a red bar "Cocina cerrada".
   No bar while it is open. The waiter taps nothing: he is told before he takes the next order,
   and Enviar asks a manager's PIN only for kitchen dishes after the close (5.11).
+- **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
+  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
+  the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
+  the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
+  table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
+  same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
+  not count.
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -275,6 +284,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+- **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
+  "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
+  Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
+  names the allergen ("ALERGIA: CACAHUATE"). A guest's allergy for the whole table is one mark
+  from the order's header ("Alergia" → chips → "Marcar alergia", 3 taps once), shown on every
+  dish of the table in the kitchen: 0 taps for the next dishes (a design departure, proposed,
+  recommended default (waiter loop r39), for ERMO to decide). On a take-out's bar (named or not)
+  "Alergia" is its icon like the bar's other buttons, filled in wine once marked; on a phone it
+  goes last, at the end of the name's row when the name has a row of its own, and on a 1024 px
+  tablet it is among the buttons, so the name's row stays as tall as the name; under 380 px an
+  unnamed take-out's bar has no room for it, so it shows once the take-out has a name (#1805).
 - **Required groups come first on every path.** When the dish has a required group, the Extras
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
@@ -696,6 +716,13 @@ manager's Caja (also on the opening form) adds **Hoy trabajan: Ana, Beto, Chuy**
 the location this business day, first in first, from the server, which answers only her; offline
 the row is not shown. It sits on Caja, the shift's screen, so Mesas keeps nothing new above the
 tables. Entry in `docs/decisions/pos-sync.md` ("Caja says who opened the drawer").
+
+Note, proposed (#1884 "sin-pin-visible", 2026-12-28, waiter loop r63, recommended default, design
+addition; ERMO did not answer): under **Hoy trabajan**, a manager's Caja adds **Sin PIN, no puede
+entrar: Pepe. Un gerente le pone el PIN en Personal.** for each active person of the location with
+no PIN (from the tablet's own list, so also offline; hidden when none). "¿No apareces? Actualizar"
+on "¿Quién eres?" ends with the count, never the names: "Lista al día. 1 persona sin PIN no
+aparece: pide a un gerente que le asigne uno." Entry in `docs/decisions/pos-sync.md`.
 
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
 addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's

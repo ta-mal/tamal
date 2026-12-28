@@ -12,7 +12,7 @@ select ok(
 select is(
   (enum_range(null::app.order_event_kind))[array_position(enum_range(null::app.order_event_kind), 'kitchen_fired') + 1]::text,
   'change_corrected',
-  'added right after kitchen_fired, where the contract has it (#1837''s kitchen_closed_allowed comes after it)'
+  'added right after kitchen_fired, where the contract has it (#1775''s table_allergy, then #1837''s kitchen_closed_allowed, come after it)'
 );
 
 select * from finish();

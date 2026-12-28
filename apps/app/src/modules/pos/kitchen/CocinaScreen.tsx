@@ -53,6 +53,13 @@ const LATE_MIN = 2 * KITCHEN_SLOW_MIN;
 /** "Listo" can be taken back with "Deshacer" for this long before it is saved (#1425). */
 export const UNDO_MS = 5_000;
 
+/**
+ * #1775: a "Revisado" being saved is for the ticket as it showed: the same ticket with a table
+ * allergy mark added since reads unchecked again, with its button back.
+ */
+const checkKey = (ticket: KitchenTicketView): string =>
+  `${ticket.key}|${ticket.tableAllergyIds.join(',')}`;
+
 function remembered(): string | null {
   try {
     return window.localStorage.getItem(STATION_KEY);
@@ -247,14 +254,19 @@ export function CocinaScreen() {
   // second tap elsewhere changes nothing). Shown as checked while it saves.
   async function check(ticket: KitchenTicketView) {
     setError(null);
-    setChecking((all) => new Set(all).add(ticket.key));
+    setChecking((all) => new Set(all).add(checkKey(ticket)));
     try {
-      await commands?.markAllergyChecked(ticket.orderId, ticket.stationId, ticket.allergyLineIds);
+      await commands?.markAllergyChecked(
+        ticket.orderId,
+        ticket.stationId,
+        ticket.allergyLineIds,
+        ticket.tableAllergyIds,
+      );
     } catch {
       setError(K.checkFailed);
       setChecking((all) => {
         const next = new Set(all);
-        next.delete(ticket.key);
+        next.delete(checkKey(ticket));
         return next;
       });
     }
@@ -516,7 +528,7 @@ export function CocinaScreen() {
                 busyOf={(line) => toggled.has(dishKey(ticket, line))}
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
-                checking={checking.has(ticket.key)}
+                checking={checking.has(checkKey(ticket))}
                 onDish={(line) => {
                   void dish(ticket, line);
                 }}

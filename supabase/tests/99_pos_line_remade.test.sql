@@ -13,8 +13,8 @@ select is(
     where n.nspname = 'app' and t.typname = 'order_event_kind'
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'allergy_checked')),
   array['allergy_checked', 'event_vouched', 'line_remade', 'kitchen_recalled', 'dish_refunded', 'kitchen_fired',
-        'change_corrected', 'kitchen_closed_allowed'],
-  'line_remade sits after event_vouched (then #1658''s kitchen_recalled, #1679''s dish_refunded and #1649''s kitchen_fired), where tamal_contracts.pos.OrderEventKind has it'
+        'change_corrected', 'table_allergy', 'kitchen_closed_allowed'],
+  'line_remade sits after event_vouched (then #1658''s kitchen_recalled, #1679''s dish_refunded, #1649''s kitchen_fired, #1810''s change_corrected, #1775''s table_allergy and #1837''s kitchen_closed_allowed), where tamal_contracts.pos.OrderEventKind has it'
 );
 
 select has_column('public', 'pos_order_event', 'waste_cost', 'an event has the server''s cost of a remade dish');

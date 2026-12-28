@@ -84,6 +84,7 @@ STICKY = frozenset(
 # #1693 (proposed): a move of the order to a table (a bar tab seated, or "Deshacer" of it)
 # needs `pos.sell` as on the tablet (#170 rule 5), with no PIN.
 # #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
+# #1775 (proposed): and "Alergia en la mesa" (`table_allergy`); one without it still counts.
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
@@ -91,6 +92,7 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.line_remade,
         OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
+        OrderEventKind.table_allergy,
         # #1837 (proposed): "Enviar" past a closed kitchen; its manager is `event_proofs`'s.
         OrderEventKind.kitchen_closed_allowed,
     }
