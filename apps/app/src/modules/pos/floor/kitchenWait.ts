@@ -110,6 +110,8 @@ interface Ticket {
   since: number | null;
   /** #1712: plates of its unserved dishes, and how many of them are marked done. */
   plates: { ready: number; total: number };
+  /** #1916: the ids of its unserved dishes the kitchen has marked done. */
+  readyIds: string[];
 }
 
 /** A REHACER of its own (#1605): the remake, the dish it stands for and that part's key. */
@@ -267,6 +269,7 @@ function waitingTickets(
           }),
           { ready: 0, total: 0 },
         ),
+        readyIds: unserved.filter((line) => ready.has(line.id)).map((line) => line.id),
       });
     }
     for (const { event, line } of remade) {
@@ -282,6 +285,7 @@ function waitingTickets(
         sentAt: Date.parse(event.at),
         since: order.pickup_at == null ? null : Date.parse(waitingSince(order, event.at)),
         plates: { ready: ready ? platesOf(line) : 0, total: platesOf(line) },
+        readyIds: ready ? [line.id] : [],
       });
     }
   }
@@ -325,6 +329,27 @@ export function kitchenWaitOf(
   const ready = tickets.reduce((sum, ticket) => sum + ticket.plates.ready, 0);
   const total = tickets.reduce((sum, ticket) => sum + ticket.plates.total, 0);
   return ready > 0 && ready < total ? { ...waiting, done: { ready, total } } : waiting;
+}
+
+/**
+ * #1916: the dishes on these orders that the kitchen marked done and nobody has served yet, by
+ * line id: what the order screen marks "Listo para llevar". The same facts the tile counts
+ * ("1 de 3 listos"), so a line and a tile always agree. A dish remade and not yet done again is
+ * not in it.
+ */
+export function readyLineIdsOf(
+  orders: readonly Order[],
+  nowMs: number,
+  options: KitchenWaitOptions = {},
+): Set<string> {
+  const yes = new Set<string>();
+  const no = new Set<string>();
+  for (const ticket of waitingTickets(orders, nowMs, options)) {
+    const done = new Set(ticket.readyIds);
+    for (const line of ticket.unserved) (done.has(line.id) ? yes : no).add(line.id);
+  }
+  for (const id of no) yes.delete(id);
+  return yes;
 }
 
 /**

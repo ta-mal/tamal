@@ -1367,6 +1367,16 @@
   height: 16px;
   color: var(--success, var(--foreground));
 }
+/* #1916: the green chip on a sent line the kitchen marked done. */
+.pos-line-ready {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .pos-send-note {
   margin: 0 0 8px;
   padding: 10px 12px;

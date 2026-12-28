@@ -49,6 +49,8 @@ import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
+import { readyLineIdsOf } from '../floor/kitchenWait';
+import { useKitchenStaff } from '../../../local/useKitchen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
 import { useQrRefunds } from './useQrRefunds';
@@ -285,6 +287,15 @@ export function OrderScreen({
     },
   );
   const stations = useStations();
+  // #1916: the sent dishes the kitchen marked done, read as the Mesas tile reads them.
+  const kitchenStaff = useKitchenStaff();
+  const readyLines = useMemo(
+    () =>
+      order === null
+        ? new Set<string>()
+        : readyLineIdsOf([order], now, { stations, kitchen: kitchenStaff }),
+    [order, now, stations, kitchenStaff],
+  );
   // Send only some (design 5.3): the dishes the waiter holds back stay unsent. #1714: the hold is
   // the line's own (`held`), saved with the order, so it is there when the table is opened again.
   const { hold } = actions;
@@ -1268,6 +1279,7 @@ export function OrderScreen({
         />
         <Ticket
           order={order}
+          readyLines={readyLines}
           rows={rows}
           origins={origins}
           guestChips={

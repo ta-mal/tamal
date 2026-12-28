@@ -1001,6 +1001,9 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, waiter loop r73, #1916): a sent line the
+      // kitchen marked done says so on the order, a green chip beside "Enviado".
+      lineReady: 'Listo para llevar',
       // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
       // button on each sent round and what the waiter reads after it.
       repeatButton: 'Repetir',
