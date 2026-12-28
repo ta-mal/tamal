@@ -3,7 +3,7 @@
 Date: 2026-12-02. Status: **proposed, v0.228.0** (`API_VERSION` 0.228.0; v0.228.0, 2026-12-28, #1838, proposed,
 recommended default (waiter loop r55) "nota-en-cortesia": additive `OrderLine.changed_at.note` and the server's
 `OrderLine.sent_words_at`, migration
-`20261228180000_pos_line_kitchen_words.sql`, minimum app unchanged (0.32.0 on main); the note, `allergy`, `seat` and the
+`20261228180000_pos_line_kitchen_words.sql`, minimum app unchanged (0.36.0 on main); the note, `allergy`, `seat` and the
 free options of an unsent line may change in place under that clock (section 5 merge table, client rule 2, section 5.7),
 which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.211.0
 (#1857) is on main and open PRs claim up to 0.227.0, so this takes 0.228.0 (it was 0.196.0, 0.198.0, 0.201.0, 0.206.0,
