@@ -66,7 +66,7 @@ export function cardReference(text: string | null | undefined): string | null {
   return clean;
 }
 
-const TRANSFER_REFERENCE_MAX = 30;
+export const TRANSFER_REFERENCE_MAX = 30;
 
 function luhnValid(digits: string): boolean {
   let sum = 0;
