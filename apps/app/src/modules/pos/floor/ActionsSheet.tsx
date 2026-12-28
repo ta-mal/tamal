@@ -1,16 +1,20 @@
-import type { Order } from '@tamal/api-client';
+import type { Order, Permission } from '@tamal/api-client';
 import { useEffect, useMemo, useState } from 'react';
 import { heldOrders } from '../../../local/handOverAll';
+import { tipRuleKind } from '../../../local/handOverTipRule';
+import { tipRuleText } from './tipRuleText';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
 import { orderTitle } from '../orders';
 import { openOrdersOf } from './floor';
 import { Sheet } from './FloorSheet';
+import { HandOverNames } from './HandOverNames';
 import { type ActionId, actionRows } from './tableActions';
 import '../floorActions.css';
 
 const A = S.pos.floor.actions;
+const NO_PERMISSIONS: readonly Permission[] = [];
 
 interface Props {
   floorTable: FloorTable;
@@ -27,6 +31,8 @@ interface Props {
    */
   mayHandAll?: (holder: string) => boolean;
   me?: string | null;
+  /** #1806: the signed-in person's permissions, for what the hand-over says about tips. */
+  permissions?: readonly Permission[];
   /** #1718: a name was tapped in "Pasar todas sus mesas a…": every order goes to that person. */
   onHandOverAll?: (orders: readonly Order[], staffId: string, name: string) => Promise<void>;
   onClose: () => void;
@@ -46,6 +52,7 @@ export function ActionsSheet({
   onHandOver,
   mayHandAll,
   me = null,
+  permissions = NO_PERMISSIONS,
   onHandOverAll,
   onClose,
 }: Props) {
@@ -103,48 +110,27 @@ export function ActionsSheet({
     const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
     const now = who(order.assigned_to);
     return (
-      <Sheet
+      <HandOverNames
         onClose={onClose}
         title={title}
         subtitle={now === null ? A.waiterPick : `${A.waiterNow(now)} ${A.waiterPick}`}
-      >
-        <ul className="pos-actions-list" aria-label={A.waiter}>
-          {others.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                className="pos-action is-name"
-                data-staff-id={person.id}
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError(null);
-                  onHandOver(order, person.id, person.name).catch((failure: unknown) => {
-                    setError(messageOf(failure));
-                    setBusy(false);
-                  });
-                }}
-              >
-                {person.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {error !== null && (
-          <p className="pos-ticket-error" role="alert">
-            <span>{error}</span>
-          </p>
-        )}
-        <button
-          type="button"
-          className="btn btn-outline btn-pos btn-block"
-          onClick={() => {
-            setView('menu');
-          }}
-        >
-          {A.back}
-        </button>
-      </Sheet>
+        tipRule={tipRuleText(order, permissions, me, who)}
+        label={A.waiter}
+        people={others}
+        disabled={busy}
+        error={error}
+        onPick={(person) => {
+          setBusy(true);
+          setError(null);
+          onHandOver(order, person.id, person.name).catch((failure: unknown) => {
+            setError(messageOf(failure));
+            setBusy(false);
+          });
+        }}
+        onBack={() => {
+          setView('menu');
+        }}
+      />
     );
   }
 
@@ -154,48 +140,31 @@ export function ActionsSheet({
     // #1718: the tap on a name hands every one of them over (no confirm: Deshacer undoes it).
     const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
     return (
-      <Sheet
+      <HandOverNames
         onClose={onClose}
         title={A.handAllTitle(holderName)}
         subtitle={`${heldList}. ${A.handAllPick}`}
-      >
-        <ul className="pos-actions-list" aria-label={A.handAll}>
-          {others.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                className="pos-action is-name"
-                data-staff-id={person.id}
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError(null);
-                  onHandOverAll(held, person.id, person.name).catch((failure: unknown) => {
-                    setError(messageOf(failure));
-                    setBusy(false);
-                  });
-                }}
-              >
-                {person.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {error !== null && (
-          <p className="pos-ticket-error" role="alert">
-            <span>{error}</span>
-          </p>
-        )}
-        <button
-          type="button"
-          className="btn btn-outline btn-pos btn-block"
-          onClick={() => {
-            setView('menu');
-          }}
-        >
-          {A.back}
-        </button>
-      </Sheet>
+        tipRule={
+          held.every((each) => tipRuleKind(each, permissions, me) === 'counts')
+            ? A.tipRule.counts
+            : A.tipRule.some
+        }
+        label={A.handAll}
+        people={others}
+        disabled={busy}
+        error={error}
+        onPick={(person) => {
+          setBusy(true);
+          setError(null);
+          onHandOverAll(held, person.id, person.name).catch((failure: unknown) => {
+            setError(messageOf(failure));
+            setBusy(false);
+          });
+        }}
+        onBack={() => {
+          setView('menu');
+        }}
+      />
     );
   }
 
