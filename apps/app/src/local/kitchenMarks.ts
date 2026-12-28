@@ -65,6 +65,8 @@ export interface SoldOutPlace {
   names: ReadonlyMap<string, string>;
   timeZone: string;
   cutoff: string;
+  /** #1740: the location the tablet is paired to, when its row was read. */
+  locationId?: string;
 }
 
 /**
@@ -112,11 +114,15 @@ export function useSoldOutPlace(): SoldOutPlace | null {
         const location =
           row === undefined
             ? null
-            : (JSON.parse(String(row.value)) as Pick<Location, 'timezone' | 'business_day_cutoff'>);
+            : (JSON.parse(String(row.value)) as Pick<
+                Location,
+                'id' | 'timezone' | 'business_day_cutoff'
+              >);
         return {
           names: new Map(staff.map((s) => [String(s.id), String(s.name)])),
           timeZone: location?.timezone ?? 'America/Mexico_City',
           cutoff: location?.business_day_cutoff ?? '05:00',
+          ...(location?.id === undefined ? {} : { locationId: location.id }),
         };
       })
       .then(
