@@ -130,7 +130,9 @@ test.describe('a voided dish on Cocina (TM-1960)', () => {
     await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
     await floorDrawn(page);
     await expect(
-      page.getByRole('button', { name: `Mesa ${label}, Lista para servir. Toca cuando la sirvas.` }),
+      page.getByRole('button', {
+        name: `Mesa ${label}, Lista para servir. Toca cuando la sirvas.`,
+      }),
     ).toHaveCount(0);
   });
 });

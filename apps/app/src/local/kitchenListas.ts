@@ -74,7 +74,7 @@ function coverOf(marks: readonly { event: OrderEvent; ids: readonly string[] }[]
  * (#1673), or null when the latest of them was too long ago.
  */
 function rowOf(
-  base: Omit<ReadyTicketView, 'readyAt' | 'eventIds' | 'replaced' | 'voided'>,
+  base: Omit<ReadyTicketView, 'readyAt' | 'eventIds' | 'replaced'>,
   covering: readonly OrderEvent[],
   replacing: readonly OrderEvent[],
   since: number,
@@ -90,7 +90,7 @@ function rowOf(
     readyAt,
     eventIds,
     replaced: eventIds.length === 0,
-    voided: eventIds.length > 0 && allVoided(base.lines),
+    voided: eventIds.length > 0 && base.voided,
   };
 }
 
@@ -161,7 +161,13 @@ export function readyTickets(
         });
         const covering = ids.flatMap((id) => byLine.get(id) ?? []);
         const replacing = ids.flatMap((id) => replaced.by.get(id) ?? []);
-        const head = { ...base, sentAt: event.at, lines, remake: false };
+        // TM-1960: "anulada" only when every dish was voided before the first "Listo": dishes
+        // cooked and voided after it were made.
+        const firstReady = Math.min(...covering.map((e) => Date.parse(e.at)));
+        const voided =
+          allVoided(lines) &&
+          shown.every((line) => line.void == null || Date.parse(line.void.at) <= firstReady);
+        const head = { ...base, sentAt: event.at, lines, remake: false, voided };
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       } else if (event.kind === 'line_remade') {
@@ -176,7 +182,7 @@ export function readyTickets(
         ];
         const covering = byRemake.get(event.id) ?? [];
         const replacing = struck ? (replaced.by.get(event.id) ?? []) : [];
-        const head = { ...base, sentAt: event.at, lines, remake: true };
+        const head = { ...base, sentAt: event.at, lines, remake: true, voided: false };
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       }

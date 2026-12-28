@@ -33,7 +33,7 @@ const ev = (kind: string, minutes: number, data: Record<string, unknown>) =>
   }) as unknown as OrderEvent;
 
 /** Dish 1 (Gringa) and dish 2 (Taco) sent together; `voided` names those voided after. */
-function orderOf(voided: number[], readyIds: string[] = []): Order {
+function orderOf(voided: number[], readyIds: string[] = [], readyMin = 10): Order {
   const lines = [1, 2].map((n) =>
     lineOf(n, n === 1 ? 'Gringa' : 'Taco', 6500, {
       sent_at: at(5),
@@ -44,7 +44,7 @@ function orderOf(voided: number[], readyIds: string[] = []): Order {
     ev('sent', 5, { station_id: KITCHEN, line_ids: lines.map((l) => l.id) }),
     ...(readyIds.length === 0
       ? []
-      : [ev('kitchen_ready', 10, { station_id: KITCHEN, line_ids: readyIds })]),
+      : [ev('kitchen_ready', readyMin, { station_id: KITCHEN, line_ids: readyIds })]),
   ];
   return { ...openOrderOf(1, { lines }), events };
 }
@@ -66,6 +66,13 @@ describe('a ticket of voided dishes only (TM-1960)', () => {
     expect(pending(order)).toHaveLength(0);
     const [row] = listas(order);
     expect(row?.voided).toBe(true);
+  });
+});
+
+describe('dishes cooked and voided after (TM-1960)', () => {
+  it('Listas does not call a ticket "anulada" when the "Listo" came before the void', () => {
+    const [row] = listas(orderOf([1, 2], [DISH1, DISH2], 6));
+    expect(row?.voided).toBe(false);
   });
 });
 
