@@ -64,8 +64,9 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
     await expect(dish).toBeEnabled();
     await shot(page, '1728-agotar-por-hoy');
     await dish.click();
-    taps += 1;
-    expect(taps).toBe(2);
+    await page.getByTestId('cocina-agotar-confirm').click();
+    taps += 2;
+    expect(taps).toBe(3);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByTestId('cocina-sold-out-done')).toContainText(`${flan} quedó agotado.`);
 
@@ -111,8 +112,9 @@ test.describe('"Por hoy" by default, who and when on Agotados (#1728)', () => {
     const dish = pick.getByRole('button', { name: `Agotar ${mole}` });
     await expect(dish).toBeEnabled();
     await dish.click();
-    taps += 1;
-    expect(taps).toBe(3);
+    await page.getByTestId('cocina-agotar-confirm').click();
+    taps += 2;
+    expect(taps).toBe(4);
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await expect

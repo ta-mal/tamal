@@ -80,6 +80,20 @@
   color: var(--muted-foreground);
   cursor: default;
 }
+/* #1877: a ticked dish is wine, as "Agotados" is: it is about to go off the menu. */
+.cocina-pick-dish[aria-pressed='true'] {
+  border-color: var(--destructive);
+  background: var(--destructive-soft);
+  box-shadow: inset 0 0 0 2px var(--destructive);
+}
+.cocina-pick-bar {
+  display: flex;
+}
+.cocina-pick-bar .pos-chip {
+  min-block-size: 48px;
+  padding-inline: 18px;
+  font-size: 16px;
+}
 .cocina-pick-dish small {
   color: var(--destructive);
   font-size: 14px;

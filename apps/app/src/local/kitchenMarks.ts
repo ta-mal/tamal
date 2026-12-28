@@ -19,19 +19,27 @@ export function soldOutDishes(sections: readonly MenuSection[]): MenuEntry[] {
 /**
  * The dishes whose name has every word typed, accents forgiven ("pina" finds "Agua de piña"):
  * first those where each word typed starts a word of the name, then those that only contain it.
- * A blank search lists nothing.
+ * #1877 (proposed, "agotar-varios"): then the dishes whose description says it ("Con aguacate"),
+ * because no recipe reaches the POS (recipes are costing data). Every word typed must start a word
+ * of the name or the description. A blank search lists nothing.
  */
 export function dishesMatching(sections: readonly MenuSection[], query: string): MenuEntry[] {
   const typed = wordsOf(query);
   if (typed.length === 0) return [];
   const starts: MenuEntry[] = [];
   const contains: MenuEntry[] = [];
+  // TODO: #1880 match the recipe's ingredient names once the snapshot carries them (names only)
+  const described: MenuEntry[] = [];
   for (const item of sections.flatMap((section) => section.items)) {
     const words = wordsOf(item.name);
     if (typed.every((part) => words.some((word) => word.startsWith(part)))) starts.push(item);
     else if (typed.every((part) => words.some((word) => word.includes(part)))) contains.push(item);
+    else {
+      const all = [...words, ...wordsOf(item.description ?? '')];
+      if (typed.every((part) => all.some((word) => word.startsWith(part)))) described.push(item);
+    }
   }
-  return [...starts, ...contains];
+  return [...starts, ...contains, ...described];
 }
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
