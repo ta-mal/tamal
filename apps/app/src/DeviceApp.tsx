@@ -263,6 +263,17 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       setReturning(personId);
     }
   }, [lock, personId]);
+  // #1798: a lock that keeps the person's place, as the idle lock (the clock was put right)
+  const homeLock = useCallback(
+    (message: string | null, keepPlace = false) => {
+      lock(message);
+      if (keepPlace && personId !== null) {
+        holdFor(personId);
+        setReturning(personId);
+      }
+    },
+    [lock, personId],
+  );
   // TM-1450: Cocina is a wall display; its tickets stay on screen. Every other place locks.
   useIdleLock(person !== null, idle, onKitchenScreen);
   const somebodyElse = useCallback(() => {
@@ -379,7 +390,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
               verifierKeyB64={device.secrets.verifierKeyB64}
               tokens={person.tokens}
               api={api}
-              onLock={lock}
+              onLock={homeLock}
               onDeviceError={onDeviceError}
             />
           )}

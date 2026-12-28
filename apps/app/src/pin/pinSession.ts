@@ -1,5 +1,6 @@
 import { isApiError, type PinSession, type StaffSession } from '@tamal/api-client';
 import { uuid7 } from '../lib/bytes';
+import { onServerClock, serverClockKnown } from '../local/serverClock';
 import { proveSession, type PinKeys } from './pinCrypto';
 
 /**
@@ -44,21 +45,49 @@ export class PinAgain extends Error {
   }
 }
 
+/**
+ * #1798 (proposed, recommended default "seguir-vendiendo"): the server would not give this
+ * session its first token (`401 session_expired`) and the tablet's clock explains why: it is more
+ * than the server's first-token window (5 minutes) off the server's, so the session was stamped
+ * on a wrong clock. The person stays in and sells (the POS needs no token); what needs the token
+ * waits. `offsetMs` is the server's clock less the tablet's: negative when the tablet runs ahead.
+ */
+export class ClockRefused extends Error {
+  override name = 'ClockRefused';
+  constructor(readonly offsetMs: number) {
+    super("The PIN session's first token was refused: the tablet's clock is off.");
+  }
+}
+
+/** The server's first-token window (`FIRST_TOKEN_WITHIN`): a clock nearer than this is right. */
+export const CLOCK_RIGHT_MS = 5 * 60_000;
+
+/** The server's clock less the tablet's, once an answer measured it; null before. */
+export function measuredClockGap(): number | null {
+  return serverClockKnown() ? onServerClock(0) : null;
+}
+
 /** The PIN session's back-office token, asked for again whenever it runs out. */
 export class StaffTokens {
   private current: StaffSession | null = null;
   private asking: Promise<StaffSession> | null = null;
+  /** The server gave this session a token once: a refusal now means the session is over. */
+  private hadToken = false;
 
   constructor(
     private readonly start: (session: PinSession) => Promise<StaffSession>,
     readonly session: PinSession,
     private readonly now: () => number = Date.now,
+    private readonly clockGap: () => number | null = measuredClockGap,
   ) {}
 
   /**
    * The token, asking the server when there is none or it is about to run out.
    * Throws `PinAgain` when the server says the session is over (`401 session_expired` or
-   * `unauthenticated`); any other error (no network, `device_revoked`) as it came.
+   * `unauthenticated`); `ClockRefused` when the first token is refused as too far from the PIN
+   * and the tablet's measured clock explains it (#1798); any other error (no network,
+   * `device_revoked`) as it came. A proof the server does not take (`unauthenticated`), a
+   * session that had a token, or a clock not measured yet: always `PinAgain`, as before.
    */
   async token(): Promise<string> {
     if (sessionOver(this.session, this.now())) throw new PinAgain('Escribe tu PIN de nuevo.');
@@ -69,6 +98,7 @@ export class StaffTokens {
     });
     try {
       this.current = await this.asking;
+      this.hadToken = true;
       return this.current.token;
     } catch (error) {
       if (
@@ -76,6 +106,10 @@ export class StaffTokens {
         (error.code === 'session_expired' || error.code === 'unauthenticated')
       ) {
         this.current = null;
+        if (error.code === 'session_expired' && !this.hadToken) {
+          const gap = this.clockGap();
+          if (gap !== null && Math.abs(gap) > CLOCK_RIGHT_MS) throw new ClockRefused(gap);
+        }
         throw new PinAgain(error.messageEs);
       }
       throw error;
