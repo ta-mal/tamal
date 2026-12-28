@@ -1,11 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.192.0** (`API_VERSION` 0.192.0; v0.192.0, 2026-12-27, #1750, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.207.0** (`API_VERSION` 0.207.0; v0.207.0, 2026-12-27, #1750, proposed, recommended
 default "devolver-sin-cortesia": version only, no model or route; a dish refund that names a unit a courtesy freed is over
 (stored, flagged `sync_conflict`, its corte row `over`, worth nothing; it still uses up the units paid for it covers;
 section "Courtesies on the corte"), and the shared vectors `dish_refund.json` say so; no migration; minimum app unchanged
-(0.30.0 on main); 0.190.0 (#1808) is on main and 0.185.0 to 0.191.0 are named by open PRs, so this takes 0.192.0 (it was
-0.182.0, then 0.184.0);
+(0.30.0 on main); 0.199.0 (#1799) is on main and open PRs name versions up to 0.206.0, so this takes 0.207.0 (it was
+0.182.0, then 0.184.0 and 0.192.0);
+v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -746,7 +751,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
