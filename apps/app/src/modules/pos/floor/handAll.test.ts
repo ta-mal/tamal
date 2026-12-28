@@ -57,6 +57,28 @@ describe('"Pasar todas sus mesas a…" on the floor (#1718)', () => {
     expect(f.closed()).toBe(true);
   });
 
+  it('#1806: the toast says whose the next tips are, or that a manager must confirm', async () => {
+    const f = floor([order(1), order(2)]);
+    await handOverAll(f.deps, [order(1), order(2)], BETO, 'Beto');
+    expect(f.toast()?.text).toBe(
+      '2 mesas pasaron a Beto. Las propinas que se cobren desde ahora serán de Beto.',
+    );
+    // the floor's copy of Mesa 2 got a hand-over the server marked since the sheet opened: the
+    // check reads the order as it is now, before the change, never the sheet's stale copy
+    const marked = { ...order(2), events: [{ unproven: true }] } as unknown as Order;
+    const g = floor([order(1), marked]);
+    const seen: (string | undefined)[] = [];
+    const counts = (each: Order, to: string) => {
+      seen.push(each.assigned_to);
+      return to === BETO && (each.events ?? []).length === 0;
+    };
+    await handOverAll({ ...g.deps, counts }, [order(1), order(2)], BETO, 'Beto');
+    expect(seen).toEqual([ANA, ANA]);
+    expect(g.toast()?.text).toBe(
+      '2 mesas pasaron a Beto. Las propinas de alguna siguen siendo de quien la atendía.',
+    );
+  });
+
   it('says a table that did not move, after the toast', async () => {
     const f = floor([order(1), order(2), order(3)], new Set([id(902)]));
     await handOverAll(f.deps, [order(1), order(2), order(3)], BETO, 'Beto');
