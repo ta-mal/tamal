@@ -112,7 +112,6 @@ from tamal_pos_core.shifts import (
 from tamal_pos_core.strays import stray_payments
 from tamal_pos_core.table_cash import (
     TableCash,
-    hand_in_worth,
     received_after_close,
     written_off_after_close,
 )
@@ -135,14 +134,6 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     lines = any(line.void is None and line.superseded_by is None for line in order.lines)
     paid = any(payment.reversal is None for payment in order.payments)
     return lines or paid
-
-
-def _by_waiter(payments: Iterable[Payment]) -> dict[UUID, int]:
-    """#1824: what `payments` are worth to the drawer (`hand_in_worth`), by who took them."""
-    got: dict[UUID, int] = {}
-    for pay in payments:
-        got[pay.created_by] = got.get(pay.created_by, 0) + hand_in_worth(pay)
-    return got
 
 
 def _hand_ins(
@@ -434,10 +425,8 @@ def shift_report(
         # #1502: what managers wrote off of it
         written_off_after_close(shift.id, listed_movements),
         # #1824: other open shifts' waiters' cash this drawer received, reversed since
-        _by_waiter(
-            reverted_received_here(
-                shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
-            )
+        reverted_received_here(
+            shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
         ),
     )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])

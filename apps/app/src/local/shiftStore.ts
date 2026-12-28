@@ -30,7 +30,7 @@ import {
   tipPayouts,
 } from './shiftDocs';
 import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/tickets';
-import { byWaiter, COVERS_MAX, type PendingHandIn } from './handIn';
+import { COVERS_MAX, type PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import { allStandingMovements, type OtherHandIn, otherHandInsOf } from './crossHandIns';
 import {
@@ -466,7 +466,7 @@ async function handInsOf(
   const movements = await allStandingMovements(db);
   const hands = tableCashOf(shift, taken, movements, known, weekdays).hands;
   const owing = hands.filter((h) => h.pending > 0);
-  const reverted = byWaiter(revertedReceivedHere(shift, ours, movements, known, weekdays));
+  const reverted = revertedReceivedHere(shift, ours, movements, known, weekdays);
   for (const h of hands) reverted.set(h.staffId, (reverted.get(h.staffId) ?? 0) + h.reverted);
   const back = [...reverted.entries()]
     .filter(([, amount]) => amount > 0)

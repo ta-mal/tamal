@@ -13,6 +13,7 @@ import { standingRefunds } from './dishRefund';
 import {
   atTable,
   crossStands,
+  fixesOf,
   handInWorth,
   isCrossReceipt,
   type TableCash,
@@ -325,13 +326,15 @@ export function reversedOutOf(
 }
 
 /**
- * #1824 (proposed, "revertido-no-se-entrega"): the waiters' cash at the table of another open
- * shift's money that this shift's standing receipts of it cover (`isCrossReceipt`, `crossStands`,
- * #1511) and that was reversed out of that shift's money since (its drawer is the shift the
- * receipt names). That cash is in this drawer, which gives it back: out of its expected cash and
- * on its corte (`HandIn.reverted`). One reversed after its drawer's close stays in the money that
- * close counted. By id. The server's `shifts.reverted_received_here`. (It replaces #1489's
- * `refundsPaidBy`: no register pays back cash it did not receive.)
+ * #1824 (proposed, "revertido-no-se-entrega"): by waiter, what this drawer gives back of her cash
+ * at the table of another open shift's money that its standing receipts of her cash there received
+ * (`isCrossReceipt`, `crossStands`, #1511, naming her and that shift) and that was reversed out of
+ * that shift's money since (its drawer is the shift the receipt names). Out of its expected cash
+ * and on its corte (`HandIn.reverted`). Each payment at its worth; one reversed after its drawer's
+ * close, or after this shift's close, stays in what that close counted. Never more than what those
+ * receipts (with their corrections) took in from her of that shift (security review round 1), so a
+ * short or second hand-in cannot make the drawer give back cash it never held. The server's
+ * `shifts.reverted_received_here`. (It replaces #1489's `refundsPaidBy`.)
  */
 export function revertedReceivedHere(
   shift: Shift,
@@ -339,24 +342,42 @@ export function revertedReceivedHere(
   movements: readonly CashMovement[],
   known: Shifts,
   closedWeekdays: readonly number[],
-): Payment[] {
+): Map<string, number> {
   const all = new Map(known).set(shift.id, shift);
-  const named = new Map<string, string>();
-  for (const m of movements) {
-    if (m.shift_id !== shift.id || !isCrossReceipt(m) || !crossStands(m)) continue;
-    for (const id of m.covers_payment_ids ?? []) if (!named.has(id)) named.set(id, m.from_shift_id);
+  const listed = movements.filter((m) => m.shift_id === shift.id);
+  const fixes = fixesOf(listed);
+  // `${named shift} ${waiter}` -> what the receipts took in, and the payments they cover
+  const took = new Map<string, number>();
+  const covers = new Map<string, Set<string>>();
+  for (const m of listed) {
+    if (!isCrossReceipt(m) || !crossStands(m)) continue;
+    const key = `${m.from_shift_id} ${m.from_staff_id}`;
+    took.set(key, (took.get(key) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
+    const set = covers.get(key) ?? new Set<string>();
+    for (const id of m.covers_payment_ids ?? []) set.add(id);
+    covers.set(key, set);
   }
-  const got = orders.flatMap((order) =>
-    (order.payments ?? []).filter((p) => {
-      if (!named.has(p.id) || p.reversal == null || !atTable(p)) return false;
+  const worth = new Map<string, { who: string; sum: number }>();
+  const close = shift.close;
+  for (const order of orders) {
+    for (const p of order.payments ?? []) {
+      if (p.reversal == null || !atTable(p)) continue;
+      if (close != null && closeMs(close.at) < ms(p.reversal.at)) continue;
       const drawer = all.get(drawerOf(p, all, closedWeekdays));
-      if (drawer === undefined || drawer.id === shift.id || drawer.id !== named.get(p.id)) {
-        return false;
-      }
-      return !isCounted(drawer, p, all, closedWeekdays);
-    }),
-  );
-  return got.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      if (drawer === undefined || drawer.id === shift.id) continue;
+      const key = `${drawer.id} ${p.created_by}`;
+      if (!(covers.get(key)?.has(p.id) ?? false)) continue;
+      if (isCounted(drawer, p, all, closedWeekdays)) continue;
+      const row = worth.get(key) ?? { who: p.created_by, sum: 0 };
+      worth.set(key, { who: row.who, sum: row.sum + handInWorth(p) });
+    }
+  }
+  const back = new Map<string, number>();
+  for (const [key, { who, sum }] of [...worth].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const given = Math.min(sum, Math.max(0, took.get(key) ?? 0));
+    if (given > 0) back.set(who, (back.get(who) ?? 0) + given);
+  }
+  return back;
 }
 
 /**
@@ -488,8 +509,8 @@ export function expectedCashOf(
     tableCash(shift, counted, out, movements).takenBack,
     // #1824: another open shift's waiter's cash this drawer received, reversed since (`taken`
     // holds every order); #1576: the sale cash it held, never her tip (`handInWorth`)
-    ...revertedReceivedHere(shift, taken, movements, all, closedWeekdays).map((p) =>
-      negateCentavos(handInWorth(p) as Centavos),
+    ...[...revertedReceivedHere(shift, taken, movements, all, closedWeekdays).values()].map((v) =>
+      negateCentavos(v as Centavos),
     ),
     // #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back
     ...dishRefundCash(shift, taken, known, closedWeekdays).map(negateCentavos),

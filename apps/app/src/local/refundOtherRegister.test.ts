@@ -92,7 +92,7 @@ describe('a waiter’s cash reversed on another register (#1489, #1824)', () => 
     const got = [receivedInB(10000, [id(601)])];
     for (const device of [REGISTER_1, REGISTER_2, id(903)]) {
       const orders = [sale(1, 10000, 40, device)];
-      expect(revertedReceivedHere(B, orders, got, known, []).map((p) => p.id)).toEqual([id(601)]);
+      expect([...revertedReceivedHere(B, orders, got, known, [])]).toEqual([[PEDRO, 10000]]);
       expect(expected(B, orders, got)).toBe(1000); // 10.00 + 100.00 received - 100.00 given back
       expect(pendingIn(A, orders, got)).toBe(0);
       expect(expected(A, orders, got)).toBe(1000);

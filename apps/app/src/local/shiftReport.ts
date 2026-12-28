@@ -20,13 +20,7 @@ import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetai
 import { withKeptOrders } from './corteKept';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
-import {
-  atTable,
-  byWaiter,
-  receivedAfterClose,
-  type TableCash,
-  writtenOffAfterClose,
-} from './handIn';
+import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
 import { readState } from './orderStore';
 import { safeDropsOf, safeDropsOver } from './safeDrop';
 import { readTicketContext } from './queries';
@@ -165,7 +159,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     receivedAfterClose(shift.id, input.movements), // #1487: later shifts' receipts naming it
     writtenOffAfterClose(shift.id, input.movements), // #1502: managers' write-offs naming it
     // #1824: other open shifts' waiters' cash this drawer received, reversed since
-    byWaiter(revertedReceivedHere(shift, ours, input.movements, known, weekdays)),
+    revertedReceivedHere(shift, ours, input.movements, known, weekdays),
   );
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);

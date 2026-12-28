@@ -67,9 +67,9 @@ class Receipts:
     reversals: Mapping[UUID, dt.datetime] = field(default_factory=dict)
     """#1560 (proposed): when the server stored the reversal each payment holds, by payment id
     (`pos_payment.reversal_received_at`: a reversal that replaces it, an earlier one, is a new
-    receipt). A closed shift's refund of another drawer's waiter's cash stored after its close is
-    listed after it (`refund_drawer.late_reversals`). A payment not in it is taken as stored
-    from the start."""
+    receipt). Until #1824 a closed shift's refund of another drawer's waiter's cash stored after
+    its close was listed after it; no rule reads it since (#1832). A payment not in it is taken
+    as stored from the start."""
 
 
 def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:

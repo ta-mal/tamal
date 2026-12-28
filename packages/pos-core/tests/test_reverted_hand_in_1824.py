@@ -141,6 +141,50 @@ def test_cash_received_in_another_open_drawer_is_given_back_by_that_drawer() -> 
     assert report.expected_cash == 173000
 
 
+def _there(amount: int, who: UUID = WAITER) -> p.CashMovement:
+    """Register 2's receipt (shift B) of Pedro's payment on table 1 charged into A (#1511)."""
+    return cash(
+        2, amount, shift_id=B.id, t=30, kind=p.CashMovementKind.cash_in, device_id=REGISTER_2,
+        reason_code="waiter_hand_in", from_staff_id=who, from_shift_id=A.id,
+        covers_payment_ids=[_pay(1)], created_by=CASHIER,
+    )  # fmt: skip
+
+
+def test_review_1_a_receipt_naming_another_person_gives_nothing_back() -> None:
+    # security review round 1: B's 0.01 receipt names Pedro's 230.00 payment but the manager:
+    # B received none of his cash, so it gives nothing back (1,500.00 + 0.01)
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    forged = _there(1, who=MANAGER)
+    assert _corte(B, [sale], [forged]) == (0, 0, 0, 150001)
+
+
+def test_review_1_another_drawer_gives_back_only_what_it_took_in() -> None:
+    # security review round 1: B received 1.00 of Pedro's 230.00 (a short receipt), then it was
+    # reversed: B gives back the 1.00, never 230.00 (1,500.00 + 1.00 - 1.00)
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    assert _corte(B, [sale], [_there(100)]) == (0, 100, 0, 150000)
+    # and a second hand-in of a payment A's own drawer already received: B gives back at most
+    # what its receipt took in (0.01), A gives back the 230.00 it received
+    own = _receipt(23000, [_pay(1)])
+    second = _there(1)
+    assert _corte(B, [sale], [own, second]) == (0, 1, 0, 150000)
+    assert _corte(A, [sale], [own, second]) == (0, 23000, 23000, 150000)
+
+
+def test_review_1_a_reversal_after_the_receiving_drawers_close_stays_counted() -> None:
+    # skeptic review round 1: B received Pedro's 230.00 and closed at 35 counting it; the
+    # reversal came at 41: B's close counted that cash, so it stays (1,500.00 + 230.00)
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    closed_b = B.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
+    )
+    report = shift_report(
+        closed_b, [sale], [_there(23000)], location_name="Centro", names={}, shifts=[A, closed_b]
+    )
+    assert report.expected_cash == 173000
+    assert [h for h in report.hand_ins if h.staff_id == WAITER] == []
+
+
 def test_any_order_of_arrival_and_any_device_ends_the_same() -> None:
     # the reversal made on the register, on Pedro's phone or on register 2 (with its own open
     # shift) moves no money: A and B read the same whichever device, in any order of documents

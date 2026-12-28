@@ -113,3 +113,30 @@ def test_another_open_drawer_received_it_then_it_was_reversed(
     assert _hers(day, b, waiter) == (0, LEFT, 0)
     assert _report(day, a).expected_cash == a.opening_float
     assert _hers(day, a, waiter) is None
+
+
+@pytest.mark.db
+def test_a_short_or_misnamed_receipt_elsewhere_gives_back_only_what_it_took_in(day: Day) -> None:
+    # security review round 1: B's receipt of 1.00 naming her 137.00 payment gives back 1.00,
+    # never 137.00; one of 0.01 naming the payment but another person gives back nothing
+    waiter, manager = day.rig.person("waiter"), day.rig.person("manager")
+    a = _open_shift(day, manager, -50, 100000)
+    sale = _table_sale(day.rig, day.centro, waiter, a.id)
+    answer = day.rig.push(day.centro, orders=[sale], shifts=[a], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    b = _open_shift(day, day.cashier, 130, 50000)
+    answer = day.rig.push(day.centro, shifts=[b], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    short = _receipt(b, waiter, day.cashier, sale.payments[0].id, a.id).model_copy(
+        update={"amount": 100}
+    )
+    misnamed = _receipt(b, manager, day.cashier, sale.payments[0].id, a.id).model_copy(
+        update={"amount": 1}
+    )
+    sessions = [day.rig.session(day.centro, day.cashier, at(135))]
+    answer = day.rig.push(day.centro, cash=[short, misnamed], sessions=sessions, sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    answer = day.rig.push(day.centro, orders=[_reversed(sale, day.cashier, manager)], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    assert _report(day, b).expected_cash == b.opening_float + 1
+    assert _hers(day, b, waiter) == (0, 100, 0)

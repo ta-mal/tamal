@@ -5,6 +5,8 @@ waiter's cash at the table that was reversed (see `build_shift_vectors.py`).
   and charged by card: nothing is Pedro's to hand over and no drawer paid anything back.
 - A revert after "Recibir": the receiving drawer gives the cash back, and the corte says Pedro
   handed over that much of a reverted payment (`HandIn.reverted`).
+- Review round 1: another drawer gives back only what its receipts took in from him, never for a
+  receipt naming another person, and not after its own close counted the cash.
 """
 
 from typing import Any
@@ -23,6 +25,7 @@ from pos_documents import (
     payment,
     reversal,
     shift,
+    shift_close,
     uid,
 )
 
@@ -68,6 +71,10 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
         device_id=REGISTER_2, reason_code="waiter_hand_in", from_staff_id=WAITER,
         from_shift_id=S1, covers_payment_ids=[uid(6, 1, 1)],
     )  # fmt: skip
+    open_2 = shift(2, device_id=REGISTER_2, opened_at=at(5))
+    closed_2 = open_2.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
+    )
     return [
         (
             "hand_ins_cash_changed_to_card",
@@ -97,5 +104,27 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
             "The same documents, shift 1: Pedro owes nothing and this drawer never held the "
             "cash, so it expects its float.",
             S1, shifts, [on_phone], [there], [],
+        ),
+        (
+            "hand_ins_received_elsewhere_naming_another_person_then_reverted",
+            "Security review round 1: register 2's receipt of 0.01 names Pedro's payment but "
+            "another person: it received none of his cash, so register 2 gives nothing back "
+            "(it expects its float + 0.01) and lists nothing of his.",
+            S2, shifts, [on_phone], [there.model_copy(update={"from_staff_id": MANAGER,
+                                                              "amount": 1})], [],
+        ),
+        (
+            "hand_ins_short_receipt_elsewhere_then_reverted",
+            "Security review round 1: register 2 received only 1.00 of Pedro's 230.00 (a short "
+            "receipt naming the payment), then it was reversed: it gives back the 1.00 it took "
+            "in, never more (it expects its float), and lists 1.00.",
+            S2, shifts, [on_phone], [there.model_copy(update={"amount": 100})], [],
+        ),
+        (
+            "hand_ins_received_elsewhere_reversed_after_that_close",
+            "Skeptic review round 1: register 2 received Pedro's 230.00 and closed at 35 counting "
+            "it; the reversal came at 41: its close counted that cash, so it stays in (it "
+            "expects its float + 230.00) and nothing is listed.",
+            S2, [shift(1), closed_2], [on_phone], [there], [],
         ),
     ]  # fmt: skip

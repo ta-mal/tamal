@@ -18,7 +18,7 @@ export function atTable(payment: Pick<Payment, 'method' | 'at_table'>): boolean 
 /** The most payments one receipt names (`COVERS_MAX`): more are received in several. */
 export const COVERS_MAX = 500;
 
-function fixesOf(movements: readonly CashMovement[]): Map<string, number> {
+export function fixesOf(movements: readonly CashMovement[]): Map<string, number> {
   const fixes = new Map<string, number>();
   for (const m of movements) {
     if (m.kind === 'correction' && m.corrects_id != null) {
@@ -266,13 +266,6 @@ export interface TableCash {
  */
 export const handInWorth = (p: Pick<Payment, 'amount'>): number => p.amount;
 const value = handInWorth;
-
-/** #1824: what `payments` are worth to the drawer (`handInWorth`), by who took them. */
-export function byWaiter(payments: readonly Payment[]): Map<string, number> {
-  const got = new Map<string, number>();
-  for (const p of payments) got.set(p.created_by, (got.get(p.created_by) ?? 0) + value(p));
-  return got;
-}
 
 /**
  * `table_cash`: each person's cash at the table in the shift, and what left its drawer again.
