@@ -201,6 +201,7 @@ export function KitchenSoldOut() {
             if (marked.length === items.length) setOpen(null);
             return marked.map((item) => item.id);
           }}
+          problem={error ?? refusal}
           onClose={() => {
             setOpen(null);
           }}
@@ -257,6 +258,8 @@ interface PickProps {
   /** Marks the dishes (one fact each); answers the ids that were marked. */
   onConfirm: (items: readonly MenuEntry[], until: SoldOutUntil) => Promise<string[]>;
   onClose: () => void;
+  /** A failure to say inside the sheet: the page's own notice sits under the modal layer. */
+  problem: string | null;
 }
 
 const UNTIL: readonly { value: SoldOutUntil; label: string }[] = [
@@ -270,7 +273,7 @@ const UNTIL: readonly { value: SoldOutUntil; label: string }[] = [
  * #1877 (proposed, "agotar-varios"): a tap ticks a dish and the sheet stays open, so several can be
  * ticked (across searches and categories); one button, "Agotar 3 platillos", marks them all.
  */
-function PickSheet({ menu, cutoff, onConfirm, onClose }: PickProps) {
+function PickSheet({ menu, cutoff, onConfirm, onClose, problem }: PickProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [until, setUntil] = useState<SoldOutUntil>('day_end');
@@ -392,6 +395,11 @@ function PickSheet({ menu, cutoff, onConfirm, onClose }: PickProps) {
                   </button>
                 ))}
               </div>
+            )}
+            {problem !== null && (
+              <p className="notice notice-error" role="alert" data-testid="cocina-pick-problem">
+                {problem}
+              </p>
             )}
             {chosen.length > 0 && (
               <p className="cocina-pick-chosen" data-testid="cocina-pick-chosen">
