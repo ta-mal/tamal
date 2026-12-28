@@ -183,6 +183,22 @@ describe('"Pasar a…" on a real tablet (#1811)', () => {
     expect(await listas(COCINA)).toEqual([]);
   });
 
+  it("a moved dish carries its table's allergy to Barra, on its ticket and on Barra's Listas (#1775)", async () => {
+    const { order, beer, as, waiter, tickets, listas } = await tablet(printer().driver);
+    await waiter.markTableAllergy(order.id, { allergens: ['peanut'], other: null });
+    const cook = as(['pos.kitchen']);
+    await cook.moveKitchenDish(order.id, beer, BARRA.id);
+
+    const [moved] = await tickets(BARRA);
+    expect(moved?.lines.map((l) => l.allergy)).toEqual(['Cacahuate']);
+    expect(moved?.allergyLineIds).toEqual([beer]);
+    expect(moved?.tableAllergyIds).toHaveLength(1);
+
+    await cook.markKitchenReady(order.id, BARRA.id, [beer]);
+    const [done] = await listas(BARRA);
+    expect(done?.lines.map((l) => l.allergy)).toEqual(['Cacahuate']);
+  });
+
   it('a dish moved to a station this tablet no longer has shows at Cocina, and its Listo there clears it', async () => {
     const POSTRES = station(702, 'Postres', 'kitchen');
     const { jobs, driver } = printer();
