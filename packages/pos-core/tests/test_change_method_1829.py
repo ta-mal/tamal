@@ -182,6 +182,12 @@ def test_new_cash_at_the_table_is_only_the_waiters_who_held_it() -> None:
         assert merged.document is not None
         assert merged.document.payments[-1].at_table is kept, by
         assert (SyncFlag.table_cash_cleared in merged.result.flags) is not kept, by
+    # who held it is read from the order the server holds: a copy that names its sender as the
+    # opener does not make her the waiter
+    forged = changed(closed, method="cash", by=CASHIER, at_table=True)
+    forged = forged.model_copy(update={"opened_by": CASHIER, "assigned_to": CASHIER})
+    merged = merge_order(closed, forged, knows)
+    assert merged.document is not None and merged.document.payments[-1].at_table is False
 
 
 def test_the_pin_session_is_looked_up_at_the_reversal_that_stands() -> None:

@@ -104,6 +104,7 @@ def _rules() -> list[tuple[str, str, p.Order]]:
 
 
 # (name, why, orders, waiters collect)
+# TODO: #1852 add cash_at_table_to_card and cash_handed_in_to_card once #1824 is on main
 def _corte() -> list[tuple[str, str, list[p.Order], bool]]:
     cash = closed_paid(1, into=S1)
     card = closed_paid(2, method="card", tip=500, into=S1)

@@ -358,8 +358,8 @@ honest offline refund arrives so too), and the shift's `after_close` lists it as
 difference changes by that and the payment's tip), so a counted corte never changes silently. Only the server's (and the mock's) corte has the receipt times: a tablet's own
 sum lists nothing, as for `moved_sales`; (2) a reversal the server holds keeps the device it was stamped with (a null one from before v0.93.0
 too) when a later push brings a different reversal of the payment with an earlier `at` that replaces it (set once, earliest wins), and such a
-reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch` (section 5.2) in either order of
-arrival; the stamp records the server's first receipt.
+reversal from another device than the stamped one (any, for a null stamp; any, its own included, for a `change_method` reversal, #1829)
+flags the order `totals_mismatch` (section 5.2) in either order of arrival; the stamp records the server's first receipt.
 Minimum app version unchanged (no new fact); HEADS-UP: 0.107.0 is #1562 (TM-1539), so this takes 0.108.0; v0.107.0, 2026-12-25, #1539 item 8, proposed, recommended default
 (ERMO did not answer): no field changes, no migration; the corte counts a carried take-off once when it ties it, from the orders it reads,
 to the take-off it carries (5.2): a carry onto a copy its order's `copy_of` names, at a `merged_in` from an order folded into it then, of
@@ -2073,7 +2073,8 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   device sends facts that give another gross or another `tax_rate`; or for a payment, another
   `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
   a payment whose reversal the server holds sent with a different reversal by another device
-  than the one stamped on it (`PaymentReversal.device_id`; any device when it has none): the
+  than the one stamped on it (`PaymentReversal.device_id`; any device when it has none; since
+  v0.193.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
   earliest reversal stands as before, and it keeps the stamp the server gave it first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
@@ -3913,7 +3914,8 @@ PIN changes the payment on the closed bill, which is never reopened.
    only for the one new payment paired with each replaced payment (`change_method.change_pairs`:
    the lowest id, as the tablet); a half pushed alone is looked up at its own `created_at`. New
    cash is the waiter's at the table (`at_table`) only when the person changing it held the
-   table when the guest paid (`waiter_at`); otherwise the server stores it as drawer cash
+   table when the guest paid (`waiter_at`, read on the order the server holds, never on the
+   pushed copy); otherwise the server stores it as drawer cash
    (`table_cash_cleared`, section 5.5), as the tablet writes it.
 2. **Only in the drawer that took it.** The drawer that received the payment gives it back, so the
    device offers the change only while that drawer's shift is open and it is the one the device

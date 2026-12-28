@@ -186,6 +186,7 @@ def new_acts_of_order(
         else {}
     )
     taken_at: dict[UUID, dt.datetime] = {}
+    # TODO: #1853 pair on the merged set-once fields (the stored payment when held), as the merge
     for new_id, old in change_pairs(pushed).items():
         # the merge keeps the earliest reversal (set once): the one that stands
         times = [r.at for r in (held_reversals.get(old.id), old.reversal) if r is not None]

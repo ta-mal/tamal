@@ -273,13 +273,17 @@ def _table_cash_checked(
     a mark was cleared (#1474: the order is flagged `table_cash_cleared`, so the device hears
     that its copy differs).
     #1829 (proposed): the new cash of a "Cambiar forma de pago" (`replaces_payment_id`) keeps it
-    only when its `created_by` held the table when the guest paid (`waiter_at` its `created_at`),
-    as the tablet sets it: else the tip would be in her hand while it is owed to the waiter who
-    held the table."""
+    only when its `created_by` held the table when the guest paid (`waiter_at` its `created_at`,
+    on the order the server holds), as the tablet sets it: else the tip would be in her hand
+    while it is owed to the waiter who held the table."""
     allowed = ctx.table_cash_staff
     if allowed is None:
         return pushed, False
     held = {pay.id for pay in stored.payments} if stored is not None else set()
+    # who held the table, from the order the server holds when it holds one (its opener, its
+    # hand-overs with its own marks), never from what the device sends: a push that leaves a
+    # held hand-over out cannot make its sender the waiter
+    holder = stored if stored is not None else pushed
     bad = [
         pay
         for pay in pushed.payments
@@ -290,7 +294,7 @@ def _table_cash_checked(
             or pay.created_by not in allowed
             or (
                 pay.replaces_payment_id is not None
-                and waiter_at(pushed, pay.created_at) != pay.created_by
+                and waiter_at(holder, pay.created_at) != pay.created_by
             )
         )
     ]

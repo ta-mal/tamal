@@ -488,8 +488,9 @@ class PaymentReversal(Model):
         "5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once "
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
-        "such a reversal from another device than the stamped one (any, for a null stamp) "
-        "flags the order `totals_mismatch`.",
+        "such a reversal from another device than the stamped one (any, for a null stamp; "
+        "since v0.193.0, #1829, any, its own included, when either is a `change_method` "
+        "reversal) flags the order `totals_mismatch`.",
     )
 
 
