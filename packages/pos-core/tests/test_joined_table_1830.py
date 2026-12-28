@@ -5,6 +5,7 @@ for a manager to merge or move. Worked out from the server's own facts on each p
 
 from dataclasses import replace
 from typing import Any
+from uuid import UUID
 
 from pos_documents import CTX, ITEMS, OTHER_TABLE, STAFF, TABLE, at, order, uid
 
@@ -45,7 +46,12 @@ def test_it_is_not_flagged_when_the_server_does_not_know_the_joins() -> None:
 
 
 def test_an_order_opened_before_the_join_is_not() -> None:
-    assert SyncFlag.sync_conflict not in _flags(_stale(opened_at=at(100)))
+    assert SyncFlag.sync_conflict not in _flags(_stale(opened_at=at(-600)))
+
+
+def test_two_tablets_clocks_are_not_exact_so_a_close_call_is_flagged() -> None:
+    # opened a minute before the join by a tablet whose clock may run slow: a manager looks
+    assert SyncFlag.sync_conflict in _flags(_stale(opened_at=at(240)))
 
 
 def test_the_bill_that_took_the_table_in_and_another_table_are_not() -> None:
@@ -78,6 +84,22 @@ def test_the_tables_a_bill_took_in_are_read_from_the_orders_the_server_holds() -
     # a bill joined into one the server does not hold, and a bill with no table
     assert joined_tables_of([_joined_away(5, TABLE)]) == {}
     assert joined_tables_of([host, _joined_away(5, None)]) == {}
+
+
+def test_a_chain_of_joins_holds_every_table_for_the_bill_it_ends_at() -> None:
+    # Mesa 7 into Mesa 6 (at 200), then Mesa 6 into Mesa 5, the host (at 300)
+    seven = UUID(int=77)
+    host = order(id=HOST, table_id=OTHER_TABLE)
+    six = _joined_away(5, TABLE)
+    seven_gone = _joined_away(6, seven, into=six.id, at_s=200)
+    got = joined_tables_of([host, six, seven_gone])
+    assert got == {TABLE: (HOST, at(300)), seven: (HOST, at(200))}
+    # the chain ends at a bill nobody holds open: nothing is taken
+    shut = order(id=HOST, table_id=OTHER_TABLE, status=OrderStatus.closed, closed_at=at(500))
+    assert joined_tables_of([shut, six, seven_gone]) == {}
+    # a forged loop ends nowhere and takes nothing
+    a, b = _joined_away(7, TABLE, into=uid(9, 8)), _joined_away(8, seven, into=uid(9, 7))
+    assert joined_tables_of([a, b]) == {}
 
 
 def test_a_bill_nobody_is_waiting_on_any_more_is_not() -> None:

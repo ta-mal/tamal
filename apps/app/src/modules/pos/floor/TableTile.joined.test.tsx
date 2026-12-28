@@ -24,6 +24,7 @@ const host = {
   totals: { total: 0, paid: 0, due: 0 },
 } as unknown as Order;
 const stale = { ...host, id: 's', table_id: 't6', assigned_to: 'beto' } as unknown as Order;
+// (the join above is at 18:05; `host` opened at 18:00)
 
 const tile = (floorTable: FloorTable) =>
   renderToStaticMarkup(
@@ -36,7 +37,12 @@ const tile = (floorTable: FloorTable) =>
   );
 
 describe('the tile of a joined table', () => {
-  const joined: FloorTable = { table: t6, orders: [], joinedInto: { order: host, table: t5 } };
+  const since = Date.parse('2026-12-27T18:05:00Z') * 1000;
+  const joined: FloorTable = {
+    table: t6,
+    orders: [],
+    joinedInto: { order: host, table: t5, since },
+  };
 
   it('reads "Unida a Mesa 5", in the occupied style, never "Libre"', () => {
     const markup = tile(joined);
@@ -59,8 +65,14 @@ describe('the tile of a joined table', () => {
   });
 
   it('keeps an order another tablet opened on it, with the notice for a manager', () => {
-    const markup = tile({ ...joined, orders: [stale] });
+    const late: Order = { ...stale, opened_at: '2026-12-27T18:08:00Z' };
+    const markup = tile({ ...joined, orders: [late] });
     expect(markup).toContain('Mesa unida a Mesa 5 · revisar');
     expect(markup).not.toContain('Libre');
+  });
+
+  it('adds no notice to a bill the table already had well before the join', () => {
+    const old: Order = { ...stale, opened_at: '2026-12-27T17:00:00Z' };
+    expect(tile({ ...joined, orders: [old] })).not.toContain('revisar');
   });
 });

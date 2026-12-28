@@ -1,5 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
+import { openedAfterJoin } from '../../../local/joinedTables';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
@@ -287,7 +288,7 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
-          {joinedInto !== undefined && (
+          {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
             <b className="pos-unsent" data-testid="tile-joined-review">
               {S.pos.floor.joinedReview(joinedInto.table.label)}
             </b>

@@ -1,5 +1,5 @@
-import type { Order, Table } from '@tamal/api-client';
-import { isCanonicalId } from './copyOf';
+import type { Order, OrderEvent, Table } from '@tamal/api-client';
+import { instantUs, isCanonicalId } from './copyOf';
 import { MAX_JOIN_DEPTH } from './lineOrigins';
 
 /**
@@ -13,28 +13,37 @@ import { MAX_JOIN_DEPTH } from './lineOrigins';
 
 const idOf = (value: unknown): string | null => (isCanonicalId(value) ? value.toLowerCase() : null);
 
+const mergedIn = (order: Order): OrderEvent[] =>
+  (order.events ?? []).filter((event) => event.kind === 'merged_in');
+
 /** The tables named by the `from_table_ids` of the order's `merged_in` events, other than its own. */
 export function absorbedTableIds(order: Order): string[] {
+  return [...absorbedSince(order).keys()];
+}
+
+/** Each of those tables with the instant (µs) of the earliest join that names it. */
+function absorbedSince(order: Order): Map<string, number> {
   const own = idOf(order.table_id);
-  const found = new Set<string>();
-  for (const event of order.events ?? []) {
-    if (event.kind !== 'merged_in') continue;
+  const found = new Map<string, number>();
+  for (const event of mergedIn(order)) {
     const list: unknown = event.data?.from_table_ids;
+    const at = instantUs(event.at);
     for (const entry of Array.isArray(list) ? (list as unknown[]) : []) {
       const table = idOf(entry);
-      if (table !== null && table !== own) found.add(table);
+      if (table === null || table === own) continue;
+      found.set(table, Math.min(found.get(table) ?? Number.POSITIVE_INFINITY, at));
     }
   }
-  return [...found];
+  return found;
 }
 
 /** The bills a `merged_in` event names that carry no table ids (a join made before TM-1830). */
-function legacySources(order: Order): string[] {
-  const out: string[] = [];
-  for (const event of order.events ?? []) {
-    if (event.kind !== 'merged_in' || Array.isArray(event.data?.from_table_ids)) continue;
-    const from = idOf(event.data?.from_order_id);
-    if (from !== null) out.push(from);
+function legacySources(order: Order): { id: string; at: number }[] {
+  const out: { id: string; at: number }[] = [];
+  for (const event of mergedIn(order)) {
+    if (Array.isArray(event.data?.from_table_ids)) continue;
+    const id = idOf(event.data?.from_order_id);
+    if (id !== null) out.push({ id, at: instantUs(event.at) });
   }
   return out;
 }
@@ -44,6 +53,8 @@ export interface JoinedInto {
   order: Order;
   /** The table that bill is on. */
   table: Table;
+  /** The instant (µs) of the join that took it in (NaN: unknown). */
+  since: number;
 }
 
 export interface JoinMap {
@@ -68,26 +79,28 @@ export async function joinedTablesOf(
   for (const host of orders) {
     const hostTable = host.table_id == null ? undefined : byId.get(host.table_id.toLowerCase());
     if (hostTable === undefined) continue;
-    const named = new Set(absorbedTableIds(host));
+    const named = absorbedSince(host);
     let queue = legacySources(host);
     const tried = new Set<string>();
     for (let depth = 0; depth < MAX_JOIN_DEPTH && queue.length > 0; depth += 1) {
-      const next: string[] = [];
-      for (const orderId of queue) {
-        if (tried.has(orderId)) continue;
-        tried.add(orderId);
-        const bill = await read(orderId);
+      const next: { id: string; at: number }[] = [];
+      for (const { id, at } of queue) {
+        if (tried.has(id)) continue;
+        tried.add(id);
+        const bill = await read(id);
         if (bill?.location_id !== host.location_id) continue;
         const own = idOf(bill.table_id);
-        if (own !== null) named.add(own);
-        for (const table of absorbedTableIds(bill)) named.add(table);
-        next.push(...legacySources(bill));
+        const reached = [...(own === null ? [] : [own]), ...absorbedTableIds(bill)];
+        for (const table of reached) {
+          named.set(table, Math.min(named.get(table) ?? Number.POSITIVE_INFINITY, at));
+        }
+        next.push(...legacySources(bill).map((source) => ({ id: source.id, at })));
       }
       queue = next;
     }
     // TODO: #1834 a table is released when its own check is paid, not only when the bill closes
     named.delete(hostTable.id.toLowerCase());
-    const taken = [...named]
+    const taken = [...named.keys()]
       .map((id) => byId.get(id))
       .filter((table): table is Table => table !== undefined);
     if (taken.length === 0) continue;
@@ -96,9 +109,26 @@ export async function joinedTablesOf(
       // The oldest bill keeps the table when two claim it (any tablet reads the same).
       const kept = into.get(table.id);
       if (kept === undefined || host.opened_at < kept.order.opened_at) {
-        into.set(table.id, { order: host, table: hostTable });
+        into.set(table.id, {
+          order: host,
+          table: hostTable,
+          since: named.get(table.id.toLowerCase()) ?? Number.NaN,
+        });
       }
     }
   }
   return { into, holds };
 }
+
+/**
+ * Whether an order on a joined table is the kind the server flags: opened after the join, or up
+ * to the clock tolerance before it (two tablets' clocks). An order opened well before is another
+ * bill the table already had. `since` unknown: every order counts.
+ */
+export function openedAfterJoin(order: Order, since: number): boolean {
+  if (Number.isNaN(since)) return true;
+  return instantUs(order.opened_at) > since - JOIN_CLOCK_TOLERANCE_MS * 1000;
+}
+
+/** The server's clock skew tolerance (`DEFAULT_CLOCK_SKEW_TOLERANCE`, 5 minutes), in ms. */
+export const JOIN_CLOCK_TOLERANCE_MS = 5 * 60 * 1000;

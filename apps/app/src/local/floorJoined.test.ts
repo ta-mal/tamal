@@ -74,6 +74,7 @@ describe('a joined table on the floor', () => {
     expect(by(T6)?.orders).toEqual([]);
     expect(by(T6)?.joinedInto?.order.id).toBe(HOST);
     expect(by(T6)?.joinedInto?.table.label).toBe('5');
+    expect(by(T6)?.joinedInto?.since).toBe(Date.parse('2026-12-13T18:05:00Z') * 1000);
     expect(by(T5)?.orders.map((o) => o.id)).toEqual([HOST]);
     expect(by(T5)?.joinedInto).toBeUndefined();
     expect(by(T5)?.holds?.map((t) => t.label)).toEqual(['6']);

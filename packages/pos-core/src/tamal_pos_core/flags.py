@@ -379,7 +379,9 @@ def state_flags_of_order(
         flags.add(SyncFlag.sync_conflict)
     # TM-1830 (proposed): opened on a table another bill took in, after the join (a tablet that
     # had not heard of it): kept as sent, a manager merges or moves it.
-    if ctx.joined_tables is not None and on_joined_table(order, ctx.joined_tables):
+    if ctx.joined_tables is not None and on_joined_table(
+        order, ctx.joined_tables, ctx.clock_skew_tolerance
+    ):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the
     # server knows (unknown, or another location's): kept as sent, a person looks. Worked out

@@ -1833,12 +1833,14 @@ The details:
    holds it). When a push brings an order that is open, on such a table (as the server holds the
    joins: `PushContext.joined_tables`, from `app.pos_push_context` rows of kind `joined_table`:
    the table, the holding bill and the joined bill's `cancelled_at`, the earliest when two
-   bills took one table), not the holding bill, not itself joined away, and opened after the
-   join, the server stores it as sent and flags it `sync_conflict` (`tamal_pos_core.joined_table`),
-   never refusing it: a tablet that had not heard of the join seated a party on a table
-   somebody holds, and a manager merges or moves the order (the tile says "Mesa unida a Mesa 5 ·
-   revisar"). It is worked out again on every push, so it goes when the order is joined, moved,
-   closed or cancelled, or when the holding bill closes. An order opened before the join (two
+   bills took one table; the holding bill is the open one a chain of joins ends at, at most 20
+   joins), not the holding bill, not itself joined away, and opened after the join (or up to the
+   clock tolerance before it: two tablets' clocks are compared), the server stores it as sent
+   and flags it `sync_conflict` (`tamal_pos_core.joined_table`), never refusing it: a tablet that
+   had not heard of the join seated a party on a table somebody holds, and a manager merges or
+   moves the order (the tile says "Mesa unida a Mesa 5 · revisar"). It is worked out again each
+   time that order is pushed, so it goes at its next push after it is joined, moved, closed or
+   cancelled, or after the holding bill closes. An order opened well before the join (two
    tablets at once) is not flagged. No field changes; migration
    `20261228100000_pos_push_context_joined_tables.sql`; minimum app unchanged.
 

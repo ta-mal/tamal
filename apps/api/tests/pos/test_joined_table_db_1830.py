@@ -1,9 +1,11 @@
 """TM-1830 (proposed, recommended default, waiter loop r52): a table whose bill was joined into
-another table's stays taken while that bill is open. A tablet that had not heard of the join and
-opened an order on it afterwards is stored, never refused, and flagged `sync_conflict`; an order
-opened before the join, and one on the holding bill's own table, are not. Against the local
-database through the real push (`app.pos_push_context` answers the joined tables)."""
+another table's stays taken while that bill is open, also through a chain of joins. A tablet that
+had not heard of the join and opened an order on it afterwards is stored, never refused, and
+flagged `sync_conflict`; an order opened well before the join, and one on the holding bill's own
+table, are not. Against the local database through the real push (`app.pos_push_context` answers
+the joined tables as `tamal_pos_core.joined_table` reads them)."""
 
+import datetime as dt
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -22,20 +24,22 @@ pytestmark = pytest.mark.db
 class Floor:
     five: UUID
     six: UUID
+    seven: UUID
     host: p.Order
     joined: p.Order
+    chained: p.Order
 
 
 @pytest.fixture
 def floor(rig: Rig) -> Iterator[Floor]:
-    """Mesa 5 and Mesa 6 of this test, Mesa 6's bill joined into Mesa 5's (both pushed)."""
-    five, six, area = uuid4(), uuid4(), uuid4()
+    """Mesas 5, 6 and 7 of this test: 7's bill joined into 6's (at 5), 6's into 5's (at 10)."""
+    five, six, seven, area = uuid4(), uuid4(), uuid4(), uuid4()
     rig.conn.execute(
         "insert into public.dining_area (id, tenant_id, location_id, name)"
         " values (%s, %s, %s, 'TM-1830')",
         (area, rig.tenant, rig.here),
     )
-    for table, label in ((five, "T1830a"), (six, "T1830b")):
+    for table, label in ((five, "T1830a"), (six, "T1830b"), (seven, "T1830c")):
         rig.conn.execute(
             "insert into public.dining_table (id, tenant_id, location_id, area_id, label)"
             " values (%s, %s, %s, %s, %s)",
@@ -56,10 +60,20 @@ def floor(rig: Rig) -> Iterator[Floor]:
         merged_into_order_id=host.id,
         t=10,
     )
-    rig.push(device, orders=[host, joined])
-    yield Floor(five, six, host, joined)
+    chained = rig.order(
+        device,
+        waiter,
+        table_id=seven,
+        table_label="T1830c",
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(5),
+        merged_into_order_id=joined.id,
+        t=5,
+    )
+    rig.push(device, orders=[host, joined, chained])
+    yield Floor(five, six, seven, host, joined, chained)
     rig.conn.rollback()
-    rig.conn.execute("delete from public.dining_table where id = any(%s)", ([five, six],))
+    rig.conn.execute("delete from public.dining_table where id = any(%s)", ([five, six, seven],))
     rig.conn.execute("delete from public.dining_area where id = %s", (area,))
     rig.conn.commit()
 
@@ -74,19 +88,27 @@ def _flags(rig: Rig, **header: Any) -> list[p.SyncFlag]:
     return answer.results[0].flags
 
 
-def test_the_push_context_answers_the_joined_table_as_the_core_reads_it(
+def test_the_push_context_answers_the_joined_tables_as_the_core_reads_them(
     rig: Rig, floor: Floor
 ) -> None:
     device = rig.devices[0]
     rows = rig.conn.execute(
         "select id, value from app.pos_push_context(%s, '{}'::uuid[], null, null)"
-        " where kind = 'joined_table'",
+        " where kind = 'joined_table' order by id",
         (device,),
     ).fetchall()
-    assert [(r[0], r[1].split(" ")[0]) for r in rows] == [(floor.six, str(floor.host.id))]
+    holders = {r[0]: r[1].split(" ")[0] for r in rows}
+    assert holders == {floor.six: str(floor.host.id), floor.seven: str(floor.host.id)}
     # the same answer the pure rule gives from the stored orders
-    mine = [o for o in (rig.stored(floor.host.id), rig.stored(floor.joined.id)) if o is not None]
-    assert list(joined_tables_of(mine)) == [floor.six]
+    stored = [rig.stored(o.id) for o in (floor.host, floor.joined, floor.chained)]
+    mine = [o for o in stored if o is not None]
+    got = joined_tables_of(mine)
+    assert set(got) == {floor.six, floor.seven}
+    # holder and instant, exactly as the SQL gives them
+    assert {
+        r[0]: (UUID(r[1].split(" ")[0]), dt.datetime.fromisoformat(r[1].split(" ")[1]))
+        for r in rows
+    } == got
 
 
 def test_an_order_opened_on_the_joined_table_after_the_join_is_stored_and_flagged(
@@ -97,11 +119,17 @@ def test_an_order_opened_on_the_joined_table_after_the_join_is_stored_and_flagge
     assert p.SyncFlag.sync_conflict in flags
 
 
-def test_an_order_opened_before_the_join_or_on_the_holding_table_is_not(
+def test_a_table_taken_in_through_a_chain_of_joins_is_held_too(rig: Rig, floor: Floor) -> None:
+    rig.prove = True
+    flags = _flags(rig, table_id=floor.seven, table_label="T1830c", opened_at=at(20), t=20)
+    assert p.SyncFlag.sync_conflict in flags
+
+
+def test_an_order_opened_well_before_the_join_or_on_the_holding_table_is_not(
     rig: Rig, floor: Floor
 ) -> None:
     rig.prove = True
-    before = _flags(rig, table_id=floor.six, table_label="T1830b", opened_at=at(5), t=5)
+    before = _flags(rig, table_id=floor.six, table_label="T1830b", opened_at=at(-30), t=-30)
     assert p.SyncFlag.sync_conflict not in before
     holding = _flags(rig, table_id=floor.five, table_label="T1830a", opened_at=at(20), t=20)
     assert p.SyncFlag.sync_conflict not in holding

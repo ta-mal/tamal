@@ -1,4 +1,4 @@
--- TM-1830 (proposed, recommended default, waiter loop r52; contract v0.193.0, no field changes):
+-- TM-1830 (proposed, recommended default, waiter loop r52; contract v0.194.0, no field changes):
 -- a table whose bill was joined into another table's stays taken while that bill is open. An order
 -- opened on it after the join, by a tablet that had not heard of it, is stored and flagged
 -- `sync_conflict` for a manager to merge or move; never refused (tamal_pos_core.joined_table).
@@ -6,7 +6,7 @@
 -- app.pos_push_context also answers, for the device's location, each table another open bill took in:
 -- rows of kind 'joined_table' with the table's id and `<holding bill id> <instant>` as value: the
 -- joined bill's `cancelled_at` as ISO 8601 with its offset (the earliest when two bills took one
--- table). The rule of tamal_pos_core.joined_table.joined_tables_of, run against this function by a
+-- table), the holding bill being the open one a chain of joins ends at. The rule of tamal_pos_core.joined_table.joined_tables_of, run against this function by a
 -- db test. An API that does not know the kind yet skips it (TM-922).
 
 -- As 20261227160000_pos_sold_out_day.sql, plus the 'joined_table' rows at the end.
@@ -65,18 +65,28 @@ begin
     where ml.tenant_id = t and ml.location_id = loc and ml.menu_item_id = any (p_menu_items)
       and not ml.is_available and ml.sold_out_until is not null
     union all
-    -- TM-1830: a table a bill joined away was on, while the open bill it went into is on another table.
+    -- TM-1830: a table a bill joined away was on, while the open bill its chain of joins ends at is on
+    -- another table (a chain is followed at most 20 joins; one that never ends takes nothing).
     select 'joined_table', j.table_id, j.value
     from (
-      select distinct on (gone.table_id) gone.table_id,
-             host.id::text || ' ' || (to_jsonb(gone.cancelled_at) #>> '{}') as value
-      from public.pos_order gone
-      join public.pos_order host
-        on host.tenant_id = gone.tenant_id and host.id = gone.merged_into_order_id
-      where gone.tenant_id = t and gone.location_id = loc and gone.table_id is not null
-        and gone.cancelled_at is not null and host.status = 'open'
-        and host.table_id is distinct from gone.table_id
-      order by gone.table_id, gone.cancelled_at, gone.id
+      with recursive chain (table_id, cancelled_at, gone_id, at_id, depth) as (
+        select g.table_id, g.cancelled_at, g.id, g.merged_into_order_id, 1
+        from public.pos_order g
+        where g.tenant_id = t and g.location_id = loc and g.table_id is not null
+          and g.cancelled_at is not null and g.merged_into_order_id is not null
+        union all
+        select c.table_id, c.cancelled_at, c.gone_id, n.merged_into_order_id, c.depth + 1
+        from chain c
+        join public.pos_order n on n.tenant_id = t and n.id = c.at_id
+        where n.merged_into_order_id is not null and c.depth < 20
+      )
+      select distinct on (c.table_id) c.table_id,
+             host.id::text || ' ' || (to_jsonb(c.cancelled_at) #>> '{}') as value
+      from chain c
+      join public.pos_order host on host.tenant_id = t and host.id = c.at_id
+      where host.merged_into_order_id is null and host.status = 'open'
+        and host.table_id is distinct from c.table_id
+      order by c.table_id, c.cancelled_at, c.gone_id
     ) j;
 end
 $$;
