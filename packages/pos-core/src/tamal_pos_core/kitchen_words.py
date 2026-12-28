@@ -70,7 +70,13 @@ def sent_words(old: OrderLine, new: OrderLine, merged: dt.datetime) -> dt.dateti
     any order of arrival.
     TODO: #1864 two versions with the same clock and other words (a broken client) leave no
     trace: the tie gives one of them and nothing is flagged."""
-    received = [v.sent_words_at or words_clock(v) for v in (old, new) if v.sent_at is not None]
+    # A version's own words count too, so a `sent_words_at` a device writes can only add a
+    # conflict, never hide one (review round 8).
+    received = [
+        min(v.sent_words_at or words_clock(v), words_clock(v))
+        for v in (old, new)
+        if v.sent_at is not None
+    ]
     if not received or min(received) == merged:
         return None
     return min(received)

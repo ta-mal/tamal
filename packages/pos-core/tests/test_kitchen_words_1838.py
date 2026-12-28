@@ -279,6 +279,36 @@ def test_a_change_clocked_before_the_line_was_born_never_replaces_its_words() ->
     assert alone.lines[0].note == first.note
 
 
+def test_a_device_never_hides_a_new_conflict_with_its_own_sent_words() -> None:
+    """Review round 8: the note is stored unsent; a modified tablet pushes the line sent with
+    the words as created and `sent_words_at` set to the note's clock. Its own words count, so
+    a person looks."""
+    first = flan()
+    noted = order([words(first, 10, note="Con una vela")], t=10)
+    forged = first.model_copy(update={"sent_at": at(12), "sent_words_at": at(10)})
+    for steps in (
+        ((order([first]), ONE), (noted, ONE), (order([forged], t=12), OTHER)),
+        ((order([first]), ONE), (order([forged], t=12), OTHER), (noted, ONE)),
+    ):
+        stored, _ = run(*steps)
+        assert stored.lines[0].note == "Con una vela"
+        assert SyncFlag.sync_conflict in stored.flags
+
+
+def test_a_copy_born_at_two_instants_keeps_its_note_in_any_order() -> None:
+    """Review round 8: two tablets wrote one copy id (#1440) at their own instants; a note
+    clocked after one birth but before the other stays whichever arrives first."""
+    first = flan()
+    later_born = first.model_copy(update={"created_at": at(20)})
+    noted = words(first, 10, note="Con una vela")
+    for steps in (
+        ((order([later_born], t=20), OTHER), (order([noted], t=10), ONE)),
+        ((order([noted], t=10), ONE), (order([later_born], t=20), OTHER)),
+    ):
+        stored, _ = run(*steps)
+        assert stored.lines[0].note == "Con una vela"
+
+
 def test_a_priced_option_swapped_for_another_of_the_same_price_is_flagged() -> None:
     first = flan().model_copy(update={"modifiers": [option(ICE_CREAM, 1500)]})
     swapped = words(first, 10, modifiers=[option(CINNAMON, 1500)])

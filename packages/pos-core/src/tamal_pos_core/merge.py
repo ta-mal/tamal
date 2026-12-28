@@ -417,9 +417,13 @@ def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
     values, clocks = _merge_facts(old, new, _LINE_FACTS)
     # #1838: words never changed in place are as created, at the line's birth: a change clocked
     # at or before it never takes their place (review round 7; the tablet clocks a change past
-    # the birth), so the words' clock only grows and `sent_words` can read it
+    # the birth), so the words' clock only grows and `sent_words` can read it. Only when both
+    # versions agree on the birth: two tablets that wrote one copy id at their own instants
+    # (#1440) keep the later clock, in any order of arrival (review round 8).
+    # TODO: #1864 such a copy's words may still be changed by a clock before one of its births.
+    born = old.created_at if old.created_at == new.created_at else None
     if None in (old.changed_at.note, new.changed_at.note) and (
-        clocks["note"] is None or clocks["note"] <= old.created_at
+        clocks["note"] is None or (born is not None and clocks["note"] <= born)
     ):
         # both unchanged: the server's (a device that writes others with no clock breaks the
         # contract)
