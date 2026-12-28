@@ -29,6 +29,10 @@ export const K = {
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
+  // DECISION (proposed, recommended default "listo-al-tocar", 2026-12-27, #1762): "Listo" is
+  // saved at the tap and "Deshacer" sends it back like "Volver a cocina"; if that fails the
+  // ticket is in Listas, where "Volver a cocina" takes it back.
+  undoFailed: 'No se pudo deshacer. Búscala en Listas y toca Volver a cocina.',
   // DECISION (proposed, recommended default "para-cuando", 2026-12-26, #1649): a take-out for
   // later waits under "Programados" until 15 minutes before the guest comes; "Mandar ya" brings
   // it to the screen at once. A ticket of one says "Recoge 13:40" in place of its age.

@@ -20,6 +20,7 @@ import { StaffTokens } from './pin/pinSession';
 import { dropHeld, holdFor, onKitchenScreen } from './pin/resume';
 import { useIdleLock } from './pin/useIdleLock';
 import { HomeScreen } from './screens/HomeScreen';
+import { HeldServes } from './modules/pos/HeldServes';
 import { ScheduledPrint } from './modules/pos/ScheduledPrint';
 import { LockScreen } from './screens/LockScreen';
 import { PairScreen } from './screens/PairScreen';
@@ -368,6 +369,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         <>
           {/* #1649: the scheduled kitchen tickets come out while locked or in any module. */}
           <ScheduledPrint deviceId={device.paired.deviceId} />
+          {/* #1762: the "Lista para servir" taps a closed page could not save. */}
+          <HeldServes deviceId={device.paired.deviceId} />
           {person === null ? (
             <LockScreen
               paired={device.paired}
