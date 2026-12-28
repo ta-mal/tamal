@@ -12,6 +12,7 @@ import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { drawerChangeFixed } from './changeFix';
 import { standingRefunds } from './dishRefund';
 import { atTable, handInWorth, type TableCash, tableCash } from './handIn';
+import { releasedToNothing } from './release';
 import { uncountedCorrections } from './uncountedCorrections';
 
 /**
@@ -603,8 +604,10 @@ export function saleShiftId(order: Order, shifts: readonly Shift[]): string | nu
 /**
  * False for an order merged into another with no line that counts and no live payment: it stays
  * only for its voids. (The server also drops one a person cleared; a tablet knows no clearance.)
+ * Nor is a table released with nothing on it (#1922, proposed; `releasedToNothing`).
  */
 export function countsAsTicket(order: Order): boolean {
+  if (releasedToNothing(order)) return false;
   if (order.merged_into_order_id == null) return true;
   const lines = (order.lines ?? []).some((l) => l.void == null && l.superseded_by == null);
   const paid = (order.payments ?? []).some((p) => p.reversal == null);

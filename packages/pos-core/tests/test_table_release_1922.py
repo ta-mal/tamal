@@ -21,6 +21,7 @@ from tamal_contracts import pos as p
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.release import is_release, released_over_a_line
+from tamal_pos_core.shift_report import counts_as_ticket
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 SPEC: dict[str, Any] = json.loads(
@@ -119,6 +120,8 @@ def test_vectors_end_the_same_in_either_order_of_arrival(case: dict[str, Any]) -
         assert {x.id for x in document.lines} >= {x.id for d in arrival for x in d.lines}
         assert sorted(f.value for f in flags) == expect["flags"]
         assert released_over_a_line(document) == ("sync_conflict" in expect["flags"])
+        # The corte and the day's sales: a release nothing came of is no cancelled ticket.
+        assert counts_as_ticket(document) == expect["ticket"]
 
 
 def test_a_release_is_a_cancel_nothing_came_of_so_it_needs_no_permission() -> None:

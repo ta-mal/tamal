@@ -20,6 +20,8 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   count in another order, payment or not (#457); the server passes those (`voids_only`), so
   its report counts them as no ticket and no sale, like the day's sales, while their payments
   stay in the money and in `paid_not_in_sales` (#472). A tablet's own sum knows no clearance.
+  Since v0.240.0 (#1922, proposed) a table released with nothing on it is no ticket either
+  (`release.released_to_nothing`).
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
@@ -99,6 +101,7 @@ from tamal_pos_core.open_orders import (
 )
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.refund_drawer import late_reversals
+from tamal_pos_core.release import released_to_nothing
 from tamal_pos_core.remakes import remake_totals
 from tamal_pos_core.safe_drop import safe_drops_of, safe_drops_over
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
@@ -131,7 +134,9 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     """False for an order merged into another with no line that counts and no live payment: it
     stays only for its voids (#337); and for a merged-away order in `voids_only`, the server's
     facts for one a person cleared whose lines count in another order (#472). Any other order
-    of a shift is a ticket."""
+    of a shift is a ticket, but a table released with nothing on it (#1922, proposed)."""
+    if released_to_nothing(order):
+        return False
     if order.merged_into_order_id is None:
         return True
     if order.id in voids_only:

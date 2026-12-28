@@ -22,6 +22,7 @@ import {
   releasedOverALine,
   releaseOrder,
 } from './release';
+import { countsAsTicket } from './shiftRules';
 
 /**
  * #1922 "liberar-mesa": the tablet's half of `packages/api-contracts/vectors/table_release.json`
@@ -53,7 +54,7 @@ const spec = JSON.parse(
     name: string;
     a: Ops;
     b: Ops | null;
-    expect: { status: string; live: string[]; flags: string[] };
+    expect: { status: string; live: string[]; flags: string[]; ticket: boolean };
   }[];
   can_release: { name: string; order: RawOrder; auto: boolean; menu: boolean }[];
 };
@@ -142,6 +143,8 @@ describe('the shared vectors: what another tablet did meanwhile', () => {
       expect(merged.status).toBe(c.expect.status);
       expect(live(merged).sort()).toEqual(c.expect.live.map((n) => names.get(n)).sort());
       expect(releasedOverALine(merged)).toBe(c.expect.flags.includes('sync_conflict'));
+      // The corte and the day's sales: a release nothing came of is no cancelled ticket.
+      expect(countsAsTicket(merged)).toBe(c.expect.ticket);
     });
   }
 });

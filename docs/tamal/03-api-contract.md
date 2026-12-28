@@ -2686,7 +2686,14 @@ that took it:
    ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
    a merged-away order a manager cleared with no line of its own left (they count in the other
    order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
-   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it. Since v0.240.0
+   (#1922, proposed, recommended default (waiter loop r74)) a table released with nothing on it
+   is no ticket either, on the server and the tablet alike: an order cancelled by releases only
+   (section 5.1 rule 3), with no line not voided and not replaced, no line ever sent, no `sent`
+   event and no payment at all (`tamal_pos_core.release.released_to_nothing`; vectors
+   `table_release.json` `expect.ticket`). A dish put on the wrong table and taken back is no
+   cancel for "Cuentas canceladas"; anything another device added, sent or charged makes it a
+   ticket again.
 2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
    order, with or without voids; an order paid only into another location's shift or an
    unknown one, #379) counts in the shift of its location that was open at its first end: the

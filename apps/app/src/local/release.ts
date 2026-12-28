@@ -45,13 +45,25 @@ function currentCycle(order: Order): number {
  * person's own cancel of the cycle leaves its unsent dishes on the bill on purpose.
  */
 export function releasedOverALine(order: Order): boolean {
+  return standsReleased(order) && (order.lines ?? []).some(counts);
+}
+
+/**
+ * A released table nothing came of: no dish on it, nothing ever sent, no payment at all. The
+ * corte and the day's sales count it as no ticket, as the server's `released_to_nothing` does.
+ */
+export function releasedToNothing(order: Order): boolean {
+  return standsReleased(order) && cameToNothing(order) && !(order.lines ?? []).some(counts);
+}
+
+/** Every `cancelled` event of the bill's cycle (or with none: an old tablet's) is a release. */
+export function standsReleased(order: Order): boolean {
   if (order.status !== 'cancelled') return false;
   const cycle = currentCycle(order);
   const standing = (order.events ?? []).filter(
     (e) => e.kind === 'cancelled' && (cycleOf(e) === cycle || cycleOf(e) === null),
   );
-  if (standing.length === 0 || !standing.every(isRelease)) return false;
-  return (order.lines ?? []).some(counts);
+  return standing.length > 0 && standing.every(isRelease);
 }
 
 /**

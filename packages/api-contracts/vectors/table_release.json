@@ -1,18 +1,18 @@
 {
- "about": "Contract 03 section 5.1 rule 3 and section 5.2 `sync_conflict` (v0.240.0, #1922, proposed, recommended default (waiter loop r74) \"liberar-mesa\"). A table released by the tablet is the existing `cancelled` event of a bill nothing came of, marked `data.released: true` (with `data.cycle`, no `authorized_by`, `reason_code` \"opened_by_mistake\"). `merge`: what the server stores when another tablet worked on the same bill, the same in either order of arrival (the server reads `tamal_pos_core.release`; the tablet reads `apps/app/src/local/release.ts`). Line names: `L1` is on the bill both tablets had (unsent); `L2` is new on tablet b. `a` takes off the lines named and releases the table; `b` adds, sends, takes off or cancels. `expect.live` are the lines on the bill (not taken off); `expect.flags` what the server raises (staff known, PIN proofs not checked). `can_release`: when the tablet frees the table by itself after the last dish goes (`auto`), and when the table's \"...\" menu offers \"Liberar mesa\" (`menu`).",
+ "about": "Contract 03 section 5.1 rule 3 and section 5.2 `sync_conflict` (v0.240.0, #1922, proposed, recommended default (waiter loop r74) \"liberar-mesa\"). A table released by the tablet is the existing `cancelled` event of a bill nothing came of, marked `data.released: true` (with `data.cycle`, no `authorized_by`, `reason_code` \"opened_by_mistake\"). `merge`: what the server stores when another tablet worked on the same bill, the same in either order of arrival (the server reads `tamal_pos_core.release`; the tablet reads `apps/app/src/local/release.ts`). Line names: `L1` is on the bill both tablets had (unsent); `L2` is new on tablet b. `a` takes off the lines named and releases the table; `b` adds, sends, takes off or cancels. `expect.live` are the lines on the bill (not taken off); `expect.flags` what the server raises (staff known, PIN proofs not checked); `expect.ticket` whether the bill counts as a ticket in the corte and the day's sales (`orders_cancelled`): a release with no dish left and no payment is none, like a merged-away bill with nothing on it. `can_release`: when the tablet frees the table by itself after the last dish goes (`auto`), and when the table's \"...\" menu offers \"Liberar mesa\" (`menu`).",
  "release": { "reason_code": "opened_by_mistake", "data_key": "released" },
  "merge": [
   {
    "name": "the release alone frees the table",
    "a": { "remove": ["L1"] },
    "b": null,
-   "expect": { "status": "cancelled", "live": [], "flags": [] }
+   "expect": { "status": "cancelled", "live": [], "flags": [], "ticket": false }
   },
   {
    "name": "another tablet added a dish the release did not see: kept, a person looks",
    "a": { "remove": ["L1"] },
    "b": { "add": ["L2"] },
-   "expect": { "status": "cancelled", "live": ["L2"], "flags": ["sync_conflict"] }
+   "expect": { "status": "cancelled", "live": ["L2"], "flags": ["sync_conflict"], "ticket": true }
   },
   {
    "name": "another tablet sent a dish the release did not see: kept, a manager looks",
@@ -21,20 +21,32 @@
    "expect": {
     "status": "cancelled",
     "live": ["L2"],
-    "flags": ["permission_missing", "sync_conflict"]
+    "flags": ["permission_missing", "sync_conflict"],
+    "ticket": true
    }
   },
   {
    "name": "another tablet took the same dish off too",
    "a": { "remove": ["L1"] },
    "b": { "remove": ["L1"] },
-   "expect": { "status": "cancelled", "live": [], "flags": [] }
+   "expect": { "status": "cancelled", "live": [], "flags": [], "ticket": false }
   },
   {
    "name": "another tablet cancelled the bill with its own dish on it: a person's cancel, no flag",
    "a": { "remove": ["L1"] },
    "b": { "add": ["L2"], "cancel": true },
-   "expect": { "status": "cancelled", "live": ["L2"], "flags": [] }
+   "expect": { "status": "cancelled", "live": ["L2"], "flags": [], "ticket": true }
+  },
+  {
+   "name": "another tablet sent the dish the release took off: it stays taken off, a manager looks",
+   "a": { "remove": ["L1"] },
+   "b": { "send": ["L1"] },
+   "expect": {
+    "status": "cancelled",
+    "live": [],
+    "flags": ["permission_missing"],
+    "ticket": true
+   }
   }
  ],
  "can_release": [

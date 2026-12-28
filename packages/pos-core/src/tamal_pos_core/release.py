@@ -11,7 +11,7 @@ any order of arrival ends the same.
 """
 
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
-from tamal_pos_core.cancel_cycle import current_cycle, event_cycle
+from tamal_pos_core.cancel_cycle import came_to_nothing, current_cycle, event_cycle
 from tamal_pos_core.line_hold import counts
 
 RELEASED = "released"
@@ -28,12 +28,9 @@ def is_release(event: OrderEvent) -> bool:
     )
 
 
-def released_over_a_line(order: Order) -> bool:
-    """The order stands cancelled by a release of its current cycle, and a line is on it (not
-    taken off, not replaced): another tablet added or sent it where the releasing tablet saw no
-    dish. A person's own cancel of the same cycle (a release is never one) leaves its unsent
-    dishes on the bill on purpose, so with one there is nothing to look at. An old tablet's
-    cancel with no cycle counts as a person's own."""
+def stands_released(order: Order) -> bool:
+    """The order stands cancelled by releases only: every `cancelled` event of its current cycle
+    (or with no cycle: an old tablet's, counted as a person's own) is a release."""
     if order.status is not OrderStatus.cancelled:
         return False
     cycle = current_cycle(order)
@@ -42,6 +39,25 @@ def released_over_a_line(order: Order) -> bool:
         for e in order.events
         if e.kind is OrderEventKind.cancelled and event_cycle(e) in (cycle, None)
     ]
-    if not standing or not all(is_release(e) for e in standing):
-        return False
-    return any(counts(line) for line in order.lines)
+    return bool(standing) and all(is_release(e) for e in standing)
+
+
+def released_over_a_line(order: Order) -> bool:
+    """The order stands cancelled by a release of its current cycle, and a line is on it (not
+    taken off, not replaced): another tablet added or sent it where the releasing tablet saw no
+    dish. A person's own cancel of the same cycle (a release is never one) leaves its unsent
+    dishes on the bill on purpose, so with one there is nothing to look at."""
+    return stands_released(order) and any(counts(line) for line in order.lines)
+
+
+def released_to_nothing(order: Order) -> bool:
+    """A released table nothing came of: released, no dish on the bill, nothing ever sent and no
+    payment at all. The corte and the day's sales count it as no ticket (no "Cuentas canceladas"),
+    like a merged-away bill with nothing on it: a dish put on the wrong table and taken back is
+    no cancel for the owner to look into. Anything another tablet added, sent or charged makes it
+    a ticket again."""
+    return (
+        stands_released(order)
+        and came_to_nothing(order)
+        and not any(counts(line) for line in order.lines)
+    )

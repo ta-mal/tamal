@@ -13,6 +13,7 @@ import {
 import { owedPartsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
+import { standsReleased } from '../../local/release';
 import { printerCutOff } from './printCutOff';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
@@ -431,10 +432,12 @@ export function useOrderActions(
 
   const add = useCallback<OrderActions['add']>(
     (item, input = {}, merge = false, onAdded) => {
-      queue(async (cmd) => {
+      queue(async (cmd, now) => {
         const saved = await cmd.addDish(
           {
-            orderId: known.current.id,
+            // #1922: a dish tapped right after the trash freed the table (before the screen shows
+            // it free) opens a new bill on the table, as a tap on the free table would.
+            orderId: now !== null && standsReleased(now) ? null : known.current.id,
             tableId: target.tableId,
             ...(target.channel === undefined ? {} : { channel: target.channel }),
             ...(target.guests === undefined ? {} : { guests: target.guests }),
