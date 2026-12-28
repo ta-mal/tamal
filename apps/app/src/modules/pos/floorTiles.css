@@ -22,6 +22,16 @@
   flex-wrap: wrap;
   row-gap: 2px;
 }
+/* #1813: "sin enviar · 2 h 03" is wider than a narrow tile: it breaks onto a second line inside
+   the tile instead of running past its edge. */
+.pos-table-time.is-unsent {
+  min-width: 0;
+  white-space: normal;
+  text-wrap: balance;
+}
+.pos-table-time.is-unsent.is-slow {
+  border-radius: 12px;
+}
 /* The total keeps the right edge, alone on its row when the time takes the width. */
 .pos-table-amount {
   margin-inline-start: auto;

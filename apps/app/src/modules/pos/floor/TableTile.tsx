@@ -312,7 +312,7 @@ function TileBody({
             ) : unsent !== null ? (
               // #1813: a dish nobody sent is the quietest wait: it counts, and warns past the slow mark.
               <span
-                className={`pos-table-time${unsent.slow ? ' is-slow' : ''}`}
+                className={`pos-table-time${unsent.slow ? ' is-slow' : ''} is-unsent`}
                 data-testid="tile-unsent-wait"
               >
                 <Icon name="clock" />
