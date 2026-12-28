@@ -2543,6 +2543,9 @@
     "dish_refund_tips": 0,
     "dish_refund_items": [],
     "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
     "by_method": [
      {
       "method": "card",
@@ -2854,6 +2857,9 @@
     "dish_refund_tips": 0,
     "dish_refund_items": [],
     "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
     "by_method": [
      {
       "method": "cash",
@@ -3165,6 +3171,9 @@
     "dish_refund_tips": 0,
     "dish_refund_items": [],
     "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
     "by_method": [
      {
       "method": "card",
@@ -3498,6 +3507,9 @@
     "dish_refund_tips": 0,
     "dish_refund_items": [],
     "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
     "by_method": [
      {
       "method": "card",
@@ -3875,6 +3887,9 @@
     "dish_refund_tips": 0,
     "dish_refund_items": [],
     "dish_refund_items_omitted": 0,
+    "change_fixed": 0,
+    "change_fix_items": [],
+    "change_fix_items_omitted": 0,
     "by_method": [
      {
       "method": "cash",

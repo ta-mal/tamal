@@ -1,4 +1,5 @@
 import type { CashMovement, Centavos, Order, Payment } from '@tamal/api-client';
+import { standingFixOf } from './changeFix';
 import { standingRefunds } from './dishRefund';
 import { waiterAt } from './handOvers';
 import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
@@ -49,8 +50,11 @@ export function changedPayments(order: Order): ReadonlyMap<string, Payment> {
 
 /**
  * Why a payment of a closed bill offers no "Cambiar forma de pago", or null when it does: it is
- * reversed, a QR payment (only the server's refund moves that money), or a dish refund gave
- * something back on it (the refund names this payment, so it stays).
+ * reversed, a QR payment (only the server's refund moves that money), a dish refund gave
+ * something back on it (the refund names this payment, so it stays), or a counted "Corregir
+ * cambio" (#1810) says the guest got other change than was due: the correction goes with the
+ * payment, so reversing it would drop the difference from the drawer and the corte while "Devuelve
+ * al cliente" gives back only the payment.
  */
 export function cannotChange(order: Order, payment: Payment): string | null {
   if (order.status !== 'closed') return 'order_not_closed';
@@ -59,6 +63,9 @@ export function cannotChange(order: Order, payment: Payment): string | null {
   if (standingRefunds(order).some((r) => r.data.payment_id === payment.id)) {
     return 'change_refunded';
   }
+  // TODO: a plain reversal (after a reopening) of a payment with a counted change correction
+  // drops the correction's difference from the drawer and the corte the same way (#1810's rule).
+  if ((standingFixOf(order, payment.id)?.difference ?? 0) !== 0) return 'change_fixed';
   return null;
 }
 

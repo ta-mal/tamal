@@ -5,7 +5,12 @@ import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys, tipAuthorizationMessage } from '../pin/pinCrypto';
 import { applyPull, applySnapshot } from './apply';
-import { CHANGE_METHOD_REASON, changedPayments, changePaymentMethod } from './changeMethod';
+import {
+  CHANGE_METHOD_REASON,
+  cannotChange,
+  changedPayments,
+  changePaymentMethod,
+} from './changeMethod';
 import {
   ANA,
   id,
@@ -60,6 +65,7 @@ async function closedCash(
   tip = 500,
   permissions: Permission[] = WHO.permissions,
   method: 'cash' | 'card' = 'cash',
+  change = 0,
 ) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
@@ -89,7 +95,7 @@ async function closedCash(
     method,
     amount: 5000,
     tip,
-    ...(method === 'cash' ? { tendered: 5000 + tip } : {}),
+    ...(method === 'cash' ? { tendered: 5000 + tip + change } : {}),
   });
   return { db, commands, order, paymentId: order.payments?.[0]?.id ?? '' };
 }
@@ -250,6 +256,31 @@ describe('Cambiar forma de pago on a closed bill (#1829)', () => {
       }),
     ).rejects.toMatchObject({ code: 'tip_paid_out' });
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('not when a "Corregir cambio" says the guest got other change than was due (#1810)', async () => {
+    // $55.00 with the tip, paid with $100.00: $45.00 of change due, the cashier gave $25.00
+    const { commands, order, paymentId } = await closedCash(
+      500,
+      [...WHO.permissions, 'pos.cash_movement'],
+      'cash',
+      4500,
+    );
+    const short = await commands.fixChange(order.id, { paymentId, changeGiven: 2500 });
+    const payment = short.payments?.[0];
+    if (payment === undefined) throw new Error('no payment');
+    expect(cannotChange(short, payment)).toBe('change_fixed');
+    const keys = keysOf();
+    await expect(
+      commands.changePaymentMethod(order.id, paymentId, {
+        method: 'card',
+        authorizer: { staffId: VOID_MANAGER.id, keys },
+      }),
+    ).rejects.toMatchObject({ code: 'change_fixed' });
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+    // a later correction saying the change was right leaves it offered again
+    const right = await commands.fixChange(order.id, { paymentId, changeGiven: 4500 });
+    expect(cannotChange(right, payment)).toBeNull();
   });
 
   it('new cash is a waiter’s at the table only when she held the table when the guest paid', async () => {

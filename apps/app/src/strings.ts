@@ -2523,6 +2523,8 @@ export const S = {
       same_method: 'Ese cobro ya es de esa forma de pago.',
       change_refunded:
         'A ese cobro ya se le devolvió un platillo: para cambiarlo, un gerente reabre la cuenta.',
+      change_fixed:
+        'A ese cobro ya se le corrigió el cambio: para cambiarlo, un gerente reabre la cuenta.',
       dish_not_refundable: 'Ese platillo ya no se puede devolver. Revisa la cuenta.',
       refund_over_payment: 'Es más de lo que queda por devolver en ese cobro.',
       payment_reversed: 'Ese cobro ya se revirtió: no hay nada que devolver.',
