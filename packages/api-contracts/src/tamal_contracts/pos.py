@@ -733,7 +733,7 @@ REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
 wrong, it was dropped. Another code is stored as sent and printed as it is."""
 
 CHANGE_EXTRAS_REASON: Final = "cambio_extras"
-"""Since v0.238.0 (#1831, proposed, recommended default "cambiar-extras"): the reason code of the
+"""Since v0.247.0 (#1831, proposed, recommended default "cambiar-extras"): the reason code of the
 void "Cambiar extras" writes on a sent dish, next to the line of the same dish and quantity with
 the new extras (section 5.15; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
 not by this code). The corte lists such a void only when the price went down."""
