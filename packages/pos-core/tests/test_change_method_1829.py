@@ -7,6 +7,7 @@ while the bill stood closed" (#831); anything short of it still is. The PIN that
 manager's (`pos.void`), always; the server stores and flags, never refuses."""
 
 from dataclasses import replace
+from uuid import UUID
 
 from change_method_documents import P1, changed, closed_paid
 from pos_documents import (
@@ -188,6 +189,21 @@ def test_new_cash_at_the_table_is_only_the_waiters_who_held_it() -> None:
     forged = forged.model_copy(update={"opened_by": CASHIER, "assigned_to": CASHIER})
     merged = merge_order(closed, forged, knows)
     assert merged.document is not None and merged.document.payments[-1].at_table is False
+    # an honest offline push: the server holds the table WAITER opened; CASHIER took it over,
+    # charged it and changed it to her cash in one push: the hand-over counts, the mark stays
+    opened = p.Order.model_validate(
+        closed.model_dump() | {"payments": [], "events": [], "checks": closed.checks}
+    ).model_copy(update={"status": p.OrderStatus.open, "closed_at": None})
+    move = p.OrderEvent(
+        id=UUID(int=5011), kind=p.OrderEventKind.waiter_changed, at=at(2), by=CASHIER,
+        device_id=UUID(int=21), data={"from": str(WAITER), "to": str(CASHIER)},
+    )  # fmt: skip
+    taken = closed_paid(method="card", by=CASHIER)
+    taken = edit(taken, 10, events=[move, *taken.events], assigned_to=CASHIER)
+    both = changed(taken, method="cash", by=CASHIER, at_table=True)
+    merged = merge_order(opened, both, knows)
+    assert merged.document is not None and merged.document.payments[-1].at_table is True
+    assert merged.result.flags == [], merged.result.flags
 
 
 def test_the_pin_session_is_looked_up_at_the_reversal_that_stands() -> None:

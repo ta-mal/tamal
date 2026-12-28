@@ -271,32 +271,17 @@ def _table_cash_checked(
     Otherwise it is stored as plain drawer cash, so the cashier's count shows it. A payment the
     server holds keeps what it has (a set-once fact, `_merge_payment`). True with the order when
     a mark was cleared (#1474: the order is flagged `table_cash_cleared`, so the device hears
-    that its copy differs).
-    #1829 (proposed): the new cash of a "Cambiar forma de pago" (`replaces_payment_id`) keeps it
-    only when its `created_by` held the table when the guest paid (`waiter_at` its `created_at`,
-    on the order the server holds), as the tablet sets it: else the tip would be in her hand
-    while it is owed to the waiter who held the table."""
+    that its copy differs)."""
     allowed = ctx.table_cash_staff
     if allowed is None:
         return pushed, False
     held = {pay.id for pay in stored.payments} if stored is not None else set()
-    # who held the table, from the order the server holds when it holds one (its opener, its
-    # hand-overs with its own marks), never from what the device sends: a push that leaves a
-    # held hand-over out cannot make its sender the waiter
-    holder = stored if stored is not None else pushed
     bad = [
         pay
         for pay in pushed.payments
         if pay.at_table
         and pay.id not in held
-        and (
-            pay.method is not PaymentMethod.cash
-            or pay.created_by not in allowed
-            or (
-                pay.replaces_payment_id is not None
-                and waiter_at(holder, pay.created_at) != pay.created_by
-            )
-        )
+        and (pay.method is not PaymentMethod.cash or pay.created_by not in allowed)
     ]
     if not bad:
         return pushed, False
@@ -306,6 +291,36 @@ def _table_cash_checked(
         for pay in pushed.payments
     ]
     return pushed.model_copy(update={"payments": payments}), True
+
+
+def _change_cash_checked(
+    stored: Order | None, merged: Order, ctx: PushContext
+) -> tuple[Order, bool]:
+    """#1829 (proposed): the new cash of a "Cambiar forma de pago" (`replaces_payment_id`) the
+    server does not hold yet keeps `at_table` only when its `created_by` held the table when the
+    guest paid (`waiter_at` its `created_at`), as the tablet sets it: else the tip would be in
+    her hand while it is owed to the waiter who held the table. Read on the merged order with
+    the server's marks: its header is the server's, a held hand-over a push leaves out still
+    counts, and a new one counts only once proven (#1602). True with the order when a mark was
+    cleared (`table_cash_cleared`, #1474)."""
+    if ctx.table_cash_staff is None:
+        return merged, False
+    held = {pay.id for pay in stored.payments} if stored is not None else set()
+    bad = {
+        pay.id
+        for pay in merged.payments
+        if pay.at_table
+        and pay.id not in held
+        and pay.replaces_payment_id is not None
+        and waiter_at(merged, pay.created_at) != pay.created_by
+    }
+    if not bad:
+        return merged, False
+    payments = [
+        pay.model_copy(update={"at_table": False}) if pay.id in bad else pay
+        for pay in merged.payments
+    ]
+    return merged.model_copy(update={"payments": payments}), True
 
 
 def _reversal_devices_stamped(
@@ -774,6 +789,9 @@ def merge_order(
         stored, merged, unproven, ctx.staff,
         received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
     )  # fmt: skip
+    merged, change_cash_cleared = _change_cash_checked(stored, merged, ctx)
+    if change_cash_cleared:  # #1474: a mark that stays (`STICKY`)
+        flags.add(SyncFlag.table_cash_cleared)
     # #1597 (proposed): what a new remake's dish cost, the server's like the mark (set once)
     merged = with_waste_costs(stored, merged, ctx.remake_cost_on)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
