@@ -248,7 +248,7 @@
       ]
     },
     {
-      "name": "#1750 with #1851: a stale tablet's whole bill that names the free Gringa too is over, and still uses up the two paid for (a later $50.01 for one is over)",
+      "name": "#1750 with #1851: a whole bill that names the free Gringa too (no tablet's plan does) is over, and still uses up the two paid for (a later $50.01 for one is over)",
       "lines": { "gringa": { "qty": "3", "net": 10001, "live": true, "free": 1 } },
       "payments": {
         "cash": { "amount": 10001, "tip": 0, "reversed": false },
@@ -260,6 +260,27 @@
       ],
       "expected": [
         { "id": "w1", "computed": 10001, "over": true },
+        { "id": "r3", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "#1750 with #1851: a whole bill on cash and card that names the free Gringa: both parts are over, and the dishes paid for are taken once (a later Corona is over)",
+      "lines": {
+        "gringa": { "qty": "3", "net": 10001, "live": true, "free": 1 },
+        "corona": { "qty": "1", "net": 4000, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 8000, "tip": 0, "reversed": false },
+        "card": { "amount": 6001, "tip": 0, "reversed": false }
+      },
+      "refunds": [
+        { "id": "w2", "at_ms": 1000, "payment_id": "card", "items": [["gringa", "3"], ["corona", "1"]], "amount": 6001, "tip": 0, "whole": "W" },
+        { "id": "w1", "at_ms": 1000, "payment_id": "cash", "items": [["gringa", "3"], ["corona", "1"]], "amount": 8000, "tip": 0, "whole": "W" },
+        { "id": "r3", "at_ms": 2000, "payment_id": "cash", "items": [["corona", "1"]], "amount": 4000, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "w1", "computed": 14001, "over": true },
+        { "id": "w2", "computed": 14001, "over": true },
         { "id": "r3", "computed": 0, "over": true }
       ]
     },
