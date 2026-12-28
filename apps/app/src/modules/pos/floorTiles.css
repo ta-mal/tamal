@@ -28,6 +28,13 @@
   min-width: 0;
   max-width: 100%;
 }
+/* The words already say what the clock means: no icon, so the line fits a 150 px tile. */
+.pos-table-time.is-unsent .icon {
+  display: none;
+}
+.pos-table-time.is-unsent.is-slow {
+  padding: 0 6px;
+}
 .pos-table-time.is-unsent > span[aria-hidden='true'] {
   min-width: 0;
   overflow: hidden;
