@@ -2,7 +2,8 @@ import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { copyOfData, copyState, withCarriedVoids } from './foldCopies';
 import type { CopySpec } from './foldIds';
-import { absorbedTableIds } from './joinedTables';
+import { instantUs } from './copyOf';
+import { absorbedSince, absorbedTableIds } from './joinedTables';
 import {
   type Actor,
   cancelCycle,
@@ -26,6 +27,14 @@ import {
 function tablesOf(bill: Order): string[] {
   const own = bill.table_id == null ? [] : [bill.table_id];
   return [...new Set([...own, ...absorbedTableIds(bill)])];
+}
+
+/** TM-1830: when each of those tables was joined (µs): the bill's own table now, the rest as it had. */
+function tableInstants(bill: Order, nowUs: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [table, us] of absorbedSince(bill)) out[table] = us;
+  if (bill.table_id != null) out[bill.table_id.toLowerCase()] = nowUs;
+  return out;
 }
 
 /** A new clock for a fact: the device's time, but never behind the clock it replaces. */
@@ -502,6 +511,7 @@ export function mergeOrders(
           ...(input.automatic === true ? { automatic: true } : {}),
           // TM-1830: the tables the joined bill held, so every tablet keeps them occupied.
           from_table_ids: tablesOf(source),
+          from_table_at_us: tableInstants(source, instantUs(at)),
           ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
         }),
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),

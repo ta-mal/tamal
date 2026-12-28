@@ -93,6 +93,35 @@ describe('a joined table on the floor', () => {
     expect(by(T5)?.holds?.map((t) => t.label)).toEqual(['6']);
   });
 
+  it('dates a table taken in through a chain by its own join, as the server does', async () => {
+    const early = Date.parse('2026-12-13T18:01:00Z') * 1000;
+    const { by } = await floorOf([
+      host({
+        from_table_ids: [T6, T7],
+        from_table_at_us: { [T6]: Date.now() * 1000, [T7]: early },
+      }),
+    ]);
+    expect(by(T7)?.joinedInto?.since).toBe(early);
+  });
+
+  it('still finds a table an older tablet joined behind a newer join', async () => {
+    // The newer event names only Mesa 6; Mesa 7 was joined into Mesa 6 by an older tablet.
+    const six = {
+      ...order(501, 'cancelled'),
+      table_id: T6,
+      merged_into_order_id: HOST,
+      events: [{ ...joinEvent({ from_order_id: id(503) }), id: id(901) }],
+    } as Order;
+    const seven = {
+      ...order(503, 'cancelled'),
+      table_id: T7,
+      merged_into_order_id: SOURCE,
+    } as Order;
+    const { by } = await floorOf([host({ from_table_ids: [T6] })], [six, seven]);
+    expect(by(T7)?.joinedInto?.order.id).toBe(HOST);
+    expect(by(T5)?.holds?.map((t) => t.label)).toEqual(['6', '7']);
+  });
+
   it('is plain again when the bill that took it in is no longer open', async () => {
     const closed = host({ from_table_ids: [T6] }, { status: 'closed' });
     const { by } = await floorOf([], [closed]);

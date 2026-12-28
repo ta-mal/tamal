@@ -66,12 +66,12 @@ select is(
     where kind = 'joined_table' and id = 'f1830000-0000-7000-8000-0000000000b6'),
   '2026-12-03T14:10:00-06:00', 'the instant is the joined bill''s cancelled_at, ISO 8601 with its offset'
 );
-reset time zone;
 select is(
   (select split_part(value, ' ', 2) from app.pos_push_context(:D1, '{}'::uuid[], null, null)
     where kind = 'joined_table' and id = 'f1830000-0000-7000-8000-0000000000b7'),
   '2026-12-03T14:05:00-06:00', 'a table taken in through a chain has its own join''s instant'
 );
+reset time zone;
 
 -- two bills took table 6: the earlier join is the one that stands
 insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, table_id, status,

@@ -194,6 +194,11 @@ describe('merging tables saved on the tablet (#170)', () => {
     expect(first?.data?.from_table_ids).toEqual([id(401)]);
     const last = chained.events?.find((e) => e.kind === 'merged_in');
     expect(last?.data?.from_table_ids).toEqual([id(402), id(401)]);
+    // Each table keeps the instant of its own join: table 1 was taken in first, as the server dates it.
+    const at = last?.data?.from_table_at_us as Record<string, number>;
+    const firstAt = first?.data?.from_table_at_us as Record<string, number>;
+    expect(at[id(401)]).toBe(firstAt[id(401)]);
+    expect(at[id(402)]).toBeGreaterThanOrEqual(at[id(401)] ?? Number.POSITIVE_INFINITY);
   });
 
   it('keeps the older waiting time, so the day-old warning stays (#1014)', async () => {

@@ -21,27 +21,40 @@ export function absorbedTableIds(order: Order): string[] {
   return [...absorbedSince(order).keys()];
 }
 
-/** Each of those tables with the instant (µs) of the earliest join that names it. */
-function absorbedSince(order: Order): Map<string, number> {
+/**
+ * Each of those tables with the instant (µs) it was joined: the event's `from_table_at_us` has
+ * each table's own join (a table taken in through a chain keeps its first join's instant, as the
+ * server dates it), else the event's own instant. The earliest wins.
+ */
+export function absorbedSince(order: Order): Map<string, number> {
   const own = idOf(order.table_id);
   const found = new Map<string, number>();
   for (const event of mergedIn(order)) {
     const list: unknown = event.data?.from_table_ids;
+    const dated: unknown = event.data?.from_table_at_us;
     const at = instantUs(event.at);
     for (const entry of Array.isArray(list) ? (list as unknown[]) : []) {
       const table = idOf(entry);
       if (table === null || table === own) continue;
-      found.set(table, Math.min(found.get(table) ?? Number.POSITIVE_INFINITY, at));
+      const own1 =
+        typeof dated === 'object' && dated !== null
+          ? (dated as Record<string, unknown>)[table]
+          : undefined;
+      const us = typeof own1 === 'number' && Number.isFinite(own1) ? own1 : at;
+      found.set(table, Math.min(found.get(table) ?? Number.POSITIVE_INFINITY, us));
     }
   }
   return found;
 }
 
-/** The bills a `merged_in` event names that carry no table ids (a join made before TM-1830). */
+/**
+ * The bills a `merged_in` event names. A join made before TM-1830 has no table ids, and a join
+ * made by a newer tablet may have left out the tables an older tablet's join had brought in, so
+ * every named bill this device still holds is read.
+ */
 function legacySources(order: Order): { id: string; at: number }[] {
   const out: { id: string; at: number }[] = [];
   for (const event of mergedIn(order)) {
-    if (Array.isArray(event.data?.from_table_ids)) continue;
     const id = idOf(event.data?.from_order_id);
     if (id !== null) out.push({ id, at: instantUs(event.at) });
   }
@@ -90,11 +103,12 @@ export async function joinedTablesOf(
         const bill = await read(id);
         if (bill?.location_id !== host.location_id) continue;
         const own = idOf(bill.table_id);
-        const reached = [...(own === null ? [] : [own]), ...absorbedTableIds(bill)];
-        for (const table of reached) {
-          named.set(table, Math.min(named.get(table) ?? Number.POSITIVE_INFINITY, at));
+        const reached = absorbedSince(bill);
+        if (own !== null) reached.set(own, Math.min(reached.get(own) ?? at, at));
+        for (const [table, us] of reached) {
+          named.set(table, Math.min(named.get(table) ?? Number.POSITIVE_INFINITY, us));
         }
-        next.push(...legacySources(bill).map((source) => ({ id: source.id, at })));
+        next.push(...legacySources(bill));
       }
       queue = next;
     }
