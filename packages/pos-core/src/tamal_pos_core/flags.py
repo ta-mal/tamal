@@ -35,7 +35,7 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
-from tamal_pos_core.discount_carry import carried_past_removal
+from tamal_pos_core.discount_carry import carried_past_removal, carried_past_void
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
@@ -349,6 +349,8 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         # #1838 (proposed): one device took a discount off while another carried it on with a
         # change of the note, so the line that counts still has it
         or carried_past_removal(order)
+        # #1838: or carried a courtesy on from a dish that was voided (it came back free)
+        or carried_past_void(order)
         # a payment was reversed while the order stood closed (#831): stored, never refused
         or reversed_while_closed(order)
         # stored open with a close nobody reopened (#848)

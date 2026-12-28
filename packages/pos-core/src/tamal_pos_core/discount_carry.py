@@ -10,9 +10,11 @@ carried discount as the one of the line it replaces, so it asks no new proof, on
 of such versions ends at a discount the server checked: one it already holds (checked, or flagged,
 when it arrived), or one this push brings with its own proof. A new version that charges something
 else (another count, dish, price or priced option), a chain that ends nowhere (lines naming one
-another), or one that starts from a line that was sent or voided, is no carry: its discount needs
-a proof of its own, so an older or modified tablet's push is stored as sent and flagged
-`identity_unverified`, never refused and never repriced. The tablet reads the same rule
+another), or one whose device's own copy of the line it replaces was sent or voided, is no carry:
+its discount needs a proof of its own, so an older or modified tablet's push is stored as sent and
+flagged `identity_unverified`, never refused and never repriced. A carry from a line another device
+sent or voided meanwhile is read from the merged order and raises `sync_conflict` (the same in any
+order of arrival). The tablet reads the same rule
 (`apps/app/src/local/discountCarry.ts`); shared vectors in
 `packages/api-contracts/vectors/discount_carry.json`.
 """
@@ -73,17 +75,41 @@ def carried_past_removal(order: Order) -> bool:
     return False
 
 
+def carried_past_void(order: Order) -> bool:
+    """A line that counts carries, unchanged, the discount of a line it replaces that was voided:
+    a voided dish (sent and taken back, or one that fell) came back with its courtesy. No tablet
+    replaces a voided line; two crossing (one takes the dish off, the other changes its note) or
+    a modified one do, so a person looks (`sync_conflict`). A table merge's copies sign their own
+    discount, so they carry none unchanged. Read from the merged document, so any order of
+    arrival ends the same (a carry the server took before the void arrived included)."""
+    by_id = {line.id: line for line in order.lines}
+    for line in order.lines:
+        if line.discount is None or line.void is not None or line.superseded_by is not None:
+            continue
+        current, seen = line, {line.id}
+        while current.replaces_line_id is not None and current.replaces_line_id not in seen:
+            before = by_id.get(current.replaces_line_id)
+            if before is None or before.discount != current.discount:
+                break
+            if before.void is not None:
+                return True
+            seen.add(before.id)
+            current = before
+    return False
+
+
 def carried_lines(
     stored: Sequence[OrderLine], pushed: Sequence[OrderLine], typed: Sequence[OrderLine]
 ) -> frozenset[UUID]:
     """The ids of the lines new in `pushed` whose discount is carried from a discount the server
     checks: following `replaces_line_id` through versions that each keep the price and the very
     same discount and are each born after the line they replace, the chain reaches a line the
-    server holds (`stored`) or a new line of this push whose own discount is checked. A line it
-    starts from or passes through that was sent or voided (in either document) breaks it; so does
-    a loop. `typed`: `pushed` as the device sent it (before masking, #862), line for line; a
-    discount is compared as the server holds it and, within this push, as it was typed. An id
-    named twice in the push lends nothing and takes nothing."""
+    server holds (`stored`) or a new line of this push whose own discount is checked. A line the
+    push itself says was sent or voided breaks it (what the server holds of another device's send
+    or void is the merged order's `sync_conflict`, so the answer does not depend on which push
+    came first); so does a loop. `typed`: `pushed` as the device sent it (before masking, #862),
+    line for line; a discount is compared as the server holds it and, within this push, as it was
+    typed. An id named twice in the push lends nothing and takes nothing."""
     had = {line.id: line for line in stored}
     named = Counter(line.id for line in pushed)
     pairs = zip(pushed, typed if len(typed) == len(pushed) else pushed, strict=True)
@@ -97,10 +123,15 @@ def carried_lines(
         if line.discount is None or line.replaces_line_id is None:
             return None
         source = line.replaces_line_id
+        if named[source] > 1:
+            return None  # a source the push names twice could hide its void or send
         held, pair = had.get(source), mine.get(source)
         sent, sent_typed = pair if pair is not None else (None, None)
         versions = [v for v in (held, sent) if v is not None]
-        if not versions or any(v.void is not None or v.sent_at is not None for v in versions):
+        # The device's own copy: it replaced a line it knew was sent or voided. One another
+        # device sent or voided meanwhile is read from the merged order, the same in any order
+        # of arrival (`carried_past_void`, `replaced.families_with_two_standing`).
+        if not versions or (sent is not None and (sent.void is not None or sent.sent_at)):
             return None
         same = [v for v in versions if v.discount == line.discount]
         if not same:

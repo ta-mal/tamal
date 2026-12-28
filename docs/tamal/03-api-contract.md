@@ -3252,16 +3252,18 @@ card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kin
 two subjects no longer check. A discount whose proof does not check is stored and flagged
 `identity_unverified`; the sale is never refused. Since v0.196.0 (#1838, proposed): a new line carries
 the discount of the line its `replaces_line_id` names, and no new proof is asked, when each step back
-through such versions names a line nobody sent or voided (in what the server holds and in the push),
-holds the very same `discount` (as the server holds it, and within the push as the device typed it),
+through such versions names a line the push does not show sent or voided (and that the push names
+once), holds the very same `discount` (as the server holds it, and within the push as the device typed it),
 charges the same (client rule 2, `tamal_pos_core.discount_carry.keeps_price`) and was created before
 the version that names it, and the chain ends at a discount the server checks: one it holds, or a new
 line of this push with its own proof. An id named twice in a push lends nothing. Any other version
 (another price, a loop, a sent or voided source, another discount) needs a proof for its own id, so an
 older or modified device's push is stored as sent and flagged `identity_unverified`, never repriced.
 A line that counts and carries a discount given at or before a `discount_removed` of a line it replaces
-(one device took it off while another carried it on) raises `sync_conflict`, read from the merged
-order, so both orders of arrival end the same.
+(one device took it off while another carried it on), or carries unchanged the discount of a voided
+line it replaces (one device took the dish off while another changed it), raises `sync_conflict`, read
+from the merged order, so both orders of arrival end the same; a source another device sent meanwhile
+ends with two lines a station received, `sync_conflict` already.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own

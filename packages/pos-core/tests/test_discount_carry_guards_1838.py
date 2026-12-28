@@ -1,11 +1,11 @@
-"""#1838 (review round 1): where a carried discount is no carry.
+"""#1838 (review rounds 1 and 2): where a carried discount is no carry.
 
 A new version carries the discount of the line it replaces only when the chain of versions ends
 at a discount the server checks. A modified tablet cannot make two lines name each other, start
-from a dish already sent or voided, or reuse an id, to get a courtesy with no manager's proof: the
-order is stored as sent and flagged `identity_unverified`. Two tablets crossing (one takes the
-courtesy off, the other changes the note) end the same in either order of arrival, flagged
-`sync_conflict` for a person.
+from a dish its own push shows sent or voided, or reuse an id, to get a courtesy with no manager's
+proof: the order is stored as sent and flagged `identity_unverified`. Two tablets crossing (one
+takes the courtesy or the dish off, or sends it, while the other changes the note) end the same
+in either order of arrival, flagged `sync_conflict` for a person.
 """
 
 from dataclasses import replace
@@ -78,6 +78,59 @@ def test_a_version_of_a_sent_courtesy_carries_nothing() -> None:
     first, second = pair(CASES[0])
     sent = first.model_copy(update={"sent_at": at(6)})
     assert SyncFlag.identity_unverified in flags_of(order([sent]), order([sent, second], t=10))
+
+
+def crossed(other: p.Order, mine: p.Order) -> tuple[p.Order, p.Order]:
+    """The courtesy, then the other tablet's push and this one's (offline) in both orders; each
+    last push raises no identity flag. The two stored orders."""
+    first, _ = pair(CASES[0])
+    ends = []
+    for steps in ([(other, OTHER), (mine, ONE)], [(mine, ONE), (other, OTHER)]):
+        stored = merge_order(None, order([first]), ONE).document
+        for document, ctx in steps:
+            merged = merge_order(stored, document, ctx)
+            assert merged.document is not None
+            assert SyncFlag.identity_unverified not in merged.result.flags
+            stored = merged.document
+        assert stored is not None
+        ends.append(stored)
+    return ends[0], ends[1]
+
+
+def test_a_dish_taken_off_on_another_tablet_while_its_note_changed_ends_the_same() -> None:
+    """Another tablet takes the courtesy flan off (Quitar) while this one, offline, writes its
+    note: the flan comes back free on the merge, so a person looks, in either order."""
+    first, second = pair(CASES[0])
+    gone = first.model_copy(
+        update={"void": p.LineVoid(at=at(8), by=WAITER, reason_code="not_sent", was_prepared=False)}
+    )
+    ab, ba = crossed(order([gone], t=8), order([first, second], t=10))
+    assert SyncFlag.sync_conflict in ab.flags and SyncFlag.sync_conflict in ba.flags
+    assert sorted(ab.flags) == sorted(ba.flags)
+    assert ab.totals == ba.totals
+
+
+def test_a_dish_sent_on_another_tablet_while_its_note_changed_ends_the_same() -> None:
+    """Another tablet sends the flan while this one, offline, writes its note and sends its
+    version: the kitchen has both, so a person looks, in either order."""
+    first, second = pair(CASES[0])
+    sent = first.model_copy(update={"sent_at": at(8)})
+    mine = second.model_copy(update={"sent_at": at(12)})
+    ab, ba = crossed(order([sent], t=8), order([first, mine], t=12))
+    assert SyncFlag.sync_conflict in ab.flags and SyncFlag.sync_conflict in ba.flags
+    assert sorted(ab.flags) == sorted(ba.flags)
+    assert ab.totals == ba.totals
+
+
+def test_a_source_named_twice_lends_nothing_even_when_the_server_holds_it() -> None:
+    """A push repeats the courtesy line's id (one copy voided) beside a new version."""
+    first, second = pair(CASES[0])
+    stored = merge_order(None, order([first]), ONE).document
+    voided = first.model_copy(
+        update={"void": p.LineVoid(at=at(8), by=WAITER, reason_code="not_sent", was_prepared=False)}
+    )
+    merged = merge_order(stored, order([voided, first, second], t=10), ONE)
+    assert SyncFlag.identity_unverified in merged.result.flags
 
 
 def test_an_id_named_twice_lends_nothing() -> None:
