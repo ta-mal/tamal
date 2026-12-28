@@ -1,14 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.200.0** (`API_VERSION` 0.200.0; v0.200.0, 2026-12-27, #1775, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.207.0** (`API_VERSION` 0.207.0; v0.207.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1649's
 `kitchen_fired`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put together
 (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows it in the
 kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish only when
 it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration `20261227210000_pos_table_allergy.sql`;
 minimum app 0.31.0 (an older Cocina would show a marked table's dishes with no allergy; 0.30.0 is #1772's); 0.199.0 (#1799)
-is on main and open PRs claim versions up to 0.198.0, so this takes 0.200.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0
-and 0.191.0); v0.199.0, 2026-12-27, #1776, proposed, recommended
+is on main and open PRs claim versions up to 0.206.0, so this takes 0.207.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0,
+0.191.0 and 0.200.0); v0.199.0, 2026-12-27, #1776, proposed, recommended
 default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
 instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
 millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
@@ -2888,7 +2888,7 @@ cashier, the manager, the admin and the owner hold it; support does not): withou
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
 
-**An allergy for the whole table** (since v0.200.0, #1775, proposed, recommended default, waiter loop
+**An allergy for the whole table** (since v0.207.0, #1775, proposed, recommended default, waiter loop
 r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
 `{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
 "Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
