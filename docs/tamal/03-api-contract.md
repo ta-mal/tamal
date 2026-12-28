@@ -1,14 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.231.0** (`API_VERSION` 0.231.0; v0.231.0, 2026-12-27, #1829, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.242.0** (`API_VERSION` 0.242.0; v0.242.0, 2026-12-27, #1829, proposed, recommended
 default (waiter loop r51, design addition to 08 section 6.4) "cambiar-forma-de-pago": additive `Payment.replaces_payment_id` (set
 once); on a closed bill a manager's PIN changes how a payment was paid with no reopening: the payment's reversal (`reason_code`
 `change_method`, `authorized_by` holding `pos.void`, always) and a new payment of the same check, amount, tip and drawer naming
 it, dated the replaced payment's `created_at`; such a whole change is no reversal on a closed bill (`sync_conflict`), section
 5.15; shared vectors
-`packages/api-contracts/vectors/change_method.json`; migration `20261229110000_pos_payment_replaces.sql`; minimum app unchanged
-(0.41.0); 0.222.0 (#1783) is on main and open PRs claim versions up to 0.230.0, so this takes 0.231.0 (it was 0.193.0, then
-0.203.0, 0.210.0 and 0.223.0);
+`packages/api-contracts/vectors/change_method.json`; migration `20261229170000_pos_payment_replaces.sql`; minimum app unchanged
+(0.41.0); 0.223.0 (#1830) is on main and open PRs claim versions up to 0.241.0, so this takes 0.242.0 (it was 0.193.0, then
+0.203.0, 0.210.0, 0.223.0 and 0.231.0);
+v0.223.0, 2026-12-28, #1830, proposed, recommended
+default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
+stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
+flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
+held; migration `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.211.0 is on main and
+open PRs claim up to 0.222.0 (#1885, #1858, #1783, #1848, #1841, #1861, #1782, #1833 and #1846 among them), so this takes 0.223.0;
 v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
 `change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
@@ -1874,6 +1880,26 @@ The details:
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
 
+2g. **A joined table stays taken** (v0.223.0, proposed, recommended default, #1830, waiter loop
+   r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
+   but the table is still occupied while the bill that took it in is open: the tablets show it
+   "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
+   joined bill held in `data.from_table_ids` (its own table first, then those it had taken in;
+   canonical ids; an older join has none, and a tablet reads the joined bill's table when it still
+   holds it). When a push brings an order that is open, on such a table (as the server holds the
+   joins: `PushContext.joined_tables`, from `app.pos_push_context` rows of kind `joined_table`:
+   the table, the holding bill and the joined bill's `cancelled_at`, the earliest when two
+   bills took one table; the holding bill is the open one a chain of joins ends at, at most 20
+   joins), not the holding bill, not itself joined away, and opened after the join (or up to the
+   clock tolerance before it: two tablets' clocks are compared), the server stores it as sent
+   and flags it `sync_conflict` (`tamal_pos_core.joined_table`), never refusing it: a tablet that
+   had not heard of the join seated a party on a table somebody holds, and a manager merges or
+   moves the order (the tile says "Mesa unida a Mesa 5 · revisar"). It is worked out again each
+   time that order is pushed, so it goes at its next push after it is joined, moved, closed or
+   cancelled, or after the holding bill closes. An order opened well before the join (two
+   tablets at once) is not flagged. No field changes; migration
+   `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged.
+
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -2117,7 +2143,7 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
   a payment whose reversal the server holds sent with a different reversal by another device
   than the one stamped on it (`PaymentReversal.device_id`; any device when it has none; since
-  v0.231.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
+  v0.242.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
   earliest reversal stands as before, and it keeps the stamp the server gave it first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
@@ -3988,7 +4014,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar forma de pago on a closed bill (v0.231.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
+### 5.15 Cambiar forma de pago on a closed bill (v0.242.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
 
 A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
 reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's

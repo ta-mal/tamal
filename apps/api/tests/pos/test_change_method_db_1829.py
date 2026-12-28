@@ -1,4 +1,4 @@
-"""#1829 (v0.231.0, proposed, recommended default "cambiar-forma-de-pago"), in the database.
+"""#1829 (v0.242.0, proposed, recommended default "cambiar-forma-de-pago"), in the database.
 
 "Cambiar forma de pago" on a closed bill is the payment's reversal (reason `change_method`) and a
 new payment of the same check, amount and tip naming it (`replaces_payment_id`), pushed at once:
@@ -9,7 +9,7 @@ new payment of the same check, amount and tip naming it (`replaces_payment_id`),
   no new payment is still `sync_conflict`; all are stored, never refused;
 - one change pushed again changes nothing; two devices that both changed it offline end the same
   in either order: both new payments kept, the earliest reversal, the bill held.
-Fixed clocks (`push_rig.at`); the migration is 20261229110000.
+Fixed clocks (`push_rig.at`); the migration is 20261229170000.
 """
 
 from uuid import UUID, uuid4
