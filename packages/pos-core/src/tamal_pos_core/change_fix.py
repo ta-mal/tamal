@@ -60,6 +60,19 @@ def fix_data(event: OrderEvent) -> ChangeFixData | None:
     return data
 
 
+def fix_shift_ids(orders: Iterable[Order]) -> set[UUID]:
+    """The drawers (`data.shift_id`) the readable corrections of `orders` name. #1810 security
+    review: the server loads them before the merge, so it knows which it holds closed even when
+    the push leaves out the payments it already stores (a correction counts only when it names
+    its payment's own shift)."""
+    return {
+        data.shift_id
+        for order in orders
+        for event in order.events
+        if (data := fix_data(event)) is not None
+    }
+
+
 def fixable(payment: Payment) -> bool:
     """A payment whose change can be corrected: cash into the drawer."""
     return payment.method is PaymentMethod.cash and not payment.at_table
@@ -157,6 +170,7 @@ def change_fix_rows(orders: Iterable[Order], payments: Collection[UUID]) -> list
     return sorted(rows, key=lambda r: (instant_ms(r.at), str(r.event_id)))
 
 
+# TODO: #1820 a correction with no PIN that says more change than was handed over needs a manager.
 def unbacked_change_fixes(
     stored: Order | None,
     merged: Order,

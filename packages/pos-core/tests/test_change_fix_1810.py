@@ -78,6 +78,16 @@ def test_the_window_is_the_servers_record_never_the_tablets_clock() -> None:
     assert not _marked(_stored(late))
 
 
+def test_a_correction_dated_ahead_of_the_servers_clock_is_marked() -> None:
+    """#1810 security review: the latest correction stands, so one dated hours ahead would
+    outlast a manager's later one. Past the clock skew tolerance it is marked as it arrives."""
+    ahead = _fix(1, _venta(1, 4500, 10000), 500, t=40 + 6 * 3600)
+    arrived = replace(KNOWS, received_at=at(40))
+    assert _marked(_stored(ahead, ctx=arrived))
+    on_time = _fix(1, _venta(1, 4500, 10000), 500, t=40)
+    assert not _marked(_stored(on_time, ctx=arrived))
+
+
 def test_a_managers_pin_corrects_another_shift_or_after_the_corte() -> None:
     fixed = _fix(1, _venta(1, 4500, 10000), 500, t=90, by=MANAGER, authorized_by=MANAGER)
     doc = _stored(fixed, ctx=_closed_ctx())

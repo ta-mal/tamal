@@ -99,6 +99,9 @@ def unbacked_hand_overs(
     )
 
 
+_AHEAD_MARKED = frozenset({OrderEventKind.waiter_changed, OrderEventKind.change_corrected})
+
+
 def ahead_hand_overs(
     stored: Order | None, merged: Order, received_at: dt.datetime | None, tolerance: dt.timedelta
 ) -> frozenset[UUID]:
@@ -106,14 +109,16 @@ def ahead_hand_overs(
     as the push arrives (`received_at`, the one instant a tablet cannot choose), past the clock
     skew tolerance. No honest tablet writes one; a giver who dates his hand-over hours ahead would
     keep the receiver's tips until then. Marked like an unproven event. None when the server's
-    clock is not known."""
+    clock is not known. #1810 security review (proposed): a change correction too, since the
+    latest one stands (`change_fix.standing_fixes`): a cashier who dates hers ahead would outlast
+    a manager's later one."""
     if received_at is None:
         return frozenset()
     held = {event.id for event in stored.events} if stored is not None else set()
     return frozenset(
         event.id
         for event in merged.events
-        if event.kind is OrderEventKind.waiter_changed
+        if event.kind in _AHEAD_MARKED
         and event.id not in held
         and event.at > received_at + tolerance
     )

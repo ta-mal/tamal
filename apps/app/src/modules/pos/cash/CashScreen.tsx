@@ -396,6 +396,7 @@ export function CashScreen() {
         <FixChangeSheet
           folio={panel.sale.folio}
           payment={panel.sale.payment}
+          given={panel.sale.given}
           authority={pos.authority}
           mayAlone={
             panel.sale.payment.created_by === pos.staffId &&

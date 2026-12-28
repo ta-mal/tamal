@@ -73,7 +73,18 @@ def _bills() -> list[p.Order]:
     # a waiter's own correction of Ana's payment, written with no PIN and not marked (an older
     # server): it still counts, the marks are the server's word
     other = _fix(7, _venta(6, 2000, 5000), 2500, t=95, by=WAITER)
-    return [beer, twice, marked, away, card, other]
+    # a reversed payment takes its correction along: in no drawer, listed nowhere
+    reversed_pay = _venta(7, 4000, 10000)
+    gone = p.PaymentReversal(at=at(50), by=MANAGER, authorized_by=MANAGER, reason_code="error")
+    reversed_pay = edit(
+        reversed_pay, 50, payments=[reversed_pay.payments[0].model_copy(update={"reversal": gone})]
+    )
+    reversed_pay = _fix(8, reversed_pay, 0, t=96)
+    # a waiter's cash at the table is not the drawer's: its correction counts nowhere
+    table = _venta(8, 5000, 10000)
+    table = edit(table, 30, payments=[table.payments[0].model_copy(update={"at_table": True})])
+    table = _fix(9, table, 0, t=97)
+    return [beer, twice, marked, away, card, other, reversed_pay, table]
 
 
 def change_fixes() -> list[tuple[Any, ...]]:
@@ -86,8 +97,9 @@ def change_fixes() -> list[tuple[Any, ...]]:
         "Corregir cambio (#1810): a $45.00 beer paid with $100.00 whose cashier gave $5.00 of "
         "$55.00 change (+$50.00 in the drawer), a sale corrected twice where the latest (a "
         "manager's) stands (-$5.00), one the server marked (listed, not counted), one naming "
-        "another drawer and one on a card payment (neither counts nor is listed), and one an "
-        "older server stored unmarked (counts)."
+        "another drawer and one on a card payment (neither counts nor is listed), one an "
+        "older server stored unmarked (counts), and one on a reversed payment and one on a "
+        "waiter's cash at the table (neither counts nor is listed)."
     )
     cuadra_why = (
         "Corregir cambio (#1810): Mariana's $45.00 beer paid with $100.00, $5.00 change given of "

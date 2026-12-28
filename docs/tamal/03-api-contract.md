@@ -7,7 +7,8 @@ never rewritten; per payment the latest counted one by (`at`, id) stands and mov
 its `change` less the change given, money rule 14), `ChangeFix` and `ShiftReport.change_fixed`, `change_fix_items`,
 `change_fix_items_omitted` ("Cambio corregido"); with no `authorized_by` only the payment's taker holding
 `pos.cash_movement` while the server does not hold its shift closed as it first arrives (the server's record, never the
-tablet's clock), else a manager's PIN (`pos.reopen`); anything else is stored, marked `unproven`, in no drawer, and flags
+tablet's clock), else a manager's PIN (`pos.reopen`); one dated past the server's clock as it arrives (beyond the clock
+skew tolerance, as a hand-over) or anything else is stored, marked `unproven`, in no drawer, and flags
 the order `permission_missing`, never refused; a correction naming another shift than its payment's counts in no drawer
 (#1772's rule); migration `20261227220000_pos_change_corrected.sql` (the enum value); minimum app 0.32.0 (open PRs claim
 0.186.0 to 0.188.0 and app 0.31.0); v0.185.0, 2026-12-27, #1760, proposed,

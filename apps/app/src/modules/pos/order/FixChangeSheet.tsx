@@ -15,6 +15,11 @@ interface Props {
   folio: string;
   /** The cash payment whose change is corrected. */
   payment: Payment;
+  /**
+   * The change the payment's standing correction says was given, or null when it has none: a new
+   * correction replaces it (the latest stands), so typing the full change undoes it.
+   */
+  given: number | null;
   authority: Authority;
   /**
    * The person at the screen took this payment and may record cash (`pos.cash_movement`): the
@@ -40,7 +45,15 @@ const paidOf = (payment: Payment): number =>
  * payment records it with no PIN; anyone else, or a correction the tablet cannot allow alone, asks
  * a manager's PIN (`pos.reopen`) on the pad. No drawer figure is shown (a cashier counts blind).
  */
-export function FixChangeSheet({ folio, payment, authority, mayAlone, onConfirm, onClose }: Props) {
+export function FixChangeSheet({
+  folio,
+  payment,
+  given: standing,
+  authority,
+  mayAlone,
+  onConfirm,
+  onClose,
+}: Props) {
   const amountId = useId();
   const due = payment.change ?? 0;
   const [text, setText] = useState('');
@@ -49,8 +62,12 @@ export function FixChangeSheet({ folio, payment, authority, mayAlone, onConfirm,
   const [needManager, setNeedManager] = useState(!mayAlone);
   const given = parsePesos(text);
   const gap = given === null ? null : due - given;
-  // what is left to save: a shortfall the guest left with, or too much given
-  const recording = gap !== null && gap !== 0;
+  // what is left to save: a shortfall the guest left with, or too much given; with a correction
+  // standing, any other amount replaces it (the full change undoes it)
+  const recording = given !== null && (standing === null ? gap !== 0 : given !== standing);
+  // with a correction standing, "Ya se los di" would leave it as it is: the cashier types the
+  // change the guest got in all, and saves
+  const undo = standing !== null && gap === 0 && recording;
 
   const confirm = useCallback(
     async (who: { id: string }, keys: NonNullable<FixChangeInput['authorizer']>['keys']) => {
@@ -63,7 +80,7 @@ export function FixChangeSheet({ folio, payment, authority, mayAlone, onConfirm,
   const pin = useManagerPin(authority, authority.reopeners, needManager && recording, confirm);
 
   const save = () => {
-    if (given === null || busy) return;
+    if (given === null || busy || !recording) return;
     if (needManager) return;
     setBusy(true);
     setError(null);
@@ -89,6 +106,11 @@ export function FixChangeSheet({ folio, payment, authority, mayAlone, onConfirm,
         <p className="notice" data-testid="fix-change-paid">
           {T.paid(formatCentavos(paidOf(payment)), formatCentavos(due))}
         </p>
+        {standing !== null && (
+          <p className="notice" data-testid="fix-change-standing">
+            {T.fixed(formatCentavos(standing))}
+          </p>
+        )}
         <div className="pos-group">
           <label className="pos-label" htmlFor={amountId}>
             {T.amount}
@@ -131,10 +153,12 @@ export function FixChangeSheet({ folio, payment, authority, mayAlone, onConfirm,
         )}
         {gap !== null && gap > 0 && (
           <div className="pos-closed-actions">
-            <button type="button" className="btn btn-outline btn-pos" onClick={onClose}>
-              {T.alreadyGave}
-            </button>
-            {!needManager && (
+            {standing === null && (
+              <button type="button" className="btn btn-outline btn-pos" onClick={onClose}>
+                {T.alreadyGave}
+              </button>
+            )}
+            {!needManager && recording && (
               <button
                 type="button"
                 className="btn btn-primary btn-pos"
@@ -146,7 +170,7 @@ export function FixChangeSheet({ folio, payment, authority, mayAlone, onConfirm,
             )}
           </div>
         )}
-        {gap !== null && gap < 0 && !needManager && (
+        {gap !== null && (gap < 0 || undo) && recording && !needManager && (
           <div className="pos-closed-actions">
             <button
               type="button"

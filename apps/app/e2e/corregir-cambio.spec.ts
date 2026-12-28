@@ -56,41 +56,86 @@ async function openShift(page: Page, float: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
 }
 
+/**
+ * Venta rápida: one $45.00 `beer`, paid with a $100.00 bill ($55.00 of change is due); ends on
+ * the paid bill.
+ */
+async function sellBeerFor100(page: Page, beer: string): Promise<void> {
+  await navigation(page).getByRole('button', { name: 'Mesas' }).click();
+  await page
+    .getByRole('group', { name: 'Pedido sin mesa' })
+    .getByRole('button', { name: 'Venta rápida' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(beer);
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(beer) }));
+  await expect(page.getByTestId('order-total')).toHaveText('$45.00');
+  await ticket(page)
+    .getByRole('button', { name: /^Cobrar/ })
+    .click();
+  await expect(pay(page)).toBeVisible();
+  await pay(page).getByRole('radio', { name: 'Efectivo' }).check();
+  await pay(page).getByRole('button', { name: '$100.00', exact: true }).click();
+  await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $55.00');
+  await page
+    .getByRole('dialog', { name: 'Cobrado' })
+    .getByRole('button', { name: 'Listo' })
+    .click();
+  await expect(pay(page)).toHaveCount(0);
+  await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+  await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
+}
+
 test.describe('Corregir cambio (#1810)', () => {
+  test('the guest comes back for the rest: a second correction undoes the first', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await onCaja(page);
+    await openShift(page, '500');
+    await sellBeerFor100(page, await makeBeer(page));
+    const sheet = page.getByRole('dialog', { name: 'Corregir cambio' });
+
+    // he gave $5.00 and the guest left
+    await page.getByRole('button', { name: 'Corregir cambio' }).click();
+    await sheet.getByLabel('¿Cuánto cambio diste?').fill('5');
+    await sheet.getByRole('button', { name: 'El cliente se fue' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('payment-change-fix')).toHaveText('Cambio corregido: dio $5.00');
+
+    // the guest came back and got the other $50.00: the full change replaces the correction
+    await page.getByRole('button', { name: 'Corregir cambio' }).click();
+    await expect(sheet.getByTestId('fix-change-standing')).toHaveText(
+      'Cambio corregido: dio $5.00',
+    );
+    await sheet.getByLabel('¿Cuánto cambio diste?').fill('55');
+    await expect(sheet.getByTestId('fix-change-note')).toHaveText('El cambio está bien.');
+    await sheet.getByRole('button', { name: 'Guardar' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('payment-change-fix')).toHaveText('Cambio corregido: dio $55.00');
+
+    // the drawer expects what a right change left: $500 + $45
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    await expect(page.getByTestId('cash-fix-row')).toContainText('$0.00');
+    await page.getByRole('button', { name: 'Cerrar turno' }).click();
+    const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await count.getByLabel('Cuántos $500.00').fill('1');
+    await count.getByLabel('Cuántos $20.00').fill('2');
+    await count.getByLabel('Cuántos $5.00').fill('1');
+    await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+    await expect(page.getByTestId('result-expected')).toHaveText('$545.00');
+    await expect(page.getByTestId('result-difference')).toHaveText('Cuadra');
+  });
+
   test('the change really given is recorded on the paid bill and the corte cuadra', async ({
     page,
   }) => {
     test.setTimeout(120_000);
-    const beer = await makeBeer(page);
     await onCaja(page);
     await openShift(page, '500');
-
-    // Venta rápida: one $45.00 Cerveza, paid with a $100.00 bill: $55.00 of change is due
-    await navigation(page).getByRole('button', { name: 'Mesas' }).click();
-    await page
-      .getByRole('group', { name: 'Pedido sin mesa' })
-      .getByRole('button', { name: 'Venta rápida' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
-    await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(beer);
-    await tapDish(menu(page).getByRole('button', { name: new RegExp(beer) }));
-    await expect(page.getByTestId('order-total')).toHaveText('$45.00');
-    await ticket(page)
-      .getByRole('button', { name: /^Cobrar/ })
-      .click();
-    await expect(pay(page)).toBeVisible();
-    await pay(page).getByRole('radio', { name: 'Efectivo' }).check();
-    await pay(page).getByRole('button', { name: '$100.00', exact: true }).click();
-    await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $55.00');
-    await page
-      .getByRole('dialog', { name: 'Cobrado' })
-      .getByRole('button', { name: 'Listo' })
-      .click();
-    await expect(pay(page)).toHaveCount(0);
+    await sellBeerFor100(page, await makeBeer(page));
 
     // The paid bill: 3 taps, no PIN
-    await page.getByTestId('closed-checks').locator('.pos-card').first().click();
-    await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
     await expect(page.getByTestId('payment-change-fix')).toHaveCount(0);
     let taps = 0;
     await page.getByRole('button', { name: 'Corregir cambio' }).click();

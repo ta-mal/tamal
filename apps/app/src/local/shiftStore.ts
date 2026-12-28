@@ -34,7 +34,7 @@ import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/t
 import { COVERS_MAX, type PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import { allStandingMovements, type OtherHandIn, otherHandInsOf } from './crossHandIns';
-import { changeFixRows, fixable } from './changeFix';
+import { changeFixRows, fixable, standingFixOf } from './changeFix';
 import {
   cashAfterClose,
   countedPayments,
@@ -155,6 +155,8 @@ export interface DeskCashSale {
   orderId: string;
   folio: string;
   payment: Payment;
+  /** The change its standing correction says was given, or null when it has none. */
+  given: number | null;
 }
 
 /** #1810: a counted change correction of this drawer, listed in Caja as "Cambio corregido". */
@@ -476,7 +478,12 @@ async function changeFixDeskOf(
   const sales = taken.flatMap((order) =>
     countedPayments(shift, [order], known, weekdays)
       .filter((p) => fixable(p))
-      .map((payment) => ({ orderId: order.id, folio: order.folio, payment })),
+      .map((payment) => ({
+        orderId: order.id,
+        folio: order.folio,
+        payment,
+        given: standingFixOf(order, payment.id)?.data.change_given ?? null,
+      })),
   );
   const ids = new Set(sales.map((s) => s.payment.id));
   return {

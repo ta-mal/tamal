@@ -45,6 +45,7 @@ import { DiscountSheet } from './DiscountSheet';
 import { orderBase, totalWith } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { RefundSheet } from './RefundSheet';
+import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
 import { QrNotes } from './QrNotes';
@@ -1008,6 +1009,7 @@ export function OrderScreen({
           <FixChangeSheet
             folio={order.folio}
             payment={fixingChange}
+            given={standingFixOf(order, fixingChange.id)?.data.change_given ?? null}
             authority={pos.authority}
             mayAlone={
               fixingChange.created_by === pos.staffId &&

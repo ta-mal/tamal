@@ -143,6 +143,22 @@ def test_after_the_server_holds_the_shift_closed_she_needs_a_manager(day: Day) -
     ]  # fmt: skip
 
 
+def test_a_push_that_leaves_out_the_payment_still_meets_the_closed_shift(day: Day) -> None:
+    """#1810 security review: the server stores the payment, so a changed tablet could push the
+    bill with no payments and only the new correction; the shift it names is still loaded."""
+    rig, cashier = day.rig, day.cashier
+    shift = _open(day)
+    bill = _beer(rig, day.centro, cashier, shift.id)
+    _push(day, bill, cashier, start=-60, shifts=[shift])
+    shift = _close(day, shift, FLOAT + BEER, 100)
+    late = edited(_fix(rig, bill, day.centro, cashier, 500, t=40), payments=[])
+    result = _push(day, late, cashier, start=-60)
+    assert p.SyncFlag.permission_missing in result.flags
+    report = _report(day, shift)
+    assert report.expected_cash == FLOAT + BEER
+    assert [(r.counted, r.difference) for r in report.change_fix_items] == [(False, 0)]
+
+
 def test_a_managers_proof_for_another_amount_does_not_count(day: Day) -> None:
     rig, cashier = day.rig, day.cashier
     manager = rig.person("manager")
