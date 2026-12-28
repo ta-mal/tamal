@@ -3,7 +3,7 @@ of an unsent line change in place.
 
 Don Chuy makes the birthday flan a courtesy with a manager's PIN, then writes "Con una vela". A
 manager's proof of a discount signs the line's id, so a new version of the line (`replaces_line_id`)
-would carry a discount no proof stands behind. Since contract v0.201.0 the note, the allergy marks,
+would carry a discount no proof stands behind. Since contract v0.206.0 the note, the allergy marks,
 the seat and the options that cost nothing are one fact of the line itself (`kitchen` below), with
 its own clock (`changed_at.note`): the later change wins, all four together, fact by fact like the
 check, the discount and the hold (`merge._LINE_FACTS`). The discount never leaves the id its proof

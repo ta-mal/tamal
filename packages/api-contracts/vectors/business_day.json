@@ -1,0 +1,22 @@
+{
+ "about": "Contract section 1, rule 4 (#1776): the business date of an instant at a location, its time zone and `business_day_cutoff` as the server sends them (`HH:MM:SS`, with a fraction when it has one): local times before the cutoff belong to the day before. Caja's day (#1770, the drawer of an earlier day; #1776, the ledger's dated rows) and every order's `business_date` use it. The server's rule (`tamal_pos_core.context.business_date`) and the tablet's (`businessDate`, apps/app/src/local/orderDocs.ts) test themselves against these.",
+ "cases": [
+  { "name": "a second before the cutoff is the night before", "at": "2026-12-27T09:59:59.000Z", "timezone": "America/Mexico_City", "cutoff": "04:00:00", "business_date": "2026-12-26" },
+  { "name": "at the cutoff it is the new day", "at": "2026-12-27T10:00:00.000Z", "timezone": "America/Mexico_City", "cutoff": "04:00:00", "business_date": "2026-12-27" },
+  { "name": "a millisecond before the cutoff is still the night before", "at": "2026-12-27T09:59:59.999Z", "timezone": "America/Mexico_City", "cutoff": "04:00:00", "business_date": "2026-12-26" },
+  { "name": "the afternoon is its own date", "at": "2026-12-26T23:30:00.000Z", "timezone": "America/Mexico_City", "cutoff": "04:00:00", "business_date": "2026-12-26" },
+  { "name": "a cutoff at midnight: the last second of the day", "at": "2026-12-27T05:59:59.000Z", "timezone": "America/Mexico_City", "cutoff": "00:00:00", "business_date": "2026-12-26" },
+  { "name": "a cutoff at midnight: midnight is the new day", "at": "2026-12-27T06:00:00.000Z", "timezone": "America/Mexico_City", "cutoff": "00:00:00", "business_date": "2026-12-27" },
+  { "name": "a cutoff with seconds: between the minute and its seconds is the night before", "at": "2026-12-27T11:00:10.000Z", "timezone": "America/Mexico_City", "cutoff": "05:00:30", "business_date": "2026-12-26" },
+  { "name": "a cutoff with seconds: at its second it is the new day", "at": "2026-12-27T11:00:30.000Z", "timezone": "America/Mexico_City", "cutoff": "05:00:30", "business_date": "2026-12-27" },
+  { "name": "a cutoff with a fraction: before it is the night before", "at": "2026-12-27T11:00:00.250Z", "timezone": "America/Mexico_City", "cutoff": "05:00:00.500000", "business_date": "2026-12-26" },
+  { "name": "a cutoff with a fraction: at it it is the new day", "at": "2026-12-27T11:00:00.500Z", "timezone": "America/Mexico_City", "cutoff": "05:00:00.500000", "business_date": "2026-12-27" },
+  { "name": "an instant with an offset", "at": "2026-12-26T22:00:00-06:00", "timezone": "America/Mexico_City", "cutoff": "04:00:00", "business_date": "2026-12-26" },
+  { "name": "a zone an hour ahead (Cancún) at its cutoff", "at": "2026-12-27T09:00:00.000Z", "timezone": "America/Cancun", "cutoff": "04:00:00", "business_date": "2026-12-27" },
+  { "name": "a zone with summer time, the hour that repeats: 01:30 the first time", "at": "2026-11-01T08:30:00.000Z", "timezone": "America/Tijuana", "cutoff": "04:00:00", "business_date": "2026-10-31" },
+  { "name": "a zone with summer time, after the hour repeated: 03:30", "at": "2026-11-01T11:30:00.000Z", "timezone": "America/Tijuana", "cutoff": "04:00:00", "business_date": "2026-10-31" },
+  { "name": "a zone with summer time, the cutoff after the hour repeated", "at": "2026-11-01T12:00:00.000Z", "timezone": "America/Tijuana", "cutoff": "04:00:00", "business_date": "2026-11-01" },
+  { "name": "a zone with summer time, the night the hour is skipped: 03:30", "at": "2026-03-08T10:30:00.000Z", "timezone": "America/Tijuana", "cutoff": "04:00:00", "business_date": "2026-03-07" },
+  { "name": "a zone with summer time, the cutoff the morning after the skip", "at": "2026-03-08T11:00:00.000Z", "timezone": "America/Tijuana", "cutoff": "04:00:00", "business_date": "2026-03-08" }
+ ]
+}

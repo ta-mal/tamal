@@ -3,7 +3,7 @@
 Don Chuy makes a birthday flan a courtesy with Marisol's PIN, then writes the kitchen's note "Con
 una vela". The manager's proof signs the flan's line id, so the tablet changes the note, the
 allergy marks, the seat and the free options of that very line, in place, under the clock
-`changed_at.note` (contract v0.201.0, `tamal_pos_core.kitchen_words`). The courtesy never moves to
+`changed_at.note` (contract v0.206.0, `tamal_pos_core.kitchen_words`). The courtesy never moves to
 another id, so a removal, a void or a send on another tablet merges with the note like any two
 facts of one line, in any order of arrival. What the line charges never changes in place.
 """

@@ -1,12 +1,17 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.201.0** (`API_VERSION` 0.201.0; v0.201.0, 2026-12-27, #1838, proposed,
+Date: 2026-12-02. Status: **proposed, v0.206.0** (`API_VERSION` 0.206.0; v0.206.0, 2026-12-27, #1838, proposed,
 recommended default (waiter loop r55) "nota-en-cortesia": additive `OrderLine.changed_at.note` and the server's
 `OrderLine.sent_words_at`, migration
 `20261228120000_pos_line_kitchen_words.sql`, minimum app unchanged (0.30.0); the note, `allergy`, `seat` and the free
 options of an unsent line may change in place under that clock (section 5 merge table, client rule 2, section 5.7), which
-a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.190.0
-(#1808) is on main and open PRs claim 0.191.0 to 0.200.0, so this takes 0.201.0;
+a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.199.0
+(#1799) is on main and open PRs claim up to 0.205.0, so this takes 0.206.0 (it was 0.196.0, 0.198.0, then 0.201.0);
+v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -747,7 +752,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -1484,9 +1491,9 @@ holds because every part of an order has a rule that does not look at who arrive
 |---|---|---|
 | **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` (with its `round_id`, since v0.64.0) and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
-| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13), and `note` (since v0.201.0, #1838, proposed: `note`, `allergy`, `seat` and the options of `modifiers` that cost nothing, changed in place on an unsent line, all four together; the options that cost something stay as the server first held them, a change of them is not taken and raises `totals_mismatch`; a free option added in place is checked against the menu, `price_changed`; two versions with no clock keep the server's; the server keeps the earliest clock of the words any version that sent a line had, `OrderLine.sent_words_at` (a device's value can only add one), and a sent line with other words raises `sync_conflict`, never comparing two devices' clocks; words never changed have the line's birth as their clock, so a change clocked at or before the `created_at` the server holds never replaces them; section 5.7). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `name` (`name`, since v0.60.0, #1246: the optional name of an order with no table; clearing it is a change too, so set the clock), `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`), `pickup` (`pickup_at`, since v0.160.0, #1649: going back to "Ahora" is a change too, so set the clock; `pickup_due_at` is the server's and follows it, section 5.12). In `OrderLine.changed_at`: `check` (`check_id`, and since v0.131.0 `share_check_ids`, #1618: they change together), `discount` and `hold` (`held`, since v0.166.0, #1714: letting a dish go is a change too, so set the clock; equal clocks keep `true`; section 5.13), and `note` (since v0.206.0, #1838, proposed: `note`, `allergy`, `seat` and the options of `modifiers` that cost nothing, changed in place on an unsent line, all four together; the options that cost something stay as the server first held them, a change of them is not taken and raises `totals_mismatch`; a free option added in place is checked against the menu, `price_changed`; two versions with no clock keep the server's; the server keeps the earliest clock of the words any version that sent a line had, `OrderLine.sent_words_at` (a device's value can only add one), and a sent line with other words raises `sync_conflict`, never comparing two devices' clocks; words never changed have the line's birth as their clock, so a change clocked at or before the `created_at` the server holds never replaces them; section 5.7). | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
-| **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by` and `sent_words_at` (since v0.201.0), `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
+| **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by` and `sent_words_at` (since v0.206.0), `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
 The details:
 
@@ -2303,7 +2310,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      rule 10 of section 5.1, so the amounts are right before the push (the client's
      `addLine` with `replacesLineId` does both). Replace the line the person is
      looking at, which is the one of its family that counts. A superseded line is shown as
-     gone, is never sent to a station and is never printed on a bill. Since v0.201.0 (#1838,
+     gone, is never sent to a station and is never printed on a bill. Since v0.206.0 (#1838,
      proposed, recommended default "nota-en-cortesia"): a line with a discount or courtesy is
      never replaced (the manager's proof is for its own id). A change that charges the same (the
      same dish, `qty` as a decimal, `price`, `tax_rate`, the same `modifiers` with a non-zero
@@ -3255,7 +3262,7 @@ for the line feed that ends a part. The server checks the note as the device sen
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
 `identity_unverified`; the sale is never refused. A new line that carries the discount of the line its
-`replaces_line_id` names needs a proof for its own id like any other. Since v0.201.0 (#1838, proposed):
+`replaces_line_id` names needs a proof for its own id like any other. Since v0.206.0 (#1838, proposed):
 a note, allergy marks, a seat or a free option on a line with a discount is written in place on that
 line (client rule 2, `changed_at.note`), so its discount, its proof and its id never part: a removal, a
 void or a send of the line on another device merges with the change like any two facts of one line, in

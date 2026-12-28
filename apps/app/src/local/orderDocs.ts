@@ -106,14 +106,20 @@ export function businessDate(instant: string, timeZone: string, cutoff: string):
     minute: '2-digit',
     second: '2-digit',
   });
-  for (const part of format.formatToParts(new Date(instant))) parts[part.type] = Number(part.value);
+  const moment = new Date(instant);
+  for (const part of format.formatToParts(moment)) parts[part.type] = Number(part.value);
   const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
-  const match = /^(\d{2}):(\d{2})/.exec(cutoff);
+  // #1776: the cutoff as the server sends it, `HH:MM:SS` with any fraction, compared to the
+  // millisecond as the server compares it (the shared vectors, business_day.json). Not anchored
+  // at the end: a tail it does not know is ignored, never a sale the tablet refuses to write
+  const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?/.exec(cutoff);
   if (match === null) throw new PosError('invalid', `not a time of day: ${cutoff}`);
-  const cutoffSeconds = Number(match[1]) * 3600 + Number(match[2]) * 60;
-  const date = new Date(
-    Date.UTC(year, month - 1, hour * 3600 + minute * 60 + second < cutoffSeconds ? day - 1 : day),
-  );
+  const micros = Number((match[4] ?? '').padEnd(6, '0'));
+  const cutoffMs =
+    (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] ?? '0')) * 1000 +
+    Math.ceil(micros / 1000);
+  const localMs = (hour * 3600 + minute * 60 + second) * 1000 + moment.getUTCMilliseconds();
+  const date = new Date(Date.UTC(year, month - 1, localMs < cutoffMs ? day - 1 : day));
   return date.toISOString().slice(0, 10);
 }
 
@@ -1556,7 +1562,7 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   // The manager's proof is for this line's id: a new version would carry a discount nobody
   // proved. #1838 (proposed, "nota-en-cortesia"): a change that charges the same (only the note,
   // allergy, seat or a free option) is made on this very line, in place, under its clock
-  // `changed_at.note` (contract v0.201.0, `tamal_pos_core.kitchen_words`); any other change
+  // `changed_at.note` (contract v0.206.0, `tamal_pos_core.kitchen_words`); any other change
   // takes the discount off first.
   const had = new Set((order.lines ?? []).map((each) => each.id));
   const added = (changed.lines ?? []).filter((each) => !had.has(each.id));
