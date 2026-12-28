@@ -52,6 +52,7 @@ from shift_vectors_hand_ins import (
     hand_ins_written_off,
 )
 from shift_vectors_lists import lists_edges, lists_flood
+from shift_vectors_open_orders import open_orders_cases
 from shift_vectors_partial_voids import partial_voids
 from shift_vectors_qr import qr_in_review
 from shift_vectors_recount_pin import recount_pin
@@ -601,6 +602,7 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
     hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
     safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
+    open_orders_cases,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
