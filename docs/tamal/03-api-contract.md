@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.202.0** (`API_VERSION` 0.202.0; v0.202.0, 2026-12-27, #1824, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.204.0** (`API_VERSION` 0.204.0; v0.204.0, 2026-12-27, #1824, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
@@ -16,7 +16,12 @@ expected cash counts them, and a receiving drawer never gives back more than its
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
 $230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.37.0
 (an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.31.0 to 0.36.0 are open PRs #1783, #1814,
-#1821, #1841, #1857); 0.191.0 to 0.201.0 are claimed by open PRs; v0.190.0, 2026-12-27, #1806, approved by ERMO
+#1821, #1841, #1857); 0.200.0 to 0.203.0 are claimed by open PRs; v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
+v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
 hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
@@ -756,7 +761,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -2536,7 +2543,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.201.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.202.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.203.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.204.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2548,7 +2555,7 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.202.0
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.204.0
 (#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
 if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
