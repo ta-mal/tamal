@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 import { withLocationLock } from './locationLock';
+import { expectFootWhole, seat, wholeLines } from './ticket-helpers';
 
 /**
  * #1951 (waiter loop r82): with seats on, the order screen has two rows of numbers, the people at
@@ -17,6 +17,7 @@ const SIZES = [
   { width: 800, height: 1280 },
 ];
 const GUESTS = [6, 7, 12];
+const MIN_LINES = 4;
 
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 
@@ -57,15 +58,8 @@ for (const size of SIZES) {
         const url = await locationUrl(page);
         await setSeats(page, url, true);
         try {
-          await page.setViewportSize(size);
-          const label = await giveOwnTable(page);
-          await keepSalesOnTablet(page);
-          await pairByLink(page);
-          await enter(page, 'Ana', '3333');
-          await page
-            .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
-            .click();
-          await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+          // A table of its own with five dishes on it: the lines must keep their room.
+          await seat(page, size, 5);
 
           const people = ticket(page).getByRole('group', { name: '¿Cuántas personas?' });
           if (guests <= 6) {
@@ -106,6 +100,13 @@ for (const size of SIZES) {
             ticket(page),
             'the "+"',
           );
+
+          // The two rows leave the lines their room (#1191 asks four whole lines) and the foot.
+          // A table of 12 has a third row of seat chips: one line less, the rest scrolls.
+          expect(await wholeLines(page)).toBeGreaterThanOrEqual(
+            guests > 8 ? MIN_LINES - 1 : MIN_LINES,
+          );
+          await expectFootWhole(page);
         } finally {
           await setSeats(page, url, false);
         }
