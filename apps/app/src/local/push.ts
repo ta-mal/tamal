@@ -9,7 +9,7 @@ import {
 } from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
 import { type AvailabilityCall, pushMarks } from './availability';
-import { forgetCashBatch, nextCashBatch, settleCash, shiftsAwaitingFixes } from './cashOutbox';
+import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
 import { nextSessionBatch, sessionsWaiting, settleSessions } from './sessionOutbox';
 
@@ -130,13 +130,12 @@ async function pushCashDocs(
   now: () => number,
   stopped: () => boolean,
   sessionsFirst: () => Promise<void>,
-  hold: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   let conflicts = 0;
   let progress = true;
   for (let round = 0; round < MOST_BATCHES && progress && !stopped(); round += 1) {
     await sessionsFirst();
-    const batch = await nextCashBatch(db, locationId, now(), hold);
+    const batch = await nextCashBatch(db, locationId, now());
     if (batch === null) return;
     let answer: PushResponse;
     try {
@@ -229,14 +228,9 @@ export async function pushOutbox(
   // The cash goes next. A refusal of the server that is the cash push's alone (a 500, a second
   // 409) must not hold the sales back: the orders go, then the cycle fails with the cash error.
   // No network at all fails at once: nothing would get through.
-  // #1810 review (proposed): the close of a shift a waiting order's change correction names goes
-  // after the orders, so the server still holds the shift open when a correction made before the
-  // close reaches it (`change_fix.unbacked_change_fixes`); it goes then whatever the orders did,
-  // so a close never waits on a stuck order.
-  const hold = await shiftsAwaitingFixes(db, locationId);
   let cashFailure: unknown = null;
   try {
-    await pushCashDocs(db, api, locationId, now, stopped, sessionsFirst, hold);
+    await pushCashDocs(db, api, locationId, now, stopped, sessionsFirst);
   } catch (error) {
     if (error === sessionsFailure || !isApiError(error) || error.code === 'unavailable')
       throw error;
@@ -244,17 +238,7 @@ export async function pushOutbox(
   }
   let cycle: PushCycle;
   try {
-    try {
-      cycle = await pushOrders(db, api, locationId, now, stopped, options, sessionsFirst);
-    } finally {
-      if (hold.size > 0 && cashFailure === null) {
-        try {
-          await pushCashDocs(db, api, locationId, now, stopped, sessionsFirst);
-        } catch (error) {
-          cashFailure = error; // reported below, after the orders' own outcome
-        }
-      }
-    }
+    cycle = await pushOrders(db, api, locationId, now, stopped, options, sessionsFirst);
   } catch (error) {
     // Orders that confirmed nothing must not hide the cash failure that is the cycle's cause
     // (#718); what got stuck is in `options.tally`.

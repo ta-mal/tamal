@@ -171,6 +171,7 @@ def change_fix_rows(orders: Iterable[Order], payments: Collection[UUID]) -> list
 
 
 # TODO: #1820 a correction with no PIN that says more change than was handed over needs a manager.
+# TODO: #1826 count a cashier's correction made offline before the close that syncs after it.
 def unbacked_change_fixes(
     stored: Order | None,
     merged: Order,
