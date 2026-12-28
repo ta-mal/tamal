@@ -2576,7 +2576,11 @@
     "moved_sales": [],
     "moved_sales_omitted": 0,
     "hand_ins": [],
-    "hand_ins_omitted": 0
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0
    }
   },
   {
@@ -2890,7 +2894,11 @@
     "moved_sales": [],
     "moved_sales_omitted": 0,
     "hand_ins": [],
-    "hand_ins_omitted": 0
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0
    }
   },
   {
@@ -3204,7 +3212,11 @@
     "moved_sales": [],
     "moved_sales_omitted": 0,
     "hand_ins": [],
-    "hand_ins_omitted": 0
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0
    }
   },
   {
@@ -3546,7 +3558,11 @@
     "moved_sales": [],
     "moved_sales_omitted": 0,
     "hand_ins": [],
-    "hand_ins_omitted": 0
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0
    }
   },
   {
@@ -3949,7 +3965,11 @@
     "moved_sales": [],
     "moved_sales_omitted": 0,
     "hand_ins": [],
-    "hand_ins_omitted": 0
+    "hand_ins_omitted": 0,
+    "paid_on_open_orders": 0,
+    "open_orders": [],
+    "open_orders_count": 0,
+    "open_orders_due": 0
    }
   }
  ]

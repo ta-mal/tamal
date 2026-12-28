@@ -27,6 +27,7 @@ from route_rig import auth, give_token
 from sales_rig import edited
 
 from tamal_contracts import pos as p
+from tamal_contracts.sync import PosSnapshot
 
 FLOAT = 100000
 COUNTED = 115000
@@ -54,6 +55,19 @@ class Day:
 
     def user_get(self, user: UUID, path: str, **params: Any) -> Any:
         return self.qr.api.get(path, params=params, headers=self.qr.bearer(user))
+
+    def held_open(self, device: UUID, *mine: p.Order) -> list[p.Order]:
+        """`mine`, and the bills the location holds open that are not among them (the seed has
+        open bills at Centro), as the device's snapshot gives them: what a tablet holds, so its
+        corte names the same open tables as the server's (#1822)."""
+        answer = self.qr.api.get(
+            "/v1/pos/snapshot", params={"location_id": str(self.rig.here)},
+            headers=auth(self.tokens[device]),
+        )  # fmt: skip
+        assert answer.status_code == 200, answer.text
+        ids = {o.id for o in mine}
+        held = PosSnapshot.model_validate(answer.json()).open_orders
+        return [*mine, *(o for o in held if o.id not in ids)]
 
     def report_get(self, device: UUID, shift: UUID) -> Any:
         """The server's corte of `shift`, as `device` reads it (`GET /v1/pos/shifts/{id}/report`).
