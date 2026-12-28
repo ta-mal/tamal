@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.223.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.231.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1908,7 +1908,7 @@ export interface LineAllergy {
    * @maxItems 12
    */
   allergens?: Allergen[];
-  /** "Otra": an allergy the list does not have; the line's `note` says which. */
+  /** "Otra": an allergy the list does not have; the line's `note` says which. Since v0.222.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: FRESA"), and the note is not repeated under it. */
   other?: boolean;
 }
 
@@ -2468,7 +2468,8 @@ export type OrderEventKind =
   | 'kitchen_recalled'
   | 'dish_refunded'
   | 'kitchen_fired'
-  | 'change_corrected';
+  | 'change_corrected'
+  | 'table_allergy';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2553,7 +2554,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since v0.223.0, #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. A waiter's cash at the table (`Payment.at_table`) reversed on the register of its drawer's shift, before the cashier received it, was paid back from the drawer, so she still owes it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp; since v0.231.0, #1829, any, its own included, when either is a `change_method` reversal) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**
@@ -2601,7 +2602,7 @@ export interface Payment {
   method: PaymentMethod;
   /** Card last digits, transfer ref. */
   reference?: string | null;
-  /** Since v0.223.0 (#1829, proposed, recommended default "cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.15). Set once with the payment. Null: a payment that replaces none. */
+  /** Since v0.231.0 (#1829, proposed, recommended default "cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" on a closed bill, which is never reopened. The tablet writes both facts: the replaced payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with the PIN proof; its `at` is when it changed) and this payment, of the same check, `amount`, `tip` and `shift_id`, another method, `created_at` the replaced payment's own (to the millisecond: the guest paid then) and `created_by` the reversal's `by`. Such a whole change is no payment reversed while the order stood closed (`sync_conflict`); anything short of it still is (section 5.15). Set once with the payment. Null: a payment that replaces none. */
   replaces_payment_id?: string | null;
   /** The earliest one stands. */
   reversal?: PaymentReversal | null;

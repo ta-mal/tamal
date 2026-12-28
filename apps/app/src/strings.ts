@@ -405,6 +405,12 @@ export const S = {
     refresh: '¿No apareces? Actualizar',
     refreshing: 'Buscando…',
     refreshed: 'Lista al día.',
+    // DECISION (proposed, recommended default, #1884, waiter loop r63): when people are hidden
+    // for lack of a PIN, "Actualizar" says how many (never who) and what to do
+    refreshedHidden: (count: number) =>
+      count === 1
+        ? 'Lista al día. 1 persona sin PIN no aparece: pide a un gerente que le asigne uno.'
+        : `Lista al día. ${count} personas sin PIN no aparecen: pide a un gerente que les asigne uno.`,
     refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
     // DECISION (proposed, recommended default, 2026-12-27, #1768): a person given up in Personal
     // while signed in is signed out at the next sync; what they recorded is kept and goes up.
@@ -859,6 +865,31 @@ export const S = {
       andOther: (names: string) => `${names} y otra (ver nota)`,
       line: (text: string) => `Alergia: ${text}`,
       checked: 'Revisado por cocina',
+      // DECISION (proposed, recommended default, waiter loop r39, 2026-12-27, #1775): the row
+      // always offers the common allergens; what was typed as "Otra" on this table comes back as
+      // a chip; a table mark that names nothing tells the kitchen to ask.
+      unnamed: 'Pregunta al mesero',
+      typedChip: (name: string) => `Alergia: ${name} (escrita antes)`,
+      atTable: (text: string) => `En la mesa: ${text}`,
+    },
+    // DECISION (proposed, recommended default, design departure ERMO was asked about, waiter loop
+    // r39, 2026-12-27, #1775): "Alergia" in the order's header marks a guest's allergy once for
+    // the whole table; every dish of the table, sent or not, shows it on the kitchen and bar
+    // tickets. A mark is never taken off.
+    tableAllergy: {
+      open: 'Alergia',
+      marked: (text: string) => `Alergia: ${text}`,
+      title: 'Alergia en la mesa',
+      sub: 'Sale en cada platillo de la mesa, en cocina y en barra.',
+      other: 'Otra',
+      otherLabel: '¿A qué es alérgico?',
+      otherPlaceholder: 'Ej. fresa',
+      already: (text: string) => `Ya marcada: ${text}. Puedes agregar otra.`,
+      keep: 'Una alergia marcada no se quita.',
+      save: 'Marcar alergia',
+      pickOne: 'Elige o escribe la alergia',
+      banner: (text: string) => `Alergia en la mesa: ${text}`,
+      failed: 'No se pudo marcar la alergia. Intenta otra vez.',
     },
     item: {
       rule: (min: number, max: number) =>
@@ -2169,6 +2200,14 @@ export const S = {
       openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
       staffToday: (names: string, count: number) =>
         count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
+      // DECISION (proposed, recommended default, #1884, waiter loop r63): a person with no PIN
+      // never shows on "¿Quién eres?", so a manager's Caja names them and says what to do
+      noPin: (names: string, count: number) =>
+        count === 1 ? `Sin PIN, no puede entrar: ${names}` : `Sin PIN, no pueden entrar: ${names}`,
+      noPinHint: (count: number) =>
+        count === 1
+          ? 'Un gerente le pone el PIN en Personal.'
+          : 'Un gerente les pone el PIN en Personal.',
       // DECISION (proposed, recommended default, 2026-12-27, #1770 "caja-de-ayer", waiter loop
       // r38): a drawer opened on another date names it ("el sáb 26 dic"); one of an earlier
       // business day (the corte's cutoff, on the server's clock) is a warning with "Cerrar caja"
