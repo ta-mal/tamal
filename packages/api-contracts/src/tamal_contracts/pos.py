@@ -707,7 +707,7 @@ class OrderEventKind(StrEnum):
     # (a manager's PIN, proven like any event's, section 5.7). One that fails is stored, marked
     # `unproven`, counts in no drawer and flags the order `permission_missing`; never refused.
     change_corrected = "change_corrected"
-    # Since v0.213.0 (#1837, proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
+    # Since v0.222.0 (#1837, proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
     # while the kitchen is closed, allowed by a manager's PIN. `data` is `{line_ids, cycle}`: the
     # lines it lets through (each id in its canonical form) and the order's `reopen_count`; the
     # manager's PIN proof signs both (`pin.kitchen_allowed_authorization_message`, section 5.15;
@@ -768,6 +768,16 @@ class DishRefundData(Model):
     )
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
+    whole_bill_id: UUID | None = Field(
+        default=None,
+        description='Since v0.211.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
+        "with money left, all with this id, the same `items` (every dish left) and the same "
+        "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
+        "reads them as one refund (`tamal_pos_core.dish_refund.work_out`): the dishes are taken "
+        "once, their worth is the sum of the parts' `amount`, and if one part is over they all "
+        "are. The manager's proof of each part signs it. Null: a refund of its own.",
     )
 
 
@@ -915,7 +925,7 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
-    # Since v0.213.0 (#1837, proposed, "ultima-llamada"): a line that goes to a kitchen station
+    # Since v0.222.0 (#1837, proposed, "ultima-llamada"): a line that goes to a kitchen station
     # (its own station or a part's is not a bar; no station counts as kitchen) reached the
     # kitchen, as the server first learned it was sent, while the location's kitchen was closed
     # by the server's own clock (`tamal_pos_core.kitchen`), and no counted
@@ -1835,6 +1845,30 @@ class MovedSale(Model):
     )
 
 
+class OpenOrder(Model):
+    """Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+    shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+    the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+    `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+    and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+    open. So a closed shift's list does not change when a later shift closes the table. Its sale
+    counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+    of the money."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    opened_at: AwareDatetime
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(
+        description="The `amount` of every payment of the order, in any shift, live at the cut: "
+        "taken by then and not reversed by then. While the shift is open, every live payment."
+    )
+    due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
@@ -2205,4 +2239,27 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
         "left out of `hand_ins`.",
+    )
+    paid_on_open_orders: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
+        "order was open at the corte's cut (`OpenOrder`): a table paid in part, "
+        'by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the '
+        'rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes".',
+    )
+    open_orders: list[OpenOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.205.0 (#1822, proposed): the location's orders open at the "
+        "corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, "
+        "the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
+    )
+    open_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): how many such orders, listed or not.",
+    )
+    open_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
+        "what is still to charge. In no sum of the money.",
     )

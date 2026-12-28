@@ -31,6 +31,8 @@ def _message(case: dict[str, Any], **swap: Any) -> bytes:
         "amount": case["amount"],
         "tip": case["tip"],
         "reason_code": case["reason_code"],
+        # #1851: a part of a whole-bill refund signs its id too
+        "whole_bill_id": None if case["whole_bill_id"] is None else UUID(case["whole_bill_id"]),
     } | swap
     return pin.dish_refund_authorization_message(
         UUID(case["staff_id"]),
@@ -52,6 +54,8 @@ def test_every_refund_vector_checks_and_no_other_refund_does(case: dict[str, Any
         {"amount": case["amount"] + 1},
         {"tip": case["tip"] + 1},
         {"items": [*_message_items(case), (UUID(int=1), Decimal(1))]},
+        # #1851: a refund of its own and a part of a whole bill never share a proof
+        {"whole_bill_id": UUID(int=2) if case["whole_bill_id"] is None else None},
     ):
         assert not pin.verify(key, _message(case, **swap), case["proof"])
 

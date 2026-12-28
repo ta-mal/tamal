@@ -1,4 +1,4 @@
-"""#1837 (contract v0.213.0, proposed, "ultima-llamada"): `PUT /v1/pos/kitchen` against the
+"""#1837 (contract v0.222.0, proposed, "ultima-llamada"): `PUT /v1/pos/kitchen` against the
 database, and the kitchen in the snapshot and the pull.
 
 The cook calls it in their own PIN session; a manager with their PIN's proof of this very change

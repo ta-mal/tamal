@@ -214,13 +214,22 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
   });
 
-  // #1837 (proposed, recommended default "ultima-llamada"): an app from before 0.41.0 never reads
+  // #1851 (proposed, recommended default "devolver-toda"): an app from before 0.36.0 cannot read
+  // a refund with `whole_bill_id` (its reader refuses a key it does not know): it would count no
+  // money as given back on that bill and offer "Devolver un platillo" again, a second refund the
+  // server only flags. 0.36.0 is the first that reads the parts of a whole-bill refund as one
+  // (0.33.0 and 0.35.0 are claimed by open PRs #1841 and #1836).
+  it('is 0.36.0 or newer, so a bill given back whole is never offered again', () => {
+    expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
+  });
+
+  // #1837 (proposed, recommended default "ultima-llamada"): an app from before 0.42.0 never reads
   // the kitchen's last call or close: its Mesas shows no bar, and its Enviar sends a kitchen dish
   // after the close with no manager's PIN, so every such dish flags the order
-  // `kitchen_closed_sent` for the kitchen and the manager. 0.41.0 is the first that asks the PIN
-  // (0.33.0 to 0.40.0 are claimed by open PRs).
-  it('is 0.41.0 or newer, so a kitchen dish after the close asks a manager’s PIN', () => {
-    expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
+  // `kitchen_closed_sent` for the kitchen and the manager. 0.42.0 is the first that asks the PIN
+  // (open PRs claim versions up to 0.41.0).
+  it('is 0.42.0 or newer, so a kitchen dish after the close asks a manager’s PIN', () => {
+    expect(atLeast(least ?? '0', '0.42.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

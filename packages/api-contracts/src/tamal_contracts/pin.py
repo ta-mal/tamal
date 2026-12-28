@@ -318,6 +318,7 @@ def dish_refund_authorization_message(
     amount: int,
     tip: int,
     reason_code: str | None,
+    whole_bill_id: UUID | None = None,
 ) -> bytes:
     """#1689 (proposed, v0.165.0): what the proof of a manager's allowing a dish refund on a
     closed bill (`dish_refunded`, #1679) signs: this person allowed this event on this order, in
@@ -327,7 +328,12 @@ def dish_refund_authorization_message(
     (`reason_code`, `-` for none), on the device that wrote it, at the event's `at`. So a proof
     made for a small refund never passes for a bigger one, another dish, another payment or
     another drawer. The v3 event message (`event_authorization_message`) no longer checks for a
-    refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused."""
+    refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused.
+
+    #1851 (proposed, v0.211.0): a part of a "Devolver toda la cuenta" (`data.whole_bill_id`)
+    signs that id too, on one more line at the end, so a proof made for a refund of its own
+    never passes for a part of a whole-bill refund (whose `amount` is not its dishes' worth
+    alone), nor for a part of another one. A refund of its own signs the v4 message unchanged."""
     if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
         raise ValueError(f"a refund's cycle is a whole number from 0 to {MAX_COUNT}")
     if type(amount) is not int or type(tip) is not int or amount < 0 or tip < 0:
@@ -351,7 +357,7 @@ def dish_refund_authorization_message(
         tip,
         ",".join(f"{line_id}:{short_decimal(qty)}" for line_id, qty in items),
         "-" if reason_code is None else reason_code,
-    )
+    ) + (() if whole_bill_id is None else (whole_bill_id,))
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 
@@ -442,7 +448,7 @@ def kitchen_authorization_message(
     state: str,
     minutes: int | None,
 ) -> bytes:
-    """#1837 (proposed, v0.213.0, "ultima-llamada"): what the proof of a manager's change of the
+    """#1837 (proposed, v0.222.0, "ultima-llamada"): what the proof of a manager's change of the
     kitchen of a location signs: this person set the kitchen of this location to `state`
     (`open`, `last_call` or `closed`) with these `minutes` (a last call's; 0 for another state),
     on this device, at `changed_at`. So a proof of a last call never passes for a close or a
@@ -479,7 +485,7 @@ def kitchen_allowed_authorization_message(
     cycle: int,
     line_ids: Sequence[UUID],
 ) -> bytes:
-    """#1837 (proposed, v0.213.0, "ultima-llamada"): what the proof of a manager's letting dishes
+    """#1837 (proposed, v0.222.0, "ultima-llamada"): what the proof of a manager's letting dishes
     past a closed kitchen (`kitchen_closed_allowed`) signs: this person allowed this event on this
     order, in this cycle (`data.cycle`), for these dishes (`data.line_ids`, each id in its
     canonical form, in the order the event lists them, joined by commas), on the device that

@@ -1,4 +1,4 @@
-"""#1837 (contract v0.213.0, proposed, recommended default "ultima-llamada") against the database.
+"""#1837 (contract v0.222.0, proposed, recommended default "ultima-llamada") against the database.
 
 The kitchen mark of a location (`app.pos_set_kitchen_state`): the shared vectors'
 (`packages/api-contracts/vectors/kitchen_state.json`) marks of several devices end the same in

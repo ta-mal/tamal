@@ -78,7 +78,7 @@ def test_the_server_answers_what_the_tablet_prints(day: Day) -> None:
     served = report_of(device_report(day))
     printed = shift_report(
         day.shift,
-        [day.a, day.b],
+        day.held_open(day.centro, day.a, day.b),  # #1822: with the bills it holds open
         [day.cash_in],
         location_name=served.location_name,
         names={day.cashier: "Prueba"},
