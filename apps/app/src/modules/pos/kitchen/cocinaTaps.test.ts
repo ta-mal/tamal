@@ -3,6 +3,7 @@ import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenD
 import {
   type Held,
   keptHeld,
+  failedToggle,
   keptToggles,
   readToggles,
   savedHeld,
@@ -47,21 +48,38 @@ describe('Cocina taps on two screens (#1712)', () => {
   });
 
   it('a dish tap still saving shows its state until the list reads it', () => {
-    const taps = new Map<string, Toggle>([['mesa-1:G', { done: false, saved: false }]]);
+    const taps = new Map<string, Toggle>([
+      ['mesa-1:G', { done: false, saved: false, tap: 1, after: 0 }],
+    ]);
     expect([...keptToggles(taps, [ticket([], [line('G', true)])])]).toHaveLength(1);
     expect([...keptToggles(taps, [ticket(['G'], [line('G', false)])])]).toEqual([]);
-    expect([...readToggles(taps)]).toHaveLength(1);
+    expect([...readToggles(taps, 9)]).toHaveLength(1);
   });
 
-  it('a dish tap whose save is done gives way to the list at the next read of the orders', () => {
+  it('a dish tap whose save is done gives way to the list at the next read after the write', () => {
     // Screen A took G back; screen B's own "Listo" for G arrived after: the list keeps G done.
-    const taps = new Map<string, Toggle>([['mesa-1:G', { done: false, saved: false }]]);
-    const saved = savedToggle(taps, 'mesa-1:G', false);
-    expect(saved.get('mesa-1:G')).toEqual({ done: false, saved: true });
-    expect([...readToggles(saved)]).toEqual([]);
-    // Read again before the save was done: the list already shows the truth.
-    expect([...savedToggle(taps, 'mesa-1:G', true)]).toEqual([]);
+    const taps = new Map<string, Toggle>([
+      ['mesa-1:G', { done: false, saved: false, tap: 1, after: 0 }],
+    ]);
+    // The write made the count 5; the orders on screen were asked for at 4 (a read already under
+    // way when it saved, which shows G as it was): the tap stays until a read at 5 or later.
+    const saved = savedToggle(taps, 'mesa-1:G', 1, 5, 4);
+    expect(saved.get('mesa-1:G')).toEqual({ done: false, saved: true, tap: 1, after: 5 });
+    expect([...readToggles(saved, 4)]).toHaveLength(1);
+    expect([...readToggles(saved, 5)]).toEqual([]);
+    // The orders on screen were asked for after the write: they already show the truth.
+    expect([...savedToggle(taps, 'mesa-1:G', 1, 5, 5)]).toEqual([]);
     // A tap the screen dropped meanwhile (its save failed) stays dropped.
-    expect([...savedToggle(new Map(), 'mesa-1:G', false)]).toEqual([]);
+    expect([...savedToggle(new Map(), 'mesa-1:G', 1, 5, 4)]).toEqual([]);
+  });
+
+  it('an older tap on a dish never touches the newer tap on it', () => {
+    // "Hecho" saved late; meanwhile the list showed it and "Deshacer" was tapped (tap 2).
+    const newer = new Map<string, Toggle>([
+      ['mesa-1:G', { done: false, saved: false, tap: 2, after: 0 }],
+    ]);
+    expect(savedToggle(newer, 'mesa-1:G', 1, 5, 9)).toBe(newer);
+    expect(failedToggle(newer, 'mesa-1:G', 1)).toBe(newer);
+    expect([...failedToggle(newer, 'mesa-1:G', 2)]).toEqual([]);
   });
 });
