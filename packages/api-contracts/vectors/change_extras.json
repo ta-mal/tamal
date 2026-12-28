@@ -1,0 +1,78 @@
+{
+ "about": "Contract 03 section 5.15 (#1831, proposed, recommended default \"cambiar-extras\", waiter loop r53). \"Cambiar extras\" on a sent dish: the dish is voided and, at the same instant and by the same person, a line of the same dish and quantity is added with the new extras, sent at the same instant and in the same round (no `replaces_line_id`). For each case: the dish (`price`, IVA 16 %) with the extras of `before`, sent; then changed to the extras of `after` (option keys of `options`, each once unless `qty` names more). `total_before` and `total_after` are the bill in centavos; `needs_pin` whether the void needs `pos.void` (a manager's PIN for a waiter): only when the new line's gross is below the old one's; `corte_void` what the corte counts as a void (null: no void at all); `kitchen` the change the kitchen reads after \"CAMBIO: \". The server (`tamal_pos_core.voided_qty`, `flags`) and the tablet (`apps/app/src/local/changeExtras.ts`) test themselves against these cases.",
+ "dish": { "name": "Alambre de res", "price": 14500, "tax_rate": "0.16" },
+ "options": {
+  "queso": { "name": "Queso", "price_delta": 1500 },
+  "aguacate": { "name": "Aguacate", "price_delta": 2000 },
+  "chorizo": { "name": "Chorizo", "price_delta": 2000 },
+  "frijoles": { "name": "Frijoles", "price_delta": 0 }
+ },
+ "cases": [
+  {
+   "name": "quitar un extra con precio",
+   "qty": "1",
+   "before": ["queso", "aguacate"],
+   "after": ["queso"],
+   "total_before": 18000,
+   "total_after": 16000,
+   "needs_pin": true,
+   "corte_void": 2000,
+   "kitchen": "sin aguacate"
+  },
+  {
+   "name": "agregar un extra con precio",
+   "qty": "1",
+   "before": ["queso"],
+   "after": ["queso", "aguacate"],
+   "total_before": 16000,
+   "total_after": 18000,
+   "needs_pin": false,
+   "corte_void": null,
+   "kitchen": "con aguacate"
+  },
+  {
+   "name": "cambiar un extra por otro del mismo precio",
+   "qty": "1",
+   "before": ["aguacate"],
+   "after": ["chorizo"],
+   "total_before": 16500,
+   "total_after": 16500,
+   "needs_pin": false,
+   "corte_void": null,
+   "kitchen": "sin aguacate, con chorizo"
+  },
+  {
+   "name": "quitar uno con precio y poner uno sin precio",
+   "qty": "1",
+   "before": ["queso", "aguacate"],
+   "after": ["queso", "frijoles"],
+   "total_before": 18000,
+   "total_after": 16000,
+   "needs_pin": true,
+   "corte_void": 2000,
+   "kitchen": "sin aguacate, con frijoles"
+  },
+  {
+   "name": "dos platillos en una línea",
+   "qty": "2",
+   "before": ["aguacate"],
+   "after": [],
+   "total_before": 33000,
+   "total_after": 29000,
+   "needs_pin": true,
+   "corte_void": 4000,
+   "kitchen": "sin aguacate"
+  },
+  {
+   "name": "más veces el mismo extra",
+   "qty": "1",
+   "before": ["queso"],
+   "after": ["queso", "queso"],
+   "total_before": 16000,
+   "total_after": 17500,
+   "needs_pin": false,
+   "corte_void": null,
+   "kitchen": "2 x queso"
+  }
+ ]
+}

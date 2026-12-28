@@ -7,6 +7,7 @@ import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import type { Choice, ItemSheetTarget } from './ItemSheet';
 import { wholeQty } from './lines';
+import { extrasDelta, sameOptions, signedCentavos } from './changeExtrasSheet'; // #1831
 import {
   type GroupRule,
   isFull,
@@ -64,8 +65,16 @@ export function QuickForm({
    * What this sheet is for has been chosen: an extra, or a note or an allergy (#1547; "Otra" only
    * with the note that says which). A line being changed has it.
    */
+  // #1831: a sent dish whose extras change: what the bill does, and whether anything changed.
+  const sent = target.sentChange === true && editing !== undefined ? editing.line : null;
+  const delta = (sel: Selection) =>
+    sent === null ? 0 : extrasDelta(sent, rules, optionsOf(rules, sel));
+  const changed = (sel: Selection) =>
+    sent !== null &&
+    !sameOptions(optionsOf(rules, selectionOf(sent, rules)), optionsOf(rules, sel));
   const chosen = (sel: Selection, text: string, marked: LineAllergy | null = allergy) =>
     !needsOtherNote(marked, text) &&
+    (sent === null || changed(sel)) &&
     (editing !== undefined ||
       mode === 'face' ||
       (mode === 'extras'
@@ -102,24 +111,32 @@ export function QuickForm({
       ? S.pos.menu.choose(pending.map((rule) => rule.group.name))
       : needsOtherNote(allergy, note)
         ? S.pos.allergy.writeOther
-        : !chosen(selection, note)
-          ? mode === 'extras'
-            ? S.pos.item.pickExtra
-            : S.pos.item.writeNote
-          : editing === undefined
-            ? S.pos.item.add
-            : S.pos.item.save;
+        : sent !== null
+          ? !changed(selection)
+            ? S.pos.changeExtras.noChange
+            : delta(selection) === 0
+              ? S.pos.changeExtras.send
+              : S.pos.changeExtras.sendWith(signedCentavos(delta(selection)))
+          : !chosen(selection, note)
+            ? mode === 'extras'
+              ? S.pos.item.pickExtra
+              : S.pos.item.writeNote
+            : editing === undefined
+              ? S.pos.item.add
+              : S.pos.item.save;
 
   return (
     <Sheet
       onClose={onClose}
-      title={item.name}
+      title={sent !== null ? S.pos.changeExtras.buttonLine(sent.name) : item.name}
       subtitle={
-        mode === 'face'
-          ? formatCentavos(item.price)
-          : mode === 'extras'
-            ? S.pos.item.extrasTitle
-            : S.pos.item.note
+        sent !== null
+          ? S.pos.changeExtras.subtitle
+          : mode === 'face'
+            ? formatCentavos(item.price)
+            : mode === 'extras'
+              ? S.pos.item.extrasTitle
+              : S.pos.item.note
       }
       footer={
         <button
@@ -188,6 +205,8 @@ export function QuickForm({
                           if (
                             adding &&
                             counts &&
+                            // #1831: a change of a sent dish goes only with its button.
+                            sent === null &&
                             !stillMarking(item, allergy) &&
                             complete(next) &&
                             chosen(next, note)
@@ -217,7 +236,7 @@ export function QuickForm({
           );
         })}
 
-        {mode === 'extras' && optional.length > 0 && (
+        {mode === 'extras' && optional.length > 0 && sent === null && (
           <p className="pos-extras-hint">{S.pos.item.extrasHint}</p>
         )}
 

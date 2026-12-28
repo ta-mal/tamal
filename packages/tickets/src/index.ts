@@ -13,6 +13,7 @@
  */
 export { type BillInput, billTicket, receiptTicket } from './bill';
 export {
+  CHANGE_EXTRAS_REASON,
   destinationOf,
   HAND_IN_REASON,
   reasonLabel,

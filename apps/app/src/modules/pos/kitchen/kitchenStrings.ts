@@ -75,6 +75,10 @@ export const K = {
   // DECISION (proposed, recommended default "rehacer-libre", 2026-12-26, #1597): a dish sent again
   // with "Rehacer" shows "REHACER" in place of "Adición", then what changes and why.
   remakeTag: 'REHACER',
+  // DECISION (proposed, recommended default "cambiar-extras", waiter loop r53, 2026-12-27, #1831):
+  // a dish whose extras the waiter changed after it was sent reads "CAMBIO: sin aguacate" under
+  // its name on the same ticket, its first sent time kept.
+  lineChange: (what: string) => `CAMBIO: ${what}`,
   remakeChange: (what: string) => `Cambio: ${what}`,
   remakeReason: (why: string) => `Motivo: ${why}`,
   // DECISION (proposed, recommended default, waiter loop r22, 2026-12-26, #1673): a "Rehacer" on a

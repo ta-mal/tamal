@@ -13,6 +13,7 @@ import { partLine } from './comboParts';
 import { remadeLine } from './corteRemakes';
 import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
+import { kitchenChange } from './changeExtras'; // #1831
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
 import { type Replacements, replacementsOf } from './remakeReplaces';
@@ -178,6 +179,11 @@ export interface KitchenLineView {
   doneBy: string[];
   /** #1712: how many plates the line is ("2 de 3 listos"): its whole quantity, 1 by weight. */
   plates: number;
+  /**
+   * #1831: the waiter changed this dish's extras after it was sent ("Cambiar extras"): what
+   * changed ("sin aguacate"), shown as "CAMBIO: sin aguacate" on the dish; null: no change.
+   */
+  change: string | null;
 }
 
 export interface KitchenTicketView {
@@ -307,6 +313,7 @@ export function kitchenLineView(
     replaced: false,
     done: false,
     doneBy: [],
+    change: null,
     plates:
       line.sold_by_weight === true ||
       weightItems.has(line.menu_item_id) ||
@@ -480,6 +487,8 @@ export function kitchenTickets(
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
+            // #1831: "CAMBIO: sin aguacate" on the dish whose extras changed on this ticket.
+            change: voided ? null : kitchenChange(order, line, { stationId, stations }),
           };
         }),
         addition: index > 0,

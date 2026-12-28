@@ -15,6 +15,13 @@ export const TIP_PAYOUT_REASON = 'waiter_card_tips';
 export const SAFE_DROP_REASON = 'safe_drop';
 
 /**
+ * #1831 (proposed, "cambiar-extras"): the reason code of the void "Cambiar extras" writes on a sent
+ * dish whose extras changed (`tamal_contracts.pos.CHANGE_EXTRAS_REASON`). The corte lists such a
+ * void only when the price went down, as "Cambió extras".
+ */
+export const CHANGE_EXTRAS_REASON = 'cambio_extras';
+
+/**
  * #1502 (proposed, "dar-por-perdido"): the reason codes of a manager's write-off of a closed
  * corte's cash (`write_off`): she no longer works here, or the close listed it by mistake.
  */
@@ -75,6 +82,10 @@ export function reasonLabel(context: TicketContext, code: string): string {
   if (code === TIP_PAYOUT_REASON) return context.reasons?.[code] ?? paper.shift.tipPayoutReason;
   // #1656: and so does a drop to the safe
   if (code === SAFE_DROP_REASON) return context.reasons?.[code] ?? paper.shift.safeDropReason;
+  // #1831: and so does a change of extras on a sent dish
+  if (code === CHANGE_EXTRAS_REASON) {
+    return context.reasons?.[code] ?? paper.shift.changeExtrasReason;
+  }
   // #1502: and so does a write-off
   if ((WRITE_OFF_REASONS as readonly string[]).includes(code)) {
     return context.reasons?.[code] ?? paper.shift.writeOffReason[code as WriteOffReason];

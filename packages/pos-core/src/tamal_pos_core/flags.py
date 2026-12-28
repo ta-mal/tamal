@@ -42,6 +42,7 @@ from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
 from tamal_pos_core.tip_payout import paid_twice, payout_flags
 from tamal_pos_core.undo_charge import undo_charge_of
+from tamal_pos_core.voided_qty import free_changes
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -232,13 +233,20 @@ def _order_has_permissions(
     ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
+    # #1831 (proposed, "cambiar-extras"): a change of extras that keeps or raises the price.
+    free = free_changes(order.lines)
     for line in order.lines:
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
         # Taking back a line the kitchen never received is not a void that needs a manager.
         # An automatic join's void of a dish that stands on the other bill needs none either
-        # (#1271, `auto_join`).
-        if line.void is not None and line.sent_at is not None and line.id not in auto.lines:
+        # (#1271, `auto_join`), nor a change of extras that does not lower the price (#1831).
+        if (
+            line.void is not None
+            and line.sent_at is not None
+            and line.id not in auto.lines
+            and line.id not in free
+        ):
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
     # A charger's undo of their own cash or card payment, seconds old, needs no manager (#1287,
     # #1610).

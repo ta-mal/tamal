@@ -113,7 +113,7 @@ from tamal_pos_core.shifts import (
 from tamal_pos_core.strays import stray_payments
 from tamal_pos_core.table_cash import TableCash, received_after_close, written_off_after_close
 from tamal_pos_core.tip_payout import paid_then_reversed, tips_owed_of
-from tamal_pos_core.voided_qty import voided_gross
+from tamal_pos_core.voided_qty import counts_as_void, voided_gross
 
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
@@ -269,7 +269,7 @@ def _after_close(
         )
         for o in sold
         for line in o.lines
-        if line.void is not None and line.sent_at is not None and line.void.at > closed
+        if line.void is not None and counts_as_void(o.lines, line) and line.void.at > closed
     ]  # fmt: skip
     mine = {o.id for o in sold}
     for o in {o.id: o for o in [*sold, *taken]}.values():

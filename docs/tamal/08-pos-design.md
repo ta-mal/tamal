@@ -425,7 +425,19 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   through the normal send path, so its allergy prints, and Cocina). The bill does not change; a
   paid check stays paid. The remake is a fact (who, when, what changed, why) and the corte shows
   "Rehechos (n), costo" from the dish's recipe cost ("n sin costo registrado" without one). A
-  remake that changes the price stays Anular plus a new dish.
+  change of a priced extra is never a Rehacer: typing "Sin aguacate" for an extra the guest pays
+  for points to **Cambiar extras** instead of sending, and the sheet always offers the way there
+  ("¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.").
+- **Cambiar extras** (design addition, proposed, recommended default "cambiar-extras", waiter
+  loop r53, #1831): beside Rehacer on a sent dish with extras on the menu. Tap the dish, "Cambiar
+  extras", tick or untick, **Enviar cambio** = about 4 taps. The extras sheet opens with the
+  dish's extras ticked; its button says what the bill does ("Enviar cambio · −$20.00"). The bill
+  takes the new price at once. A lower price asks a manager's PIN (the same rule and permission as
+  Anular; a person who may void is not asked); a higher or equal one asks nothing. The kitchen
+  keeps the dish on the same ticket with its first time, marked "CAMBIO: sin aguacate"; paper
+  prints a ticket that replaces the earlier one. A dish already made goes out as a REHACER with
+  the change. The corte counts it as a cancellation only for what the price went down by. A dish
+  sold by weight or with a discount stays Anular plus a new dish.
   **Replaces a ticket still open** (design addition, proposed, recommended default "reemplazar",
   waiter loop r22, #1673): when the dish's ticket is still open in Cocina (not marked Listo, or
   brought back with "Volver a cocina"), the REHACER replaces it instead of adding a second dish.

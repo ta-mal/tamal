@@ -72,7 +72,7 @@ from tamal_pos_core.copy_of import (
     stable_id,
 )
 from tamal_pos_core.merge_copies import LineKey, copy_key
-from tamal_pos_core.voided_qty import voided_gross, voided_qty
+from tamal_pos_core.voided_qty import counts_as_void, voided_gross, voided_qty
 
 type _Marks = Mapping[tuple[dt.datetime, UUID], frozenset[UUID]]
 type _Key = tuple[dt.datetime, LineKey, Decimal, UUID]
@@ -303,5 +303,5 @@ def counted_voids(
         (order, line)
         for order in listed
         for line in order.lines
-        if line.void is not None and line.sent_at is not None and (order.id, line.id) not in once
+        if counts_as_void(order.lines, line) and (order.id, line.id) not in once
     ]

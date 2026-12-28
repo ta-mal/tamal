@@ -1,0 +1,251 @@
+import type { MenuItem, ModifierGroup, Permission, Station } from '@tamal/api-client';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver, PrintJob } from '../print/queue';
+import { applySnapshot } from './apply';
+import { changeWords, kitchenChange, removedPricedExtra } from './changeExtras';
+import { kitchenVoids } from './corteVoids';
+import { ANA, id, item, LOCATION_ID, snapshotOf, VOID_MANAGER } from './fixtures.testing';
+import { kitchenTickets } from './kitchenDocs';
+import { createOrderCommands, PosError } from './orderStore';
+import { readOrder } from './queries';
+
+/**
+ * #1831 (proposed, recommended default "cambiar-extras", waiter loop r53): "Cambiar extras" on a
+ * sent dish, against the contract's vectors (`packages/api-contracts/vectors/change_extras.json`),
+ * the cases the server's `tamal_pos_core.voided_qty` is tested against too: the bill takes the new
+ * extras, only a lower price needs a manager, the corte counts only what the price went down by,
+ * and the kitchen reads "CAMBIO: sin aguacate".
+ */
+interface Case {
+  name: string;
+  qty: string;
+  before: string[];
+  after: string[];
+  total_before: number;
+  total_after: number;
+  needs_pin: boolean;
+  corte_void: number | null;
+  kitchen: string;
+}
+const VECTORS = JSON.parse(
+  readFileSync(
+    new URL('../../../../packages/api-contracts/vectors/change_extras.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  dish: { name: string; price: number };
+  options: Record<string, { name: string; price_delta: number }>;
+  cases: Case[];
+};
+
+const COCINA: Station = {
+  id: id(700),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const KEYS = Object.keys(VECTORS.options);
+const optionId = (key: string) => id(820 + KEYS.indexOf(key));
+const EXTRAS = {
+  id: id(810),
+  name: 'Extras',
+  min_select: 0,
+  max_select: 5,
+  options: KEYS.map((key, n) => ({
+    id: optionId(key),
+    name: VECTORS.options[key]?.name ?? key,
+    price_delta: VECTORS.options[key]?.price_delta ?? 0,
+    sort_order: n,
+  })),
+  version: 1,
+} as unknown as ModifierGroup;
+const ALAMBRE: MenuItem = item(830, VECTORS.dish.name, VECTORS.dish.price, {
+  station_id: COCINA.id,
+  modifier_group_ids: [EXTRAS.id],
+});
+
+function printer() {
+  const jobs: PrintJob[] = [];
+  const driver: PrintDriver = {
+    print: (job) => {
+      jobs.push(job);
+      return Promise.resolve({ ok: true });
+    },
+  };
+  return { jobs, driver };
+}
+
+async function tablet(permissions: Permission[] = ['pos.sell']) {
+  const { jobs, driver } = printer();
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({
+      stations: [COCINA],
+      menu_items: [ALAMBRE],
+      modifier_groups: [EXTRAS],
+      // The staff list says what the person may do, as the session does.
+      staff: [{ ...ANA, permissions }, VOID_MANAGER],
+    }),
+  );
+  let clock = Date.parse('2026-12-27T18:00:00Z');
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions },
+    () => (clock += 1000),
+    () => driver,
+  );
+  return { db, commands, jobs };
+}
+
+const counted = (keys: string[]) => {
+  const times = new Map<string, number>();
+  for (const key of keys) times.set(key, (times.get(key) ?? 0) + 1);
+  return [...times].map(([key, qty]) =>
+    qty === 1 ? { optionId: optionId(key) } : { optionId: optionId(key), qty },
+  );
+};
+
+async function sent(c: Case, permissions?: Permission[]) {
+  const t = await tablet(permissions);
+  const opened = await t.commands.addDish(
+    { orderId: null, tableId: id(401) },
+    { menuItemId: ALAMBRE.id, qty: Number(c.qty), options: counted(c.before) },
+  );
+  await t.commands.sendOrder(opened.id);
+  const order = await readOrder(t.db, opened.id);
+  const line = order?.lines?.[0];
+  if (order === null || line === undefined) throw new Error('the dish was not sent');
+  t.jobs.length = 0;
+  return { ...t, order, line };
+}
+
+const text = (job: PrintJob | undefined) => JSON.stringify(job?.ticket.blocks ?? []);
+
+describe('Cambiar extras on a sent dish, the contract vectors (#1831)', () => {
+  for (const c of VECTORS.cases) {
+    it(`${c.name}: the bill, the PIN, the corte and the kitchen`, async () => {
+      const { db, commands, order, line, jobs } = await sent(c);
+      expect(order.totals.total).toBe(c.total_before);
+      const asked = commands.changeExtras(order.id, line.id, {
+        options: counted(c.after),
+        authorizer: null,
+      });
+      if (c.needs_pin) {
+        // A waiter alone cannot lower the bill: the change is refused and nothing is saved.
+        await expect(asked).rejects.toBeInstanceOf(PosError);
+        expect((await readOrder(db, order.id))?.totals.total).toBe(c.total_before);
+        await commands.changeExtras(order.id, line.id, {
+          options: counted(c.after),
+          authorizer: { staffId: VOID_MANAGER.id, keys: { proofKey: new Uint8Array(32).fill(7) } },
+        });
+      } else {
+        await asked;
+      }
+      const after = await readOrder(db, order.id);
+      if (after === null) throw new Error('the order is gone');
+      expect(after.totals.total).toBe(c.total_after);
+      const now = after.lines?.find((l) => l.void == null);
+      const old = after.lines?.find((l) => l.id === line.id);
+      expect(old?.void?.authorized_by ?? null).toBe(c.needs_pin ? VOID_MANAGER.id : null);
+      expect(now?.sent_at).toBe(line.sent_at);
+      expect(now !== undefined && kitchenChange(after, now)).toBe(c.kitchen);
+      expect(kitchenVoids([after])).toEqual(
+        c.corte_void === null ? { count: 0, amount: 0 } : { count: 1, amount: c.corte_void },
+      );
+      // The kitchen had not made it: its ticket stays, with the change on the dish, and the
+      // paper says it replaces the earlier one. No cancellation is printed.
+      const [ticket] = kitchenTickets(
+        [after],
+        [COCINA],
+        COCINA.id,
+        Date.parse(after.updated_at),
+        new Map(),
+      );
+      expect(ticket?.sentAt).toBe(line.sent_at);
+      expect(ticket?.lines.map((l) => [l.id, l.change])).toEqual([[now?.id, c.kitchen]]);
+      expect(jobs).toHaveLength(1);
+      expect(text(jobs[0])).toContain(`CAMBIO: ${c.kitchen.toLocaleUpperCase('es-MX')}`);
+      expect(text(jobs[0])).not.toContain('CANCELADO');
+    });
+  }
+
+  it('a dish already made goes out again as a REHACER with the change', async () => {
+    const c = VECTORS.cases[1];
+    if (c === undefined) throw new Error('no case');
+    const { db, commands, order, line, jobs } = await sent(c, ['pos.sell', 'pos.kitchen']);
+    await commands.markKitchenReady(order.id, COCINA.id, [line.id]);
+    await commands.changeExtras(order.id, line.id, { options: counted(c.after), authorizer: null });
+    const after = await readOrder(db, order.id);
+    const remakes = (after?.events ?? []).filter((e) => e.kind === 'line_remade');
+    const now = after?.lines?.find((l) => l.void == null);
+    expect(remakes).toHaveLength(1);
+    expect(remakes[0]).toMatchObject({ note: 'con aguacate', data: { line_id: now?.id } });
+    // Not prepared on the void: the waste is the remake's (#1771), counted once.
+    expect(after?.lines?.find((l) => l.id === line.id)?.void?.was_prepared).toBe(false);
+    expect(text(jobs.at(-1))).toContain('REHACER');
+    expect(text(jobs.at(-1))).toContain('CAMBIO: CON AGUACATE');
+  });
+
+  it('a person who may void lowers the price with no PIN', async () => {
+    const c = VECTORS.cases[0];
+    if (c === undefined) throw new Error('no case');
+    const { db, commands, order, line } = await sent(c, ['pos.sell', 'pos.void']);
+    await commands.changeExtras(order.id, line.id, { options: counted(c.after), authorizer: null });
+    expect((await readOrder(db, order.id))?.totals.total).toBe(c.total_after);
+  });
+
+  it('refuses a change that changes nothing', async () => {
+    const c = VECTORS.cases[0];
+    if (c === undefined) throw new Error('no case');
+    const { commands, order, line } = await sent(c);
+    await expect(
+      commands.changeExtras(order.id, line.id, { options: counted(c.before), authorizer: null }),
+    ).rejects.toBeInstanceOf(PosError);
+  });
+});
+
+describe('the words of a change (#1831)', () => {
+  const mods = (...names: [string, number][]) => ({
+    modifiers: names.map(([name, qty], n) => ({
+      group_id: id(1),
+      option_id: id(10 + n + (name === 'Queso' ? 0 : name.length)),
+      name,
+      price_delta: 0,
+      qty,
+    })) as never,
+  });
+  it('keeps an acronym as it is', () => {
+    expect(changeWords(mods(['BBQ', 1]), mods())).toBe('sin BBQ');
+  });
+});
+
+describe('Rehacer never takes a priced extra off (#1831)', () => {
+  const line = {
+    modifiers: [
+      { group_id: id(1), option_id: id(2), name: 'Aguacate', price_delta: 2000, qty: 1 },
+      { group_id: id(1), option_id: id(3), name: 'Cebolla asada', price_delta: 0, qty: 1 },
+    ],
+  } as never;
+  it('finds "Sin aguacate" however it is typed', () => {
+    for (const note of [
+      'Sin aguacate',
+      'sin  AGUACATE',
+      'Sin el aguacate, bien dorado',
+      'Sín aguacáte',
+    ]) {
+      expect(removedPricedExtra(line, note)?.name).toBe('Aguacate');
+    }
+  });
+  it('leaves a free extra, another word and plain notes alone', () => {
+    for (const note of ['Sin cebolla asada', 'Con aguacate', 'Sin aguacates', 'Bien cocido', '']) {
+      expect(removedPricedExtra(line, note)).toBeNull();
+    }
+  });
+});

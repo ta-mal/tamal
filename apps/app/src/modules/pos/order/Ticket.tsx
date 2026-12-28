@@ -502,6 +502,12 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** #1597 "Rehacer": a sent dish goes to the kitchen again. Left out: no button. */
   onRemake?: (line: OrderLine) => void;
   /**
+   * #1831 "Cambiar extras": a sent dish whose extras the guest changed. Called only for a line
+   * `canChangeExtras` accepts (a dish with extras on the menu, no discount). Left out: no button.
+   */
+  onChangeExtras?: (line: OrderLine) => void;
+  canChangeExtras?: (line: OrderLine) => boolean;
+  /**
    * #1737: after a split by dish, each line names its check and "Pasar a Cuenta 2" moves it.
    * Left out: no tag and no button.
    */
@@ -553,6 +559,8 @@ export function Ticket({
   onReprintVoid,
   onVoid,
   onRemake,
+  onChangeExtras,
+  canChangeExtras,
   onMove,
   onRepeat,
   voided,
@@ -918,6 +926,18 @@ export function Ticket({
                           }}
                         >
                           {S.pos.remake.button}
+                        </button>
+                      )}
+                      {onChangeExtras !== undefined && canChangeExtras?.(row.line) === true && (
+                        <button
+                          type="button"
+                          className="pos-remake-btn"
+                          aria-label={S.pos.changeExtras.buttonLine(row.line.name)}
+                          onClick={() => {
+                            onChangeExtras(row.line);
+                          }}
+                        >
+                          {S.pos.changeExtras.button}
                         </button>
                       )}
                       <DiscountButton

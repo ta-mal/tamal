@@ -533,6 +533,7 @@ def order_rows(
 ) -> list[OrderSummary]:
     """Up to `limit` rows of the order list after the id `after`, by id. A void is a line voided
     after a station got it (contract 5.2), as `OrderSummary.voided_lines` counts it."""
+    # TODO: #1840 leave out a "Cambiar extras" that kept or raised the price (contract 5.15).
     rows = conn.execute(
         _ORDERS,
         {

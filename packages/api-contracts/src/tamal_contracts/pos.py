@@ -702,6 +702,12 @@ REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
 (`OrderEvent.reason_code` of a `line_remade`): the guest asked for it another way, it came out
 wrong, it was dropped. Another code is stored as sent and printed as it is."""
 
+CHANGE_EXTRAS_REASON: Final = "cambio_extras"
+"""Since v0.195.0 (#1831, proposed, recommended default "cambiar-extras"): the reason code of the
+void "Cambiar extras" writes on a sent dish, next to the line of the same dish and quantity with
+the new extras (section 5.15; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
+not by this code). The corte lists such a void only when the price went down."""
+
 REFUND_REASONS = ("no_llego", "calidad", "cobro_de_mas", "otro")
 """Since v0.151.0 (#1679, proposed): the reasons the app offers for a dish refund
 (`OrderEvent.reason_code` of a `dish_refunded`): it never came to the table, a quality problem,

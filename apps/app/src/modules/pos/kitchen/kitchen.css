@@ -259,6 +259,18 @@
   font-weight: 800;
   letter-spacing: 0.02em;
 }
+/* #1831: a dish whose extras changed after it was sent: the change in REHACER's solid ink, right
+   under the dish, so the cook sees it before the extras it now has. */
+.cocina-change {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 16px;
+  font-weight: 800;
+}
 .cocina-line[data-replaced='true'] .cocina-dish {
   color: var(--muted-foreground);
 }

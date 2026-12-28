@@ -3,7 +3,8 @@ import { paper } from '@tamal/tickets';
 import { useId, useMemo, useState } from 'react';
 import { lineStationsOf, partLine } from '../../../local/comboParts';
 import type { RemakeDishInput } from '../../../local/orderStore';
-import { S } from '../../../strings';
+import { removedPricedExtra } from '../../../local/changeExtras';
+import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { messageOf } from '../useOrderActions';
@@ -19,6 +20,11 @@ interface Props {
   /** Saves the remake; rejects with what the person is told. */
   onConfirm: (input: RemakeDishInput) => Promise<void>;
   onClose: () => void;
+  /**
+   * #1831: opens "Cambiar extras" on the dish instead (an open bill, a dish with extras). Left
+   * out: the sheet only says that a priced extra is not taken off with Rehacer.
+   */
+  onChangeExtras?: () => void;
 }
 
 /** What "Enviar a cocina" hands over: no change at all is a note of null. */
@@ -57,7 +63,14 @@ export function remakeParts(
  * waiter wants, why. Chip, then "Enviar a cocina": no PIN, no price change, a paid check stays
  * closed.
  */
-export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClose }: Props) {
+export function RemakeSheet({
+  line,
+  quickNotes,
+  stations = [],
+  onConfirm,
+  onClose,
+  onChangeExtras,
+}: Props) {
   const formId = useId();
   const [note, setNote] = useState('');
   const [reason, setReason] = useState<string | null>(null);
@@ -70,9 +83,11 @@ export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClos
   const goesTo = remakeStationName(line, other ? chosen.stationId : parts[0]?.stationId, stations);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // #1831: "Sin aguacate" for an extra the guest pays for would leave it on the bill.
+  const priced = removedPricedExtra(line, note);
 
   const submit = () => {
-    if (busy) return;
+    if (busy || priced !== null) return;
     setBusy(true);
     setError(null);
     onConfirm(remakeInput(note, reason, other ? chosen.stationId : null)).catch(
@@ -93,7 +108,7 @@ export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClos
           type="submit"
           form={formId}
           className="btn btn-primary btn-pos pos-submit"
-          aria-disabled={busy}
+          aria-disabled={busy || priced !== null}
         >
           <span>
             {busy
@@ -176,6 +191,27 @@ export function RemakeSheet({ line, quickNotes, stations = [], onConfirm, onClos
               setNote(event.target.value);
             }}
           />
+          {priced !== null ? (
+            <div className="pos-ticket-error" role="alert" data-testid="remake-priced-extra">
+              <span>
+                {S.pos.remake.pricedExtra(priced.name, formatCentavos(priced.price_delta ?? 0))}
+              </span>
+              {onChangeExtras !== undefined && (
+                <button type="button" className="pos-chip" onClick={onChangeExtras}>
+                  {S.pos.remake.toChangeExtras}
+                </button>
+              )}
+            </div>
+          ) : (
+            onChangeExtras !== undefined && (
+              <p className="pos-extras-hint">
+                <span>{S.pos.remake.extrasHint}</span>{' '}
+                <button type="button" className="pos-chip" onClick={onChangeExtras}>
+                  {S.pos.remake.toChangeExtras}
+                </button>
+              </p>
+            )
+          )}
         </div>
         <div className="pos-group" role="radiogroup" aria-labelledby={`${formId}-why`}>
           <span className="pos-label" id={`${formId}-why`}>

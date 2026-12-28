@@ -206,6 +206,11 @@ function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
           {K.replacedTag}
         </span>
       )}
+      {line.change !== null && !line.voided && (
+        <span className="cocina-change" data-testid="cocina-change">
+          {K.lineChange(line.change)}
+        </span>
+      )}
       {line.soldOut && (
         <span className="cocina-void" data-testid="cocina-sold-out">
           {K.soldOut}

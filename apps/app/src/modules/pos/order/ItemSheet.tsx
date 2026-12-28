@@ -46,6 +46,11 @@ export interface ItemSheetTarget {
   editing?: { rowKey: string; line: OrderLine };
   /** #1623: the sold-out row this dish takes the place of ("Cambiar"); a new dish on that row. */
   swap?: string;
+  /**
+   * #1831 "Cambiar extras" on a sent dish (with `mode` "extras" and `editing`): no option tap sends
+   * it; the button sends the change once one is made and says what the bill does.
+   */
+  sentChange?: boolean;
   /** The order's guests and the seats its lines already use, for the seat chooser. */
   seats?: { guests: number | null; used: readonly number[]; current?: number | null };
 }

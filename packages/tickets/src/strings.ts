@@ -280,6 +280,9 @@ export const paper = {
     // #1656 (proposed, "retiro-fuerte"): drops to the safe, apart from deposits and cash outs
     safeDrops: 'RETIROS A CAJA FUERTE',
     safeDropReason: 'Retiro a caja fuerte',
+    // DECISION (proposed, recommended default "cambiar-extras", 2026-12-27, #1831): the reason a
+    // change of extras on a sent dish that lowered the price reads with on the corte.
+    changeExtrasReason: 'Cambió extras',
     safeDropsTotal: 'Total a caja fuerte',
     safeDropsNote: 'Salió del cajón y quedó en la caja fuerte. No es un gasto.',
     safeDropsOver: (amount: string) =>

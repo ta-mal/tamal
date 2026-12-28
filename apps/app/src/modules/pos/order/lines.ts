@@ -1,6 +1,6 @@
 import type { DecimalString, LineAllergy, Order, OrderLine } from '@tamal/api-client';
 import { lineGross } from '@tamal/money';
-import { voidedQty } from '../../../local/orderDocs';
+import { changeOf, voidedQty } from '../../../local/orderDocs';
 import { isSent } from '../orders';
 
 /**
@@ -44,11 +44,19 @@ export function steppable(row: TicketRow): boolean {
 export function ticketRows(order: Order, weightItems?: ReadonlySet<string>): TicketRow[] {
   const lines = order.lines ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
+  // #1831: a dish whose extras changed after it was sent keeps the row (and place) it had.
+  const changedFrom = new Map<string, string>();
+  for (const line of lines) {
+    const now = line.void == null ? undefined : changeOf(order, line);
+    if (now !== undefined) changedFrom.set(now.id, line.id);
+  }
+  const earlierOf = (line: OrderLine): string | null =>
+    line.replaces_line_id ?? changedFrom.get(line.id) ?? null;
   const rootOf = (line: OrderLine): OrderLine => {
     let root = line;
     const seen = new Set<string>([line.id]);
-    while (root.replaces_line_id != null) {
-      const before = byId.get(root.replaces_line_id);
+    for (let earlier = earlierOf(root); earlier !== null; earlier = earlierOf(root)) {
+      const before = byId.get(earlier);
       // A chain that loops back on itself, or one whose start is gone, ends where it is.
       if (before === undefined || seen.has(before.id)) break;
       seen.add(before.id);
@@ -73,8 +81,9 @@ export function ticketRows(order: Order, weightItems?: ReadonlySet<string>): Tic
  * oldest void first. A line taken off before it was sent is not one of them.
  */
 export function voidedRows(order: Order): OrderLine[] {
+  // #1831: a change of extras is no void here: the dish stays on the ticket with its new extras.
   return (order.lines ?? [])
-    .filter((line) => line.void != null && line.sent_at != null)
+    .filter((line) => line.void != null && line.sent_at != null && !changeOf(order, line))
     .sort(
       (a, b) =>
         Date.parse(a.void?.at ?? '') - Date.parse(b.void?.at ?? '') || a.id.localeCompare(b.id),
