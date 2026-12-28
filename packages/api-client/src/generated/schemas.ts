@@ -388,6 +388,31 @@ export interface CategoryAmount {
   name: string;
 }
 
+/**
+ * Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+ * payment in this drawer, printed under "Cambio corregido".
+ */
+export interface ChangeFix {
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** Who recorded it. Named in `staff_names`. */
+  by: string;
+  /** The payment's `change` (0 when none). */
+  change: Centavos;
+  /** `ChangeFixData.change_given`. */
+  change_given: Centavos;
+  /** False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed "No cuenta", for a manager. */
+  counted?: boolean;
+  /** `change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count. */
+  difference: Centavos;
+  /** The `change_corrected` event. */
+  event_id: string;
+  folio: string;
+  order_id: string;
+  payment_id: string;
+}
+
 export interface ChangesArea {
   deleted_ids?: string[];
   upserts?: Area[];
@@ -2442,7 +2467,8 @@ export type OrderEventKind =
   | 'line_remade'
   | 'kitchen_recalled'
   | 'dish_refunded'
-  | 'kitchen_fired';
+  | 'kitchen_fired'
+  | 'change_corrected';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4176,6 +4202,18 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
+  /**
+   * Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  change_fix_items?: ChangeFix[];
+  /**
+   * Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.
+   * @minimum 0
+   */
+  change_fix_items_omitted?: number;
+  /** Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
+  change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */
