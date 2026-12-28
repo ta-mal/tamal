@@ -696,8 +696,9 @@ the cash is still in her hand) and **Listo**. Payment, Cambiar forma de pago, me
 4 taps and one PIN, where reopening, reversing and charging again took 17 taps and two PINs. The
 bill stays closed and reads "Cambiado a Tarjeta a las 14:32. Autorizó Marisol." under the old
 payment and "En lugar de Efectivo." under the new one. Not offered on a QR payment, a payment a dish
-refund named, or one whose tip a payout already paid (said in words; Reabrir cuenta stays). No
-drawer figure (6.2). Entry in `docs/decisions/pos-sync.md`.
+refund named, one whose tip a payout already paid, or one another register's drawer or a closed
+shift took (the drawer that took the money gives it back; each said in words above the pad, which
+stays off; Reabrir cuenta stays). No drawer figure (6.2). Entry in `docs/decisions/pos-sync.md`.
 
 ## 7. Layout per device
 

@@ -14,6 +14,7 @@ what the server and the tablet must both read from a "Cambiar forma de pago" on 
 To add a case: add it below, run this file, commit the JSON.
 """
 
+import datetime as dt
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -53,10 +54,24 @@ def _rules() -> list[tuple[str, str, p.Order]]:
         ("same_method", "Cash to cash is no change.", changed(closed, method="cash")),
         (
             "later",
-            "The new payment is dated after the reversal.",
+            "The new payment is not dated the replaced payment's millisecond.",
             changed(closed, created_at=at(25)),
         ),
+        (
+            "same_millisecond",
+            "Dated inside the replaced payment's millisecond (a device that keeps microseconds): "
+            "whole.",
+            changed(
+                closed, created_at=closed.payments[0].created_at + dt.timedelta(microseconds=400)
+            ),
+        ),
         ("someone_else", "Taken by another person.", changed(closed, created_by=MANAGER)),
+        (
+            "other_drawer",
+            "Into another drawer: the one that took the money would end over and the other short. "
+            "No change (held, as any reversal on a closed bill).",
+            changed(closed, into=uid(8, 2)),
+        ),
         (
             "plain_reason",
             "A reversal with another reason is no change, even with a payment naming it.",

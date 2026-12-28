@@ -6,6 +6,7 @@ import { allStandingMovements } from '../../../local/crossHandIns';
 import type { ChangeMethodCommandInput } from '../../../local/orderStore';
 import type { TakenMethod } from '../../../local/paymentDocs';
 import { referenceFor } from '../../../local/paymentDocs';
+import { readPaymentShift } from '../../../local/queries';
 import { localDb, useSyncState } from '../../../local/store';
 import { localWrites } from '../../../local/writes';
 import { approverMode, type Authority } from '../../../pin/authority';
@@ -13,6 +14,7 @@ import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
+import { usePosContext } from '../PosContext';
 import { paymentLabel } from './PaymentsStrip';
 import { useManagerPin } from './useManagerPin';
 import { useTipPaidOut } from './useTipPaidOut';
@@ -50,6 +52,28 @@ function useMovements(): readonly CashMovement[] | null {
 }
 
 /**
+ * The drawer this tablet pays into now (its open shift, else the location's, as a payment
+ * would), read again on each sync and write: undefined while reading, null when none is open.
+ */
+function usePaymentDrawer(deviceId: string | null): string | null | undefined {
+  const { changes } = useSyncState();
+  const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
+  const [drawer, setDrawer] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (deviceId === null) return;
+    let stopped = false;
+    void localDb().then(async (db) => {
+      const shift = await readPaymentShift(db, deviceId);
+      if (!stopped) setDrawer(shift?.id ?? null);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [deviceId, changes, writes]);
+  return drawer;
+}
+
+/**
  * "Cambiar forma de pago" on a closed bill (#1829, proposed, recommended default
  * "cambiar-forma-de-pago", waiter loop r51): the new method (a transfer also asks its tracking
  * key) and one manager's PIN, which saves it; then what to do with the money, and "Listo". The
@@ -62,11 +86,28 @@ export function ChangeMethodSheet({ order, payment, authority, names, onConfirm,
   const [done, setDone] = useState<TakenMethod | null>(null);
   const tipPaidOut = useTipPaidOut(order, (payment.tip ?? 0) > 0 ? payment.id : null);
   const movements = useMovements();
+  const pos = usePosContext();
+  // the drawer that took the money gives it back: changed only there, while its shift is open
+  const drawer = usePaymentDrawer(pos?.deviceId ?? null);
+  const elsewhere =
+    drawer === undefined
+      ? null
+      : drawer === null
+        ? S.pos.errors.no_open_shift_change
+        : drawer !== payment.shift_id
+          ? S.pos.errors.other_drawer
+          : null;
   const mode = approverMode(authority.managers);
   const referenceOk = method === 'transfer' ? referenceFor('transfer', reference) !== null : true;
   const cardOk =
     method !== 'card' || reference.trim() === '' || referenceFor('card', reference) !== null;
-  const formReady = method !== null && referenceOk && cardOk && tipPaidOut === null;
+  const formReady =
+    method !== null &&
+    referenceOk &&
+    cardOk &&
+    tipPaidOut === null &&
+    drawer !== undefined &&
+    elsewhere === null;
 
   const confirm = useCallback(
     async (who: { id: string }, keys: ChangeMethodCommandInput['authorizer']['keys']) => {
@@ -118,6 +159,11 @@ export function ChangeMethodSheet({ order, payment, authority, names, onConfirm,
           </p>
         ) : (
           <>
+            {elsewhere !== null && (
+              <p className="pos-ticket-error" role="alert" data-testid="change-other-drawer">
+                <span>{elsewhere}</span>
+              </p>
+            )}
             {tipPaidOut !== null && (
               <p className="pos-ticket-error" role="alert" data-testid="change-tip-paid-out">
                 <span>

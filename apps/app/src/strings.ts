@@ -2482,8 +2482,14 @@ export const S = {
       // of a dish of a closed bill is paid from this tablet's drawer, so it needs its open shift.
       no_open_shift_refund: 'Abre turno primero: la devolución sale del cajón de esta caja.',
       // DECISION (proposed, recommended default "cambiar-forma-de-pago", 2026-12-27, #1829): the
-      // new payment goes into this tablet's drawer, so it needs its open shift.
-      no_open_shift_change: 'Abre turno primero: el nuevo cobro entra al cajón de esta caja.',
+      // drawer that took the payment gives it back, so it is changed only there, while its shift
+      // is open; else a manager reopens the bill.
+      no_open_shift_change:
+        'No hay turno abierto: un cobro solo se cambia en el cajón que lo recibió, con su turno abierto. Un gerente puede reabrir la cuenta.',
+      other_drawer:
+        'Ese cobro entró a otro cajón (otra caja o un turno ya cerrado): cámbialo desde esa caja, o un gerente reabre la cuenta.',
+      tip_paid_out:
+        'La propina de ese cobro ya se le pagó al mesero. Para cambiarlo, un gerente reabre la cuenta.',
       same_method: 'Ese cobro ya es de esa forma de pago.',
       change_refunded:
         'A ese cobro ya se le devolvió un platillo: para cambiarlo, un gerente reabre la cuenta.',

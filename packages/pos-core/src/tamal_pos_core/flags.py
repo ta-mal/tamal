@@ -251,10 +251,11 @@ def _order_has_permissions(
             reversal = payment.reversal
             if reversal.reason_code == CHANGE_METHOD_REASON:
                 # #1829 (proposed): "Cambiar forma de pago" is allowed by a manager's PIN,
-                # always: its authorizer needs `pos.void`, whoever is signed in
+                # always: its authorizer needs `pos.void`, and the person signed in `pos.pay`
                 if reversal.authorized_by is None:
                     return False
                 needs.append((Permission.pos_void, reversal.authorized_by, None))
+                needs.append((Permission.pos_pay, reversal.by, None))
             else:
                 needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
     # Cancelling an order nothing came of takes nothing back: no station received a line of

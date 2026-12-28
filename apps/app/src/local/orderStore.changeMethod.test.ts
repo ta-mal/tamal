@@ -1,12 +1,21 @@
-import { centavos, type Permission, type Shift } from '@tamal/api-client';
+import { type CashMovement, centavos, type Permission, type Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys, tipAuthorizationMessage } from '../pin/pinCrypto';
-import { applySnapshot } from './apply';
+import { applyPull, applySnapshot } from './apply';
 import { CHANGE_METHOD_REASON, changedPayments } from './changeMethod';
-import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0, VOID_MANAGER } from './fixtures.testing';
+import {
+  ANA,
+  id,
+  LOCATION_ID,
+  PASTOR,
+  pullOf,
+  snapshotOf,
+  T0,
+  VOID_MANAGER,
+} from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -47,7 +56,11 @@ async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string>
  * A bill of two tacos ($50.00) paid in cash with `tip` (by a person who may allow any tip),
  * closed; `commands` are those of a person holding `permissions` on the same tablet.
  */
-async function closedCash(tip = 500, permissions: Permission[] = WHO.permissions) {
+async function closedCash(
+  tip = 500,
+  permissions: Permission[] = WHO.permissions,
+  method: 'cash' | 'card' = 'cash',
+) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
@@ -73,10 +86,10 @@ async function closedCash(tip = 500, permissions: Permission[] = WHO.permissions
   );
   const order = await payer.pay(open.id, {
     checkId: open.checks[0]?.id ?? '',
-    method: 'cash',
+    method,
     amount: 5000,
     tip,
-    tendered: 5000 + tip,
+    ...(method === 'cash' ? { tendered: 5000 + tip } : {}),
   });
   return { db, commands, order, paymentId: order.payments?.[0]?.id ?? '' };
 }
@@ -116,7 +129,9 @@ describe('Cambiar forma de pago on a closed bill (#1829)', () => {
       replaces_payment_id: paymentId,
       reversal: null,
     });
-    expect(next?.created_at).toBe(old?.reversal?.at);
+    // dated when the guest paid (the old payment's instant); the reversal says when it changed
+    expect(next?.created_at).toBe(old?.created_at);
+    expect(Date.parse(old?.reversal?.at ?? '')).toBeGreaterThan(Date.parse(old?.created_at ?? ''));
     const at = Date.parse(old?.reversal?.at ?? '');
     const message = authorizationMessage(VOID_MANAGER.id, WHO.deviceId, 'reversal', paymentId, at);
     expect(old?.reversal?.authorization_proof).toBe(await hmac(secret, message));
@@ -191,6 +206,50 @@ describe('Cambiar forma de pago on a closed bill (#1829)', () => {
     await expect(
       commands.changePaymentMethod(order.id, paymentId, ask('transfer').input),
     ).rejects.toMatchObject({ code: 'already_reversed' });
+  });
+
+  it('only in the drawer that took the payment, while its shift is open', async () => {
+    const { db, commands, order, paymentId } = await closedCash();
+    // the register opened a new shift since: the old drawer would end over, this one short
+    await applyPull(
+      db,
+      pullOf('2', {
+        shifts: [{ ...SHIFT, id: id(701), opened_at: '2026-12-13T19:00:00Z' }],
+      }),
+    );
+    const keys = keysOf();
+    await expect(
+      commands.changePaymentMethod(order.id, paymentId, {
+        method: 'card',
+        authorizer: { staffId: VOID_MANAGER.id, keys },
+      }),
+    ).rejects.toMatchObject({ code: 'other_drawer' });
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('not when a payout already paid its tip to the waiter', async () => {
+    const { db, commands, order, paymentId } = await closedCash(500, WHO.permissions, 'card');
+    const payout = {
+      id: id(9801),
+      shift_id: SHIFT.id,
+      kind: 'tip_payout',
+      amount: 500,
+      reason_code: 'waiter_card_tips',
+      from_staff_id: ANA.id,
+      covers_payment_ids: [paymentId],
+      created_at: '2026-12-13T18:30:00Z',
+      created_by: id(300),
+      device_id: WHO.deviceId,
+    } as unknown as CashMovement;
+    await applyPull(db, pullOf('2', { cash_movements: [payout] }));
+    const keys = keysOf();
+    await expect(
+      commands.changePaymentMethod(order.id, paymentId, {
+        method: 'cash',
+        authorizer: { staffId: VOID_MANAGER.id, keys },
+      }),
+    ).rejects.toMatchObject({ code: 'tip_paid_out' });
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
   });
 
   it('is for people who may take payments', async () => {

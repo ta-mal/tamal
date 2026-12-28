@@ -80,6 +80,8 @@ import {
   type TakenMethod,
 } from './paymentDocs';
 import { changeNeedsTipProof, changePaymentMethod } from './changeMethod';
+import { allStandingMovements } from './crossHandIns';
+import { tipPaidOutOf } from './tipPayout';
 import { moveLineTo } from './moveLine';
 import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
@@ -2562,6 +2564,11 @@ export function createOrderCommands(
             if (shift === null) {
               throw new PosError('no_open_shift_change', 'no cash shift is open on this tablet');
             }
+            // #1592: a tip a payout already paid would be owed again on the new payment; the
+            // sheet says so before the PIN, and this holds when it had not read it yet
+            if (tipPaidOutOf(order, paymentId, await allStandingMovements(db)) !== null) {
+              throw new PosError('tip_paid_out', 'a payout already paid this payment’s tip');
+            }
             const mayAllowBigTip = hasPermission(who.permissions, 'pos.discount');
             const needsTip = !mayAllowBigTip && changeNeedsTipProof(order, paymentId);
             const asked = {
@@ -2580,6 +2587,7 @@ export function createOrderCommands(
               shift.id,
             );
             if (needsTip) spare.keys = { proofKey: Uint8Array.from(keys.proofKey) };
+            // TODO: #1843 a change_method proof that also signs the new payment's id, method, drawer
             const proof = await proveAuthorization(
               keys,
               staffId,
@@ -2588,17 +2596,18 @@ export function createOrderCommands(
               paymentId,
               actor.now,
             );
-            const tip = (order.payments ?? []).find((p) => p.id === paymentId)?.tip ?? 0;
-            // #858: a big carried tip is allowed by the same PIN, for the new payment's id
+            const old = (order.payments ?? []).find((p) => p.id === paymentId);
+            // #858: a big carried tip is allowed by the same PIN, for the new payment's id at its
+            // `created_at` (the old payment's, as the server checks it)
             const tipProof =
-              spare.keys !== null
+              spare.keys !== null && old !== undefined
                 ? await proveTipAuthorization(
                     spare.keys,
                     staffId,
                     actor.deviceId,
                     asked.newId,
-                    actor.now,
-                    tip,
+                    Date.parse(old.created_at),
+                    old.tip ?? 0,
                   )
                 : undefined;
             return changePaymentMethod(

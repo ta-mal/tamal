@@ -10,12 +10,15 @@ from dataclasses import replace
 
 from change_method_documents import P1, changed, closed_paid
 from pos_documents import CASHIER, CTX, ITEMS, MANAGER, STAFF, WAITER, at, edit, uid
+from test_waiter_sales_1640 import PEOPLE, _round_17, _stored
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.change_method import CHANGE_METHOD_REASON, changed_payments
+from tamal_pos_core.hand_overs import waiter_at
+from tamal_pos_core.waiter_sales import sales_by_waiter
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 
@@ -63,6 +66,12 @@ def test_the_manager_permission_is_the_servers_not_the_tablets() -> None:
     # a waiter may not take the new payment (`pos.pay`)
     waiter = changed(closed, by=WAITER)
     assert SyncFlag.permission_missing in flags_of(waiter, closed)
+    # the person signed in needs `pos.pay` even when the new payment never arrived
+    back = p.PaymentReversal(
+        at=at(20), by=WAITER, authorized_by=MANAGER, reason_code=CHANGE_METHOD_REASON
+    )
+    half = edit(closed, 20, payments=[closed.payments[0].model_copy(update={"reversal": back})])
+    assert SyncFlag.permission_missing in flags_of(half, closed)
     # the manager's own PIN, signed in herself, is fine
     assert flags_of(changed(closed, by=MANAGER, authorized_by=MANAGER), closed) == []
 
@@ -75,7 +84,10 @@ def test_anything_short_of_a_whole_change_is_a_reversal_on_a_closed_bill() -> No
     later = changed(closed, created_at=at(25))
     someone_else = changed(closed, created_by=MANAGER)
     plain_reason = changed(closed, reason="customer_changed")
-    for doc in (other_tip, other_amount, same_method, later, someone_else, plain_reason):
+    # another drawer: the one that took the cash would end over and the other short
+    other_drawer = changed(closed, into=uid(8, 2))
+    cases = (other_tip, other_amount, same_method, later, someone_else, plain_reason, other_drawer)
+    for doc in cases:
         assert changed_payments(doc) == frozenset()
         assert SyncFlag.sync_conflict in flags_of(doc, closed)
     # the reversal alone, the new payment lost: the bill owes again and stood closed
@@ -84,6 +96,25 @@ def test_anything_short_of_a_whole_change_is_a_reversal_on_a_closed_bill() -> No
     )
     alone = edit(closed, 20, payments=[closed.payments[0].model_copy(update={"reversal": back})])
     assert SyncFlag.sync_conflict in flags_of(alone, closed)
+
+
+def test_the_tip_and_sale_stay_with_the_waiter_who_held_the_table_when_the_guest_paid() -> None:
+    # round 17 (#1640): Ana's card half with its tip at 10, the table to Beto at 20, Beto's cash
+    # half at 30, closed at 31. At 40 the cashier changes Ana's card to cash: still Ana's.
+    anas, betos = _round_17()
+    held = _stored(anas, betos)
+    before = sales_by_waiter(held)
+    card = held.payments[0]
+    after = changed(held, card.id, t=40, method="cash")
+    merged = merge_order(held, after, replace(KNOWS, staff={**STAFF, **PEOPLE}))
+    # (the waiters' own payments lack `pos.pay` in this round's people: flagged before too)
+    assert merged.document is not None and set(merged.result.flags) <= set(held.flags)
+    assert SyncFlag.sync_conflict not in merged.result.flags
+    doc = merged.document
+    (new,) = [x for x in doc.payments if x.replaces_payment_id == card.id]
+    assert new.created_at == card.created_at
+    assert waiter_at(doc, new.created_at) == waiter_at(doc, card.created_at)
+    assert sales_by_waiter(doc) == before
 
 
 def test_two_devices_in_either_order_end_the_same() -> None:

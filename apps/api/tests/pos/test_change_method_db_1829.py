@@ -82,7 +82,7 @@ def _changed(
                 method=p.PaymentMethod.card,
                 amount=old.amount,
                 tip=old.tip,
-                created_at=at(t),
+                created_at=old.created_at,
                 created_by=by,
                 device_id=device,
                 replaces_payment_id=old.id,
@@ -92,10 +92,15 @@ def _changed(
 
 
 def _push(
-    day: Day, device: UUID, order: p.Order, *who: UUID, shifts: tuple[p.Shift, ...] = ()
+    day: Day,
+    device: UUID,
+    order: p.Order,
+    *who: UUID,
+    shifts: tuple[p.Shift, ...] = (),
+    start: float = -5,
 ) -> PushResult:
     rig = day.rig
-    sessions = [rig.session(device, w, at(-5)) for w in who]
+    sessions = [rig.session(device, w, at(start)) for w in who]
     answer = rig.push(device, orders=[order], shifts=shifts, sessions=sessions, sent=SENT)
     (result,) = [r for r in answer.results if r.id == order.id]
     assert isinstance(result, PushResult) and result.code is None, result
@@ -134,6 +139,26 @@ def test_a_change_with_the_managers_pin_is_stored_clean_and_moves_the_money(day:
     assert report.expected_cash == FLOAT
     (card,) = [m for m in report.by_method if m.method == p.PaymentMethod.card]
     assert (card.amount, card.tips) == (PRICE, TIP)
+
+
+def test_a_manager_signed_in_later_changes_it_clean_dated_when_the_guest_paid(
+    day: Day,
+) -> None:
+    # the new payment is dated the old one's instant (minute 20), before the manager's PIN
+    # session (from minute 85): her session stands behind it at the reversal's `at`, not at 20
+    rig, device, cashier, manager = day.rig, day.centro, day.cashier, day.rig.person("manager")
+    shift = _open(day)
+    bill = _bill(rig, device, cashier, shift.id)
+    _push(day, device, bill, cashier, shifts=(shift,))
+    later = 90
+    change = _changed(rig, bill, device, manager, manager, shift.id, t=later)
+    result = _push(day, device, change, manager, start=later - 5)
+    assert _flags(result) == set(), result
+    stored = rig.stored(bill.id)
+    assert stored is not None
+    (new,) = [x for x in stored.payments if x.replaces_payment_id is not None]
+    assert new.created_at == bill.payments[0].created_at
+    assert _report(day, shift).expected_cash == FLOAT
 
 
 def test_a_change_no_manager_allowed_is_stored_and_flagged(day: Day) -> None:

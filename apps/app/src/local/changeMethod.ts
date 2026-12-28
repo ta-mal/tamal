@@ -5,10 +5,12 @@ import { isBigTipOn, referenceFor, type TakenMethod } from './paymentDocs';
 
 /**
  * #1829 (proposed, recommended default "cambiar-forma-de-pago", waiter loop r51): "Cambiar forma
- * de pago" on a closed bill, with one manager's PIN and no reopening. Two facts at one instant,
- * nothing rewritten (contract section 5.15): the payment's reversal (reason `change_method`, the
- * manager in `authorized_by`) and a new payment of the same check, amount and tip with another
- * method, naming the one it replaces (`replaces_payment_id`). The rules are the server's
+ * de pago" on a closed bill, with one manager's PIN and no reopening. Two facts, nothing rewritten
+ * (contract section 5.15): the payment's reversal (reason `change_method`, the manager in
+ * `authorized_by`; its `at` and `by` say when and who) and a new payment of the same check, amount,
+ * tip and drawer with another method, naming the one it replaces (`replaces_payment_id`) and dated
+ * its `created_at` (the guest paid then: the day, the waiter's tip and sale stay as they were).
+ * The rules are the server's
  * (`tamal_pos_core.change_method`), read the same here; shared vectors `change_method.json`.
  */
 export const CHANGE_METHOD_REASON = 'change_method';
@@ -18,9 +20,10 @@ export const CHANGE_TO: readonly TakenMethod[] = ['card', 'transfer', 'cash'];
 
 /**
  * The payments of `order` changed to another method by a whole change, each with the payment that
- * replaced it: a payment names it (`replaces_payment_id`) with the same check, amount and tip and
- * another method (neither a QR payment), dated its reversal's `at` and taken by its `by`, and that
- * reversal has the reason `change_method`. The server's `changed_payments`, the same pairs.
+ * replaced it: a payment names it (`replaces_payment_id`) with the same check, amount, tip and
+ * drawer (`shift_id`) and another method (neither a QR payment), dated the same millisecond as it
+ * and taken by its reversal's `by`, and that reversal has the reason `change_method`. The server's
+ * `changed_payments`, the same pairs.
  */
 export function changedPayments(order: Order): ReadonlyMap<string, Payment> {
   const payments = order.payments ?? [];
@@ -32,9 +35,9 @@ export function changedPayments(order: Order): ReadonlyMap<string, Payment> {
     const back = old.reversal;
     if (back?.reason_code !== CHANGE_METHOD_REASON) continue;
     if (next.check_id !== old.check_id || next.amount !== old.amount) continue;
-    if ((next.tip ?? 0) !== (old.tip ?? 0)) continue;
+    if ((next.tip ?? 0) !== (old.tip ?? 0) || next.shift_id !== old.shift_id) continue;
     if (next.method === old.method || next.method === 'qr' || old.method === 'qr') continue;
-    if (Date.parse(next.created_at) !== Date.parse(back.at) || next.created_by !== back.by)
+    if (Date.parse(next.created_at) !== Date.parse(old.created_at) || next.created_by !== back.by)
       continue;
     // two whole changes of one payment (two tablets offline): the first by id names it, as a
     // reading; the server flags the bill paid twice either way
@@ -93,9 +96,11 @@ export interface ChangeMethodInput {
 }
 
 /**
- * The closed order with `paymentId` changed to `input.method`: its reversal and the new payment
- * at one instant, into this tablet's drawer (`shiftId`). It stays closed. Cash carries the money
- * as handed over (`tendered` = amount + tip, no change). A `PosError` says what to fix.
+ * The closed order with `paymentId` changed to `input.method`: its reversal now and the new
+ * payment, dated the old one's `created_at`, into the same drawer, which must be the one this
+ * tablet pays into now (`shiftId`): the drawer that took the money gives it back, so no drawer
+ * ends over and another short. It stays closed. Cash carries the money as handed over (`tendered`
+ * = amount + tip, no change). A `PosError` says what to fix.
  */
 export function changePaymentMethod(
   order: Order,
@@ -112,6 +117,9 @@ export function changePaymentMethod(
   if (why !== null) throw new PosError(why, `payment ${paymentId} cannot change its method`);
   if (input.method === old.method) {
     throw new PosError('same_method', `payment ${paymentId} is already ${old.method}`);
+  }
+  if (old.shift_id !== shiftId) {
+    throw new PosError('other_drawer', `payment ${paymentId} is in another drawer`);
   }
   if (input.authorizedBy === '' || input.authorizationProof === '') {
     throw new PosError(
@@ -150,7 +158,7 @@ export function changePaymentMethod(
   const next = {
     id: input.newId ?? uuidv7(actor.now),
     check_id: old.check_id,
-    shift_id: shiftId,
+    shift_id: old.shift_id,
     method: input.method,
     amount: old.amount,
     tip,
@@ -163,7 +171,7 @@ export function changePaymentMethod(
     reference,
     ...(cash && input.atTable === true ? { at_table: true } : {}),
     replaces_payment_id: old.id,
-    created_at: at,
+    created_at: old.created_at,
     created_by: actor.by,
     device_id: actor.deviceId,
     reversal: null,

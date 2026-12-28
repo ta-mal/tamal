@@ -40,6 +40,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
+from tamal_pos_core.change_method import changed_payments
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
 
@@ -173,25 +174,37 @@ def new_acts_of_order(
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
+    # #1829 (proposed): the new payment of a whole "Cambiar forma de pago" is dated the payment
+    # it replaces (the guest paid then), but was taken when the reversal was: its person's PIN
+    # session is looked up at the reversal's `at`, which the reversal's own act checks too
+    changed = changed_payments(pushed)
+    pushed_by_id = {p.id: p for p in pushed.payments}
+    taken_at: dict[UUID, dt.datetime] = {}
+    for p in pushed.payments:
+        old = pushed_by_id.get(p.replaces_payment_id) if p.replaces_payment_id in changed else None
+        if old is not None and old.reversal is not None:
+            taken_at[p.id] = old.reversal.at
     for payment in pushed.payments:
         before = had_payments.get(payment.id)
+        when = taken_at.get(payment.id, payment.created_at)
         if before is None and payment.tip_approval is not None:
             # #858 (proposed): the manager's PIN for this payment's big tip, typed when the
-            # payment was taken and signing the tip.
+            # payment was taken and signing the tip (at the payment's `created_at`).
             tipped = payment.tip_approval
             acts.append(
                 Act(
                     payment.created_by,
-                    payment.created_at,
+                    when,
                     tipped.authorized_by,
                     tipped.authorization_proof,
                     "tip",
                     payment.id,
                     payment.tip,
+                    signed_at=None if when == payment.created_at else payment.created_at,
                 )
             )
         elif before is None:
-            acts.append(Act(payment.created_by, payment.created_at))
+            acts.append(Act(payment.created_by, when))
         if payment.reversal is not None and (before is None or before.reversal is None):
             back = payment.reversal
             # #879: a manager's refund of a QR payment is signed with its own subject, so no

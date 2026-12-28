@@ -54,8 +54,8 @@ def changed(
     **new: Any,
 ) -> p.Order:
     """`doc` with `paid` changed to `method` at second `t` on `device`: its reversal and the new
-    payment `uid(6, n, device)` into `into` (the old one's drawer when None); `new` overrides
-    fields of the new payment."""
+    payment `uid(6, n, device)` into `into` (the old one's drawer when None), dated the old one's
+    `created_at`; `new` overrides fields of the new payment."""
     old = next(x for x in doc.payments if x.id == paid)
     back = p.PaymentReversal(
         at=at(t), by=by, authorized_by=authorized_by, reason_code=reason,
@@ -68,7 +68,7 @@ def changed(
         "method": p.PaymentMethod(method),
         "amount": old.amount,
         "tip": old.tip,
-        "created_at": at(t),
+        "created_at": old.created_at,
         "created_by": by,
         "device_id": UUID(int=20 + device),
         "replaces_payment_id": old.id,
