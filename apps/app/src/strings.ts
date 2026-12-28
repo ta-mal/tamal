@@ -557,6 +557,15 @@ export const S = {
       // one-tap "Unir". New Spanish: "2 cuentas", "Mesa 6 tiene 2 cuentas", "Unir", "La otra tablet las
       // unirá.", the failure.
       accounts: (n: number) => `${n} cuentas`,
+      // DECISION (proposed, recommended default, waiter loop r52, TM-1830; design addition, ERMO to
+      // confirm): a table whose bill was joined into another table's is not "Libre". Its tile says
+      // "Unida a Mesa 5" (occupied style) and opens Mesa 5's order; Mesa 5's tile reads "Mesa 5 + 6".
+      // An order another tablet opened on the joined table before it knew shows "Mesa unida a
+      // Mesa 5 · revisar", so a manager merges or moves it. New Spanish: "Unida a Mesa 5",
+      // "5 + 6", "Mesa unida a Mesa 5 · revisar".
+      unitedTo: (label: string) => `Unida a Mesa ${label}`,
+      alsoHolds: (labels: readonly string[]) => labels.map((label) => ` + ${label}`).join(''),
+      joinedReview: (label: string) => `Mesa unida a Mesa ${label} · revisar`,
       twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
       // DECISION (proposed, recommended default, 2026-12-21, #1283): both tablets say it when the
       // bills of a table were joined. New Spanish: "Mesa 5 tenía 2 cuentas: se unieron en una.",
