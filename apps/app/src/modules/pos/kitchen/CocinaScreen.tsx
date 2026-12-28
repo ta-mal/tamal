@@ -1,5 +1,5 @@
 import { hasPermission } from '@tamal/api-client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fireClock, heldOrders, pickupClock } from '../../../local/pickupView';
 import { onServerClock } from '../../../local/serverClock';
 import { clockOf } from '../order/clock';
@@ -20,12 +20,14 @@ import { CocinaTicket, tappable } from './CocinaTicket';
 import {
   dishKey,
   type Held,
-  keptHeld,
+  hiddenKeys,
   keptToggles,
+  overHeld,
+  readHeld,
   readToggles,
-  savedHeld,
   savedToggle,
   type Toggle,
+  writtenReadyId,
 } from './cocinaTaps';
 import { K } from './kitchenStrings';
 import { KitchenSoldOut } from './KitchenSoldOut';
@@ -84,8 +86,8 @@ export function CocinaScreen() {
   const now = useNow();
   const [picked, setPicked] = useState<string | null>(remembered);
   const [error, setError] = useState<string | null>(null);
-  // #1425: "Listo" hides the ticket at once but saves only after UNDO_MS, so a tap on the wrong
-  // ticket is taken back with "Deshacer". Leaving the screen saves what is waiting.
+  // #1425, #1762: "Listo" is written on the tablet at the tap, then hides the ticket and shows
+  // "Deshacer" for UNDO_MS; "Deshacer" adds the recall that takes it back.
   const [held, setHeld] = useState<readonly Held[]>([]);
   const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
   // #1658: "Listas" open in place of the pending tickets, what is being sent back, and the toast.
@@ -95,45 +97,21 @@ export function CocinaScreen() {
   // #1712: dishes tapped, by `dishKey`, with the state they were tapped to; `saved` once the save
   // is done and the orders were not read again since the tap (the next read clears it).
   const [toggled, setToggled] = useState<ReadonlyMap<string, Toggle>>(() => new Map());
-  const timers = useRef(new Map<string, { timer: number; ticket: KitchenTicketView }>());
-  const commandsRef = useRef(commands);
-  commandsRef.current = commands;
-  const ticketsRef = useRef<readonly KitchenTicketView[]>([]);
+  // #1762: the end of each written "Listo"'s "Deshacer" time, by ticket; the tickets whose
+  // "Listo" is being written; the screen is still up. A "Listo" on a ticket in either writes
+  // nothing, so "Deshacer" always takes back the only one this screen wrote.
+  const timers = useRef(new Map<string, number>());
+  const writing = useRef(new Set<string>());
+  const alive = useRef(true);
   const ordersRef = useRef<unknown>(null);
 
-  const commit = useCallback(async (ticket: KitchenTicketView) => {
-    try {
-      await commandsRef.current?.markKitchenReady(
-        ticket.orderId,
-        ticket.stationId,
-        ticket.lineIds,
-        ticket.remakeIds,
-      );
-      // Saved: it stays hidden until the list itself no longer has it (no flicker back), unless
-      // the list already shows it with a dish this "Listo" did not name (#1712: another screen
-      // sent one back meanwhile).
-      const listed = ticketsRef.current;
-      setHeld((all) => savedHeld(all, ticket, listed));
-    } catch {
-      setError(K.failed);
-      setHeld((all) => all.filter((h) => h.ticket.key !== ticket.key));
-    }
-  }, []);
   useEffect(() => {
+    alive.current = true;
     const waiting = timers.current;
     return () => {
-      for (const { timer, ticket } of waiting.values()) {
-        window.clearTimeout(timer);
-        // The screen is gone: a failed save leaves the ticket on the wall at the next load.
-        void Promise.resolve(
-          commandsRef.current?.markKitchenReady(
-            ticket.orderId,
-            ticket.stationId,
-            ticket.lineIds,
-            ticket.remakeIds,
-          ),
-        ).catch(() => undefined);
-      }
+      // Every "Listo" is written at its tap: only the "Deshacer" times end with the screen.
+      alive.current = false;
+      for (const timer of waiting.values()) window.clearTimeout(timer);
       waiting.clear();
     };
   }, []);
@@ -161,7 +139,6 @@ export function CocinaScreen() {
           ),
     [orders, stations, station, now, kitchen, weightItems, soldOutItems, serverNow],
   );
-  ticketsRef.current = tickets;
   ordersRef.current = orders;
   const scheduled = useMemo(
     () => (orders === null ? [] : heldOrders(orders, serverNow)),
@@ -195,10 +172,6 @@ export function CocinaScreen() {
   }, [recalled]);
 
   useEffect(() => {
-    setHeld((all) => {
-      const keep = keptHeld(all, tickets);
-      return keep.length === all.length ? all : keep;
-    });
     // #1712: a dish tap shows its new state until the list itself reads it (or the ticket left).
     setToggled((all) => {
       const keep = keptToggles(all, tickets);
@@ -207,26 +180,60 @@ export function CocinaScreen() {
   }, [tickets]);
   // #1712: once its save is done, a tap shows the list's own state at the next read of the
   // orders, even when another screen's fact keeps the list from showing what was tapped.
+  // #1762: a written "Listo" likewise stops hiding its ticket at that read.
   // TODO: #1716 clear saved taps when that read fails (`failed`), or the dish stays blocked.
   useEffect(() => {
     setToggled((all) => {
       const keep = readToggles(all);
       return keep.size === all.size ? all : keep;
     });
+    setHeld(readHeld);
   }, [orders]);
 
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
   if (stations.length === 0) return <p className="hint">{K.noStations}</p>;
   if (orders === null || station === undefined) return <p role="status">{K.loading}</p>;
 
-  function ready(ticket: KitchenTicketView) {
+  // #1762: "Listo" is written on the tablet first (it waits to be pushed like any order change),
+  // so a tablet that closes, reloads or dies right after the tap keeps it; only once it is
+  // written does the ticket hide and "Deshacer" show. It stays hidden until the orders are read
+  // again (no flicker back); then the list is the truth (#1712: another screen may have sent a
+  // dish back meanwhile).
+  async function ready(ticket: KitchenTicketView) {
+    if (writing.current.has(ticket.key) || timers.current.has(ticket.key)) return;
     setError(null);
-    setHeld((all) => [...all, { ticket, title: orderTitle(ticket.order), saved: false }]);
+    writing.current.add(ticket.key);
+    const readAtTap = ordersRef.current;
+    let eventId: string | null;
+    try {
+      if (commands === null) throw new Error('no order commands');
+      const order = await commands.markKitchenReady(
+        ticket.orderId,
+        ticket.stationId,
+        ticket.lineIds,
+        ticket.remakeIds,
+      );
+      eventId = writtenReadyId(order, ticket.stationId);
+    } catch {
+      setError(K.failed);
+      return;
+    } finally {
+      writing.current.delete(ticket.key);
+    }
+    if (!alive.current) return;
+    const title = orderTitle(ticket.order);
+    // Read again since the tap: the list already has the "Listo" (as `savedToggle`).
+    const read = ordersRef.current !== readAtTap;
+    setHeld((all) => [
+      ...all.filter((h) => h.ticket.key !== ticket.key),
+      { ticket, title, over: false, read, eventId },
+    ]);
+    // Set in the same turn as `writing` was cleared: no tap falls in between.
     const timer = window.setTimeout(() => {
       timers.current.delete(ticket.key);
-      void commit(ticket);
+      setHeld((all) => overHeld(all, ticket.key));
     }, UNDO_MS);
-    timers.current.set(ticket.key, { timer, ticket });
+    timers.current.set(ticket.key, timer);
   }
 
   // #1547: "Revisado" saves at once (no undo: it only says the kitchen saw the allergy, and a
@@ -251,13 +258,12 @@ export function CocinaScreen() {
   async function recall(row: ReadyTicketView) {
     setError(null);
     setRecalling((all) => new Set(all).add(row.key));
-    // A "Listo" of this screen on the same ticket still in its "Deshacer" time (another screen's
-    // cleared it first) is cancelled before the save, so it can't land after the recall unnamed by
-    // it; if the save fails the ticket stays in Listas by that other screen's "Listo".
-    undo(row.key);
+    // #1762: a "Listo" of this screen on the same ticket still in its "Deshacer" time is already
+    // written: its "Deshacer" ends and the recall names it too, even before the list read it.
+    const mine = endUndo(row.key);
     try {
       if (commands === null) throw new Error('no order commands');
-      await commands.recallKitchenReady(row.orderId, row.stationId, row.eventIds);
+      await commands.recallKitchenReady(row.orderId, row.stationId, withMine(row.eventIds, mine));
       // One saved and held hidden must not keep the ticket hidden now that it is back.
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
       setRecalled(K.recalled(orderTitle(row.order)));
@@ -283,7 +289,7 @@ export function CocinaScreen() {
     const doneOf = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
     const left = ticket.lines.filter((l) => tappable(l) && !doneOf(l));
     if (!line.done && left.length === 1 && left[0]?.id === line.id) {
-      ready(ticket);
+      void ready(ticket);
       return;
     }
     setError(null);
@@ -313,10 +319,11 @@ export function CocinaScreen() {
   async function recallDish(row: ReadyTicketView, line: KitchenLineView) {
     setError(null);
     setRecalling((all) => new Set(all).add(row.key));
-    undo(row.key);
+    const mine = endUndo(row.key);
     try {
       if (commands === null) throw new Error('no order commands');
-      await commands.recallKitchenDish(row.orderId, row.stationId, line.id, line.doneBy);
+      const named = withMine(line.doneBy, mine);
+      await commands.recallKitchenDish(row.orderId, row.stationId, line.id, named);
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
       setRecalled(K.dishRecalled(`${line.qty} ${line.name}`, orderTitle(row.order)));
       setListasOpen(false);
@@ -331,15 +338,36 @@ export function CocinaScreen() {
     }
   }
 
-  function undo(key: string) {
-    const waiting = timers.current.get(key);
-    if (waiting === undefined) return;
-    window.clearTimeout(waiting.timer);
+  /** Ends a ticket's "Deshacer" here and hands back its "Listo" (null: none was showing). */
+  function endUndo(key: string): Held | null {
+    const timer = timers.current.get(key);
+    if (timer === undefined) return null;
+    window.clearTimeout(timer);
     timers.current.delete(key);
     setHeld((all) => all.filter((h) => h.ticket.key !== key));
+    return held.find((h) => h.ticket.key === key) ?? null;
   }
 
-  const heldKeys = new Set(held.map((h) => h.ticket.key));
+  /** The "Listo" events a recall names, with this screen's own one when it has its id. */
+  function withMine(eventIds: readonly string[], mine: Held | null): readonly string[] {
+    const id = mine?.eventId ?? null;
+    return id === null || eventIds.includes(id) ? eventIds : [...eventIds, id];
+  }
+
+  // #1762: "Deshacer" takes back a "Listo" already written: it adds the `kitchen_recalled` naming
+  // it, as "Volver a cocina" does, and the ticket shows again once the list reads it.
+  async function undo(key: string) {
+    const mine = endUndo(key);
+    if (mine === null) return;
+    try {
+      if (commands === null || mine.eventId === null) throw new Error('nothing to take back');
+      await commands.recallKitchenReady(mine.ticket.orderId, mine.ticket.stationId, [mine.eventId]);
+    } catch {
+      setError(K.undoFailed);
+    }
+  }
+
+  const heldKeys = hiddenKeys(held);
   const shown = tickets.filter((t) => !heldKeys.has(t.key));
 
   return (
@@ -390,7 +418,7 @@ export function CocinaScreen() {
           </p>
         )}
         {held
-          .filter((h) => !h.saved)
+          .filter((h) => !h.over)
           .map((h) => (
             <p key={h.ticket.key} className="cocina-undo" role="status">
               <span>{K.readyDone(h.title)}</span>
@@ -398,7 +426,7 @@ export function CocinaScreen() {
                 type="button"
                 className="cocina-undo-button"
                 onClick={() => {
-                  undo(h.ticket.key);
+                  void undo(h.ticket.key);
                 }}
               >
                 {K.undo}
@@ -488,7 +516,7 @@ export function CocinaScreen() {
                   void dish(ticket, line);
                 }}
                 onReady={() => {
-                  ready(ticket);
+                  void ready(ticket);
                 }}
                 onCheck={() => {
                   void check(ticket);
