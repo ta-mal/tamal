@@ -259,11 +259,16 @@ function TileBody({
   return (
     <>
       <span className="pos-table-head">
-        <span className="pos-table-label">
-          <span className="pos-sr">{S.pos.floor.tableWord} </span>
-          {holds === undefined
-            ? table.label
-            : S.pos.floor.holdsTables([table.label, ...holds.map((each) => each.label)])}
+        <span className="pos-table-title">
+          <span className="pos-table-label">
+            <span className="pos-sr">{S.pos.floor.tableWord} </span>
+            {table.label}
+          </span>
+          {holds !== undefined && (
+            <span className="pos-table-also" data-testid="tile-holds">
+              {S.pos.floor.alsoHolds(holds.map((each) => each.label))}
+            </span>
+          )}
         </span>
         {!joined && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>}
       </span>

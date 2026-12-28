@@ -534,7 +534,7 @@ export const S = {
       // Mesa 5 · revisar", so a manager merges or moves it. New Spanish: "Unida a Mesa 5",
       // "5 + 6", "Mesa unida a Mesa 5 · revisar".
       unitedTo: (label: string) => `Unida a Mesa ${label}`,
-      holdsTables: (labels: readonly string[]) => labels.join(' + '),
+      alsoHolds: (labels: readonly string[]) => labels.map((label) => ` + ${label}`).join(''),
       joinedReview: (label: string) => `Mesa unida a Mesa ${label} · revisar`,
       twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
       // DECISION (proposed, recommended default, 2026-12-21, #1283): both tablets say it when the

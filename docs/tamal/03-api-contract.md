@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.186.0** (`API_VERSION` 0.186.0; v0.186.0, 2026-12-27, #1737, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.194.0** (`API_VERSION` 0.194.0; v0.194.0, 2026-12-28, #1830, proposed, recommended
+default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
+stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
+flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
+held; migration `20261228100000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.187.0 to 0.193.0 are
+claimed by open PRs #1803, #1799, #1814, #1821 and #1808, #1823, #1825 and #1782, and #1833, so this takes 0.194.0;
+v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
 payment stands on the dish's checks nor on the one it goes to: the line's `check` fact (`check_id`, `share_check_ids` emptied,
@@ -1817,6 +1823,24 @@ The details:
    it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
+
+2g. **A joined table stays taken** (v0.194.0, proposed, recommended default, #1830, waiter loop
+   r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
+   but the table is still occupied while the bill that took it in is open: the tablets show it
+   "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
+   joined bill held in `data.from_table_ids` (its own table first, then those it had taken in;
+   canonical ids; an older join has none, and a tablet reads the joined bill's table when it still
+   holds it). When a push brings an order that is open, on such a table (as the server holds the
+   joins: `PushContext.joined_tables`, from `app.pos_push_context` rows of kind `joined_table`:
+   the table, the holding bill and the joined bill's `cancelled_at`, the earliest when two
+   bills took one table), not the holding bill, not itself joined away, and opened after the
+   join, the server stores it as sent and flags it `sync_conflict` (`tamal_pos_core.joined_table`),
+   never refusing it: a tablet that had not heard of the join seated a party on a table
+   somebody holds, and a manager merges or moves the order (the tile says "Mesa unida a Mesa 5 ·
+   revisar"). It is worked out again on every push, so it goes when the order is joined, moved,
+   closed or cancelled, or when the holding bill closes. An order opened before the join (two
+   tablets at once) is not flagged. No field changes; migration
+   `20261228100000_pos_push_context_joined_tables.sql`; minimum app unchanged.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
