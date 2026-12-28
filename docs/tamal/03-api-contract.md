@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.236.0** (`API_VERSION` 0.236.0; v0.236.0, 2026-12-27, #1824, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.242.0** (`API_VERSION` 0.242.0; v0.242.0, 2026-12-27, #1824, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
@@ -14,9 +14,15 @@ arrival on any number of devices ends the same; shared vectors `packages/api-con
 expected cash counts them, and a receiving drawer never gives back more than its expected cash says it took in. It replaces #1485's rule for cash reversed on the drawer's register before a receipt
 (paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
-$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.49.0
+$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.51.0
 (an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.41.0 is #1775's, below, and open PRs claim
-up to 0.48.0); 0.222.0 (#1775) is on main and open PRs claim versions up to 0.235.0;
+up to 0.50.0); 0.223.0 (#1830) is on main and open PRs claim versions up to 0.241.0;
+v0.223.0, 2026-12-28, #1830, proposed, recommended
+default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
+stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
+flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
+held; migration `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.211.0 is on main and
+open PRs claim up to 0.222.0 (#1885, #1858, #1783, #1848, #1841, #1861, #1782, #1833 and #1846 among them), so this takes 0.223.0;
 v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
 `change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
@@ -1882,6 +1888,26 @@ The details:
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
 
+2g. **A joined table stays taken** (v0.223.0, proposed, recommended default, #1830, waiter loop
+   r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
+   but the table is still occupied while the bill that took it in is open: the tablets show it
+   "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
+   joined bill held in `data.from_table_ids` (its own table first, then those it had taken in;
+   canonical ids; an older join has none, and a tablet reads the joined bill's table when it still
+   holds it). When a push brings an order that is open, on such a table (as the server holds the
+   joins: `PushContext.joined_tables`, from `app.pos_push_context` rows of kind `joined_table`:
+   the table, the holding bill and the joined bill's `cancelled_at`, the earliest when two
+   bills took one table; the holding bill is the open one a chain of joins ends at, at most 20
+   joins), not the holding bill, not itself joined away, and opened after the join (or up to the
+   clock tolerance before it: two tablets' clocks are compared), the server stores it as sent
+   and flags it `sync_conflict` (`tamal_pos_core.joined_table`), never refusing it: a tablet that
+   had not heard of the join seated a party on a table somebody holds, and a manager merges or
+   moves the order (the tile says "Mesa unida a Mesa 5 · revisar"). It is worked out again each
+   time that order is pushed, so it goes at its next push after it is joined, moved, closed or
+   cancelled, or after the holding bill closes. An order opened well before the join (two
+   tablets at once) is not flagged. No field changes; migration
+   `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged.
+
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -2579,7 +2605,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.235.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.236.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.241.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.242.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2591,7 +2617,7 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.236.0
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.242.0
 (#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
 if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
