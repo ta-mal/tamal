@@ -1,6 +1,7 @@
 import type { Order } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, requireOpen, saved } from './orderDocs';
+import { activeQrCheckouts } from './qrPay';
 
 /**
  * #1854 (proposed, recommended default "cerrar-en-cero", waiter loop r58): a bill its discounts
@@ -35,6 +36,12 @@ export function closeAtZero(order: Order, actor: Actor): Order {
   requireOpen(order);
   if (!canCloseAtZero(order)) {
     throw new PosError('not_free', `order ${order.folio} is not free: it is charged, or empty`);
+  }
+  // A guest paying by QR (#880) holds money the close would leave on a closed bill nobody sees,
+  // as `closeIfPaid` and `cancelOrder` refuse too. Kept out of `canCloseAtZero` (the shared rule):
+  // the hold is a fact of the moment, read on the server's clock.
+  if (activeQrCheckouts(order, actor.now).length > 0) {
+    throw new PosError('qr_in_progress', `order ${order.folio} has a guest paying by QR`);
   }
   const at = instantOf(actor.now);
   const lineIds = (order.lines ?? []).filter(counts).map((l) => l.id);

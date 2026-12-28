@@ -1,9 +1,10 @@
-import type { Permission, PosStaff, Station } from '@tamal/api-client';
+import type { Order, Permission, PosStaff, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
+import { canCloseAtZero, closeAtZero } from './closeAtZero';
 import { ANA, GRINGA, id, LOCATION_ID, shiftOf, snapshotOf } from './fixtures.testing';
 import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
@@ -107,6 +108,42 @@ describe('Cerrar cuenta · $0.00 (#1854)', () => {
     const err = await commands.closeAtZero(order.id).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PosError);
     expect((err as PosError).code).toBe('not_free');
+  });
+
+  it('a guest paying by QR holds the close: their hold could still capture', async () => {
+    const { commands, order } = await tablet(['pos.sell', 'pos.pay', 'pos.discount']);
+    const free = await commands.discountOrder(order.id, STAFF_MEAL);
+    const now = Date.parse('2026-12-14T18:01:00Z');
+    const paying: Order = {
+      ...free,
+      events: [
+        ...(free.events ?? []),
+        {
+          id: id(5100),
+          kind: 'qr_checkout_started',
+          at: new Date(now - 60_000).toISOString(),
+          by: LAURA.id,
+          device_id: id(5101),
+          data: {
+            checkout_id: id(5102),
+            check_id: free.checks[0]?.id ?? '',
+            amount: 34000,
+            tip: 0,
+            hold_until: new Date(now + 600_000).toISOString(),
+          },
+        },
+      ],
+    };
+    expect(canCloseAtZero(paying)).toBe(true);
+    const actor = { by: LAURA.id, deviceId: id(900), now };
+    expect(() => closeAtZero(paying, actor)).toThrow(PosError);
+    try {
+      closeAtZero(paying, actor);
+    } catch (failure: unknown) {
+      expect((failure as PosError).code).toBe('qr_in_progress');
+    }
+    // once the hold has passed, the bill closes
+    expect(closeAtZero(paying, { ...actor, now: now + 700_000 }).status).toBe('closed');
   });
 
   it('needs a person who may take payments, like Cobrar', async () => {

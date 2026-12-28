@@ -57,11 +57,14 @@ def zero_close_lines(event: OrderEvent) -> frozenset[UUID] | None:
         return None
     seen: set[UUID] = set()
     for entry in raw:
-        if isinstance(entry, str):
-            try:
-                seen.add(UUID(entry))
-            except ValueError:
-                continue
+        if not isinstance(entry, str):
+            continue
+        try:
+            named = UUID(entry)
+        except ValueError:
+            continue
+        if str(named) == entry:  # the canonical form only, as `remakes` reads its ids
+            seen.add(named)
     return frozenset(seen)
 
 
@@ -75,9 +78,14 @@ def missed_by_zero_close(order: Order) -> bool:
     close of the order: a person looks (`sync_conflict`)."""
     if order.status is not OrderStatus.closed or _paid(order):
         return False
-    seen: set[UUID] = set()
-    for event in order.events:
-        named = zero_close_lines(event)
-        if named is not None:
-            seen |= named
+    lists = {named for event in order.events if (named := zero_close_lines(event)) is not None}
+    # More different lists than closings: two $0.00 closes with no reopening between them saw
+    # different dishes (a second close naming a dish added after the first). Two tablets that
+    # close the same bill name the same dishes; a reopening and a new close may name more.
+    # Counts, never clocks, so any order of arrival reads the same. A tampered tablet can still
+    # name a dish it has yet to add in its one close: its limit is the PIN the 100 % needed.
+    reopenings = sum(1 for event in order.events if event.kind is OrderEventKind.reopened)
+    if len(lists) > reopenings + 1:
+        return True
+    seen: set[UUID] = set().union(*lists)
     return any(counts(line) and line.id not in seen for line in order.lines)

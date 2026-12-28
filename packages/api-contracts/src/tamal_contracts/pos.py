@@ -579,13 +579,15 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
-    # Since v0.199.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # Since v0.200.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
     # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
     # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
-    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the lines that
-    # counted when it closed. Its `by` needs `pos.pay` (stored and flagged `permission_missing`
-    # without it). A bill stored closed with no payment standing that holds a line that counts
-    # named by no such event (a dish another tablet added meanwhile) is `sync_conflict`.
+    # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
+    # ids of the lines that counted when it closed. Its `by` needs `pos.pay` (stored and flagged
+    # `permission_missing` without it). A bill stored closed with no payment standing that holds
+    # a line that counts named by no such event (a dish another tablet added meanwhile), or whose
+    # such events name more different lists than its `reopened` events plus one, is
+    # `sync_conflict`.
     closed = "closed"
     receipt_printed = "receipt_printed"
     # What happened to a ticket on its way to paper. `data` says which one (section 5.6).

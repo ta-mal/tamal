@@ -233,10 +233,16 @@ def test_the_corte_lists_each_courtesy_of_a_bill_closed_at_zero_with_its_reason(
     assert report.voids_count == 0 and report.void_items == []
 
 
-def test_the_closed_event_ids_are_read_in_any_spelling_and_junk_names_nothing() -> None:
+def test_the_closed_event_names_dishes_by_canonical_id_only_and_junk_names_nothing() -> None:
     staff_meal = _bill(VECTORS["cases"][0])
     dish = staff_meal.lines[0].id
-    for spelled, missed in ((str(dish).upper(), False), (dish.hex, False), ("not-an-id", True)):
+    spellings = (
+        (str(dish), False),
+        (str(dish).upper(), True),
+        (dish.hex, True),
+        ("not-an-id", True),
+    )
+    for spelled, missed in spellings:
         closing = event(80, "closed", t=10, by=CASHIER).model_copy(
             update={"data": {"line_ids": [spelled, 7]}}
         )
@@ -245,3 +251,32 @@ def test_the_closed_event_ids_are_read_in_any_spelling_and_junk_names_nothing() 
         )
         assert missed_by_zero_close(closed) is missed, spelled
     assert uid(2, 1) == dish
+
+
+def test_a_second_close_at_zero_naming_a_later_dish_is_for_a_person() -> None:
+    """Security review round 1: a dish added after a $0.00 close, then named by a second close
+    with no reopening between them (a tampered tablet): two different lists, one closing."""
+    staff_meal = _bill(VECTORS["cases"][0])
+    first = _closed(staff_meal, 10, device=1, seen=[x.id for x in staff_meal.lines])
+    dish = line(2, 4500, t=11, device=1).model_copy(update={"sent_at": at(11)})
+    later = priced(first.model_copy(update={"lines": [*first.lines, dish]}))
+    # its own event (another id), naming both dishes
+    again = _closed(later, 12, device=2, seen=[x.id for x in later.lines])
+    assert len([e for e in again.events if e.kind is p.OrderEventKind.closed]) == 2
+    for arrival in permutations((staff_meal, first, again)):
+        held: p.Order | None = None
+        for pushed in arrival:  # an older copy after a newer one changes nothing
+            held = merge_order(held, pushed, KNOWS).document
+        stored = held
+        assert stored is not None
+        assert stored.totals.total == 0 and len(stored.lines) == 2
+        assert SyncFlag.sync_conflict in stored.flags
+    # a reopening between them makes the second close a closing of its own: nothing to look at
+    reopened = event(90, "reopened", t=11, by=MANAGER, authorized_by=MANAGER, cycle=1)
+    honest = _closed(
+        priced(later.model_copy(update={"events": [*later.events, reopened], "reopen_count": 1})),
+        12,
+        device=2,
+        seen=[x.id for x in later.lines],
+    )
+    assert not missed_by_zero_close(honest)

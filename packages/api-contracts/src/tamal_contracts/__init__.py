@@ -1,3 +1,3 @@
 """Tamal API contract (v0.34). See docs/tamal/03-api-contract.md."""
 
-API_VERSION = "0.199.0"
+API_VERSION = "0.200.0"

@@ -1,11 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.199.0** (`API_VERSION` 0.199.0; v0.199.0, 2026-12-27, #1854, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.200.0** (`API_VERSION` 0.200.0; v0.200.0, 2026-12-27, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.30.0); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
 such close named is `sync_conflict` (section 5.2); shared vectors `packages/api-contracts/vectors/close_at_zero.json`;
-main is 0.190.0 and open PRs claim up to 0.198.0, so this takes 0.199.0;
+main is 0.190.0 and open PRs claim up to 0.199.0, so this takes 0.200.0;
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -2096,7 +2096,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
   push, so a `reopened` event that arrives later, from any device, ends it.
-  Since v0.199.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
+  Since v0.200.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
   an order stored `closed` with no payment standing that holds a line that counts named by no
   `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
   courtesies leave at $0.00 with no payment (open, a line that counts, total 0, nothing due, no
@@ -2105,7 +2105,10 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   names in `data.line_ids` (canonical ids) the lines that counted then. A dish another tablet
   added meanwhile is kept and the bill is held, in any order of arrival, also when a 100 %
   discount of the whole bill makes that dish free too (nothing is due, so the rule above never
-  sees it); a close with no payment that names nothing is held the same way. The corte counts
+  sees it); a close with no payment that names nothing is held the same way, and so is a bill
+  whose $0.00 closes name more different lists than its `reopened` events plus one (a second
+  close, with no reopening between, naming a dish added after the first). An id in another
+  spelling (upper case, no dashes) names nothing. The corte counts
   such a bill like any closed one: its discount in `discounts`, each courtesy in
   `courtesy_items`, nothing in sales, voids or waste; the kitchen keeps its dishes as sent.
   Each device may have been right about what it knew, and the money rules have nothing to
@@ -2134,7 +2137,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
-  authorizer; since v0.199.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
+  authorizer; since v0.200.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line

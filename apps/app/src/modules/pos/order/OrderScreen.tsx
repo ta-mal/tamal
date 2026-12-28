@@ -1272,7 +1272,12 @@ export function OrderScreen({
           onRemove={actions.remove}
           onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}
           onCloseAtZero={
-            pos !== null && hasPermission(pos.permissions, 'pos.pay') ? closeAtZeroNow : undefined
+            // #1854: never while a guest pays by QR (their hold could still capture)
+            pos !== null &&
+            hasPermission(pos.permissions, 'pos.pay') &&
+            (order === null || activeQrCheckouts(order, now).length === 0)
+              ? closeAtZeroNow
+              : undefined
           }
           sending={actions.sending}
           printingAt={actions.printingAt}
