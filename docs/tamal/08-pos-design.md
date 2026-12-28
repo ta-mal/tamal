@@ -686,6 +686,14 @@ usual 3 to close. The opening line names the date whenever it is not today ("abr
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
 
+Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
+this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas
+abiertas. ¿Cerrar el turno de todos modos?" (the tables by name, no amount; **Volver** · **Cerrar de
+todos modos**, 1 more tap only then). The corte starts with "Mesas abiertas: 4 · $630.00 pendientes"
+and each table's due, calls their cobros "Cobros a cuenta de mesas abiertas", takes refunds off
+"Venta neta" and adds up its rows in **CUADRE DE COBROS** to "Total cobrado neto". Entry in
+`docs/decisions/pos-sync.md` ("The corte names the tables still open").
+
 Note, proposed (#1776 "caja-reloj-servidor", 2026-12-27, recommended default): the movement rows
 read their time on the same clock and zone as the opening line (the server's, the location's), and
 a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
@@ -791,6 +799,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
 | **Tablet clock wrong at the PIN** (#1798, proposed, recommended default "seguir-vendiendo") | a yellow note under the greeting, every screen | "La hora de esta tablet está mal (adelantada 30 h). Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren." | keep selling; fix the date in the tablet's settings; then the PIN once ("La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.") brings back Ventas de hoy, "Hoy trabajan" and the back office |
 | **A new person not on the picker yet** (#1764; proposed, recommended default) | lock screen, under the names | "¿No apareces? Actualizar" | tap it: "Buscando…", then the name appears and "Lista al día."; offline the saved list keeps working |
+| **Signed in, then given up in Personal** (#1768; proposed, recommended default) | lock screen, "¿Quién eres?", over the names | "Tu acceso cambió. Pide a un gerente que te ayude." | nothing to tap: the tablet signs them out at its next sync (seconds), their name is gone from the picker, and what they recorded stays on the tablet and goes up as usual |
 | **Busy (saving)** | the button pressed | ring spinner before the label, `aria-busy` | wait; a local write, or the kitchen printer on Enviar (8 s at most) |
 
 Offline is never a modal, never blocks a tap, and never asks the waiter to decide anything.

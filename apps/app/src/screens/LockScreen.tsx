@@ -86,13 +86,24 @@ export function LockScreen({
   }
 
   // #1764: a person given up leaves the list while picked: their PIN pad goes with them.
-  const pickedGone = chosen !== null && staff !== null && !people.some((p) => p.id === chosen.id);
+  // #1768: any time the list has no pad for them (a list that is not there too), never only when a
+  // list says so, so the pad cannot come back later with the old digits.
+  const pickedGone = chosen !== null && who === null;
   useEffect(() => {
     if (!pickedGone) return;
     digits.current = [];
     setTyped(0);
     setWho(null);
   }, [pickedGone]);
+
+  // #1768: a manager gave the picked person a PIN of another length while they typed: the digits
+  // typed are for the old one, so they start again. Keyed on the length, never the verifier
+  // object (every new list gives each person a new one).
+  const pinLength = who?.pin?.digits ?? null;
+  useEffect(() => {
+    digits.current = [];
+    setTyped(0);
+  }, [pinLength]);
 
   // One column or a zoomed screen: bring the pad into view when a person is picked.
   useEffect(() => {
@@ -183,7 +194,6 @@ export function LockScreen({
   const onDigit = useCallback(
     (d: number) => {
       if (who?.pin == null || checking || waitLeft(tries, readClock()) > 0) return;
-      // TODO: #1768 clear the digits when the picked person's PIN length changes mid-entry
       if (digits.current.length >= who.pin.digits) return;
       digits.current.push(d);
       setTyped(digits.current.length);
