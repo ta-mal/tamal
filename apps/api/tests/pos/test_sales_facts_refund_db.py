@@ -31,7 +31,7 @@ from tamal_contracts import pos as p
 pytestmark = pytest.mark.db
 
 THU, SAT, MON = "2026-12-03", "2026-12-05", "2026-12-07"
-MIGRATION = Path(__file__).parents[4] / "supabase/migrations/20261229010000_sales_dish_refunds.sql"
+MIGRATION = Path(__file__).parents[4] / "supabase/migrations/20261229050100_sales_dish_refunds.sql"
 DAY = 24 * 60.0
 """Minutes: `at(4 * DAY)` is Monday 7 at 14:00 (`push_rig.T0` is Thursday 3 at 14:00)."""
 

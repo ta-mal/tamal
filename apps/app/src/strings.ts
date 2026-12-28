@@ -557,6 +557,15 @@ export const S = {
       // one-tap "Unir". New Spanish: "2 cuentas", "Mesa 6 tiene 2 cuentas", "Unir", "La otra tablet las
       // unirá.", the failure.
       accounts: (n: number) => `${n} cuentas`,
+      // DECISION (proposed, recommended default, waiter loop r52, TM-1830; design addition, ERMO to
+      // confirm): a table whose bill was joined into another table's is not "Libre". Its tile says
+      // "Unida a Mesa 5" (occupied style) and opens Mesa 5's order; Mesa 5's tile reads "Mesa 5 + 6".
+      // An order another tablet opened on the joined table before it knew shows "Mesa unida a
+      // Mesa 5 · revisar", so a manager merges or moves it. New Spanish: "Unida a Mesa 5",
+      // "5 + 6", "Mesa unida a Mesa 5 · revisar".
+      unitedTo: (label: string) => `Unida a Mesa ${label}`,
+      alsoHolds: (labels: readonly string[]) => labels.map((label) => ` + ${label}`).join(''),
+      joinedReview: (label: string) => `Mesa unida a Mesa ${label} · revisar`,
       twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
       // DECISION (proposed, recommended default, 2026-12-21, #1283): both tablets say it when the
       // bills of a table were joined. New Spanish: "Mesa 5 tenía 2 cuentas: se unieron en una.",
@@ -1386,6 +1395,10 @@ export const S = {
         transfer: 'Transferencia',
         other: 'Otro',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
+      // DECISION (proposed, recommended default (waiter loop r64), 2026-12-28, #1888): an order
+      // named for a delivery app opens Cobrar on that app (an "Otro" payment that says the app),
+      // with this line in place of "Qué es".
+      appPays: 'Lo paga la app. No entra efectivo al cajón.',
       // DECISION (proposed, 2026-12-23, #1399): asked only when two or more terminals are in use.
       terminal: '¿En qué terminal cobraste?',
       referenceLabel: {
@@ -1950,6 +1963,13 @@ export const S = {
         label: 'Nombre',
         placeholder: 'Ej. Ana o Barra 2',
         quick: ['Barra 1', 'Barra 2', 'Barra 3'] as readonly string[],
+        // DECISION (proposed, recommended default (waiter loop r64), 2026-12-28, #1888): on an
+        // order with no table one chip per delivery app ("Rappi", "Uber Eats", "DiDi Food") after the
+        // Barra ones; a tap picks the app and asks for its order number, optional. Text: "Apps
+        // de reparto", "Número del pedido en Rappi (opcional)", "Ej. 4821".
+        apps: 'Apps de reparto',
+        appNumber: (app: string) => `Número del pedido en ${app} (opcional)`,
+        appNumberPlaceholder: 'Ej. 4821',
         save: 'Guardar',
         clear: 'Quitar nombre',
         // DECISION (proposed, 2026-12-21, #1325): the limit of 40 stays; the bar and the floor
