@@ -1,0 +1,153 @@
+"""#1824 (proposed, recommended default "revertido-no-se-entrega"): a reverted cash payment is
+never cash a waiter owes the drawer.
+
+Waiter loop round 51: Pedro charged three tables in cash at the table; the guests wanted card, so
+a manager reopened each bill, reversed the cash payment on the register and charged it by card.
+The cash went back to the guest from Pedro's hand (it was never in a drawer), so nothing is his to
+hand over and no drawer paid anything back, whoever reversed it and on whatever device. Cash he
+already handed over before the revert is in the drawer that received it: that drawer gives it
+back (out of its expected cash, as before) and its corte says so (`HandIn.reverted`).
+
+Every number is worked out by hand in the comments. Floats are 1,500.00.
+"""
+
+from itertools import permutations
+from uuid import UUID
+
+from pos_documents import (
+    CASHIER,
+    MANAGER,
+    WAITER,
+    at,
+    cash,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+    shift,
+    shift_close,
+    uid,
+)
+
+from tamal_contracts import pos as p
+from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.shifts import expected_cash_of, table_cash_of
+
+REGISTER_1, PHONE, REGISTER_2 = UUID(int=20), UUID(int=21), UUID(int=22)
+A = shift(1)  # register 1
+B = shift(2, device_id=REGISTER_2, opened_at=at(5))  # register 2, open from 5
+
+
+def _cash_then_card(n: int, amount: int, tip: int, back_on: UUID | None) -> p.Order:
+    """Pedro's cash at the table (`amount` + `tip`) on table `n`; with `back_on`, a manager
+    reversed it on that device at 40 and the bill was charged by card for the same at 45."""
+    pay = payment(n, amount, method="cash", t=10 + n, device=1, tip=tip, shift_id=A.id)
+    back = None
+    if back_on is not None:
+        back = reversal(40 + n, by=MANAGER, authorized_by=MANAGER, device_id=back_on)
+    pays = [pay.model_copy(update={"created_by": WAITER, "at_table": True, "reversal": back})]
+    if back_on is not None:
+        card = payment(n, amount, method="card", t=45 + n, device=2, tip=tip, shift_id=A.id)
+        pays.append(card.model_copy(update={"created_by": WAITER}))
+    doc = order([line(n, amount)], payments=pays, id=uid(9, n), folio=f"A-{n:04d}")
+    closing = event(n, "closed", t=50 + n, device=1)
+    return edit(doc, 50 + n, status=p.OrderStatus.closed, closed_at=at(50 + n), events=[closing])
+
+
+def _receipt(amount: int, covers: list[UUID], t: float = 30) -> p.CashMovement:
+    return cash(
+        1, amount, shift_id=A.id, t=t, kind=p.CashMovementKind.cash_in,
+        reason_code="waiter_hand_in", from_staff_id=WAITER, covers_payment_ids=covers,
+        created_by=CASHIER, device_id=REGISTER_1,
+    )  # fmt: skip
+
+
+def _pay(n: int) -> UUID:
+    return uid(6, n, 1)
+
+
+def _corte(
+    one: p.Shift, orders: list[p.Order], moves: list[p.CashMovement]
+) -> tuple[int, int, int, int]:
+    """(Pedro's "Por entregar", what he handed over of reverted cash, what was received from him,
+    the drawer's expected cash), as the server's corte says them; its sum is the tablet's too."""
+    report = shift_report(one, orders, moves, location_name="Centro", names={}, shifts=[A, B])
+    assert report.expected_cash == expected_cash_of(one, orders, moves, shifts=[A, B])
+    his = [h for h in report.hand_ins if h.staff_id == WAITER]
+    if not his:
+        return 0, 0, 0, report.expected_cash
+    return his[0].pending or 0, his[0].reverted, his[0].received, report.expected_cash
+
+
+def test_round_51_cash_changed_to_card_leaves_nothing_to_hand_over() -> None:
+    # 140.00 + 14.00 tip, 45.00 + 4.50 tip and 45.00 in cash, each reversed on the register by
+    # the manager and charged by card: Pedro holds none of it, so "Por entregar" is 0, nothing is
+    # out of the drawer (1,500.00) and "Recibir" has nothing to cover. Before #1824: 230.00 and
+    # the drawer 1,500.00 - 230.00.
+    sales = [
+        _cash_then_card(2, 14000, 1400, REGISTER_1),
+        _cash_then_card(3, 4500, 450, REGISTER_1),
+        _cash_then_card(5, 4500, 0, REGISTER_1),
+    ]
+    assert _corte(A, sales, []) == (0, 0, 0, 150000)
+    cash_ = table_cash_of(A, sales, [], shifts=[A, B])
+    assert all(row.pending == 0 and row.uncovered == () for row in cash_.by_person.values())
+    assert cash_.taken_back == 0
+    report = shift_report(A, sales, [], location_name="Centro", names={}, shifts=[A, B])
+    by = {m.method: m.amount for m in report.by_method}
+    assert by == {p.PaymentMethod.card: 23000}
+    # a new cash sale of his still counts: only the reverted ones leave
+    kept = _cash_then_card(7, 3000, 0, None)
+    assert _corte(A, [*sales, kept], []) == (3000, 0, 0, 150000)
+
+
+def test_a_revert_after_recibir_is_the_receiving_drawers_and_is_listed() -> None:
+    # the cashier received Pedro's 230.00 (naming the payment) at 30, then it was reversed at 40:
+    # the drawer holds that cash and gives it back (1,500.00 + 230.00 - 230.00); he owes nothing,
+    # and the corte says he handed over 230.00 of a reverted payment
+    sale = _cash_then_card(1, 23000, 0, REGISTER_1)
+    got = _receipt(23000, [_pay(1)])
+    assert _corte(A, [sale], [got]) == (0, 23000, 23000, 150000)
+
+
+def test_part_received_part_held_when_both_are_reverted() -> None:
+    # 100.00 received, 50.00 still held; both reversed: 0 to hand over, 100.00 listed as handed
+    # over of reverted cash, the drawer gives the 100.00 back (1,500.00)
+    first = _cash_then_card(1, 10000, 0, REGISTER_1)
+    second = _cash_then_card(2, 5000, 0, REGISTER_1)
+    got = _receipt(10000, [_pay(1)])
+    assert _corte(A, [first, second], [got]) == (0, 10000, 10000, 150000)
+
+
+def test_cash_received_in_another_open_drawer_is_given_back_by_that_drawer() -> None:
+    # register 2 (shift B) received Pedro's 230.00 charged into A (#1511), then it was reversed
+    # on his phone: B holds it and gives it back (1,500.00 + 230.00 - 230.00) and its corte
+    # lists it; A owes nothing and expects its float. Before #1824 B expected 1,730.00.
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    there = cash(
+        2, 23000, shift_id=B.id, t=30, kind=p.CashMovementKind.cash_in, device_id=REGISTER_2,
+        reason_code="waiter_hand_in", from_staff_id=WAITER, from_shift_id=A.id,
+        covers_payment_ids=[_pay(1)], created_by=CASHIER,
+    )  # fmt: skip
+    assert _corte(A, [sale], [there]) == (0, 0, 0, 150000)
+    assert _corte(B, [sale], [there]) == (0, 23000, 0, 150000)
+    # reversed after A closed, it stays in the money A counted: still received in B, kept there
+    closed = A.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
+    )
+    report = shift_report(B, [sale], [there], location_name="Centro", names={}, shifts=[closed, B])
+    assert report.expected_cash == 173000
+
+
+def test_any_order_of_arrival_and_any_device_ends_the_same() -> None:
+    # the reversal made on the register, on Pedro's phone or on register 2 (with its own open
+    # shift) moves no money: A and B read the same whichever device, in any order of documents
+    for device in (REGISTER_1, PHONE, REGISTER_2):
+        held = [_cash_then_card(2, 14000, 1400, device), _cash_then_card(3, 4500, 450, device)]
+        given = [_cash_then_card(4, 6000, 0, device)]
+        got = [_receipt(6000, [_pay(4)])]
+        for orders in permutations([*held, *given]):
+            assert _corte(A, list(orders), got) == (0, 6000, 6000, 150000), device
+            assert _corte(B, list(orders), got)[3] == 150000, device

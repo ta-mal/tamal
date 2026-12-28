@@ -2068,6 +2068,12 @@ export const S = {
       reversedTipNobody: 'un mesero',
       reversedTipsHint:
         'El cobro se revirtió después de pagar la propina. El mesero ya la tiene: el gerente decide si la devuelve (anótala como entrada de efectivo) o si la absorbe el restaurante.',
+      // DECISION (proposed, recommended default, 2026-12-27, #1824 "revertido-no-se-entrega"):
+      // cash a waiter handed over of a payment reversed since is in the drawer, which gives it
+      // back; Caja says so on its own line (no button), so it is never silently lost
+      revertedHandInRow: (name: string, amount: string) =>
+        `${name} entregó ${amount} de un cobro revertido: devuélvelo o regístralo como ajuste.`,
+      revertedHandInNobody: 'Un mesero',
       // DECISION (proposed, recommended default, 2026-12-26, #1576 "propina-tuya"): the same
       // "Recibir" pays her card tips from the drawer; said on her row before the tap.
       handInPayTips: (amount: string) =>

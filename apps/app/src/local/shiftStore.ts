@@ -30,7 +30,7 @@ import {
   tipPayouts,
 } from './shiftDocs';
 import { HAND_IN_REASON, WRITE_OFF_REASONS, type WriteOffReason } from '@tamal/tickets';
-import { COVERS_MAX, type PendingHandIn } from './handIn';
+import { byWaiter, COVERS_MAX, type PendingHandIn } from './handIn';
 import { type DeskLeftHandIn, readLeftHandIns } from './leftHandIns';
 import { allStandingMovements, type OtherHandIn, otherHandInsOf } from './crossHandIns';
 import {
@@ -39,6 +39,7 @@ import {
   latestCounted,
   mayRecount,
   ordersTaken,
+  revertedReceivedHere,
   shiftsById,
   tableCashOf,
 } from './shiftRules';
@@ -106,6 +107,12 @@ export interface CashDesk {
    */
   tipsReversed: DeskTipReversed[];
   /**
+   * #1824 (proposed, "revertido-no-se-entrega"): per waiter, the cash this drawer received from
+   * her of payments reversed since. It is in the drawer and out of `expected` (the drawer gives
+   * it back); Caja says so, so it is never silently lost. Never a reason to wait at the close.
+   */
+  revertedHandIns: DeskRevertedHandIn[];
+  /**
    * #1487: what closed cortes of the location left with each waiter and no later shift received
    * ("De un corte cerrado"). Never in `expected`, never a reason to wait at the close; its
    * "Recibir" needs `pos.reopen` (`receiveLeftHandIn`).
@@ -146,6 +153,14 @@ export interface DeskTipReversed {
 export interface DeskHandIn extends PendingHandIn {
   /** The waiter's name, or null when this tablet does not know her. */
   name: string | null;
+}
+
+/** #1824: what this drawer received from one waiter of payments reversed since. */
+export interface DeskRevertedHandIn {
+  staffId: string;
+  /** The waiter's name, or null when this tablet does not know her. */
+  name: string | null;
+  amount: Centavos;
 }
 
 /**
@@ -390,7 +405,7 @@ export async function readCashDesk(
   const allRefused = await refusedMovementIds(db);
   const refused = new Set(movements.filter((m) => allRefused.has(m.id)).map((m) => m.id));
   const standing = movements.filter((m) => !refused.has(m.id));
-  const handIns = await handInsOf(db, shift);
+  const { handIns, revertedHandIns } = await handInsOf(db, shift);
   const left = await readLeftHandIns(db, shift.location_id);
   const leftHandIns = left.desk;
   const mine = new Set(movements.map((m) => m.id));
@@ -414,6 +429,7 @@ export async function readCashDesk(
     tipsOwed,
     tipsOwedHere,
     tipsReversed: await tipsReversedOf(db, shift, staffNames, nowMs),
+    revertedHandIns,
     leftHandIns,
     receivedTwice,
     managerFixes,
@@ -435,20 +451,36 @@ export async function readCashDesk(
 /**
  * #1449: what each waiter still has to hand over in this shift's money, by name. #1511: with
  * every standing movement the device holds, so what another open shift's drawer received of it
- * (`isCrossReceipt`) is hers no more.
+ * (`isCrossReceipt`) is hers no more. #1824: with what this drawer received of payments reversed
+ * since, by waiter: of this shift's money (`PendingHandIn.reverted`) and of another open shift's
+ * (`revertedReceivedHere`), as the corte's `HandIn.reverted` says it.
  */
-async function handInsOf(db: LocalDb, shift: Shift): Promise<DeskHandIn[]> {
+async function handInsOf(
+  db: LocalDb,
+  shift: Shift,
+): Promise<{ handIns: DeskHandIn[]; revertedHandIns: DeskRevertedHandIn[] }> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const weekdays = (await readState<Location>(db, 'location'))?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
   const movements = await allStandingMovements(db);
-  const owing = tableCashOf(shift, taken, movements, known, weekdays).hands.filter(
-    (h) => h.pending > 0,
-  );
-  if (owing.length === 0) return [];
+  const hands = tableCashOf(shift, taken, movements, known, weekdays).hands;
+  const owing = hands.filter((h) => h.pending > 0);
+  const reverted = byWaiter(revertedReceivedHere(shift, ours, movements, known, weekdays));
+  for (const h of hands) reverted.set(h.staffId, (reverted.get(h.staffId) ?? 0) + h.reverted);
+  const back = [...reverted.entries()]
+    .filter(([, amount]) => amount > 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  if (owing.length === 0 && back.length === 0) return { handIns: [], revertedHandIns: [] };
   const names = await staffNamesOf(db);
-  return owing.map((h) => ({ ...h, name: names.get(h.staffId) ?? null }));
+  return {
+    handIns: owing.map((h) => ({ ...h, name: names.get(h.staffId) ?? null })),
+    revertedHandIns: back.map(([staffId, amount]) => ({
+      staffId,
+      name: names.get(staffId) ?? null,
+      amount: cappedSum([amount as Centavos]),
+    })),
+  };
 }
 
 /**
@@ -932,7 +964,7 @@ export function createShiftCommands(
     receiveHandIn: (staffId) =>
       onOpenShift('pos.cash_movement', async (db, shift, actor) => {
         // worked out here, in the same serial step as the save, so two taps receive it once
-        const waiting = (await handInsOf(db, shift)).find((h) => h.staffId === staffId);
+        const waiting = (await handInsOf(db, shift)).handIns.find((h) => h.staffId === staffId);
         // #1511: and what her tablet charged into other open shifts, one receipt per shift
         const elsewhere = (await otherHandInsOf(db, shift)).filter(
           (o) => o.hand.staffId === staffId,
@@ -1008,7 +1040,7 @@ export function createShiftCommands(
         // manager's, and it names what it leaves so her Mi turno keeps showing it. The server
         // holds a close that leaves some by anyone else `permission_missing`. #1487: the next open
         // shift receives what it leaves (`receiveLeftHandIn`, with a manager).
-        const left = await handInsOf(db, shift);
+        const left = (await handInsOf(db, shift)).handIns;
         // #1576 (proposed, skeptic review): and a waiter's card tips "Recibir" has not paid yet:
         // her card tips count her business day, so a close that leaves them may lose them
         const unpaid = await tipsOwedOf(db, shift, new Map(), actor.now, true);

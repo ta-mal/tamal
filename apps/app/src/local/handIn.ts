@@ -246,6 +246,9 @@ export interface PendingHandIn {
   short: Centavos;
   /** #1521: what they received above them that may make up another drawer's shortfall. */
   spare: Centavos;
+  /** #1824: what the shift's own receipts covered of her payments reversed since: in this
+   * drawer, which gives it back (the server's `WaiterCash.reverted`). */
+  reverted: Centavos;
 }
 
 export interface TableCash {
@@ -264,22 +267,27 @@ export interface TableCash {
 export const handInWorth = (p: Pick<Payment, 'amount'>): number => p.amount;
 const value = handInWorth;
 
+/** #1824: what `payments` are worth to the drawer (`handInWorth`), by who took them. */
+export function byWaiter(payments: readonly Payment[]): Map<string, number> {
+  const got = new Map<string, number>();
+  for (const p of payments) got.set(p.created_by, (got.get(p.created_by) ?? 0) + value(p));
+  return got;
+}
+
 /**
  * `table_cash`: each person's cash at the table in the shift, and what left its drawer again.
  * `inMoney` are the shift's counted payments; `reversedOut` the ones whose drawer is the shift
- * that were reversed out of its money (`reversedOutOf`). A covered payment reversed later, and
- * her cash reversed on the shift's register before any receipt (the drawer paid both back),
- * come out of the drawer; the second is still hers to hand over. #1489: `paidElsewhere` are the
- * ids of `reversedOut` another register's open shift paid back (`refundShift`): still hers, never
- * out of this drawer. A receipt from before v0.93.0 is counted by its amount, as #1449 did. Sums
- * are exact up to the money cap (`cappedSum`).
+ * that were reversed out of its money (`reversedOutOf`). #1824 (proposed, "revertido-no-se-
+ * entrega"): a reversed payment the shift's own receipts cover is in this drawer, which gives it
+ * back (`reverted`); one no receipt here covers went back from her hand, whoever reversed it on
+ * whatever register: hers no more, out of no drawer. A receipt from before v0.93.0 is counted by
+ * its amount, as #1449 did. Sums are exact up to the money cap (`cappedSum`).
  */
 export function tableCash(
   shift: Pick<Shift, 'id' | 'device_id'>,
   inMoney: readonly Payment[],
   reversedOut: readonly Payment[],
   movements: readonly CashMovement[],
-  paidElsewhere: ReadonlySet<string> = new Set(),
 ): TableCash {
   const live = new Map<string, Map<string, number>>();
   for (const p of inMoney) {
@@ -327,23 +335,13 @@ export function tableCash(
         .flatMap((r) => r.covers_payment_ids ?? [])
         .filter((id) => mine.has(id) || gone.has(id)),
     );
+    // #1824: a reversed payment a receipt here covers is in this drawer, which gives it back; one
+    // no receipt here covers went back from her hand (it was never in a drawer), whoever
+    // reversed it on whatever register. Read from the documents alone: any order ends the same.
+    // TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
     const refunded = new Map<string, number>();
-    for (const [id, p] of gone) {
-      // reversed on the register by someone else (the cashier): the drawer paid it back; one
-      // she reverses herself (a "Deshacer cobro") she gave back from her hand. The device is
-      // the server's stamp; the payment's own device is never asked. #1489: one another
-      // register's open shift paid back is still hers, and out of that drawer, covered or not.
-      // TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
-      const back = p.reversal;
-      const byCashier = back != null && back.by !== p.created_by;
-      if (
-        paidElsewhere.has(id) ||
-        covered.has(id) ||
-        (byCashier && back.device_id === shift.device_id)
-      )
-        refunded.set(id, value(p));
-    }
-    for (const [id, v] of refunded) if (!paidElsewhere.has(id)) takenBack += v;
+    for (const [id, p] of gone) if (covered.has(id)) refunded.set(id, value(p));
+    for (const v of refunded.values()) takenBack += v;
     // #1511: handed over in another open shift's drawer: hers no more. A payment this shift's
     // own receipt covers too is read as that receipt says (`duplicate_hand_in`).
     const elsewhere = aways.get(staffId) ?? [];
@@ -354,10 +352,14 @@ export function tableCash(
     );
     const held = new Map<string, number>();
     for (const [id, v] of mine) if (!covered.has(id) && !away.has(id)) held.set(id, v);
-    for (const [id, v] of refunded) if (!covered.has(id) && !away.has(id)) held.set(id, v);
     const awayNamed = elsewhere.reduce((a, r) => a + r.amount + (awayFixes.get(r.id) ?? 0), 0);
+    // #1824: one reversed since still counts at its worth: that drawer received it (and gives it
+    // back, `revertedReceivedHere`), so its receipt fell short of nothing here
     let awayWorth = 0;
-    for (const id of away) awayWorth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
+    for (const id of away) {
+      const lost = gone.get(id);
+      awayWorth += mine.get(id) ?? (lost === undefined ? 0 : value(lost));
+    }
     const base = [...held.values()].reduce((a, b) => a + b, 0);
     const amountOf = (r: CashMovement): number => r.amount + (fixes.get(r.id) ?? 0);
     const named = theirs
@@ -405,6 +407,7 @@ export function tableCash(
         .filter((p) => p.amount > 0),
       short: short as Centavos,
       spare: spare as Centavos,
+      reverted: cappedSum([...refunded.values()] as Centavos[]),
     };
   });
   return { hands, takenBack: (0 - takenBack) as Centavos };

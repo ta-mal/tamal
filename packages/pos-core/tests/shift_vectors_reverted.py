@@ -1,0 +1,101 @@
+"""#1824 (proposed, recommended default "revertido-no-se-entrega"): the shared corte cases of a
+waiter's cash at the table that was reversed (see `build_shift_vectors.py`).
+
+- Waiter loop round 51: three cash payments at the table reversed on the register by a manager
+  and charged by card: nothing is Pedro's to hand over and no drawer paid anything back.
+- A revert after "Recibir": the receiving drawer gives the cash back, and the corte says Pedro
+  handed over that much of a reverted payment (`HandIn.reverted`).
+"""
+
+from typing import Any
+from uuid import UUID
+
+from pos_documents import (
+    CASHIER,
+    MANAGER,
+    WAITER,
+    at,
+    cash,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+    shift,
+    uid,
+)
+
+from tamal_contracts import pos as p
+
+S1, S2 = uid(8, 1), uid(8, 2)
+REGISTER, PHONE, REGISTER_2 = UUID(int=20), UUID(int=21), UUID(int=22)
+"""`REGISTER` is the register of `shift(1)`: where the manager reversed round 51's payments."""
+
+
+def _cash_then_card(
+    n: int, amount: int, tip: int, *, card: bool = True, device: UUID = REGISTER
+) -> p.Order:
+    """Pedro's cash at the table on table `n` (`amount` + `tip`), reversed on `device` at
+    40 + n; with `card`, charged by card for the same at 45 + n."""
+    back = reversal(40 + n, by=MANAGER, authorized_by=MANAGER, device_id=device)
+    pay = payment(n, amount, method="cash", t=10 + n, tip=tip, shift_id=S1, device=1)
+    pays = [pay.model_copy(update={"created_by": WAITER, "at_table": True, "reversal": back})]
+    if card:
+        by_card = payment(n, amount, method="card", t=45 + n, tip=tip, shift_id=S1, device=2)
+        pays.append(by_card.model_copy(update={"created_by": WAITER}))
+    doc = order([line(n, amount, device=2)], payments=pays, id=uid(9, n), folio=f"A-{n:04d}")
+    closing = event(n, "closed", t=50 + n, device=1)
+    return edit(doc, 50 + n, status=p.OrderStatus.closed, closed_at=at(50 + n), events=[closing])
+
+
+def hand_ins_reverted() -> list[tuple[Any, ...]]:
+    """Round 51's cash changed to card, and a revert after "Recibir"."""
+    round_51 = [
+        _cash_then_card(2, 14000, 1400),
+        _cash_then_card(3, 4500, 450),
+        _cash_then_card(5, 4500, 0, card=False),
+    ]
+    received = _cash_then_card(1, 23000, 0)
+    receipt = cash(
+        1, 23000, shift_id=S1, t=30, kind=p.CashMovementKind.cash_in, created_by=CASHIER,
+        reason_code="waiter_hand_in", from_staff_id=WAITER, covers_payment_ids=[uid(6, 1, 1)],
+    )  # fmt: skip
+    shifts = [shift(1), shift(2, device_id=REGISTER_2, opened_at=at(5))]
+    on_phone = _cash_then_card(1, 23000, 0, device=PHONE)
+    there = cash(
+        2, 23000, shift_id=S2, t=30, kind=p.CashMovementKind.cash_in, created_by=CASHIER,
+        device_id=REGISTER_2, reason_code="waiter_hand_in", from_staff_id=WAITER,
+        from_shift_id=S1, covers_payment_ids=[uid(6, 1, 1)],
+    )  # fmt: skip
+    return [
+        (
+            "hand_ins_cash_changed_to_card",
+            "Pedro took 140.00 + 14.00, 45.00 + 4.50 and 45.00 in cash at the table; a manager "
+            "reversed each on the register and two were charged by card (the third bill was "
+            "left reopened). The cash went back from his hand: he has nothing to hand over, no "
+            "hand-in line, and the drawer expects its float.",
+            S1, [shift(1)], round_51, [], [],
+        ),
+        (
+            "hand_ins_reverted_after_recibir",
+            "The cashier received Pedro's 230.00 naming the payment, then a manager reversed it "
+            "and it was charged by card: the drawer gives the 230.00 back (it expects its "
+            "float), Pedro owes nothing, and his line says he handed over 230.00 of a reverted "
+            "payment.",
+            S1, [shift(1)], [received], [receipt], [],
+        ),
+        (
+            "hand_ins_received_in_another_drawer_then_reverted",
+            "Register 2's open shift received Pedro's 230.00 charged into shift 1, then a "
+            "manager reversed it on Pedro's phone: register 2's drawer gives the 230.00 back "
+            "(it expects its float) and lists it as handed over of a reverted payment.",
+            S2, shifts, [on_phone], [there], [],
+        ),
+        (
+            "hand_ins_charged_here_received_in_another_drawer_then_reverted",
+            "The same documents, shift 1: Pedro owes nothing and this drawer never held the "
+            "cash, so it expects its float.",
+            S1, shifts, [on_phone], [there], [],
+        ),
+    ]  # fmt: skip

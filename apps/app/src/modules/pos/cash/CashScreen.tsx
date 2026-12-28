@@ -25,6 +25,7 @@ import { HandIns } from './HandIns';
 import { owedOf } from './owed';
 import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
+import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { OpenedLine, StaffTodayRow, StaleShiftNotice, useShiftDay } from './ShiftHead';
@@ -348,6 +349,7 @@ export function CashScreen() {
         }
       />
       <TipsReversed rows={desk.tipsReversed} />
+      <RevertedHandIns rows={desk.revertedHandIns} />
       <Ledger
         desk={desk}
         hidden={hiddenDropAmounts(desk.movements, pos?.staffId ?? null, pos?.permissions ?? [])}

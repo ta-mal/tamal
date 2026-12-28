@@ -6,11 +6,12 @@ cashier receives it: a `cash_in` that names her (`from_staff_id`). Since v0.93.0
 the payments it receives (`covers_payment_ids`), so a refund after it reads right:
 
 - a covered payment that is reversed later was paid back from the drawer (the receipt put its
-  cash there), so it comes out of the expected cash;
-- a payment no receipt covers is still hers, and so is one reversed on the register of the
-  shift before any receipt (#1485: the drawer paid that refund, she still has what she took);
-  one another register's open shift paid back is still hers too, and out of that drawer, covered
-  or not (#1489, `refund_drawer`); one reversed anywhere else she paid back herself, so it is gone;
+  cash there), so it comes out of the expected cash, and the corte says she handed it over
+  (`WaiterCash.reverted`, #1824);
+- a payment no receipt covers is still hers; #1824 (proposed, "revertido-no-se-entrega"): one
+  reversed before any receipt covered it went back to the guest from her hand, whoever reversed
+  it and on whatever device, so it is hers no more and out of no drawer (before, #1485 and #1489
+  read one reversed by a cashier on a register as paid from that register's drawer and still hers);
 - what receipts received below the payments they cover is still hers (a correction lowered one).
 
 A receipt from before v0.93.0 names no payments (`covers_payment_ids` null): it is counted by its
@@ -18,7 +19,7 @@ amount against what she still has, as #1449 did, and what it received above that
 drawer with a refund. Pure: the server's corte and the tablet's work it out alike.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -242,6 +243,9 @@ class WaiterCash:
     """#1521: what the shift's own receipts received below the payments they cover (0 or more)."""
     spare: int = 0
     """#1521: what they received above them that may make up another drawer's shortfall."""
+    reverted: int = 0
+    """#1824: what the shift's own receipts covered of her payments reversed since (each worth
+    `hand_in_worth`): in this drawer, so it gives it back (`HandIn.reverted`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,15 +269,14 @@ def table_cash(
     in_money: Iterable[Payment],
     reversed_out: Iterable[Payment],
     cash_movements: Iterable[CashMovement],
-    paid_elsewhere: Collection[UUID] = (),
 ) -> TableCash:
     """Each person's cash at the table in `shift`, and what left its drawer again. `in_money` are
     the shift's counted payments (`counted_payments_of`); `reversed_out` the payments whose
     drawer is the shift that were reversed out of its money (`reversed_out_of`). Only cash
     marked at the table counts; ids a receipt names that are not her cash here count for
-    nothing. #1489: `paid_elsewhere` are the ids of `reversed_out` another register's open shift
-    paid back (`refund_drawer.refund_shift`): still hers, never out of this drawer. People sort
-    by id as text, so any order of documents ends the same."""
+    nothing. #1824: of `reversed_out`, only those the shift's own receipts cover were in this
+    drawer, so only they come out of it; the rest went back from her hand (no device or person
+    is asked). People sort by id as text, so any order of documents ends the same."""
     live: dict[UUID, dict[UUID, int]] = {}
     for pay in in_money:
         if at_table(pay):
@@ -314,35 +317,29 @@ def table_cash(
         receipts = by_receipt.get(who, [])
         covered = {i for r in receipts for i in (r.covers_payment_ids or ())}
         covered &= {*mine, *gone}
-
-        def from_drawer(pay: Payment, covered: set[UUID] = covered) -> bool:
-            # reversed on the register by someone else (the cashier): the refund was the
-            # drawer's. One she reverses herself (a "Deshacer cobro", or she is signed in there)
-            # she gave back from her hand. Both facts are the server's or the register's: the
-            # device is stamped by the server, and the payment's own device is never asked.
-            # TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
-            back = pay.reversal
-            if pay.id in covered:
-                return True
-            on_register = back is not None and back.device_id == shift.device_id
-            return on_register and back is not None and back.by != pay.created_by
-
-        # #1489: one another register's open shift paid back is still hers (or received here),
-        # and out of that drawer, not this one, covered or not
-        refunded = {
-            i: hand_in_worth(p) for i, p in gone.items() if i in paid_elsewhere or from_drawer(p)
-        }
-        taken_back += sum(v for i, v in refunded.items() if i not in paid_elsewhere)
+        # #1824 (proposed, "revertido-no-se-entrega"): a reversed payment the shift's own
+        # receipts cover is in this drawer, which gives it back; one no receipt here covers went
+        # back to the guest from her hand (it was never in a drawer), whoever reversed it on
+        # whatever register, so it is hers no more and out of no drawer. Read from the documents
+        # alone (the set-once reversal, the receipts added by id): any order of arrival ends the
+        # same. #1485's and #1489's "reversed by a cashier on a register: that drawer paid it"
+        # are gone with it.
+        # TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
+        refunded = {i: hand_in_worth(p) for i, p in gone.items() if i in covered}
+        taken_back += sum(refunded.values())
         # #1511: handed over in another open shift's drawer: hers no more. A payment this
         # shift's own receipt covers too is read as that receipt says (`duplicate_hand_in`).
         aways = by_away.get(who, [])
         away = {i for r in aways for i in (r.covers_payment_ids or ())} & {*mine, *gone}
         away -= covered
         held = {i: v for i, v in mine.items() if i not in covered and i not in away}
-        held |= {i: v for i, v in refunded.items() if i not in covered and i not in away}
         # #1522: what other drawers received of it, as the corte says (`WaiterCash.elsewhere`)
         away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
-        away_worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in away)
+        # #1824: one reversed since still counts at its worth: that drawer received it (and gives
+        # it back, `shifts.reverted_received_here`), so its receipt fell short of nothing here
+        away_worth = sum(
+            mine[i] if i in mine else hand_in_worth(gone[i]) for i in away if i in mine or i in gone
+        )
         base = sum(held.values())
         named = sum(
             r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is not None
@@ -394,5 +391,6 @@ def table_cash(
             ),
             short=short,
             spare=spare,
+            reverted=sum(refunded.values()),
         )
     return TableCash(by_person=rows, taken_back=taken_back)

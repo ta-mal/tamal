@@ -208,6 +208,10 @@ function handInBlocks(report: ShiftReport): TicketBlock[] {
     const off = entry.written_off ?? 0;
     if (off > 0)
       blocks.push(row(`   ${paper.shift.handInWrittenOff}`, formatCentavos(centavos(off))));
+    // #1824: what she handed over here of payments reversed since (the drawer gives it back)
+    const reverted = entry.reverted ?? 0;
+    if (reverted > 0)
+      blocks.push(row(`   ${paper.shift.handInReverted}`, formatCentavos(centavos(reverted))));
     // #1475, #1485: the report says what she still owes (a refund can change it); a report from
     // before v0.93.0 has no `pending`
     const pending = entry.pending ?? Math.max(0, entry.amount + entry.tips - received);

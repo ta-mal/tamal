@@ -20,7 +20,13 @@ import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetai
 import { withKeptOrders } from './corteKept';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
-import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
+import {
+  atTable,
+  byWaiter,
+  receivedAfterClose,
+  type TableCash,
+  writtenOffAfterClose,
+} from './handIn';
 import { readState } from './orderStore';
 import { safeDropsOf, safeDropsOver } from './safeDrop';
 import { readTicketContext } from './queries';
@@ -34,6 +40,7 @@ import {
   expectedCashOf,
   readMs,
   ordersTaken,
+  revertedReceivedHere,
   saleShiftId,
   shiftsById,
   standingCount,
@@ -140,8 +147,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const intoClosed = paidIntoClosed(shift, taken, known, weekdays, reviewIds);
   const expected =
     countedAgainst(shift) ??
-    // #1511: with other shifts' receipts that name this one (`tableCash`); #1489: of every
-    // order of the location, so another drawer's waiter's cash this one paid back is in it
+    // #1511: with other shifts' receipts that name this one (`tableCash`); #1824: of every
+    // order of the location, so another drawer's waiter's cash it received and gives back is in it
     expectedCashOf(shift, ours, input.movements, known, weekdays, true);
   // #1656 (proposed, "retiro-fuerte"): the drops to the safe, apart; how far below zero they left
   // the drawer (the same `expected` the corte prints as "Debía haber")
@@ -157,6 +164,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tableCashOf(shift, taken, input.movements, known, weekdays, payments),
     receivedAfterClose(shift.id, input.movements), // #1487: later shifts' receipts naming it
     writtenOffAfterClose(shift.id, input.movements), // #1502: managers' write-offs naming it
+    // #1824: other open shifts' waiters' cash this drawer received, reversed since
+    byWaiter(revertedReceivedHere(shift, ours, input.movements, known, weekdays)),
   );
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);
@@ -364,8 +373,9 @@ function qrInReview(
 /**
  * #1250, #1449: one line per person for the cash in the shift's money (the counted payments, as
  * in `by_method`) that a waiter took at the table (`at_table`), by person id as text, with what
- * the cashier has received from her and (#1475, #1485) what she still has to hand over, also for
- * a person whose only cash left is a refund the drawer paid: the server's `_hand_ins`.
+ * the cashier has received from her and (#1475) what she still has to hand over, and (#1824)
+ * what she handed over of payments reversed since, also for a person whose only cash here was
+ * so reversed: the server's `_hand_ins`.
  */
 export function handIns(
   payments: readonly Payment[],
@@ -374,6 +384,8 @@ export function handIns(
   later: ReadonlyMap<string, number> = new Map(),
   /** #1502: what managers wrote off of it; at most what the receipts left leaves `pending`. */
   off: ReadonlyMap<string, number> = new Map(),
+  /** #1824: another open shift's cash of hers this drawer received, reversed since. */
+  revertedHere: ReadonlyMap<string, number> = new Map(),
 ): HandIn[] {
   const rows = new Map<string, Payment[]>();
   for (const p of payments) {
@@ -381,7 +393,10 @@ export function handIns(
     rows.set(p.created_by, [...(rows.get(p.created_by) ?? []), p]);
   }
   const byPerson = new Map(cash.hands.map((h) => [h.staffId, h]));
-  for (const h of cash.hands) if (h.pending > 0 && !rows.has(h.staffId)) rows.set(h.staffId, []);
+  for (const h of cash.hands) {
+    if ((h.pending > 0 || h.reverted > 0) && !rows.has(h.staffId)) rows.set(h.staffId, []);
+  }
+  for (const [who, amount] of revertedHere) if (amount > 0 && !rows.has(who)) rows.set(who, []);
   return [...rows.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([staff_id, mine]) => {
@@ -399,6 +414,11 @@ export function handIns(
         written_off: cappedSum([gone]),
         // #1522: what other open shifts' drawers received of it (`PendingHandIn.elsewhere`)
         received_elsewhere: cappedSum([byPerson.get(staff_id)?.elsewhere ?? ZERO]),
+        // #1824: what she handed over here of payments reversed since
+        reverted: cappedSum([
+          byPerson.get(staff_id)?.reverted ?? ZERO,
+          (revertedHere.get(staff_id) ?? 0) as Centavos,
+        ]),
       };
     });
 }

@@ -1,14 +1,15 @@
-import { centavos, type Order, type Payment } from '@tamal/api-client';
+import { centavos, type CashMovement, type Order, type Payment } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, order, shiftOf } from './fixtures.testing';
-import { expectedCashOf, refundShift, shiftsById, tableCashOf } from './shiftRules';
+import { expectedCashOf, revertedReceivedHere, shiftsById, tableCashOf } from './shiftRules';
 
 /**
- * #1489 (proposed, recommended default): a waiter's cash at the table refunded on ANOTHER register.
- * Pedro's cash is charged into shift A (register 1); before "Recibir" the cashier of register 2
- * (shift B, open) refunds it from her drawer: it comes out of B's expected cash, never A's, and
- * Pedro still has it to hand over in A. The server's `refund_drawer` and `shifts.refunds_paid_by`;
- * the shared corte vectors prove both sides agree on the corte. Floats are 10.00.
+ * #1489, replaced by #1824 (proposed, "revertido-no-se-entrega"): a waiter's cash at the table
+ * reversed on ANOTHER register. Pedro's cash is charged into shift A (register 1). The register a
+ * reversal is tapped on moves no money: cash no receipt covers went back from Pedro's hand (his no
+ * more, out of no drawer); cash a drawer received is given back by that drawer. The server's
+ * `table_cash` and `shifts.reverted_received_here`; the shared corte vectors prove both sides
+ * agree on the corte. Floats are 10.00.
  */
 const REGISTER_1 = id(900);
 const REGISTER_2 = id(902);
@@ -45,32 +46,58 @@ function sale(n: number, amount: number, second?: number, device = REGISTER_2, b
   return { ...order(800 + n, 'closed'), payments: [pay] } as Order;
 }
 
-const pendingIn = (shift: typeof A, orders: Order[]): number =>
-  tableCashOf(shift, orders, [], known, []).hands.find((h) => h.staffId === PEDRO)?.pending ?? 0;
-const expected = (shift: typeof A, orders: Order[]): number =>
-  expectedCashOf(shift, orders, [], known, []);
+/** B's receipt of Pedro's cash charged into A (#1511), covering `payments`. */
+function receivedInB(amount: number, payments: string[]): CashMovement {
+  return {
+    id: id(700),
+    shift_id: B.id,
+    kind: 'cash_in',
+    amount: centavos(amount),
+    reason_code: 'waiter_hand_in',
+    from_staff_id: PEDRO,
+    from_shift_id: A.id,
+    covers_payment_ids: payments,
+    created_at: '2026-12-13T18:00:30Z',
+    created_by: CASHIER,
+    device_id: REGISTER_2,
+  };
+}
 
-describe('a waiter’s cash refunded on another register (#1489)', () => {
-  it('register 2’s refund before Recibir is its drawer’s; she still owes what she took', () => {
+const pendingIn = (shift: typeof A, orders: Order[], moves: CashMovement[] = []): number =>
+  tableCashOf(shift, orders, moves, known, []).hands.find((h) => h.staffId === PEDRO)?.pending ?? 0;
+const expected = (shift: typeof A, orders: Order[], moves: CashMovement[] = []): number =>
+  expectedCashOf(shift, orders, moves, known, []);
+
+describe('a waiter’s cash reversed on another register (#1489, #1824)', () => {
+  it('register 2’s reversal before Recibir moves no drawer’s money and nothing is owed', () => {
     const orders = [sale(1, 10000, 40)];
-    expect(pendingIn(A, orders)).toBe(10000);
-    expect(expected(A, orders)).toBe(1000); // Pedro's cash was never in A's drawer
-    expect(expected(B, orders)).toBe(1000 - 10000); // B paid the refund
+    expect(pendingIn(A, orders)).toBe(0);
+    expect(expected(A, orders)).toBe(1000);
+    expect(expected(B, orders)).toBe(1000);
   });
 
-  it('one undone by herself there, or before register 2’s shift opened, she gave back', () => {
-    const orders = [sale(1, 10000, 40, REGISTER_2, PEDRO), sale(2, 5000, 3), sale(3, 2000, 41)];
-    expect(pendingIn(A, orders)).toBe(2000);
-    expect(expected(B, orders)).toBe(1000 - 2000);
+  it('one undone by herself, on her phone or on the register: the same', () => {
+    const orders = [
+      sale(1, 10000, 40, REGISTER_2, PEDRO),
+      sale(2, 5000, 41, id(903)),
+      sale(3, 2000, 42, REGISTER_1),
+      sale(4, 3000),
+    ];
+    expect(pendingIn(A, orders)).toBe(3000);
+    expect(expected(A, orders)).toBe(1000);
+    expect(expected(B, orders)).toBe(1000);
   });
 
-  it('names the shift open on the register the reversal was made on, never the drawer’s own', () => {
-    const first = (o: Order): Payment => {
-      const [pay] = o.payments ?? [];
-      if (pay === undefined) throw new Error('no payment');
-      return pay;
-    };
-    expect(refundShift(first(sale(1, 10000, 40)), A, known)).toBe(B.id);
-    expect(refundShift(first(sale(2, 5000, 40, REGISTER_1)), A, known)).toBeNull();
+  it('cash B received and that was reversed since is B’s to give back, wherever reversed', () => {
+    const got = [receivedInB(10000, [id(601)])];
+    for (const device of [REGISTER_1, REGISTER_2, id(903)]) {
+      const orders = [sale(1, 10000, 40, device)];
+      expect(revertedReceivedHere(B, orders, got, known, []).map((p) => p.id)).toEqual([id(601)]);
+      expect(expected(B, orders, got)).toBe(1000); // 10.00 + 100.00 received - 100.00 given back
+      expect(pendingIn(A, orders, got)).toBe(0);
+      expect(expected(A, orders, got)).toBe(1000);
+    }
+    // live, it stays in B's count
+    expect(expected(B, [sale(1, 10000)], got)).toBe(11000);
   });
 });

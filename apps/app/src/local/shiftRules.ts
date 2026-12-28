@@ -10,7 +10,14 @@ import type {
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { standingRefunds } from './dishRefund';
-import { atTable, handInWorth, type TableCash, tableCash } from './handIn';
+import {
+  atTable,
+  crossStands,
+  handInWorth,
+  isCrossReceipt,
+  type TableCash,
+  tableCash,
+} from './handIn';
 import { uncountedCorrections } from './uncountedCorrections';
 
 /**
@@ -318,60 +325,38 @@ export function reversedOutOf(
 }
 
 /**
- * #1489 (proposed, recommended default): the shift whose drawer paid back `payment`, a waiter's
- * cash at the table whose drawer is `drawer`, when it is another register's: a shift of `drawer`'s
- * location on the register the reversal was made on (`reversal.device_id`, the server's stamp; not
- * `drawer`'s), open at the reversal's `at`, the latest opened then the lowest id. Null: not such
- * cash, reversed on `drawer`'s register or with no device, by the waiter herself (she gave it back
- * from her hand), or on a register with no shift open then. The server's
- * `refund_drawer.refund_shift`.
+ * #1824 (proposed, "revertido-no-se-entrega"): the waiters' cash at the table of another open
+ * shift's money that this shift's standing receipts of it cover (`isCrossReceipt`, `crossStands`,
+ * #1511) and that was reversed out of that shift's money since (its drawer is the shift the
+ * receipt names). That cash is in this drawer, which gives it back: out of its expected cash and
+ * on its corte (`HandIn.reverted`). One reversed after its drawer's close stays in the money that
+ * close counted. By id. The server's `shifts.reverted_received_here`. (It replaces #1489's
+ * `refundsPaidBy`: no register pays back cash it did not receive.)
  */
-export function refundShift(payment: Payment, drawer: Shift, known: Shifts): string | null {
-  const back = payment.reversal;
-  if (!atTable(payment) || back?.device_id == null) return null;
-  if (back.device_id === drawer.device_id || back.by === payment.created_by) return null;
-  // `at` is the device's clock: the server's corte lists after the close a refund a closed shift
-  // paid whose reversal it stored after the close (#1560); a tablet has no receipt times
-  const at = ms(back.at);
-  const then = [...known.values()].filter(
-    (s) =>
-      s.location_id === drawer.location_id &&
-      s.device_id === back.device_id &&
-      ms(s.opened_at) <= at &&
-      (s.close == null || at <= closeMs(s.close.at)),
-  );
-  if (then.length === 0) return null;
-  const latest = Math.max(...then.map((s) => ms(s.opened_at)));
-  return lowestId(then.filter((s) => ms(s.opened_at) === latest)) ?? null;
-}
-
-/** #1489: the ids of `out` (reversed out of the shift's money) another register's shift paid back. */
-function paidElsewhere(shift: Shift, out: readonly Payment[], known: Shifts): Set<string> {
-  return new Set(out.filter((p) => refundShift(p, shift, known) !== null).map((p) => p.id));
-}
-
-/**
- * #1489 (proposed): the waiters' cash at the table of `orders` whose drawer is another shift that
- * this shift's drawer paid back: reversed out of that drawer's money by someone else on this
- * shift's register while it was open (`refundShift`). Out of this shift's expected cash. The
- * server's `refunds_paid_by`.
- */
-export function refundsPaidBy(
+export function revertedReceivedHere(
   shift: Shift,
   orders: readonly Order[],
+  movements: readonly CashMovement[],
   known: Shifts,
   closedWeekdays: readonly number[],
 ): Payment[] {
   const all = new Map(known).set(shift.id, shift);
-  return orders.flatMap((order) =>
+  const named = new Map<string, string>();
+  for (const m of movements) {
+    if (m.shift_id !== shift.id || !isCrossReceipt(m) || !crossStands(m)) continue;
+    for (const id of m.covers_payment_ids ?? []) if (!named.has(id)) named.set(id, m.from_shift_id);
+  }
+  const got = orders.flatMap((order) =>
     (order.payments ?? []).filter((p) => {
-      if (p.reversal?.device_id !== shift.device_id || !atTable(p)) return false;
+      if (!named.has(p.id) || p.reversal == null || !atTable(p)) return false;
       const drawer = all.get(drawerOf(p, all, closedWeekdays));
-      if (drawer === undefined || drawer.id === shift.id) return false;
-      if (isCounted(drawer, p, all, closedWeekdays)) return false;
-      return refundShift(p, drawer, all) === shift.id;
+      if (drawer === undefined || drawer.id === shift.id || drawer.id !== named.get(p.id)) {
+        return false;
+      }
+      return !isCounted(drawer, p, all, closedWeekdays);
     }),
   );
+  return got.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -442,7 +427,6 @@ export function tableCashOf(
     inMoney ?? countedPayments(shift, taken, known, closedWeekdays),
     out,
     movements,
-    paidElsewhere(shift, out, new Map(known).set(shift.id, shift)),
   );
 }
 
@@ -475,8 +459,8 @@ export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>):
  * What should be in the drawer: the float, the counted cash with its tips, and the movements.
  * A sum outside the contract's limit throws (`MoneyError`), so a close never saves it as a fact
  * (#970); only the corte, which just shows it, asks for `capped` (it stops at the cap, like the
- * server's report). `taken`: the location's orders (#1489: a refund this drawer paid of another
- * drawer's waiter's cash is on an order `ordersTaken` leaves out); others are ignored.
+ * server's report). `taken`: the location's orders (#1824: another open shift's waiter's cash this
+ * drawer received and gives back is on an order `ordersTaken` leaves out); others are ignored.
  */
 export function expectedCashOf(
   shift: Shift,
@@ -500,11 +484,11 @@ export function expectedCashOf(
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
     ...own.filter((m) => !fixes.has(m.id)).map(movementEffect),
-    // a waiter's cash that left the drawer again: a refund the drawer paid (#1475, #1485)
-    tableCash(shift, counted, out, movements, paidElsewhere(shift, out, all)).takenBack,
-    // #1489: another drawer's waiter's cash this one paid back (`taken` holds every order)
-    // #1576: the sale cash it held, never her tip (`handInWorth`)
-    ...refundsPaidBy(shift, taken, known, closedWeekdays).map((p) =>
+    // a waiter's cash that left the drawer again: a refund of cash it received (#1475, #1824)
+    tableCash(shift, counted, out, movements).takenBack,
+    // #1824: another open shift's waiter's cash this drawer received, reversed since (`taken`
+    // holds every order); #1576: the sale cash it held, never her tip (`handInWorth`)
+    ...revertedReceivedHere(shift, taken, movements, all, closedWeekdays).map((p) =>
       negateCentavos(handInWorth(p) as Centavos),
     ),
     // #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back

@@ -248,6 +248,9 @@ export const paper = {
     tipPayoutReason: 'Pago a mesero',
     // #1502 (proposed, "dar-por-perdido"): what a manager wrote off; never counted as owed
     handInWrittenOff: 'Dado por perdido',
+    // #1824 (proposed, "revertido-no-se-entrega"): what she handed over of payments reversed
+    // since; the drawer gives it back (out of the expected cash)
+    handInReverted: 'De cobros revertidos',
     writeOffReason: {
       write_off_left: 'Ya no trabaja aquí',
       write_off_mistake: 'Se anotó por error',

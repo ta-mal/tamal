@@ -155,7 +155,8 @@ def _receipt(n: int, amount: int, covers: list[UUID] | None, t: float = 30) -> p
 
 
 TABLET = UUID(int=20)
-"""The register of `shift(1)`: a reversal made there was paid from its drawer (#1485)."""
+"""The register of `shift(1)`. #1485 read a reversal made there as paid from its drawer; since
+#1824 the device moves no money."""
 
 
 def hand_ins_covered() -> list[tuple[Any, ...]]:
@@ -175,9 +176,9 @@ def hand_ins_covered() -> list[tuple[Any, ...]]:
         ),
         (
             "hand_ins_refund_on_the_register_before_recibir",
-            "Pedro took 100.00 and the cashier refunded it on the register before receiving it: "
-            "the drawer expects 100.00 less and Pedro still owes the 100.00 he took; a refund of "
-            "his 50.00 on his own phone he paid himself.",
+            "Pedro took 100.00 and the cashier reversed it on the register before receiving it, "
+            "and his 50.00 was reversed on his own phone: neither was ever in the drawer, so both "
+            "went back from his hand (#1824): he owes nothing and the drawer expects its float.",
             S1, [shift(1)],
             [
                 _at_table(1, 10000, reversal(40, device_id=TABLET)),

@@ -133,12 +133,14 @@ def test_a_receipt_from_before_v0_93_is_still_counted_by_its_amount() -> None:
 # #1485 item 1 -----------------------------------------------------------------------------------
 
 
-def test_a_refund_on_the_cashiers_register_before_recibir_comes_out_of_the_drawer() -> None:
-    # Pedro takes 100.00; before "Recibir" the cashier refunds it on the register, from the
-    # drawer: the drawer expects 1,500.00 - 100.00 and Pedro still owes the 100.00 he took
+def test_a_refund_on_the_cashiers_register_before_recibir_went_back_from_her_hand() -> None:
+    # #1824 (replaces #1485's rule): Pedro takes 100.00; before "Recibir" the cashier reverses it
+    # on the register. The cash was never in the drawer, so it went back from Pedro's hand: he
+    # owes nothing and the drawer expects its float
     refunded = _paid(1, 10000, back=_back(40, TABLET))
-    assert _pending([refunded], []) == (10000, 140000)
-    # he hands it over: the receipt names the refunded payment, and the drawer is whole again
+    assert _pending([refunded], []) == (0, 150000)
+    # a receipt (an offline register's) that names it anyway put the 100.00 in the drawer, which
+    # gives it back: the drawer is whole (1,500.00 + 100.00 - 100.00)
     assert _pending([refunded], [_receipt(1, 10000, [_pay_id(1)])]) == (0, 150000)
 
 
@@ -151,13 +153,13 @@ def test_her_cash_she_undoes_herself_on_the_register_never_left_her_hand() -> No
     assert _pending([taken], []) == (0, 150000)
 
 
-def test_a_payment_that_claims_the_registers_device_still_reads_as_hers() -> None:
-    # her phone (tampered) says it took the payment on the register: the cashier's refund there
-    # is still the drawer's, and she still owes what she took
+def test_a_payment_that_claims_the_registers_device_moves_nothing() -> None:
+    # her phone (tampered) says it took the payment on the register: no device is asked (#1824),
+    # so the reversal there still moved no money and she owes nothing
     claims = _paid(1, 10000, back=_back(40, TABLET))
     pay = claims.payments[0].model_copy(update={"device_id": TABLET})
     claims = claims.model_copy(update={"payments": [pay]})
-    assert _pending([claims], []) == (10000, 140000)
+    assert _pending([claims], []) == (0, 150000)
 
 
 def test_a_receipt_worth_more_than_what_it_covers_is_taken_back() -> None:
