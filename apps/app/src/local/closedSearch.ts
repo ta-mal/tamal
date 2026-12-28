@@ -29,9 +29,10 @@ function matchesToken(
   if (token === 'mesa') return order.table_id != null;
   const label = plain(order.table_label ?? '');
   if (label !== '' && (label === token || (token.length > 1 && label.includes(token)))) return true;
+  // The folio ("A-0012") only for three characters or more: "3" is a table, not a folio.
   const words = [
     order.name ?? '',
-    order.folio,
+    token.length >= 3 ? order.folio : '',
     names[order.assigned_to] ?? '',
     names[order.opened_by] ?? '',
   ];

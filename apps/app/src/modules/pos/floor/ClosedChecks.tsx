@@ -12,6 +12,9 @@ import { messageOf, type OrderTarget, printFailureText } from '../useOrderAction
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
+/** How many bills the list draws with no search: the newest, as before the week (#727). */
+const CLOSED_SHOWN = 30;
+
 /** "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one. */
 function closedText(iso: string | null | undefined): string {
   const closed = new Date(iso ?? '');
@@ -40,7 +43,10 @@ export function ClosedChecks({
   const all: Order[] = useClosedChecks();
   // TM-1844: a week of bills, found by table, waiter or total.
   const [query, setQuery] = useState('');
-  const checks = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
+  const found = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
+  // The week is searched whole, but Mesas draws only the newest few until a search narrows it.
+  const searching = query.trim() !== '';
+  const checks = searching ? found : found.slice(0, CLOSED_SHOWN);
   const heading = useId();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -122,6 +128,11 @@ export function ClosedChecks({
               data-testid="reprint-note"
             >
               {note.text}
+            </p>
+          )}
+          {!searching && found.length > checks.length && (
+            <p className="pos-field-hint" data-testid="closed-more">
+              {S.pos.floor.closedChecksMore(checks.length, found.length)}
             </p>
           )}
           <ul className="pos-card-list" data-testid="closed-checks">

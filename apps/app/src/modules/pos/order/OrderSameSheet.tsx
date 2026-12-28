@@ -18,8 +18,12 @@ export function OrderSameSheet({
   onClose,
 }: {
   floor: Floor;
-  /** Copies the bill to this table (null: no table). Resolves when saved; rejects with why not. */
-  onPick: (tableId: string | null) => Promise<void>;
+  /**
+   * Copies the bill to this table (null: no table). Resolves null when saved (the sheet closes),
+   * or the words saying why nothing was copied (the sheet stays and shows them); rejects on a
+   * failure.
+   */
+  onPick: (tableId: string | null) => Promise<string | null>;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -35,8 +39,13 @@ export function OrderSameSheet({
     setBusy(true);
     setError(null);
     onPick(tableId).then(
-      () => {
-        onClose();
+      (stay) => {
+        if (stay === null) {
+          onClose();
+          return;
+        }
+        setError(stay);
+        setBusy(false);
       },
       (failure: unknown) => {
         setError(messageOf(failure));

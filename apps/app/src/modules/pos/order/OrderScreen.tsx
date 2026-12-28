@@ -45,7 +45,7 @@ import { DiscountSheet } from './DiscountSheet';
 import { orderBase, totalWith } from './discount';
 import { OrderSameSheet } from './OrderSameSheet';
 import { ReopenSheet } from './ReopenSheet';
-import { sameNotice } from './sameNotice';
+import { askSame } from './sameNotice';
 import { RefundSheet } from './RefundSheet';
 import { useNow } from '../floor/FloorScreen';
 import { QrNotes } from './QrNotes';
@@ -951,12 +951,17 @@ export function OrderScreen({
           setOrderingSame(false);
         }}
         onPick={async (tableId) => {
-          const result = await commands.orderSame(order.id, { tableId });
+          const went = await askSame(
+            (from, target) => commands.orderSame(from, target),
+            order.id,
+            tableId,
+          );
           // Nothing came back (all sold out or gone): no order was opened, say why and stay.
-          if (result.added.length === 0) throw new Error(sameNotice(result));
+          if ('stay' in went) return went.stay;
           // The screen follows the dishes: the new unsent order, ready to edit and send.
-          setSoldOut(result.skipped.length > 0 ? sameNotice(result) : null);
-          setOrderId(result.order.id);
+          setSoldOut(went.notice);
+          setOrderId(went.orderId);
+          return null;
         }}
       />
     ) : null;
