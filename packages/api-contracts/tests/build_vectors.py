@@ -935,7 +935,7 @@ def build_refund_pin() -> str:
         "manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, "
         "the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each "
         "`line_id:qty` with the quantity in its shortest form, joined by commas, in the "
-        "event's order) and the reason (`-` for none), joined by line feeds; #1851 (v0.201.0): "
+        "event's order) and the reason (`-` for none), joined by line feeds; #1851 (v0.210.0): "
         "a part of a whole-bill refund (`whole_bill_id`, null for none) adds its id on one more "
         "line. proof = HMAC-SHA-256(proof_key, message), base64.",
         "cases": cases,

@@ -322,7 +322,7 @@ def dish_refund_authorization_message(
     another drawer. The v3 event message (`event_authorization_message`) no longer checks for a
     refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused.
 
-    #1851 (proposed, v0.201.0): a part of a "Devolver toda la cuenta" (`data.whole_bill_id`)
+    #1851 (proposed, v0.210.0): a part of a "Devolver toda la cuenta" (`data.whole_bill_id`)
     signs that id too, on one more line at the end, so a proof made for a refund of its own
     never passes for a part of a whole-bill refund (whose `amount` is not its dishes' worth
     alone), nor for a part of another one. A refund of its own signs the v4 message unchanged."""
@@ -350,6 +350,47 @@ def dish_refund_authorization_message(
         ",".join(f"{line_id}:{short_decimal(qty)}" for line_id, qty in items),
         "-" if reason_code is None else reason_code,
     ) + (() if whole_bill_id is None else (whole_bill_id,))
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+CHANGE_FIX_SUBJECT = "change_fix"
+
+
+def change_fix_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    event_id: UUID,
+    at: dt.datetime,
+    *,
+    order_id: UUID,
+    cycle: int,
+    payment_id: UUID,
+    shift_id: UUID,
+    change_given: int,
+) -> bytes:
+    """#1810 (proposed, v0.203.0): what the proof of a manager's allowing a "Corregir cambio"
+    (`change_corrected`) signs: this person allowed this event on this order, in this cycle
+    (`data.cycle`), saying the guest got `change_given` (whole centavos) on this payment, of
+    this drawer (`data.shift_id`), on the device that wrote it, at the event's `at`. So a proof
+    made for one amount never passes for another, another payment or another drawer. The v3
+    event message does not check for one: it is stored, marked `unproven`, never refused."""
+    if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
+        raise ValueError(f"a change correction's cycle is a whole number from 0 to {MAX_COUNT}")
+    if type(change_given) is not int or change_given < 0:
+        raise ValueError("a change correction's change_given is whole centavos, 0 or more")
+    parts = (
+        "tamal/pin-authorization/v4",
+        staff_id,
+        device_id,
+        CHANGE_FIX_SUBJECT,
+        event_id,
+        instant_ms(at),
+        order_id,
+        cycle,
+        payment_id,
+        shift_id,
+        change_given,
+    )
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 

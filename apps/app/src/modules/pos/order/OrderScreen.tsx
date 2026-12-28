@@ -46,6 +46,8 @@ import { orderBase, totalWith } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { RefundSheet } from './RefundSheet';
 import { WholeRefundSheet } from './WholeRefundSheet';
+import { standingFixOf } from '../../../local/changeFix';
+import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
@@ -186,6 +188,8 @@ export function OrderScreen({
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
   const [refundingWhole, setRefundingWhole] = useState(false);
+  // #1810: "Corregir cambio" open on a cash payment of a closed account
+  const [fixingChange, setFixingChange] = useState<Payment | null>(null);
   const [transferring, setTransferring] = useState(false);
   // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
   const [fromBand, setFromBand] = useState(false);
@@ -578,6 +582,7 @@ export function OrderScreen({
       reopening ||
       refundingDish ||
       refundingWhole ||
+      fixingChange !== null ||
       transferring ||
       naming ||
       cancelling ||
@@ -1025,6 +1030,7 @@ export function OrderScreen({
                       onRefundWhole: () => {
                         setRefundingWhole(true);
                       },
+                      onFixChange: setFixingChange,
                     })}
                 onReopen={() => {
                   setReopening(true);
@@ -1069,6 +1075,25 @@ export function OrderScreen({
             onConfirm={async (input) => {
               if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
               await commands.refundWholeBill(order.id, input);
+            }}
+          />
+        )}
+        {fixingChange !== null && order !== null && pos !== null && (
+          <FixChangeSheet
+            folio={order.folio}
+            payment={fixingChange}
+            given={standingFixOf(order, fixingChange.id)?.data.change_given ?? null}
+            authority={pos.authority}
+            mayAlone={
+              fixingChange.created_by === pos.staffId &&
+              hasPermission(pos.permissions, 'pos.cash_movement')
+            }
+            onClose={() => {
+              setFixingChange(null);
+            }}
+            onConfirm={async (input) => {
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+              await commands.fixChange(order.id, { ...input, paymentId: fixingChange.id });
             }}
           />
         )}

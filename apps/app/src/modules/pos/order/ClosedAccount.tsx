@@ -1,4 +1,4 @@
-import { hasPermission, type Order, type OrderLine } from '@tamal/api-client';
+import { hasPermission, type Order, type OrderLine, type Payment } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
 import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund';
@@ -36,6 +36,7 @@ export function ClosedAccount({
   onRemake,
   onRefund,
   onRefundWhole,
+  onFixChange,
   onReopen,
 }: {
   order: Order;
@@ -47,6 +48,8 @@ export function ClosedAccount({
   onRefund?: (() => void) | undefined;
   /** #1851: "Devolver toda la cuenta" (a manager's PIN asks for itself). Left out: no button. */
   onRefundWhole?: (() => void) | undefined;
+  /** #1810: "Corregir cambio" on a cash payment (a person who may take payments). Left out: none. */
+  onFixChange?: ((payment: Payment) => void) | undefined;
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
@@ -200,7 +203,12 @@ export function ClosedAccount({
               </>
             )}
           </dl>
-          <PaymentsStrip order={order} names={names} detail />
+          <PaymentsStrip
+            order={order}
+            names={names}
+            detail
+            onFixChange={mayReprint ? onFixChange : undefined}
+          />
         </div>
       </div>
       {note !== null && (
