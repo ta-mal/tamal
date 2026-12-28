@@ -1,9 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.208.0** (`API_VERSION` 0.208.0; v0.208.0, 2026-12-27, #1859, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.212.0** (`API_VERSION` 0.212.0; v0.212.0, 2026-12-27, #1859, proposed, recommended
 default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged
-(0.32.0); 0.205.0 (#1822) is on main; when taken, open PRs claimed up to 0.207.0, so this takes 0.208.0 (it was 0.202.0);
+(0.32.0); 0.205.0 (#1822) is on main and open PRs claim up to 0.211.0, so this takes 0.212.0 (it was 0.202.0, then 0.208.0);
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -1271,7 +1271,7 @@ biggest sale first. Rows carry no voids, and a person's row no discounts; the to
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
 at most 7 days and refuses the other groupings with `422` until they are built.
-Since v0.208.0 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
+Since v0.212.0 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
 permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
 line, the units a courtesy freed, all of a bill a courtesy freed and the units a dish refund the rule accepts gave back are

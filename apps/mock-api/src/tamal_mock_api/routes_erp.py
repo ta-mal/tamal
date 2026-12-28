@@ -1070,7 +1070,7 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     "(`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each "
     "by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter "
     "who held the table at each payment (key the person's id, label the name), with `tickets` "
-    "the bills each one closed and `tips` each one's tips. Since v0.208.0 (#1859, proposed, "
+    "the bills each one closed and `tips` each one's tips. Since v0.212.0 (#1859, proposed, "
     'recommended default "mas-vendido"), `item` keys each dish by its menu item (label the '
     "name its latest line was sold under), `units` the units paid for (voided, courtesy and "
     "refunded units out) and `net_sales` what they sold for, most units first, then the most "
