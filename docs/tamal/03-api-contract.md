@@ -1,12 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.211.0** (`API_VERSION` 0.211.0; v0.211.0, 2026-12-28, #1854, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.222.0** (`API_VERSION` 0.222.0; v0.222.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.32.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
 such close named, or whose such closes name more different lists than its reopenings plus one, is `sync_conflict`
 (section 5.2); shared vectors `packages/api-contracts/vectors/close_at_zero.json`;
-main is 0.205.0 (#1825) and open PRs claim up to 0.210.0, so this takes 0.211.0 (it was 0.199.0, 0.200.0, then 0.210.0);
+main is 0.205.0 (#1825) and open PRs claim up to 0.221.0, so this takes 0.222.0 (it was 0.199.0, 0.200.0, 0.210.0, then 0.211.0);
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2126,7 +2126,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
   push, so a `reopened` event that arrives later, from any device, ends it.
-  Since v0.211.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
+  Since v0.222.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
   an order stored `closed` with no payment standing that holds a line that counts named by no
   `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
   courtesies leave at $0.00 with no payment (open, a line that counts, total 0, nothing due, no
@@ -2172,7 +2172,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
-  authorizer; since v0.211.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
+  authorizer; since v0.222.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
