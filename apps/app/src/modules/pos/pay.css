@@ -191,6 +191,24 @@
   letter-spacing: -0.03em;
   text-align: center;
 }
+/* TM-1907: "Pedido C6" for a sale with no table, big, with what to tell the guest under it. */
+.pos-paid-pickup {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--accent);
+  text-align: center;
+}
+.pos-paid-pickup strong {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.pos-paid-pickup span {
+  font-size: 18px;
+}
 .pos-paid-note {
   margin: 0;
   font-size: 18px;

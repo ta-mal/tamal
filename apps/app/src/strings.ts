@@ -504,6 +504,9 @@ export const S = {
       counter: 'Venta rápida',
       delivery: 'A domicilio',
       noTable: 'Sin mesa',
+      // DECISION (proposed, recommended default (waiter loop r71), TM-1907): a guest with no table
+      // is called by the order's number, on Cobrado and on the Cocina ticket.
+      pickup: (number: string) => `Pedido ${number}`,
     },
     elapsed: elapsedText,
     elapsedSpoken: elapsedSpokenText,
@@ -1436,6 +1439,9 @@ export const S = {
       noChange: 'Sin cambio',
       confirm: (amount: string) => `Cobrar ${amount}`,
       doneTitle: 'Cobrado',
+      // DECISION (proposed, recommended default (waiter loop r71), TM-1907): the number of a sale
+      // with no table, big on Cobrado.
+      pickupTell: 'Dile este número al cliente.',
       // DECISION (proposed, recommended default, 2026-12-21, #1287): after a whole cash payment
       // closes the check, its taker may take it back for 10 seconds with no PIN.
       undo: {

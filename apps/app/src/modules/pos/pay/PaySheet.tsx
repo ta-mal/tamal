@@ -20,7 +20,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText, type SendNote } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
-import { orderTitle } from '../orders';
+import { orderTitle, pickupTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
@@ -187,7 +187,9 @@ export function PaySheet({
     done !== null &&
     done.quick &&
     done.order.status === 'closed' &&
-    (done.payment.change ?? 0) === 0;
+    (done.payment.change ?? 0) === 0 &&
+    // TM-1907: a sale with a number to tell the guest stays until "Listo".
+    pickupTitle(done.order) === null;
   // The latest onClose, so a screen that rebuilds its handler never restarts the wait.
   // TM-1549: a bill this sheet closed may not be closed yet on the screen under it (its database
   // reads answer later): the screen then still has the plain `onClose`, which only drops the sheet
@@ -253,6 +255,13 @@ export function PaySheet({
         }
       >
         <div className="pos-paid" role="status">
+          {/* TM-1907: the number to call the guest by, big, first. */}
+          {pickupTitle(done.order) !== null && (
+            <div className="pos-paid-pickup" data-testid="pickup-number">
+              <strong>{pickupTitle(done.order)}</strong>
+              <span>{T.pickupTell}</span>
+            </div>
+          )}
           {/* #1610: a tip inside what was charged is always said in words. */}
           {(payment.tip ?? 0) > 0 && (
             <p className="pos-paid-tip" data-testid="paid-tip">

@@ -31,7 +31,7 @@ export interface ReadyTicketView {
   /** The order and the `sent` (or `line_remade`) event: the same key as on the pending list. */
   key: string;
   orderId: string;
-  order: Pick<Order, 'channel' | 'table_label' | 'name'>;
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'folio'>;
   stationId: string;
   /** When "Enviar" was tapped (ISO): where the ticket goes back in the pending list. */
   sentAt: string;

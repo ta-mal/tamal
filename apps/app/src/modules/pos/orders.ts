@@ -80,6 +80,35 @@ export function orderTitle(order: Pick<Order, 'channel' | 'table_label' | 'name'
   return order.name == null || order.name === '' ? base : `${order.name} · ${base}`;
 }
 
+/**
+ * TM-1907: the short number staff call a guest with no table by: the order's folio without its
+ * zeros, device letter kept ("C-0006" is "C6"), so two tablets never give the same number.
+ * None for a table order.
+ * TODO: TM-1907 follow-up: print it on the receipt and the kitchen slip (`packages/tickets`), and
+ * show it on the Mesas card.
+ */
+export function pickupNumber(order: Pick<Order, 'table_label' | 'folio'>): string | null {
+  if (order.table_label != null) return null;
+  const match = /^([A-Z0-9]+)-(\d+)$/.exec(order.folio);
+  if (match === null) return null;
+  return `${match[1] ?? ''}${String(Number(match[2]))}`;
+}
+
+/** "Pedido C6": the number on its own; null for a table order. */
+export function pickupTitle(order: Pick<Order, 'table_label' | 'folio'>): string | null {
+  const number = pickupNumber(order);
+  return number === null ? null : S.pos.orderTitle.pickup(number);
+}
+
+/** TM-1907: a Cocina or Barra ticket's heading: "Pedido C6" or "Pedido C6 · Luis"; a table stays "Mesa 4". */
+export function kitchenTitle(
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'folio'>,
+): string {
+  const title = pickupTitle(order);
+  if (title === null) return orderTitle(order);
+  return order.name == null || order.name === '' ? title : `${title} · ${order.name}`;
+}
+
 function channelTitle(channel: Order['channel']): string {
   const text = S.pos.orderTitle;
   // TODO: #1697 a named bar tab reads "Cuenta abierta", not "Para llevar".

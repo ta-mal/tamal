@@ -195,7 +195,7 @@ export interface KitchenTicketView {
   /** The order and the `sent` event: unique on the screen. */
   key: string;
   orderId: string;
-  order: Pick<Order, 'channel' | 'table_label' | 'name'>;
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'folio'>;
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;
