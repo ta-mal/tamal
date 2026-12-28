@@ -1,13 +1,26 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.216.0** (`API_VERSION` 0.216.0; v0.216.0, 2026-12-28, #1831, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.238.0** (`API_VERSION` 0.238.0; v0.238.0, 2026-12-28, #1831, proposed, recommended
 default (waiter loop r53) "cambiar-extras": no field change, no migration; "Cambiar extras" on a sent dish is the void and new
 line of client rule 2 (section 5.15): the void (`reason_code` `cambio_extras`) needs `pos.void` only when the price goes down,
 the corte counts a change only for what the price went down by, and the new line keeps the first `sent_at` so Cocina shows
-"CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; minimum app 0.33.0
-(an older tablet counts a $0 void and misses the drop); HEADS-UP: main is 0.205.0 (#1825); open PRs claim versions up to
-0.215.0 (0.213.0 is claimed twice, by #1836 and #1803), so this takes 0.216.0 (it was 0.195.0, then 0.204.0, then 0.213.0); open PRs claim apps 0.31.0 and 0.36.0 to 0.38.0, and main is
-0.32.0; v0.205.0, 2026-12-27, #1822, proposed, recommended
+"CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; minimum app 0.50.0
+(an older tablet counts a $0 void and misses the drop); HEADS-UP: main is 0.222.0 (#1783); open PRs claim versions up to
+0.237.0, so this takes 0.238.0 (it was 0.195.0, then 0.204.0, 0.213.0 and 0.216.0); open PRs claim apps up to 0.49.0, and main is
+0.41.0, so this takes 0.50.0; v0.222.0, 2026-12-27, #1775, proposed, recommended
+default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
+`change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
+together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
+it in the kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish
+only when it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration
+`20261229000000_pos_table_allergy.sql`; minimum app 0.41.0 (an older Cocina would show a marked table's dishes with no
+allergy; 0.36.0 is #1857's; open PRs claim up to 0.40.0); 0.211.0 (#1857) is on main and open PRs claim versions up to
+0.221.0, so this takes 0.222.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0, 0.191.0, 0.200.0, 0.207.0, 0.210.0 and
+0.217.0); v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
+v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
 its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
@@ -2334,7 +2347,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      looking at, which is the one of its family that counts. A superseded line is shown as
      gone, is never sent to a station and is never printed on a bill.
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`. Since v0.216.0 (#1831, proposed) a change of only the options
+     without `replaces_line_id`. Since v0.238.0 (#1831, proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.15: it needs
      the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -2868,6 +2881,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
@@ -2932,6 +2960,22 @@ Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
+
+**An allergy for the whole table** (since v0.222.0, #1775, proposed, recommended default, waiter loop
+r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
+`{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
+"Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
+stored and flagged `permission_missing` without it, never refused. It is added like any event (union by
+id) and nothing takes one off: the table's allergy is every such event of the order put together
+(`tamal_pos_core.table_allergy`: allergens in `Allergen` order then unknown codes, words once each case
+aside, events by instant to the millisecond then id; the tablets read the same vectors,
+`packages/pos-core/tests/vectors/table_allergy.json`), each one counting, a flagged or `unproven` one
+included. Every dish of the order, sent before the mark or after and a remake, shows it on Cocina and on
+the kitchen paper. On such an order an `allergy_checked` also lists `data.table_allergy_ids`, the marks the
+cook saw, and checks a line only when it names every `table_allergy` of the order (any case of a canonical
+id), so a later mark reads unchecked again in any order of arrival. Joining a bill into another adds one
+`table_allergy` on the bill that stays with the marks of the one that goes. Since the same version a
+dish's `other` with a note is shown by its note in the kitchen bar ("ALERGIA: CACAHUATE").
 
 **A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
 default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own
@@ -3943,7 +3987,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar extras on a sent dish (v0.216.0, #1831, proposed, recommended default "cambiar-extras")
+### 5.15 Cambiar extras on a sent dish (v0.238.0, #1831, proposed, recommended default "cambiar-extras")
 
 A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
 price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
@@ -3958,7 +4002,7 @@ has. No field is new and nothing needs a migration.
    same person made at the void's instant) and keeps every unit of it (the same whole quantity):
    `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
    discount or a price approval, is never changed this way. A remainder is one to one and never
-   back (since v0.216.0, for partial voids too): the only line so shaped, made after the voided
+   back (since v0.238.0, for partial voids too): the only line so shaped, made after the voided
    line, and claimed by no other voided line; otherwise the void took its whole line (an
    ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
    moves money; the check, seat and note are the device's to copy.
@@ -3987,7 +4031,7 @@ Vectors: `packages/api-contracts/vectors/change_extras.json` (totals before and 
 allow it, the corte's amount and the kitchen's words), read by `packages/pos-core/tests/
 test_change_extras_1831.py` and the tablet's `changeExtras.vectors.test.ts`.
 
-Minimum app 0.33.0: an older tablet reads a change as a void of nothing ($0 in its corte, the
+Minimum app 0.50.0: an older tablet reads a change as a void of nothing ($0 in its corte, the
 price drop missing) and shows no "CAMBIO" in Cocina.
 
 ## 6. Alert data

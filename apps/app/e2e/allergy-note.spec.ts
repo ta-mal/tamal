@@ -221,7 +221,7 @@ test.describe('a dish marked Alergia and the kitchen\'s "Revisado" (#1547)', () 
     await expect(other).toBeHidden();
     await expect(
       waiter.locator('.pos-tline', { hasText: single }).getByTestId('line-allergy'),
-    ).toHaveText('Alergia: Otra (ver nota)');
+    ).toHaveText('Alergia: Sin cebolla, mariscos'); // #1775: "Otra" reads what its note says
 
     await search.fill(dish);
     await dishTile(waiter, dish).getByRole('button', { name: 'Nota' }).click();

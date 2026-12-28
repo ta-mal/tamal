@@ -273,7 +273,9 @@ class LineAllergy(Model):
     )
     other: bool = Field(
         default=False,
-        description='"Otra": an allergy the list does not have; the line\'s `note` says which.',
+        description='"Otra": an allergy the list does not have; the line\'s `note` says which. '
+        'Since v0.222.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: '
+        'FRESA"), and the note is not repeated under it.',
     )
 
     @field_validator("allergens")
@@ -627,6 +629,11 @@ class OrderEventKind(StrEnum):
     # the earliest such event that names it (`tamal_pos_core.allergy_checked_at`) and nothing
     # un-checks it; the waiter's order shows "Revisado por cocina". Its `by` needs `pos.kitchen`,
     # like "Listo": stored and flagged `permission_missing` without it, never refused.
+    # Since v0.222.0 (#1775, proposed): on an order with a table allergy (`table_allergy`) every
+    # live dish of the ticket is named, and `data.table_allergy_ids` lists the `table_allergy`
+    # events the cook saw. A line of such an order is checked only by an event whose
+    # `table_allergy_ids` holds every `table_allergy` of the order, so a mark added after the
+    # "Revisado" (on any device, in any order of arrival) reads unchecked again.
     allergy_checked = "allergy_checked"
     # Since v0.121.0 (#1580, proposed): a manager vouched for an event the server marked
     # `unproven` (an honest "Listo" that arrived late, say). `data` is `{event_id, cycle}`: the
@@ -707,6 +714,17 @@ class OrderEventKind(StrEnum):
     # (a manager's PIN, proven like any event's, section 5.7). One that fails is stored, marked
     # `unproven`, counts in no drawer and flags the order `permission_missing`; never refused.
     change_corrected = "change_corrected"
+    # Since v0.222.0 (#1775, proposed, recommended default, waiter loop r39): "Alergia en la mesa"
+    # from the order's header: a guest of the table has an allergy, so every dish of the order,
+    # sent or to be sent, shows it on the kitchen and bar tickets. `data` is `{allergens}` (codes
+    # of `Allergen`; a code a newer device wrote is kept as written); `note` is what "Otra" is, as
+    # typed (comma-separated parts). No manager's PIN: its `by` needs `pos.sell` (stored and
+    # flagged `permission_missing` without it, never refused). Added like any event (union by id);
+    # the table's allergy is every such event of the order put together
+    # (`tamal_pos_core.table_allergy`), each one counting (flagged or `unproven` included: a mark
+    # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
+    # onto the one that stays (a new event naming the same allergens and words).
+    table_allergy = "table_allergy"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -715,7 +733,7 @@ REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
 wrong, it was dropped. Another code is stored as sent and printed as it is."""
 
 CHANGE_EXTRAS_REASON: Final = "cambio_extras"
-"""Since v0.216.0 (#1831, proposed, recommended default "cambiar-extras"): the reason code of the
+"""Since v0.238.0 (#1831, proposed, recommended default "cambiar-extras"): the reason code of the
 void "Cambiar extras" writes on a sent dish, next to the line of the same dish and quantity with
 the new extras (section 5.15; `tamal_pos_core.voided_qty.change_of` finds that line by its facts,
 not by this code). The corte lists such a void only when the price went down."""
@@ -764,6 +782,16 @@ class DishRefundData(Model):
     )
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
+    whole_bill_id: UUID | None = Field(
+        default=None,
+        description='Since v0.211.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
+        "with money left, all with this id, the same `items` (every dish left) and the same "
+        "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
+        "reads them as one refund (`tamal_pos_core.dish_refund.work_out`): the dishes are taken "
+        "once, their worth is the sum of the parts' `amount`, and if one part is over they all "
+        "are. The manager's proof of each part signs it. Null: a refund of its own.",
     )
 
 

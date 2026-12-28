@@ -45,6 +45,7 @@ import { DiscountSheet } from './DiscountSheet';
 import { orderBase, totalWith } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { RefundSheet } from './RefundSheet';
+import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
@@ -81,6 +82,8 @@ import { quickNotesOf } from './quickNotes';
 import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
+import { typedAllergies } from './allergy';
+import { TableAllergyButton, tableAllergyText } from './TableAllergy';
 import { useOnReselect } from '../../../shell/reselect';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
@@ -187,6 +190,7 @@ export function OrderScreen({
   const [reopening, setReopening] = useState(false);
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
+  const [refundingWhole, setRefundingWhole] = useState(false);
   // #1810: "Corregir cambio" open on a cash payment of a closed account
   const [fixingChange, setFixingChange] = useState<Payment | null>(null);
   const [transferring, setTransferring] = useState(false);
@@ -580,6 +584,7 @@ export function OrderScreen({
       discounting !== null ||
       reopening ||
       refundingDish ||
+      refundingWhole ||
       fixingChange !== null ||
       transferring ||
       naming ||
@@ -888,6 +893,13 @@ export function OrderScreen({
           />
         ) : undefined
       }
+      allergy={
+        // #1775: once the first dish opened the order, for an open order of a person who sells;
+        // in its place from the first frame of an order being read (TM-1346), not pressable yet.
+        canSell && shown?.status === 'open' ? (
+          <TableAllergyButton order={shown} pending={provisional !== null} />
+        ) : undefined
+      }
       onBack={goBack}
       headingLevel={headingLevel}
       onTransfer={
@@ -1033,6 +1045,10 @@ export function OrderScreen({
                       onRefund: () => {
                         setRefundingDish(true);
                       },
+                      // #1851: "Devolver toda la cuenta"
+                      onRefundWhole: () => {
+                        setRefundingWhole(true);
+                      },
                       onFixChange: setFixingChange,
                     })}
                 onReopen={() => {
@@ -1065,6 +1081,19 @@ export function OrderScreen({
             onConfirm={async (input) => {
               if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
               await commands.refundDish(order.id, input);
+            }}
+          />
+        )}
+        {refundingWhole && order !== null && pos !== null && (
+          <WholeRefundSheet
+            order={order}
+            authority={pos.authority}
+            onClose={() => {
+              setRefundingWhole(false);
+            }}
+            onConfirm={async (input) => {
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+              await commands.refundWholeBill(order.id, input);
             }}
           />
         )}
@@ -1579,7 +1608,21 @@ export function OrderScreen({
         />
       )}
       <ItemSheet
-        target={sheet}
+        target={
+          // #1775: what was typed as "Otra" on this table, and the table's allergy.
+          sheet === null
+            ? null
+            : {
+                ...sheet,
+                allergyHints: {
+                  typed: typedAllergies(
+                    order,
+                    quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes),
+                  ),
+                  atTable: tableAllergyText(order),
+                },
+              }
+        }
         quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
         onClose={() => {

@@ -214,13 +214,30 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
   });
 
-  // #1831 (proposed, recommended default "cambiar-extras"): an app from before 0.33.0 reads a
+  // #1851 (proposed, recommended default "devolver-toda"): an app from before 0.36.0 cannot read
+  // a refund with `whole_bill_id` (its reader refuses a key it does not know): it would count no
+  // money as given back on that bill and offer "Devolver un platillo" again, a second refund the
+  // server only flags. 0.36.0 is the first that reads the parts of a whole-bill refund as one
+  // (0.33.0 and 0.35.0 are claimed by open PRs #1841 and #1836).
+  it('is 0.36.0 or newer, so a bill given back whole is never offered again', () => {
+    expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
+  });
+
+  // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.41.0 ignores a
+  // table's allergy (`table_allergy`): its Cocina and its kitchen paper show the table's dishes
+  // with no allergy at all, and its "Revisado" names no table marks. 0.41.0 is the first that
+  // shows it on every dish (0.36.0 is #1851's; open PRs claim up to 0.40.0).
+  it('is 0.41.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
+    expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
+  });
+
+  // #1831 (proposed, recommended default "cambiar-extras"): an app from before 0.50.0 reads a
   // "Cambiar extras" as a void of nothing: its corte counts a $0 cancellation and misses what a
   // lower price took off, so its "Cancelaciones" differ from the server's, and its Cocina shows
-  // the new extras with no "CAMBIO: sin aguacate". 0.33.0 is the first that reads it as the
-  // server does (0.31.0 is open PR #1783's, 0.32.0 #1814's).
-  it('is 0.33.0 or newer, so a change of extras counts in the corte as the server counts it', () => {
-    expect(atLeast(least ?? '0', '0.33.0')).toBe(true);
+  // the new extras with no "CAMBIO: sin aguacate". 0.50.0 is the first that reads it as the
+  // server does (0.41.0 is #1775's on main; open PRs claim up to 0.49.0).
+  it('is 0.50.0 or newer, so a change of extras counts in the corte as the server counts it', () => {
+    expect(atLeast(least ?? '0', '0.50.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {
