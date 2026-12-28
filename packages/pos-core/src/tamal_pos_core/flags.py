@@ -447,18 +447,31 @@ def late_for_its_shift(
 
 
 def paid_into_closed_shift(stored: Order | None, pushed: Order, ctx: PushContext) -> bool:
-    """A payment the server had not seen that is late for its shift. #1829 (proposed): the new
-    payment of a whole "Cambiar forma de pago" is dated the payment it replaces, but its drawer
-    gave the money back when the reversal was made: late when that drawer had closed by then (or
-    another device made it), so a change never reaches into a counted corte unflagged."""
+    """A payment the server had not seen that is late for its shift."""
     seen = {payment.id for payment in stored.payments} if stored is not None else set()
-    pairs = change_pairs(pushed)
-    for payment in pushed.payments:
-        if payment.id in seen:
+    return any(
+        payment.id not in seen
+        and late_for_its_shift(payment.shift_id, payment.device_id, payment.created_at, ctx)
+        for payment in pushed.payments
+    )
+
+
+def changed_into_closed_shift(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
+    """#1829 (proposed): a whole "Cambiar forma de pago" this push completed (its pair is in the
+    merged order and was not in the stored one, whichever half came first) whose drawer had
+    closed when it was made. The new payment is dated the payment it replaces, but the drawer
+    gave the money back when the reversal was made: judged at the reversal's `at` and on the
+    device the server stamped on it at its first receipt (#1485), so a change never reaches into
+    a counted corte unflagged."""
+    held = change_pairs(stored) if stored is not None else {}
+    by_id = {payment.id: payment for payment in merged.payments}
+    for new_id, old in change_pairs(merged).items():
+        back = old.reversal
+        was = held.get(new_id)
+        if (was is not None and was.id == old.id) or back is None:
             continue
-        old = pairs.get(payment.id)
-        when = old.reversal.at if old is not None and old.reversal is not None else None
-        if late_for_its_shift(payment.shift_id, payment.device_id, when or payment.created_at, ctx):
+        new = by_id[new_id]
+        if late_for_its_shift(new.shift_id, back.device_id or new.device_id, back.at, ctx):
             return True
     return False
 

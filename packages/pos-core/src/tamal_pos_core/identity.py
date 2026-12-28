@@ -177,8 +177,9 @@ def new_acts_of_order(
     # #1829 (proposed): the new payment of a whole "Cambiar forma de pago" is dated the payment
     # it replaces (the guest paid then), but was taken when the reversal was: its person's PIN
     # session is looked up at the reversal's `at`, which the reversal's own act checks too. Only
-    # the one payment each whole change pairs (`change_pairs`), and the reversal the server
-    # already holds when it holds one (a pushed copy may say another `at`)
+    # the one payment each whole change pairs (`change_pairs`), at the earliest of the reversal
+    # the server holds and the pushed one (the one the merge keeps). A half pushed alone pairs
+    # nothing here, so its payment is looked up at its own `created_at`: stricter, never looser
     held_reversals = (
         {p.id: p.reversal for p in stored.payments if p.reversal is not None}
         if stored is not None
@@ -186,9 +187,10 @@ def new_acts_of_order(
     )
     taken_at: dict[UUID, dt.datetime] = {}
     for new_id, old in change_pairs(pushed).items():
-        back = held_reversals.get(old.id) or old.reversal
-        if back is not None:
-            taken_at[new_id] = back.at
+        # the merge keeps the earliest reversal (set once): the one that stands
+        times = [r.at for r in (held_reversals.get(old.id), old.reversal) if r is not None]
+        if times:
+            taken_at[new_id] = min(times)
     for payment in pushed.payments:
         before = had_payments.get(payment.id)
         when = taken_at.get(payment.id, payment.created_at)

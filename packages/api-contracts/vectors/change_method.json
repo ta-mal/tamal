@@ -2250,6 +2250,7 @@
     },
     "updated_at": "2026-12-01T14:00:25-06:00",
     "flags": [
+     "totals_mismatch",
      "sync_conflict"
     ]
    },
@@ -3412,6 +3413,7 @@
      },
      "updated_at": "2026-12-01T14:00:25-06:00",
      "flags": [
+      "totals_mismatch",
       "sync_conflict"
      ]
     }
@@ -3537,7 +3539,7 @@
   },
   {
    "name": "after_close",
-   "why": "A change pushed into a drawer after its close (the tablet never offers it; the server flags it shift_closed): the corte lists the new payment as paid when it was changed, not when the guest paid.",
+   "why": "A change pushed into a drawer after its close (the tablet never offers it; the server flags it shift_closed): the corte lists the new payment as paid when it was changed, not when the guest paid (its money still counts in the closed drawer: #1850).",
    "shift_id": "00000000-0000-0000-0000-0000007a1201",
    "shifts": [
     {

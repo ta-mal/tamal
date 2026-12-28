@@ -61,11 +61,13 @@ from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRes
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
 from tamal_pos_core.carried_voids import carried_voids
+from tamal_pos_core.change_method import CHANGE_METHOD_REASON
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.copy_of import births
 from tamal_pos_core.event_proofs import unproven_events, with_event_marks
 from tamal_pos_core.flags import (
     STICKY,
+    changed_into_closed_shift,
     changes_money_facts,
     clock_is_off,
     flags_of_cash_movement,
@@ -76,6 +78,7 @@ from tamal_pos_core.flags import (
     state_flags_of_shift,
 )
 from tamal_pos_core.fold_receipts import FoldReceipts
+from tamal_pos_core.hand_overs import waiter_at
 from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
@@ -268,7 +271,11 @@ def _table_cash_checked(
     Otherwise it is stored as plain drawer cash, so the cashier's count shows it. A payment the
     server holds keeps what it has (a set-once fact, `_merge_payment`). True with the order when
     a mark was cleared (#1474: the order is flagged `table_cash_cleared`, so the device hears
-    that its copy differs)."""
+    that its copy differs).
+    #1829 (proposed): the new cash of a "Cambiar forma de pago" (`replaces_payment_id`) keeps it
+    only when its `created_by` held the table when the guest paid (`waiter_at` its `created_at`),
+    as the tablet sets it: else the tip would be in her hand while it is owed to the waiter who
+    held the table."""
     allowed = ctx.table_cash_staff
     if allowed is None:
         return pushed, False
@@ -278,7 +285,14 @@ def _table_cash_checked(
         for pay in pushed.payments
         if pay.at_table
         and pay.id not in held
-        and (pay.method is not PaymentMethod.cash or pay.created_by not in allowed)
+        and (
+            pay.method is not PaymentMethod.cash
+            or pay.created_by not in allowed
+            or (
+                pay.replaces_payment_id is not None
+                and waiter_at(pushed, pay.created_at) != pay.created_by
+            )
+        )
     ]
     if not bad:
         return pushed, False
@@ -324,7 +338,16 @@ def _reversal_devices_stamped(
             # #1560: a held stamp stays, a null one (before v0.93.0) too; a different reversal
             # from another device than the stamped one (any, for a null stamp) is flagged
             device = ctx.device_id if kept is None else kept.device_id
-            if kept is not None and not same and ctx.device_id != kept.device_id:
+            # #1829 (proposed): a "Cambiar forma de pago" reversal is not re-dated by any device,
+            # its own included: an earlier `at` would move the change before its drawer's close
+            if (
+                kept is not None
+                and not same
+                and (
+                    ctx.device_id != kept.device_id
+                    or CHANGE_METHOD_REASON in (sent.reason_code, kept.reason_code)
+                )
+            ):
                 disagreed = True
             if sent.device_id != device:
                 pay = pay.model_copy(
@@ -706,7 +729,9 @@ def merge_order(
         if merged.business_date != right:
             flags.add(SyncFlag.business_date_adjusted)
             merged = merged.model_copy(update={"business_date": right})
-    if paid_into_closed_shift(stored, pushed, ctx):
+    if paid_into_closed_shift(stored, pushed, ctx) or changed_into_closed_shift(
+        stored, merged, ctx
+    ):
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new
     # act either way: `as_sent` and `pushed` give the same acts here (#493).

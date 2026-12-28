@@ -3909,18 +3909,24 @@ PIN changes the payment on the closed bill, which is never reopened.
    over (`tendered` = amount + tip, `change` 0). A big carried tip (#858) is allowed by the same
    PIN (`tip_approval` for the new payment, signed at its `created_at`). The server looks up the
    PIN session behind such a new payment at the reversal's `at` (the reversal's own act checks it
-   there too; the reversal it already holds, when it holds one), and only for the one new payment
-   paired with each replaced payment (`change_method.change_pairs`: the lowest id, as the
-   tablet). New cash is the waiter's at the table (`at_table`) only when the person changing it
-   held the table when the guest paid; otherwise it is rung into the drawer.
+   there too; the earliest of the one it holds and the pushed one, the one the merge keeps), and
+   only for the one new payment paired with each replaced payment (`change_method.change_pairs`:
+   the lowest id, as the tablet); a half pushed alone is looked up at its own `created_at`. New
+   cash is the waiter's at the table (`at_table`) only when the person changing it held the
+   table when the guest paid (`waiter_at`); otherwise the server stores it as drawer cash
+   (`table_cash_cleared`, section 5.5), as the tablet writes it.
 2. **Only in the drawer that took it.** The drawer that received the payment gives it back, so the
    device offers the change only while that drawer's shift is open and it is the one the device
    pays into; a payment of another register's drawer or of a closed shift is changed by reopening
    the bill (held as before). Nor when a tip payout already paid the payment's tip to the waiter
    (#1592): the new payment's tip would be owed again. The server reads the new payment of a
-   whole change as taken at its reversal's `at`: made after its drawer closed (or by another
-   device than the drawer's), it is flagged `shift_closed`, and the closed shift's report lists
-   it in `after_close` as paid then.
+   whole change as taken at its reversal's `at`, on the device it stamped on the reversal
+   (#1485): a push that completes a change (either half may come first; read on the merged
+   order) made after its drawer closed, or on another device than the drawer's, is flagged
+   `shift_closed`, and the closed shift's report lists it in `after_close` as paid then (its
+   money is still counted in that drawer: #1850). A `change_method` reversal the server holds
+   that a push brings back different (an earlier `at` replaces it, set once) is flagged
+   `totals_mismatch` from any device, its own included.
 3. **A whole change is no reversal on a closed bill.** `tamal_pos_core.change_method.changed_payments`
    (the tablet's `changedPayments`, shared vectors `packages/api-contracts/vectors/change_method.json`)
    gives the payments replaced by a whole change, as in rule 1. Their reversals are not "a payment
@@ -3935,8 +3941,8 @@ PIN changes the payment on the closed bill, which is never reopened.
    payment.
 5. **Two devices.** Each fact merges as it always has: the earliest reversal stands, payments are
    added by id. Two devices that change the same payment offline both keep their new payments
-   (each charged the guest): the check is paid twice and the bill is held (`sync_conflict`) for a
-   person, as for any double charge. A device that still holds the closed copy changes nothing.
+   (each charged the guest): the check is paid twice and the bill is held (`sync_conflict`, and
+   `totals_mismatch` for the two reversals) for a person, as for any double charge. A device that still holds the closed copy changes nothing.
 6. **The money follows with no rule of its own.** The reversed payment leaves its drawer, the
    corte and the method totals as any reversal; a waiter's cash at the table that is reversed is
    no longer hers to hand over, and cash a drawer already received is given back from that drawer
@@ -3945,8 +3951,9 @@ PIN changes the payment on the closed bill, which is never reopened.
 
 The server never refuses any of it. Minimum app version unchanged: an older tablet reads the change
 as a reversal and a payment. Not in this version (follow-ups): the server flagging a change whose
-tip a payout already paid (only the device checks it), and a PIN proof that also signs the new
-payment's id, method and drawer.
+tip a payout already paid (only the device checks it, #1842), a PIN proof that also signs the new
+payment's id, method and drawer (#1843), and a late change's money leaving the closed drawer
+(#1850).
 
 ## 6. Alert data
 

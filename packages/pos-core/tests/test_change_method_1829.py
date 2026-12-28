@@ -31,6 +31,7 @@ from tamal_pos_core import merge_order
 from tamal_pos_core.change_method import CHANGE_METHOD_REASON, changed_payments
 from tamal_pos_core.context import PushContext
 from tamal_pos_core.hand_overs import waiter_at
+from tamal_pos_core.identity import new_acts_of_order
 from tamal_pos_core.waiter_sales import sales_by_waiter
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
@@ -143,6 +144,54 @@ def test_a_change_after_its_drawer_closed_is_flagged_shift_closed() -> None:
     # made before the close (12), it was in the drawer the cashier counted: no flag
     early = changed(closed, t=12, device=0)
     assert SyncFlag.shift_closed not in flags_of(early, closed, knows)
+
+
+def test_a_change_after_the_close_is_flagged_whichever_half_comes_first() -> None:
+    # a forged split push: each half alone pairs nothing, so the check reads the merged order
+    drawer = shift(1, close=shift_close(15, counted=161000))
+    knows = replace(KNOWS, closed_shifts={drawer.id: drawer})
+    closed = closed_paid(into=drawer.id)
+    whole = changed(closed, t=20, device=0)
+    new, back = whole.payments[-1], whole.payments[0].reversal
+    alone = edit(closed, 20, payments=[*closed.payments, new])
+    reversed_only = edit(
+        closed, 20, payments=[closed.payments[0].model_copy(update={"reversal": back})]
+    )
+    for first, then in ((alone, reversed_only), (reversed_only, alone)):
+        held = merge_order(closed, first, knows).document
+        assert held is not None
+        assert SyncFlag.shift_closed in flags_of(then, held, knows), first.payments[-1].id
+
+
+def test_a_change_is_not_re_dated_by_its_own_device() -> None:
+    # set once, earliest wins: an earlier `at` from the same register would move the change
+    # before its drawer's close; flagged as a different reversal from another device is (#1560)
+    closed = closed_paid()
+    held = merge_order(closed, changed(closed, t=20, device=0), KNOWS).document
+    assert held is not None
+    assert SyncFlag.totals_mismatch in flags_of(changed(closed, t=12, device=0), held)
+
+
+def test_new_cash_at_the_table_is_only_the_waiters_who_held_it() -> None:
+    # the server clears `at_table` on a change's new cash by anyone but the waiter who held the
+    # table when the guest paid (here WAITER, who opened it), as the tablet sets it
+    knows = replace(KNOWS, table_cash_staff=frozenset({WAITER, CASHIER}))
+    closed = closed_paid(method="card")
+    for by, kept in ((WAITER, True), (CASHIER, False)):
+        merged = merge_order(closed, changed(closed, method="cash", by=by, at_table=True), knows)
+        assert merged.document is not None
+        assert merged.document.payments[-1].at_table is kept, by
+        assert (SyncFlag.table_cash_cleared in merged.result.flags) is not kept, by
+
+
+def test_the_pin_session_is_looked_up_at_the_reversal_that_stands() -> None:
+    # tablet B changed it at 60 and pushed first; tablet A changed it at 20 and pushes later:
+    # the merge keeps A's earlier reversal, so A's new payment is looked up at 20, not 60
+    closed = closed_paid()
+    held = merge_order(closed, changed(closed, t=60, device=2), KNOWS).document
+    assert held is not None
+    times = [act.at for act in new_acts_of_order(held, changed(closed, t=20, device=1))]
+    assert at(20) in times and at(60) not in times, times
 
 
 def test_two_devices_in_either_order_end_the_same() -> None:

@@ -167,7 +167,7 @@ def _after_close() -> tuple[str, str, list[p.Order], bool, p.Shift]:
         "after_close",
         "A change pushed into a drawer after its close (the tablet never offers it; the server "
         "flags it shift_closed): the corte lists the new payment as paid when it was changed, "
-        "not when the guest paid.",
+        "not when the guest paid (its money still counts in the closed drawer: #1850).",
         [changed(paid, uid(6, 4), t=20, device=0, into=S1)],
         False,
         closed,

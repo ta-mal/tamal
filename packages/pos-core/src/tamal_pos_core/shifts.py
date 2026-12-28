@@ -173,6 +173,7 @@ def drawer_of(
 def _counted(
     shift: Shift, payment: Payment, known: dict[UUID, Shift], closed_weekdays: Collection[int]
 ) -> bool:
+    # TODO: #1850 read a whole change's new payment at its reversal's `at`, not its `created_at`
     if _drawer(payment, known, closed_weekdays) != shift.id:
         return False
     if payment.reversal is None:
