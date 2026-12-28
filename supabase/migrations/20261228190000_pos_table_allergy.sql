@@ -1,8 +1,8 @@
--- #1775 (proposed, recommended default, waiter loop r39; contract v0.207.0): "Alergia en la mesa".
+-- #1775 (proposed, recommended default, waiter loop r39; contract v0.210.0): "Alergia en la mesa".
 -- A guest's allergy marked once for the whole table, from the order's header: every dish of the
 -- order, sent or to be sent, shows it on the kitchen and bar tickets.
 --
--- A new value of app.order_event_kind, `table_allergy`, last, where tamal_contracts.pos.OrderEventKind
+-- A new value of app.order_event_kind, `table_allergy`, last (after #1810's change_corrected), where tamal_contracts.pos.OrderEventKind
 -- has it. Its data is {allergens} (codes of the fixed allergen list) and its note is what "Otra" is,
 -- as typed; both are stored as the push sends them, like any event (union by id, never rewritten).
 -- The reading (every mark of the order put together) is tamal_pos_core.table_allergy and the

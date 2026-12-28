@@ -205,12 +205,21 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
   });
 
-  // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.31.0 ignores a
+  // #1810 (proposed, recommended default "corregir-cambio"): an app from before 0.32.0 does not
+  // know the event kind `change_corrected`: it adds none of a "Corregir cambio" to its drawer, so
+  // its "Efectivo en caja ahora" and the "Debía haber" its close shows and prints would differ
+  // from the server's corte once any tablet of the location corrected a change, and the cashier
+  // counts against another number. 0.32.0 is the first that reads them as the server does.
+  it('is 0.32.0 or newer, so a tablet that does not count a change correction in its drawer is stopped', () => {
+    expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
+  });
+
+  // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.39.0 ignores a
   // table's allergy (`table_allergy`): its Cocina and its kitchen paper show the table's dishes
-  // with no allergy at all, and its "Revisado" names no table marks. 0.31.0 is the first that
-  // shows it on every dish (0.29.0 is #1752's, 0.30.0 #1772's).
-  it('is 0.31.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
-    expect(atLeast(least ?? '0', '0.31.0')).toBe(true);
+  // with no allergy at all, and its "Revisado" names no table marks. 0.39.0 is the first that
+  // shows it on every dish (0.32.0 is #1810's; open PRs claim up to 0.38.0).
+  it('is 0.39.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
+    expect(atLeast(least ?? '0', '0.39.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

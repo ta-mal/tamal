@@ -1,5 +1,5 @@
 """#1775 (proposed, recommended default, waiter loop r39): "Alergia en la mesa" on the server
-(migration 20261227210000). A `table_allergy` event is stored with its order like any event, its
+(migration 20261228190000). A `table_allergy` event is stored with its order like any event, its
 allergens and typed words answered back as sent; two tablets that each mark the table leave the
 server with both marks in either order of arrival, and a push that does not carry a mark never
 drops it."""
