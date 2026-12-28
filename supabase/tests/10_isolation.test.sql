@@ -54,7 +54,9 @@ insert into pins values
   -- TM-291
   ('pos_sales_gap', '{"reason": "''refused''"}'),
   -- TM-202
-  ('ingredient_alias', '{"ingredient_id": "gen_random_uuid()"}');
+  ('ingredient_alias', '{"ingredient_id": "gen_random_uuid()"}'),
+  -- #1837
+  ('pos_kitchen_state', '{"state": "''open''"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')
@@ -235,7 +237,7 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 92::bigint, 'the matrix has all 92 tables');
+select is((select count(*) from cls), 93::bigint, 'the matrix has all 93 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
@@ -258,8 +260,8 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
 select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null and cls not in ('X')),
           'dining_area,dining_table,expense_category,import_issue,location,menu_category,menu_item,menu_item_location,'
           'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,'
-          'prep_station,staff,staff_location,tenant',
-          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch; '
+          'pos_kitchen_state,prep_station,staff,staff_location,tenant',
+          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor, the kitchen''s last call (#1837) and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch; '
           'a modifier''s ingredient effects are costing data (TM-555)');
 -- Pairs of app_role and session that hold a permission: 9 for reports (4 roles by
 -- account, 3 by PIN, 2 with a session that does not say), 4 for costing (by account only, #643)

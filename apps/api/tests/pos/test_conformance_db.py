@@ -448,6 +448,37 @@ def devices(w: Walk, who: dict[str, str], location: UUID) -> None:
     w.call("DELETE", "/v1/devices/{id}", 204, who, id=device)
 
 
+def kitchen(w: Walk, review: Review, device: UUID, manager: UUID, tablet: dict[str, str]) -> None:
+    """#1837: the manager closes Centro's kitchen from this tablet with a proof of that close
+    (at the walk's server clock), then the mark and its audit row go: the snapshots of this run
+    read an open kitchen."""
+    closed_at = Clock().now - dt.timedelta(minutes=1)
+    message = pin.kitchen_authorization_message(
+        manager, device, CENTRO, closed_at, state="closed", minutes=None
+    )
+    w.call(
+        "PUT", "/v1/pos/kitchen", 200, tablet,
+        body={
+            "state": "closed",
+            "changed_at": closed_at.isoformat(),
+            "authorized_by": str(manager),
+            "authorization_proof": pin.prove(proof_key(review.rig, device, manager), message),
+        },
+    )  # fmt: skip
+    review.admin.execute("set session_replication_role = replica")
+    try:
+        review.admin.execute(
+            "delete from public.pos_kitchen_state where location_id = %s", (CENTRO,)
+        )
+        review.admin.execute(
+            "delete from public.audit_log where entity_id = %s"
+            " and action = 'location.kitchen_state_set'",
+            (CENTRO,),
+        )
+    finally:
+        review.admin.execute("set session_replication_role = origin")
+
+
 def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> None:
     """#590: a manager types their PIN on the Centro tablet, which trades the PIN session for a
     back-office token; `GET /v1/me` with it is the PIN session's."""
@@ -513,6 +544,7 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
         )
     finally:
         review.admin.execute("set session_replication_role = origin")
+    kitchen(w, review, device, manager, tablet)
     typed = session(rig, device, manager, dt.datetime.now(dt.UTC))
     body = typed.model_dump(mode="json", exclude={"flags"})
     staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)

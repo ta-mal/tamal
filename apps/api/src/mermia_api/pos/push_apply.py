@@ -52,6 +52,7 @@ from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
 from mermia_api.pos import (
+    kitchen_reads,
     menu_prices,
     push_prepare,
     push_store,
@@ -400,6 +401,9 @@ def _merge_and_write(
         # #1626: a dish sent while the location held it agotado is flagged `sold_out_sent`
         sold_out=known.sold_out,
         sold_out_ends=known.sold_out_ends,  # #1728: a mark "Por hoy" that ended raises nothing
+        # #1837: a kitchen dish sent while the kitchen reads closed by the server's clock
+        kitchen_closed=kitchen_reads.reads_closed(known.kitchen, received_at),
+        station_kinds=known.station_kinds,
         # #1597: the recipe cost of the dishes the push's new remakes throw away
         remake_cost_on=remake_costs.load(conn, device.device_id, orders, stored.orders, day_of),
         staff=known.staff,

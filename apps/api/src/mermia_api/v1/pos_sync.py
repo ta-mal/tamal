@@ -127,12 +127,15 @@ def _snapshot(reader: Reader, scope: SnapshotScope, clock: PosClock) -> PosSnaps
         cash_movements=reader.cash_movements(docs["cash_movements"]),
         payment_shifts=reader.shifts(docs["payment_shifts"]),
         left_shifts=reader.shifts(docs["left_shifts"]),
+        kitchen=reader.kitchen(),  # #1837
     )
 
 
 def _changes(reader: Reader, scope: PullScope) -> PullChanges:
+    # #1837: the kitchen mark that stands, on every page, whether it changed or not
+    kitchen = reader.kitchen()
     if scope.reset_required:
-        return PullChanges()
+        return PullChanges(kitchen=kitchen)
 
     def changed[T](entity: CatalogEntity, read: Callable[[Sequence[UUID]], list[T]]) -> Changes[T]:
         return Changes[T](
@@ -153,6 +156,7 @@ def _changes(reader: Reader, scope: PullScope) -> PullChanges:
         orders=reader.orders(scope.orders),
         shifts=reader.shifts(scope.shifts),
         cash_movements=reader.cash_movements(scope.cash_movements),
+        kitchen=kitchen,
     )
 
 

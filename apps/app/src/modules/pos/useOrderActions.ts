@@ -770,6 +770,7 @@ export function useOrderActions(
           } else if (failed.length > 0) {
             // One entry per station: each printer has its own reason (#1129).
             setSendNote(stationsNote(false, failed));
+            // TODO: #1875 keep the held-back note after a printer timeout, and count dishes.
           } else if (maybe.length === 0 && (result.heldBack?.length ?? 0) > 0) {
             // #1837: the kitchen closed between the tap and the send, so the store left the
             // kitchen dishes unsent: the waiter stays on the table and is told (the next Enviar

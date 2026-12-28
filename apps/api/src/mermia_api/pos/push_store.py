@@ -18,7 +18,9 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
+from mermia_api.pos import kitchen_reads
 from mermia_api.pos.sales_facts import TicketFacts
+from tamal_contracts.catalog import StationKind
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 from tamal_contracts.sync import PushResponse
@@ -114,6 +116,10 @@ class Known:
     sold_out_ends: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1728: of those, the ones whose mark "Por hoy" ends by itself, with the instant
     (`PushContext.sold_out_ends`)."""
+    kitchen: kitchen_reads.Standing | None = None
+    """#1837: the location's kitchen mark that stands, with when it ends; None: open."""
+    station_kinds: dict[UUID, StationKind] = field(default_factory=dict)
+    """#1837: each station of the location and its kind (`PushContext.station_kinds`)."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -479,6 +485,8 @@ def load_known(
         "former_staff": {},  # #1485: deactivated, with their POS role
         "sold_out": {},  # #1626: agotado at the location, with the instant of the mark
         "sold_out_until": {},  # #1728: when a mark "Por hoy" of those ends by itself
+        "kitchen": {},  # #1837: the location's kitchen mark, as JSON
+        "station": {},  # #1837: each station of the location, with its kind
     }
     unknown: set[str] = set()
     for kind, row_id, value in rows:
@@ -515,6 +523,8 @@ def load_known(
             for k, v in found["sold_out"].items()
         },
         sold_out_ends={k: dt.datetime.fromisoformat(v) for k, v in found["sold_out_until"].items()},
+        kitchen=kitchen_reads.from_context(found["kitchen"]),
+        station_kinds=kitchen_reads.station_kinds(found["station"]),
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
     )
