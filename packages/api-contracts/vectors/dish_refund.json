@@ -1,5 +1,5 @@
 {
-  "about": "#1679 (proposed, recommended default \"devolver-platillo\"): a dish refunded on a closed bill. Each case gives the lines (qty, amounts.net, whether the line counts), the payments (amount, tip, reversed) and the refunds as devices wrote them; `expected` is each refund's amount by the rule and whether it went over, in the order of (at_ms, id). tamal_pos_core.dish_refund.work_out and apps/app/src/local/dishRefund.ts workOut must both give it.",
+  "about": "#1679 (proposed, recommended default \"devolver-platillo\"): a dish refunded on a closed bill. Each case gives the lines (qty, amounts.net, whether the line counts), the payments (amount, tip, reversed) and the refunds as devices wrote them; `expected` is each refund's amount by the rule and whether it went over, in the order of (at_ms, id). tamal_pos_core.dish_refund.work_out and apps/app/src/local/dishRefund.ts workOut must both give it. #1851: a refund with `whole` is a part of that \"Devolver toda la cuenta\" (`data.whole_bill_id`): the parts are one refund.",
   "cases": [
     {
       "name": "one Coca-Cola of two, its 10% discount and IVA inside the line's net",
@@ -182,6 +182,296 @@
         { "id": "r1", "computed": 5001, "over": false },
         { "id": "r2", "computed": 5000, "over": false }
       ]
+    },
+    {
+      "name": "#1851 waiter loop r57: Devolver toda la cuenta of 2 Coronas and a Gringa on one card, its tip too",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "w1", "at_ms": 1000, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 17500, "tip": 2625, "whole": "W" }
+      ],
+      "expected": [{ "id": "w1", "computed": 17500, "over": false }]
+    },
+    {
+      "name": "#1851: a bill paid in cash and by card: one part per payment, the dishes taken once, the parts add up to their worth",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 10000, "tip": 0, "reversed": false },
+        "card": { "amount": 7500, "tip": 1125, "reversed": false }
+      },
+      "refunds": [
+        { "id": "wa", "at_ms": 1000, "payment_id": "cash", "items": [["corona", "2"], ["gringa", "1"]], "amount": 10000, "tip": 0, "whole": "W" },
+        { "id": "wb", "at_ms": 1000, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 7500, "tip": 1125, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "wa", "computed": 17500, "over": false },
+        { "id": "wb", "computed": 17500, "over": false }
+      ]
+    },
+    {
+      "name": "#1851: one Corona was already given back: the whole bill gives back what is left",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 500, "payment_id": "card", "items": [["corona", "1"]], "amount": 4500, "tip": 0 },
+        { "id": "w1", "at_ms": 1000, "payment_id": "card", "items": [["corona", "1"], ["gringa", "1"]], "amount": 13000, "tip": 2625, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 4500, "over": false },
+        { "id": "w1", "computed": 13000, "over": false }
+      ]
+    },
+    {
+      "name": "#1851 race: a Corona given back on one tablet before a stale tablet gave back the whole bill: the whole bill is over, nothing is given twice",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 500, "payment_id": "card", "items": [["corona", "1"]], "amount": 4500, "tip": 0 },
+        { "id": "w1", "at_ms": 1000, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 17500, "tip": 2625, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "r1", "computed": 4500, "over": false },
+        { "id": "w1", "computed": 8500, "over": true }
+      ]
+    },
+    {
+      "name": "#1851 race: the whole bill first, then a stale tablet's Corona: the Corona is over",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "w1", "at_ms": 500, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 17500, "tip": 2625, "whole": "W" },
+        { "id": "r1", "at_ms": 1000, "payment_id": "card", "items": [["corona", "1"]], "amount": 4500, "tip": 0 }
+      ],
+      "expected": [
+        { "id": "w1", "computed": 17500, "over": false },
+        { "id": "r1", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "#1851: two tablets each gave back the whole bill: the later one is over",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "v1", "at_ms": 600, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 17500, "tip": 2625, "whole": "V" },
+        { "id": "w1", "at_ms": 500, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 17500, "tip": 2625, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "w1", "computed": 17500, "over": false },
+        { "id": "v1", "computed": 0, "over": true }
+      ]
+    },
+    {
+      "name": "#1851: parts that name different dishes are all over",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 10000, "tip": 0, "reversed": false },
+        "card": { "amount": 7500, "tip": 1125, "reversed": false }
+      },
+      "refunds": [
+        { "id": "wa", "at_ms": 1000, "payment_id": "cash", "items": [["corona", "2"], ["gringa", "1"]], "amount": 10000, "tip": 0, "whole": "W" },
+        { "id": "wb", "at_ms": 1000, "payment_id": "card", "items": [["gringa", "1"]], "amount": 7500, "tip": 1125, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "wa", "computed": 17500, "over": true },
+        { "id": "wb", "computed": 17500, "over": true }
+      ]
+    },
+    {
+      "name": "#1851: parts that do not add up to the dishes' worth are all over",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 10000, "tip": 0, "reversed": false },
+        "card": { "amount": 7500, "tip": 1125, "reversed": false }
+      },
+      "refunds": [
+        { "id": "wa", "at_ms": 1000, "payment_id": "cash", "items": [["corona", "2"], ["gringa", "1"]], "amount": 10000, "tip": 0, "whole": "W" },
+        { "id": "wb", "at_ms": 1000, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 7000, "tip": 1125, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "wa", "computed": 17500, "over": true },
+        { "id": "wb", "computed": 17500, "over": true }
+      ]
+    },
+    {
+      "name": "#1851: a part that gives back more than its payment has makes every part over",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 10000, "tip": 0, "reversed": false },
+        "card": { "amount": 7500, "tip": 1125, "reversed": false }
+      },
+      "refunds": [
+        { "id": "wa", "at_ms": 1000, "payment_id": "cash", "items": [["corona", "2"], ["gringa", "1"]], "amount": 10001, "tip": 0, "whole": "W" },
+        { "id": "wb", "at_ms": 1000, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 7499, "tip": 1125, "whole": "W" }
+      ],
+      "expected": [
+        { "id": "wa", "computed": 17500, "over": true },
+        { "id": "wb", "computed": 17500, "over": true }
+      ]
+    }
+  ],
+  "whole_bills_about": "#1851 (proposed, recommended default \"devolver-toda\"): what \"Devolver toda la cuenta\" gives back after the refunds already made: `items` every dish left worth something (whole units of a line sold by the unit, less the units a courtesy freed; a weighed line whole if untouched), `parts` one per payment with something to give back, in the order the payments are listed (the order they were taken): its share of the dishes' worth up to what is left on it after its whole tip, and its whole tip unless it already went back. null: nothing to give back that way. tamal_pos_core.whole_bill.plan and apps/app/src/local/wholeBill.ts planWhole must both give it.",
+  "whole_bills": [
+    {
+      "name": "r57: 2 Coronas and a Gringa on one card with a 15% tip: $201.25 back on the card",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [],
+      "expected": {
+        "items": [["corona", "2"], ["gringa", "1"]],
+        "parts": [{ "payment_id": "card", "amount": 17500, "tip": 2625 }]
+      }
+    },
+    {
+      "name": "a Corona already given back without its tip: what is left, and the tip",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 500, "payment_id": "card", "items": [["corona", "1"]], "amount": 4500, "tip": 0 }
+      ],
+      "expected": {
+        "items": [["corona", "1"], ["gringa", "1"]],
+        "parts": [{ "payment_id": "card", "amount": 13000, "tip": 2625 }]
+      }
+    },
+    {
+      "name": "the tip already went back with a Corona: no tip again",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 500, "payment_id": "card", "items": [["corona", "1"]], "amount": 4500, "tip": 2625 }
+      ],
+      "expected": {
+        "items": [["corona", "1"], ["gringa", "1"]],
+        "parts": [{ "payment_id": "card", "amount": 13000, "tip": 0 }]
+      }
+    },
+    {
+      "name": "cash then card: each payment gives back what it paid, the card its tip",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 10000, "tip": 0, "reversed": false },
+        "card": { "amount": 7500, "tip": 1125, "reversed": false }
+      },
+      "refunds": [],
+      "expected": {
+        "items": [["corona", "2"], ["gringa", "1"]],
+        "parts": [
+          { "payment_id": "cash", "amount": 10000, "tip": 0 },
+          { "payment_id": "card", "amount": 7500, "tip": 1125 }
+        ]
+      }
+    },
+    {
+      "name": "cash then card, the Gringa already given back in cash: the cash left and the card",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": {
+        "cash": { "amount": 10000, "tip": 0, "reversed": false },
+        "card": { "amount": 7500, "tip": 1125, "reversed": false }
+      },
+      "refunds": [
+        { "id": "r1", "at_ms": 500, "payment_id": "cash", "items": [["gringa", "1"]], "amount": 8500, "tip": 0 }
+      ],
+      "expected": {
+        "items": [["corona", "2"]],
+        "parts": [
+          { "payment_id": "cash", "amount": 1500, "tip": 0 },
+          { "payment_id": "card", "amount": 7500, "tip": 1125 }
+        ]
+      }
+    },
+    {
+      "name": "everything already given back: nothing to offer",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "w1", "at_ms": 500, "payment_id": "card", "items": [["corona", "2"], ["gringa", "1"]], "amount": 17500, "tip": 2625, "whole": "W" }
+      ],
+      "expected": null
+    },
+    {
+      "name": "a refund that went over took money but no dish: the dishes are worth more than is left, nothing to offer",
+      "lines": {
+        "corona": { "qty": "2", "net": 9000, "live": true },
+        "gringa": { "qty": "1", "net": 8500, "live": true }
+      },
+      "payments": { "card": { "amount": 17500, "tip": 2625, "reversed": false } },
+      "refunds": [
+        { "id": "r1", "at_ms": 500, "payment_id": "card", "items": [["corona", "2"]], "amount": 5000, "tip": 0 }
+      ],
+      "expected": null
+    },
+    {
+      "name": "one of three Gringas free as a courtesy: the two paid for",
+      "lines": { "gringa": { "qty": "3", "net": 17000, "live": true, "free": 1 } },
+      "payments": { "card": { "amount": 17000, "tip": 0, "reversed": false } },
+      "refunds": [],
+      "expected": { "items": [["gringa", "2"]], "parts": [{ "payment_id": "card", "amount": 17000, "tip": 0 }] }
+    },
+    {
+      "name": "a dish worth $0.00 and a voided one are left out, a weighed one goes whole",
+      "lines": {
+        "salsa": { "qty": "1", "net": 0, "live": true },
+        "agua": { "qty": "1", "net": 2500, "live": false },
+        "carne": { "qty": "0.750", "net": 21000, "live": true }
+      },
+      "payments": { "cash": { "amount": 21000, "tip": 0, "reversed": false } },
+      "refunds": [],
+      "expected": { "items": [["carne", "0.75"]], "parts": [{ "payment_id": "cash", "amount": 21000, "tip": 0 }] }
+    },
+    {
+      "name": "a reversed payment gives back nothing",
+      "lines": { "gringa": { "qty": "1", "net": 8500, "live": true } },
+      "payments": {
+        "cash": { "amount": 8500, "tip": 0, "reversed": true },
+        "card": { "amount": 8500, "tip": 500, "reversed": false }
+      },
+      "refunds": [],
+      "expected": { "items": [["gringa", "1"]], "parts": [{ "payment_id": "card", "amount": 8500, "tip": 500 }] }
     }
   ],
   "readers_about": "Skeptic review round 1: which `data` of a `dish_refunded` event both readers take (tamal_pos_core.dish_refund.refund_data, the app's refundData). `data` is `base` with `set` merged in (a key set to null is removed; `items_set` replaces the first item's keys the same way; each key in `null` is then set to a real null); `reads` says whether it is read. One not read counts in no corte and flags the order `sync_conflict`.",
@@ -206,6 +496,10 @@
     { "name": "a shift id in capitals", "set": { "shift_id": "1C2A7D3F-6B5E-4D4C-8F9A-8B7C6D5E4F3A" }, "reads": false },
     { "name": "a line id in capitals", "set": {}, "items_set": { "line_id": "2D3B8E4A-7C6F-4E5D-9A0B-9C8D7E6F5A4B" }, "reads": false },
     { "name": "a negative amount", "set": { "amount": -1 }, "reads": false },
-    { "name": "a cycle that is not a whole number", "set": { "cycle": 1.5 }, "reads": false }
+    { "name": "a cycle that is not a whole number", "set": { "cycle": 1.5 }, "reads": false },
+    { "name": "#1851: a part of a whole-bill refund", "set": { "whole_bill_id": "5e6f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b" }, "reads": true },
+    { "name": "#1851: a whole-bill id of null is none", "set": {}, "null": ["whole_bill_id"], "reads": true },
+    { "name": "#1851: a whole-bill id in capitals", "set": { "whole_bill_id": "5E6F1A2B-3C4D-4E5F-8A9B-0C1D2E3F4A5B" }, "reads": false },
+    { "name": "#1851: a whole-bill id that is not an id", "set": { "whole_bill_id": "W" }, "reads": false }
   ]
 }

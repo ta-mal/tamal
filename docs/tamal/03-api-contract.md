@@ -1,13 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.222.0** (`API_VERSION` 0.222.0; v0.222.0, 2026-12-28, #1811,
+Date: 2026-12-02. Status: **proposed, v0.230.0** (`API_VERSION` 0.230.0; v0.230.0, 2026-12-28, #1811,
 approved by ERMO 2026-12-27 (waiter loop r47), "pasar-a-estacion": order event kind `kitchen_moved`
 (`{line_id, from_station_id, to_station_id}`, `pos.kitchen`), section 5.15, after #1810's `change_corrected`; migration
-`20261229010000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
+`20261229100000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
 that is not the location's, archived ones counting as its own, flags `sync_conflict`); shared vectors
-`packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.42.0 (0.31.0, 0.33.0 and 0.36.0 to 0.41.0 are claimed by
-open PRs); 0.205.0 (#1825) is on main and open PRs claim versions up to 0.221.0, so this takes 0.222.0 (it was 0.197.0,
-then 0.208.0 and 0.212.0);
+`packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.48.0 (open PRs claim up to 0.45.0); 0.211.0 (#1857) is
+on main and open PRs claim versions up to 0.227.0, so this takes 0.230.0 (it was 0.197.0, then 0.208.0, 0.212.0 and 0.222.0);
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2867,6 +2870,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
@@ -3942,7 +3960,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A dish moved to another station, "Pasar a…" (v0.222.0, #1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+### 5.15 A dish moved to another station, "Pasar a…" (v0.230.0, #1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
 
 A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
 `kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
@@ -3981,7 +3999,7 @@ A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves i
    it does not have (unknown or archived) at the location's first kitchen station, as a ticket of
    its own that prints there; its `kitchen_ready` names the station the move names (rule 4).
 
-Minimum app 0.42.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
+Minimum app 0.48.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
 dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,
 cancellation and the table's tile at the new station (#1819).
 

@@ -214,13 +214,22 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
   });
 
+  // #1851 (proposed, recommended default "devolver-toda"): an app from before 0.36.0 cannot read
+  // a refund with `whole_bill_id` (its reader refuses a key it does not know): it would count no
+  // money as given back on that bill and offer "Devolver un platillo" again, a second refund the
+  // server only flags. 0.36.0 is the first that reads the parts of a whole-bill refund as one
+  // (0.33.0 and 0.35.0 are claimed by open PRs #1841 and #1836).
+  it('is 0.36.0 or newer, so a bill given back whole is never offered again', () => {
+    expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
+  });
+
   // #1811 (approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47): an app from before
-  // 0.42.0 cannot read `kitchen_moved`: its Barra screen never shows a dish the cook moved there,
+  // 0.48.0 cannot read `kitchen_moved`: its Barra screen never shows a dish the cook moved there,
   // its Cocina screen keeps it (and its "Listo" at Barra never clears it), its tile waits on it,
-  // and its "Rehacer" sends it back to the wrong station. 0.42.0 is the first that reads the move
-  // (0.31.0, 0.33.0 and 0.36.0 to 0.41.0 are claimed by open PRs).
-  it('is 0.42.0 or newer, so a dish moved to Barra shows on Barra on every tablet', () => {
-    expect(atLeast(least ?? '0', '0.42.0')).toBe(true);
+  // and its "Rehacer" sends it back to the wrong station. 0.48.0 is the first that reads the move
+  // (open PRs claim versions up to 0.45.0).
+  it('is 0.48.0 or newer, so a dish moved to Barra shows on Barra on every tablet', () => {
+    expect(atLeast(least ?? '0', '0.48.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

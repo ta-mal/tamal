@@ -707,7 +707,7 @@ class OrderEventKind(StrEnum):
     # (a manager's PIN, proven like any event's, section 5.7). One that fails is stored, marked
     # `unproven`, counts in no drawer and flags the order `permission_missing`; never refused.
     change_corrected = "change_corrected"
-    # Since v0.222.0 (#1811, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
+    # Since v0.230.0 (#1811, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
     # "Pasar a…" on a dish of a Cocina ticket: the dish goes to another station's screen and
     # printer (a drink whose menu slip said Cocina goes to Barra). `data` is
     # `{line_id, from_station_id, to_station_id}`, each id in its canonical form. Added like any
@@ -773,6 +773,16 @@ class DishRefundData(Model):
     )
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
+    whole_bill_id: UUID | None = Field(
+        default=None,
+        description='Since v0.211.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
+        "with money left, all with this id, the same `items` (every dish left) and the same "
+        "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
+        "reads them as one refund (`tamal_pos_core.dish_refund.work_out`): the dishes are taken "
+        "once, their worth is the sum of the parts' `amount`, and if one part is over they all "
+        "are. The manager's proof of each part signs it. Null: a refund of its own.",
     )
 
 
