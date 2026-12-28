@@ -1,7 +1,7 @@
 import { hasPermission, type Order, type OrderLine } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
-import { paymentLeft, refundableLines } from '../../../local/dishRefund';
+import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund';
 import { useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
@@ -57,6 +57,9 @@ export function ClosedAccount({
   const pos = usePosContext();
   const commands = useOrderCommands();
   const view = useMemo(() => billView(order, undefined, [], weightItems), [order, weightItems]);
+  // #1787: after a dish refund, what it gave back and what the bill is worth now (the receipt
+  // reprinted then prints the same two figures)
+  const after = useMemo(() => billNow(order), [order]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
@@ -161,6 +164,25 @@ export function ClosedAccount({
                 {formatCentavos(view.total)}
               </dd>
             </div>
+            {after !== null && (
+              <>
+                <div>
+                  <dt>
+                    {after.review ? S.pos.refund.billRefundedReview : S.pos.refund.billRefunded}
+                  </dt>
+                  <dd className="pos-bill-money" data-testid="closed-refunded">
+                    {after.refunded > 0 ? '−' : ''}
+                    {formatCentavos(after.refunded)}
+                  </dd>
+                </div>
+                <div className="pos-bill-due">
+                  <dt>{S.pos.refund.billNow}</dt>
+                  <dd className="pos-bill-money" data-testid="closed-total-now">
+                    {formatCentavos(after.now)}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
           <PaymentsStrip order={order} names={names} detail />
         </div>

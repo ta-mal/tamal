@@ -73,6 +73,7 @@ import {
 import { undoCharge } from './undoCharge';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
+import { moveLineTo } from './moveLine';
 import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
   changeWaiter,
@@ -95,6 +96,7 @@ import {
 } from './kitchenDocs';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, refundSigned } from './refundDocs';
+import { billNow } from './dishRefund';
 import {
   type Catalog,
   readCatalog,
@@ -149,6 +151,8 @@ export interface DishInput {
   /** #1547: the guest's allergy, marked with the note sheet's "Alergia" chips. */
   allergy?: LineAllergy | null;
   seat?: number | null;
+  /** #1737: the current check of a split by dish, the one the waiter is ordering for. */
+  checkId?: string | null;
   /**
    * #750 (proposed): an open price under the dish's floor allowed by a manager's PIN.
    * `keys` is what that PIN gave, used for the one proof of this line and zeroed whatever
@@ -190,9 +194,14 @@ export interface OrderCommands {
   removeDish(orderId: string, lineId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
-   * note and seat, at today's menu price; a dish sold out or gone is skipped and named.
+   * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
+   * after a split by dish they go on `checkId`, the current check, like any dish added.
    */
-  repeatRound(orderId: string, lineIds: readonly string[]): Promise<RepeatResult>;
+  repeatRound(
+    orderId: string,
+    lineIds: readonly string[],
+    checkId?: string | null,
+  ): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
    * a reason. Needs `pos.discount` or a manager's PIN (`authorizer`, zeroed whatever happens).
@@ -255,6 +264,12 @@ export interface OrderCommands {
    * payment standing; nothing paid changes.
    */
   groupChecks(orderId: string, checkIds: readonly string[]): Promise<Order>;
+  /**
+   * #1737 "Pasar a Cuenta 2": one dish whole onto another check of a split by dish (its check
+   * fact). Refused (`move_line_paid`, `move_check_paid` and the like) when a payment stands on
+   * its check or on that one.
+   */
+  moveLine(orderId: string, lineId: string, checkId: string): Promise<Order>;
   /**
    * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
    * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
@@ -968,6 +983,7 @@ async function lineInput(
     note: input.note ?? null,
     allergy: input.allergy ?? null,
     seat: input.seat ?? null,
+    ...(input.checkId == null ? {} : { checkId: input.checkId }),
   };
 }
 
@@ -1521,7 +1537,14 @@ export function createOrderCommands(
                 ...(checkId === undefined ? {} : { checkId }),
                 ...pay,
               })
-            : receiptTicket({ order: first, printedAt, context, openDrawer });
+            : // #1787: after a dish refund the receipt says what was given back, as the screen does
+              receiptTicket({
+                order: first,
+                printedAt,
+                context,
+                openDrawer,
+                refunds: billNow(first),
+              });
         const job: PrintJob = {
           id: jobId,
           stationId: 'cashier',
@@ -1751,12 +1774,16 @@ export function createOrderCommands(
         );
       }),
 
-    repeatRound: (orderId, lineIds) =>
+    repeatRound: (orderId, lineIds, checkId) =>
       selling(async () => {
         const held: { result?: RepeatResult } = {};
         const order = await onOrder(orderId, async (current, actor, db) => {
-          const made = await repeatLines(current, lineIds, actor, (input, at) =>
-            lineInput(db, input, at),
+          const made = await repeatLines(
+            current,
+            lineIds,
+            actor,
+            (input, at) => lineInput(db, input, at),
+            checkId,
           );
           held.result = made;
           return made.order;
@@ -1863,6 +1890,8 @@ export function createOrderCommands(
     unsplit: (orderId) => selling(() => onOrder(orderId, (order, actor) => unsplit(order, actor))),
     groupChecks: (orderId, checkIds) =>
       selling(() => onOrder(orderId, (order, actor) => groupBills(order, checkIds, actor))),
+    moveLine: (orderId, lineId, checkId) =>
+      selling(() => onOrder(orderId, (order, actor) => moveLineTo(order, lineId, checkId, actor))),
     billShown: (orderId, checkId) =>
       selling(async () => {
         await onOrder(orderId, (order, actor) => recordBillShown(order, actor, checkId));
