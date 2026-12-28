@@ -1,5 +1,5 @@
 import { expect, type Page, test } from './base';
-import { enter, openPay, pairByLink, tapDish } from './helpers';
+import { enter, openPay, orderOpened, pairByLink, tapDish, unfold } from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -131,6 +131,76 @@ test.describe('a delivery-app order at the counter (#1888)', () => {
     } finally {
       for (const dish of dishes)
         await page.request.delete(`/v1/menu/items/${dish.id}`, { headers: OWNER });
+    }
+  });
+
+  test('renamed on another tablet while Cobrar is open: no app, and Otro asks what it was', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(150_000);
+    const dish = await dishOfOwn(page, 'Tlayuda', 12000);
+    const number = String(Math.floor(Math.random() * 1e6));
+    const other = await browser.newContext({
+      ...(baseURL === undefined ? {} : { baseURL }),
+      locale: 'es-MX',
+    });
+    try {
+      await pairByLink(page);
+      await enter(page, 'Beto', '2222');
+      await page
+        .getByRole('group', { name: 'Pedido sin mesa' })
+        .getByRole('button', { name: 'Para llevar' })
+        .click();
+      await expect(page.getByRole('heading', { name: 'Para llevar' })).toBeVisible();
+      await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nombre del pedido' });
+      await sheet.getByRole('button', { name: 'Uber Eats' }).click();
+      await page.keyboard.type(number);
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      const menu = page.getByRole('region', { name: 'Menú', exact: true });
+      await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
+      await tapDish(menu.getByRole('button', { name: new RegExp(dish.name) }));
+      await expect(page.getByTestId('order-total')).toHaveText('$120.00');
+      const ticket = page.getByRole('region', { name: 'Pedido', exact: true });
+      await openPay(page, ticket.getByRole('button', { name: /^Cobrar/ }));
+      const pay = page.getByRole('dialog', { name: 'Cobrar' });
+      await expect(pay.getByRole('radio', { name: 'Uber Eats' })).toBeChecked();
+
+      // Ana, on her own tablet, renames it to a guest's name
+      const ana = await other.newPage();
+      await pairByLink(ana);
+      await enter(ana, 'Ana', '3333');
+      const card = ana
+        .getByRole('region', { name: 'Sin mesa' })
+        .locator('[data-order-id]', { hasText: `Uber Eats ${number}` });
+      await expect(card).toHaveCount(1, { timeout: 45_000 });
+      await unfold(ana, card);
+      await card.click();
+      await ana.getByRole('button', { name: 'Seguir pedido' }).click();
+      await orderOpened(ana);
+      await ana.getByRole('button', { name: 'Cambiar nombre' }).click();
+      const anaSheet = ana.getByRole('dialog', { name: 'Nombre del pedido' });
+      await anaSheet.getByRole('button', { name: 'Uber Eats', pressed: true }).click();
+      await anaSheet.getByRole('textbox', { name: 'Nombre' }).fill(`Lupe ${number}`);
+      await anaSheet.getByRole('button', { name: 'Guardar' }).click();
+      await expect(
+        ana.getByRole('heading', { name: `Lupe ${number} · Para llevar` }),
+      ).toBeVisible();
+
+      // Beto's open Cobrar drops the app: a plain Otro whose "Qué es" waits, never Efectivo
+      await expect(pay.getByRole('radio', { name: 'Uber Eats' })).toHaveCount(0, {
+        timeout: 45_000,
+      });
+      await expect(pay.getByRole('radio', { name: 'Otro' })).toBeChecked();
+      await expect(pay.getByRole('radio', { name: 'Efectivo' })).not.toBeChecked();
+      await expect(
+        pay.getByRole('textbox', { name: 'Qué es (por ejemplo, Vale 123)' }),
+      ).toHaveValue('');
+    } finally {
+      await other.close();
+      await page.request.delete(`/v1/menu/items/${dish.id}`, { headers: OWNER });
     }
   });
 });

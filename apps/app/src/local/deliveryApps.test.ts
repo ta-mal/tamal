@@ -62,9 +62,11 @@ describe('the delivery apps of a counter or take-out order (#1888)', () => {
     expect(appNumberMax('DiDi Food')).toBe(20);
     expect(appNumberText('Rappi', '#4821')).toBe('4821');
     expect(appNumberText('Rappi', 'A-12.3 (Juan)')).toBe('A-12.3 Juan');
-    expect(appNumberText('Uber Eats', '9'.repeat(40))).toHaveLength(20);
+    expect(appNumberText('Uber Eats', 'A'.repeat(40))).toHaveLength(20);
     // whatever is typed, the full name stays a reference "Otro" keeps, number included
-    for (const typed of ['#4821', 'A-12.3 (Juan)', 'x'.repeat(40), '1234 5678 9012']) {
+    // 13 digits or more would make "Otro" refuse it: the 13th is never kept (security review R2)
+    expect(appNumberText('Rappi', '1234567890123')).toBe('123456789012');
+    for (const typed of ['#4821', 'A-12.3 (Juan)', 'x'.repeat(40), '1234 5678 9012 3456']) {
       for (const app of DELIVERY_APPS) {
         const name = appOrderName(app, appNumberText(app, typed));
         expect(otherReference(name)).toBe(name);

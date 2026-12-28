@@ -24,12 +24,20 @@ export function appNumberMax(app: string): number {
   return Math.max(0, TRANSFER_REFERENCE_MAX - app.length - 1);
 }
 
+/** The most digits an "Otro" reference takes (`otherReference` refuses 13 or more). */
+const APP_NUMBER_DIGITS = 12;
+
 /** What the number field keeps of what is typed: the letters, digits, spaces, "-" and "." an
- * "Otro" reference takes (`otherReference`), up to `appNumberMax`. */
+ * "Otro" reference takes (`otherReference`), at most 12 digits, up to `appNumberMax`. */
 export function appNumberText(app: string, typed: string): string {
+  let digits = 0;
   return typed
     .normalize('NFKC')
     .replace(/[^\p{L}0-9 .-]/gu, '')
+    .replace(/[0-9]/g, (digit) => {
+      digits += 1;
+      return digits <= APP_NUMBER_DIGITS ? digit : '';
+    })
     .slice(0, appNumberMax(app));
 }
 

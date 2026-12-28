@@ -29,12 +29,14 @@ export function pickApp(form: Form, app: string, reference: string): Form {
 
 /**
  * The form after the order's name changed while the sheet was open (another tablet renamed it):
- * an app's payment follows the new name (`app`, `reference`), or goes back to Efectivo when the
- * name is no app's any more. A form on any other method is left as the cashier set it.
+ * an app's payment follows the new name (`app`, `reference`). When the name is no app's any more
+ * it becomes a plain "Otro" with "Qué es" empty, never Efectivo: Cobrar then waits for the cashier
+ * to say what it was, and no cash that never reached the drawer is recorded (security review
+ * R2). A form on any other method is left as the cashier set it.
  */
 export function followName(form: Form, app: string | null, reference: string | null): Form {
   if (form.app === undefined) return form;
-  if (app === null || reference === null) return switchMethod(form, 'cash');
+  if (app === null || reference === null) return switchMethod(form, 'other');
   if (form.app === app && form.reference === reference) return form;
   return pickApp(form, app, reference);
 }

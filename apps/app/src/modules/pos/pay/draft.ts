@@ -13,6 +13,7 @@ import {
   referenceFor,
   type TakenMethod,
 } from '../../../local/paymentDocs';
+import { deliveryAppOf } from '../../../local/deliveryApps';
 import { parsePesos } from './pesos';
 
 /** The payment sheet's fields, as typed. */
@@ -111,8 +112,12 @@ export function readDraft(
   if (amount > check.due) return { ok: false, problem: 'amount_over' };
 
   let tip = 0;
-  // #1888: a delivery app's payment carries no tip (the app pays none to the restaurant)
-  if (form.app !== undefined) {
+  // #1888: a delivery app's payment carries no tip (the app pays none to the restaurant), also
+  // an "Otro" typed by hand as the app (security review R2: the corte counts it as the app's)
+  if (
+    form.app !== undefined ||
+    (form.method === 'other' && deliveryAppOf(form.reference) !== null)
+  ) {
     tip = 0;
   } else if (form.tip === 'other') {
     const typed = form.tipText.trim() === '' ? 0 : parsePesos(form.tipText);

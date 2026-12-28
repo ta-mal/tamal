@@ -81,6 +81,20 @@ describe('Cobrar on a delivery-app order (#1888)', () => {
     });
   });
 
+  it('an Otro typed by hand as the app takes no tip either; any other Otro keeps its tip', () => {
+    const other = switchMethod(firstForm(counter('Ana'), 2500), 'other');
+    const typed = { ...other, reference: 'Rappi 4821', tip: '10' };
+    expect(readDraft(typed, { due: 2500, total: 2500 })).toMatchObject({
+      ok: true,
+      input: { method: 'other', tip: 0, reference: 'Rappi 4821' },
+    });
+    const voucher = { ...other, reference: 'Vale 123', tip: '10' };
+    expect(readDraft(voucher, { due: 2500, total: 2500 })).toMatchObject({
+      ok: true,
+      input: { method: 'other', tip: 250, reference: 'Vale 123' },
+    });
+  });
+
   it('a name changed on another tablet while Cobrar is open: the app follows it', () => {
     const app = firstForm(counter('Rappi 4821'), 2500);
     expect(followName(app, 'Rappi', 'Rappi 4821')).toBe(app);
@@ -88,9 +102,14 @@ describe('Cobrar on a delivery-app order (#1888)', () => {
       app: 'Rappi',
       reference: 'Rappi 99',
     });
+    // no app any more: a plain Otro that asks what it was, never cash (security review R2)
     const gone = followName(app, null, null);
-    expect(gone).toMatchObject({ method: 'cash', reference: '' });
+    expect(gone).toMatchObject({ method: 'other', reference: '', tip: 'none' });
     expect(gone.app).toBeUndefined();
+    expect(readDraft(gone, { due: 2500, total: 2500 })).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
     // a cashier who chose a method herself keeps it
     const card = switchMethod(app, 'card');
     expect(followName(card, 'Uber Eats', 'Uber Eats')).toBe(card);
