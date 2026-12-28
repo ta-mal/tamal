@@ -101,6 +101,7 @@ import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { joinMarksOf } from '../floor/otherJoins';
+import { appsFor } from '../../../local/deliveryApps';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
@@ -1223,6 +1224,10 @@ export function OrderScreen({
       {naming && (
         <NameSheet
           name={nameState.name}
+          // #1888: the delivery apps' chips, on an order with no table
+          apps={appsFor(
+            order?.channel ?? (target.tableId !== null ? 'dine_in' : (target.channel ?? 'takeout')),
+          )}
           onSave={nameState.choose}
           onClose={() => {
             setNaming(false);

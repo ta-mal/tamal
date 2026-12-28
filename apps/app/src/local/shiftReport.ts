@@ -17,6 +17,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
+import { deliveryAppTotals } from './corteApps';
 import { offMenuItems, peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
@@ -576,12 +577,15 @@ export async function readShiftReport(
   );
   const report = localShiftReport(input);
   const cardsNoReference = cardsWithoutReference(input);
+  // #1888: what each delivery app pays, apart in the corte
+  const deliveryApps = deliveryAppTotals(input);
   return {
     report,
     context: {
       ...context,
       reasons: { ...context.reasons, ...reasons },
       ...(cardsNoReference.count > 0 ? { cardsNoReference } : {}),
+      ...(deliveryApps.length > 0 ? { deliveryApps } : {}),
     },
   };
 }
