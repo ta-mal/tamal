@@ -16,6 +16,7 @@ import { newDishCheck } from './activeCheck'; // #1737
 import { allergyOf, sameAllergy } from './allergyDocs'; // #1547
 import { partSent } from './comboParts'; // #1725
 import { type Births, birthsOf, instantUs } from './copyOf'; // #1445
+import { keepsPrice } from './discountCarry'; // #1838
 import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
 
@@ -714,7 +715,11 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
       added.check_id = seatOrFirstCheck(order, added.seat);
       added.share_check_ids = [];
     }
-    if (replaces.discount != null) added.discount = replaces.discount;
+    if (replaces.discount != null) {
+      // #1838: carried as it was, with its own clock, so a later removal is still the newer one.
+      added.discount = replaces.discount;
+      added.changed_at = { ...added.changed_at, discount: replaces.changed_at?.discount ?? null };
+    }
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).
     const before = Date.parse(replaces.created_at);
@@ -1550,11 +1555,19 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   requireOpen(order);
   const line = findLine(order, lineId);
   requireChangeable(line);
-  // The manager's proof is for this line's id: a new version would carry a discount nobody proved.
+  const changed = covered(order, put(order, input, actor, line));
+  // The manager's proof is for this line's id. #1838 (proposed, "nota-en-cortesia"): a new
+  // version that charges the same (only the note, allergy, seat or a free option changed) carries
+  // the discount as it was, and the server takes it as the replaced line's (`keepsPrice`, shared
+  // with `tamal_pos_core.discount_carry`); any other change would carry one nobody proved.
   if (line.discount != null) {
-    throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
+    const had = new Set((order.lines ?? []).map((each) => each.id));
+    const added = (changed.lines ?? []).find((each) => !had.has(each.id));
+    if (added === undefined || !keepsPrice(line, added)) {
+      throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
+    }
   }
-  return covered(order, put(order, input, actor, line));
+  return changed;
 }
 
 /** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */

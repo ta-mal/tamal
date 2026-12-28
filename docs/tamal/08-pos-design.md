@@ -403,6 +403,13 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   and all of them is the whole-line courtesy. A line of one, or sold by weight, shows no stepper:
   Cortesía sets it to $0.00 as before. Reasons and PIN work as above. A dish already paid, or on a
   closed bill, says why in words and points to **Devolver un platillo**.
+- **A note on a dish with a discount or courtesy** (addition, proposed, recommended default
+  "nota-en-cortesia", #1838, waiter loop r55, 2026-12-27): Cambiar on such a dish nobody sent
+  saves the note, the allergy marks, the seat and an extra that costs nothing with no PIN, and the
+  discount stays (Cambiar, the note, Guardar = 3 taps, before or after the courtesy). The sheet
+  says first "Esta línea tiene un descuento. Para cambiar la cantidad o un extra con precio,
+  quítalo primero. La nota sí puedes cambiarla." and locks the quantity and the priced extras. A
+  sent dish takes its note with Rehacer, as before.
 - **Who approves.** With one approver on file, no picker, as today. With more, the picker stays
   (today's `order/useManagerPin.ts`), with the last approver first, until the location meets
   open question 10's rule: **every approver's PIN has the same length and no two are equal**,

@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.190.0** (`API_VERSION` 0.190.0; v0.190.0, 2026-12-27, #1806, approved by ERMO
+Date: 2026-12-02. Status: **proposed, v0.196.0** (`API_VERSION` 0.196.0; v0.196.0, 2026-12-27, #1838, proposed,
+recommended default (waiter loop r55) "nota-en-cortesia": no field change, no migration, minimum app unchanged (0.30.0);
+client rule 2 lets a line with a discount or courtesy be replaced by a version that charges the same (note, allergy, seat,
+free options), carrying the discount, and the server takes that carried discount as the replaced line's (section 5.7);
+shared vectors `packages/api-contracts/vectors/discount_carry.json`; 0.190.0 (#1808) is on main and open PRs claim 0.191.0
+to 0.195.0, so this takes 0.196.0;
+v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
 hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
@@ -2296,7 +2302,14 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      rule 10 of section 5.1, so the amounts are right before the push (the client's
      `addLine` with `replacesLineId` does both). Replace the line the person is
      looking at, which is the one of its family that counts. A superseded line is shown as
-     gone, is never sent to a station and is never printed on a bill.
+     gone, is never sent to a station and is never printed on a bill. Since v0.196.0 (#1838,
+     proposed, recommended default "nota-en-cortesia"): a line with a discount or courtesy may be
+     replaced only by a version that charges the same (the same dish, `qty` as a decimal,
+     `price`, `tax_rate`, the same `modifiers` with a non-zero `price_delta` (option, amount,
+     times, in any order) and no `price_approval` on either line; the note, `allergy`, `seat` and
+     options that cost nothing may change). The new line carries the old one's `discount`
+     unchanged, with its `changed_at.discount`. Any other change takes the discount off first
+     (`line_discounted` on the device); `vectors/discount_carry.json`.
    - **of a line a station received**: void it, which needs the permission, and add another
      without `replaces_line_id`.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -3237,7 +3250,13 @@ for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_un
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
-`identity_unverified`; the sale is never refused.
+`identity_unverified`; the sale is never refused. Since v0.196.0 (#1838, proposed): a new line whose
+`replaces_line_id` names a line the server holds or the push brings (under an id named once), whose
+`discount` equals that line's and which charges the same (client rule 2,
+`tamal_pos_core.discount_carry.keeps_price`) carries that line's discount: its proof was checked when
+that discount arrived, so no new proof is asked. A version that charges something else, or whose
+discount is not the replaced line's, needs a proof for its own id, so an older or modified device's
+push is stored as sent and flagged `identity_unverified`, never repriced.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own

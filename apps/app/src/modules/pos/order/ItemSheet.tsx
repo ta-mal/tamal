@@ -138,6 +138,9 @@ function ItemForm({
   const [allergy, setAllergy] = useState<LineAllergy | null>(editing?.line.allergy ?? null);
   const byWeight = item.sold_by_weight === true;
   const openPrice = item.open_price === true;
+  // #1838 (proposed, "nota-en-cortesia"): a line with a discount or courtesy keeps it through a
+  // change that charges the same, so only what moves the price is locked (`keepsPrice`).
+  const locked = editing?.line.discount != null;
   const [count, setCount] = useState(() =>
     editing === undefined || byWeight ? 1 : (wholeQty(editing.line.qty) ?? 1),
   );
@@ -334,6 +337,11 @@ function ItemForm({
           submit();
         }}
       >
+        {locked && (
+          <p className="pos-field-hint pos-discount-locked" data-testid="discount-locked">
+            {S.pos.item.discountLocked}
+          </p>
+        )}
         {/* #1544: what the dish has, when the restaurant wrote it (the card's "i" shows it always). */}
         {((item.description ?? '').trim() !== '' || hasAllergenData(item)) && (
           <DishInfo item={item} />
@@ -350,6 +358,7 @@ function ItemForm({
               type="text"
               inputMode="decimal"
               value={weightText}
+              readOnly={locked}
               placeholder={S.pos.item.weightPlaceholder}
               autoComplete="off"
               maxLength={9}
@@ -380,6 +389,7 @@ function ItemForm({
               type="text"
               inputMode="decimal"
               value={priceText}
+              readOnly={locked}
               placeholder={S.pos.item.pricePlaceholder}
               autoComplete="off"
               maxLength={12}
@@ -436,7 +446,7 @@ function ItemForm({
                 type="button"
                 className="pos-step"
                 aria-label={S.pos.item.less}
-                disabled={count <= 1}
+                disabled={locked || count <= 1}
                 onClick={() => {
                   setCount((before) => Math.max(1, before - 1));
                 }}
@@ -450,6 +460,7 @@ function ItemForm({
                 type="button"
                 className="pos-step"
                 aria-label={S.pos.item.more}
+                disabled={locked}
                 onClick={() => {
                   setCount((before) => before + 1);
                 }}
@@ -462,6 +473,10 @@ function ItemForm({
         {shown.map((rule) => {
           const single = isSingleChoice(rule);
           const labelId = `${formId}-${rule.group.id}`;
+          // #1838: a one-choice group holding a priced option cannot move off it on a locked line.
+          const pricedTaken = rule.options.some(
+            (o) => (o.price_delta ?? 0) !== 0 && isTaken(selection, rule, o.id),
+          );
           return (
             <div
               key={rule.group.id}
@@ -488,8 +503,12 @@ function ItemForm({
                         type={single ? 'radio' : 'checkbox'}
                         name={`${formId}-${rule.group.id}`}
                         checked={taken}
-                        // A full group of several: the rest wait until one is taken off.
-                        disabled={!taken && rule.max > 1 && isFull(selection, rule)}
+                        // A full group of several: the rest wait until one is taken off. #1838:
+                        // on a discounted line an option that costs something stays as it is.
+                        disabled={
+                          (locked && (delta !== 0 || (single && pricedTaken))) ||
+                          (!taken && rule.max > 1 && isFull(selection, rule))
+                        }
                         onChange={() => {
                           setSelection(toggle(selection, rule, option.id));
                         }}

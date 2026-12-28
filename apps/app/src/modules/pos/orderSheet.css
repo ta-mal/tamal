@@ -153,6 +153,14 @@
   font-size: 14px;
   font-weight: 500;
 }
+/* #1838: on a line with a discount, what the sheet can still change, read before anything else. */
+.pos-discount-locked {
+  padding: 10px 12px;
+  border: 1px solid var(--warning-line);
+  border-radius: 12px;
+  background: var(--warning-soft);
+  color: var(--foreground);
+}
 .pos-stepper-row {
   display: flex;
   align-items: center;

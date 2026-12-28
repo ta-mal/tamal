@@ -873,6 +873,11 @@ export const S = {
       addedWithIn: (name: string, extras: readonly string[], check: string) =>
         `${check} · ${name} + ${extras.join(' + ')}`,
       quantity: 'Cantidad',
+      // DECISION (proposed, recommended default "nota-en-cortesia", waiter loop r55, #1838): on a
+      // line with a discount or courtesy the sheet says, before anything is typed, what it can
+      // still change; the quantity and the options that cost something are locked.
+      discountLocked:
+        'Esta línea tiene un descuento. Para cambiar la cantidad o un extra con precio, quítalo primero. La nota sí puedes cambiarla.',
       less: 'Menos',
       more: 'Más',
       add: 'Agregar',
