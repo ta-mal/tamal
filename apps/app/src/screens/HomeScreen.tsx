@@ -243,7 +243,22 @@ export function HomeScreen({
       ) : (
         <PosContext.Provider value={pos}>
           <TabletErpContext.Provider value={erp}>
-            <ModuleView destination={current} headingLevel={2} focus={moved} />
+            <ModuleView
+              destination={current}
+              headingLevel={2}
+              focus={moved}
+              toModule={(id) => {
+                // #1740: Mesas' notice goes to Cocina ("kitchen.screen"). Only that place: the
+                // ERP screens on the tablet keep the links they had (none).
+                if (id !== 'kitchen') return undefined;
+                const place = destinations.find((d) => d.key.startsWith('kitchen.'));
+                return place === undefined
+                  ? undefined
+                  : () => {
+                      go(place.key);
+                    };
+              }}
+            />
           </TabletErpContext.Provider>
         </PosContext.Provider>
       )}
