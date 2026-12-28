@@ -182,6 +182,20 @@ describe('merging tables saved on the tablet (#170)', () => {
     expect(batch?.orders.map((o) => o.id).sort()).toEqual([a.id, b.id].sort());
   });
 
+  it('names the tables the joined bill held, so any tablet keeps them occupied (TM-1830)', async () => {
+    const { db, commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    const c = await open(id(403));
+    await commands.mergeOrders(a.id, b.id);
+    // A chained join: the bill that took table 1 in is joined into the one of table 3.
+    const chained = await commands.mergeOrders(b.id, c.id);
+    const first = (await readOrder(db, b.id))?.events?.find((e) => e.kind === 'merged_in');
+    expect(first?.data?.from_table_ids).toEqual([id(401)]);
+    const last = chained.events?.find((e) => e.kind === 'merged_in');
+    expect(last?.data?.from_table_ids).toEqual([id(402), id(401)]);
+  });
+
   it('keeps the older waiting time, so the day-old warning stays (#1014)', async () => {
     const { db, commands, open } = await tablet();
     const a = await open(id(401));

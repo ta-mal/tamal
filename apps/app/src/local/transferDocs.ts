@@ -2,6 +2,7 @@ import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { copyOfData, copyState, withCarriedVoids } from './foldCopies';
 import type { CopySpec } from './foldIds';
+import { absorbedTableIds } from './joinedTables';
 import {
   type Actor,
   cancelCycle,
@@ -20,6 +21,12 @@ import {
  * with their own clock (`changed_at`), a new clock is at least 1 ms after the one it replaces,
  * events are only added, and a merge is one action (client rule 17).
  */
+
+/** TM-1830: the table a bill is on, then the tables it had taken in (a chained join). */
+function tablesOf(bill: Order): string[] {
+  const own = bill.table_id == null ? [] : [bill.table_id];
+  return [...new Set([...own, ...absorbedTableIds(bill)])];
+}
 
 /** A new clock for a fact: the device's time, but never behind the clock it replaces. */
 export function later(previous: string | null | undefined, now: number): string {
@@ -493,6 +500,8 @@ export function mergeOrders(
           from_order_id: source.id,
           line_count: copies.length,
           ...(input.automatic === true ? { automatic: true } : {}),
+          // TM-1830: the tables the joined bill held, so every tablet keeps them occupied.
+          from_table_ids: tablesOf(source),
           ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
         }),
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),

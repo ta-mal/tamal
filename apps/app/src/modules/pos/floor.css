@@ -193,6 +193,11 @@
 .pos-table.is-open {
   --band: var(--primary);
 }
+/* TM-1830: a table another table's bill took in: solid like an open one, its line in the text colour. */
+.pos-table.is-joined .pos-table-who {
+  color: var(--foreground);
+  font-weight: 600;
+}
 .pos-table.is-bill {
   --band: var(--warning);
   background: var(--warning-soft);

@@ -148,7 +148,9 @@ export const TableTile = memo(function TableTile({
   onServed,
 }: TableTileProps) {
   const { table, orders } = floorTable;
-  const stage = tableStage(orders, now);
+  // TM-1830: a table another table's bill took in is occupied, in the style of an open one.
+  const joined = floorTable.joinedInto !== undefined && orders.length === 0;
+  const stage = joined ? 'open' : tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
@@ -164,6 +166,7 @@ export const TableTile = memo(function TableTile({
   const classes = [
     'pos-table',
     `is-${stage}`,
+    joined ? 'is-joined' : '',
     dimmedFor != null ? 'is-dimmed' : '',
     pick === 'target' ? 'is-pick' : '',
     pick === 'blocked' ? 'is-blocked' : '',
@@ -250,20 +253,25 @@ function TileBody({
   dimmedFor: string | null | undefined;
   pick: 'target' | 'blocked' | null | undefined;
 }) {
-  const { table, orders } = floorTable;
+  const { table, orders, joinedInto, holds } = floorTable;
   const first = orders[0];
+  const joined = joinedInto !== undefined && first === undefined;
   return (
     <>
       <span className="pos-table-head">
         <span className="pos-table-label">
           <span className="pos-sr">{S.pos.floor.tableWord} </span>
-          {table.label}
+          {holds === undefined
+            ? table.label
+            : S.pos.floor.holdsTables([table.label, ...holds.map((each) => each.label)])}
         </span>
-        <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+        {!joined && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>}
       </span>
       {first === undefined ? (
-        <span className="pos-table-who">
-          {table.seats != null && S.pos.floor.seats(table.seats)}
+        <span className="pos-table-who" data-testid={joined ? 'tile-joined' : undefined}>
+          {joined
+            ? S.pos.floor.unitedTo(joinedInto.table.label)
+            : table.seats != null && S.pos.floor.seats(table.seats)}
         </span>
       ) : (
         <>
@@ -274,6 +282,11 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
+          {joinedInto !== undefined && (
+            <b className="pos-unsent" data-testid="tile-joined-review">
+              {S.pos.floor.joinedReview(joinedInto.table.label)}
+            </b>
+          )}
           <span className="pos-table-foot">
             {wait?.state === 'ready' && serve ? (
               <span className="pos-pill is-ready is-placeholder" aria-hidden="true">
