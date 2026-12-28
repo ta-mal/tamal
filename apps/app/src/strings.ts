@@ -280,6 +280,11 @@ function elapsedText(minutes: number): string {
     : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
+/** "28 min" under an hour, "2 h" after: the unsent wait on a tile, never the minutes of an hour. */
+function unsentTimeText(minutes: number): string {
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
+}
+
 function elapsedSpokenText(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -400,6 +405,12 @@ export const S = {
     refresh: '¿No apareces? Actualizar',
     refreshing: 'Buscando…',
     refreshed: 'Lista al día.',
+    // DECISION (proposed, recommended default, #1884, waiter loop r63): when people are hidden
+    // for lack of a PIN, "Actualizar" says how many (never who) and what to do
+    refreshedHidden: (count: number) =>
+      count === 1
+        ? 'Lista al día. 1 persona sin PIN no aparece: pide a un gerente que le asigne uno.'
+        : `Lista al día. ${count} personas sin PIN no aparecen: pide a un gerente que les asigne uno.`,
     refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
     // DECISION (proposed, recommended default, 2026-12-27, #1768): a person given up in Personal
     // while signed in is signed out at the next sync; what they recorded is kept and goes up.
@@ -502,6 +513,13 @@ export const S = {
     // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
     // back on purpose read apart from forgotten ones, in a calm colour.
     waiting: (n: number) => `${n} en espera`,
+    // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
+    // dish nobody sent says how long it has waited, after the total on its line.
+    // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
+    // 28 min" under an hour, "· sin enviar 2 h" after (no minutes); "· 28 min" on a tile too narrow.
+    unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
+    unsentForShort: (minutes: number) => `· ${unsentTimeText(minutes)}`,
+    unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
@@ -627,6 +645,18 @@ export const S = {
       openEmpty: 'No hay mesas abiertas.',
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
+      // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
+      // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
+      // waiter's tables, a second tap clears.
+      byWaiter: 'Esperas por mesero',
+      waiterChip: (name: string, tables: number, longest: number | null) =>
+        `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+          longest === null ? '' : ` · ${elapsedText(longest)} máx`
+        }`,
+      waiterChipSpoken: (name: string, tables: number, longest: number | null) =>
+        `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+          longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
+        }`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
@@ -842,6 +872,31 @@ export const S = {
       andOther: (names: string) => `${names} y otra (ver nota)`,
       line: (text: string) => `Alergia: ${text}`,
       checked: 'Revisado por cocina',
+      // DECISION (proposed, recommended default, waiter loop r39, 2026-12-27, #1775): the row
+      // always offers the common allergens; what was typed as "Otra" on this table comes back as
+      // a chip; a table mark that names nothing tells the kitchen to ask.
+      unnamed: 'Pregunta al mesero',
+      typedChip: (name: string) => `Alergia: ${name} (escrita antes)`,
+      atTable: (text: string) => `En la mesa: ${text}`,
+    },
+    // DECISION (proposed, recommended default, design departure ERMO was asked about, waiter loop
+    // r39, 2026-12-27, #1775): "Alergia" in the order's header marks a guest's allergy once for
+    // the whole table; every dish of the table, sent or not, shows it on the kitchen and bar
+    // tickets. A mark is never taken off.
+    tableAllergy: {
+      open: 'Alergia',
+      marked: (text: string) => `Alergia: ${text}`,
+      title: 'Alergia en la mesa',
+      sub: 'Sale en cada platillo de la mesa, en cocina y en barra.',
+      other: 'Otra',
+      otherLabel: '¿A qué es alérgico?',
+      otherPlaceholder: 'Ej. fresa',
+      already: (text: string) => `Ya marcada: ${text}. Puedes agregar otra.`,
+      keep: 'Una alergia marcada no se quita.',
+      save: 'Marcar alergia',
+      pickOne: 'Elige o escribe la alergia',
+      banner: (text: string) => `Alergia en la mesa: ${text}`,
+      failed: 'No se pudo marcar la alergia. Intenta otra vez.',
     },
     item: {
       rule: (min: number, max: number) =>
@@ -2104,6 +2159,14 @@ export const S = {
       openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
       staffToday: (names: string, count: number) =>
         count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
+      // DECISION (proposed, recommended default, #1884, waiter loop r63): a person with no PIN
+      // never shows on "¿Quién eres?", so a manager's Caja names them and says what to do
+      noPin: (names: string, count: number) =>
+        count === 1 ? `Sin PIN, no puede entrar: ${names}` : `Sin PIN, no pueden entrar: ${names}`,
+      noPinHint: (count: number) =>
+        count === 1
+          ? 'Un gerente le pone el PIN en Personal.'
+          : 'Un gerente les pone el PIN en Personal.',
       // DECISION (proposed, recommended default, 2026-12-27, #1770 "caja-de-ayer", waiter loop
       // r38): a drawer opened on another date names it ("el sáb 26 dic"); one of an earlier
       // business day (the corte's cutoff, on the server's clock) is a warning with "Cerrar caja"

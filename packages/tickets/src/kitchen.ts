@@ -3,6 +3,7 @@ import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@
 import { destinationOf, reasonLabel, staffName, type TicketContext } from './context';
 import { formatClock, formatLineQty } from './format';
 import { paper } from './strings';
+import { allergyWords, type TableAllergy, tableAllergyOf } from './tableAllergy';
 
 /**
  * The ticket a station cooks from ("comanda"): no prices, big letters, and a mark nobody can
@@ -64,19 +65,29 @@ function isAddition(input: KitchenTicketInput): boolean {
   );
 }
 
-/** "Cacahuate, Ajonjolí", "Leche y otra (ver nota)" or "otra (ver nota)". */
-function allergyWords(line: OrderLine): string {
+/**
+ * "Cacahuate, Ajonjolí", "Leche, fresa" (#1775: "otra" names what the note says), or
+ * "otra (ver nota)" when "otra" has no note; with the table's allergy too (#1775).
+ */
+function allergyOfLine(
+  line: OrderLine,
+  table: TableAllergy | null,
+): { text: string; noteShown: boolean } | null {
   // A code a newer device wrote that this printer's app does not know prints as is.
-  const known: Partial<Record<string, string>> = paper.kitchen.allergen;
-  const names = (line.allergy?.allergens ?? []).map((a) => known[a] ?? a);
-  const other = line.allergy?.other === true || names.length === 0;
-  if (!other) return names.join(', ');
-  return names.length === 0
-    ? paper.kitchen.allergyOther
-    : paper.kitchen.allergyAndOther(names.join(', '));
+  return allergyWords(line, table, {
+    names: paper.kitchen.allergen,
+    otherRead: paper.kitchen.allergyOther,
+    andOther: paper.kitchen.allergyAndOther,
+    unnamed: paper.kitchen.allergyUnnamed,
+  });
 }
 
-function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
+function lineBlocks(
+  input: KitchenTicketInput,
+  line: OrderLine,
+  voided: boolean,
+  table: TableAllergy | null,
+): TicketBlock[] {
   // The short name sold with the line (contract 03 section 5.6), else the menu's map, else the name.
   // TODO: #682 drop the `shortNames` fallback once no caller passes it (5.6 does not use it).
   const sold = line.short_name?.trim();
@@ -93,18 +104,21 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
     const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
     blocks.push(row(`   + ${times}${modifier.name}`, '', { indent: 2 }));
   }
-  // #1547: the guest's allergy, inverted under the dish, before its note (which "otra" points to).
-  // A dish under "NO PREPARAR" is not cooked: no allergy there to alarm anyone.
-  if (line.allergy != null && !voided) {
+  // #1547: the guest's allergy, inverted under the dish, before its note. #1775: "otra" prints
+  // what the note says in the bar itself (the note is not repeated), and a table's allergy goes
+  // under every dish of the table. A dish under "NO PREPARAR" is not cooked: no allergy there to
+  // alarm anyone.
+  const allergy = voided ? null : allergyOfLine(line, table);
+  if (allergy !== null) {
     blocks.push(
-      text(`   ${paper.kitchen.allergy(allergyWords(line)).toLocaleUpperCase('es-MX')}`, {
+      text(`   ${paper.kitchen.allergy(allergy.text).toLocaleUpperCase('es-MX')}`, {
         bold: true,
         invert: true,
       }),
     );
   }
   const note = line.note?.trim();
-  if (note !== undefined && note !== '') {
+  if (note !== undefined && note !== '' && allergy?.noteShown !== true) {
     blocks.push(row(`   ** ${note.toLocaleUpperCase('es-MX')} **`, '', { bold: true, indent: 3 }));
   }
   if (line.seat !== undefined && line.seat !== null) {
@@ -144,6 +158,8 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   const destination = destinationOf(order);
   const onlyVoids = input.lines.length === 0 && voided.length > 0;
   const waiter = staffName(context, order.assigned_to);
+  // #1775: read once per ticket, not per dish.
+  const table = tableAllergyOf(order);
 
   const blocks: TicketBlock[] = [
     center(station.name.toLocaleUpperCase('es-MX'), { bold: true, size: 'big' }),
@@ -161,7 +177,11 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   if (input.firstMayBeMissing === true) {
     blocks.push(center(paper.kitchen.firstMayBeMissing, { bold: true }));
   }
-  if (input.lines.some((line) => line.allergy != null)) {
+  // A slip that only says "NO PREPARAR" cooks nothing: the table's allergy is no alarm there.
+  if (
+    input.lines.some((line) => line.allergy != null) ||
+    (table !== null && input.lines.length > 0)
+  ) {
     blocks.push(center(paper.kitchen.allergyBanner, { bold: true, size: 'tall', invert: true }));
   }
   blocks.push(
@@ -181,13 +201,13 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   }
   blocks.push(rule());
 
-  for (const line of input.lines) blocks.push(...lineBlocks(input, line, false));
+  for (const line of input.lines) blocks.push(...lineBlocks(input, line, false, table));
   if (input.remake !== undefined) blocks.push(...remakeBlocks(input.remake));
 
   if (voided.length > 0) {
     if (input.lines.length > 0) blocks.push(rule());
     blocks.push(center(paper.kitchen.voidSection, { bold: true, size: 'tall', invert: true }));
-    for (const line of voided) blocks.push(...lineBlocks(input, line, true));
+    for (const line of voided) blocks.push(...lineBlocks(input, line, true, table));
   }
 
   blocks.push(rule(), blank());
