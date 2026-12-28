@@ -46,15 +46,103 @@ describe('a dish with an allergy on the kitchen ticket (#1547)', () => {
     expect(blocks).toMatch(/ALERGIA: CACAHUATE, AJONJOLÍ[^}]*"invert":true/);
   });
 
-  it('"otra" sends the cook to the note, which prints as always', () => {
+  // #1775 (waiter loop r39): the bar names what the waiter typed, never "otra (ver nota)".
+  it('"otra" with a note prints the allergen itself in the bar, and the note once', () => {
     const allergic: OrderLine = {
       ...first,
-      note: 'fresa',
+      note: 'Cacahuate',
       allergy: { allergens: [], other: true },
     };
     const out = text(ticketWith([allergic]));
-    expect(out).toContain('ALERGIA: OTRA (VER NOTA)');
-    expect(out).toContain('** FRESA **');
+    expect(out).toContain('ALERGIA: CACAHUATE');
+    expect(out).not.toContain('OTRA (VER NOTA)');
+    expect(out).not.toContain('** CACAHUATE **');
+  });
+
+  it('"otra" with no note still sends the cook to ask', () => {
+    const allergic: OrderLine = {
+      ...first,
+      note: null,
+      allergy: { allergens: ['milk'], other: true },
+    };
+    expect(text(ticketWith([allergic]))).toContain('ALERGIA: LECHE Y OTRA (VER NOTA)');
+  });
+
+  it('a table allergy prints the banner and goes under every dish of the ticket', () => {
+    const table = {
+      id: '00000000-0000-0000-0000-0000000000a1',
+      kind: 'table_allergy',
+      at: '2026-12-01T13:30:00-06:00',
+      by: first.created_by,
+      device_id: first.device_id,
+      note: 'Fresa',
+      data: { allergens: ['peanut'] },
+    } as const;
+    const order: Order = { ...SAMPLE_OPEN_ORDER, lines: [first, second], events: [table] };
+    const out = text(
+      kitchenTicket({
+        order,
+        station: SAMPLE_KITCHEN,
+        lines: [first, second],
+        addition: false,
+        sentAt: '2026-12-01T13:40:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).toContain(paper.kitchen.allergyBanner);
+    expect(out.split('ALERGIA: CACAHUATE, FRESA')).toHaveLength(3);
+  });
+
+  // #1775 review: a forged mark whose codes are an object's own keys never breaks the ticket,
+  // and the real allergy on it still prints.
+  it('a table mark with codes like "constructor" still prints the real allergy', () => {
+    const forged = {
+      id: '00000000-0000-0000-0000-0000000000a2',
+      kind: 'table_allergy',
+      at: '2026-12-01T13:30:00-06:00',
+      by: first.created_by,
+      device_id: first.device_id,
+      note: null,
+      data: { allergens: ['constructor', '__proto__', 'toString', 'peanut'] },
+    } as const;
+    const order: Order = { ...SAMPLE_OPEN_ORDER, lines: [first], events: [forged] };
+    const out = text(
+      kitchenTicket({
+        order,
+        station: SAMPLE_KITCHEN,
+        lines: [first],
+        addition: false,
+        sentAt: '2026-12-01T13:40:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).toContain('ALERGIA: CACAHUATE');
+  });
+
+  it('a "NO PREPARAR" slip of a marked table rings no alarm: nothing is cooked', () => {
+    const mark = {
+      id: '00000000-0000-0000-0000-0000000000a3',
+      kind: 'table_allergy',
+      at: '2026-12-01T13:30:00-06:00',
+      by: first.created_by,
+      device_id: first.device_id,
+      note: null,
+      data: { allergens: ['peanut'] },
+    } as const;
+    const order: Order = { ...SAMPLE_OPEN_ORDER, lines: [first], events: [mark] };
+    const out = text(
+      kitchenTicket({
+        order,
+        station: SAMPLE_KITCHEN,
+        lines: [],
+        voided: [first],
+        addition: false,
+        sentAt: '2026-12-01T13:40:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).not.toContain(paper.kitchen.allergyBanner);
+    expect(out).not.toContain('ALERGIA:');
   });
 
   it('a ticket with no allergy has no banner', () => {
