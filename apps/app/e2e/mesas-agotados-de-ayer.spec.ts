@@ -113,8 +113,10 @@ test.describe('Mesas tells the manager which agotados came back (#1740)', () => 
     await enter(page, 'Marisol', '1111');
     const notice = page.getByTestId('sold-out-notice');
     await expect(notice).toBeVisible();
+    // Other tests' "por hoy" dishes on the shared mock come back too, so the count is theirs and
+    // ours: "se agotó 1 platillo" and "se agotaron N platillos" are both right.
     await expect(notice).toContainText(
-      /Ayer se agotó(aron)? \d+ platillos?; hoy ya (está|están) a la venta\./,
+      /Ayer se (agotó 1 platillo; hoy ya está|agotaron \d+ platillos; hoy ya están) a la venta\./,
     );
     await expect(notice).toContainText(/siguen? agotados?: .*/);
     await shot(page, '1740-mesas-agotados-de-ayer');

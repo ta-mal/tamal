@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.199.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.205.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -386,6 +386,31 @@ export interface CategoryAmount {
   amount: Centavos;
   category_id: string;
   name: string;
+}
+
+/**
+ * Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+ * payment in this drawer, printed under "Cambio corregido".
+ */
+export interface ChangeFix {
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** Who recorded it. Named in `staff_names`. */
+  by: string;
+  /** The payment's `change` (0 when none). */
+  change: Centavos;
+  /** `ChangeFixData.change_given`. */
+  change_given: Centavos;
+  /** False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed "No cuenta", for a manager. */
+  counted?: boolean;
+  /** `change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count. */
+  difference: Centavos;
+  /** The `change_corrected` event. */
+  event_id: string;
+  folio: string;
+  order_id: string;
+  payment_id: string;
 }
 
 export interface ChangesArea {
@@ -2362,6 +2387,34 @@ export interface MovedSale {
   to_shift_id: string | null;
 }
 
+export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
+/**
+ * Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+ * shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+ * the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+ * `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+ * and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+ * open. So a closed shift's list does not change when a later shift closes the table. Its sale
+ * counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+ * of the money.
+ */
+export interface OpenOrder {
+  channel: OrderChannel;
+  /** `total` - `paid`, never below 0. */
+  due: Centavos;
+  folio: string;
+  /** The order's, as it is now. */
+  name?: string | null;
+  opened_at: string;
+  order_id: string;
+  /** The `amount` of every payment of the order, in any shift, live at the cut: taken by then and not reversed by then. While the shift is open, every live payment. */
+  paid: Centavos;
+  /** The order's, as it is now. */
+  table_label?: string | null;
+  /** The order's `totals.total` now. */
+  total: Centavos;
+}
+
 /**
  * The clocks of an order: when each fact that can change was last changed, by the clock
  * of the device that changed it. Empty means "as created". The later change wins, fact by
@@ -2388,7 +2441,6 @@ export interface OrderChangedAt {
   table?: string | null;
 }
 
-export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
 export type OrderEventKind =
   | 'opened'
   | 'sent'
@@ -2415,7 +2467,8 @@ export type OrderEventKind =
   | 'line_remade'
   | 'kitchen_recalled'
   | 'dish_refunded'
-  | 'kitchen_fired';
+  | 'kitchen_fired'
+  | 'change_corrected';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4149,6 +4202,18 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
+  /**
+   * Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  change_fix_items?: ChangeFix[];
+  /**
+   * Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.
+   * @minimum 0
+   */
+  change_fix_items_omitted?: number;
+  /** Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
+  change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */
@@ -4210,6 +4275,19 @@ export interface ShiftReport {
   moved_sales_omitted?: number;
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
+  /**
+   * Since v0.205.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.
+   * @maxItems 50
+   */
+  open_orders?: OpenOrder[];
+  /**
+   * Since v0.205.0 (#1822): how many such orders, listed or not.
+   * @minimum 0
+   * @maximum 9999
+   */
+  open_orders_count?: number;
+  /** Since v0.205.0 (#1822): the `due` of every such order, listed or not: what is still to charge. In no sum of the money. */
+  open_orders_due?: Centavos;
   /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
   opening_float: Centavos;
   orders_cancelled: number;
@@ -4227,6 +4305,8 @@ export interface ShiftReport {
   paid_into_closed_omitted?: number;
   /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
   paid_not_in_sales?: Centavos;
+  /** Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose order was open at the corte's cut (`OpenOrder`): a table paid in part, by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes". */
+  paid_on_open_orders?: Centavos;
   /**
    * Since v0.53.0 (#950, proposed): the `qr` payments of the shift's money that belong to an order marked `device_qr_fact` (a device made them; section 5.10), by `created_at` then id. They are in no money above (`by_method`, `tips`, `expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`); the sale of their order still counts. At most 50, the biggest `amount` + `tip` kept, listed in order; `qr_in_review_omitted` counts the rest.
    * @maxItems 50

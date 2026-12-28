@@ -199,6 +199,10 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        CHECK (until IN ('day_end', 'removed'))`,
     `ALTER TABLE availability_pending ADD COLUMN sold_out TEXT`,
   ],
+  // 13. #1762: a "Lista para servir" tap still in its 5 s "Deshacer", written down at the tap
+  // (`heldServes.ts`, its JSON in `doc`) so a tablet that closes within it saves it at the next
+  // start. It is not in DATA_TABLES (a snapshot keeps it); `clearLocal` empties it.
+  [`CREATE TABLE serve_held (id TEXT PRIMARY KEY, doc TEXT NOT NULL) STRICT, WITHOUT ROWID`],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

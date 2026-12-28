@@ -401,6 +401,9 @@ export const S = {
     refreshing: 'Buscando…',
     refreshed: 'Lista al día.',
     refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
+    // DECISION (proposed, recommended default, 2026-12-27, #1768): a person given up in Personal
+    // while signed in is signed out at the next sync; what they recorded is kept and goes up.
+    accessChanged: 'Tu acceso cambió. Pide a un gerente que te ayude.',
   },
   home: {
     hello: (name: string) => `Hola, ${name}`,
@@ -1802,6 +1805,36 @@ export const S = {
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
     },
+    // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): "Corregir
+    // cambio" on a paid cash sale: the change the guest really got. The person who took the
+    // payment says it with no PIN while the drawer is open; anyone else needs a manager's PIN.
+    changeFix: {
+      button: 'Corregir cambio',
+      title: 'Corregir cambio',
+      subtitle: (folio: string) => `Cuenta ${folio}`,
+      paid: (paid: string, change: string) => `Pagó ${paid} · Cambio ${change}`,
+      amount: '¿Cuánto cambio diste?',
+      missing: (amount: string) => `Faltan ${amount} de cambio al cliente.`,
+      tooMuch: (amount: string) => `Diste ${amount} de más.`,
+      right: 'El cambio está bien.',
+      alreadyGave: 'Ya se los di',
+      guestLeft: 'El cliente se fue',
+      save: 'Guardar',
+      who: 'Gerente que autoriza',
+      typePin: (name: string) => pinAsk(name, 'para corregir el cambio'),
+      needManager: 'Esta corrección necesita el PIN de un gerente.',
+      noManagers:
+        'Nadie con permiso para reabrir tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // under the payment of the bill: "Cambio corregido: dio $5.00"
+      fixed: (given: string) => `Cambio corregido: dio ${given}`,
+      // Caja: the movement form's hint and the list of sales to pick from
+      hint: '¿Diste cambio de más o de menos? Usa «Corregir cambio» en la venta.',
+      pick: 'Elige la venta',
+      noSales: 'Todavía no hay ventas en efectivo en este turno.',
+      sale: (folio: string, total: string, change: string) =>
+        `${folio} · ${total} · cambio ${change}`,
+      ledger: (folio: string, amount: string) => `Cambio corregido · ${folio} · ${amount}`,
+    },
     reopen: {
       button: 'Reabrir cuenta',
       closedTitle: 'Cuenta cerrada',
@@ -2232,6 +2265,14 @@ export const S = {
       noApprovers:
         'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
+      // #1822 (proposed, "mesas-abiertas"): asked once before the count when tables are open
+      openTablesAsk: (count: number) =>
+        count === 1
+          ? 'Hay 1 mesa abierta. ¿Cerrar el turno de todos modos?'
+          : `Hay ${count} mesas abiertas. ¿Cerrar el turno de todos modos?`,
+      openTablesHint: 'Su venta cuenta en el corte en que se cierren.',
+      openTablesGo: 'Cerrar de todos modos',
+      openTablesBack: 'Volver',
       // #994, #1000: the drawer sum is too big to add up (the float, the cash payments or the
       // movements); the close waits for a manager to look at it
       tooBig:

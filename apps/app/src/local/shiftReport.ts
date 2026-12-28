@@ -16,8 +16,10 @@ import { cappedSum, courtesyUnitsOf, discountAmount, negateCentavos } from '@tam
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
 import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { withKeptOrders } from './corteKept';
+import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
@@ -189,6 +191,14 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       BigInt(r.tip),
   );
   for (const r of refundsKept) if (r.authorized_by != null) people.add(r.authorized_by);
+  // #1810 (proposed, "corregir-cambio"): the change corrections of this drawer's cash payments;
+  // a marked one first, so the cap never leaves out the one a manager must check
+  const fixes = changeFixRows(ours, inMoney);
+  const fixesKept = keptChangeFixes(fixes);
+  for (const f of fixesKept) {
+    people.add(f.by);
+    if (f.authorized_by != null) people.add(f.authorized_by);
+  }
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -207,6 +217,16 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const reversals = reversedPayments(reversedHere, taken, tipPaidTo);
   const reversalsKept = keepBiggest(reversals, (r) => BigInt(r.amount) + BigInt(r.tip));
   for (const who of peopleOf(voidsKept, remakesKept, reversalsKept)) people.add(who);
+  // the payments in the money of orders whose sale is not a closed ticket of the shift
+  const notInSales = new Map(
+    taken
+      .filter((o) => !inSales.has(o.id))
+      .map((o) => [
+        o.id,
+        countedPayments(shift, [o], known, weekdays).filter((p) => !reviewIds.has(p.id)),
+      ]),
+  );
+  const openRows = openOrdersOf(shift, ours); // #1822: the tables open at the cut
   const staff_names: Record<string, string> = {};
   for (const id of people) {
     const name = input.names[id];
@@ -255,6 +275,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     dish_refund_tips: cappedSum(refunds.map((r) => r.tip)),
     dish_refund_items: refundsKept,
     dish_refund_items_omitted: refunds.length - refundsKept.length,
+    change_fixed: cappedSum([changeFixedSum(fixes) as Centavos]),
+    change_fix_items: fixesKept,
+    change_fix_items_omitted: fixes.length - fixesKept.length,
     by_method: byMethod,
     cash_movements: movements,
     safe_drops: drops,
@@ -264,14 +287,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     counted_cash: count,
     difference: count === null ? null : cappedSum([count, negateCentavos(expected)]),
     paid_not_in_sales: cappedSum(
-      taken
-        .filter((o) => !inSales.has(o.id))
-        .flatMap((o) =>
-          countedPayments(shift, [o], known, weekdays)
-            .filter((p) => !reviewIds.has(p.id))
-            .map((p) => p.amount),
-        ),
+      [...notInSales.values()].flatMap((row) => row.map((p) => p.amount)),
     ),
+    // #1822 (proposed, "mesas-abiertas"): the part of it on tables open at the cut
+    paid_on_open_orders: paidOnOpenOrders(shift, taken, notInSales),
+    open_orders: keptOpenOrders(openRows),
+    open_orders_count: openRows.length,
+    open_orders_due: cappedSum(openRows.map((r) => r.due)),
     sales_paid_elsewhere: cappedSum(
       closed.flatMap((o) =>
         (o.payments ?? [])

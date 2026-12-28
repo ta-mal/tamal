@@ -38,6 +38,7 @@ from pos_documents import (
 )
 from shift_vectors_cap import ranking_at_the_cap, sums_past_the_cap
 from shift_vectors_carried import carried_take_offs
+from shift_vectors_change_fix import change_fixes
 from shift_vectors_courtesy_units import courtesy_units
 from shift_vectors_detail import corte_detail
 from shift_vectors_dish_refunds import REFUND_COLLECTS, dish_refunds
@@ -51,6 +52,7 @@ from shift_vectors_hand_ins import (
     hand_ins_written_off,
 )
 from shift_vectors_lists import lists_edges, lists_flood
+from shift_vectors_open_orders import open_orders_cases
 from shift_vectors_partial_voids import partial_voids
 from shift_vectors_qr import qr_in_review
 from shift_vectors_recount_pin import recount_pin
@@ -599,7 +601,8 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_covered, hand_ins_after_close, hand_ins_written_off, hand_ins_elsewhere,
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
     hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
-    safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units,
+    safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
+    open_orders_cases,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

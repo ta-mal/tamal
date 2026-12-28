@@ -12,10 +12,11 @@ default) ends at the start of the demo location's next business day; the dish's 
 """
 
 import datetime as dt
+from dataclasses import replace
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from tamal_contracts import pin
 from tamal_contracts.availability import (
@@ -28,7 +29,6 @@ from tamal_contracts.availability import (
 from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import demo
 from tamal_mock_api.devices import DEVICES, Caller, proof_keys
 from tamal_mock_api.kit import ApiError, DeviceAuth, device_bearer, forbidden, not_found
 from tamal_mock_api.state import STATE
@@ -46,14 +46,17 @@ device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(de
 CLOCK_SKEW_TOLERANCE = dt.timedelta(minutes=5)
 
 
-def _caller(auth: DeviceAuth) -> Caller:
-    return DEVICES.caller(auth.credentials if auth else None)
+def _caller(auth: DeviceAuth, request: Request) -> Caller:
+    """#1768: with the request's `X-Mock-Scope`, whose team (`roster.py`) it sees."""
+    found = DEVICES.caller(auth.credentials if auth else None)
+    return replace(found, scope=request.headers.get("x-mock-scope"))
 
 
 def _who(menu_item_id: UUID, body: ItemAvailabilityRequest, caller: Caller) -> UUID:
     """The person the mark is credited to, once their proof checks (#1664: or their PIN session),
     as the real API checks it; else `403`."""
-    keys = proof_keys(caller.verifier_key) if caller.paired else None
+    # #1768: the team of the caller's scope (`roster.py`), as Personal left it
+    keys = proof_keys(caller.verifier_key, caller.scope) if caller.paired else None
     session = body.pin_session
     if session is not None:
         if session.device_id != caller.device.id:
@@ -107,8 +110,9 @@ def set_item_availability(
     if item is None:
         raise not_found("menu item")
     who = _who(menu_item_id, body, caller)
-    person = next((s for s in demo.POS_STAFF if s.id == who), None)
-    if person is None or P.pos_sold_out not in person.permissions:
+    # #1768: anyone on the team now (a manager added in Personal too); one given up may not
+    may = STATE.roster.permissions(caller.scope).get(who)
+    if may is None or P.pos_sold_out not in may:
         raise forbidden()
     now = dt.datetime.now(dt.UTC)
     if body.changed_at > now + CLOCK_SKEW_TOLERANCE:

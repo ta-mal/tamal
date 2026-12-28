@@ -878,7 +878,8 @@ describe('what the contract says a ticket prints (#673)', () => {
         sales_paid_elsewhere: centavos(8050),
       });
       expect(out).toMatch(/Cobros de ventas de otros cortes +\$120\.00/);
-      expect(out).toMatch(/Ventas cobradas en otro turno +\$80\.50/);
+      // #1822: in "CUADRE DE COBROS", where it is taken off the sales
+      expect(out).toMatch(/Ventas cobradas en otro turno +-\$80\.50/);
     });
 
     it('prints neither line when the report has none or they are zero', () => {
