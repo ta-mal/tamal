@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.227.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.239.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1908,7 +1908,7 @@ export interface LineAllergy {
    * @maxItems 12
    */
   allergens?: Allergen[];
-  /** "Otra": an allergy the list does not have; the line's `note` says which. */
+  /** "Otra": an allergy the list does not have; the line's `note` says which. Since v0.222.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: FRESA"), and the note is not repeated under it. */
   other?: boolean;
 }
 
@@ -2468,7 +2468,8 @@ export type OrderEventKind =
   | 'kitchen_recalled'
   | 'dish_refunded'
   | 'kitchen_fired'
-  | 'change_corrected';
+  | 'change_corrected'
+  | 'table_allergy';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
