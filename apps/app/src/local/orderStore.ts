@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { lineStationsOf, partLine, partSent, partStationsOf, unsentStationsOf } from './comboParts'; // #1725
 import type { LocalDb, SqlStatement } from '../db/types';
+import { useSteadyWhilePressed } from '../lib/pressHold';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, paper, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
@@ -97,8 +98,9 @@ import {
   replacementsAt,
 } from './kitchenDocs';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
-import { recordDishRefund, refundSigned } from './refundDocs';
+import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
+import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
   readCatalog,
@@ -477,6 +479,13 @@ export interface OrderCommands {
    */
   refundDish(orderId: string, input: RefundDishInput): Promise<Order>;
   /**
+   * #1851 (proposed, "devolver-toda"): "Devolver toda la cuenta" on a closed bill: one manager's
+   * PIN (`authorizer.keys`, zeroed whatever happens) makes one proof per payment with money left;
+   * one `dish_refunded` per payment, all with one `whole_bill_id`. Refused (`refund_changed`)
+   * when the bill no longer gives back `expectedParts`. For people who may take payments.
+   */
+  refundWholeBill(orderId: string, input: RefundWholeBillInput): Promise<Order>;
+  /**
    * #1810 (proposed, "corregir-cambio"): "Corregir cambio" on a cash payment: adds one
    * `change_corrected` event with the change the guest really got; the payment is never
    * rewritten. With no `authorizer` the person must be the one who took the payment, hold
@@ -595,6 +604,14 @@ export interface RefundDishInput {
   withTip: boolean;
   reasonCode: string;
   note?: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
+}
+
+/** #1851: "Devolver toda la cuenta": why, what the sheet said goes back, and the manager's PIN. */
+export interface RefundWholeBillInput {
+  reasonCode: string;
+  /** What the sheet showed goes back from each payment, in its order (centavos). */
+  expectedParts: readonly WholePart[];
   authorizer: { staffId: string; keys: PinKeys };
 }
 
@@ -2575,6 +2592,54 @@ export function createOrderCommands(
       }
     },
 
+    refundWholeBill: async (orderId, { authorizer, reasonCode, expectedParts }) => {
+      const { staffId, keys } = authorizer;
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const shift = await readPaymentShift(db, who.deviceId);
+            if (shift === null) {
+              throw new PosError('no_open_shift_refund', 'no cash shift is open on this tablet');
+            }
+            const parts = wholeBillRefund(order)?.parts.length ?? 0;
+            const eventIds = Array.from({ length: parts }, () => uuidv7(actor.now));
+            const asked = {
+              wholeBillId: uuidv7(actor.now),
+              eventIds,
+              shiftId: shift.id,
+              reasonCode,
+              expectedParts,
+              authorizedBy: staffId,
+            };
+            // Validated first (no proof is made for a refund that will be refused); each part's
+            // proof signs the money and dishes its event says, read from it, from the one PIN.
+            const checking = recordWholeBillRefund(
+              order,
+              { ...asked, proofs: Object.fromEntries(eventIds.map((e) => [e, 'checking'])) },
+              actor,
+            );
+            const proofs: Record<string, string> = {};
+            for (const eventId of eventIds) {
+              proofs[eventId] = await proveDishRefundAuthorization(
+                { proofKey: Uint8Array.from(keys.proofKey) },
+                staffId,
+                actor.deviceId,
+                eventId,
+                actor.now,
+                refundSigned(checking, eventId),
+              );
+            }
+            return recordWholeBillRefund(order, { ...asked, proofs }, actor);
+          },
+          false,
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
     fixChange: async (orderId, { authorizer, paymentId, changeGiven }) => {
       try {
         requirePay(who);
@@ -3465,7 +3530,10 @@ export function useLocalOrder(orderId: string | null): { order: Order | null; lo
       stopped = true;
     };
   }, [orderId, changes]);
-  return orderId === state.id
-    ? { order: state.order, loaded: true }
+  // TM-1878: a read that lands while a pointer is pressed (a save, a pull) shows once the press
+  // ends, so the lines never move between a tap's press and its release.
+  const steady = useSteadyWhilePressed(state);
+  return orderId === steady.id
+    ? { order: steady.order, loaded: true }
     : { order: null, loaded: false };
 }
