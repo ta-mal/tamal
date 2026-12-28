@@ -371,8 +371,8 @@ class OrderLine(Model):
         "that any version that sent the line had: words a station received. Kept only while "
         "the line has other words, which raises `sync_conflict` (a change in place crossed a "
         "send: the kitchen has other words); a push claiming an earlier send never clears it. "
-        "Null: every send had the words the line has, or not sent. The server ignores a value "
-        "a device sends.",
+        "Null: every send had the words the line has, or not sent. A device leaves it as it "
+        "got it; a value it writes can only add a conflict, never clear the server's.",
     )
     held: bool = Field(
         default=False,

@@ -33,6 +33,7 @@ begin
   src := pg_get_triggerdef((select t.oid from pg_trigger t
                             where t.tgrelid = 'public.pos_order_line'::regclass
                               and t.tgname = 'guard_fact_update'));
+  -- TODO: #1864 refuse here a change of the options that cost something (pos-core alone stops it).
   pat := 'app.guard_fact_update(''check_id,';
   if (length(src) - length(replace(src, pat, ''))) / length(pat) <> 1 then
     raise exception 'guard_fact_update on pos_order_line: check_id was not found once';

@@ -401,7 +401,7 @@ export function mergeOrders(
         hold: line.changed_at?.hold ?? null,
         // The copy is born with the words of the line (note, seat, options); its clock starts
         // empty (as created).
-        // TODO: #1838 a note another tablet writes on the source after this copy was taken is not carried over.
+        // TODO: #1864 a note another tablet writes on the source after this copy was taken is not carried over.
       },
     };
   });

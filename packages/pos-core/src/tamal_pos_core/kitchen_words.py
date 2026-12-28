@@ -33,6 +33,7 @@ KITCHEN_FIELDS = ("note", "allergy", "seat", "modifiers")
 
 def priced_options(modifiers: Sequence[LineModifier]) -> list[tuple[str, int, int]]:
     """The options that cost something, in one order: option, amount and how many times."""
+    # TODO: #1863 an option's name is not compared, so one renamed at the same price passes.
     return sorted((str(m.option_id), m.price_delta, m.qty) for m in modifiers if m.price_delta != 0)
 
 
@@ -62,22 +63,17 @@ def sent_words(old: OrderLine, new: OrderLine, merged: dt.datetime) -> dt.dateti
     earliest clock of the words any version that sent the line had (each sender's ticket went
     to the station), kept only when it is not `merged` (null: every send had the words it has,
     or unsent). A version with none was sent with its own words (`words_clock`; no device
-    changes a sent line in place). Clocks only grow, so the earliest one stays whatever arrives
-    later: a push claiming an earlier send never clears it. Read the same whichever side is
-    `old`, and in any order of arrival."""
+    changes a sent line in place). The words' clock only grows (`merge._merge_line`: never
+    below the birth), so the earliest one stays whatever arrives later: a push claiming an
+    earlier send never clears it, nor does a value a device writes in `sent_words_at` (it can
+    only add one, which a person then looks at). Read the same whichever side is `old`, and in
+    any order of arrival.
+    TODO: #1864 two versions with the same clock and other words (a broken client) leave no
+    trace: the tie gives one of them and nothing is flagged."""
     received = [v.sent_words_at or words_clock(v) for v in (old, new) if v.sent_at is not None]
     if not received or min(received) == merged:
         return None
     return min(received)
-
-
-def without_sent_words(order: Order) -> Order:
-    """The pushed document with no `sent_words_at`: the server works it out (`sent_words`),
-    never takes it from a device."""
-    if all(line.sent_words_at is None for line in order.lines):
-        return order
-    lines = [line.model_copy(update={"sent_words_at": None}) for line in order.lines]
-    return order.model_copy(update={"lines": lines})
 
 
 def changed_after_send(order: Order) -> bool:

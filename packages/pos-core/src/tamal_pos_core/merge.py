@@ -91,12 +91,7 @@ from tamal_pos_core.identity import (
     signed_times,
     void_act,
 )
-from tamal_pos_core.kitchen_words import (
-    KITCHEN_FIELDS,
-    kitchen_modifiers,
-    sent_words,
-    without_sent_words,
-)
+from tamal_pos_core.kitchen_words import KITCHEN_FIELDS, kitchen_modifiers, sent_words
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
@@ -372,6 +367,7 @@ _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
 # #1618: the checks that share a dish are part of its `check` fact, so they move with `check_id`.
 _LINE_FACTS: Mapping[str, tuple[str, ...]] = {
     "check": ("check_id", "share_check_ids"),
+    # TODO: #1864 the discount's clock is not tied to `discount.at`, so a device picks the order.
     "discount": ("discount",),
     "hold": ("held",),  # #1714 "En espera"; it holds nothing once sent (`line_hold.on_hold`)
     # #1838 (proposed): the kitchen's words, changed in place; the priced options stay as stored
@@ -419,10 +415,17 @@ def _sent_round(old: OrderLine, new: OrderLine) -> UUID | None:
 
 def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
     values, clocks = _merge_facts(old, new, _LINE_FACTS)
-    if old.changed_at.note is None and new.changed_at.note is None:
-        # #1838: never changed in place, so the words are as created: the server's (a device
-        # that writes others with no clock breaks the contract)
-        values.update({field: getattr(old, field) for field in KITCHEN_FIELDS})
+    # #1838: words never changed in place are as created, at the line's birth: a change clocked
+    # at or before it never takes their place (review round 7; the tablet clocks a change past
+    # the birth), so the words' clock only grows and `sent_words` can read it
+    if None in (old.changed_at.note, new.changed_at.note) and (
+        clocks["note"] is None or clocks["note"] <= old.created_at
+    ):
+        # both unchanged: the server's (a device that writes others with no clock breaks the
+        # contract)
+        kept = old if old.changed_at.note is None else new
+        values.update({field: getattr(kept, field) for field in KITCHEN_FIELDS})
+        clocks["note"] = None
     # #1838: a change in place never touches what the line charges (`kitchen_words`)
     written = cast(list[LineModifier], values["modifiers"])
     return old.model_copy(  # what is not named here is what the line is: fixed
@@ -682,7 +685,6 @@ def merge_order(
         redacted = redacted or held_one
     pushed, table_cash_cleared = _table_cash_checked(stored, pushed, ctx)
     pushed, reversal_disagreed = _reversal_devices_stamped(stored, pushed, ctx)
-    pushed = without_sent_words(pushed)  # #1838: the server's, never the device's
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:

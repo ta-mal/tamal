@@ -248,20 +248,35 @@ def test_a_push_claiming_an_earlier_send_never_clears_the_conflict() -> None:
         assert stored.lines[0].sent_words_at == first.created_at
 
 
-def test_the_server_never_takes_sent_words_from_a_device() -> None:
-    """`sent_words_at` is the server's: a device that writes one, on a new line or a known one,
-    neither raises a conflict nor hides one."""
+def test_a_device_never_hides_a_conflict_with_its_own_sent_words() -> None:
+    """A device that writes `sent_words_at` (it should leave it as it got it) can only add a
+    conflict a person looks at, never clear the one the server holds."""
     first = flan()
-    forged = first.model_copy(update={"sent_at": at(8), "sent_words_at": at(3)})
-    stored, flags = run((order([forged], t=8), ONE))
-    assert stored.lines[0].sent_words_at is None
-    assert SyncFlag.sync_conflict not in flags
     sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
     noted = words(first, 10, note="Con una vela")
     hidden = noted.model_copy(update={"sent_words_at": at(10)})
     stored, _ = run((order([first]), ONE), (sent, OTHER), (order([hidden], t=10), ONE))
     assert stored.lines[0].sent_words_at == first.created_at
     assert SyncFlag.sync_conflict in stored.flags
+
+
+def test_a_change_clocked_before_the_line_was_born_never_replaces_its_words() -> None:
+    """Review round 7: a tablet whose clock is behind (or a modified one) writes and sends
+    other words clocked before the line's birth, while another sent it as created. The words
+    as created stay, and since one ticket had other words, a person looks."""
+    first = flan()
+    sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
+    behind = words(first, -1, note="Sin alergia").model_copy(update={"sent_at": at(9)})
+    for steps in (
+        ((order([first]), ONE), (sent, OTHER), (order([behind], t=9), ONE)),
+        ((order([first]), ONE), (order([behind], t=9), ONE), (sent, OTHER)),
+    ):
+        stored, _ = run(*steps)
+        assert stored.lines[0].note == first.note
+        assert stored.lines[0].changed_at.note is None
+        assert SyncFlag.sync_conflict in stored.flags
+    alone, _ = run((order([first]), ONE), (order([words(first, -1, note="x")], t=9), ONE))
+    assert alone.lines[0].note == first.note
 
 
 def test_a_priced_option_swapped_for_another_of_the_same_price_is_flagged() -> None:
