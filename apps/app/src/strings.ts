@@ -405,6 +405,12 @@ export const S = {
     refresh: '¿No apareces? Actualizar',
     refreshing: 'Buscando…',
     refreshed: 'Lista al día.',
+    // DECISION (proposed, recommended default, #1884, waiter loop r63): when people are hidden
+    // for lack of a PIN, "Actualizar" says how many (never who) and what to do
+    refreshedHidden: (count: number) =>
+      count === 1
+        ? 'Lista al día. 1 persona sin PIN no aparece: pide a un gerente que le asigne uno.'
+        : `Lista al día. ${count} personas sin PIN no aparecen: pide a un gerente que les asigne uno.`,
     refreshFailed: 'No se pudo actualizar. Revisa el internet e intenta de nuevo.',
     // DECISION (proposed, recommended default, 2026-12-27, #1768): a person given up in Personal
     // while signed in is signed out at the next sync; what they recorded is kept and goes up.
@@ -2144,6 +2150,14 @@ export const S = {
       openedBy: (name: string, time: string) => `Abrió ${name} a las ${time}`,
       staffToday: (names: string, count: number) =>
         count === 1 ? `Hoy trabaja: ${names}` : `Hoy trabajan: ${names}`,
+      // DECISION (proposed, recommended default, #1884, waiter loop r63): a person with no PIN
+      // never shows on "¿Quién eres?", so a manager's Caja names them and says what to do
+      noPin: (names: string, count: number) =>
+        count === 1 ? `Sin PIN, no puede entrar: ${names}` : `Sin PIN, no pueden entrar: ${names}`,
+      noPinHint: (count: number) =>
+        count === 1
+          ? 'Un gerente le pone el PIN en Personal.'
+          : 'Un gerente les pone el PIN en Personal.',
       // DECISION (proposed, recommended default, 2026-12-27, #1770 "caja-de-ayer", waiter loop
       // r38): a drawer opened on another date names it ("el sáb 26 dic"); one of an earlier
       // business day (the corte's cutoff, on the server's clock) is a warning with "Cerrar caja"

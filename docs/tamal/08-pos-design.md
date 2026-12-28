@@ -691,6 +691,13 @@ the location this business day, first in first, from the server, which answers o
 the row is not shown. It sits on Caja, the shift's screen, so Mesas keeps nothing new above the
 tables. Entry in `docs/decisions/pos-sync.md` ("Caja says who opened the drawer").
 
+Note, proposed (#1884 "sin-pin-visible", 2026-12-28, waiter loop r63, recommended default, design
+addition; ERMO did not answer): under **Hoy trabajan**, a manager's Caja adds **Sin PIN, no puede
+entrar: Pepe. Un gerente le pone el PIN en Personal.** for each active person of the location with
+no PIN (from the tablet's own list, so also offline; hidden when none). "¿No apareces? Actualizar"
+on "¿Quién eres?" ends with the count, never the names: "Lista al día. 1 persona sin PIN no
+aparece: pide a un gerente que le asigne uno." Entry in `docs/decisions/pos-sync.md`.
+
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
 addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
 cutoff, on the server's clock, never the tablet's) shows under Caja's title, in the warning colour,
