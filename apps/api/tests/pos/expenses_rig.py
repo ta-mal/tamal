@@ -33,6 +33,9 @@ class World:
     loc: UUID = field(default_factory=uuid4)
     loc2: UUID = field(default_factory=uuid4)
     extra_users: list[UUID] = field(default_factory=list)
+    shift: UUID = field(default_factory=uuid4)
+    """#1760: the drawer the movements are in (a correction counts only in its own drawer, so a
+    correction and the cash out it corrects share it, as a tablet writes them)."""
 
     def as_(self, who: Account | UUID) -> dict[str, str]:
         return {
@@ -67,15 +70,16 @@ class World:
 
     def cash(self, kind: str, amount: int, *, category: Any = None, corrects: UUID | None = None,
              note: str | None = None, at: str = "2026-12-10T15:00:00Z", loc: UUID | None = None,
-             by: UUID | None = None) -> UUID:  # fmt: skip
-        """A movement as a push stores it (as the owner of the tables; the trigger is the system's)."""
+             by: UUID | None = None, shift: UUID | None = None) -> UUID:  # fmt: skip
+        """A movement as a push stores it (as the owner of the tables; the trigger is the system's),
+        in the world's drawer unless `shift` names another."""
         mid = uuid4()
         self.admin.execute(
             """insert into public.pos_cash_movement
                  (id, tenant_id, location_id, shift_id, kind, amount, reason_code, note,
                   expense_category_id, corrects_id, created_at_device, created_by, device_id, change_seq)
                values (%s, %s, %s, %s, %s::app.cash_movement_kind, %s, 'otro', %s, %s, %s, %s, %s, %s, 0)""",
-            (mid, self.mine.tenant, loc or self.loc, uuid4(), kind, amount, note, category, corrects,
+            (mid, self.mine.tenant, loc or self.loc, shift or self.shift, kind, amount, note, category, corrects,
              at, by or uuid4(), uuid4()),
         )  # fmt: skip
         return mid

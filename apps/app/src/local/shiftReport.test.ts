@@ -73,7 +73,12 @@ describe('the corte worked out on the tablet', () => {
       order(1, 50000, 6897, [pay(1, 'cash', 50000, 2000)]),
       order(2, 30000, 4138, [pay(2, 'card', 30000, 3000)]),
     ],
-    movements: [movement(1, 'cash_out', 45000), movement(2, 'correction', 40500)],
+    // #1760: a correction counts only when it corrects a movement of the drawer (the contract
+    // requires `corrects_id`)
+    movements: [
+      movement(1, 'cash_out', 45000),
+      { ...movement(2, 'correction', 40500), corrects_id: id(801) },
+    ],
     names: { [BETO]: 'Beto' },
     locationName: 'Centro',
   });

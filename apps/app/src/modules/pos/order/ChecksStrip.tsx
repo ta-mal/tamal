@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import type { Check, Order } from '@tamal/api-client';
+import { canPick, checkPickable, newDishCheck } from '../../../local/activeCheck';
 import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
 import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
@@ -7,6 +9,7 @@ import type { Origins } from '../../../local/lineOrigins';
 import { originCheckName } from './origins';
 import { seatCheckName } from './seatChecks';
 import { useScrollStop } from './useScrollStop';
+import './activeCheck.css';
 
 const T = S.pos.split;
 
@@ -19,6 +22,10 @@ interface Props {
   busy: boolean;
   /** #1621: after a join, a check of one table's dishes reads "Mesa 2". */
   origins?: Origins | null;
+  /** #1737: the check the waiter tapped to order for (null: none yet, the first open one is lit). */
+  current?: string | null;
+  /** #1737: a tap on a check of a split by dish makes it the current one. Left out: no tap. */
+  onPick?: (checkId: string) => void;
 }
 
 /**
@@ -71,12 +78,49 @@ function CheckName({ text, of }: { text: string; of: number | null }) {
   );
 }
 
+/**
+ * #1737: a check's name and amount. After a split by dish it is a button: the tap makes the check
+ * the current one, and the current one is lit (`aria-pressed`, filled like a chosen chip), so a
+ * dish never goes to a check the waiter did not see chosen.
+ */
+function CheckText({
+  pick,
+  children,
+}: {
+  pick: { lit: boolean; onPick: () => void } | null;
+  children: ReactNode;
+}) {
+  if (pick === null) return <span className="pos-check-text">{children}</span>;
+  return (
+    <button
+      type="button"
+      className="pos-check-text pos-check-pick"
+      aria-pressed={pick.lit}
+      onClick={pick.onPick}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** What the button that opens the split sheet says: Dividir, Cambiar or Ver división. */
 export function splitWords(order: Order): string {
   return isSplit(order) ? (splitLocked(order) ? T.view : T.change) : T.button;
 }
 
-export function ChecksStrip({ order, onPrint, onSplit, busy, origins = null }: Props) {
+export function ChecksStrip({
+  order,
+  onPrint,
+  onSplit,
+  busy,
+  origins = null,
+  current = null,
+  onPick,
+}: Props) {
+  // #1737: after a split by dish the checks are what the waiter orders for; the lit one is where
+  // the next dish goes (`newDishCheck`: the tapped one, else the first not paid).
+  const picking = onPick !== undefined && checkPickable(order);
+  const lit = picking ? newDishCheck(order, current) : null;
   const nameOf = (check: Check): string | null =>
     seatCheckName(order, check) ?? originCheckName(order, origins, check);
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
@@ -97,8 +141,20 @@ export function ChecksStrip({ order, onPrint, onSplit, busy, origins = null }: P
             {checks.map((check) => (
               <li key={check.id} data-paid={check.status === 'paid'}>
                 {/* Two lines on a tablet (name above, amount and state below), so a part and its
-                    Imprimir take little width and every part fits the bar (#1164). */}
-                <span className="pos-check-text">
+                    Imprimir take little width and every part fits the bar (#1164). #1737: after a
+                    split by dish it is a button that makes the check the current one. */}
+                <CheckText
+                  pick={
+                    onPick !== undefined && picking && canPick(order, check.id)
+                      ? {
+                          lit: lit === check.id,
+                          onPick: () => {
+                            onPick(check.id);
+                          },
+                        }
+                      : null
+                  }
+                >
                   <span className="pos-check-name">
                     <CheckName
                       text={
@@ -133,7 +189,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy, origins = null }: P
                       </span>
                     )}
                   </span>
-                </span>
+                </CheckText>
                 {check.status !== 'paid' && check.totals.total > 0 && (
                   <button
                     type="button"

@@ -298,16 +298,13 @@ def _merge_and_write(
     }
     tips = push_store.load_tip_checks(conn, device.device_id, tip_ids)
     # #1524: the stored movements the push's corrections point at, and the shifts they name: a
-    # correction of another open shift's receipt once that shift is closed is a manager's
-    aims = sorted({m.corrects_id for m in cash if m.corrects_id is not None}, key=str)
-    corrected = (
-        push_store.load_documents(
-            conn, device.device_id, orders=(), shifts=(), cash_movements=aims, pin_sessions=()
-        ).cash_movements
-        if aims
-        else {}
-    )
-    aimed_at = {t.from_shift_id for t in corrected.values() if t.from_shift_id is not None}
+    # correction of another open shift's receipt once that shift is closed is a manager's;
+    # #1760: with the rest of a chain of corrections, to flag a correction of a payout through it
+    aims = {m.corrects_id for m in cash if m.corrects_id is not None}
+    corrected = push_store.load_corrected(conn, device.device_id, aims)
+    aimed_at = {
+        t.from_shift_id for i, t in corrected.items() if i in aims and t.from_shift_id is not None
+    }
     stored = push_store.load_documents(
         conn,
         device.device_id,
