@@ -41,7 +41,7 @@ def _refund(n: int, doc: p.Order, items: list[tuple[int, str]], pay: int, *, tip
         payment_id=doc.payments[pay].id, shift_id=S1,
         items=[p.RefundItem(line_id=line_id, qty=qty) for line_id, qty in asked],
         amount=worth, tip=tip, cycle=doc.reopen_count,
-    ).model_dump(mode="json")  # fmt: skip
+    ).model_dump(mode="json", exclude_none=True)  # fmt: skip
     ev = p.OrderEvent(
         id=uid(5, 100 + n), kind=p.OrderEventKind.dish_refunded, at=at(t), by=CASHIER,
         authorized_by=MANAGER, device_id=UUID(int=20), reason_code="no_llego", data=data,

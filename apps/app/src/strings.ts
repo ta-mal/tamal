@@ -1805,6 +1805,27 @@ export const S = {
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
     },
+    // DECISION (proposed, recommended default "devolver-toda", 2026-12-27, #1851, waiter loop
+    // r57): a closed bill is given back whole with one reason and one PIN; the sheet says one
+    // amount per payment, tip included; a bill worth $0.00 offers neither refunds nor Reabrir.
+    wholeRefund: {
+      button: 'Devolver toda la cuenta',
+      title: (folio: string) => `Devolver toda la cuenta de ${folio}`,
+      subtitle: 'Se devuelve todo lo que queda, con la propina. Un gerente lo autoriza con su PIN.',
+      back: 'Se devuelve',
+      // one line per payment: "Tarjeta: devolver $201.25 en la terminal"
+      part: (amount: string, how: 'card' | 'cash' | 'other', method: string) =>
+        how === 'card'
+          ? `${method}: devolver ${amount} en la terminal`
+          : how === 'cash'
+            ? `${method}: entregar ${amount} del cajón`
+            : `${method}: devolver ${amount}`,
+      choose: 'Elige el motivo para escribir el PIN.',
+      typePin: (name: string) => pinAsk(name, 'para devolver toda la cuenta'),
+      // the payment's line on the closed bill: "Devuelto $175.00 de Tarjeta · toda la cuenta"
+      dishes: 'toda la cuenta',
+      allBack: 'Cuenta devuelta por completo',
+    },
     // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): "Corregir
     // cambio" on a paid cash sale: the change the guest really got. The person who took the
     // payment says it with no PIN while the drawer is open; anyone else needs a manager's PIN.
@@ -2480,6 +2501,10 @@ export const S = {
       no_open_shift_refund: 'Abre turno primero: la devolución sale del cajón de esta caja.',
       dish_not_refundable: 'Ese platillo ya no se puede devolver. Revisa la cuenta.',
       refund_over_payment: 'Es más de lo que queda por devolver en ese cobro.',
+      // #1851: another tablet's refund arrived while the sheet was open
+      refund_changed:
+        'La cuenta cambió mientras la veías. Revisa el monto y vuelve a escribir el PIN.',
+      nothing_to_refund: 'Ya no queda nada por devolver en esta cuenta.',
       payment_reversed: 'Ese cobro ya se revirtió: no hay nada que devolver.',
       nothing_to_receive: 'Ya no hay efectivo por recibir de esa persona.',
       // DECISION (proposed, recommended default, 2026-12-24, #1474)
