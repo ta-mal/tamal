@@ -37,7 +37,8 @@ def test_entregar_is_stored_with_the_closed_takeout(rig: Rig) -> None:
     )
     _, answer = pushed(rig, tablet, [edited(order, events=[*order.events, tap])])
 
-    assert answer.results[0].outcome is PushOutcome.applied, answer.results[0]
+    # A push of an order the server already holds is answered `merged`, never `applied`.
+    assert answer.results[0].outcome is PushOutcome.merged, answer.results[0]
     stored = rig.stored(order.id)
     assert stored is not None
     (kept,) = [e for e in stored.events if e.kind is p.OrderEventKind.picked_up]
