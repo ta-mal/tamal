@@ -9,6 +9,7 @@ import { S } from '../../strings';
 import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
+import { SoldOutNotice } from './floor/SoldOutNotice';
 import { CocinaScreen } from './kitchen/CocinaScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
@@ -92,6 +93,7 @@ export default function PosModule(props: ModuleScreenProps) {
     <>
       <ModulePlaceholder {...props} built={built} />
       {paired && floor && <QrToast />}
+      {paired && floor && <SoldOutNotice toKitchen={props.toModule?.('kitchen')} />}
       {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
       {paired && floor && (
         <SentToast

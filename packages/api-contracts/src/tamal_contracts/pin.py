@@ -397,7 +397,7 @@ def kitchen_authorization_message(
     state: str,
     minutes: int | None,
 ) -> bytes:
-    """#1837 (proposed, v0.195.0, "ultima-llamada"): what the proof of a manager's change of the
+    """#1837 (proposed, v0.207.0, "ultima-llamada"): what the proof of a manager's change of the
     kitchen of a location signs: this person set the kitchen of this location to `state`
     (`open`, `last_call` or `closed`) with these `minutes` (a last call's; 0 for another state),
     on this device, at `changed_at`. So a proof of a last call never passes for a close or a

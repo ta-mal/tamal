@@ -695,7 +695,7 @@ class OrderEventKind(StrEnum):
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
     # again.
     kitchen_fired = "kitchen_fired"
-    # Since v0.195.0 (#1837, proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
+    # Since v0.207.0 (#1837, proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
     # while the kitchen is closed, allowed by a manager's PIN. `data` is `{line_ids, cycle}`: the
     # lines it lets through (each id in its canonical form) and the order's `reopen_count`, which
     # the manager's PIN proof signs like a cancel's (section 5.7). Its `by` needs `pos.sell`; its
@@ -882,7 +882,7 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
-    # Since v0.195.0 (#1837, proposed, "ultima-llamada"): a line that goes to a kitchen station
+    # Since v0.207.0 (#1837, proposed, "ultima-llamada"): a line that goes to a kitchen station
     # (its own station or a part's is not a bar; no station counts as kitchen) reached the
     # kitchen, as the server first learned it was sent, while the location's kitchen was closed
     # by the server's own clock (`tamal_pos_core.kitchen`), and no counted

@@ -1,6 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.190.0** (`API_VERSION` 0.190.0; v0.190.0, 2026-12-27, #1806, approved by ERMO
+Date: 2026-12-02. Status: **proposed, v0.207.0** (`API_VERSION` 0.207.0; v0.207.0, 2026-12-28, #1837, proposed,
+recommended default "ultima-llamada": `PUT /v1/pos/kitchen`, `PosSnapshot.kitchen`, `PullChanges.kitchen`,
+`SyncFlag.kitchen_closed_sent`, `OrderEventKind.kitchen_closed_allowed`, shared vectors `vectors/kitchen_state.json`,
+section 5.15; migration `20261228150000_pos_kitchen_close.sql`, minimum app 0.38.0; 0.199.0 (#1776) is on main and open
+PRs claim versions up to 0.206.0, so this takes 0.207.0 (it was 0.195.0);
+v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
+v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
 hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
@@ -740,7 +750,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -3883,7 +3895,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 The kitchen's last call and its close (v0.195.0, #1837, proposed, recommended default "ultima-llamada")
+### 5.15 The kitchen's last call and its close (v0.207.0, #1837, proposed, recommended default "ultima-llamada")
 
 Stopping the kitchen at closing was "Agotar" dish by dish (about 78 taps for the demo menu) and the
 floor was never told. Now the kitchen of a location has one state, `KitchenState`: `open`,
@@ -3932,7 +3944,7 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   never read: a dish sent offline before the close that arrives after it is stored and flagged. An
   allowance the server cannot prove, with no `authorized_by`, or whose `authorized_by` lacks
   `pos.sold_out` as it arrives, is stored and marked `unproven`, and lets nothing through.
-- **Minimum app 0.33.0.** An older tablet neither shows the last call nor asks the PIN, so its
+- **Minimum app 0.38.0.** An older tablet neither shows the last call nor asks the PIN, so its
   waiters would keep sending after the close (every such dish flagged); it is asked to update.
 
 Not in this version: a closing time on the location ("La cocina cierra a las 11:00 p. m.") that
