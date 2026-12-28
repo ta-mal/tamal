@@ -205,11 +205,20 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
   });
 
+  // #1810 (proposed, recommended default "corregir-cambio"): an app from before 0.32.0 does not
+  // know the event kind `change_corrected`: it adds none of a "Corregir cambio" to its drawer, so
+  // its "Efectivo en caja ahora" and the "Debía haber" its close shows and prints would differ
+  // from the server's corte once any tablet of the location corrected a change, and the cashier
+  // counts against another number. 0.32.0 is the first that reads them as the server does.
+  it('is 0.32.0 or newer, so a tablet that does not count a change correction in its drawer is stopped', () => {
+    expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
+  });
+
   // #1831 (proposed, recommended default "cambiar-extras"): an app from before 0.33.0 reads a
   // "Cambiar extras" as a void of nothing: its corte counts a $0 cancellation and misses what a
   // lower price took off, so its "Cancelaciones" differ from the server's, and its Cocina shows
   // the new extras with no "CAMBIO: sin aguacate". 0.33.0 is the first that reads it as the
-  // server does (0.31.0 is open PR #1783's, 0.32.0 open PR #1814's).
+  // server does (0.31.0 is open PR #1783's, 0.32.0 #1814's).
   it('is 0.33.0 or newer, so a change of extras counts in the corte as the server counts it', () => {
     expect(atLeast(least ?? '0', '0.33.0')).toBe(true);
   });

@@ -73,6 +73,7 @@ import { repeatLines, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
+  proveChangeFixAuthorization,
   proveDiscountAuthorization,
   proveDishRefundAuthorization,
   proveEventAuthorization,
@@ -81,6 +82,7 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { moveLineTo } from './moveLine';
@@ -475,6 +477,15 @@ export interface OrderCommands {
    * with the amount the rule gives. For people who may take payments (`pos.pay`).
    */
   refundDish(orderId: string, input: RefundDishInput): Promise<Order>;
+  /**
+   * #1810 (proposed, "corregir-cambio"): "Corregir cambio" on a cash payment: adds one
+   * `change_corrected` event with the change the guest really got; the payment is never
+   * rewritten. With no `authorizer` the person must be the one who took the payment, hold
+   * `pos.cash_movement`, and the payment must be in this tablet's open shift
+   * (`authorization_needed` otherwise); with one, a manager who may reopen typed their PIN and
+   * `authorizer.keys` makes the one proof of it, zeroed whatever happens.
+   */
+  fixChange(orderId: string, input: FixChangeInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
   /**
@@ -583,6 +594,14 @@ export interface RefundDishInput {
   authorizer: { staffId: string; keys: PinKeys };
 }
 
+/** #1810: what the cashier typed for "Corregir cambio". */
+export interface FixChangeInput {
+  paymentId: string;
+  /** The change the guest really got, in centavos. */
+  changeGiven: number;
+  authorizer?: { staffId: string; keys: PinKeys };
+}
+
 export interface CancelOrderInput {
   reasonCode: string;
   note: string | null;
@@ -683,6 +702,15 @@ async function requireMayVoid(db: LocalDb, staffId: string): Promise<void> {
   const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
   if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.void')) {
     throw new PosError('approver_not_allowed', 'that person may not allow a void or a cancel');
+  }
+}
+
+/** #1810: the manager whose PIN allows a change correction holds `pos.reopen` (the server's rule). */
+async function requireMayReopen(db: LocalDb, staffId: string): Promise<void> {
+  const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+  const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+  if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.reopen')) {
+    throw new PosError('approver_not_allowed', 'that person may not allow a change correction');
   }
 }
 
@@ -2673,6 +2701,59 @@ export function createOrderCommands(
         );
       } finally {
         keys.proofKey.fill(0);
+      }
+    },
+
+    fixChange: async (orderId, { authorizer, paymentId, changeGiven }) => {
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const eventId = uuidv7(actor.now);
+            const asked = { eventId, paymentId, changeGiven };
+            if (authorizer === undefined) {
+              // No PIN: the person who took the payment, in the drawer it went into
+              const pay = (order.payments ?? []).find((p) => p.id === paymentId);
+              const shift = await readPaymentShift(db, who.deviceId);
+              if (
+                pay?.created_by !== who.staffId ||
+                !hasPermission(who.permissions, 'pos.cash_movement') ||
+                shift?.id !== pay.shift_id
+              ) {
+                throw new PosError(
+                  'authorization_needed',
+                  'authorization needed: a manager must allow this correction with their PIN',
+                );
+              }
+              return recordChangeFix(order, asked, actor);
+            }
+            await requireMayReopen(db, authorizer.staffId);
+            // Validated first (no proof is made for a correction that will be refused).
+            // #1810: the proof signs the change, payment and drawer the event says, read from it
+            const checking = recordChangeFix(
+              order,
+              { ...asked, authorizedBy: authorizer.staffId, authorizationProof: 'checking' },
+              actor,
+            );
+            const proof = await proveChangeFixAuthorization(
+              authorizer.keys,
+              authorizer.staffId,
+              actor.deviceId,
+              eventId,
+              actor.now,
+              changeFixSigned(checking, eventId),
+            );
+            return recordChangeFix(
+              order,
+              { ...asked, authorizedBy: authorizer.staffId, authorizationProof: proof },
+              actor,
+            );
+          },
+          false,
+        );
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
       }
     },
 
