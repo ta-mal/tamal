@@ -14,12 +14,14 @@ import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas
 import { useOrderCommands, useVoidInfo } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
+import { localWrites } from '../../../local/writes';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { CocinaTicket, tappable } from './CocinaTicket';
 import {
   dishKey,
   type Held,
+  failedToggle,
   hiddenKeys,
   keptToggles,
   overHeld,
@@ -85,7 +87,7 @@ function useNow(): number {
  * an order fact (`kitchen_ready`) that syncs like the others, so two screens agree.
  */
 export function CocinaScreen() {
-  const { orders, weightItems, soldOutItems, kitchen, names, failed } = useKitchenOrders();
+  const { orders, weightItems, soldOutItems, kitchen, names, failed, readAt } = useKitchenOrders();
   const stations = useStations();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -111,6 +113,8 @@ export function CocinaScreen() {
   const writing = useRef(new Set<string>());
   const alive = useRef(true);
   const ordersRef = useRef<unknown>(null);
+  const readAtRef = useRef(0);
+  const tapCount = useRef(0);
 
   useEffect(() => {
     alive.current = true;
@@ -147,6 +151,7 @@ export function CocinaScreen() {
     [orders, stations, station, now, kitchen, weightItems, soldOutItems, serverNow],
   );
   ordersRef.current = orders;
+  readAtRef.current = readAt;
   const scheduled = useMemo(
     () => (orders === null ? [] : heldOrders(orders, serverNow)),
     [orders, serverNow],
@@ -191,11 +196,11 @@ export function CocinaScreen() {
   // TODO: #1716 clear saved taps when that read fails (`failed`), or the dish stays blocked.
   useEffect(() => {
     setToggled((all) => {
-      const keep = readToggles(all);
+      const keep = readToggles(all, readAt);
       return keep.size === all.size ? all : keep;
     });
     setHeld(readHeld);
-  }, [orders]);
+  }, [orders, readAt]);
 
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
   if (stations.length === 0) return <p className="hint">{K.noStations}</p>;
@@ -230,6 +235,7 @@ export function CocinaScreen() {
     if (!alive.current) return;
     const title = orderTitle(ticket.order);
     // Read again since the tap: the list already has the "Listo" (as `savedToggle`).
+    // TODO: #1879 a read that began before the write counts here; compare write counts (`readAt`).
     const read = ordersRef.current !== readAtTap;
     setHeld((all) => [
       ...all.filter((h) => h.ticket.key !== ticket.key),
@@ -305,25 +311,22 @@ export function CocinaScreen() {
       return;
     }
     setError(null);
-    const readAtTap = ordersRef.current;
-    setToggled((all) => new Map(all).set(key, { done: !line.done, saved: false }));
+    tapCount.current += 1;
+    const tap = tapCount.current;
+    setToggled((all) => new Map(all).set(key, { done: !line.done, saved: false, tap, after: 0 }));
     try {
       if (line.done) {
         await commands.recallKitchenDish(ticket.orderId, ticket.stationId, line.id, line.doneBy);
       } else {
         await commands.markKitchenReady(ticket.orderId, ticket.stationId, [line.id]);
       }
-      // Saved: if the orders were read again meanwhile the list shows the truth now; else the
-      // next read does (the effect on `orders`).
-      const reread = ordersRef.current !== readAtTap;
-      setToggled((all) => savedToggle(all, key, reread));
+      // Saved: if the orders on screen were read after this write the list shows the truth now;
+      // else (a read already under way when it saved shows the dish as it was) the next read does.
+      const writes = localWrites.getCount();
+      setToggled((all) => savedToggle(all, key, tap, writes, readAtRef.current));
     } catch {
       setError(line.done ? K.dishUndoFailed : K.dishFailed);
-      setToggled((all) => {
-        const next = new Map(all);
-        next.delete(key);
-        return next;
-      });
+      setToggled((all) => failedToggle(all, key, tap));
     }
   }
 
