@@ -353,6 +353,25 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   guest. It prints too when a printer is there; with none, or a failure, the sheet says "No se
   imprimió la cuenta: <why> Enséñasela en la pantalla." with **Imprimir otra vez**, and the
   table still reads "Cuenta pedida".
+- **Pide factura** (design addition, #1904 "nota-factura", waiter loop r69, proposed, recommended
+  default; ERMO to confirm). Until Tamal makes CFDI invoices (#215), the Cuenta sheet and the
+  Cobrado sheet end with a quiet secondary button **Pide factura** in place of the old line ("¿Pide
+  factura? Aún no se hace desde Tamal..."). It opens **Datos para la factura**: "Se guardan en la
+  cuenta. Un gerente hace la factura después.", **RFC** and **Correo** (required, checked as typed:
+  "El RFC debe tener 12 o 13 letras y números.", "Revisa el correo."), then optional **Nombre o
+  razón social**, **Código postal** and **Régimen fiscal**, and **Guardar**. The generic RFC
+  XAXX010101000 is taken with a hint ("Es el RFC genérico de público en general: la factura no le
+  sirve para deducir."). It saves on the tablet, offline too, and goes up after the sales. The
+  button then reads **Factura pedida** for that check: the RFC and the email are never shown again
+  on a screen a waiter can open later, and the tablet forgets them once the server has them.
+  1 tap, about 25 characters, 1 tap **Guardar**: 2 taps where it was paper.
+- **Facturas pendientes** (the same addition). In **Caja**, whoever may reopen (owner, admin,
+  manager) sees a line **Facturas pendientes: 2** while any wait. It opens the list, oldest first:
+  "Mesa T1 · A-0012 · $369.75", the RFC, the email and what else the guest gave, "Pidió Ana ·
+  14:05", "RFC por revisar" when the server found it malformed, and **Hecha** (1 tap: the row
+  leaves). It is read from the server with the manager's PIN session and never kept on the tablet;
+  offline it says "No se pudo leer la lista. Revisa la conexión." A cashier, a waiter or support
+  never sees the line. A QR on the ticket for the guest to invoice on their own is v1.1.
 
 ### 5.5 Split (rows 12, 13)
 

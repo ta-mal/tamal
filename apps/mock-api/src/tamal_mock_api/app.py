@@ -31,6 +31,7 @@ from tamal_mock_api import (
     routes_availability,
     routes_core,
     routes_erp,
+    routes_factura,
     routes_pos,
     routes_qr_office,
     routes_qr_pay,
@@ -277,6 +278,8 @@ app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
 app.include_router(routes_pos.mock)
 app.include_router(routes_availability.device)
+app.include_router(routes_factura.device)  # #1904: a guest asks for a factura
+app.include_router(routes_factura.office)
 app.include_router(sales_review.router)
 app.include_router(routes_erp.router)
 app.include_router(routes_qr_pay.guest)

@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.211.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.231.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.211.0';
+export const API_VERSION = '0.231.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -124,6 +124,7 @@ export const OPERATION_ACCESS = {
   listDishCosts: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   listExpenseCategories: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   listExpenses: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
+  listFacturaRequests: { auth: 'userAuth', permission: 'pos.reopen', idempotencyKey: false },
   listIngredients: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   listLocations: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   listMenuCategories: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
@@ -149,9 +150,11 @@ export const OPERATION_ACCESS = {
   listTables: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   listWaste: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   lookUpPairingCode: { auth: null, permission: null, idempotencyKey: false },
+  markFacturaRequestDone: { auth: 'deviceAuth', permission: 'pos.reopen', idempotencyKey: false },
   pairDevice: { auth: null, permission: null, idempotencyKey: false },
   pullPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
+  putFacturaRequest: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   readImport: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   refundQrPayment: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   renameDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },

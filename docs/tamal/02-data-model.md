@@ -369,6 +369,13 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   out until the order changes again.
 - The day's batch moves its `applied_at` to the last change of its facts (`meta.as_of`), and it
   is never rolled back or superseded: its tickets follow their orders.
+- **`pos_factura_request`** (#1904, proposed "nota-factura", `03-api-contract.md` section 5.15):
+  a guest's invoice data, one row per request the device made (`id` the device's). `tenant_id`,
+  `location_id`, `device_id`, `order_id` and `check_id` (no foreign key to the order: it may arrive
+  later), `rfc`, `email`, `name`, `postal_code`, `tax_regime`, `flags` (what the server found
+  wrong: `rfc_invalid`, `email_invalid`, `postal_code_invalid`, `order_unknown`), `requested_at`,
+  `requested_by` (a staff id of the tenant, else null), `done_at` and `done_by`. Never rewritten by
+  a later push; read only with `pos.reopen` (3.4).
 
 ### 3.4 Who reads the POS tables
 
@@ -401,6 +408,17 @@ rows adds up to what the drawer should hold, which the blind count keeps from wh
 reopen (support reads them once the shift is counted). The rule follows `reports.read` in the
 same policy, as the alert's `costing.read` does. The device's snapshot and pull read as the
 backend and still carry the open shift to the paired tablet.
+
+**A guest's invoice data asks for `pos.reopen`** (#1904, proposed "nota-factura",
+`20261229120000_pos_factura_request.sql`). `pos_factura_request` holds what a device wrote down
+when a guest asked for a factura: the RFC, the email and, when given, the name or business name,
+the postal code and the SAT tax regime code, with the order, the check, who asked, the server's
+flags and when a manager marked it done. The row's id is the device's; the device route writes it
+with the service role (`app.pos_add_factura_request`, first write wins), and so does marking it
+done (`app.set_factura_request_done`) once the route has checked the manager's PIN session and
+`pos.reopen`; its audit row holds only the change of status. A session reads it only with `pos.reopen` (owner, admin, manager; by account or PIN; the
+`finance.read` holders are among them): a waiter, cashier, cook or support reads nothing. The
+order has no foreign key on purpose: the server stores a request whose order has not arrived yet.
 
 Main's tables are on the list too (`20261202100200_main_tables_by_role.sql`): without it a
 cashier, waiter or kitchen login would read costs, sales and purchases. Owner, admin, manager and support hold all five read permissions, so their reads and

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.211.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.231.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1288,6 +1288,109 @@ export interface ExpenseUpdate {
   version?: number | null;
 }
 
+/**
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
+ */
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
+  /**
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
+}
+
+/**
+ * The body of `POST /v1/pos/factura-requests/{id}/done`: a PIN session may not write outside
+ * `/v1/pos/*` (contract 5.7), so the manager's PIN session typed on this tablet rides in the
+ * body, checked as the cook's is for a sold-out mark.
+ */
+export interface FacturaDoneIn {
+  pin_session: PinSession;
+}
+
+export type FacturaFlag = 'rfc_invalid' | 'email_invalid' | 'postal_code_invalid' | 'order_unknown';
+export type FacturaStatus = 'pending' | 'done';
+/**
+ * What a manager reads (`pos.reopen`).
+ */
+export interface FacturaRequest {
+  check_id: string | null;
+  done_at: string | null;
+  done_by_name: string | null;
+  email: string;
+  flags: FacturaFlag[];
+  /** Null while the server does not know the order. */
+  folio: string | null;
+  id: string;
+  location_id: string;
+  name: string | null;
+  order_id: string;
+  postal_code: string | null;
+  requested_at: string;
+  requested_by: string | null;
+  requested_by_name: string | null;
+  rfc: string;
+  status: FacturaStatus;
+  table_label: string | null;
+  tax_regime: string | null;
+  /** Centavos: the check's total when `check_id` is given, else the order's. */
+  total: number | null;
+}
+
+/**
+ * `applied`: a new id, stored. `unchanged`: the server already had this id and rewrote nothing (the first write wins).
+ */
+export type FacturaRequestAckOutcome = 'applied' | 'unchanged';
+/**
+ * Never echoes the personal data.
+ */
+export interface FacturaRequestAck {
+  flags: FacturaFlag[];
+  id: string;
+  /** `applied`: a new id, stored. `unchanged`: the server already had this id and rewrote nothing (the first write wins). */
+  outcome: FacturaRequestAckOutcome;
+}
+
+/**
+ * The body of the PUT. Only lengths are refused; the format is flagged, never refused.
+ */
+export interface FacturaRequestIn {
+  check_id?: string | null;
+  /**
+   * Personal data.
+   * @minLength 1
+   * @maxLength 254
+   */
+  email: string;
+  /** Name or razón social. */
+  name?: string | null;
+  order_id: string;
+  postal_code?: string | null;
+  /** By the clock of the tablet. */
+  requested_at: string;
+  /** The staff member at the tablet. */
+  requested_by: string;
+  /**
+   * Personal data.
+   * @minLength 1
+   * @maxLength 20
+   */
+  rfc: string;
+  /** A SAT code. */
+  tax_regime?: string | null;
+}
+
 export type Granularity = 'day' | 'week' | 'month' | 'total';
 /**
  * Why a check cannot be paid from the guest page now. The page then says "Pide la cuenta a
@@ -1839,28 +1942,6 @@ export interface ItemAvailability {
   menu_item_id: string;
   /** Since v0.178.0 (#1728, proposed): the mark that keeps the dish sold out (who, since when, when it ends by itself), as the menu document carries it; null when `is_available`. `is_available` is as of the server's clock: a mark "Por hoy" of an earlier business day that arrives late reads true. */
   sold_out?: SoldOut | null;
-}
-
-/**
- * A person entered with their PIN on a device. The device writes one each time, also
- * with no network, and pushes it like any document: it is how the server can tell, when the
- * work arrives, that the person in `by` was really at that device. Append-only.
- */
-export interface PinSession {
-  device_id: string;
-  /** Set by the server; ignored on push. */
-  flags?: SyncFlag[];
-  id: string;
-  /**
-   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
-   * @minLength 44
-   * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
-   */
-  proof: string;
-  staff_id: string;
-  /** When the PIN was typed, by the device's clock. */
-  started_at: string;
 }
 
 /**
@@ -2880,6 +2961,11 @@ export interface PageExpenseCategory {
 
 export interface PageExpense {
   items: Expense[];
+  next_cursor?: string | null;
+}
+
+export interface PageFacturaRequest {
+  items: FacturaRequest[];
   next_cursor?: string | null;
 }
 
@@ -4743,6 +4829,18 @@ export type ListDevicesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
+};
+
+export type ListFacturaRequestsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  location_id?: string | null;
+  status?: FacturaStatus;
 };
 
 export type ListCardTerminalsParams = {
