@@ -144,9 +144,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # or reopen event of the orders and each shift read (`created_at`, one clock), each order's
 # `end_received_at` (#466) and `end_history` (#476), and the shift's `close_received_at`, for
 # `tamal_pos_core.moved_sales`. #1824 (proposed, replaces #1489's orders reversed on this
-# register): also the orders with a waiter's cash at the table, reversed, that this shift's
-# receipts of another open shift's cash cover (`pos_cash_movement (tenant_id, shift_id)`, then
-# the payment by id): this drawer received it and gives it back
+# register): also the orders with a waiter's cash at the table that this shift's receipts of
+# another open shift's cash cover (`pos_cash_movement (tenant_id, shift_id)`, then the payment
+# by id): this drawer gives back what it received of the reversed ones, after the live ones
+# those receipts name (reviews round 4: so the live ones, often on other bills, are read too)
 # (`tamal_pos_core.reverted_received_here`). #1560: also when the database stored the reversal
 # each of the orders' payments holds (`reversal_received_at`): since #1824 (review round 2) one
 # stored after this shift's close gives nothing back (`shifts.late_reversals`).
@@ -197,7 +198,7 @@ with s as (
   where o.location_id = s.location_id and m.location_id = s.location_id
     and m.kind = 'cash_in' and m.from_shift_id is not null
     and m.covers_payment_ids is not null and y.id = any(m.covers_payment_ids)
-    and y.at_table and y.reversal_at is not null
+    and y.at_table
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id

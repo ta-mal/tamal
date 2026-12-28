@@ -146,6 +146,31 @@ def test_a_short_or_misnamed_receipt_elsewhere_gives_back_only_what_it_took_in(d
 
 
 @pytest.mark.db
+def test_a_receipt_elsewhere_naming_live_cash_on_another_bill_keeps_it(day: Day) -> None:
+    # reviews round 4: B's one 137.00 receipt names her two 137.00 payments of two bills charged
+    # into A; she handed over only the live one's cash, and the other was reversed since. B's
+    # corte reads the live bill too: its cash goes to the live payment first, so B keeps the
+    # 137.00 (its float + 137.00) and gives nothing back (before: it gave back 137.00)
+    waiter, manager = day.rig.person("waiter"), day.rig.person("manager")
+    a = _open_shift(day, manager, -50, 100000)
+    gone = _table_sale(day.rig, day.centro, waiter, a.id)
+    live = _table_sale(day.rig, day.centro, waiter, a.id)
+    answer = day.rig.push(day.centro, orders=[gone, live], shifts=[a], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    b = _open_shift(day, day.cashier, 130, 50000)
+    answer = day.rig.push(day.centro, shifts=[b], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    both = _receipt(b, waiter, day.cashier, gone.payments[0].id, a.id).model_copy(
+        update={"covers_payment_ids": [gone.payments[0].id, live.payments[0].id]}
+    )
+    _push_both(day, both, _reversed(gone, day.cashier, manager), receipt_first=True)
+    assert _report(day, b).expected_cash == b.opening_float + LEFT
+    assert _hers(day, b, waiter) in (None, (0, 0, 0))
+    assert _hers(day, a, waiter) == (0, 0, 0)  # her live cash is B's now, the rest went back
+    assert _report(day, a).expected_cash == a.opening_float
+
+
+@pytest.mark.db
 def test_a_backdated_reversal_after_the_receiving_close_never_lowers_it(day: Day) -> None:
     # review round 2: B received her 137.00 and closed at 160 counting it; a reversal dated 150
     # by its device reaches the server after B's close: B's stored close stands

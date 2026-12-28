@@ -7,6 +7,8 @@ waiter's cash at the table that was reversed (see `build_shift_vectors.py`).
   handed over that much of a reverted payment (`HandIn.reverted`).
 - Review round 1: another drawer gives back only what its receipts took in from him, never for a
   receipt naming another person, and not after its own close counted the cash.
+- Review round 4: a receipt's total follows its chain of corrections, and a held correction its
+  drawer already counts is never given back again.
 """
 
 from typing import Any
@@ -61,6 +63,16 @@ def _live(n: int, amount: int) -> p.Order:
     return edit(doc, 50 + n, status=p.OrderStatus.closed, closed_at=at(50 + n), events=[closing])
 
 
+def _fix(
+    n: int, of: p.CashMovement, amount: int, t: float, shift_id: UUID, **fields: Any
+) -> p.CashMovement:
+    """A correction of `of` in its shift (`shift_id`)."""
+    return cash(
+        n, amount, shift_id=shift_id, t=t, kind=p.CashMovementKind.correction,
+        reason_code="counted_wrong", corrects_id=of.id, device_id=of.device_id, **fields,
+    )  # fmt: skip
+
+
 def hand_ins_reverted() -> list[tuple[Any, ...]]:
     """Round 51's cash changed to card, and a revert after "Recibir"."""
     round_51 = [
@@ -100,6 +112,20 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
             "covers_payment_ids": [uid(6, 1, 1), uid(6, 7, 1)],
         }
     )
+    # security review round 4: a -230.00 correction of register 2's receipt made without the
+    # permission (held), and receipts of 30.00 naming his 230.00 and his live 30.00 with +30.00
+    # correcting each and -30.00 correcting that correction
+    held = _fix(90, there, -23000, 31, S2, flags=[p.SyncFlag.permission_missing])
+    named_there = there.model_copy(
+        update={"amount": 3000, "covers_payment_ids": [uid(6, 1, 1), uid(6, 7, 1)]}
+    )
+    up_there = _fix(91, named_there, 3000, 31, S2)
+    chain_there = [named_there, up_there, _fix(92, up_there, -3000, 32, S2)]
+    named_here = receipt.model_copy(
+        update={"amount": 3000, "covers_payment_ids": [uid(6, 1, 1), uid(6, 7, 1)]}
+    )
+    up_here = _fix(93, named_here, 3000, 31, S1)
+    chain_here = [named_here, up_here, _fix(94, up_here, -3000, 32, S1)]
     open_2 = shift(2, device_id=REGISTER_2, opened_at=at(5))
     closed_2 = open_2.model_copy(
         update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
@@ -204,6 +230,26 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
             "hand_ins_short_and_live_receipts_elsewhere_then_reverted_charged_here",
             "Skeptic review round 3, shift 1: Pedro has nothing to hand over here.",
             S1, shifts, [on_phone, _live(7, 3000)], both_there, [],
+        ),
+        (
+            "hand_ins_received_elsewhere_held_correction_then_reverted",
+            "Security review round 4: register 2 received Pedro's 230.00, then took it off with "
+            "a correction made without the permission (held: its drawer counts it); the "
+            "reversal gives nothing more back (it expects its float).",
+            S2, shifts, [on_phone], [there, held], [],
+        ),
+        (
+            "hand_ins_receipt_elsewhere_chain_of_corrections_then_reverted",
+            "Security review round 4: register 2's 30.00 receipt names Pedro's 230.00 (reversed "
+            "since) and his live 30.00; +30.00 corrects it and -30.00 corrects that correction, "
+            "so it took in 30.00, the live payment's: it keeps it and gives nothing back.",
+            S2, shifts, [on_phone, _live(7, 3000)], chain_there, [],
+        ),
+        (
+            "hand_ins_receipt_here_chain_of_corrections_then_reverted",
+            "Security review round 4, the same in Pedro's own drawer: it keeps the 30.00 "
+            "(float + 30.00), he owes nothing and handed over 30.00.",
+            S1, [shift(1)], [received, _live(7, 3000)], chain_here, [],
         ),
         (
             "hand_ins_received_elsewhere_reversed_after_that_close",

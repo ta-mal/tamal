@@ -31,6 +31,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.correction_chain import chain_fixes
 
 
 def at_table(payment: Payment) -> bool:
@@ -205,9 +206,11 @@ def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dic
     """#1449 (proposed): what the shift's cashier received from each waiter: her `cash_in`
     movements that name the person (`from_staff_id`) plus the corrections that point at them
     (a correction's amount is its signed effect). Already in `expected_cash_of`, as any
-    movement is. Below 0 never: a correction cannot take back more than was received."""
+    movement is. Below 0 never: a correction cannot take back more than was received. #1824
+    (security review round 4): a correction counts on the receipt its chain ends at, as the
+    expected cash counts it (`chain_fixes`)."""
     movements = [m for m in cash_movements if m.shift_id == shift_id]
-    fixes = _fixes(movements)
+    fixes = chain_fixes(movements)
     got: dict[UUID, int] = {}
     for m in _receipts(shift_id, movements):
         who = m.from_staff_id
@@ -279,7 +282,11 @@ def given_back(
     - Those receipts' cash (their corrections applied) goes first to the live payments they name
       (`live`, worth by id), then to the reversed ones: a receipt never gives back cash it took
       in for a live payment, so naming a reversed payment beside a live one moves no money.
-    - Never more than the reversed payments' worth (`hand_in_worth`), never below 0."""
+    - Never more than the reversed payments' worth (`hand_in_worth`), never below 0; (security
+      review round 4) a receipt with its corrections (`fixes`, through their chain:
+      `chain_fixes`) took in never below 0."""
+    # TODO: #1832 a live payment another drawer already received (a duplicate hand-in) takes
+    # none of these receipts' cash
     named: set[UUID] = set()
     live_named: set[UUID] = set()
     took = 0
@@ -296,7 +303,7 @@ def given_back(
             continue
         named |= before
         live_named |= covers & live.keys()
-        took += r.amount + fixes.get(r.id, 0)
+        took += max(0, r.amount + fixes.get(r.id, 0))
     worth = sum(hand_in_worth(reverted[i]) for i in named)
     return min(worth, max(0, took - sum(live[i] for i in live_named)))
 
@@ -341,7 +348,9 @@ def table_cash(
             out.setdefault(pay.created_by, {})[pay.id] = pay
     listed = list(cash_movements)
     movements = [m for m in listed if m.shift_id == shift.id]
-    fixes = _fixes(movements)
+    # #1824 (security review round 4): the drawer's own corrections through their chain, as its
+    # expected cash counts them
+    fixes = chain_fixes(movements)
     by_receipt: dict[UUID, list[CashMovement]] = {}
     for m in _receipts(shift.id, movements):
         assert m.from_staff_id is not None
@@ -351,6 +360,8 @@ def table_cash(
     # and (#1524) a correction so flagged changes nothing here (it stays in its own drawer)
     # TODO: #1529 count only a correction in its receipt's shift, as `left_cash.left_pending` and
     # the snapshot do, and (new everywhere) a receipt's corrected total no lower than 0
+    # TODO: #1832 read other drawers' corrections through their chain and with held ones, as
+    # `shifts.reverted_received_here` does there (the server's corte reads only direct ones)
     away_fixes = _fixes(m for m in listed if cross_stands(m))
     by_away: dict[UUID, list[CashMovement]] = {}
     for m in listed:

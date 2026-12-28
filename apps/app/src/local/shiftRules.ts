@@ -13,14 +13,13 @@ import { standingRefunds } from './dishRefund';
 import {
   atTable,
   crossStands,
-  fixesOf,
   givenBack,
   handInWorth,
   isCrossReceipt,
   type TableCash,
   tableCash,
 } from './handIn';
-import { uncountedCorrections } from './uncountedCorrections';
+import { chainFixes, uncountedCorrections } from './uncountedCorrections';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -346,8 +345,11 @@ export function revertedReceivedHere(
 ): Map<string, number> {
   const all = new Map(known).set(shift.id, shift);
   const listed = movements.filter((m) => m.shift_id === shift.id);
-  // standing corrections only, as `tableCash` reads what these receipts took in (#1524)
-  const fixes = fixesOf(listed.filter(crossStands));
+  // standing corrections only, as `tableCash` reads what these receipts took in (#1524); security
+  // review round 4: through their chain, and never above what the drawer's expected cash counts
+  // they took in (every correction of its own, a held one too: `everything`)
+  const fixes = chainFixes(listed, crossStands);
+  const everything = chainFixes(listed);
   // `${named shift} ${waiter}` -> the receipts, and the payments they cover
   const held = new Map<string, CashMovement[]>();
   const covers = new Map<string, Set<string>>();
@@ -374,6 +376,8 @@ export function revertedReceivedHere(
         live.set(key, (live.get(key) ?? new Map<string, number>()).set(p.id, handInWorth(p)));
         continue;
       }
+      // TODO: #1832 decide who pays the guest back when this close counted the cash and the shift
+      // it was charged in is still open (no drawer gives it back now)
       if (close != null && closeMs(close.at) < ms(p.reversal.at)) continue;
       const row = gone.get(key) ?? { who: p.created_by, pays: new Map<string, Payment>() };
       gone.set(key, { who: row.who, pays: row.pays.set(p.id, p) });
@@ -384,7 +388,12 @@ export function revertedReceivedHere(
   for (const [key, { who, pays }] of sorted) {
     // reviews rounds 1 to 3: only what its receipts made before the reversal took in of those
     // payments, after the live ones they name (`givenBack`, as `tableCash` reads it)
-    const given = givenBack(held.get(key) ?? [], pays, live.get(key) ?? new Map(), fixes);
+    const receipts = held.get(key) ?? [];
+    const mine = live.get(key) ?? new Map<string, number>();
+    const given = Math.min(
+      givenBack(receipts, pays, mine, fixes),
+      givenBack(receipts, pays, mine, everything),
+    );
     if (given > 0) back.set(who, (back.get(who) ?? 0) + given);
   }
   return back;

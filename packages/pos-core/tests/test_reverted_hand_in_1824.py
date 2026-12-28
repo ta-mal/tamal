@@ -278,3 +278,43 @@ def test_any_order_of_arrival_and_any_device_ends_the_same() -> None:
         for orders in permutations([*held, *given]):
             assert _corte(A, list(orders), got) == (0, 6000, 6000, 150000), device
             assert _corte(B, list(orders), got)[3] == 150000, device
+
+
+def _fix(n: int, of: p.CashMovement, amount: int, t: float, **fields: object) -> p.CashMovement:
+    """A correction of `of` in `of`'s shift."""
+    return cash(
+        n, amount, shift_id=of.shift_id, t=t, kind=p.CashMovementKind.correction,
+        reason_code="counted_wrong", corrects_id=of.id, device_id=of.device_id, **fields,
+    )  # fmt: skip
+
+
+def test_review_4_a_held_correction_already_out_of_the_drawer_is_not_given_back_again() -> None:
+    # security review round 4: B received Pedro's 230.00 at 30, then wrote a -230.00 correction of
+    # it without the permission (held: B's drawer counts it, A does not). The reversal at 41 then
+    # gives nothing more back: B expects 1,500.00 + 230.00 - 230.00 (before: a further -230.00)
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    got = _there(23000)
+    held = _fix(20, got, -23000, 31, flags=[p.SyncFlag.permission_missing])
+    corte = _corte(B, [sale], [got, held])
+    assert (corte[1], corte[3]) == (0, 150000)
+
+
+def test_review_4_a_receipts_total_follows_its_chain_of_corrections() -> None:
+    # security review round 4: one 100.00 receipt names Pedro's live 100.00 and his 100.00
+    # reversed at 41; +100.00 corrects it and -100.00 corrects that correction, so it took in
+    # 100.00 (as the expected cash counts it), all the live payment's: nothing is given back
+    sale, kept = _cash_then_card(1, 10000, 0, PHONE), _cash_then_card(7, 10000, 0, None)
+    there = _there(10000).model_copy(update={"covers_payment_ids": [_pay(1), _pay(7)]})
+    up = _fix(21, there, 10000, 31)
+    down = _fix(22, up, -10000, 32)
+    corte = _corte(B, [sale, kept], [there, up, down])
+    assert (corte[1], corte[3]) == (0, 160000)  # before: 100.00 given back, 1,500.00
+
+
+def test_review_4_an_own_receipts_total_follows_its_chain_of_corrections() -> None:
+    # the same in Pedro's own drawer: it keeps the 100.00 and he owes nothing
+    sale, kept = _cash_then_card(1, 10000, 0, PHONE), _cash_then_card(7, 10000, 0, None)
+    here = _receipt(10000, [_pay(1), _pay(7)])
+    up_here = _fix(23, here, 10000, 31)
+    down_here = _fix(24, up_here, -10000, 32)
+    assert _corte(A, [sale, kept], [here, up_here, down_here]) == (0, 0, 10000, 160000)

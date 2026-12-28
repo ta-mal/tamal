@@ -66,6 +66,34 @@ def uncounted_corrections(cash_movements: Iterable[CashMovement]) -> dict[UUID, 
     return {i: why for i, why in known.items() if why is not None}
 
 
+def chain_fixes(
+    cash_movements: Iterable[CashMovement],
+    stands: Callable[[CashMovement], bool] = lambda _m: True,
+) -> dict[UUID, int]:
+    """#1824 (security review round 4): by movement id, the signed sum of the corrections among
+    `cash_movements` (one drawer's own) that count in that drawer (not `uncounted_corrections`)
+    and `stands`, each put on the movement its chain of corrections ends at, as the drawer's
+    expected cash counts them: a correction of a correction changes the movement at the chain's
+    end, not the correction it names."""
+    listed = list(cash_movements)
+    by_id = {m.id: m for m in listed}
+    skip = uncounted_corrections(listed)
+    fixes: dict[UUID, int] = {}
+    for m in listed:
+        if m.kind is not CashMovementKind.correction or m.id in skip or not stands(m):
+            continue
+        at, seen = m, {m.id}
+        while at.kind is CashMovementKind.correction and at.corrects_id is not None:
+            nxt = by_id.get(at.corrects_id)
+            if nxt is None or nxt.id in seen:  # never: such a chain is uncounted
+                break
+            seen.add(nxt.id)
+            at = nxt
+        if at.kind is not CashMovementKind.correction:
+            fixes[at.id] = fixes.get(at.id, 0) + m.amount
+    return fixes
+
+
 def corrects_a_payout(
     movement: CashMovement, target: CashMovement | None, held: Held | None = None
 ) -> bool:

@@ -26,13 +26,12 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
-from tamal_pos_core.correction_chain import uncounted_corrections
+from tamal_pos_core.correction_chain import chain_fixes, uncounted_corrections
 from tamal_pos_core.corte_voids import kitchen_voids as kitchen_voids
 from tamal_pos_core.dish_refund import cash_out, drawer_refunds
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.table_cash import (
     TableCash,
-    _fixes,
     cross_stands,
     given_back,
     hand_in_worth,
@@ -288,8 +287,11 @@ def reverted_received_here(
     By waiter, every group read from the documents alone: any order of arrival ends the same."""
     known = {s.id: s for s in shifts} | {shift.id: shift}
     listed = [m for m in cash_movements if m.shift_id == shift.id]
-    # standing corrections only, as `table_cash` reads what these receipts took in (#1524)
-    fixes = _fixes(m for m in listed if cross_stands(m))
+    # standing corrections only, as `table_cash` reads what these receipts took in (#1524);
+    # security review round 4: through their chain, and never above what the drawer's expected
+    # cash counts they took in (every correction of its own, a held one too: `everything`)
+    fixes = chain_fixes(listed, cross_stands)
+    everything = chain_fixes(listed)
     # (named shift, waiter) -> the receipts, and the payments they cover
     held: dict[tuple[UUID, UUID], list[CashMovement]] = {}
     covers: dict[tuple[UUID, UUID], set[UUID]] = {}
@@ -317,13 +319,19 @@ def reverted_received_here(
                 live.setdefault(key, {})[pay.id] = hand_in_worth(pay)
                 continue
             if close is not None and (close.at < pay.reversal.at or pay.id in late):
+                # TODO: #1832 decide who pays the guest back when this close counted the cash
+                # and the shift it was charged in is still open (no drawer gives it back now)
                 continue
             gone.setdefault(key, {})[pay.id] = pay
     back: dict[UUID, int] = {}
     for key in sorted(gone, key=str):
         # reviews rounds 1 to 3: only what its receipts made before the reversal took in of
         # those payments, after the live ones they name (`given_back`, as `table_cash` reads it)
-        given = given_back(held[key], gone[key], live.get(key, {}), fixes)
+        mine = live.get(key, {})
+        given = min(
+            given_back(held[key], gone[key], mine, fixes),
+            given_back(held[key], gone[key], mine, everything),
+        )
         if given > 0:
             back[key[1]] = back.get(key[1], 0) + given
     return back
@@ -411,6 +419,8 @@ def expected_cash_of(
     fixes = uncounted_corrections(movements)
     for movement in (m for m in movements if m.id not in fixes):
         by_kind[movement.kind] += movement.amount
+    # TODO: #1832 leave `late_reversals` out of `out` too, so a reversal stored after this close
+    # never lowers it through this drawer's own receipt (#1485's behaviour, kept so far)
     out = reversed_out_of(shift, listed, shifts=held, closed_weekdays=closed_weekdays)
     # #1511: with other shifts' receipts that name this one (what they fell short of); #1576:
     # what the drawer paid back is the sale cash it held (`hand_in_worth`), never her tip

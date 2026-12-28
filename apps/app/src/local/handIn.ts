@@ -1,6 +1,8 @@
 import type { CashMovement, Centavos, Payment, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 
+import { chainFixes } from './uncountedCorrections';
+
 /**
  * #1449 (proposed, recommended default "entrega-caja"): cash a waiter took at the table belongs to
  * the cashier's open shift once she hands it over. Until then it is in no drawer count (so in no
@@ -211,7 +213,8 @@ export function receivedFrom(
   movements: readonly CashMovement[],
 ): Map<string, number> {
   const mine = movements.filter((m) => m.shift_id === shiftId);
-  const fixes = fixesOf(mine);
+  // #1824 (security review round 4): through their chain, as the expected cash counts them
+  const fixes = chainFixes(mine);
   const got = new Map<string, number>();
   for (const m of mine) {
     if (isReceipt(m)) {
@@ -291,6 +294,8 @@ export function givenBack(
   live: ReadonlyMap<string, number>,
   fixes: ReadonlyMap<string, number>,
 ): number {
+  // TODO: #1832 a live payment another drawer already received (a duplicate hand-in) takes none
+  // of these receipts' cash
   const named = new Set<string>();
   const liveNamed = new Set<string>();
   let took = 0;
@@ -305,7 +310,8 @@ export function givenBack(
     if (before.length === 0) continue;
     for (const id of before) named.add(id);
     for (const id of covers) if (live.has(id)) liveNamed.add(id);
-    took += r.amount + (fixes.get(r.id) ?? 0);
+    // security review round 4: a receipt with its corrections took in never below 0
+    took += Math.max(0, r.amount + (fixes.get(r.id) ?? 0));
   }
   let worth = 0;
   for (const id of named) {
@@ -371,7 +377,8 @@ export function tableCash(
     out.set(p.created_by, mine);
   }
   const ours = movements.filter((m) => m.shift_id === shift.id);
-  const fixes = fixesOf(ours);
+  // #1824 (security review round 4): the drawer's own corrections through their chain
+  const fixes = chainFixes(ours);
   const receipts = new Map<string, CashMovement[]>();
   for (const m of ours) {
     if (!isReceipt(m)) continue;
