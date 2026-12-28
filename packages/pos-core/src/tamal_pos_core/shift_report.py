@@ -49,6 +49,7 @@ They are in no sum (`by_method`, `tips`, the expected cash, `paid_not_in_sales`,
 still counts.
 """
 
+import datetime as dt
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
@@ -85,6 +86,7 @@ from tamal_contracts.pos import (
     TipPaidReversed,
     VoidItem,
 )
+from tamal_pos_core.change_method import change_pairs
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
@@ -180,11 +182,15 @@ def _hand_ins(
 
 
 def _paid(
-    o: Order, pay: Payment, known: Mapping[UUID, Shift], closed: Collection[int]
+    o: Order,
+    pay: Payment,
+    known: Mapping[UUID, Shift],
+    closed: Collection[int],
+    at: dt.datetime | None = None,
 ) -> AfterClose:
     drawer = drawer_of(pay, known.values(), closed_weekdays=closed)
     return AfterClose(
-        kind=AfterCloseKind.paid, at=pay.created_at, order_id=o.id, folio=o.folio,
+        kind=AfterCloseKind.paid, at=at or pay.created_at, order_id=o.id, folio=o.folio,
         payment_id=pay.id, amount=pay.amount, shift_id=pay.shift_id,
         drawer_shift_id=drawer if drawer in known else None,
     )  # fmt: skip
@@ -273,11 +279,20 @@ def _after_close(
     ]  # fmt: skip
     mine = {o.id for o in sold}
     for o in {o.id: o for o in [*sold, *taken]}.values():
+        # #1829: a whole change's new payment is dated the one it replaced, but was taken when
+        # its reversal was made: after the close, it is listed as paid then (flagged
+        # `shift_closed` when pushed)
+        swapped = {
+            new_id: old.reversal.at
+            for new_id, old in change_pairs(o).items()
+            if old.reversal is not None
+        }
         for pay in o.payments:
             if pay.id in review:  # #950: no money, so no "paid" or "refunded" row
                 continue
-            if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
-                found.append(_paid(o, pay, known, weekdays))
+            taken_at = swapped.get(pay.id, pay.created_at)
+            if taken_at > closed and (pay.shift_id == shift.id or o.id in mine):
+                found.append(_paid(o, pay, known, weekdays, taken_at))
             # TODO: #1567 list a refund of this drawer stored after the close, as #1560 does
             if (
                 pay.reversal is not None

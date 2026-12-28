@@ -1,5 +1,6 @@
 import type { CashMovement, Centavos, Order, Payment } from '@tamal/api-client';
 import { standingRefunds } from './dishRefund';
+import { waiterAt } from './handOvers';
 import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
 import { isBigTipOn, referenceFor, type TakenMethod } from './paymentDocs';
 
@@ -169,7 +170,11 @@ export function changePaymentMethod(
     tendered: cash ? ((old.amount + tip) as Centavos) : null,
     change: cash ? (0 as Centavos) : null,
     reference,
-    ...(cash && input.atTable === true ? { at_table: true } : {}),
+    // her cash at the table only when she held the table when the guest paid: else the tip
+    // would be in her hand while it is owed to the waiter who held it
+    ...(cash && input.atTable === true && waiterAt(order, Date.parse(old.created_at)) === actor.by
+      ? { at_table: true }
+      : {}),
     replaces_payment_id: old.id,
     created_at: old.created_at,
     created_by: actor.by,

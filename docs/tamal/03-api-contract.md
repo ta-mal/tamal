@@ -3909,12 +3909,18 @@ PIN changes the payment on the closed bill, which is never reopened.
    over (`tendered` = amount + tip, `change` 0). A big carried tip (#858) is allowed by the same
    PIN (`tip_approval` for the new payment, signed at its `created_at`). The server looks up the
    PIN session behind such a new payment at the reversal's `at` (the reversal's own act checks it
-   there too).
+   there too; the reversal it already holds, when it holds one), and only for the one new payment
+   paired with each replaced payment (`change_method.change_pairs`: the lowest id, as the
+   tablet). New cash is the waiter's at the table (`at_table`) only when the person changing it
+   held the table when the guest paid; otherwise it is rung into the drawer.
 2. **Only in the drawer that took it.** The drawer that received the payment gives it back, so the
    device offers the change only while that drawer's shift is open and it is the one the device
    pays into; a payment of another register's drawer or of a closed shift is changed by reopening
    the bill (held as before). Nor when a tip payout already paid the payment's tip to the waiter
-   (#1592): the new payment's tip would be owed again.
+   (#1592): the new payment's tip would be owed again. The server reads the new payment of a
+   whole change as taken at its reversal's `at`: made after its drawer closed (or by another
+   device than the drawer's), it is flagged `shift_closed`, and the closed shift's report lists
+   it in `after_close` as paid then.
 3. **A whole change is no reversal on a closed bill.** `tamal_pos_core.change_method.changed_payments`
    (the tablet's `changedPayments`, shared vectors `packages/api-contracts/vectors/change_method.json`)
    gives the payments replaced by a whole change, as in rule 1. Their reversals are not "a payment

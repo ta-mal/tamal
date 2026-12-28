@@ -161,6 +161,24 @@ def test_a_manager_signed_in_later_changes_it_clean_dated_when_the_guest_paid(
     assert _report(day, shift).expected_cash == FLOAT
 
 
+def test_a_second_payment_naming_the_same_one_gets_no_backdated_session(day: Day) -> None:
+    # a forged push: one whole change plus another payment naming the same old one, dated before
+    # the manager's session. Only the change's own new payment is looked up at the reversal's
+    # `at`; the other is looked up at its own `created_at`, where nobody's session stands
+    rig, device, cashier, manager = day.rig, day.centro, day.cashier, day.rig.person("manager")
+    shift = _open(day)
+    bill = _bill(rig, device, cashier, shift.id)
+    _push(day, device, bill, cashier, shifts=(shift,))
+    later = 90
+    change = _changed(rig, bill, device, manager, manager, shift.id, t=later, new_id=UUID(int=1))
+    extra = change.payments[-1].model_copy(
+        update={"id": UUID(int=2**128 - 1), "amount": 100, "tip": 0, "created_at": at(5)}
+    )
+    forged = edited(change, payments=[*change.payments, extra], updated_at=at(later))
+    result = _push(day, device, forged, manager, start=later - 5)
+    assert "identity_unverified" in _flags(result), result
+
+
 def test_a_change_no_manager_allowed_is_stored_and_flagged(day: Day) -> None:
     rig, device, cashier = day.rig, day.centro, day.cashier
     shift = _open(day)

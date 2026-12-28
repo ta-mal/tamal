@@ -40,7 +40,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
-from tamal_pos_core.change_method import changed_payments
+from tamal_pos_core.change_method import change_pairs
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
 
@@ -176,14 +176,19 @@ def new_acts_of_order(
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
     # #1829 (proposed): the new payment of a whole "Cambiar forma de pago" is dated the payment
     # it replaces (the guest paid then), but was taken when the reversal was: its person's PIN
-    # session is looked up at the reversal's `at`, which the reversal's own act checks too
-    changed = changed_payments(pushed)
-    pushed_by_id = {p.id: p for p in pushed.payments}
+    # session is looked up at the reversal's `at`, which the reversal's own act checks too. Only
+    # the one payment each whole change pairs (`change_pairs`), and the reversal the server
+    # already holds when it holds one (a pushed copy may say another `at`)
+    held_reversals = (
+        {p.id: p.reversal for p in stored.payments if p.reversal is not None}
+        if stored is not None
+        else {}
+    )
     taken_at: dict[UUID, dt.datetime] = {}
-    for p in pushed.payments:
-        old = pushed_by_id.get(p.replaces_payment_id) if p.replaces_payment_id in changed else None
-        if old is not None and old.reversal is not None:
-            taken_at[p.id] = old.reversal.at
+    for new_id, old in change_pairs(pushed).items():
+        back = held_reversals.get(old.id) or old.reversal
+        if back is not None:
+            taken_at[new_id] = back.at
     for payment in pushed.payments:
         before = had_payments.get(payment.id)
         when = taken_at.get(payment.id, payment.created_at)

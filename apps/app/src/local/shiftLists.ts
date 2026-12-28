@@ -7,6 +7,7 @@ import type {
   Shift,
   StrayPayment,
 } from '@tamal/api-client';
+import { changedPayments } from './changeMethod';
 import { atTable } from './handIn';
 import { voidedGross } from './orderDocs';
 import { drawerOf, firstEndOf, isCounted, readMs, type Shifts } from './shiftRules';
@@ -109,11 +110,12 @@ function paidRow(
   pay: Payment,
   known: Shifts,
   weekdays: readonly number[],
+  at: string = pay.created_at,
 ): AfterClose {
   const drawer = drawerOf(pay, known, weekdays);
   return {
     kind: 'paid',
-    at: pay.created_at,
+    at,
     order_id: order.id,
     folio: order.folio,
     payment_id: pay.id,
@@ -235,10 +237,19 @@ export function afterClose(
   const both = new Map<string, Order>();
   for (const o of [...sold, ...taken]) both.set(o.id, o);
   for (const o of both.values()) {
+    // #1829: a whole change's new payment is dated the one it replaced, but was taken when its
+    // reversal was made: after the close, it is listed as paid then
+    const swapped = new Map(
+      [...changedPayments(o).entries()].flatMap(([oldId, next]) => {
+        const back = (o.payments ?? []).find((p) => p.id === oldId)?.reversal;
+        return back == null ? [] : [[next.id, back.at] as const];
+      }),
+    );
     for (const pay of o.payments ?? []) {
       if (review.has(pay.id)) continue; // no money, so no "paid" or "refunded" row
-      if (ms(pay.created_at) > closed && (pay.shift_id === shift.id || mine.has(o.id))) {
-        found.push(paidRow(o, pay, known, weekdays));
+      const taken = swapped.get(pay.id) ?? pay.created_at;
+      if (ms(taken) > closed && (pay.shift_id === shift.id || mine.has(o.id))) {
+        found.push(paidRow(o, pay, known, weekdays, taken));
       }
       if (
         pay.reversal != null &&

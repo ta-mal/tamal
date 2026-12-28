@@ -27,7 +27,7 @@ the tablet reads the same pairs (`changeMethod.ts`, vectors `change_method.json`
 import datetime as dt
 from uuid import UUID
 
-from tamal_contracts.pos import Order, PaymentMethod
+from tamal_contracts.pos import Order, Payment, PaymentMethod
 
 CHANGE_METHOD_REASON = "change_method"
 """The reason code of a reversal that is the first half of a change of method."""
@@ -45,10 +45,18 @@ def changed_payments(order: Order) -> frozenset[UUID]:
     moves), dated the same millisecond as it and taken by its reversal's `by`, and that reversal
     has the reason `change_method`. Who allowed it is not read here (`flags` checks the
     permission)."""
+    return frozenset(old.id for old in change_pairs(order).values())
+
+
+def change_pairs(order: Order) -> dict[UUID, Payment]:
+    """Each whole change's new payment by id, with the payment it replaced (as
+    `changed_payments` reads them). Two new payments that both replace one (two tablets
+    offline): only the lowest id is its pair, as the tablet's `changedPayments` reads it; the
+    other is a payment like any (the check is paid twice and held)."""
     # TODO: #1842 read a change whose replaced payment's tip a payout already paid (flag it)
     by_id = {payment.id: payment for payment in order.payments}
-    found: set[UUID] = set()
-    for new in order.payments:
+    found: dict[UUID, Payment] = {}
+    for new in sorted(order.payments, key=lambda payment: str(payment.id)):
         old = by_id.get(new.replaces_payment_id) if new.replaces_payment_id is not None else None
         if old is None or old.id == new.id:
             continue
@@ -62,5 +70,7 @@ def changed_payments(order: Order) -> frozenset[UUID]:
             continue
         if _ms(new.created_at) != _ms(old.created_at) or new.created_by != back.by:
             continue
-        found.add(old.id)
-    return frozenset(found)
+        if any(paired.id == old.id for paired in found.values()):
+            continue
+        found[new.id] = old
+    return found

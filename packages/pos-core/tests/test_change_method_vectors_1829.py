@@ -25,11 +25,12 @@ def test_the_vectors_file_is_what_the_server_works_out() -> None:
 
 def test_the_rules_cases_say_which_changes_are_whole() -> None:
     rules = _cases("rules")
-    whole = {"cash_to_card", "card_to_cash", "no_manager", "two_devices"}
+    whole = {"cash_to_card", "card_to_cash", "no_manager", "two_devices", "same_millisecond"}
     for name in whole:
         assert len(rules[name]["expected"]["changed"]) == 1, name
     assert len(rules["chain"]["expected"]["changed"]) == 2
-    for name in ("other_tip", "same_method", "later", "someone_else", "plain_reason"):
+    short = ("other_tip", "same_method", "later", "someone_else", "plain_reason", "other_drawer")
+    for name in short:
         assert rules[name]["expected"]["changed"] == [], name
         assert "sync_conflict" in rules[name]["expected"]["flags"], name
     for name in ("cash_to_card", "card_to_cash", "chain"):

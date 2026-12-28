@@ -21,7 +21,19 @@ from pathlib import Path
 from typing import Any
 
 from change_method_documents import changed, closed_paid
-from pos_documents import CASHIER, CTX, ITEMS, MANAGER, STAFF, TABLE, WAITER, at, shift, uid
+from pos_documents import (
+    CASHIER,
+    CTX,
+    ITEMS,
+    MANAGER,
+    STAFF,
+    TABLE,
+    WAITER,
+    at,
+    shift,
+    shift_close,
+    uid,
+)
 
 from tamal_contracts import pos as p
 from tamal_pos_core import merge_order
@@ -133,16 +145,32 @@ def _corte() -> list[tuple[str, str, list[p.Order], bool]]:
     ]
 
 
-def _report(orders: list[p.Order], collects: bool) -> p.ShiftReport:
+def _report(orders: list[p.Order], collects: bool, drawer: p.Shift) -> p.ShiftReport:
     return shift_report(
-        shift(1),
+        drawer,
         orders,
         [],
         location_name="Centro",
         names=NAMES,
-        shifts=[shift(1)],
+        shifts=[drawer],
         closed_weekdays=[],
         waiters_collect=collects,
+    )
+
+
+# (name, why, orders, waiters collect, the drawer)
+def _after_close() -> tuple[str, str, list[p.Order], bool, p.Shift]:
+    # its cashier counted the float and the $110.00 cash sale
+    closed = shift(1, close=shift_close(15, counted=161000))
+    paid = closed_paid(4, into=S1)
+    return (
+        "after_close",
+        "A change pushed into a drawer after its close (the tablet never offers it; the server "
+        "flags it shift_closed): the corte lists the new payment as paid when it was changed, "
+        "not when the guest paid.",
+        [changed(paid, uid(6, 4), t=20, device=0, into=S1)],
+        False,
+        closed,
     )
 
 
@@ -163,20 +191,21 @@ def build() -> str:
             }
         )
     corte: list[dict[str, Any]] = []
-    for name, why, orders, collects in _corte():
+    cases = [(*each, shift(1)) for each in _corte()] + [_after_close()]
+    for name, why, orders, collects, drawer in cases:
         corte.append(
             {
                 "name": name,
                 "why": why,
-                "shift_id": str(S1),
-                "shifts": [shift(1).model_dump(mode="json")],
+                "shift_id": str(drawer.id),
+                "shifts": [drawer.model_dump(mode="json")],
                 "orders": [o.model_dump(mode="json") for o in orders],
                 "cash_movements": [],
                 "names": {str(who): person for who, person in NAMES.items()},
                 "location_name": "Centro",
                 "closed_weekdays": [],
                 "waiters_collect": collects,
-                "expected": _report(orders, collects).model_dump(mode="json"),
+                "expected": _report(orders, collects, drawer).model_dump(mode="json"),
             }
         )
     out: dict[str, Any] = {

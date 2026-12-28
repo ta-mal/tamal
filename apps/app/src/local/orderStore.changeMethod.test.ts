@@ -5,7 +5,7 @@ import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys, tipAuthorizationMessage } from '../pin/pinCrypto';
 import { applyPull, applySnapshot } from './apply';
-import { CHANGE_METHOD_REASON, changedPayments } from './changeMethod';
+import { CHANGE_METHOD_REASON, changedPayments, changePaymentMethod } from './changeMethod';
 import {
   ANA,
   id,
@@ -250,6 +250,25 @@ describe('Cambiar forma de pago on a closed bill (#1829)', () => {
       }),
     ).rejects.toMatchObject({ code: 'tip_paid_out' });
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('new cash is a waiter’s at the table only when she held the table when the guest paid', async () => {
+    const { order, paymentId } = await closedCash(500, WHO.permissions, 'card');
+    const input = {
+      method: 'cash' as const,
+      authorizedBy: VOID_MANAGER.id,
+      authorizationProof: 'proof',
+      atTable: true,
+      mayAllowBigTip: true,
+    };
+    const now = Date.parse('2026-12-13T18:30:00Z');
+    const newCash = (by: string) =>
+      changePaymentMethod(order, paymentId, input, { by, deviceId: WHO.deviceId, now }, SHIFT.id)
+        .payments?.[1];
+    // Ana held her table: the cash is in her hand to hand over
+    expect(newCash(ANA.id)?.at_table).toBe(true);
+    // another waiter changing it: rung into the drawer, so Ana's tip is still owed to her
+    expect(newCash(id(555))?.at_table ?? false).toBe(false);
   });
 
   it('is for people who may take payments', async () => {

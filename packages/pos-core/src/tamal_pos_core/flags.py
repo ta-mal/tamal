@@ -33,7 +33,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.active_check import moved_onto_paid
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
-from tamal_pos_core.change_method import CHANGE_METHOD_REASON, changed_payments
+from tamal_pos_core.change_method import CHANGE_METHOD_REASON, change_pairs, changed_payments
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
@@ -447,13 +447,20 @@ def late_for_its_shift(
 
 
 def paid_into_closed_shift(stored: Order | None, pushed: Order, ctx: PushContext) -> bool:
-    """A payment the server had not seen that is late for its shift."""
+    """A payment the server had not seen that is late for its shift. #1829 (proposed): the new
+    payment of a whole "Cambiar forma de pago" is dated the payment it replaces, but its drawer
+    gave the money back when the reversal was made: late when that drawer had closed by then (or
+    another device made it), so a change never reaches into a counted corte unflagged."""
     seen = {payment.id for payment in stored.payments} if stored is not None else set()
-    return any(
-        payment.id not in seen
-        and late_for_its_shift(payment.shift_id, payment.device_id, payment.created_at, ctx)
-        for payment in pushed.payments
-    )
+    pairs = change_pairs(pushed)
+    for payment in pushed.payments:
+        if payment.id in seen:
+            continue
+        old = pairs.get(payment.id)
+        when = old.reversal.at if old is not None and old.reversal is not None else None
+        if late_for_its_shift(payment.shift_id, payment.device_id, when or payment.created_at, ctx):
+            return True
+    return False
 
 
 def clock_is_off(ctx: PushContext, stamped: dt.datetime) -> bool:

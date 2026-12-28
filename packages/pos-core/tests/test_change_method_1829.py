@@ -9,7 +9,19 @@ manager's (`pos.void`), always; the server stores and flags, never refuses."""
 from dataclasses import replace
 
 from change_method_documents import P1, changed, closed_paid
-from pos_documents import CASHIER, CTX, ITEMS, MANAGER, STAFF, WAITER, at, edit, uid
+from pos_documents import (
+    CASHIER,
+    CTX,
+    ITEMS,
+    MANAGER,
+    STAFF,
+    WAITER,
+    at,
+    edit,
+    shift,
+    shift_close,
+    uid,
+)
 from test_waiter_sales_1640 import PEOPLE, _round_17, _stored
 
 from tamal_contracts import pos as p
@@ -17,14 +29,17 @@ from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.change_method import CHANGE_METHOD_REASON, changed_payments
+from tamal_pos_core.context import PushContext
 from tamal_pos_core.hand_overs import waiter_at
 from tamal_pos_core.waiter_sales import sales_by_waiter
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 
 
-def flags_of(document: p.Order, stored: p.Order | None = None) -> list[SyncFlag]:
-    merged = merge_order(stored, document, KNOWS)
+def flags_of(
+    document: p.Order, stored: p.Order | None = None, knows: PushContext = KNOWS
+) -> list[SyncFlag]:
+    merged = merge_order(stored, document, knows)
     assert merged.result.outcome is not PushOutcome.rejected and merged.document is not None
     return merged.result.flags
 
@@ -115,6 +130,19 @@ def test_the_tip_and_sale_stay_with_the_waiter_who_held_the_table_when_the_guest
     assert new.created_at == card.created_at
     assert waiter_at(doc, new.created_at) == waiter_at(doc, card.created_at)
     assert sales_by_waiter(doc) == before
+
+
+def test_a_change_after_its_drawer_closed_is_flagged_shift_closed() -> None:
+    # the drawer's own register (device 0) closed it at 15; a change pushed into it at 20 would
+    # reach into a counted corte: flagged, though the new payment is dated the old one's 5
+    drawer = shift(1, close=shift_close(15, counted=161000))
+    closed = closed_paid(into=drawer.id)
+    knows = replace(KNOWS, closed_shifts={drawer.id: drawer})
+    late = changed(closed, t=20, device=0)
+    assert SyncFlag.shift_closed in flags_of(late, closed, knows)
+    # made before the close (12), it was in the drawer the cashier counted: no flag
+    early = changed(closed, t=12, device=0)
+    assert SyncFlag.shift_closed not in flags_of(early, closed, knows)
 
 
 def test_two_devices_in_either_order_end_the_same() -> None:
