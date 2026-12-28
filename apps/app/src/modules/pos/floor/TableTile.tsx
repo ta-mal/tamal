@@ -1,5 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
+import { openedAfterJoin } from '../../../local/joinedTables';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
@@ -151,7 +152,9 @@ export const TableTile = memo(function TableTile({
   onServed,
 }: TableTileProps) {
   const { table, orders } = floorTable;
-  const stage = tableStage(orders, now);
+  // TM-1830: a table another table's bill took in is occupied, in the style of an open one.
+  const joined = floorTable.joinedInto !== undefined && orders.length === 0;
+  const stage = joined ? 'open' : tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
@@ -161,7 +164,7 @@ export const TableTile = memo(function TableTile({
   const unsent = stage === 'open' && wait === null ? unsentWaitOf(orders, now) : null;
   // #1923: a free table has its "⋯" too (hold it, take it out of service) when the floor offers it.
   const withActions = onActions !== undefined;
-  const mark = first === undefined ? tableMark(table) : null;
+  const mark = first === undefined && !joined ? tableMark(table) : null;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
   const press = useLongPress(() => {
@@ -172,6 +175,7 @@ export const TableTile = memo(function TableTile({
     `is-${stage}`,
     mark === 'held' ? 'is-held' : '',
     mark === 'out' ? 'is-out' : '',
+    joined ? 'is-joined' : '',
     dimmedFor != null ? 'is-dimmed' : '',
     pick === 'target' ? 'is-pick' : '',
     pick === 'blocked' ? 'is-blocked' : '',
@@ -262,32 +266,43 @@ function TileBody({
   dimmedFor: string | null | undefined;
   pick: 'target' | 'blocked' | null | undefined;
 }) {
-  const { table, orders } = floorTable;
+  const { table, orders, joinedInto, holds } = floorTable;
   const first = orders[0];
-  const mark = first === undefined ? tableMark(table) : null;
+  const joined = joinedInto !== undefined && first === undefined;
+  // #1923: a joined table shows what TM-1830 says, never a hold of its own
+  const mark = first === undefined && !joined ? tableMark(table) : null;
   const held = holdParts(table);
   // "21:00 · García", or nothing when the hold has neither (the pill already says "Apartada")
   const heldText = S.pos.floor.tableMark.heldLine(held.heldFor, held.name);
   return (
     <>
       <span className="pos-table-head">
-        <span className="pos-table-label">
-          <span className="pos-sr">{S.pos.floor.tableWord} </span>
-          {table.label}
+        <span className="pos-table-title">
+          <span className="pos-table-label">
+            <span className="pos-sr">{S.pos.floor.tableWord} </span>
+            {table.label}
+          </span>
+          {holds !== undefined && (
+            <span className="pos-table-also" data-testid="tile-holds">
+              {S.pos.floor.alsoHolds(holds.map((each) => each.label))}
+            </span>
+          )}
         </span>
         {mark === 'out' ? (
           <span className="pos-pill is-service">{S.pos.floor.tableMark.pillOut}</span>
         ) : mark === 'held' ? (
           <span className="pos-pill is-held">{S.pos.floor.tableMark.pillHeld}</span>
         ) : (
-          <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+          !joined && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
         )}
       </span>
       {first === undefined ? (
-        <span className="pos-table-who">
-          {mark === 'held' && heldText !== ''
-            ? heldText
-            : table.seats != null && S.pos.floor.seats(table.seats)}
+        <span className="pos-table-who" data-testid={joined ? 'tile-joined' : undefined}>
+          {joined
+            ? S.pos.floor.unitedTo(joinedInto.table.label)
+            : mark === 'held' && heldText !== ''
+              ? heldText
+              : table.seats != null && S.pos.floor.seats(table.seats)}
         </span>
       ) : (
         <>
@@ -298,6 +313,11 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
+          {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
+            <b className="pos-unsent" data-testid="tile-joined-review">
+              {S.pos.floor.joinedReview(joinedInto.table.label)}
+            </b>
+          )}
           <span className={`pos-table-foot${unsent !== null ? ' has-unsent' : ''}`}>
             {wait?.state === 'ready' && serve ? (
               <span className="pos-pill is-ready is-placeholder" aria-hidden="true">

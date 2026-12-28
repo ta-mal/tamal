@@ -269,6 +269,15 @@ agent knows the contract part). "Today" names the file it changes.
   for a reservation or put out of service", contract section 5.15. A reservations book is v1.1.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
+- **Pedido de app (design addition, #1888, proposed, recommended default (waiter loop r64)):**
+  on an order with no table, "Nombre del pedido" shows a second chip row, **Apps de reparto**:
+  `Rappi · Uber Eats · DiDi Food` after `Barra 1 · Barra 2 · Barra 3`. A tap picks the app (the
+  chip stays pressed) and puts "Número del pedido en Rappi (opcional)" in place of the name
+  field, keyboard up; **Guardar** (or Enter) names the order "Rappi 4821", or "Rappi" with no
+  number (2 taps). The number field keeps letters, digits, spaces, "-" and ".", short enough
+  that the payment's reference carries it. A second tap on the pressed chip goes back to a name of her own. The list is the
+  same for every location for now; the owner's setting is #1891. Cobrar then opens on the app
+  (6.1).
 - **Para cuándo (design addition, #1649, proposed, recommended default "para-cuando"; waiter
   loop r18):** a take-out order's bar has one chip beside the name's pencil, **Ahora** by default
   (0 extra taps; on a phone its clock alone), which opens the sheet "¿Para cuándo?" with
@@ -530,6 +539,16 @@ From Mesas, long press (or **⋯**) on the table:
   The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
   (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
 
+- **A joined table stays occupied** (design addition, #1830, waiter loop r52, proposed,
+  recommended default "mesa-unida"; not in the approved design, ERMO to accept or reject): after
+  a join, the table whose bill went away is not "Libre". Its tile is the occupied style with the
+  line "Unida a Mesa 5", and one tap opens Mesa 5's order (never an empty one); it is no free
+  table in "Cambiar de mesa". The table that took it in reads "Mesa 5 + 6". Both go back to plain
+  when that bill closes (a join has no undo, so no "Separar"; "Por mesa de origen" leaves the
+  join, the check of Mesa 6 being still open). An order another tablet opened on the joined table
+  before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
+  Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
+
 ### 5.8 Reprint (rows 24, 25)
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
@@ -658,6 +677,18 @@ not all seats). It picks every such check at once (a tap leaves one out or puts 
 paid: Cobrar, Juntar asientos, Dividir entre 4 = 3 taps, then each guest pays their part by any
 method. A paid check never joins and keeps what it paid. Once a payment stands, "Ver división"
 points here instead of the old dead end.
+
+Design addition (#1888, waiter loop r64, proposed, recommended default; not in the approved
+design): an order with no table whose name starts with a delivery app as its chip spells it
+("Rappi 4821"; a guest typed as "Didi" or "rappi" is no app order) opens the pay sheet on that
+app instead of cash. The method row starts with the app's own segment, **Rappi**, already
+chosen, then `Efectivo · Tarjeta · Transferencia · Otro`; there is no tip row (the app pays the
+restaurant no tip), and in place of the reference field one line says "Lo paga la app. No entra
+efectivo al cajón." and **Cobrar $170.00** takes it: Cobrar plus 1 tap. Underneath it is an "Otro" payment whose reference is the
+order's name (or the app alone), so it is never cash: it is in no expected cash, no "Recibido"
+and no change, and the corte lists it under "Apps de reparto (en Otro)", one row per app
+(`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
+counted as cash as always.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts

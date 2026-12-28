@@ -63,6 +63,7 @@ from tamal_pos_core import (
     payment_shifts,
 )
 from tamal_pos_core.availability import shown_available
+from tamal_pos_core.joined_table import joined_tables_of
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.table_cash import covered_payments_of, is_cross_receipt, left_received_of
@@ -278,6 +279,8 @@ class PosState:
             # #1689: a dish refund paid from a shift the mock does not hold is `sync_conflict`
             # (the merge adds every shift of the location it is given or merges)
             refund_shifts=frozenset(),
+            # TM-1830: an order opened on a table another bill took in is `sync_conflict`
+            joined_tables=joined_tables_of(order for _, order in self.orders.values()),
             # #879: the system device never pushes by itself: its "push" is the server's own
             # facts, which no device made (the real API calls `merge_server_facts`).
             server_made=device_id == QR_DEVICE,

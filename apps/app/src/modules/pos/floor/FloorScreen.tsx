@@ -12,13 +12,13 @@ import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
-import { freeCount, tableMark } from './tableMarkView';
+import { freeCount, seatable } from './tableMarkView';
 import { useFreeTableMarks } from './useFreeTableMarks';
 import { dishSummary, takeoutKitchen, takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
-import { heldBy, mineFirst } from './tableActions';
+import { heldBy, isFree, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
 import { WaiterStrip } from './WaiterStrip';
@@ -188,6 +188,12 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const openTable = useCallback(
     (floorTable: FloorTable) => {
       const [first, second] = floorTable.orders;
+      // TM-1830: a table another table's bill took in opens that bill, never an empty order.
+      if (first === undefined && floorTable.joinedInto !== undefined) {
+        const { order, table } = floorTable.joinedInto;
+        onOrder({ orderId: order.id, tableId: table.id, tableLabel: table.label });
+        return;
+      }
       // A free table goes straight to the menu (design 5.1, ERMO 2026-12-19, #1134): the order
       // exists at the first dish, and the guests are an optional row of chips inside it.
       if (first === undefined) {
@@ -233,16 +239,15 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           who={who}
           onOpen={moving ? moveTo : openTable}
           onActions={
-            first !== undefined ? actions.open : !moving && marks.mayMark ? marks.open : undefined
+            first !== undefined
+              ? actions.open
+              : // #1923: a free table's "⋯"; a table joined to another (TM-1830) has none
+                !moving && marks.mayMark && isFree(floorTable)
+                ? marks.open
+                : undefined
           }
           dimmedFor={dimmed}
-          pick={
-            moving
-              ? floorTable.orders.length === 0 && tableMark(floorTable.table) === null
-                ? 'target'
-                : 'blocked'
-              : null
-          }
+          pick={moving ? (seatable(floorTable) ? 'target' : 'blocked') : null}
           stations={floor.stations}
           kitchen={floor.kitchen}
           held={actions.held}
@@ -466,7 +471,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
                 actions.seat?.(order);
               }
         }
-        hasFreeTable={allTables.some((each) => each.orders.length === 0)}
+        hasFreeTable={allTables.some(isFree)}
       />
     </div>
   );
