@@ -97,7 +97,9 @@ describe('a dish marked Alergia (#1547)', () => {
     order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: MOLE.id });
     await commands.sendOrder(order.id);
     const [ticket] = ticketsOf(await readKitchenOrders(db, now()), now());
-    expect(ticket?.lines.map((l) => l.allergy)).toEqual(['Otra (ver nota)', null]);
+    // #1775: "Otra" names what the note says in the bar, and the note is not repeated under it.
+    expect(ticket?.lines.map((l) => l.allergy)).toEqual(['Fresa', null]);
+    expect(ticket?.lines.map((l) => l.note)).toEqual([null, null]);
 
     await commands.markAllergyChecked(order.id, COCINA.id, ticket?.allergyLineIds ?? []);
 
