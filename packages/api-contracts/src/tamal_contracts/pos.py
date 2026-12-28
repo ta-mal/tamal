@@ -581,7 +581,7 @@ class OrderEventKind(StrEnum):
     merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
-    # Since v0.231.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
+    # Since v0.241.0 (#1854, proposed, recommended default "cerrar-en-cero"): "Cerrar cuenta ·
     # $0.00" closes a bill its discounts or courtesies leave at $0.00 with no payment (open, a
     # line that counts, total 0, nothing due, no payment standing: `tamal_pos_core.zero_close`,
     # vectors `close_at_zero.json`). Its `closed` event's `data` is `{line_ids}`: the canonical
