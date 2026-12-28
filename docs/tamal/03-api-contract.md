@@ -1,13 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.190.0** (`API_VERSION` 0.190.0; v0.190.0, 2026-12-27, #1811,
+Date: 2026-12-02. Status: **proposed, v0.197.0** (`API_VERSION` 0.197.0; v0.197.0, 2026-12-27, #1811,
 approved by ERMO 2026-12-27 (waiter loop r47), "pasar-a-estacion": order event kind `kitchen_moved`
 (`{line_id, from_station_id, to_station_id}`, `pos.kitchen`), section 5.15; migration
-`20261227230000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
+`20261228110000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
 that is not the location's, archived ones counting as its own, flags `sync_conflict`); shared vectors
-`packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.33.0 (0.31.0 and 0.32.0 are claimed by
-open PRs #1783 and #1814); 0.186.0 (#1737) is on main and 0.183.0, 0.184.0 and 0.187.0 to 0.189.0 are claimed
-by open PRs, so this takes 0.190.0; v0.186.0, 2026-12-27, #1737, proposed, recommended
+`packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.34.0 (0.31.0, 0.32.0 and 0.33.0 are claimed by
+open PRs #1783, #1814 and #1841); 0.190.0 (#1808) is on main and 0.183.0, 0.188.0, 0.189.0 and 0.191.0 to 0.196.0
+are claimed by open PRs, so this takes 0.197.0; v0.190.0, 2026-12-27, #1806, approved by ERMO
+2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
+`packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
+hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
+minimum app unchanged (0.30.0); 0.186.0 (#1746) is on main and open PRs claim 0.187.0 to 0.189.0, so this takes 0.190.0;
+v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
 payment stands on the dish's checks nor on the one it goes to: the line's `check` fact (`check_id`, `share_check_ids` emptied,
@@ -3885,7 +3890,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A dish moved to another station, "Pasar a…" (v0.190.0, #1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+### 5.15 A dish moved to another station, "Pasar a…" (v0.197.0, #1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
 
 A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
 `kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
@@ -3924,7 +3929,7 @@ A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves i
    it does not have (unknown or archived) at the location's first kitchen station, as a ticket of
    its own that prints there; its `kitchen_ready` names the station the move names (rule 4).
 
-Minimum app 0.33.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
+Minimum app 0.34.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
 dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,
 cancellation and the table's tile at the new station (#1819).
 

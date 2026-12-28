@@ -1,4 +1,4 @@
--- #1811: "Pasar a…" (migrations/20261227230000_pos_kitchen_moved.sql): `kitchen_moved` is a value of
+-- #1811: "Pasar a…" (migrations/20261228110000_pos_kitchen_moved.sql): `kitchen_moved` is a value of
 -- app.order_event_kind, last, where tamal_contracts.pos.OrderEventKind has it, and
 -- app.pos_push_stations answers only the service role. The push storing a move and the stations it
 -- reads are apps/api/tests/pos/test_kitchen_moved_db_1811.py. Rolled back.

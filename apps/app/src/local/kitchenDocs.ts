@@ -372,9 +372,9 @@ function movableLine(line: OrderLine, cancelled: boolean): boolean {
  * marked REHACER with what changes, until a "Listo" names it (`remake_ids`; one this screen
  * counts, `marksReady`, #1580 a vouched one too, #1658 not one "Volver a cocina" took back). A
  * dish's earlier "Listo" never hides its remake. #1673: a later remake that replaced it while it
- * was still open hides it (it is on "Listas", struck), and one that replaces says so.
+ * was still open hides it (it is on "Listas", struck), and one that replaces says so. #1605: the
+ * table's tile reads the same REHACERs (`kitchenWait.ts`, `remadeDishes`): "En cocina" until Listo.
  */
-// TODO: #1605 a REHACER ticket waiting here brings "En cocina" back on the table's tile.
 function remakeTickets(
   order: Order,
   stations: readonly Station[],
