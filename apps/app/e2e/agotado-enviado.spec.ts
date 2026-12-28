@@ -159,6 +159,15 @@ test.describe('a dish that runs out after the table sent it (#1903)', () => {
     await expect(line(page, tinga)).toHaveCount(0);
     await expect(out).toBeVisible();
 
+    // Cambiar, then Quitar instead: the swap ends; the void sheet is Quitar's alone.
+    await out.getByTestId('swap-sent').click();
+    await expect(page.getByTestId('swap-pick')).toBeVisible();
+    await out.getByTestId('drop-sent').click();
+    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId('swap-pick')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(sheet).toHaveCount(0);
+
     // Again, for real: Cambiar, then the dish (2 taps).
     let taps = 0;
     await out.getByTestId('swap-sent').click();

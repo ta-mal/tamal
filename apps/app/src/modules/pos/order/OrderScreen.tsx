@@ -414,11 +414,19 @@ export function OrderScreen({
   const [swappingSent, setSwappingSent] = useState<OrderLine | null>(null);
   // #1903: the void sheet is open from "Quitar" or "Cambiar" on a sent dish that ran out.
   const [voidOut, setVoidOut] = useState(false);
-  // #1903: the dish picked to replace it, added only once the old one's void stands.
-  const [pendingSwap, setPendingSwap] = useState<{
-    item: MenuItem;
-    chosen: ReplacementInput;
-  } | null>(null);
+  // #1903: the dish picked to replace it, added only once the old one's void stands. A ref, read
+  // after the void's await: a sheet closed meanwhile has dropped it, so nothing is added.
+  const pendingSwap = useRef<{ item: MenuItem; chosen: ReplacementInput } | null>(null);
+  /** Forgets the replacement waiting on a void; a manager's price key it held is zeroed. */
+  const dropPending = useCallback(() => {
+    pendingSwap.current?.chosen.priceApproval?.keys.proofKey.fill(0);
+    pendingSwap.current = null;
+  }, []);
+  // Nor does it outlive the screen, or the person (the void sheet goes with the session).
+  useEffect(() => {
+    if (pos === null) dropPending();
+  }, [pos, dropPending]);
+  useEffect(() => dropPending, [dropPending]);
   const swapName =
     swappingSent !== null
       ? swappingSent.name
@@ -440,10 +448,16 @@ export function OrderScreen({
     setSwapping(null);
     setSwappingSent(line);
   }, []);
-  const dropSent = useCallback((line: OrderLine) => {
-    setVoidOut(true);
-    setVoiding(line);
-  }, []);
+  const dropSent = useCallback(
+    (line: OrderLine) => {
+      // "Quitar" after "Cambiar" ends the swap: no dish waits on this void.
+      setSwappingSent(null);
+      dropPending();
+      setVoidOut(true);
+      setVoiding(line);
+    },
+    [dropPending],
+  );
   // #1330: "Volver" while a send is still out waits for it; and a question that was up when the
   // last dish went out is never left asking about "0 platillos": the screen leaves instead.
   const [leaveAfter, setLeaveAfter] = useState(false);
@@ -718,7 +732,8 @@ export function OrderScreen({
               : { mode: 'face' as const }),
           });
         } else {
-          setPendingSwap({ item, chosen: { options } });
+          dropPending();
+          pendingSwap.current = { item, chosen: { options } };
           setVoidOut(true);
           setVoiding(old);
         }
@@ -1412,6 +1427,7 @@ export function OrderScreen({
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={(line: OrderLine) => {
+            dropPending();
             setVoidOut(false);
             setVoiding(line);
           }}
@@ -1654,23 +1670,23 @@ export function OrderScreen({
           onClose={() => {
             // #1903: no void, no new dish: the old one stays on the bill with its red band, so
             // the table is never charged for both.
-            pendingSwap?.chosen.priceApproval?.keys.proofKey.fill(0);
-            setPendingSwap(null);
+            dropPending();
             setVoiding(null);
             setVoidOut(false);
           }}
           onConfirm={async (input) => {
             // A refused void rejects here: the sheet says why and stays, the new dish waits.
             await actions.voidSent(voiding, input);
-            if (pendingSwap !== null) {
+            const swap = pendingSwap.current;
+            pendingSwap.current = null;
+            if (swap !== null) {
               // #1903: the new dish goes where the old one was (its seat, its check).
               actions.add(
-                pendingSwap.item,
-                sentReplacement(voiding, pendingSwap.item, pendingSwap.chosen, input.qty),
+                swap.item,
+                sentReplacement(voiding, swap.item, swap.chosen, input.qty),
                 false,
               );
             }
-            setPendingSwap(null);
             setVoiding(null);
             setVoidOut(false);
           }}
@@ -1734,7 +1750,8 @@ export function OrderScreen({
             actions.swap(chosen.swap, chosen.item, choice);
           } else if (chosen.replacesSent !== undefined) {
             // #1903: the old dish's void sheet first; the new one is added once the void stands.
-            setPendingSwap({ item: chosen.item, chosen: choice });
+            dropPending();
+            pendingSwap.current = { item: chosen.item, chosen: choice };
             setVoidOut(true);
             setVoiding(chosen.replacesSent);
           } else if (chosen.editing === undefined) {
