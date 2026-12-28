@@ -684,6 +684,12 @@ and each table's due, calls their cobros "Cobros a cuenta de mesas abiertas", ta
 "Venta neta" and adds up its rows in **CUADRE DE COBROS** to "Total cobrado neto". Entry in
 `docs/decisions/pos-sync.md` ("The corte names the tables still open").
 
+Note, proposed (#1776 "caja-reloj-servidor", 2026-12-27, recommended default): the movement rows
+read their time on the same clock and zone as the opening line (the server's, the location's), and
+a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
+m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
+clock").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO

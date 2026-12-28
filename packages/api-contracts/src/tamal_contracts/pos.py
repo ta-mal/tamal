@@ -1758,7 +1758,7 @@ class MovedSale(Model):
 
 
 class OpenOrder(Model):
-    """Since v0.192.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+    """Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
     shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
     the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
     `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
@@ -2135,7 +2135,7 @@ class ShiftReport(Model):
     )
     paid_on_open_orders: NonNegativeCents = Field(
         default=0,
-        description="Since v0.192.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
+        description="Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
         "order was open at the corte's cut (`OpenOrder`): a table paid in part, "
         'by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the '
         'rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes".',
@@ -2143,16 +2143,16 @@ class ShiftReport(Model):
     open_orders: list[OpenOrder] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.192.0 (#1822, proposed): the location's orders open at the "
+        description="Since v0.205.0 (#1822, proposed): the location's orders open at the "
         "corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, "
         "the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
     )
     open_orders_count: CountOrZero = Field(
         default=0,
-        description="Since v0.192.0 (#1822): how many such orders, listed or not.",
+        description="Since v0.205.0 (#1822): how many such orders, listed or not.",
     )
     open_orders_due: NonNegativeCents = Field(
         default=0,
-        description="Since v0.192.0 (#1822): the `due` of every such order, listed or not: "
+        description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
         "what is still to charge. In no sum of the money.",
     )

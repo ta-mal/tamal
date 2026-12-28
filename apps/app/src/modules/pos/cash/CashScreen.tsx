@@ -27,7 +27,13 @@ import { LeftHandIns } from './LeftHandIns';
 import { SafeDropSheet } from './SafeDropSheet';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
-import { OpenedLine, StaffTodayRow, StaleShiftNotice, useShiftDay } from './ShiftHead';
+import {
+  OpenedLine,
+  StaffTodayRow,
+  StaleShiftNotice,
+  useCajaStamps,
+  useShiftDay,
+} from './ShiftHead';
 import { OpenTablesAsk, readOpenTables } from './OpenTablesAsk';
 import { Ledger } from './Ledger';
 import type { Authority } from '../../../pin/authority';
@@ -143,6 +149,8 @@ export function CashScreen() {
   // #1770 (proposed, "caja-de-ayer"): the open drawer's business day against today's, on the
   // server's clock; read here, before any early return, and again every minute
   const day = useShiftDay(desk?.shift ?? null, desk?.location ?? null);
+  // #1776: the ledger's times (and the opening's with no day) on the same clock and zone
+  const stampOf = useCajaStamps(desk?.location ?? null);
   const recountable = (shift: Shift | null) =>
     shift !== null &&
     pos !== null &&
@@ -271,6 +279,7 @@ export function CashScreen() {
             staffNames={desk.staffNames}
             permissions={pos?.permissions ?? []}
             day={day}
+            stampOf={stampOf}
           />
           <StaffTodayRow />
         </div>
@@ -357,6 +366,7 @@ export function CashScreen() {
       <TipsReversed rows={desk.tipsReversed} />
       <Ledger
         desk={desk}
+        stampOf={stampOf}
         hidden={hiddenDropAmounts(desk.movements, pos?.staffId ?? null, pos?.permissions ?? [])}
         labelOf={labelOf}
         onCorrect={(movement) => {
