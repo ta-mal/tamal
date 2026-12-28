@@ -35,7 +35,8 @@ function Stamp({ stamp }: { stamp: CajaStamp | null }) {
 
 /** The drawer's cash movements, oldest first, each with its "Corregir" where it has one. */
 export function Ledger(props: {
-  desk: Pick<CashDesk, 'movements' | 'receivedTwice' | 'refused' | 'staffNames'>;
+  desk: Pick<CashDesk, 'movements' | 'receivedTwice' | 'refused' | 'staffNames'> &
+    Partial<Pick<CashDesk, 'changeFixes'>>;
   labelOf: (code: string) => string;
   onCorrect: (movement: CashMovement) => void;
   /** #1508: "Quitar de este cajón" on a receipt another drawer also took: one tap. */
@@ -52,6 +53,7 @@ export function Ledger(props: {
   stampOf?: (iso: string) => CajaStamp | null;
 }) {
   const { movements, receivedTwice, refused, staffNames } = props.desk;
+  const changeFixes = props.desk.changeFixes ?? [];
   const stampOf = props.stampOf ?? ((iso: string) => ({ date: null, time: time(iso) }));
   const hidden = props.hidden ?? new Set<string>();
   // #1760: read as the drawer's sum reads them: from the movements the server did not refuse
@@ -80,10 +82,27 @@ export function Ledger(props: {
   return (
     <div className="cash-ledger">
       <h3>{T.inDrawer}</h3>
-      {movements.length === 0 ? (
+      {movements.length === 0 && changeFixes.length === 0 ? (
         <p className="cash-note">{T.noMovements}</p>
       ) : (
         <ul>
+          {/* #1810 (proposed, "corregir-cambio"): the change corrections that count in this
+              drawer, one row each, with what they moved (a cashier knows it: she typed it) */}
+          {changeFixes.map((f) => (
+            <li key={f.eventId} className="cash-row cash-correction" data-testid="cash-fix-row">
+              <span className="cash-time">
+                <Stamp stamp={stampOf(f.at)} />
+              </span>
+              <span className="cash-what">
+                {S.pos.changeFix.ledger(
+                  f.folio,
+                  `${f.difference > 0 ? '+' : ''}${formatCentavos(f.difference)}`,
+                )}
+              </span>
+              <span />
+              <span />
+            </li>
+          ))}
           {movements.map((m) => (
             <li key={m.id} className={`cash-row cash-${m.kind}`} data-testid="cash-row">
               <span className="cash-time">

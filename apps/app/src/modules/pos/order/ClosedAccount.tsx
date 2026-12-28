@@ -1,4 +1,4 @@
-import { hasPermission, type Order, type OrderLine } from '@tamal/api-client';
+import { hasPermission, type Order, type OrderLine, type Payment } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
 import { freeReason } from '../../../local/closeAtZero';
@@ -35,6 +35,7 @@ export function ClosedAccount({
   weightItems,
   onRemake,
   onRefund,
+  onFixChange,
   onReopen,
   discountReasons = {},
 }: {
@@ -47,6 +48,8 @@ export function ClosedAccount({
   onRemake?: (line: OrderLine) => void;
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
+  /** #1810: "Corregir cambio" on a cash payment (a person who may take payments). Left out: none. */
+  onFixChange?: ((payment: Payment) => void) | undefined;
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
@@ -199,7 +202,12 @@ export function ClosedAccount({
               </>
             )}
           </dl>
-          <PaymentsStrip order={order} names={names} detail />
+          <PaymentsStrip
+            order={order}
+            names={names}
+            detail
+            onFixChange={mayReprint ? onFixChange : undefined}
+          />
         </div>
       </div>
       {note !== null && (
