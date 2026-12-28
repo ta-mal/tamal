@@ -11,7 +11,7 @@ import { paper } from './strings';
  * courtesies too, so they close its list as one line), then each discount that is not a dish's
  * courtesy: the bill and table, the dish or the whole bill, the value, the amount, the reason,
  * who gave it and when, who allowed it. A person the report cannot name prints `?`, never a
- * missing line. Nothing on a report from before v0.226.0 (no lists).
+ * missing line. Nothing on a report from before v0.231.0 (no lists).
  */
 
 const UNKNOWN = '?';

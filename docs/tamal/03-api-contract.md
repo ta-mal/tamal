@@ -1,11 +1,20 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.226.0** (`API_VERSION` 0.226.0; v0.226.0, 2026-12-28, #1800, proposed,
+Date: 2026-12-02. Status: **proposed, v0.231.0** (`API_VERSION` 0.231.0; v0.231.0, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
 on the corte"); no migration; minimum app unchanged (0.30.0); 0.190.0 (#1806) is on main and open PRs claim 0.190.0 to
-0.225.0, so this takes 0.226.0 (it was 0.196.0);
-v0.211.0, 2026-12-27, #1851, proposed, recommended
+0.230.0, so this takes 0.231.0 (it was 0.196.0);
+v0.222.0, 2026-12-27, #1775, proposed, recommended
+default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
+`change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
+together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
+it in the kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish
+only when it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration
+`20261229000000_pos_table_allergy.sql`; minimum app 0.41.0 (an older Cocina would show a marked table's dishes with no
+allergy; 0.36.0 is #1857's; open PRs claim up to 0.40.0); 0.211.0 (#1857) is on main and open PRs claim versions up to
+0.221.0, so this takes 0.222.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0, 0.191.0, 0.200.0, 0.207.0, 0.210.0 and
+0.217.0); v0.211.0, 2026-12-27, #1851, proposed, recommended
 default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
 `dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
 change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
@@ -2930,7 +2939,7 @@ an order discount), and `courtesies` sums those (case `courtesy_units`). A dish 
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
 
-**Discounts on the corte** (since v0.226.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+**Discounts on the corte** (since v0.231.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
 every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
 each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
 and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their
@@ -2960,6 +2969,22 @@ Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
+
+**An allergy for the whole table** (since v0.222.0, #1775, proposed, recommended default, waiter loop
+r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
+`{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
+"Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
+stored and flagged `permission_missing` without it, never refused. It is added like any event (union by
+id) and nothing takes one off: the table's allergy is every such event of the order put together
+(`tamal_pos_core.table_allergy`: allergens in `Allergen` order then unknown codes, words once each case
+aside, events by instant to the millisecond then id; the tablets read the same vectors,
+`packages/pos-core/tests/vectors/table_allergy.json`), each one counting, a flagged or `unproven` one
+included. Every dish of the order, sent before the mark or after and a remake, shows it on Cocina and on
+the kitchen paper. On such an order an `allergy_checked` also lists `data.table_allergy_ids`, the marks the
+cook saw, and checks a line only when it names every `table_allergy` of the order (any case of a canonical
+id), so a later mark reads unchecked again in any order of arrival. Joining a bill into another adds one
+`table_allergy` on the bill that stays with the marks of the one that goes. Since the same version a
+dish's `other` with a note is shown by its note in the kitchen bar ("ALERGIA: CACAHUATE").
 
 **A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
 default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own

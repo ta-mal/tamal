@@ -140,6 +140,8 @@ export const ADMIN_ES = {
     you: 'Tú',
     withPin: 'Con PIN',
     noPin: 'Sin PIN',
+    // DECISION (proposed, recommended default, #1884, waiter loop r63): what "Sin PIN" means
+    noPinNote: 'No puede entrar a la tablet sin un PIN.',
     notYours: 'No puedes cambiar a esta persona: su rol o alguna de sus sucursales no es tuya.',
     edit: (name: string) => `Editar a ${name}`,
     setPinWord: 'Poner PIN',
