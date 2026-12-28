@@ -898,6 +898,8 @@ def build_refund_pin() -> str:
             "amount": 2_700 * n + n,
             "tip": [0, 750, 0][n - 1],
             "reason_code": ["no_llego", "calidad", None][n - 1],
+            # #1851: a part of a "Devolver toda la cuenta" signs its id too
+            "whole_bill_id": [None, None, str(_id(10, n))][n - 1],
             "at": at.isoformat(),
             "at_ms": pin.instant_ms(at),
         }
@@ -914,6 +916,9 @@ def build_refund_pin() -> str:
             amount=fields["amount"],
             tip=fields["tip"],
             reason_code=fields["reason_code"],
+            whole_bill_id=None
+            if fields["whole_bill_id"] is None
+            else UUID(fields["whole_bill_id"]),
         )
         cases.append(
             {
@@ -930,8 +935,9 @@ def build_refund_pin() -> str:
         "manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, "
         "the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each "
         "`line_id:qty` with the quantity in its shortest form, joined by commas, in the "
-        "event's order) and the reason (`-` for none), joined by line feeds. proof = "
-        "HMAC-SHA-256(proof_key, message), base64.",
+        "event's order) and the reason (`-` for none), joined by line feeds; #1851 (v0.199.0): "
+        "a part of a whole-bill refund (`whole_bill_id`, null for none) adds its id on one more "
+        "line. proof = HMAC-SHA-256(proof_key, message), base64.",
         "cases": cases,
     }
     return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"

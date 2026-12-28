@@ -1,5 +1,5 @@
 {
- "about": "#1689 (proposed, v0.165.0): the manager's PIN proof of a dish refunded on a closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each `line_id:qty` with the quantity in its shortest form, joined by commas, in the event's order) and the reason (`-` for none), joined by line feeds. proof = HMAC-SHA-256(proof_key, message), base64.",
+ "about": "#1689 (proposed, v0.165.0): the manager's PIN proof of a dish refunded on a closed bill (`dish_refunded`) signs its money: 'tamal/pin-authorization/v4', the manager, the device, 'dish_refund', the event, its `at` in ms, the order, the cycle, the payment, the drawer (`shift_id`), the amount, the tip, the dishes (each `line_id:qty` with the quantity in its shortest form, joined by commas, in the event's order) and the reason (`-` for none), joined by line feeds; #1851 (v0.199.0): a part of a whole-bill refund (`whole_bill_id`, null for none) adds its id on one more line. proof = HMAC-SHA-256(proof_key, message), base64.",
  "cases": [
   {
    "pin": "4821",
@@ -20,6 +20,7 @@
    "amount": 2701,
    "tip": 0,
    "reason_code": "no_llego",
+   "whole_bill_id": null,
    "at": "2026-12-01T14:01:00.321000-06:00",
    "at_ms": 1796155260321,
    "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ndish_refund\n00000000-0000-0000-0000-000000000fa1\n1796155260321\n00000000-0000-0000-0000-0000000003e9\n0\n00000000-0000-0000-0000-000000001771\n00000000-0000-0000-0000-000000002329\n2701\n0\n00000000-0000-0000-0000-0000000007d1:1\nno_llego",
@@ -48,6 +49,7 @@
    "amount": 5402,
    "tip": 750,
    "reason_code": "calidad",
+   "whole_bill_id": null,
    "at": "2026-12-01T14:02:00.642000-06:00",
    "at_ms": 1796155320642,
    "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ndish_refund\n00000000-0000-0000-0000-000000000fa2\n1796155320642\n00000000-0000-0000-0000-0000000003ea\n1\n00000000-0000-0000-0000-000000001772\n00000000-0000-0000-0000-00000000232a\n5402\n750\n00000000-0000-0000-0000-0000000007d2:1,00000000-0000-0000-0000-000000000bba:0.25\ncalidad",
@@ -72,10 +74,11 @@
    "amount": 8103,
    "tip": 0,
    "reason_code": null,
+   "whole_bill_id": "00000000-0000-0000-0000-000000002713",
    "at": "2026-12-01T14:03:00.963000-06:00",
    "at_ms": 1796155380963,
-   "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ndish_refund\n00000000-0000-0000-0000-000000000fa3\n1796155380963\n00000000-0000-0000-0000-0000000003eb\n2\n00000000-0000-0000-0000-000000001773\n00000000-0000-0000-0000-00000000232b\n8103\n0\n00000000-0000-0000-0000-000000000bbb:12\n-",
-   "proof": "Ei1loQZ02nj85Hd9PUUbNiBIlmHfe+Syl93GmOeiTtU="
+   "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ndish_refund\n00000000-0000-0000-0000-000000000fa3\n1796155380963\n00000000-0000-0000-0000-0000000003eb\n2\n00000000-0000-0000-0000-000000001773\n00000000-0000-0000-0000-00000000232b\n8103\n0\n00000000-0000-0000-0000-000000000bbb:12\n-\n00000000-0000-0000-0000-000000002713",
+   "proof": "qcSG4aWCmiu5dmqjujmQWHyo5a7mgpVAFD9bOWJ0/r0="
   }
  ]
 }
