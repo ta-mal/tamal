@@ -434,11 +434,11 @@ async function heldThenFired(page: Page, size: { width: number; height: number }
     expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
     // The bar's buttons share one row (the name may take a row of its own under them): their
     // middles within a few px (a second row would be 40 px or more below).
-    // #1775: "Alergia" on a 1024 px tablet is one of them, so the name's row stays as tall as the
-    // name and the menu keeps its two rows of dishes; a phone's row has no room for it, and there
-    // it ends the name's row.
+    // #1775: "Alergia" on a 1024 px tablet (1020 px and up) is one of them, so the name's row
+    // stays as tall as the name and the menu keeps its two rows of dishes; a phone's row has no
+    // room for it, and there it ends the name's row.
     await expect(page.locator('.pos-order-head > .pos-table-allergy')).toBeVisible();
-    const onTablet = size.width >= 1000;
+    const onTablet = size.width >= 1020;
     const place = await page.locator('.pos-order-head').evaluate((head, tabletBar) => {
       const box = (selector: string) => head.querySelector(selector)?.getBoundingClientRect();
       const [bar, button, name, back] = [
