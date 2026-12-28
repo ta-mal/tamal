@@ -139,6 +139,24 @@ def test_a_whole_bill_refund_on_two_payments_gives_each_dish_back_once() -> None
     assert total.dish_refunds == 8500  # the dishes' worth once, not 17000
     assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales == 11000
 
+    # parts naming 1 of the 2 Cocas ($30.00), $20.00 and $10.00 on the two payments: 1 back, not 2
+    one = []
+    for k, (pay, amount) in enumerate(zip(paid.payments, (2000, 1000), strict=True)):
+        data = p.DishRefundData(
+            payment_id=pay.id, shift_id=pay.shift_id, items=[p.RefundItem(line_id=coca, qty=D(1))],
+            amount=amount, tip=0, cycle=paid.reopen_count, whole_bill_id=uid(8, 2),
+        ).model_dump(mode="json")  # fmt: skip
+        ev = event(160 + k, "dish_refunded", t=60, authorized_by=MANAGER)
+        one.append(ev.model_copy(update={"data": data}))
+    partial = paid.model_copy(update={"events": [*paid.events, *one]})
+    assert not any(r.over for r in standing_refunds(partial))
+    rows, total = _items([partial])
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [
+        (str(ITEMS[1]), D("1"), 3000),
+        (str(ITEMS[2]), D("1"), 2500),
+    ]
+    assert total.dish_refunds == 3000
+
 
 def test_voided_courtesy_and_open_units_are_out() -> None:
     voided = line(1, 5000, "1", item=0).model_copy(update={"void": void(5)})
