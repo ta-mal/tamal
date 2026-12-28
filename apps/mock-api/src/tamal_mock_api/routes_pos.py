@@ -68,7 +68,10 @@ def _caller(auth: DeviceAuth, request: Request) -> Caller:
     """The device behind the request: the one the token names, or the demo device. #1764: with
     the request's `X-Mock-Scope`, whose team (`roster.py`) it sees."""
     found = DEVICES.caller(auth.credentials if auth else None)
-    return replace(found, scope=request.headers.get("x-mock-scope"))
+    scope = request.headers.get("x-mock-scope")
+    if found.paired:
+        DEVICES.device_scopes[found.device.id] = scope  # #1927: the test's tablets list
+    return replace(found, scope=scope)
 
 
 def _numbers(version: str) -> tuple[int, ...]:
@@ -158,7 +161,14 @@ def pull_pos_changes(
     `cursor` is where the page ends: nothing after it was sent, nothing before it is sent
     again. Since v0.47.0 (#870) send `outbox_count` and `outbox_oldest_at` on every pull: the
     guest checkout's freshness gate reads them (section 9)."""
-    note_outbox(caller.device.id, outbox_count)
+    # #1927: every device's latest report, for a manager's list of the tablets ("1 sin subir";
+    # a pull that says nothing is unknown, as on the real server)
+    DEVICES.outbox[caller.device.id] = (outbox_count, _now())
+    # Mock only: since #1927 every tablet reports its outbox, and browser tests share one mock,
+    # so a test tablet that keeps its sales would close the guest checkout's gate for every other
+    # test. The mock's gate hears the demo device (no token) alone, as its own tests use it.
+    if not caller.paired:
+        note_outbox(caller.device.id, outbox_count)
     # #1764: with the team's changes, each person's verifier made for this device
     page = STATE.pull(cursor, limit, verifier_key=caller.verifier_key, scope=caller.scope)
     return PullResponse(
@@ -231,6 +241,8 @@ def push_pos_changes(
             )
         if before is not None:
             return before[1]
+    # #1927: as the real server (`app.pos_push_begin`), no report stands after a push begins
+    DEVICES.outbox.pop(caller.device.id, None)
     now = _now()
     # Who did what is checked for a device the mock paired; the demo device is taken at its
     # word (the device the push names, no PIN proofs), so an app that has no pairing yet can

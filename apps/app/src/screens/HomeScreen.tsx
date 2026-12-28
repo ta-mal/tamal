@@ -20,6 +20,8 @@ import { LeaveButton } from './LeaveButton';
 import { Navigation } from '../shell/Navigation';
 import { goTo } from '../shell/reselect';
 import { SyncNote } from '../shell/SyncNote';
+import type { TabletsSource } from '../shell/TabletsPanel';
+import { maySeeTablets } from '../local/tablets';
 import { useDestination } from '../shell/useDestination';
 import { ROLE_ES, S } from '../strings';
 import { Shell } from '../ui/Shell';
@@ -230,6 +232,16 @@ export function HomeScreen({
     }),
     [api, tokens, onLock, onDeviceError, paired.location, answered, permissions],
   );
+  // #1927 (proposed, "tablets-al-dia"): a manager's tap on the sync chip shows every tablet of
+  // the location. Only by the server's word for this session, and not while the clock is off
+  // (no token would come).
+  const tablets = useMemo<TabletsSource | null>(
+    () =>
+      clockOff === null && maySeeTablets(erp.permissions)
+        ? { load: () => erp.api.call('getLocationTablets', { path: { id: erp.location.id } }) }
+        : null,
+    [clockOff, erp],
+  );
 
   return (
     <Shell
@@ -266,7 +278,7 @@ export function HomeScreen({
         <p className="lead">{S.home.where(ROLE_ES[person.role], paired.location.name)}</p>
         <div className="greeting-notes">
           <ConnectionNote tablet />
-          <SyncNote />
+          <SyncNote tablets={tablets} />
         </div>
       </header>
       <ClockNote offsetMs={clockOff} />

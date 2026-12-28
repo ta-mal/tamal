@@ -830,7 +830,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 
 | State | Where | What it looks like | What the person can do |
 |---|---|---|---|
-| **Al día** | header chip | green dot + "Al día" | nothing to do |
+| **Al día** | header chip | green dot + "Al día" | nothing to do; a manager's tap lists every tablet of the location: "Todas las tablets al día" or "1 tablet sin subir ventas", each "Al día" or "Sin conexión desde 18:40" with "2 sin subir" (#1927, proposed, "tablets-al-dia") |
 | **Sincronizando** | header chip | spinner + "Sincronizando 3" | nothing; it clears by itself |
 | **Sin internet** | header chip, yellow (tablet and phone) | "Sin internet · se guarda aquí" | keep selling; tapping the chip explains: sales are kept on this device and go up when it reconnects; other devices do not see new orders until then |
 | **Sin internet for 10 min+** | a quiet line on Mesas | "3 pedidos esperan internet. Se guardan en este equipo." | tell the manager if it lasts |

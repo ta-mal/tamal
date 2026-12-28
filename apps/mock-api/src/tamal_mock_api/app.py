@@ -35,6 +35,7 @@ from tamal_mock_api import (
     routes_qr_office,
     routes_qr_pay,
     routes_staff_today,
+    routes_tablets,
     sales_review,
 )
 from tamal_mock_api.devices import DEVICES, is_pin_token
@@ -273,6 +274,7 @@ app.add_middleware(
 app.include_router(routes_core.public)
 app.include_router(routes_core.router)
 app.include_router(routes_staff_today.router)  # #1736: a manager's "Hoy trabajan"
+app.include_router(routes_tablets.router)  # #1927: a manager's "¿todo al día?" of every tablet
 app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
 app.include_router(routes_pos.mock)

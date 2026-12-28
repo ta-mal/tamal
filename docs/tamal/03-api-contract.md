@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.223.0** (`API_VERSION` 0.223.0; v0.223.0, 2026-12-28, #1830, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.241.0** (`API_VERSION` 0.241.0; v0.241.0, 2026-12-28, #1927, proposed, recommended
+default "tablets-al-dia" (waiter loop r77): additive `GET /v1/locations/{id}/tablets` (`TabletStatus`, `TabletStatusList`,
+module `tamal_contracts.tablets`), how every paired device of the location is (name, `connected` by the server's clock,
+`last_seen_at`, `unsent` from its latest pull's `outbox_count`), answered only to who may reopen (`pos.reopen`), see "How the
+location's tablets are"; the app now sends `outbox_count` and `outbox_oldest_at` on every pull, as section 9 asks; no
+migration; minimum app unchanged; HEADS-UP: 0.223.0 is on main and open PRs claim up to 0.240.0 (#1926), so this takes 0.241.0;
+v0.223.0, 2026-12-28, #1830, proposed, recommended
 default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
 stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
 flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
@@ -1060,6 +1066,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | DELETE | `/v1/staff/{id}` | Archive a staff member | `staff.manage` |
 | PUT | `/v1/staff/{id}/pin` | Set a person's PIN | `staff.manage` |
 | GET | `/v1/locations/{id}/staff-today` | Who works today at a location (v0.169.0, #1736) | `pos.reopen` |
+| GET | `/v1/locations/{id}/tablets` | How the location's tablets are (v0.241.0, #1927) | `pos.reopen` |
 
 **Who works today** (v0.169.0, #1736, proposed, recommended default "caja-con-fondo"). A manager's
 Caja says "Hoy trabajan: Ana, Beto, Chuy". `GET /v1/locations/{id}/staff-today` lists every person
@@ -1070,6 +1077,24 @@ Only someone who may reopen (`pos.reopen`: owner, admin, manager) is told, with 
 a PIN session's token (`tamal_pos_core.staff_today.may_see_staff_today`, vectors
 `staff_today.json`); anyone else is `403` before the location is read, a location not the caller's
 is `404`. It names people, never money: an open shift's figures stay `pos.reopen`'s (5.5, #1666).
+
+**How the location's tablets are** (v0.241.0, #1927, proposed, recommended default "tablets-al-dia").
+At closing a manager asks "¿todo al día?" of every tablet, not only the one in her hand.
+`GET /v1/locations/{id}/tablets` lists every paired device of the location (an un-paired one is left
+out), by name, at most `TABLETS_MAX` (100): `connected` when the server heard from it within
+`connected_within_seconds` (180) of `server_time`, by the server's clock; `last_seen_at`
+(`pos_device.last_seen_at`, written at most once a minute); `unsent`, what its latest pull said it had
+not sent (`outbox_count`, section 9), null when no pull said it since its pairing or since its last push
+began (the push empties the report); `this_device` for the device of the caller's PIN session. Only
+someone who may reopen is told, with their own account or a PIN session's token
+(`tamal_pos_core.tablets.may_see_tablets`); anyone else is `403` before the location is read, a location
+not the caller's is `404`, a device token is `401`. It names devices, never tokens, salts, ids, folio
+prefixes, people or money; the rows are read as the backend after those checks, since `pos_device`'s
+policy asks `devices.manage`, which a PIN session never holds. The tablet sends `outbox_count` (the
+orders, shifts and cash movements of the location still on their way; a refused one is not) and
+`outbox_oldest_at` (when some wait) on every pull since this version. The mock keeps every device's
+report for this list, but its guest checkout gate hears only the demo device's (browser tests share one
+mock); the real gate is unchanged.
 
 **Settings**
 

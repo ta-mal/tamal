@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.223.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.241.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -228,6 +228,7 @@ import type {
   TableCreate,
   TablePayToken,
   TableUpdate,
+  TabletStatusList,
   TenantSettings,
   TenantSettingsUpdate,
   UpsertRecipeHeaders,
@@ -1806,6 +1807,32 @@ export const operations = {
     route: 'GET /v1/locations/:id',
     tag: 'settings',
     tags: ['Settings'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getLocationTablets: {
+    operationId: 'get_location_tablets',
+    operationName: 'getLocationTablets',
+    method: 'GET',
+    path: '/v1/locations/{id}/tablets',
+    url: '/v1/locations/{id}/tablets',
+    route: 'GET /v1/locations/:id/tablets',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
     pathParams: [
       {
         name: 'id',
@@ -4877,6 +4904,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Location;
+    error: ErrorResponse;
+  };
+  getLocationTablets: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: TabletStatusList;
     error: ErrorResponse;
   };
   getLosses: {
