@@ -1,4 +1,4 @@
-"""#1810 (contract v0.189.0, proposed, recommended default "corregir-cambio"), in the database.
+"""#1810 (contract v0.197.0, proposed, recommended default "corregir-cambio"), in the database.
 
 "Corregir cambio" on a paid cash sale is a `change_corrected` event pushed like any other fact.
 Mariana (the cashier) sells a $45.00 beer paid with $100.00 ($55.00 change due) and gives $5.00:
@@ -9,7 +9,7 @@ Mariana (the cashier) sells a $45.00 beer paid with $100.00 ($55.00 change due) 
   `permission_missing` and counts nowhere, whatever the tablet's clock says; a manager's PIN
   (`pos.reopen`, proven) corrects it after the corte;
 - another cashier's, without a PIN, is marked the same way.
-Fixed clocks (`push_rig.at`); the migration is 20261227220000.
+Fixed clocks (`push_rig.at`); the migration is 20261228110000.
 """
 
 from typing import Any

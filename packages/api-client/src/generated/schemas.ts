@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.189.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.197.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -389,7 +389,7 @@ export interface CategoryAmount {
 }
 
 /**
- * Since v0.189.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+ * Since v0.197.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
  * payment in this drawer, printed under "Cambio corregido".
  */
 export interface ChangeFix {
@@ -4176,16 +4176,16 @@ export interface ShiftReport {
   cash_movements: CashMovement[];
   cashier_name: string;
   /**
-   * Since v0.189.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
+   * Since v0.197.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
    * @maxItems 50
    */
   change_fix_items?: ChangeFix[];
   /**
-   * Since v0.189.0 (#1810): how many corrections beyond the 50 are left out.
+   * Since v0.197.0 (#1810): how many corrections beyond the 50 are left out.
    * @minimum 0
    */
   change_fix_items_omitted?: number;
-  /** Since v0.189.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
+  /** Since v0.197.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
   change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;

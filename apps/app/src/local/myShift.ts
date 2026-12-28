@@ -18,6 +18,7 @@ import { onServerClock } from './serverClock';
 import { qrInReviewIds } from './shiftReport';
 import { waiterAt, waiterTipsOf } from './tipPayout';
 import { handOverEnds, holderAtClose, salesByWaiter } from './waiterSales';
+import { type HandedAway, handedAway } from './handedAway';
 
 /**
  * "Mi turno" (#1245, design 08 section 5.9: "my sales today, my tips by method"): one waiter's
@@ -57,6 +58,13 @@ export interface OpenTable {
   owed: Centavos;
   /** Part of it is paid already. */
   partPaid: boolean;
+  /**
+   * #1806 review round 1: she holds it by the hand-overs the server counts (no hand-over it marked
+   * gave it to her), so her "Cambiar mesero" moves its next tips (`handOverTipRule`).
+   */
+  confirmed: boolean;
+  /** #1806: the name of who keeps its next tips by the counted hand-overs (null: unknown). */
+  keeper: string | null;
 }
 
 /**
@@ -91,6 +99,11 @@ export interface MyShift {
   billsPaid: number;
   /** #1640: the paid bills she sold part of with someone else, oldest first. */
   handedBills: HandedBill[];
+  /**
+   * #1806 (proposed, "propina-quien-cobra"): today's tables she handed on that someone else holds
+   * now, with that person's name (`to`, null when the device does not know it): "propina: Pepe".
+   */
+  handedAway: (Omit<HandedAway, 'holder'> & { to: string | null })[];
   /** Different tables the waiter had today, open or paid. */
   tablesServed: number;
   tips: Centavos;
@@ -205,6 +218,14 @@ export function myShiftOf(input: MyShiftInput): MyShift {
   const mine = here.filter((o) => o.assigned_to === staffId);
   const inReview = qrInReviewIds(here);
 
+  // #1806: whether her "Cambiar mesero" moves the next tips, and who keeps them when it does not
+  const keeperOf = (o: Order) => {
+    const holder = holderAtClose(o);
+    return {
+      confirmed: holder === staffId,
+      keeper: holder === null ? null : (input.staffNames?.get(holder) ?? null),
+    };
+  };
   const openOrders = mine
     .filter((o) => o.status === 'open' && o.merged_into_order_id == null)
     .sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at) || (a.id < b.id ? -1 : 1));
@@ -219,6 +240,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     total: o.totals.total,
     owed: (amountLeft(o) ?? Math.max(0, o.totals.due)) as Centavos,
     partPaid: o.totals.paid > 0,
+    ...keeperOf(o),
   }));
 
   // #1507: her day, whatever shift took it (a closed one included)
@@ -258,6 +280,11 @@ export function myShiftOf(input: MyShiftInput): MyShift {
         other: other === null ? null : (input.staffNames?.get(other) ?? null),
       };
     });
+  // #1806: the tables she handed on today, and who collects their tips from now on
+  const away = handedAway(here.filter(ofToday), staffId).map(({ holder, ...row }) => ({
+    ...row,
+    to: holder === null ? null : (input.staffNames?.get(holder) ?? null),
+  }));
   // The tips of the payments this person took on today's orders, whoever holds the table now.
   const tipped = here
     .filter(ofToday)
@@ -341,6 +368,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     sales,
     billsPaid: sold.length,
     handedBills,
+    handedAway: away,
     tablesServed: tables.size,
     tips: tipsTotal,
     tipsByMethod,

@@ -29,6 +29,12 @@ export interface HandAllDeps {
   setFailure: (text: string | null) => void;
   /** Closes the table's actions. */
   close: () => void;
+  /**
+   * #1806 review round 1: whether handing `order` to `to` moves its next tips
+   * (`handOverTipRule.handOverCounts`), read before the hand-over; the toast says so. Default:
+   * every one counts.
+   */
+  counts?: (order: Order, to: string) => boolean;
 }
 
 /**
@@ -46,12 +52,16 @@ export async function handOverAll(
   const handed: { id: string; before: string }[] = [];
   let failed: unknown = null;
   let failures = 0;
+  // #1806: every table that moved also moves its next tips (else the toast says a manager must)
+  let counted = true;
   for (const order of orders) {
     const now = deps.current().find((each) => each.id === order.id);
     if (now?.assigned_to !== order.assigned_to) continue;
+    const counts = deps.counts?.(now, staffId) ?? true;
     try {
       await deps.changeWaiter(order.id, staffId);
       handed.push({ id: order.id, before: order.assigned_to });
+      counted &&= counts;
     } catch (error: unknown) {
       failures += 1;
       failed ??= error;
@@ -66,7 +76,7 @@ export async function handOverAll(
     return;
   }
   deps.say({
-    text: D.handedAll(handed.length, name),
+    text: D.handedAll(handed.length, name, counted),
     undo: async () => {
       let back = 0;
       let left = 0;

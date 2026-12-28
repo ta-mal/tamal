@@ -15,6 +15,7 @@ import { type EmptyState, emptyStateFor } from '../shell/emptyState';
 import { ModuleView } from '../shell/ModuleView';
 import { LeaveButton } from './LeaveButton';
 import { Navigation } from '../shell/Navigation';
+import { goTo } from '../shell/reselect';
 import { SyncNote } from '../shell/SyncNote';
 import { useDestination } from '../shell/useDestination';
 import { ROLE_ES, S } from '../strings';
@@ -215,7 +216,16 @@ export function HomeScreen({
           }
         />
       }
-      nav={<Navigation destinations={destinations} current={current} onGo={go} />}
+      nav={
+        <Navigation
+          destinations={destinations}
+          current={current}
+          onGo={(key) => {
+            // #1806: the place already on screen takes its screen back to its start
+            goTo(key, current?.key ?? null, go);
+          }}
+        />
+      }
     >
       <header className="greeting">
         <h1 className="display">{S.home.hello(person.display_name)}</h1>

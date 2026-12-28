@@ -1,4 +1,4 @@
--- #1810: "Corregir cambio" (migrations/20261227220000_pos_change_corrected.sql): `change_corrected` is
+-- #1810: "Corregir cambio" (migrations/20261228110000_pos_change_corrected.sql): `change_corrected` is
 -- the last value of app.order_event_kind, right after kitchen_fired, where tamal_contracts.pos.OrderEventKind
 -- has it. The push storing one is apps/api/tests/pos/test_change_fix_db_1810.py. Rolled back.
 begin;

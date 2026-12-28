@@ -362,7 +362,7 @@ def change_fix_authorization_message(
     shift_id: UUID,
     change_given: int,
 ) -> bytes:
-    """#1810 (proposed, v0.189.0): what the proof of a manager's allowing a "Corregir cambio"
+    """#1810 (proposed, v0.197.0): what the proof of a manager's allowing a "Corregir cambio"
     (`change_corrected`) signs: this person allowed this event on this order, in this cycle
     (`data.cycle`), saying the guest got `change_given` (whole centavos) on this payment, of
     this drawer (`data.shift_id`), on the device that wrote it, at the event's `at`. So a proof

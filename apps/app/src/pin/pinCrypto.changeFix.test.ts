@@ -7,7 +7,7 @@ import {
 } from './pinCrypto';
 
 /**
- * #1810 (proposed, contract v0.189.0): the manager's PIN proof of a "Corregir cambio" signs the
+ * #1810 (proposed, contract v0.197.0): the manager's PIN proof of a "Corregir cambio" signs the
  * sale, the drawer and the change given (message v4), byte for byte as
  * `tamal_contracts.pin.change_fix_authorization_message` builds it.
  */

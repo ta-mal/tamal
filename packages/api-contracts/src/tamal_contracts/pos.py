@@ -695,7 +695,7 @@ class OrderEventKind(StrEnum):
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
     # again.
     kitchen_fired = "kitchen_fired"
-    # Since v0.189.0 (#1810, proposed, recommended default "corregir-cambio", waiter loop r46):
+    # Since v0.197.0 (#1810, proposed, recommended default "corregir-cambio", waiter loop r46):
     # "Corregir cambio" on a cash payment: the change the guest really got. `data` is
     # `ChangeFixData`. The payment is never rewritten: the correction is its own fact, added by
     # id. Per payment the one that counts is the latest by (`at`, id) of those that count
@@ -762,7 +762,7 @@ class DishRefundData(Model):
 
 
 class ChangeFixData(Model):
-    """Since v0.189.0 (#1810, proposed): the `data` of a `change_corrected` event."""
+    """Since v0.197.0 (#1810, proposed): the `data` of a `change_corrected` event."""
 
     payment_id: UUID = Field(description="The order's cash payment whose change is corrected.")
     shift_id: UUID = Field(
@@ -1678,7 +1678,7 @@ class DishRefund(Model):
 
 
 class ChangeFix(Model):
-    """Since v0.189.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+    """Since v0.197.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
     payment in this drawer, printed under "Cambio corregido"."""
 
     order_id: UUID
@@ -2015,7 +2015,7 @@ class ShiftReport(Model):
     )
     change_fixed: Cents = Field(
         default=0,
-        description='Since v0.189.0 (#1810, proposed, recommended default "corregir-cambio"): '
+        description='Since v0.197.0 (#1810, proposed, recommended default "corregir-cambio"): '
         "what the counted change corrections of this drawer's cash payments add to "
         "`expected_cash` (the sum of their `difference`; below 0 when guests got more change "
         'than the payments say). Printed "Cambio corregido".',
@@ -2023,14 +2023,14 @@ class ShiftReport(Model):
     change_fix_items: list[ChangeFix] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.189.0 (#1810): per cash payment of this drawer, the correction "
+        description="Since v0.197.0 (#1810): per cash payment of this drawer, the correction "
         "that counts, and every one the server marked (`counted` false), by `at` (then the "
         "event's id). At most 50: the marked ones first, then the biggest `difference` either "
         "way; `change_fix_items_omitted` counts the rest.",
     )
     change_fix_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.189.0 (#1810): how many corrections beyond the 50 are left out.",
+        description="Since v0.197.0 (#1810): how many corrections beyond the 50 are left out.",
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
