@@ -1,3 +1,4 @@
+import type { Order } from '@tamal/api-client';
 import { useCallback, useRef, useState } from 'react';
 import type { AddedNotice } from './AddedToast';
 
@@ -44,12 +45,13 @@ export function useAddedNotice(
 
   /**
    * The callback for a tap made now: it shows `notice(rowKey)` when its save lands, unless a
-   * dismissal came in between.
+   * dismissal came in between. #1737: `saved` is the order as saved, when the save tells it (the
+   * notice names the check the dish went on).
    */
-  const later = useCallback((notice: (rowKey: string) => AddedNotice) => {
+  const later = useCallback((notice: (rowKey: string, saved?: Order) => AddedNotice) => {
     const madeUnder = generation.current;
-    return (rowKey: string) => {
-      if (madeUnder === generation.current) setAdded(notice(rowKey));
+    return (rowKey: string, saved?: Order) => {
+      if (madeUnder === generation.current) setAdded(notice(rowKey, saved));
     };
   }, []);
 
