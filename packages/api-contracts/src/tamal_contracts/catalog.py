@@ -62,7 +62,7 @@ OFF_MENU_PIN_ABOVE = 30000
 `Location.off_menu_pin_above`, in centavos with IVA ($300.00 a unit)."""
 
 _OFF_MENU = (
-    'Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): the item a POS '
+    'Since v0.248.0 (#1930, proposed, recommended default "platillo-libre"): the item a POS '
     'rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the '
     "menu does not have). The app never shows it as a tile or a search result; it offers it from "
     "an empty search, with the name the waiter typed (the line's `name`), a typed price (the "

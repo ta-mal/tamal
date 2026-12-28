@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.246.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.248.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -480,7 +480,7 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): the item a POS rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the menu does not have). The app never shows it as a tile or a search result; it offers it from an empty search, with the name the waiter typed (the line's `name`), a typed price (the line's `price`, like `open_price`), a whole quantity and a station (the line's `station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises `price_changed` (never refused). The corte lists its lines apart (`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none is marked yet (#1937): always false there. */
+  /** Since v0.248.0 (#1930, proposed, recommended default "platillo-libre"): the item a POS rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the menu does not have). The app never shows it as a tile or a search result; it offers it from an empty search, with the name the waiter typed (the line's `name`), a typed price (the line's `price`, like `open_price`), a whole quantity and a station (the line's `station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises `price_changed` (never refused). The corte lists its lines apart (`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none is marked yet (#1937): always false there. */
   off_menu?: boolean;
   /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor `min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
@@ -1970,7 +1970,7 @@ export interface LineModifier {
  * server checks the proof like a void's. Set once with the line
  * and fixed like its price. `by` is the line's `created_by`.
  *
- * Since v0.246.0 (#1930, proposed): also a manager's allowance of a dish not on the menu
+ * Since v0.248.0 (#1930, proposed): also a manager's allowance of a dish not on the menu
  * (`MenuItem.off_menu`) above `Location.off_menu_pin_above` a unit, with the same message.
  */
 export interface LinePriceApproval {
@@ -2035,7 +2035,7 @@ export interface Location {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven one is stored and raises `price_changed`. The same value everywhere until it is stored per location: 30000 ($300.00). */
+  /** Since v0.248.0 (#1930, proposed, recommended default "platillo-libre"): the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven one is stored and raises `price_changed`. The same value everywhere until it is stored per location: 30000 ($300.00). */
   off_menu_pin_above?: Centavos;
   /** The one-tap notes of the POS note sheet ('Sin cebolla'), in order. Up to 12, 1 to 40 characters, no comma. Empty: the app offers its starter list. */
   quick_notes?: string[];
@@ -2395,7 +2395,7 @@ export interface MovedSale {
 }
 
 /**
- * Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): a dish not on the
+ * Since v0.248.0 (#1930, proposed, recommended default "platillo-libre"): a dish not on the
  * menu the corte's sales sold (lines of the `MenuItem.off_menu` item that count: not voided,
  * not superseded), one row per name and unit price, so the owner sees what guests asked for
  * and can add it to the menu.
@@ -4304,12 +4304,12 @@ export interface ShiftReport {
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
   /**
-   * Since v0.246.0 (#1930, proposed): the dishes not on the menu the shift's sales sold, printed "Fuera de menú" with name, quantity and amount. One row per name and unit price, the biggest `amount` first, then the name. At most 50; `off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.
+   * Since v0.248.0 (#1930, proposed): the dishes not on the menu the shift's sales sold, printed "Fuera de menú" with name, quantity and amount. One row per name and unit price, the biggest `amount` first, then the name. At most 50; `off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.
    * @maxItems 50
    */
   off_menu_items?: OffMenuItem[];
   /**
-   * Since v0.246.0 (#1930): how many rows beyond the 50 listed are left out.
+   * Since v0.248.0 (#1930): how many rows beyond the 50 listed are left out.
    * @minimum 0
    */
   off_menu_items_omitted?: number;
