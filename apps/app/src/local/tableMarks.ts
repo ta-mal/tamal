@@ -81,12 +81,19 @@ export function serviceStands(held: ServiceFact | null, incoming: ServiceFact): 
  * trimmed, runs of white space as one space; none when nothing is left.
  */
 export function cleanName(raw: string | null | undefined): string | null {
-  const clean = (raw ?? '')
-    .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, (c) => (/\s/.test(c) ? ' ' : ''))
-    .replace(/\s+/g, ' ')
-    .trim();
+  const kept = Array.from(raw ?? '', (c) => (PY_SPACE.has(c) ? ' ' : UNPRINTABLE.test(c) ? '' : c));
+  const clean = kept.join('').replace(/ +/g, ' ').trim();
   return clean === '' ? null : clean;
 }
+
+/** Python's `str.isspace()`: what the server turns into one space. */
+const PY_SPACE: ReadonlySet<string> = new Set(
+  '9 a b c d 1c 1d 1e 1f 20 85 a0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200a 2028 2029 202f 205f 3000'
+    .split(' ')
+    .map((hex) => String.fromCodePoint(parseInt(hex, 16))),
+);
+/** What Python's `str.isprintable()` refuses (every other kind of space is in `PY_SPACE`). */
+const UNPRINTABLE = /[\p{C}\p{Z}]/u;
 
 /** The one call a mark makes: the app's client with the tablet's device token. */
 export type TableMarkCall = (tableId: string, body: TableMarkRequest) => Promise<TableMarks>;

@@ -1,6 +1,5 @@
 import type { Table } from '@tamal/api-client';
 import type { FloorTable } from '../../../local/queries';
-import { isFree } from './tableActions';
 
 /**
  * #1923 (proposed, "apartar-mesa"): what a free table shows of its hold and its service mark, the
@@ -22,9 +21,12 @@ export function holdParts(table: Table): { heldFor: string | null; name: string 
   return { heldFor: hold?.held_for ?? null, name: name === '' ? null : name };
 }
 
-/** Free to seat: free (no open order, not joined to another) and neither held nor out of service. */
+/**
+ * Free to seat: free (`tableActions.isFree`: no open order, not joined to another) and neither
+ * held nor out of service. Written out here so `tableActions` can use it without a cycle.
+ */
 export const seatable = (each: FloorTable): boolean =>
-  isFree(each) && tableMark(each.table) === null;
+  each.orders.length === 0 && each.joinedInto === undefined && tableMark(each.table) === null;
 
 /** How many tables of an area are free to seat. */
 export const freeCount = (tables: readonly FloorTable[]): number => tables.filter(seatable).length;

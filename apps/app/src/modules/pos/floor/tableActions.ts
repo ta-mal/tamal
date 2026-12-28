@@ -3,6 +3,7 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { counts } from '../order/lines';
 import { candidates } from '../order/mergeRules';
+import { seatable } from './tableMarkView';
 
 /**
  * #1242: what the floor works out for a table's actions (design 08 sections 3 and 5.7): whose
@@ -74,11 +75,14 @@ export function undoStillApplies(
   return 'tableId' in left ? now.table_id === left.tableId : now.assigned_to === left.staffId;
 }
 
-/** The free tables of the floor other than the order's own: where a move can go. */
+/**
+ * The tables of the floor free to seat other than the order's own: where a move can go (#1923:
+ * never a held or out-of-service one).
+ */
 export function freeTables(floor: Floor, order: Order): FloorTable[] {
   return floor.areas
     .flatMap((area) => area.tables)
-    .filter((each) => isFree(each) && each.table.id !== order.table_id);
+    .filter((each) => seatable(each) && each.table.id !== order.table_id);
 }
 
 /** The five actions of an order, each with the reason it is greyed (paid, split by dish...). */

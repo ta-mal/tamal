@@ -471,7 +471,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
                 actions.seat?.(order);
               }
         }
-        hasFreeTable={allTables.some(isFree)}
+        hasFreeTable={allTables.some(seatable)}
       />
     </div>
   );

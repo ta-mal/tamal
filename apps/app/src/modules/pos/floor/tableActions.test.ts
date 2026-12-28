@@ -4,7 +4,14 @@ import { id, LOCATION_ID } from '../../../local/fixtures.testing';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { ANA_ID, BETO_ID, lineOf, openOrderOf } from './orders.testing';
-import { actionRows, heldBy, initialsOf, mineFirst, undoStillApplies } from './tableActions';
+import {
+  actionRows,
+  freeTables,
+  heldBy,
+  initialsOf,
+  mineFirst,
+  undoStillApplies,
+} from './tableActions';
 
 const A = S.pos.floor.actions;
 const table = (n: number, label: string): Table => ({
@@ -39,6 +46,21 @@ function floorOf(orders: Order[], tables = [T1, T2, T3]): Floor {
 }
 const reasons = (order: Order, floor: Floor, canSell = true) =>
   Object.fromEntries(actionRows(order, floor, canSell).map((row) => [row.id, row.reason]));
+
+describe('where a move can go (#1923)', () => {
+  it('is never a held or an out-of-service table', () => {
+    const at = '2026-12-13T17:00:00Z';
+    const held: Table = {
+      ...T2,
+      hold: { held: true, held_for: '21:00', name: 'García', changed_at: at, by: ANA_ID },
+    };
+    const out: Table = { ...T3, service: { out_of_service: true, changed_at: at, by: ANA_ID } };
+    const T4 = table(4, '4');
+    const order = openOrderOf(1, { table: T1, lines: [DISH] });
+    const ids = freeTables(floorOf([order], [T1, held, out, T4]), order).map((t) => t.table.id);
+    expect(ids).toEqual([T4.id]);
+  });
+});
 
 describe('who a table is', () => {
   it('has initials of two words, or the first two letters of one', () => {
