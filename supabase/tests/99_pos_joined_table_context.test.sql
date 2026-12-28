@@ -1,4 +1,4 @@
--- TM-1830 (migration 20261228100000): the push context answers each table another open bill took
+-- TM-1830 (migration 20261228150000): the push context answers each table another open bill took
 -- in (rows of kind 'joined_table': the table, `<holding bill> <instant of the join>`), so an order a
 -- tablet that had not heard of the join opened on it is flagged sync_conflict. Followed through a
 -- chain of joins; never a table of a bill that closed, of a fold of one table, of a loop that never
