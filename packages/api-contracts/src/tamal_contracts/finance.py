@@ -562,7 +562,7 @@ class SalesRow(Model):
     tips: NonNegativeCents | None = None
     dish_refunds: NonNegativeCents | None = Field(
         default=None,
-        description='Since v0.236.0 (#1859, proposed, recommended default "mas-vendido"): only '
+        description='Since v0.243.0 (#1859, proposed, recommended default "mas-vendido"): only '
         "on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds "
         "gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; "
         "`tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its "
