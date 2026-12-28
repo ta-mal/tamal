@@ -14765,7 +14765,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.231.0 (#1859, proposed, recommended default \"mas-vendido\"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere.",
+            "description": "Since v0.236.0 (#1859, proposed, recommended default \"mas-vendido\"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere.",
             "title": "Dish Refunds"
           },
           "key": {
@@ -18944,7 +18944,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.231.0"
+    "version": "0.236.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -40614,7 +40614,7 @@
     },
     "/v1/reports/sales": {
       "get": {
-        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since v0.231.0 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's.",
+        "description": "Needs `reports.read` (an owner, an admin, a manager, also in a PIN session; support): anyone else is `403`. Since v0.182.0 (#1757, proposed, recommended default \"ventas-hoy\"): `start` and `end` go together, or neither: then the days are the location's business day now (the server's clock, the location's time zone and `business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. For `hour`, `staff` and `item`, a caller who can see more than one location names one (`location_id`, else `422`). `group_by` `hour`, `staff` and `item` are worked out from the POS bills of those business days (`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter who held the table at each payment (key the person's id, label the name), with `tickets` the bills each one closed and `tips` each one's tips. Since v0.236.0 (#1859, proposed, recommended default \"mas-vendido\"), `item` keys each dish by its menu item (label the name its latest line was sold under), `units` the units paid for (voided, courtesy and refunded units out) and `net_sales` what they sold for, most units first, then the most money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on a day one shift sold the total is its corte's.",
         "operationId": "get_sales_report",
         "parameters": [
           {

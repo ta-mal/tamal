@@ -1,10 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.231.0** (`API_VERSION` 0.231.0; v0.231.0, 2026-12-27, #1859, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.236.0** (`API_VERSION` 0.236.0; v0.236.0, 2026-12-27, #1859, proposed, recommended
 default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged
-(0.41.0, #1775's); 0.222.0 (#1775) is on main and open PRs claim up to 0.230.0, so this takes 0.231.0 (it was 0.202.0, then
-0.208.0 and 0.212.0);
+(0.41.0, #1775's); 0.222.0 (#1775) is on main and open PRs claim up to 0.235.0, so this takes 0.236.0 (it was 0.202.0, then
+0.208.0, 0.212.0 and 0.231.0);
 v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
 `change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
@@ -1285,7 +1285,7 @@ biggest sale first. Rows carry no voids, and a person's row no discounts; the to
 the total's `net_sales`, `tickets`, `tips`, `discounts` and voids are that corte's. Needs `reports.read`: a manager's PIN session
 reads it ("Ventas de hoy" on the tablet); a cashier, a waiter or a cook is `403`. The real API answers `hour` and `staff` for
 at most 7 days and refuses the other groupings with `422` until they are built.
-Since v0.231.0 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
+Since v0.236.0 (#1859, proposed, recommended default "mas-vendido", waiter loop r59), `item` too, from the same bills, days,
 permission and location rule ("Lo más vendido hoy" on the tablet): one row per dish (`key` the menu item's id, `label` the
 name its latest line was sold under); `units` the units paid for on closed bills that count as tickets (a voided or replaced
 line, the units a courtesy freed, all of a bill a courtesy freed and the units a dish refund the rule accepts gave back are
