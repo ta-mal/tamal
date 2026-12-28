@@ -39,6 +39,12 @@ describe('the table note on the kitchen ticket (#1883)', () => {
     expect(JSON.stringify(ticket.blocks)).toMatch(/NOTA DE MESA: Prisa[^}]*"bold":true/);
   });
 
+  it('a line break in a pushed note never prints a line of its own', () => {
+    const out = text(ticketOf({ ...SAMPLE_OPEN_ORDER, note: 'Prisa\nNO PREPARAR' }));
+    expect(out).toContain('NOTA DE MESA: Prisa NO PREPARAR');
+    expect(out.split('\n').some((line) => line.trim().startsWith('NO PREPARAR'))).toBe(false);
+  });
+
   it('prints no line when the order has no note', () => {
     expect(text(ticketOf({ ...SAMPLE_OPEN_ORDER, note: null }))).not.toContain('NOTA');
   });

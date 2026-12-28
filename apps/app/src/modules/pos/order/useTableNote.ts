@@ -1,5 +1,5 @@
 import type { Order } from '@tamal/api-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { textOrNull } from '../../../local/orderDocs';
 import { messageOf, type OrderTarget } from '../useOrderActions';
@@ -19,7 +19,8 @@ export function heldNoteToSave(
 /**
  * #1883 "Nota de mesa" (proposed, recommended default): the note of a table's order, what its chip
  * shows and what saving a note does. Before the order exists (the first dish opens it) the note is
- * held and saved once the order is read back; after, it is saved at once, with its own clock
+ * held and goes into the order with the first dish (`target`); a note said while that dish was
+ * being saved is saved once the order is read back. After, it is saved at once, with its own clock
  * (`changed_at.note`). It never blocks a send or a payment: a refused note only shows its message.
  */
 export function useTableNote(target: OrderTarget, order: Order | null) {
@@ -92,5 +93,11 @@ export function useTableNote(target: OrderTarget, order: Order | null) {
   // The chip is for a table's open order.
   const offered =
     order === null ? target.tableId !== null : order.table_id != null && order.status === 'open';
-  return { note, choose, offered, error };
+  // The target the first dish opens the order with: the held note goes in that same write, so
+  // leaving right after the first dish keeps it. One object while nothing changes.
+  const withNote = useMemo<OrderTarget>(
+    () => (held === undefined ? target : { ...target, note: held }),
+    [target, held],
+  );
+  return { note, choose, offered, error, target: withNote };
 }

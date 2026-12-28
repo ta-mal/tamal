@@ -9,6 +9,7 @@ import {
   pairByLink,
   tapDish,
 } from './helpers';
+import { layoutProblems } from './r7-helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -142,6 +143,57 @@ test.describe('"Nota de mesa" (#1883)', () => {
       await removeDish(page, dish.id);
     }
   });
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`at ${String(size.width)}x${String(size.height)} the chip never cuts the table's name`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const table = await giveOwnTable(page);
+      const dish = await makeDish(page);
+      try {
+        await keepSalesOnTablet(page);
+        await pairByLink(page);
+        await enter(page, 'Ana', '3333');
+        await openTable(page, table);
+        // A phone keeps the order's lines in a sheet: wait for the order itself, not its line.
+        const menu = page.getByRole('region', { name: 'Menú', exact: true });
+        await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
+        await tapDish(menu.getByRole('button', { name: new RegExp(dish.name) }));
+        // The order exists once its bar has "Cancelar cuenta" (a phone hides the folio).
+        await expect(page.locator('.pos-order-head .pos-cancel-button')).toBeVisible();
+        await expect(chip(page)).toBeEnabled();
+        const title = page.locator('.pos-order-head').getByRole('heading');
+        const cut = () =>
+          title.evaluate((h) =>
+            Math.max(h.scrollWidth - h.clientWidth, h.scrollHeight - h.clientHeight),
+          );
+        const bar = await page.locator('.pos-order-head').boundingBox();
+        // Empty, then set with the longest two chips: the name is whole and the bar one row.
+        expect(await cut(), 'the name is not cut (no note)').toBeLessThanOrEqual(1);
+        for (const each of ['Silla para bebé', 'Cumpleaños']) {
+          await chip(page).click();
+          await sheet(page).getByRole('button', { name: each }).click();
+          await expect(sheet(page)).toBeHidden();
+        }
+        await expect(chip(page)).toHaveAttribute(
+          'title',
+          'Nota de mesa: Silla para bebé, Cumpleaños',
+        );
+        expect(await cut(), 'the name is not cut (a note)').toBeLessThanOrEqual(1);
+        expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+        const after = await page.locator('.pos-order-head').boundingBox();
+        expect(after?.height, 'the bar keeps its height').toBeLessThanOrEqual(
+          (bar?.height ?? 0) + 1,
+        );
+      } finally {
+        await removeDish(page, dish.id);
+      }
+    });
+  }
 
   test('typed text saves with Guardar, and "Quitar nota" clears it from the bar and the tile', async ({
     page,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Actor, openOrder } from './orderDocs';
-import { setTableNote, TABLE_NOTE_MAX, toggleTableNote } from './tableNote';
+import { hasChip, setTableNote, TABLE_NOTE_MAX, toggleTableNote } from './tableNote';
 
 const LOCATION = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -25,6 +25,14 @@ describe('toggleTableNote: a quick chip of "Nota de mesa" (#1883)', () => {
     expect(toggleTableNote('Prisa', 'Prisa')).toBeNull();
   });
 
+  it('reads the " / " a table join puts between two notes as a separator too', () => {
+    expect(hasChip('Prisa / Silla para bebé', 'Silla para bebé')).toBe(true);
+    expect(toggleTableNote('Prisa / Silla para bebé', 'Silla para bebé')).toBe('Prisa');
+    expect(toggleTableNote('Prisa / Cumpleaños', 'Silla para bebé')).toBe(
+      'Prisa, Cumpleaños, Silla para bebé',
+    );
+  });
+
   it('typed text stays as typed beside the chips', () => {
     expect(toggleTableNote('Mesa junto a la ventana', 'Prisa')).toBe(
       'Mesa junto a la ventana, Prisa',
@@ -43,6 +51,25 @@ describe('setTableNote (#1883)', () => {
     const takeout = openOrder({ location: LOCATION, folio: 'A-0002', table: null }, ACTOR);
     expect(() => setTableNote(takeout, 'Prisa', ACTOR)).toThrow(/no table/u);
     expect(() => setTableNote({ ...table(), status: 'closed' }, 'Prisa', ACTOR)).toThrow();
+  });
+
+  it('a note said before the first dish goes into the order as it opens, with no clock yet', () => {
+    const opened = openOrder(
+      {
+        location: LOCATION,
+        folio: 'A-0003',
+        table: { id: 'T3', label: '3' },
+        note: ' Silla para bebé ',
+      },
+      ACTOR,
+    );
+    expect(opened.note).toBe('Silla para bebé');
+    expect(opened.changed_at?.note).toBeNull();
+    const takeout = openOrder(
+      { location: LOCATION, folio: 'A-0004', table: null, note: 'Prisa' },
+      ACTOR,
+    );
+    expect(takeout.note).toBeNull();
   });
 
   it('refuses a note longer than the contract takes, never cuts it', () => {

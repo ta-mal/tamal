@@ -234,7 +234,9 @@ agent knows the contract part). "Today" names the file it changes.
   field "Otra indicación" with **Guardar**, and **Quitar nota** once there is one. **A chip saves
   at once and closes the sheet (2 taps)**; a second chip is added after the first ("Silla para
   bebé, Cumpleaños") and a chip already there (shown pressed) comes off. Before the first dish the
-  note is held and goes on with it. Once set the chip reads the note itself (cut with "…"). It
+  note is held and goes into the order with it. Once set the chip is solid and reads the note
+  itself (cut with "…") from 1440 px; below that (a tablet beside the ticket, a phone) it is its
+  icon, solid once set, so the table's name is never cut, and the note is its name and tip. It
   writes `Order.note` (its own clock, `changed_at.note`, contract section 5.1), never blocks a send
   or a payment, and shows on the Mesas tile as one short line with a note icon, at the top of the
   kitchen ticket ("NOTA DE MESA: Silla para bebé", under the table) and above the dishes on

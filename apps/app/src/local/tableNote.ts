@@ -11,10 +11,13 @@ import { later } from './transferDocs';
 /** The longest table note: the contract's `Note`. A longer one is refused, never cut. */
 export const TABLE_NOTE_MAX = 500;
 
-/** The parts of a table note, as its quick chips add and take them off. */
+/**
+ * The parts of a table note, as its quick chips add and take them off: split at ", " and at the
+ * " / " a table join puts between two tables' notes (`mergeOrders`).
+ */
 const partsOf = (note: string | null): string[] =>
   (note ?? '')
-    .split(',')
+    .split(/,|\s\/\s/u)
     .map((part) => part.trim())
     .filter(Boolean);
 

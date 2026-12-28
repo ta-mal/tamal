@@ -194,8 +194,8 @@
 .pos-table-note-chip.is-set {
   border-style: solid;
   border-color: var(--primary);
-  background: var(--accent);
-  color: var(--foreground);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .pos-table-note-chip:active {
   transform: scale(0.97);
@@ -207,9 +207,34 @@
 .pos-table-note-chip + .pos-transfer-button {
   margin-left: 0;
 }
+/* Below 1440 px the bar is a column narrower (beside the ticket) or a phone's, and the back and
+   move buttons are icons (#1191): the chip is its icon too, solid once a note is set, so the
+   table's name keeps its room. The note itself is on the tile, in the sheet, and the chip's name
+   and tip. */
+@media (max-width: 1439px) {
+  .pos-order-head .pos-table-note-chip {
+    flex: none;
+    justify-content: center;
+    width: 48px;
+    padding: 0;
+  }
+  .pos-order-head .pos-table-note-chip > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 @media (max-width: 720px) {
-  .pos-table-note-chip {
-    max-width: 160px;
+  .pos-order-head .pos-table-note-chip {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head .pos-table-note-chip {
+    min-height: 40px;
   }
 }
 

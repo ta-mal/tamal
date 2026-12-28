@@ -166,7 +166,8 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
   }
   blocks.push(center(destination, { bold: true, size: 'big' }));
   // #1883 "Nota de mesa": the table's note right under the table, before anything else is read.
-  const orderNote = order.note?.trim();
+  // One run of text: a line break pushed by another client never prints a line of its own.
+  const orderNote = order.note?.replace(/\s+/gu, ' ').trim();
   if (orderNote !== undefined && orderNote !== '') {
     blocks.push(
       text(paper.kitchen.tableNote(orderNote, order.channel === 'dine_in'), { bold: true }),

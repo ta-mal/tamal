@@ -262,14 +262,14 @@ export function OrderScreen({
   const nameState = useOrderName(guestState.target, order);
   const [naming, setNaming] = useState(false);
   // #1883: "Nota de mesa", the note of a table's order.
-  const tableNoteState = useTableNote(target, order);
+  const tableNoteState = useTableNote(nameState.target, order);
   const [notingTable, setNotingTable] = useState(false);
   // #1649: "¿Para cuándo?" of a take-out.
   const pickupState = usePickup(nameState.target, order);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
   const payAfterSend = useRef(false);
   const actions = useOrderActions(
-    nameState.target,
+    tableNoteState.target,
     order,
     setOrderId,
     weightItems,

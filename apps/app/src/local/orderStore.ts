@@ -187,6 +187,8 @@ export interface OrderCommands {
       guests?: number | null;
       /** #1246: the name an order with no table opens with (said before the first dish). */
       name?: string | null;
+      /** #1883: the table note a table's order opens with (said before the first dish). */
+      note?: string | null;
     },
     input: DishInput,
     options?: { merge?: boolean },
@@ -1748,8 +1750,13 @@ export function createOrderCommands(
                       },
                     })
                   : before;
+              // #1883: so is the table note, when the order has none.
+              const noted =
+                target.note != null && (joined.note ?? null) === null
+                  ? setTableNote(joined, target.note, actor)
+                  : joined;
               const after = addLine(
-                joined,
+                noted,
                 { ...(await lineInput(db, input, actor)), merge },
                 actor,
               );
@@ -1783,6 +1790,7 @@ export function createOrderCommands(
               ...(target.channel === undefined ? {} : { channel: target.channel }),
               guests: table === null ? null : (target.guests ?? null),
               name: table === null ? (target.name ?? null) : null,
+              note: table === null ? null : (target.note ?? null),
             },
             actor,
           );
