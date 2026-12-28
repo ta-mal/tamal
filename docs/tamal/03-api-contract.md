@@ -1,10 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.213.0** (`API_VERSION` 0.213.0; v0.213.0, 2026-12-28, #1800, proposed,
+Date: 2026-12-02. Status: **proposed, v0.226.0** (`API_VERSION` 0.226.0; v0.226.0, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
 on the corte"); no migration; minimum app unchanged (0.30.0); 0.190.0 (#1806) is on main and open PRs claim 0.190.0 to
-0.212.0, so this takes 0.213.0 (it was 0.196.0);
+0.225.0, so this takes 0.226.0 (it was 0.196.0);
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2864,6 +2868,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
@@ -2911,7 +2930,7 @@ an order discount), and `courtesies` sums those (case `courtesy_units`). A dish 
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
 
-**Discounts on the corte** (since v0.213.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+**Discounts on the corte** (since v0.226.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
 every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
 each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
 and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their

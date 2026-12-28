@@ -22,6 +22,8 @@ export interface LocalKitchen {
   /** #1580: each person's name, for an event a manager may vouch for. */
   names: ReadonlyMap<string, string>;
   failed: boolean;
+  /** This device's write count when the read that gave `orders` was asked for: it shows every write up to it. */
+  readAt: number;
 }
 
 /** The orders a Cocina screen shows tickets from, read again when a sync or a write changed them. */
@@ -36,6 +38,7 @@ export function useKitchenOrders(): LocalKitchen {
     kitchen: new Map(),
     names: new Map(),
     failed: false,
+    readAt: 0,
   });
   useEffect(() => {
     let stopped = false;
@@ -59,7 +62,7 @@ export function useKitchenOrders(): LocalKitchen {
       )
       .then(
         (found) => {
-          if (!stopped) setState({ ...found, failed: false });
+          if (!stopped) setState({ ...found, failed: false, readAt: writes });
         },
         () => {
           if (!stopped) setState((old) => ({ ...old, failed: true }));

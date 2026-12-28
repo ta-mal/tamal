@@ -759,6 +759,16 @@ class DishRefundData(Model):
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
     )
+    whole_bill_id: UUID | None = Field(
+        default=None,
+        description='Since v0.211.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
+        "with money left, all with this id, the same `items` (every dish left) and the same "
+        "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
+        "reads them as one refund (`tamal_pos_core.dish_refund.work_out`): the dishes are taken "
+        "once, their worth is the sum of the parts' `amount`, and if one part is over they all "
+        "are. The manager's proof of each part signs it. Null: a refund of its own.",
+    )
 
 
 class ChangeFixData(Model):
@@ -1609,7 +1619,7 @@ class CourtesyItem(Model):
     folio: str
     table_label: Text | None = Field(
         default=None,
-        description="Since v0.213.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
+        description="Since v0.226.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
         "or none.",
     )
     line_id: UUID
@@ -1628,7 +1638,7 @@ class CourtesyItem(Model):
 
 
 class DiscountItem(Model):
-    """One discount of a shift's sales that is not a dish's courtesy (since v0.213.0, #1800,
+    """One discount of a shift's sales that is not a dish's courtesy (since v0.226.0, #1800,
     proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
     a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
     the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
@@ -1661,7 +1671,7 @@ class DiscountItem(Model):
 
 
 class ReasonTotal(Model):
-    """Since v0.213.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
+    """Since v0.226.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
     shift's sales gave, and what they took off, every one counted, listed or not."""
 
     reason_code: Code
@@ -1957,25 +1967,25 @@ class ShiftReport(Model):
     discount_items: list[DiscountItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.213.0 (#1800, proposed): each discount of this shift's closed "
+        description="Since v0.226.0 (#1800, proposed): each discount of this shift's closed "
         "tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; "
         "the whole bill's first). At most 50: the biggest `amount` first, then the earliest, "
         "listed in `at` order; `discount_items_omitted` counts the rest.",
     )
     discount_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.213.0 (#1800): how many discounts beyond the 50 listed are left "
+        description="Since v0.226.0 (#1800): how many discounts beyond the 50 listed are left "
         "out of `discount_items`.",
     )
     discount_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.213.0 (#1800, proposed): every row of `discount_items`, listed "
+        description="Since v0.226.0 (#1800, proposed): every row of `discount_items`, listed "
         "or not, summed by reason, the biggest first (then the code). With `courtesies` they "
         "add up to `discounts`.",
     )
     courtesy_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.213.0 (#1800, proposed): every courtesy that `courtesies` "
+        description="Since v0.226.0 (#1800, proposed): every courtesy that `courtesies` "
         "counts, listed or not, summed by reason, the biggest first (then the code). They add "
         "up to `courtesies`.",
     )

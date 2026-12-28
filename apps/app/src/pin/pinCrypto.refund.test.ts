@@ -27,6 +27,7 @@ interface Case {
   amount: number;
   tip: number;
   reason_code: string | null;
+  whole_bill_id: string | null;
   at_ms: number;
   message: string;
   proof: string;
@@ -48,11 +49,14 @@ const signed = (c: Case): DishRefundSigned => ({
   amount: c.amount,
   tip: c.tip,
   reasonCode: c.reason_code,
+  wholeBillId: c.whole_bill_id,
 });
 
 describe('the dish refund proof on the tablet equals the server (dish_refund_pin.json)', () => {
   it('has cases', () => {
     expect(vectors.cases.length).toBeGreaterThan(0);
+    // #1851: one of them a part of a whole-bill refund
+    expect(vectors.cases.some((c) => c.whole_bill_id !== null)).toBe(true);
   });
 
   for (const c of vectors.cases) {
@@ -77,7 +81,9 @@ describe('the dish refund proof on the tablet equals the server (dish_refund_pin
     it(`makes another proof for another amount or dish for ${c.pin}`, async () => {
       const more = { ...signed(c), amount: c.amount + 1 };
       const other = { ...signed(c), items: [...c.items, { line_id: c.order_id, qty: '1' }] };
-      for (const refund of [more, other]) {
+      // #1851: a proof of a refund of its own is no proof of a part of a whole bill, and back
+      const whole = { ...signed(c), wholeBillId: c.whole_bill_id === null ? c.order_id : null };
+      for (const refund of [more, other, whole]) {
         const keys = { proofKey: fromBase64(c.proof_key_b64) };
         expect(
           await proveDishRefundAuthorization(
