@@ -253,7 +253,7 @@ function modifier(m: LineModifier): LineModifier {
 }
 
 function orderLine(line: OrderLine): OrderLine {
-  let out = field(line, 'note');
+  let out = field(field(line, 'note'), 'name'); // #1930: an off-menu dish's typed name
   if (out.modifiers !== undefined) {
     const modifiers = each(out.modifiers, modifier);
     if (modifiers !== out.modifiers) out = { ...out, modifiers: [...modifiers] };

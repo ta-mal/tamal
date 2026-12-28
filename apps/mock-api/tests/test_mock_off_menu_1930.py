@@ -4,10 +4,14 @@ unit) is stored with no flag; above it with no manager's approval it is stored a
 `price_changed`, never refused; the shift's report lists the dish apart (`off_menu_items`)."""
 
 import datetime as dt
+import io
+from collections.abc import Iterator
 from decimal import Decimal as D
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 from tamal_contracts import pos as p
 from tamal_contracts.catalog import MenuItem
@@ -104,3 +108,43 @@ def test_the_corte_lists_the_off_menu_line_with_name_qty_and_amount() -> None:
         p.OffMenuItem(name="Flautas", price=9500, qty=D("3"), amount=28500)
     ]
     assert report.off_menu_items_omitted == 0
+
+
+# The back office never shows or edits the hidden item.
+OWNER = {"Authorization": "Bearer mock-owner"}
+
+
+@pytest.fixture(autouse=True)
+def demo_menu() -> Iterator[None]:
+    """A refused edit must leave the demo menu as it was; start and end on the demo's menu."""
+    STATE.menu.clear()
+    yield
+    STATE.menu.clear()
+
+
+def test_the_back_office_menu_list_leaves_the_hidden_item_out() -> None:
+    rows = client.get("/v1/menu/items", params={"limit": 200}, headers=OWNER).json()["items"]
+    assert rows and "Fuera de menú" not in [m["name"] for m in rows]
+    assert str(_item().id) not in [m["id"] for m in rows]
+
+
+def test_the_costing_dishes_and_the_import_template_leave_it_out() -> None:
+    costs = client.get(
+        "/v1/costing/dishes", params={"location_id": str(demo.LOC), "limit": 200}, headers=OWNER
+    )
+    assert costs.status_code == 200, costs.text
+    assert "Fuera de menú" not in [d["name"] for d in costs.json()["items"]]
+    template = client.get("/v1/ingredients/import/template", headers=OWNER)
+    assert template.status_code == 200
+    book = load_workbook(io.BytesIO(template.content))
+    cells = {str(c.value) for sheet in book for row in sheet.iter_rows() for c in row}
+    assert "Fuera de menú" not in cells
+
+
+def test_the_hidden_item_cannot_be_edited_or_archived() -> None:
+    path = f"/v1/menu/items/{_item().id}"
+    edit = client.patch(path, json={"name": "Otro"}, headers=OWNER)
+    assert edit.status_code == 409, edit.text
+    gone = client.delete(path, headers=OWNER)
+    assert gone.status_code == 409, gone.text
+    assert _item().is_active and _item().name == "Fuera de menú"

@@ -122,6 +122,16 @@ describe('a dish not on the menu (#1930)', () => {
     ).toHaveLength(1);
   });
 
+  it('is never sold out: a dish not on the menu skips the availability check', () => {
+    const marked = { ...FUERA, is_available: false };
+    const order = addLine(fresh(), { item: marked, name: 'Sopa', unitPrice: 5000 }, ana(1));
+    expect(order.lines).toHaveLength(1);
+    const archived = { ...FUERA, is_active: false };
+    expect(
+      refused(() => addLine(fresh(), { item: archived, name: 'Sopa', unitPrice: 5000 }, ana(1))),
+    ).toBe('item_unavailable');
+  });
+
   it('never joins another line, not even one of the same name and price', () => {
     const once = addLine(
       fresh(),

@@ -82,6 +82,10 @@ export async function repeatLines(
           menuItemId: line.menu_item_id,
           qty: count,
           unitPrice: line.price,
+          // #1930: a dish not on the menu keeps what the waiter typed (other dishes ignore both);
+          // over the location's limit it needs a manager's PIN and is skipped.
+          name: line.name,
+          stationId: line.station_id ?? null,
           options: (line.modifiers ?? []).map((modifier) => ({
             optionId: modifier.option_id,
             qty: modifier.qty ?? 1,

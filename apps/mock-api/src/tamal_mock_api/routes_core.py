@@ -383,6 +383,7 @@ def list_menu_items(
     rows = [
         m
         for m in shown_menu(STATE.full_menu())
+        if not m.off_menu  # #1930: the hidden item is no dish of the back office
         if category_id is None or m.category_id == category_id
     ]
     if not include_inactive:
@@ -415,6 +416,18 @@ def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None)
     return find(shown_menu(STATE.full_menu()), id, "menu item")
 
 
+def _refuse_off_menu(item: c.MenuItem) -> None:
+    """#1930: the hidden "Fuera de menú" item belongs to the system: nobody edits or archives it."""
+    if item.off_menu:
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "The item for dishes not on the menu cannot be changed or archived.",
+            "Este producto lo usa el sistema para los platillos fuera de menú y no se puede "
+            "cambiar ni archivar.",
+        )
+
+
 @router.patch(
     "/menu/items/{id}",
     tags=[MENU],
@@ -428,6 +441,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
         # As the real API: a null puts the rate back to the tenant's default.
         body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
     before = find(STATE.full_menu(), id, "menu item")
+    _refuse_off_menu(before)
     item = patched(before, body)
     ends = before.sold_out.ends_at if before.sold_out is not None else None
     now = dt.datetime.now(dt.UTC)
@@ -461,6 +475,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
 )
 def archive_menu_item(id: UUID) -> Response:
     item = find(STATE.full_menu(), id, "menu item")
+    _refuse_off_menu(item)
     STATE.change_menu_item(patched(item, c.MenuItemUpdate(is_active=False)))
     return Response(status_code=204)
 

@@ -82,7 +82,9 @@ _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
 )
 def get_import_template() -> Response:
     return Response(
-        ingredient_import.template([m.name for m in STATE.full_menu() if m.is_active]),
+        ingredient_import.template(
+            [m.name for m in STATE.full_menu() if m.is_active and not m.off_menu]
+        ),
         media_type=XLSX,
     )
 

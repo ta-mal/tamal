@@ -92,6 +92,16 @@ describe('redactOrderTexts', () => {
     expect(out.lines?.[0]?.discount?.note).toBe(SAID);
   });
 
+  it('masks the name an off-menu line carries (#1930)', () => {
+    const order = asOrder({
+      id: 'o1',
+      lines: [{ id: 'l1', name: 'Pastel 4242 4242 4242 4242' }],
+    });
+    expect(redactOrderTexts(order).lines?.[0]?.name).toBe('Pastel **** **** **** 4242');
+    const clean = asOrder({ id: 'o2', lines: [{ id: 'l2', name: 'Quesadillas de flor' }] });
+    expect(redactOrderTexts(clean)).toBe(clean);
+  });
+
   it('returns the same object when there is nothing to mask', () => {
     const order = asOrder({
       note: 'sin cebolla',

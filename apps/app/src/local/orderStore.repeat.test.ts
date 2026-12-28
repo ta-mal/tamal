@@ -117,6 +117,56 @@ describe('repeatRound', () => {
     expect(result.skipped).toEqual([{ name: BEBIDA.name, why: 'sold_out' }]);
   });
 
+  it('repeats a dish not on the menu with its name, price and station (#1930)', async () => {
+    const { db, commands } = await tablet();
+    const FUERA = {
+      ...PASTOR,
+      id: id(290),
+      name: 'Fuera de menú',
+      price: centavos(100),
+      open_price: true,
+      off_menu: true,
+      station_id: COCINA.id,
+    };
+    const base = snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, FUERA], staff: [ANA] });
+    await applySnapshot(db, base);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      {
+        menuItemId: FUERA.id,
+        name: 'Quesadillas de flor',
+        unitPrice: 9500,
+        qty: 2,
+        stationId: BARRA.id,
+      },
+    );
+    order = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: FUERA.id, name: 'Langosta', unitPrice: 20000, stationId: COCINA.id },
+    );
+    await commands.sendOrder(order.id);
+    const sent = (await readOrder(db, order.id))?.lines ?? [];
+    // The location lowers its limit: the $200 dish now needs a manager's PIN.
+    await applySnapshot(db, {
+      ...base,
+      location: { ...base.location, off_menu_pin_above: centavos(10000), version: 2 },
+    });
+    const result = await commands.repeatRound(
+      order.id,
+      sent.map((line) => line.id),
+    );
+    expect(result.skipped).toEqual([{ name: 'Langosta', why: 'other' }]);
+    expect(result.added).toHaveLength(1);
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const copy = lines.find((l) => l.id === result.added[0]);
+    expect(copy).toMatchObject({
+      name: 'Quesadillas de flor',
+      price: 9500,
+      qty: '2',
+      station_id: BARRA.id,
+    });
+  });
+
   it('twice is two rounds, each with its own new ids', async () => {
     const { db, commands } = await tablet();
     const orderId = await sentRound(commands);

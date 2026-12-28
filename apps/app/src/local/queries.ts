@@ -51,6 +51,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
   for (const row of items) {
     const m = JSON.parse(String(row.doc)) as MenuItem;
     if (m.is_active === false) continue;
+    if (m.off_menu === true) continue; // #1930: never marked, never listed as sold out
     const list = byCategory.get(m.category_id) ?? [];
     const available = m.is_available !== false;
     list.push({
