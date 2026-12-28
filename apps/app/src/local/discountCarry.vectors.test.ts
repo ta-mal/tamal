@@ -27,10 +27,7 @@ interface Case {
   keeps: boolean;
 }
 const V = JSON.parse(
-  readFileSync(
-    new URL('./discountCarry.vectors.json', import.meta.url),
-    'utf-8',
-  ),
+  readFileSync(new URL('./discountCarry.vectors.json', import.meta.url), 'utf-8'),
 ) as { base: Shape; cases: Case[] };
 
 /** `UUID(int=n)` spelled as Python spells it. */
