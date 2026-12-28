@@ -18,11 +18,13 @@ const asks: [string, (name: string) => string][] = [
   ['cash movement', S.pos.cash.approvalTypePin],
   ['void', S.pos.voidSheet.typePin],
   ['sold out', S.pos.menu.mark.typePin],
+  ['change how it was paid', S.pos.changeMethod.typePin],
 ];
 
 // The screens under modules/pos that call those words (raise it with a new PIN sheet).
-// #1580: Cocina's VouchSheet uses the sold-out words; #1679: the refund sheet asks too
-const FILES_THAT_ASK = 13;
+// #1580: Cocina's VouchSheet uses the sold-out words; #1679: the refund sheet asks too; #1829:
+// the change-method sheet asks too
+const FILES_THAT_ASK = 14;
 
 describe('PIN boxes name no one the waiter did not pick', () => {
   for (const [what, ask] of asks) {
