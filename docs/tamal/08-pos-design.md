@@ -138,6 +138,8 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+  **Abiertas** (TM-1890, proposed) lists only the open tables as rows, the one open the longest
+  first, each with the table, who has it, the time open and the total; one tap opens it.
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the

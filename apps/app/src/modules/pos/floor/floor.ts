@@ -1,6 +1,6 @@
 import { type Centavos, centavos, type Order } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
-import type { Floor, FloorArea } from '../../../local/queries';
+import type { Floor, FloorArea, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { amountLeft, type Stage, stageOf } from '../orders';
 /**
@@ -109,6 +109,24 @@ export function summarize(floor: Floor, staffId?: string | null): FloorSummary {
     due: cappedSum(orders.map((order) => (order.totals.due > 0 ? order.totals.due : centavos(0)))),
     bills: orders.filter((order) => stageOf(order) === 'bill').length,
   };
+}
+
+/**
+ * TM-1890: every table with an open order, the one open the longest first (a table's clock is its
+ * oldest order's). Equal times keep a fixed order, the label ("2" before "10") and then the id, so
+ * the list never shuffles between two draws.
+ */
+export function openTablesOldestFirst(areas: readonly FloorArea[]): FloorTable[] {
+  const since = (each: FloorTable): number => Date.parse(oldestOf(each.orders)?.opened_at ?? '');
+  return areas
+    .flatMap(({ tables }) => tables)
+    .filter((each) => each.orders.length > 0)
+    .sort(
+      (a, b) =>
+        since(a) - since(b) ||
+        a.table.label.localeCompare(b.table.label, 'es', { numeric: true }) ||
+        a.table.id.localeCompare(b.table.id),
+    );
 }
 
 /** The areas the chosen area leaves (null or an unknown id: all of them, untouched). */
