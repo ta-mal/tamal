@@ -1,5 +1,6 @@
-import type { Location, Shift, ShiftReceived } from '@tamal/api-client';
+import type { Shift, ShiftReceived } from '@tamal/api-client';
 import { businessToday } from './orderDocs';
+import type { DayRule } from './storedLocation';
 
 /**
  * #1770 (proposed, recommended default "caja-de-ayer", waiter loop r38): which business day an
@@ -12,8 +13,6 @@ import { businessToday } from './orderDocs';
  *   `business_date` the server works out from it are the tablet's clock at the opening, so a
  *   tablet hours slow would call a drawer opened a minute ago "yesterday's" (skeptic review r1).
  */
-
-type DayRule = Pick<Location, 'timezone' | 'business_day_cutoff'>;
 
 export interface ShiftDay {
   /** Business days from the opening's to the location's today; 0 today, never negative. */
@@ -86,6 +85,63 @@ export function openedOnServerMs(
   return earliest;
 }
 
+/** "11:21 a. m." in a time zone (the tablet's own when none); null when the zone is unreadable. */
+function clockTime(ms: number, timeZone?: string): string | null {
+  try {
+    return new Date(ms).toLocaleTimeString('es-MX', {
+      hour: '2-digit',
+      minute: '2-digit',
+      ...(timeZone === undefined ? {} : { timeZone }),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** A time Caja shows: its date ("sáb 26 dic") only when that is not today's. */
+export interface CajaStamp {
+  date: string | null;
+  time: string;
+}
+
+/**
+ * #1776: an instant this tablet stamped (a cash movement's `created_at`, the opening's), as Caja
+ * reads it beside the opening line (#1770): put on the server's clock (`toServerClock`), in the
+ * location's time zone, with its date when its calendar date or its business day is not today's
+ * on the server's clock (`serverNowMs`). With no location (or a zone it cannot read): the time
+ * alone in the tablet's zone, still on the server's clock; with a "now" past the calendar: the
+ * time alone in the location's zone. Null for a stamp it cannot read.
+ */
+export function stampOnServer(
+  iso: string,
+  location: DayRule | null | undefined,
+  serverNowMs: number,
+  toServerClock: (tabletMs: number) => number = (ms) => ms,
+): CajaStamp | null {
+  const stamped = finite(Date.parse(iso));
+  const ms = stamped === null ? null : finite(toServerClock(stamped));
+  if (ms === null) return null;
+  const alone = (): CajaStamp | null => {
+    const time = clockTime(ms);
+    return time === null ? null : { date: null, time };
+  };
+  if (location == null) return alone();
+  const time = clockTime(ms, location.timezone);
+  if (time === null) return alone();
+  // a clock past the calendar cannot say the day: the time alone, still in the location's zone
+  if (finite(serverNowMs) === null) return { date: null, time };
+  const at = new Date(ms).toISOString();
+  const now = new Date(serverNowMs).toISOString();
+  const date = calendarDate(at, location.timezone);
+  const today = calendarDate(now, location.timezone);
+  const day = businessToday(location, at);
+  const businessNow = businessToday(location, now);
+  if (date === null || today === null || day === null || businessNow === null) {
+    return { date: null, time };
+  }
+  return { date: date === today && day === businessNow ? null : dayLabel(date), time };
+}
+
 const daysBetween = (from: string, to: string): number => {
   const days = Math.round((dateMs(to) - dateMs(from)) / DAY_MS);
   return Number.isFinite(days) ? Math.max(0, days) : 0;
@@ -112,16 +168,8 @@ export function shiftDayOf(
   const openedDate = calendarDate(opened, location.timezone);
   const nowDate = calendarDate(now, location.timezone);
   if (today === null || openedDay === null || openedDate === null || nowDate === null) return null;
-  let time: string;
-  try {
-    time = new Date(openedMs).toLocaleTimeString('es-MX', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: location.timezone,
-    });
-  } catch {
-    return null;
-  }
+  const time = clockTime(openedMs, location.timezone);
+  if (time === null) return null;
   return {
     daysBehind: daysBetween(openedDay, today),
     calendarDays: daysBetween(openedDate, nowDate),
