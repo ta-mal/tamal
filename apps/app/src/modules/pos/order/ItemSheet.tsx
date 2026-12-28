@@ -10,7 +10,7 @@ import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
 import { stillMarking } from './allergy';
-import { AllergyRow, needsOtherNote } from './AllergyRow';
+import { type AllergyHints, AllergyRow, needsOtherNote } from './AllergyRow';
 import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
@@ -50,6 +50,8 @@ export interface ItemSheetTarget {
   swap?: string;
   /** The order's guests and the seats its lines already use, for the seat chooser. */
   seats?: { guests: number | null; used: readonly number[]; current?: number | null };
+  /** #1775: what was typed as "Otra" on this table, and the table's allergy, for the note sheet. */
+  allergyHints?: AllergyHints;
 }
 
 /** What the person chose: what `addDish` and `replaceDish` take, apart from the dish. */
@@ -540,8 +542,14 @@ function ItemForm({
             item={item}
             allergy={allergy}
             noteId={`${formId}-note`}
+            note={note}
+            hints={target.allergyHints}
             onChange={(next) => {
               setAllergy(next);
+            }}
+            onTyped={(next, text) => {
+              setAllergy(next);
+              setNote(text);
             }}
           />
           <div className="pos-quick">
