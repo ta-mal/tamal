@@ -1,5 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
+import { openedAfterJoin } from '../../../local/joinedTables';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
 import { soldOutSentDishes } from '../../../local/soldOutSent';
@@ -155,7 +156,9 @@ export const TableTile = memo(function TableTile({
   const { table, orders } = floorTable;
   // #1903: the sent dishes that ran out before the kitchen finished them, by name.
   const outDishes = soldOut === undefined ? [] : soldOutSentDishes(orders, soldOut, kitchen);
-  const stage = tableStage(orders, now);
+  // TM-1830: a table another table's bill took in is occupied, in the style of an open one.
+  const joined = floorTable.joinedInto !== undefined && orders.length === 0;
+  const stage = joined ? 'open' : tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
@@ -172,6 +175,7 @@ export const TableTile = memo(function TableTile({
   const classes = [
     'pos-table',
     `is-${stage}`,
+    joined ? 'is-joined' : '',
     dimmedFor != null ? 'is-dimmed' : '',
     pick === 'target' ? 'is-pick' : '',
     pick === 'blocked' ? 'is-blocked' : '',
@@ -266,20 +270,30 @@ function TileBody({
   dimmedFor: string | null | undefined;
   pick: 'target' | 'blocked' | null | undefined;
 }) {
-  const { table, orders } = floorTable;
+  const { table, orders, joinedInto, holds } = floorTable;
   const first = orders[0];
+  const joined = joinedInto !== undefined && first === undefined;
   return (
     <>
       <span className="pos-table-head">
-        <span className="pos-table-label">
-          <span className="pos-sr">{S.pos.floor.tableWord} </span>
-          {table.label}
+        <span className="pos-table-title">
+          <span className="pos-table-label">
+            <span className="pos-sr">{S.pos.floor.tableWord} </span>
+            {table.label}
+          </span>
+          {holds !== undefined && (
+            <span className="pos-table-also" data-testid="tile-holds">
+              {S.pos.floor.alsoHolds(holds.map((each) => each.label))}
+            </span>
+          )}
         </span>
-        <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+        {!joined && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>}
       </span>
       {first === undefined ? (
-        <span className="pos-table-who">
-          {table.seats != null && S.pos.floor.seats(table.seats)}
+        <span className="pos-table-who" data-testid={joined ? 'tile-joined' : undefined}>
+          {joined
+            ? S.pos.floor.unitedTo(joinedInto.table.label)
+            : table.seats != null && S.pos.floor.seats(table.seats)}
         </span>
       ) : (
         <>
@@ -290,6 +304,11 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
+          {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
+            <b className="pos-unsent" data-testid="tile-joined-review">
+              {S.pos.floor.joinedReview(joinedInto.table.label)}
+            </b>
+          )}
           <span className={`pos-table-foot${unsent !== null ? ' has-unsent' : ''}`}>
             {wait?.state === 'ready' && serve ? (
               <span className="pos-pill is-ready is-placeholder" aria-hidden="true">
