@@ -1,5 +1,5 @@
 -- #1817: "Entregar" on a take-out paid before pickup is the order event `picked_up`
--- (migrations/20261228190000_pos_order_picked_up.sql). The push stores it with its order:
+-- (migrations/20261228200000_pos_order_picked_up.sql). The push stores it with its order:
 -- apps/api/tests/pos/test_picked_up_event_db.py. Rolled back.
 begin;
 select plan(2);

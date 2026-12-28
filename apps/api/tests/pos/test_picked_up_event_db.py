@@ -1,6 +1,6 @@
 """#1817 (approved by ERMO 2026-12-27, "para-llevar-en-mesas"): "Entregar" on a take-out paid
 before pickup is a `picked_up` event, stored with its closed order like any other event (migration
-20261228190000); the order stays closed and its payments untouched. A "+ Agregar" bill's `opened`
+20261228200000); the order stays closed and its payments untouched. A "+ Agregar" bill's `opened`
 event keeps `data.add_on_of` as sent."""
 
 import datetime as dt

@@ -5,7 +5,7 @@ Date: 2026-12-02. Status: **proposed, v0.211.0** (`API_VERSION` 0.211.0; v0.211.
 before pickup, `data` `{}`, `pos.sell`, no PIN, after #1810's `change_corrected`; set once, the earliest stands) and an
 optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
 section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
-`20261228190000_pos_order_picked_up.sql`; minimum app unchanged (0.32.0, #1814's: an older tablet keeps a paid take-out in
+`20261228200000_pos_order_picked_up.sql`; minimum app unchanged (0.32.0, #1814's: an older tablet keeps a paid take-out in
 "Cuentas cerradas" and carries the new event as it carries any); 0.203.0 (#1814) is on main and open PRs claim versions up
 to 0.210.0, so this takes 0.211.0 (it was 0.207.0, 0.201.0, before that 0.191.0); v0.203.0, 2026-12-27, #1810, proposed,
 recommended default "corregir-cambio" (waiter loop r46): additive, the order event kind `change_corrected` ("Corregir
