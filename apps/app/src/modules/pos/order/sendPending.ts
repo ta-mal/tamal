@@ -10,6 +10,7 @@ import { S } from '../../../strings';
  * send is, for a second or two) does not flip the words back and forth. Null: "Todo enviado".
  */
 export function sendPending(state: SyncState, now: number): string | null {
+  // TODO: #1898 a refused change (`notUploaded`) still reads "Todo enviado"; the 10-minute flip needs a ticking `now`.
   if (syncStatus(state) === 'offline') return S.pos.ticket.offlineBrief;
   const notice = outboxNotice(state.outbox, now);
   return notice.waitingLong ? S.sync.unsent(notice.count) : null;
