@@ -707,13 +707,13 @@ class OrderEventKind(StrEnum):
     # (a manager's PIN, proven like any event's, section 5.7). One that fails is stored, marked
     # `unproven`, counts in no drawer and flags the order `permission_missing`; never refused.
     change_corrected = "change_corrected"
-    # Since v0.215.0 (#1817, approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
+    # Since v0.220.0 (#1817, approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"):
     # "Entregar" on a take-out paid before pickup: the bag went to the guest. `data` is `{}`. No
     # manager's PIN: its `by` needs `pos.sell` (stored and flagged `permission_missing` without
     # it, never refused). Added like any event (union by id) on the closed order, which is never
     # reopened for it; the order is handed over from the earliest one (set once) and nothing takes
     # it back (`tamal_pos_core.handed_out`): until then a closed take-out waits on Mesas
-    # ("Para llevar"). Also since v0.215.0: the `opened` event of a take-out made by "+ Agregar"
+    # ("Para llevar"). Also since v0.220.0: the `opened` event of a take-out made by "+ Agregar"
     # on such an order may carry `data.add_on_of`, that order's id in canonical form: a bill of
     # its own, paid on its own, that goes out with it. Stored as sent; only the tablet reads it.
     picked_up = "picked_up"
