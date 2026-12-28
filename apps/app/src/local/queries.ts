@@ -28,6 +28,8 @@ export interface MenuEntry {
   available: boolean;
   /** #1728: the mark that keeps it sold out (who, since, until when); absent when for sale. */
   soldOut?: SoldOut;
+  /** #1877: what the menu says about the dish; Cocina's search finds an ingredient in it. */
+  description?: string;
 }
 
 export interface MenuSection {
@@ -67,6 +69,7 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
       name: m.name,
       price: m.price,
       available,
+      ...(m.description != null && m.description !== '' ? { description: m.description } : {}),
       // #1728: who marked it, since when, and when "Por hoy" ends (the "Agotados" list)
       ...(!available && m.sold_out != null ? { soldOut: m.sold_out } : {}),
     });
