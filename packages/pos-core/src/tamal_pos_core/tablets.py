@@ -42,6 +42,7 @@ class DeviceSeen:
 
 def _unsent(d: DeviceSeen) -> int | None:
     """The latest report, unless a push came after it, or it is from before the pairing."""
+    # TODO: #1958 keep the last known count while a push runs (it empties the report until a pull)
     if d.outbox_count is None or d.outbox_reported_at is None:
         return None
     if d.outbox_reported_at <= d.paired_at:
