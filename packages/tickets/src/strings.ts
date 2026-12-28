@@ -60,6 +60,10 @@ export const paper = {
     // DECISION (proposed, recommended default, waiter loop r22, 2026-12-26, #1673): a remake that
     // replaces a ticket still open in Cocina says so right under REHACER.
     remakeReplaces: 'REEMPLAZA al anterior',
+    // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
+    // #1811): a dish the cook moved from another station opens with where it came from, inverted.
+    movedFrom: (station: string) =>
+      station === '' ? 'DE OTRA ESTACIÓN' : `PASÓ DE ${station.toLocaleUpperCase('es-MX')}`,
     /** The quick reasons of a remake (`tamal_contracts.pos.REMAKE_REASONS`), as chips and on paper. */
     remakeReasons: {
       cliente: 'Lo pidió el cliente',

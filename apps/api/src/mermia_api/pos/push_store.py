@@ -114,6 +114,9 @@ class Known:
     sold_out_ends: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1728: of those, the ones whose mark "Por hoy" ends by itself, with the instant
     (`PushContext.sold_out_ends`)."""
+    station_ids: frozenset[UUID] | None = None
+    """#1811: the active stations of the device's location (`PushContext.station_ids`). None: not
+    checked."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -359,6 +362,13 @@ def load_covered(conn: Conn, device_id: UUID, payment_ids: Iterable[UUID]) -> di
     return {payment_id: movement_id for payment_id, movement_id in rows}
 
 
+def load_stations(conn: Conn, device_id: UUID) -> frozenset[UUID]:
+    """#1811: the active stations of the device's location (`PushContext.station_ids`): a dish
+    moved with "Pasar a…" to any other station is stored and held `sync_conflict`."""
+    rows = conn.execute("select station_id from app.pos_push_stations(%s)", (device_id,)).fetchall()
+    return frozenset(station_id for (station_id,) in rows)
+
+
 CHAIN_HOPS = 16
 """#1760: how many links of a chain of corrections a push reads past each correction's own
 target (one query per link, for every correction of the push at once). A tablet corrects no
@@ -517,6 +527,7 @@ def load_known(
         sold_out_ends={k: dt.datetime.fromisoformat(v) for k, v in found["sold_out_until"].items()},
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
+        station_ids=load_stations(conn, device_id),
     )
 
 

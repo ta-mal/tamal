@@ -50,6 +50,11 @@ export interface KitchenTicketInput {
    * line. It prints as "RECOGE 13:40" under the header.
    */
   pickupClock?: string | null;
+  /**
+   * #1811: the dish was moved here from another station with "Pasar a…": the name of that
+   * station ('' when unknown). The ticket opens with "PASÓ DE COCINA" in place of ADICIÓN.
+   */
+  movedFrom?: string;
 }
 
 function isAddition(input: KitchenTicketInput): boolean {
@@ -155,6 +160,10 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
     if (input.remake.replaces === true) {
       blocks.push(center(paper.kitchen.remakeReplaces, { bold: true }));
     }
+  } else if (input.movedFrom !== undefined) {
+    blocks.push(
+      center(paper.kitchen.movedFrom(input.movedFrom), { bold: true, size: 'tall', invert: true }),
+    );
   } else if (isAddition(input)) {
     blocks.push(center(paper.kitchen.addition, { bold: true, size: 'tall', invert: true }));
   }

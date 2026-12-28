@@ -83,6 +83,20 @@ export const K = {
   // "REEMPLAZA al anterior", as its paper does.
   replacedTag: 'REEMPLAZADO · ver REHACER',
   remakeReplaces: 'REEMPLAZA al anterior',
+  // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27, #1811):
+  // a long press on a dish not done yet opens "Pasar a…" with one button per other station; one tap
+  // moves it there (2 taps) and says "Cerveza Victoria pasó a Barra." with "Deshacer" for 5 seconds.
+  // The other station shows it as its own ticket, "Pasó de Cocina", aged from when it was sent.
+  moveTitle: 'Pasar a…',
+  moveFor: (dish: string, station: string) => `Pasar ${dish} a ${station}`,
+  moveAsk: (dish: string) => `Pasar a otra estación: ${dish}`,
+  moveCancel: 'Cancelar',
+  moved: (dish: string, station: string) => `${dish} pasó a ${station}.`,
+  movedFrom: (station: string) => (station === '' ? 'De otra estación' : `Pasó de ${station}`),
+  moveDone: 'Ya está hecho, no se puede pasar. Toca Deshacer en el platillo y luego pásalo.',
+  moveNoStation: 'No hay otra estación a dónde pasarlo.',
+  moveFailed: 'No se pudo pasar el platillo. Intenta otra vez.',
+  moveUndoFailed: 'No se pudo deshacer el cambio de estación. Intenta otra vez.',
   allergyTag: 'ALERGIA',
   allergy: (what: string) => `ALERGIA: ${what}`,
   check: 'Revisado',

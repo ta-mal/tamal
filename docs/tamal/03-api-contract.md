@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.185.0** (`API_VERSION` 0.185.0; v0.185.0, 2026-12-27, #1760, proposed,
+Date: 2026-12-02. Status: **proposed, v0.190.0** (`API_VERSION` 0.190.0; v0.190.0, 2026-12-27, #1811,
+approved by ERMO 2026-12-27 (waiter loop r47), "pasar-a-estacion": order event kind `kitchen_moved`
+(`{line_id, from_station_id, to_station_id}`, `pos.kitchen`), section 5.15; migration
+`20261227230000_pos_kitchen_moved.sql` (the enum value and `app.pos_push_stations`, a move to a station
+that is not the location's active one flags `sync_conflict`); shared vectors
+`packages/api-contracts/vectors/kitchen_moves.json`; minimum app 0.33.0 (0.31.0 and 0.32.0 are claimed by
+open PRs #1783 and #1814); 0.185.0 is on main and 0.183.0, 0.184.0 and 0.186.0 to 0.189.0 are claimed by
+open PRs, so this takes 0.190.0; v0.185.0, 2026-12-27, #1760, proposed,
 recommended default "corrige-su-cajon": no model or route change; migration `20261227200000_pos_expense_own_drawer.sql`
 (a cash out's expense counts only the corrections of its own shift and location, as its drawer does); a correction of a movement the
 server holds in another shift is a manager's (`permission_missing` without `pos.reopen`); a correction counts in its drawer's
@@ -3845,6 +3852,46 @@ its own station); the server stores it as it does any pushed sale.
 
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
+
+### 5.15 A dish moved to another station, "Pasar a…" (v0.190.0, #1811, approved by ERMO 2026-12-27, "pasar-a-estacion")
+
+A drink whose menu slip says Cocina reaches the kitchen screen. The cook moves it to Barra with
+`kitchen_moved`, an order event added by id like any other: never a rewrite of the line.
+
+1. **The fact.** `kitchen_moved.data` is `{line_id, from_station_id, to_station_id}`, ids in
+   canonical form; `by` needs `pos.kitchen` (`permission_missing` otherwise, stored as always).
+   `from_station_id` is where the device saw the dish (information only).
+2. **Which moves count.** A move counts by "Listo"'s rule (counted unless `unproven` and not
+   vouched; never by a person the staff list shows without `pos.kitchen`; a person off the list
+   still counts) and only when its line exists, was sent (`sent_at`), has no part at another
+   station (section 5.14: a combo is not moved), and `to_station_id` differs from the station the
+   dish is at when the move happens. Moves are read in order of `at` in whole milliseconds, ties to
+   the higher event id; the dish is at the `to_station_id` of the last counted move, else at its
+   own station. "Deshacer" is a move back (a new event).
+3. **A dish already done stays.** A move does not count once a counted `kitchen_ready` not taken
+   back (section 5.6, a recall's line cut applied) names the dish at the station it is at, dated
+   at or before the move (any station's while it was never moved). Tablets refuse it first and
+   say why; the server reads it the same way whatever arrives first.
+4. **Listo after a move.** Once moved, only a `kitchen_ready` whose `station_id` is the station the
+   dish is at now marks it ready; a stale "Listo" at the old station does not.
+5. **Shared reading.** `tamal_pos_core.line_stations` and `kitchen_ready_lines` (server) and the
+   tablet's `movesOf` / `readyLineIds` (`apps/app/src/local/kitchenMoves.ts`) read the same rule;
+   vectors `packages/api-contracts/vectors/kitchen_moves.json`, every case in every order of
+   arrival.
+6. **Where it goes.** The dish leaves its first station's screen and shows on the new one as a
+   ticket of its own ("Pasó de Cocina", "De otra estación" when the first station is unknown),
+   aged from when it was sent, with its note and allergy; it prints there ("PASÓ DE COCINA") once
+   the cook's "Deshacer" time is over; a "Rehacer" of it goes there; the waiter's order reads
+   "Enviado 17:14 · En Barra". A failed print is `print_failed` with `ticket.move_id` and
+   `line_ids: []` (Enviar owes nothing).
+7. **The server checks the station.** A `kitchen_moved` whose `to_station_id` is not an active
+   station of the device's location (another location's, archived, unknown, not canonical)
+   flags the order `sync_conflict`; it is stored, as every sale is, and the tablet shows such a
+   dish at the location's first kitchen station.
+
+Minimum app 0.33.0: an older tablet does not read `kitchen_moved`, so its Barra never shows the
+dish and its Cocina keeps it. Follow-ups: "¿Siempre a Barra?" to fix the menu slip (#1818); reprint,
+cancellation and the table's tile at the new station (#1819).
 
 ## 6. Alert data
 

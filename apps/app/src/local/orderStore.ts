@@ -87,13 +87,15 @@ import {
   setName,
 } from './transferDocs';
 import {
+  dishStationOf,
   recordAllergyChecked,
   recordEventVouched,
   recordKitchenReady,
   recordServed,
   replacementsAt,
 } from './kitchenDocs';
-import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
+import { recordKitchenMoved } from './kitchenMoves'; // #1811
+import { movesOf, readyLineIds, recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
 import {
@@ -374,6 +376,25 @@ export interface OrderCommands {
     lineId: string,
     readyEventIds: readonly string[],
   ): Promise<Order>;
+  /**
+   * #1811 (proposed, recommended default "pasar-a-estacion"): "Pasar a…" on a dish of a Cocina
+   * ticket: adds `kitchen_moved` taking it from the station it is at to `toStationId`
+   * (`pos.kitchen`, like "Listo"). It keeps its sent time and note; nothing is printed here (the
+   * screen prints with `printKitchenMove` once its "Deshacer" time is over). Refuses a dish not
+   * sent, cancelled, with a part at another station (`not_movable`), already ready where it is
+   * (`dish_ready`), or a station this tablet does not know (`not_found`).
+   */
+  moveKitchenDish(
+    orderId: string,
+    lineId: string,
+    toStationId: string,
+  ): Promise<{ order: Order; eventId: string | null }>;
+  /**
+   * #1811: the ticket of a dish "Pasar a…" moved, at the station the move names, through the
+   * kitchen print path, with its sent time and "PASÓ DE COCINA". A failure is `print_failed`
+   * naming the dish; a move that no longer stands (taken back, moved on) prints nothing (null).
+   */
+  printKitchenMove(orderId: string, eventId: string): Promise<PrintOutcome | null>;
   /**
    * #1597 (proposed, "rehacer-libre"): "Rehacer" on a sent dish. Adds a `line_remade` event (who,
    * when, what changes, an optional reason; no manager's PIN, `pos.sell`) and prints a REHACER
@@ -1417,6 +1438,65 @@ export function createOrderCommands(
     );
   }
 
+  /**
+   * #1811: the ticket of a dish "Pasar a…" moved, at the station it is at now, through the same
+   * print path as "Enviar" (`kitchenTicket`: its options, note and allergy as on its first ticket),
+   * dated when it was first sent and opening with "PASÓ DE COCINA". Only while that move is still
+   * where the dish stands (a "Deshacer" or a later move prints nothing for it). A failure is
+   * `print_failed` naming the move (`move_id`), never its lines, so Enviar owes nothing; a tablet
+   * with no printer or no station answers null and records nothing.
+   */
+  // TODO: #1819 "Reimprimir" and a cancellation ticket of a moved dish at the station it is at.
+  async function printMove(orderId: string, eventId: string): Promise<PrintOutcome | null> {
+    return printOutside(
+      orderId,
+      async () => {
+        const db = await writable(database);
+        const order = await readOrder(db, orderId);
+        const context = await readTicketContext(db);
+        const stations = await readStations(db);
+        if (order === null || context === null || order.status === 'cancelled') return null;
+        const kitchen = await readKitchenStaff(db);
+        const event = order.events?.find((e) => e.id === eventId && e.kind === 'kitchen_moved');
+        const lineId = event?.data?.line_id;
+        const move = typeof lineId === 'string' ? movesOf(order, kitchen).get(lineId) : undefined;
+        const line = order.lines?.find((l) => l.id === lineId);
+        if (move?.eventId !== eventId || line?.sent_at == null || line.void != null) return null;
+        const station = stations.find((s) => s.id === move.stationId);
+        if (station === undefined) return null;
+        const from = stations.find((s) => s.id === move.fromStationId)?.name ?? '';
+        return {
+          job: {
+            id: `${orderId}:${station.id}:moved:${eventId}`,
+            stationId: station.id,
+            stationName: station.name,
+            ticket: kitchenTicket({
+              order,
+              station,
+              lines: [line],
+              movedFrom: from,
+              sentAt: line.sent_at,
+              context,
+            }),
+          },
+          keep: { order, stationId: station.id },
+        };
+      },
+      async ({ order, stationId }, outcome) => {
+        if (!outcome.ok) {
+          const ticket = {
+            ticket: 'kitchen' as const,
+            station_id: stationId,
+            line_ids: [],
+            move_id: eventId,
+          };
+          await recordFailure(await writable(database), orderId, ticket, outcome.reason, order);
+        }
+        return outcome;
+      },
+    );
+  }
+
   /** Prints after a void was saved; whatever goes wrong here, the void stands. */
   async function printVoidsQuietly(orderId: string, lineIds: readonly string[]): Promise<void> {
     try {
@@ -2025,10 +2105,15 @@ export function createOrderCommands(
             // #1725: a part of a combo is remade at its own station (its drink at Barra).
             const own =
               line === undefined ? [] : lineStationsOf(line, stations, fallback?.id ?? null);
+            // #1811: a dish the cook moved with "Pasar a…" is made again where it is now.
+            const kitchen = await readKitchenStaff(db);
+            const moved = line !== undefined && movesOf(order, kitchen).has(line.id);
             const stationId =
-              input.stationId !== undefined && own.includes(input.stationId)
-                ? input.stationId
-                : (own[0] ?? null);
+              line !== undefined && moved
+                ? dishStationOf(order, line, stations, kitchen)
+                : input.stationId !== undefined && own.includes(input.stationId)
+                  ? input.stationId
+                  : (own[0] ?? null);
             // #1673: it comes after the newest REHACER of the dish this tablet holds, if any.
             // TODO: #1680 tell the waiter when the remake replaced the open ticket.
             const replaces = replacesFor(order, lineId);
@@ -2123,6 +2208,46 @@ export function createOrderCommands(
           false,
         ),
       ),
+
+    moveKitchenDish: (orderId, lineId, toStationId) =>
+      kitchening(async () => {
+        let eventId: string | null = null;
+        const order = await onOrder(
+          orderId,
+          async (current, actor, db) => {
+            const stations = await readStations(db);
+            const kitchen = await readKitchenStaff(db);
+            const line = current.lines?.find((l) => l.id === lineId);
+            if (
+              line?.sent_at == null ||
+              line.void != null ||
+              current.status === 'cancelled' ||
+              partStationsOf(line).size > 0
+            ) {
+              throw new PosError('not_movable', `line ${lineId} cannot change station`);
+            }
+            if (!stations.some((s) => s.id === toStationId)) {
+              throw new PosError('not_found', `station ${toStationId} is not on this device`);
+            }
+            const from = dishStationOf(current, line, stations, kitchen);
+            if (from === toStationId) return current;
+            if (readyLineIds(current, kitchen).has(lineId)) {
+              throw new PosError('dish_ready', `line ${lineId} is ready where it is`);
+            }
+            const after = recordKitchenMoved(
+              current,
+              { line_id: lineId, from_station_id: from ?? '', to_station_id: toStationId },
+              actor,
+            );
+            eventId = after.events?.at(-1)?.id ?? null;
+            return after;
+          },
+          false,
+        );
+        return { order, eventId };
+      }),
+
+    printKitchenMove: (orderId, eventId) => printMove(orderId, eventId),
 
     markAllergyChecked: (orderId, stationId, lineIds) =>
       kitchening(() =>

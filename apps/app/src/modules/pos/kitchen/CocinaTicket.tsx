@@ -1,5 +1,10 @@
+import type { Station } from '@tamal/api-client';
+import { useRef } from 'react';
 import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
 import { K } from './kitchenStrings';
+
+/** #1811: how long a press on a dish lasts before it opens "Pasar a…" in place of "hecho". */
+export const LONG_PRESS_MS = 500;
 
 /** #1580: the doubtful kitchen event a manager is asked to confirm. */
 export interface VouchAsk {
@@ -24,6 +29,14 @@ interface CocinaTicketProps {
   /** #1580: a manager can confirm here (a PIN pad is reachable). */
   canVouch: boolean;
   checking: boolean;
+  /** #1811: the other stations "Pasar a…" offers, in the bar's order. */
+  others: readonly Pick<Station, 'id' | 'name'>[];
+  /** #1811: the dish whose "Pasar a…" row is open on this ticket; null: none. */
+  moving: string | null;
+  /** #1811: a long press (or a right click) on a dish: open its "Pasar a…", or say why not. */
+  onMoveAsk: (line: KitchenLineView) => void;
+  onMove: (line: KitchenLineView, to: Pick<Station, 'id' | 'name'>) => void;
+  onMoveCancel: () => void;
   onDish: (line: KitchenLineView) => void;
   onReady: () => void;
   onCheck: () => void;
@@ -52,11 +65,17 @@ export function CocinaTicket({
   nameOf,
   canVouch,
   checking,
+  others,
+  moving,
+  onMoveAsk,
+  onMove,
+  onMoveCancel,
   onDish,
   onReady,
   onCheck,
   onVouch,
 }: CocinaTicketProps) {
+  const press = useLongPress(onMoveAsk);
   const live = ticket.lines.filter(tappable);
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
@@ -79,6 +98,10 @@ export function CocinaTicket({
         {ticket.remake !== null ? (
           <span className="cocina-tag is-remake" data-testid="cocina-remake-tag">
             {K.remakeTag}
+          </span>
+        ) : ticket.movedFrom !== null ? (
+          <span className="cocina-tag is-moved" data-testid="cocina-moved-tag">
+            {K.movedFrom(ticket.movedFrom)}
           </span>
         ) : (
           ticket.addition && <span className="cocina-tag">{K.addition}</span>
@@ -116,7 +139,9 @@ export function CocinaTicket({
                   disabled={busyOf(line)}
                   aria-busy={busyOf(line)}
                   aria-label={done ? K.dishUndoFor(dish, title) : K.dishDoneFor(dish, title)}
+                  {...press.handlers(line)}
                   onClick={() => {
+                    if (press.consumed()) return;
                     onDish(line);
                   }}
                 >
@@ -124,6 +149,32 @@ export function CocinaTicket({
                 </button>
               ) : (
                 body
+              )}
+              {moving === line.id && (
+                <div
+                  className="cocina-move"
+                  role="group"
+                  aria-label={K.moveAsk(dish)}
+                  data-testid="cocina-move"
+                >
+                  <span className="cocina-move-title">{K.moveTitle}</span>
+                  {others.map((station) => (
+                    <button
+                      key={station.id}
+                      type="button"
+                      className="cocina-move-to"
+                      aria-label={K.moveFor(dish, station.name)}
+                      onClick={() => {
+                        onMove(line, station);
+                      }}
+                    >
+                      {station.name}
+                    </button>
+                  ))}
+                  <button type="button" className="cocina-move-cancel" onClick={onMoveCancel}>
+                    {K.moveCancel}
+                  </button>
+                </div>
               )}
             </li>
           );
@@ -185,6 +236,48 @@ export function CocinaTicket({
       </button>
     </li>
   );
+}
+
+/**
+ * #1811: a press held `LONG_PRESS_MS` on a dish (or a right click, a keyboard's context-menu key)
+ * asks to move it; the tap that ends a long press is not also a "hecho".
+ */
+function useLongPress(onLong: (line: KitchenLineView) => void) {
+  const timer = useRef<number | null>(null);
+  const fired = useRef(false);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  return {
+    handlers: (line: KitchenLineView) => ({
+      onPointerDown: () => {
+        stop();
+        fired.current = false;
+        timer.current = window.setTimeout(() => {
+          timer.current = null;
+          fired.current = true;
+          onLong(line);
+        }, LONG_PRESS_MS);
+      },
+      onPointerUp: stop,
+      onPointerLeave: stop,
+      onPointerCancel: stop,
+      onContextMenu: (event: { preventDefault: () => void }) => {
+        event.preventDefault();
+        stop();
+        // No click follows a context menu, so the next tap is a plain "hecho" again.
+        fired.current = false;
+        onLong(line);
+      },
+    }),
+    /** The click that ends a long press: swallowed once. */
+    consumed: () => {
+      const was = fired.current;
+      fired.current = false;
+      return was;
+    },
+  };
 }
 
 /** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */

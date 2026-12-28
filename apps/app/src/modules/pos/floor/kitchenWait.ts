@@ -3,11 +3,12 @@ import {
   KITCHEN_HOURS,
   KITCHEN_SLOW_MIN,
   minutesSince,
+  moveStationOf,
   replacementsAt,
   stationOf,
 } from '../../../local/kitchenDocs';
 import { partKey, partOf } from '../../../local/comboParts';
-import { readyLineIds, readyPartKeys } from '../../../local/kitchenRecall';
+import { movesOf, readyLineIds, readyPartKeys } from '../../../local/kitchenRecall';
 import { liveLineIds } from '../../../local/orderDocs';
 import { heldFromKitchen } from '../../../local/pickup';
 import { waitingSince } from '../../../local/pickupView';
@@ -119,6 +120,7 @@ function waitingTickets(
     // REHACER that replaced it (the last of its chain) is, as Cocina shows it.
     const replaced = replacementsAt(order, kitchen ?? NOBODY, stations, nowMs);
     const served = namedIds(order, 'served');
+    const moves = movesOf(order, kitchen ?? NOBODY);
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
     for (const event of order.events ?? []) {
       if (event.kind !== 'sent' || Date.parse(event.at) < since) continue;
@@ -127,8 +129,14 @@ function waitingTickets(
       const station = stationOf(event, stations);
       if (station !== null && stations.find((s) => s.id === station)?.kind !== 'kitchen') continue;
       const listed = event.data?.line_ids;
+      // #1811: a dish "Pasar a…" moved to another station is no longer this ticket's.
+      // TODO: #1819 a dish moved from a bar to a kitchen station holds the tile up too.
       const ids = Array.isArray(listed)
-        ? listed.filter((id): id is string => typeof id === 'string')
+        ? listed.filter((id): id is string => {
+            if (typeof id !== 'string') return false;
+            const move = moves.get(id);
+            return move === undefined || moveStationOf(move, stations) === station;
+          })
         : [];
       if (ids.length === 0) continue;
       const readyHere = (id: string): boolean => {

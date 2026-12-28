@@ -501,6 +501,19 @@ not all, dishes are done; **Lista para servir** only once all are. A dish marked
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
 
+Addition (#1811, waiter loop r47, approved by ERMO 2026-12-27, "pasar-a-estacion"). A dish whose
+menu slip sends it to the wrong station (a beer on Cocina) is moved in 2 taps: a long press on the
+dish (or a right click) opens a row under it, "Pasar a…", with one big button per other station
+("Barra") and **Cancelar**; the tap on the station moves it at once and says "Cerveza Victoria pasó
+a Barra." with **Deshacer** for 5 seconds. The dish leaves this ticket and shows on the other
+station's screen as its own ticket, tagged "Pasó de Cocina", aged from when it was first sent, with
+its note and allergy; its paper prints there ("PASÓ DE COCINA") once the 5 seconds are over (a
+Deshacer prints nothing). The waiter's order reads "Enviado 17:14 · En Barra"; a **Rehacer** of it
+goes to Barra. A dish already done is not moved: the long press says "Ya está hecho, no se puede
+pasar. Toca Deshacer en el platillo y luego pásalo." Only a person with `pos.kitchen` moves dishes,
+and only to an active station of the location (the server checks both). A combo with parts at
+other stations is not moved. Fixing the menu slip from here ("¿Siempre a Barra?") is #1818.
+
 ### 5.11 Cocina: Agotar and Agotados
 
 Design addition (#1664, waiter loop r21, proposed, recommended default "cocina-agota"; not in the

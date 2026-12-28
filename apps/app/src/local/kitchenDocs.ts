@@ -9,9 +9,10 @@ import {
   marksReady,
   vouchedIds,
 } from '../modules/pos/order/allergy';
-import { partLine } from './comboParts';
+import { partLine, partStationsOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
-import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
+import type { LineMove } from './kitchenMoves';
+import { movesOf, namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
 import { heldFromKitchen, pickupMs } from './pickup';
 import { waitingSince } from './pickupView';
@@ -178,6 +179,11 @@ export interface KitchenLineView {
   doneBy: string[];
   /** #1712: how many plates the line is ("2 de 3 listos"): its whole quantity, 1 by weight. */
   plates: number;
+  /**
+   * #1811: "Pasar a…" may move it to another station: a sent dish with no part at another station
+   * (#1725), on a pending ticket; the screen also asks it be not done, cancelled or replaced.
+   */
+  movable: boolean;
 }
 
 export interface KitchenTicketView {
@@ -218,6 +224,11 @@ export interface KitchenTicketView {
    * ticket left the hold, so its minutes start there.
    */
   pickupMs: number | null;
+  /**
+   * #1811: a dish another station moved here with "Pasar a…": the name of the station it came
+   * from ("Pasó de Cocina"); null on any other ticket. Its age reads from the dish's own send.
+   */
+  movedFrom: string | null;
 }
 
 /**
@@ -276,6 +287,10 @@ export function replacementsAt(
       lineStations.set(id, found);
     }
   }
+  // #1811: a dish moved with "Pasar a…" has its ticket where the move put it.
+  for (const [id, move] of movesOf(order, kitchen)) {
+    lineStations.set(id, new Set([moveStationOf(move, stations)]));
+  }
   return replacementsOf(order, kitchen, (replaced, remake, first) => {
     if (Date.parse(remake.at) < since) return false;
     const station = stationOf(remake, stations);
@@ -314,7 +329,41 @@ export function kitchenLineView(
       count < 1
         ? 1
         : count,
+    movable: false,
   };
+}
+
+/**
+ * #1811: the station a moved dish shows at on this device: where its move sent it, or, for a
+ * station this device does not know (the server holds such a move `sync_conflict`), where "Enviar"
+ * sends a dish with no station, so no dish is left on no screen.
+ */
+export function moveStationOf(move: LineMove, stations: readonly Station[]): string | null {
+  if (stations.some((s) => s.id === move.stationId)) return move.stationId;
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  return fallback?.id ?? null;
+}
+
+/**
+ * #1811: the station a dish is at on this device: where "Pasar a…" last moved it, else its own
+ * station (where "Enviar" sends a dish with no station known here). Null: no station at all.
+ */
+export function dishStationOf(
+  order: Order,
+  line: OrderLine,
+  stations: readonly Station[],
+  kitchen: KitchenStaff,
+): string | null {
+  const move = movesOf(order, kitchen).get(line.id);
+  if (move !== undefined) return moveStationOf(move, stations);
+  if (stations.some((s) => s.id === line.station_id)) return line.station_id ?? null;
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  return fallback?.id ?? null;
+}
+
+/** #1811: whether "Pasar a…" may move this dish: sent, not cancelled, with no part elsewhere. */
+function movableLine(line: OrderLine, cancelled: boolean): boolean {
+  return !cancelled && line.void == null && line.sent_at != null && partStationsOf(line).size === 0;
 }
 
 /**
@@ -375,6 +424,7 @@ function remakeTickets(
         doubtful: [],
         remakeIds: [event.id],
         pickupMs: null,
+        movedFrom: null,
         remake: {
           change: event.note ?? null,
           reason: reason === null ? null : paper.kitchen.remakeReasonOf(reason),
@@ -383,6 +433,78 @@ function remakeTickets(
       },
     ];
   });
+}
+
+/** What `kitchenTickets` already worked out for an order, which a moved dish's ticket reads too. */
+interface TicketReads {
+  /** The line ids a `sent` event of this station names. */
+  sentHere: ReadonlySet<unknown>;
+  cover: ReadonlyMap<string, string[]>;
+  replaced: Replacements;
+  checked: ReadonlyMap<string, string>;
+  kitchen: KitchenStaff;
+  weightItems: ReadonlySet<string>;
+  soldOutOf: (line: OrderLine) => boolean;
+}
+
+/**
+ * #1811 (proposed, recommended default "pasar-a-estacion"): each dish "Pasar a…" moved to
+ * `stationId` from another station is a ticket of its own here, "Pasó de Cocina", aged from the
+ * dish's own send (`sent_at`, so it is not "ahora"), until a "Listo" of this station names it. A
+ * dish moved back to a station whose ticket names it shows on that ticket again instead.
+ */
+function movedTickets(
+  order: Order,
+  moves: ReadonlyMap<string, LineMove>,
+  stations: readonly Station[],
+  stationId: string,
+  since: number,
+  reads: TicketReads,
+): KitchenTicketView[] {
+  const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const cancelled = order.status === 'cancelled';
+  const found: KitchenTicketView[] = [];
+  for (const [lineId, move] of moves) {
+    if (moveStationOf(move, stations) !== stationId || reads.sentHere.has(lineId)) continue;
+    const moved = byId.get(lineId);
+    if (moved?.sent_at == null || Date.parse(moved.sent_at) < since) continue;
+    if (reads.replaced.firstTickets.has(lineId) || reads.cover.has(lineId)) continue;
+    // A part void after the move: the rest of the dish stands on a line of its own (#1302).
+    const [shownId] = liveLineIds(order, [lineId]);
+    const line = (shownId === undefined ? undefined : byId.get(shownId)) ?? moved;
+    const voided = cancelled || line.void != null;
+    const allergy = allergyOfTicket([line], reads.checked);
+    const from = stations.find((s) => s.id === move.fromStationId)?.name ?? null;
+    found.push({
+      key: `${order.id}:${move.eventId}`,
+      orderId: order.id,
+      order,
+      stationId,
+      sentAt: waitingSince(order, moved.sent_at),
+      lineIds: [lineId],
+      lines: [
+        {
+          ...kitchenLineView(line, reads.weightItems),
+          voided,
+          soldOut: !voided && reads.soldOutOf(line),
+          movable: movableLine(line, cancelled) && line.id === lineId,
+        },
+      ],
+      addition: false,
+      ...allergy,
+      doubtful: doubtfulOf(
+        order,
+        [lineId],
+        allergy.allergyChecked ? [] : allergy.allergyLineIds,
+        reads.kitchen,
+      ),
+      remakeIds: [],
+      remake: null,
+      pickupMs: order.pickup_at == null ? null : pickupMs(order),
+      movedFrom: from ?? '',
+    });
+  }
+  return found;
 }
 
 /**
@@ -430,14 +552,25 @@ export function kitchenTickets(
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
+    // #1811: a dish "Pasar a…" moved to another station leaves this station's ticket.
+    const moves = movesOf(order, kitchen);
+    const movedAway = (id: string) => {
+      const move = moves.get(id);
+      return move !== undefined && moveStationOf(move, stations) !== stationId;
+    };
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+    const sentHere = new Set<unknown>(
+      sentEvents.flatMap((event): unknown[] =>
+        Array.isArray(event.data?.line_ids) ? (event.data.line_ids as unknown[]) : [],
+      ),
+    );
     sentEvents.forEach((event, index) => {
       if (Date.parse(event.at) < since) return;
       const listed = event.data?.line_ids;
       const ids = Array.isArray(listed)
-        ? listed.filter((id): id is string => typeof id === 'string')
+        ? listed.filter((id): id is string => typeof id === 'string' && !movedAway(id))
         : [];
       const open = ids.filter((id) => !replaced.firstTickets.has(id));
       if (ids.length === 0 || open.every((id) => cover.has(id))) return;
@@ -480,6 +613,7 @@ export function kitchenTickets(
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
+            movable: !struck && movableLine(line, cancelled),
           };
         }),
         addition: index > 0,
@@ -488,8 +622,20 @@ export function kitchenTickets(
         remakeIds: [],
         remake: null,
         pickupMs: order.pickup_at == null ? null : pickupMs(order),
+        movedFrom: null,
       });
     });
+    found.push(
+      ...movedTickets(order, moves, stations, stationId, since, {
+        sentHere,
+        cover,
+        replaced,
+        checked,
+        kitchen,
+        weightItems,
+        soldOutOf,
+      }),
+    );
     found.push(
       ...remakeTickets(
         order,

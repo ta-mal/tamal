@@ -6,10 +6,11 @@ import {
   KITCHEN_HOURS,
   kitchenLineView,
   type KitchenLineView,
+  moveStationOf,
   replacementsAt,
   stationOf,
 } from './kitchenDocs';
-import { countedReady, countedReadyLines, idsOf } from './kitchenRecall';
+import { countedReady, countedReadyLines, idsOf, movesOf } from './kitchenRecall';
 import { liveLineIds } from './orderDocs';
 import { heldFromKitchen } from './pickup';
 
@@ -122,11 +123,20 @@ export function readyTickets(
       counted.map((event) => ({ event, ids: idsOf(event.data?.remake_ids) })),
     );
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+    // #1811: a dish moved to another station is off this station's ticket, and on that station's
+    // "Listas" as a ticket of its own once its "Listo" there clears it.
+    const moves = movesOf(order, kitchen);
+    const here = (id: string) => {
+      const move = moves.get(id);
+      return move === undefined || moveStationOf(move, stations) === stationId;
+    };
+    const sentHere = new Set<string>();
     for (const event of order.events ?? []) {
       if (Date.parse(event.at) < sentSince || stationOf(event, stations) !== stationId) continue;
       const base = { key: `${order.id}:${event.id}`, orderId: order.id, order, stationId };
       if (event.kind === 'sent') {
-        const ids = idsOf(event.data?.line_ids);
+        for (const id of idsOf(event.data?.line_ids)) sentHere.add(id);
+        const ids = idsOf(event.data?.line_ids).filter(here);
         const gone = (id: string) => byLine.has(id) || replaced.firstTickets.has(id);
         if (ids.length === 0 || !ids.every(gone)) continue;
         const shown = [...liveLineIds(order, ids)]
@@ -165,6 +175,34 @@ export function readyTickets(
         const row = rowOf(head, covering, replacing, since);
         if (row !== null) found.push(row);
       }
+    }
+    for (const [lineId, move] of moves) {
+      if (moveStationOf(move, stations) !== stationId || sentHere.has(lineId)) continue;
+      const line = byId.get(lineId);
+      if (line?.sent_at == null || Date.parse(line.sent_at) < sentSince) continue;
+      const covering = byLine.get(lineId) ?? [];
+      const replacing = replaced.by.get(lineId) ?? [];
+      if (covering.length === 0 && !replaced.firstTickets.has(lineId)) continue;
+      const struck = replaced.firstTickets.has(lineId);
+      const doneBy = struck ? [] : [...new Set(covering.map((e) => e.id))];
+      const head = {
+        key: `${order.id}:${move.eventId}`,
+        orderId: order.id,
+        order,
+        stationId,
+        sentAt: line.sent_at,
+        lines: [
+          {
+            ...kitchenLineView(line, weightItems),
+            replaced: struck,
+            done: doneBy.length > 0,
+            doneBy,
+          },
+        ],
+        remake: false,
+      };
+      const row = rowOf(head, covering, replacing, since);
+      if (row !== null) found.push(row);
     }
   }
   return found.sort((a, b) => b.readyAt.localeCompare(a.readyAt) || a.key.localeCompare(b.key));

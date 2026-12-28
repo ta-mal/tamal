@@ -1159,6 +1159,7 @@ export function OrderScreen({
         />
         <Ticket
           order={order}
+          stations={stations}
           rows={rows}
           origins={origins}
           guestChips={

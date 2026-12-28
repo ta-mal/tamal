@@ -29,6 +29,7 @@ from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind
 from tamal_pos_core.combo_parts import part_of, parts_of
 from tamal_pos_core.event_proofs import counts, vouched_events
+from tamal_pos_core.kitchen_moves import LineMove, resolve_moves
 from tamal_pos_core.served import line_ids_of
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -107,15 +108,38 @@ def recalled_ready_events(order: Order, *, staff: Staff) -> frozenset[UUID]:
     return frozenset(ready & _taken_back(order, staff, vouched).whole)
 
 
+def _moves(
+    order: Order, staff: Staff, vouched: frozenset[UUID], taken: _TakenBack
+) -> dict[UUID, LineMove]:
+    """#1811: where each moved dish is, from the counted "Listo" events not taken back whole."""
+    ready = [
+        (event, frozenset(_named(event.data.get("line_ids")) - taken.lines.get(event.id, set())))
+        for event in order.events
+        if event.kind is OrderEventKind.kitchen_ready
+        and event.id not in taken.whole
+        and _counts(event, staff, vouched)
+    ]
+    return resolve_moves(order, staff, vouched, ready)
+
+
+def line_stations(order: Order, *, staff: Staff) -> Mapping[UUID, LineMove]:
+    """#1811: each dish moved with "Pasar a…" (a counted `kitchen_moved`) and the station it is at
+    now; a dish not here is where it was sent (`kitchen_moves`). Pass the current staff list."""
+    vouched = vouched_events(order)
+    return _moves(order, staff, vouched, _taken_back(order, staff, vouched))
+
+
 def kitchen_ready_parts(
     order: Order, *, staff: Staff, canonical: bool = False
 ) -> frozenset[tuple[UUID, UUID | None]]:
     """#1725: the parts of lines (line id, part) some counted `kitchen_ready` names that no counted
     recall took back. The part is the one the "Listo"'s station is about (`combo_parts.part_of`):
     `None`, the line's own part, for a line with no option at another station, or for a line id
-    the order does not have."""
+    the order does not have. #1811: a dish moved to another station is ready only by a "Listo"
+    of the station it is at now."""
     vouched = vouched_events(order)
     taken = _taken_back(order, staff, vouched)
+    moved = _moves(order, staff, vouched, taken)
     lines = {line.id: line for line in order.lines}
     found: set[tuple[UUID, UUID | None]] = set()
     for event in order.events:
@@ -126,6 +150,9 @@ def kitchen_ready_parts(
             named = _named(raw) if canonical else set(line_ids_of(raw))
             station = event.data.get("station_id")
             for line_id in named - taken.lines.get(event.id, frozenset()):
+                move = moved.get(line_id)
+                if move is not None and station != str(move.station_id):
+                    continue
                 line = lines.get(line_id)
                 found.add((line_id, None if line is None else part_of(line, station)))
     return frozenset(found)

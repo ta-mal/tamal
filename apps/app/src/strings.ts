@@ -900,6 +900,9 @@ export const S = {
       printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default "pasar-a-estacion", waiter loop r47, 2026-12-27,
+      // #1811): a sent dish the kitchen moved to another station says where it is now.
+      movedTo: (station: string) => ` · En ${station}`,
       // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
       // button on each sent round and what the waiter reads after it.
       repeatButton: 'Repetir',

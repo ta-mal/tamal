@@ -1195,6 +1195,8 @@ export function recordPrintFailed(
     sent_anyway?: true;
     /** #1597: the REHACER ticket of this remake (`line_remade` event) did not come out. */
     remake_id?: string;
+    /** #1811: the ticket of this move ("Pasar a…", `kitchen_moved` event) did not come out. */
+    move_id?: string;
   },
   reason: string,
   actor: Actor,

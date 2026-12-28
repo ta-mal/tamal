@@ -406,6 +406,8 @@ def _merge_and_write(
         table_cash_staff=known.table_cash_staff,
         former_staff=known.former_staff,
         table_ids=known.table_ids,
+        # #1811: a dish moved to a station that is not one of the location's active ones
+        station_ids=known.station_ids,
         # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`;
         # #1521: a correction names no shift, so the shifts its target names are read too
         left_received=push_store.load_left_received(conn, device.device_id, left_from | aimed_at),

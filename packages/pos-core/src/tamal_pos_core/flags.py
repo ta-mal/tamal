@@ -91,14 +91,28 @@ SELLING_EVENTS = frozenset(
 )
 
 # The Cocina screen's acts, whose person needs `pos.kitchen`: "Listo" (TM-1441), "Revisado" on an
-# allergy (#1547) and "Volver a cocina" (#1658, proposed).
+# allergy (#1547), "Volver a cocina" (#1658, proposed) and "Pasar a…" (#1811, proposed).
 KITCHEN_EVENTS = frozenset(
     {
         OrderEventKind.kitchen_ready,
         OrderEventKind.allergy_checked,
         OrderEventKind.kitchen_recalled,
+        OrderEventKind.kitchen_moved,
     }
 )
+
+
+def moved_elsewhere(order: Order, station_ids: Collection[UUID]) -> bool:
+    """#1811 (proposed): some "Pasar a…" (`kitchen_moved`) names a destination that is not one of
+    the location's active stations, in its canonical spelling: the dish would go to a screen
+    nobody here has. Stored as sent; a person looks (`sync_conflict`)."""
+    for event in order.events:
+        if event.kind is not OrderEventKind.kitchen_moved:
+            continue
+        raw = event.data.get("to_station_id")
+        if not any(isinstance(raw, str) and raw == str(one) for one in station_ids):
+            return True
+    return False
 
 
 def in_contract_order(flags: Iterable[SyncFlag]) -> list[SyncFlag]:
@@ -370,6 +384,9 @@ def state_flags_of_order(
         and order.table_id is not None
         and order.table_id not in ctx.table_ids
     ):
+        flags.add(SyncFlag.sync_conflict)
+    # #1811 (proposed): a dish moved to a station that is not one of the location's active ones.
+    if ctx.station_ids is not None and moved_elsewhere(order, ctx.station_ids):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the
     # server knows (unknown, or another location's): kept as sent, a person looks. Worked out
