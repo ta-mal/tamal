@@ -123,6 +123,7 @@ import { joinTableBills } from './tableJoin';
 import { holdLines } from './lineHold';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
+import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
 import { addOwed, readOwed, removeOwed } from './pickupOwed';
 import { pickupClock, scheduledText } from './pickupView';
 import { onServerClock } from './serverClock';
@@ -409,7 +410,15 @@ export interface OrderCommands {
     orderId: string,
     stationId: string,
     lineIds: readonly string[],
+    /** #1775: the table's allergy marks the ticket showed (`table_allergy_ids`). */
+    tableAllergyIds?: readonly string[],
   ): Promise<Order>;
+  /**
+   * #1775 (proposed, recommended default): "Alergia en la mesa" from the order's header: adds a
+   * `table_allergy` event (a waiter's act, `pos.sell`). Every dish of the order, sent or not,
+   * shows it on Cocina and on the paper printed from now on. Nothing takes a mark off.
+   */
+  markTableAllergy(orderId: string, input: TableAllergyInput): Promise<Order>;
   /**
    * #1580: a manager vouches for a kitchen event of the order the server marked `unproven`, with
    * their PIN (`authorizer.keys` makes the one proof of this vouch and is zeroed whatever
@@ -2213,15 +2222,27 @@ export function createOrderCommands(
         ),
       ),
 
-    markAllergyChecked: (orderId, stationId, lineIds) =>
+    markAllergyChecked: (orderId, stationId, lineIds, tableAllergyIds = []) =>
       kitchening(() =>
         onOrder(
           orderId,
           (order, actor) =>
-            recordAllergyChecked(order, { station_id: stationId, line_ids: [...lineIds] }, actor),
+            recordAllergyChecked(
+              order,
+              {
+                station_id: stationId,
+                line_ids: [...lineIds],
+                table_allergy_ids: [...tableAllergyIds],
+              },
+              actor,
+            ),
           false,
         ),
       ),
+
+    // TODO: #1779 print an "ALERGIA EN LA MESA" slip for the dishes already sent.
+    markTableAllergy: (orderId, input) =>
+      selling(() => onOrder(orderId, (order, actor) => recordTableAllergy(order, input, actor))),
 
     vouchEvent: async (orderId, eventId, { staffId, keys }) => {
       try {

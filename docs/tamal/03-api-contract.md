@@ -1,13 +1,23 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.222.0** (`API_VERSION` 0.222.0; v0.222.0, 2026-12-28, #1854, proposed, recommended
-default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.36.0 on main); a bill its
+Date: 2026-12-02. Status: **proposed, v0.231.0** (`API_VERSION` 0.231.0; v0.231.0, 2026-12-28, #1854, proposed, recommended
+default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.41.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
 such close named, or whose such closes name more different lists than its reopenings plus one, is `sync_conflict`
 (section 5.2); shared vectors `packages/api-contracts/vectors/close_at_zero.json`;
-main is 0.211.0 (#1857) and open PRs claim up to 0.221.0, so this takes 0.222.0 (it was 0.199.0, 0.200.0, 0.210.0, then 0.211.0);
-v0.211.0, 2026-12-27, #1851, proposed, recommended
+main is 0.222.0 (#1783) and open PRs claim up to 0.230.0, so this takes 0.231.0 (it was 0.199.0, 0.200.0, 0.210.0, 0.211.0,
+then 0.222.0);
+v0.222.0, 2026-12-27, #1775, proposed, recommended
+default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
+`change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
+together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
+it in the kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish
+only when it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration
+`20261229000000_pos_table_allergy.sql`; minimum app 0.41.0 (an older Cocina would show a marked table's dishes with no
+allergy; 0.36.0 is #1857's; open PRs claim up to 0.40.0); 0.211.0 (#1857) is on main and open PRs claim versions up to
+0.221.0, so this takes 0.222.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0, 0.191.0, 0.200.0, 0.207.0, 0.210.0 and
+0.217.0); v0.211.0, 2026-12-27, #1851, proposed, recommended
 default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
 `dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
 change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
@@ -2130,7 +2140,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
   push, so a `reopened` event that arrives later, from any device, ends it.
-  Since v0.222.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
+  Since v0.231.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
   an order stored `closed` with no payment standing that holds a line that counts named by no
   `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
   courtesies leave at $0.00 with no payment (open, a line that counts, total 0, nothing due, no
@@ -2176,7 +2186,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
-  authorizer; since v0.222.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
+  authorizer; since v0.231.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
@@ -2970,6 +2980,22 @@ Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
+
+**An allergy for the whole table** (since v0.222.0, #1775, proposed, recommended default, waiter loop
+r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
+`{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
+"Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
+stored and flagged `permission_missing` without it, never refused. It is added like any event (union by
+id) and nothing takes one off: the table's allergy is every such event of the order put together
+(`tamal_pos_core.table_allergy`: allergens in `Allergen` order then unknown codes, words once each case
+aside, events by instant to the millisecond then id; the tablets read the same vectors,
+`packages/pos-core/tests/vectors/table_allergy.json`), each one counting, a flagged or `unproven` one
+included. Every dish of the order, sent before the mark or after and a remake, shows it on Cocina and on
+the kitchen paper. On such an order an `allergy_checked` also lists `data.table_allergy_ids`, the marks the
+cook saw, and checks a line only when it names every `table_allergy` of the order (any case of a canonical
+id), so a later mark reads unchecked again in any order of arrival. Joining a bill into another adds one
+`table_allergy` on the bill that stays with the marks of the one that goes. Since the same version a
+dish's `other` with a note is shown by its note in the kitchen bar ("ALERGIA: CACAHUATE").
 
 **A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
 default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own
