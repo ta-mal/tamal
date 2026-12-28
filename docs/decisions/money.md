@@ -48,13 +48,13 @@ Status (2026-12-27): the back office's sales are net of dish refunds, on the day
 - Decided by: Arturo (in chat, 2026-12-27, recorded by his agent): option A, by the date of the refund and not of the sale. How each case below behaves was filled in by his agent.
 - Why: since #1679 the corte lists refunds, but the back office still counted the dish as sold. Subtracting on the sale's day would change reports the owner already saw.
 - What it means:
-  - A dish sold on Saturday and refunded on Monday lowers Monday, in money and in units; Saturday does not change. The date is the business date of the refund's own time (the 05:00 cutoff), at the bill's location.
+  - A dish sold on Saturday and refunded on Monday lowers Monday, in money and in units; Saturday does not change. The date is the business date of the refund's own time (the location's cutoff when it was first counted; a later change of the cutoff does not move it), at the bill's location.
   - The money is what the corte counts (`tamal_pos_core.dish_refund.standing_refunds`), so both agree to the centavo. The IVA goes back with it: a line refunded unit by unit gives back exactly its own IVA.
   - The number of tickets does not change, a tip given back is no sale, and the discounts given stay as given.
   - The food was used: the recipe's cost, the stock and the food cost percent keep the refunded dish. A dish refunded as many times as it was sold stays in the ranking with its cost as its loss.
   - The card fee stays: the statement does not guess that the terminal gives it back.
   - A bill held for review keeps its last clean figures, so a refund with no proven manager, or one over the rule, is subtracted when a person clears it: until then the corte lists it and the back office does not. Reopening the bill takes its sale and its refunds out together.
-  - A refund the rule does not give (over, once cleared) takes off the money that was given back; its dishes only when their parts add up to that money, so the product mix may then subtract less than the daily sales.
+  - A refund the rule does not give (over, once cleared) takes off the money that was given back and no dish, so the product mix then subtracts less than the daily sales and never more units than were sold.
   - A bill merged into another keeps its own refunds, once.
   - "Devolver toda la cuenta" (#1851) writes one part per payment: each part's money is subtracted, and the dishes and their IVA once.
   - Refunds stored before this change are picked up by the hourly job, on the day they were made.

@@ -215,9 +215,9 @@ def _line_fact(line: OrderLine, lines: Sequence[OrderLine]) -> LineFact:
 
 def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
     """The dish refunds of a closed bill the corte counts (one of a payment the bill does not have
-    is paid from no drawer, `dish_refund.drawer_refunds`). The dishes are named only when their
-    parts add up to what was given back: money the rule does not give has no dish. The parts of a
-    whole bill's refund (#1851, one per payment) are one refund: its dishes go with the first."""
+    is paid from no drawer, `dish_refund.drawer_refunds`). One over the rule names no dish
+    (`work_out` leaves them for a later refund): only its money counts. The parts of a whole
+    bill's refund (#1851, one per payment) are one refund: its dishes go with the first."""
     lines = {str(x.id): x for x in order.lines}
     methods = {x.id: x.method.value for x in order.payments}
     given: dict[str, int] = {}  # what each line gave back so far, with its IVA
@@ -227,8 +227,7 @@ def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
             groups.setdefault(r.data.whole_bill_id or r.event.id, []).append(r)
     facts = []
     for parts in groups.values():
-        amount = sum(r.data.amount for r in parts)
-        by_the_rule = parts[0].computed == amount
+        by_the_rule = not parts[0].over
         rows: dict[str, RefundLineFact] = {}
         for line_id, qty, share in parts[0].shares if by_the_rule else ():
             line, before = lines[line_id], given.get(line_id, 0)
@@ -246,9 +245,13 @@ def _refund_facts(order: Order) -> tuple[RefundFact, ...]:
                 net=(same.net if same else 0) - share,
             )
         if by_the_rule:
-            taxed, whole = -sum(x.tax for x in rows.values()), amount
+            taxed, whole = -sum(x.tax for x in rows.values()), parts[0].computed
         else:  # no dish to take a rate from: the bill's own share of IVA
             taxed, whole = order.totals.tax, order.totals.total
+            if not whole:  # every line voided (a merge moved them): as they were sold
+                sold = [(line_gross(x), x.tax_rate) for x in order.lines]
+                taxed = sum(tax_included(gross, rate) for gross, rate in sold)
+                whole = sum(gross for gross, _ in sold)
         so_far = 0
         for n, r in enumerate(parts):
             before, so_far = so_far, so_far + r.data.amount

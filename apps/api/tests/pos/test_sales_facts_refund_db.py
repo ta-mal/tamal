@@ -23,6 +23,7 @@ from shift_rig import a_shift, restaurant
 from test_dish_refund_db_1679 import _bill, _refund
 
 from mermia_api.pos import reproject_job, sales_approvals, sales_facts, sales_reproject
+from mermia_contracts.rpc import RpcEnvelope, SalesBreakdownData
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 
@@ -648,3 +649,67 @@ def _clear(shop: Shop, bill: p.Order) -> None:
         shop.rig.conn, shop.rig.tenant, bill.id, change_seq=held_seq(shop.rig, bill.id),
         user_id=OWNER,
     )  # fmt: skip
+
+
+def test_a_new_cutoff_does_not_move_a_refund_already_counted(shop: Shop) -> None:
+    sat = shop.sell(2 * DAY)
+    shop.give_back(sat, [(0, "1")], 2 * DAY + 11 * 60)  # Sunday at 01:00: Saturday's
+    before = (shop.day(SAT), shop.day("2026-12-06"))
+    assert before == ((12600, 1, 2, 0), None)
+    cutoff = "update public.location set business_day_cutoff = %s where id = %s"
+    admin(shop.rig, cutoff, "00:00", CENTRO)
+    try:
+        sales_reproject.reproject(shop.rig.conn, shop.rig.tenant, order_id=sat.id)
+        assert (shop.day(SAT), shop.day("2026-12-06")) == before
+    finally:
+        admin(shop.rig, cutoff, "05:00", CENTRO)
+
+
+def test_the_review_list_says_what_the_reports_count(shop: Shop) -> None:
+    done = shop.give_back(shop.sell(), [(0, "1")], 60)
+    shop.give_back(done, [(0, "1")], 70, manager=None)  # held again
+    (row,) = shop.get("/v1/sales/review", THU, THU)["items"]
+    assert (row["total"], row["counted_total"]) == (15600, 12600)
+
+
+def test_a_group_that_gave_back_more_than_it_sold_has_no_share(shop: Shop) -> None:
+    """Three quesadillas of Saturday given back in cash on Monday, which sells $75 on the card
+    and $81 in cash."""
+    for n in range(3):
+        shop.give_back(shop.sell(2 * DAY + n), [(1, "1")], 4 * DAY + n)
+    shop.sell(4 * DAY + 60)
+    got = shop.ask(
+        "get_sales_breakdown(%s::jsonb, 'payment_method', %s)",
+        json.dumps({"from": MON, "to": MON}), CENTRO,
+    )  # fmt: skip
+    RpcEnvelope[SalesBreakdownData].model_validate_json(json.dumps(got))
+    rows = {x["key"]: (x["net_sales"]["raw"], x["share"]["raw"]) for x in got["data"]["rows"]}
+    assert rows == {"card": (7500, 100), "cash": (-6300, 0)}
+
+
+def test_the_refund_of_a_bill_merged_away_after_it_keeps_its_iva(shop: Shop) -> None:
+    """A tablet that did not know the bill was closed and refunded merges it into another."""
+    other = shop.sell(90)
+    bill = shop.rig.stored(shop.give_back(shop.sell(), [(0, "1")], 60).id)
+    assert bill is not None
+    void = p.LineVoid(at=at(120), by=shop.cashier, reason_code="unida", was_prepared=False)
+    out = p.OrderEvent(id=uuid4(), kind=p.OrderEventKind.merged_out, at=at(120),
+                       by=shop.cashier, device_id=shop.tablet)  # fmt: skip
+    lines = [x.model_copy(update={"void": void}) for x in bill.lines]
+    shop.push(edited(bill, lines=lines, merged_into_order_id=other.id,
+                     events=[*bill.events, out], updated_at=at(120)), 120)  # fmt: skip
+    _clear(shop, bill)
+    assert shop.sales(THU) == (13448 - 2586, 1)
+
+
+def test_an_over_refund_once_cleared_never_takes_off_more_than_was_sold(
+    shop: Shop, water: UUID
+) -> None:
+    """Both quesadillas ($96) on the $81 of cash: over by its payment. Then one on the card."""
+    bill = shop.sell(coke=water)
+    bill = shop.give_back(bill, [(1, "2")], 60)
+    _clear(shop, bill)
+    bill = shop.give_back(bill, [(1, "1")], 62, pay=0)
+    _clear(shop, bill)
+    assert shop.day(THU) == (15600 - 14400, 1, 2, 0)
+    assert shop.mix(THU) == (D(1), 4800, D(1))

@@ -89,7 +89,9 @@ begin
 
   for r in select j from jsonb_array_elements(refunds) j loop
     rid := app.pos_sales_fact_id(t, 'refund', (r ->> 'id')::uuid);
-    rday := app.pos_sales_refund_day(t, loc, bill.business_date, (r ->> 'at')::timestamptz);
+    -- once written, its day stays: a location's new cutoff or timezone does not move a past refund
+    rday := coalesce((select s.business_date from public.sale_ticket s where s.tenant_id = t and s.id = rid),
+                     app.pos_sales_refund_day(t, loc, bill.business_date, (r ->> 'at')::timestamptz));
     continue when exists (
       select 1 from public.sale_ticket s
       where s.tenant_id = t and s.id = rid
@@ -220,6 +222,11 @@ begin
     'sum(x.total)::bigint, count(*), coalesce(h, 24)',
     'sum(x.total)::bigint, count(*) filter (where not x.is_refund), coalesce(h, 24)',
     'from (select pt.total, extract(hour', 'from (select pt.total, pt.is_refund, extract(hour');
+  -- a part of the whole is 0 to 100: a group that gave back more than it sold is none of what was sold
+  perform pg_temp.patch('api.get_sales_breakdown(jsonb, text, uuid)',
+    'case when b.total > 0 then 100.0 * b.net_sales / b.total else 0 end',
+    'case when b.total > 0 then 100.0 * greatest(b.net_sales, 0) / b.total else 0 end',
+    'sum(x.net_sales) over () as total', 'sum(greatest(x.net_sales, 0)) over () as total');
   -- a period may now be negative: the change keeps its sign
   perform pg_temp.patch('api.compare_periods(text, jsonb, jsonb, uuid)',
     '''raw'', trim_scale(round(100 * (a - b) / b, 4)), ''text'', app.fmt_pct(100 * (a - b) / b, true)',
