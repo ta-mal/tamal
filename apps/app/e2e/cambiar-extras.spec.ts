@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -67,7 +67,9 @@ async function sentWithAvocado(page: Page): Promise<string> {
   await extras.locator('label.pos-opt', { hasText: 'Aguacate' }).click();
   await expect(extras).toHaveCount(0);
   await expect(page.getByTestId('order-total')).toHaveText('$180.00');
-  await ticket(page).getByRole('button', { name: /^Enviar \(/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Enviar \(/ })
+    .click();
   await expect(ticket(page).getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
   const bar = page.locator('.pos-ticket-bar');
   if (await bar.isVisible()) await bar.click();
@@ -150,7 +152,9 @@ test.describe('Cambiar extras on a sent dish (#1831)', () => {
     page,
   }) => {
     const dish = await sentWithAvocado(page);
-    await ticket(page).getByRole('button', { name: `Rehacer ${dish}`, exact: true }).click();
+    await ticket(page)
+      .getByRole('button', { name: `Rehacer ${dish}`, exact: true })
+      .click();
     const remake = page.getByRole('dialog', { name: `Rehacer ${dish}` });
     await expect(remake).toContainText(
       '¿Quitó o agregó un extra? Usa Cambiar extras: el precio sí cambia.',
