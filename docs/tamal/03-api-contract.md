@@ -3,7 +3,7 @@
 Date: 2026-12-02. Status: **proposed, v0.231.0** (`API_VERSION` 0.231.0; v0.231.0, 2026-12-28, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
-on the corte"); no migration; minimum app unchanged (0.30.0); 0.190.0 (#1806) is on main and open PRs claim 0.190.0 to
+on the corte"); no migration; minimum app not raised by this PR (main's is 0.41.0, #1775's); 0.222.0 (#1775) is on main and open PRs claim up to
 0.230.0, so this takes 0.231.0 (it was 0.196.0);
 v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
