@@ -872,6 +872,31 @@ export const S = {
       andOther: (names: string) => `${names} y otra (ver nota)`,
       line: (text: string) => `Alergia: ${text}`,
       checked: 'Revisado por cocina',
+      // DECISION (proposed, recommended default, waiter loop r39, 2026-12-27, #1775): the row
+      // always offers the common allergens; what was typed as "Otra" on this table comes back as
+      // a chip; a table mark that names nothing tells the kitchen to ask.
+      unnamed: 'Pregunta al mesero',
+      typedChip: (name: string) => `Alergia: ${name} (escrita antes)`,
+      atTable: (text: string) => `En la mesa: ${text}`,
+    },
+    // DECISION (proposed, recommended default, design departure ERMO was asked about, waiter loop
+    // r39, 2026-12-27, #1775): "Alergia" in the order's header marks a guest's allergy once for
+    // the whole table; every dish of the table, sent or not, shows it on the kitchen and bar
+    // tickets. A mark is never taken off.
+    tableAllergy: {
+      open: 'Alergia',
+      marked: (text: string) => `Alergia: ${text}`,
+      title: 'Alergia en la mesa',
+      sub: 'Sale en cada platillo de la mesa, en cocina y en barra.',
+      other: 'Otra',
+      otherLabel: '¿A qué es alérgico?',
+      otherPlaceholder: 'Ej. fresa',
+      already: (text: string) => `Ya marcada: ${text}. Puedes agregar otra.`,
+      keep: 'Una alergia marcada no se quita.',
+      save: 'Marcar alergia',
+      pickOne: 'Elige o escribe la alergia',
+      banner: (text: string) => `Alergia en la mesa: ${text}`,
+      failed: 'No se pudo marcar la alergia. Intenta otra vez.',
     },
     item: {
       rule: (min: number, max: number) =>
