@@ -280,6 +280,11 @@ function elapsedText(minutes: number): string {
     : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
+/** "28 min" under an hour, "2 h" after: the unsent wait on a tile, never the minutes of an hour. */
+function unsentTimeText(minutes: number): string {
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
+}
+
 function elapsedSpokenText(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -502,6 +507,13 @@ export const S = {
     // DECISION (proposed, recommended default "en-espera", waiter loop r29, #1714): dishes held
     // back on purpose read apart from forgotten ones, in a calm colour.
     waiting: (n: number) => `${n} en espera`,
+    // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
+    // dish nobody sent says how long it has waited, after the total on its line.
+    // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
+    // 28 min" under an hour, "· sin enviar 2 h" after (no minutes); "· 28 min" on a tile too narrow.
+    unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
+    unsentForShort: (minutes: number) => `· ${unsentTimeText(minutes)}`,
+    unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
       waiting: (minutes: number) => `En cocina ${elapsedText(minutes)}`,
@@ -643,6 +655,18 @@ export const S = {
       everyone: 'Todas',
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
+      // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
+      // manager's strip of waiter chips ("Ana · 3 mesas · 18 min máx"); a tap shows only that
+      // waiter's tables, a second tap clears.
+      byWaiter: 'Esperas por mesero',
+      waiterChip: (name: string, tables: number, longest: number | null) =>
+        `${name} · ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+          longest === null ? '' : ` · ${elapsedText(longest)} máx`
+        }`,
+      waiterChipSpoken: (name: string, tables: number, longest: number | null) =>
+        `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
+          longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
+        }`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,

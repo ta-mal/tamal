@@ -20,6 +20,8 @@ import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
+import { WaiterStrip } from './WaiterStrip';
+import { tablesOfWaiter, waiterChips } from './waiterWaits';
 import '../floor.css';
 import '../floorPhone.css';
 import '../floorFit.css';
@@ -127,7 +129,24 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   // Picking a table to move an order to (#1263): every area's free tables are in the first
   // screen, so "Mis mesas" gives way to the whole floor while it lasts.
   const moving = actions.moving;
-  const listAll = showAll || moving;
+  // #1813: a manager (`pos.void`, as the server's /v1/me says) sees a chip per waiter with the
+  // longest wait; tapping one shows only that waiter's tables. Waiters get no strip.
+  const mayWatch = pos?.permissions.includes('pos.void') === true;
+  const waitOptions = useMemo(
+    () => ({ stations: floor.stations, kitchen: floor.kitchen, served: actions.held }),
+    [floor.stations, floor.kitchen, actions.held],
+  );
+  const chips = useMemo(
+    () => (mayWatch ? waiterChips(floor, now, waitOptions) : []),
+    [mayWatch, floor, now, waitOptions],
+  );
+  const [waiterId, setWaiterId] = useState<string | null>(null);
+  // A waiter whose last table closed while chosen: back to every table.
+  const watched =
+    !moving && waiterId !== null && chips.some((chip) => chip.staffId === waiterId)
+      ? waiterId
+      : null;
+  const listAll = showAll || moving || watched !== null;
   const mine = useMemo(
     () =>
       listAll || staffId === null
@@ -309,6 +328,8 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         </div>
       </div>
 
+      {mayWatch && !moving && <WaiterStrip chips={chips} chosen={watched} onChoose={setWaiterId} />}
+
       <p className="pos-floor-summary">
         <span>
           <b>{occupied.figure}</b> {occupied.rest}
@@ -337,7 +358,11 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <ul className="pos-tables">{mine.map(renderTile)}</ul>
         </section>
       )}
-      {areas.map(({ area, tables }) => {
+      {areas.map(({ area, tables: inArea }) => {
+        // #1813: one waiter chosen: only their tables, the longest wait first.
+        const tables =
+          watched === null ? inArea : tablesOfWaiter(inArea, watched, now, waitOptions);
+        if (watched !== null && tables.length === 0) return null;
         const free = tables.filter((table) => table.orders.length === 0).length;
         // Each table appears once: the ones in "Mis mesas" are not here again.
         const rest = tables.filter((each) => !mineIds.has(each.table.id));
@@ -346,7 +371,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <section key={area.id} className="pos-area" aria-labelledby={`${idBase}-${area.id}`}>
             <div className="pos-area-head">
               <h3 id={`${idBase}-${area.id}`}>{area.name}</h3>
-              <span>{S.pos.floor.free(free, tables.length)}</span>
+              {watched === null && <span>{S.pos.floor.free(free, tables.length)}</span>}
             </div>
             {tables.length === 0 ? (
               <p className="pos-detail-empty">{S.pos.floor.noTables}</p>
