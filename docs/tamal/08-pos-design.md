@@ -249,8 +249,8 @@ agent knows the contract part). "Today" names the file it changes.
   from giving the same number). **Cobrado** shows it first, big, with "Dile este número al
   cliente.", and stays until **Listo** (no auto-leave); the Cocina and Barra ticket, the Listas
   panel and the recall notices head with it ("Pedido C-6", or "Pedido C-6 · Luis" when a name was
-  given). No new tap: the name stays optional, one tap
-  away on the order's bar as before.
+  given). An exact quick-cash sale with no table takes one **Listo** tap, which it did not before
+  (the number must be read). The name stays optional, one tap away on the order's bar as before.
 - **Para cuándo (design addition, #1649, proposed, recommended default "para-cuando"; waiter
   loop r18):** a take-out order's bar has one chip beside the name's pencil, **Ahora** by default
   (0 extra taps; on a phone its clock alone), which opens the sheet "¿Para cuándo?" with
