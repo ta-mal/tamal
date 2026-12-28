@@ -7872,6 +7872,91 @@
         "title": "MovementSource",
         "type": "string"
       },
+      "OpenOrder": {
+        "additionalProperties": false,
+        "description": "Since v0.205.0 (#1822, proposed, recommended default \"mesas-abiertas\"): one order of the\nshift's location open at the corte's cut: the shift's close, or now while it is open. Open at\nthe cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or\n`reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none\nand had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`\nopen. So a closed shift's list does not change when a later shift closes the table. Its sale\ncounts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum\nof the money.",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/OrderChannel"
+          },
+          "due": {
+            "description": "`total` - `paid`, never below 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Due",
+            "type": "integer"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces; up to 40 characters.",
+                "maxLength": 40,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, as it is now.",
+            "title": "Name"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "paid": {
+            "description": "The `amount` of every payment of the order, in any shift, live at the cut: taken by then and not reversed by then. While the shift is open, every live payment.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid",
+            "type": "integer"
+          },
+          "table_label": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order's, as it is now.",
+            "title": "Table Label"
+          },
+          "total": {
+            "description": "The order's `totals.total` now.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "channel",
+          "opened_at",
+          "total",
+          "paid",
+          "due"
+        ],
+        "title": "OpenOrder",
+        "type": "object"
+      },
       "Order": {
         "additionalProperties": false,
         "properties": {
@@ -15352,6 +15437,32 @@
             "title": "Net Sales",
             "type": "integer"
           },
+          "open_orders": {
+            "default": [],
+            "description": "Since v0.205.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
+            "items": {
+              "$ref": "#/components/schemas/OpenOrder"
+            },
+            "maxItems": 50,
+            "title": "Open Orders",
+            "type": "array"
+          },
+          "open_orders_count": {
+            "default": 0,
+            "description": "Since v0.205.0 (#1822): how many such orders, listed or not.",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Open Orders Count",
+            "type": "integer"
+          },
+          "open_orders_due": {
+            "default": 0,
+            "description": "Since v0.205.0 (#1822): the `due` of every such order, listed or not: what is still to charge. In no sum of the money.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Open Orders Due",
+            "type": "integer"
+          },
           "opening_float": {
             "description": "The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent.",
             "maximum": 9007199254740991.0,
@@ -15394,6 +15505,14 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Paid Not In Sales",
+            "type": "integer"
+          },
+          "paid_on_open_orders": {
+            "default": 0,
+            "description": "Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose order was open at the corte's cut (`OpenOrder`): a table paid in part, by seat or ahead, in this drawer. Printed \"Cobros a cuenta de mesas abiertas\"; the rest of `paid_not_in_sales` is \"Cobros de ventas de otros cortes\".",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Paid On Open Orders",
             "type": "integer"
           },
           "qr_in_review": {
@@ -18810,7 +18929,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.212.0"
+    "version": "0.222.0"
   },
   "openapi": "3.1.0",
   "paths": {
