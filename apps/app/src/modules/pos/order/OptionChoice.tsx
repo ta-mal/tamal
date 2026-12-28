@@ -1,5 +1,5 @@
 import type { ModifierOption } from '@tamal/api-client';
-import type { MouseEvent } from 'react';
+import { type MouseEvent, useRef } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import {
@@ -38,6 +38,7 @@ export function OptionChoice({
   onTap: (event: MouseEvent<HTMLInputElement>) => void;
   onLess: () => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const single = isSingleChoice(rule);
   const times = countOf(selection, rule, option.id);
   const taken = times > 0;
@@ -45,6 +46,7 @@ export function OptionChoice({
   const label = (
     <label className="pos-opt">
       <input
+        ref={inputRef}
         type={single ? 'radio' : 'checkbox'}
         name={name}
         checked={taken}
@@ -81,7 +83,11 @@ export function OptionChoice({
           type="button"
           className="pos-opt-less"
           aria-label={S.pos.item.oneLess(option.name)}
-          onClick={onLess}
+          onClick={() => {
+            // The last one off takes the "−" away: the focus goes to the option, not the page.
+            if (times === 1) inputRef.current?.focus();
+            onLess();
+          }}
         >
           <Icon name="minus" />
         </button>

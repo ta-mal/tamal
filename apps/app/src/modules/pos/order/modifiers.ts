@@ -174,8 +174,8 @@ export function selectionOf(
       .flatMap((modifier) =>
         Array.from(
           {
-            // What the line has is kept, even in a group this sheet would not repeat in, so
-            // changing its note never changes what it charges.
+            // What the line has is kept in any group of more than one, even one this sheet
+            // would not repeat in, up to its max; a group of one holds one.
             length:
               rule.max > 1 ? Math.min(rule.max, Math.max(1, Math.floor(modifier.qty ?? 1))) : 1,
           },

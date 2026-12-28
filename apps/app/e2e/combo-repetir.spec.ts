@@ -140,7 +140,8 @@ test.describe('the same option twice in a combo’s "elige 2" (#1905)', () => {
     taps += 1;
     await expect(sheet).toBeHidden();
     expect(taps).toBe(4);
-    await expect(pedido).toContainText('2 × Pastor');
+    // What the two Pastor add to the combo, not one's price.
+    await expect(pedido).toContainText('2 × Pastor +$10.00');
     await expect(pedido).toContainText('Horchata');
     await expect(pedido).toContainText('$109.00');
 
