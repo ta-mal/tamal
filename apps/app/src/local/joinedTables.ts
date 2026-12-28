@@ -85,6 +85,7 @@ export async function joinedTablesOf(
       }
       queue = next;
     }
+    // TODO: #1834 a table is released when its own check is paid, not only when the bill closes
     named.delete(hostTable.id.toLowerCase());
     const taken = [...named]
       .map((id) => byId.get(id))
