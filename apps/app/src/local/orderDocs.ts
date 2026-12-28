@@ -1562,8 +1562,9 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   // with `tamal_pos_core.discount_carry`); any other change would carry one nobody proved.
   if (line.discount != null) {
     const had = new Set((order.lines ?? []).map((each) => each.id));
-    const added = (changed.lines ?? []).find((each) => !had.has(each.id));
-    if (added === undefined || !keepsPrice(line, added)) {
+    const added = (changed.lines ?? []).filter((each) => !had.has(each.id));
+    // TODO: #1847 a note on a courtesy whose dish changed price on the menu since it was rung.
+    if (added.length !== 1 || added[0] === undefined || !keepsPrice(line, added[0])) {
       throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
     }
   }

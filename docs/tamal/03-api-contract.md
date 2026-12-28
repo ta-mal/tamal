@@ -3250,13 +3250,18 @@ for one unit allows neither two nor the whole line; `vectors/pin.json`, `some_un
 for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
 card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
 two subjects no longer check. A discount whose proof does not check is stored and flagged
-`identity_unverified`; the sale is never refused. Since v0.196.0 (#1838, proposed): a new line whose
-`replaces_line_id` names a line the server holds or the push brings (under an id named once), whose
-`discount` equals that line's and which charges the same (client rule 2,
-`tamal_pos_core.discount_carry.keeps_price`) carries that line's discount: its proof was checked when
-that discount arrived, so no new proof is asked. A version that charges something else, or whose
-discount is not the replaced line's, needs a proof for its own id, so an older or modified device's
-push is stored as sent and flagged `identity_unverified`, never repriced.
+`identity_unverified`; the sale is never refused. Since v0.196.0 (#1838, proposed): a new line carries
+the discount of the line its `replaces_line_id` names, and no new proof is asked, when each step back
+through such versions names a line nobody sent or voided (in what the server holds and in the push),
+holds the very same `discount` (as the server holds it, and within the push as the device typed it),
+charges the same (client rule 2, `tamal_pos_core.discount_carry.keeps_price`) and was created before
+the version that names it, and the chain ends at a discount the server checks: one it holds, or a new
+line of this push with its own proof. An id named twice in a push lends nothing. Any other version
+(another price, a loop, a sent or voided source, another discount) needs a proof for its own id, so an
+older or modified device's push is stored as sent and flagged `identity_unverified`, never repriced.
+A line that counts and carries a discount given at or before a `discount_removed` of a line it replaces
+(one device took it off while another carried it on) raises `sync_conflict`, read from the merged
+order, so both orders of arrival end the same.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
 `discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own

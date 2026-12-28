@@ -21,7 +21,6 @@ device learned from the server came from another device, which answered for it w
 """
 
 import datetime as dt
-from collections import Counter
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from uuid import UUID
@@ -41,7 +40,7 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
-from tamal_pos_core.discount_carry import carried_discount
+from tamal_pos_core.discount_carry import carried_lines
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
 
@@ -150,10 +149,8 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
-    # #1838 (proposed): the lines a new version's carried discount may come from: what the server
-    # holds, and what this push brings under an id named once (a repeated id lends nothing).
-    named = Counter(line.id for line in pushed.lines)
-    held = {line.id: line for line in pushed.lines if named[line.id] == 1} | had_lines
+    # #1838 (proposed): the new versions that carry a discount the server checks (`discount_carry`)
+    carried = carried_lines(stored.lines if stored is not None else [], pushed.lines, sent_lines)
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -176,11 +173,11 @@ def new_acts_of_order(
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))
         # #1838 (proposed): a new version that keeps the price carries the discount of the line
-        # it replaces, whose own proof was checked when that line's discount arrived.
+        # it replaces, whose own proof was checked when that discount arrived.
         if (
             line.discount is not None
             and (had is None or had.discount != line.discount)
-            and not (had is None and carried_discount(line, held))
+            and not (had is None and line.id in carried)
         ):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
