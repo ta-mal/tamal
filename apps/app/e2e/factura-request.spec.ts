@@ -50,6 +50,74 @@ async function setCollect(page: Page, url: string, on: boolean) {
 test.describe('a guest asks for a factura (#1904)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
+  test('after Exacto, Cobrado does not close itself under an open factura form', async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await withLocationLock(async () => {
+      const url = await locationUrl(page);
+      const was = await collects(page, url);
+      await setCollect(page, url, true);
+      const dish = unique('Arrachera');
+      let itemId: string | null = null;
+      try {
+        const label = await giveOwnTable(page);
+        const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+        const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+        if (first === undefined) throw new Error('The demo menu has no categories.');
+        const made = await page.request.post('/v1/menu/items', {
+          headers: OWNER,
+          data: { name: dish, category_id: first.id, price: 21000 },
+        });
+        expect(made.ok()).toBe(true);
+        itemId = ((await made.json()) as { id: string }).id;
+        await page.addInitScript(() => {
+          (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+            print: () => Promise.resolve({ ok: true }),
+          };
+        });
+        await pairByLink(page);
+        await enter(page, 'Ana', '3333');
+        await floorDrawn(page);
+        await table(page, label).click();
+        await orderOpened(page);
+        const menu = page.getByRole('region', { name: 'Menú', exact: true });
+        await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
+        await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
+        await page
+          .getByRole('region', { name: 'Pedido', exact: true })
+          .getByRole('button', { name: /^Enviar/ })
+          .click();
+        await expect(table(page, label)).toContainText('$210.00');
+        await table(page, label).click();
+        await page.getByRole('button', { name: 'Cobrar $210.00' }).click();
+        await page
+          .getByRole('dialog', { name: 'Cobrar' })
+          .getByRole('button', { name: 'Exacto', exact: true })
+          .click();
+        const done = page.getByRole('dialog', { name: 'Cobrado' });
+        await done.getByTestId('factura-ask').click();
+        const form = page.getByRole('dialog', { name: 'Datos para la factura' });
+        // Past the 1.2 s the sheet used to close itself after Exacto: the form is still there.
+        await form.getByLabel('RFC', { exact: true }).fill(RFC);
+        await page.waitForTimeout(2_500);
+        await expect(form).toBeVisible();
+        await form.getByLabel('Correo', { exact: true }).fill(EMAIL);
+        await form.getByRole('button', { name: 'Guardar', exact: true }).click();
+        await expect(form.getByTestId('factura-saved')).toBeVisible();
+        await form.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+        await expect(page.getByTestId('factura-asked')).toHaveText('Factura pedida');
+        // With the form closed it leaves by itself again (the Cobrado sheet goes without "Listo").
+        await expect(done).toHaveCount(0, { timeout: 10_000 });
+      } finally {
+        await setCollect(page, url, was);
+        if (itemId !== null) {
+          await page.request.delete(`/v1/menu/items/${itemId}`, { headers: OWNER });
+        }
+      }
+    });
+  });
+
   test('the waiter saves the data at Cobrado; the manager marks it done in Caja', async ({
     page,
   }) => {

@@ -1,12 +1,21 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.231.0** (`API_VERSION` 0.231.0; v0.231.0, 2026-12-28, #1904, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.240.0** (`API_VERSION` 0.240.0; v0.240.0, 2026-12-28, #1904, proposed, recommended
 default (waiter loop r69) "nota-factura": additive, `PUT /v1/pos/factura-requests/{id}` (a device writes down a guest's
 invoice data), `GET /v1/factura-requests` (`pos.reopen`) and `POST /v1/pos/factura-requests/{id}/done` (the manager's PIN
 session), `tamal_contracts.factura`
-(section 5.15); migration `20261229120000_pos_factura_request.sql` (`pos_factura_request`, read with `pos.reopen`); minimum app
-not raised (an older tablet never sends one); main is 0.211.0 and open PRs claim up to 0.230.0, so this takes 0.231.0;
-v0.211.0, 2026-12-27, #1851, proposed, recommended
+(section 5.15); migration `20261229170000_pos_factura_request.sql` (`pos_factura_request`, read with `pos.reopen`); minimum app
+not raised (0.41.0, #1775's: an older tablet never sends one); main is 0.222.0 and open PRs claim up to 0.239.0, so this
+takes 0.240.0; v0.222.0, 2026-12-27, #1775, proposed, recommended
+default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
+`change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
+together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
+it in the kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish
+only when it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration
+`20261229000000_pos_table_allergy.sql`; minimum app 0.41.0 (an older Cocina would show a marked table's dishes with no
+allergy; 0.36.0 is #1857's; open PRs claim up to 0.40.0); 0.211.0 (#1857) is on main and open PRs claim versions up to
+0.221.0, so this takes 0.222.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0, 0.191.0, 0.200.0, 0.207.0, 0.210.0 and
+0.217.0); v0.211.0, 2026-12-27, #1851, proposed, recommended
 default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
 `dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
 change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
@@ -913,8 +922,8 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
-| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (v0.231.0, #1904, section 5.15) | `device token` |
-| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (v0.231.0, #1904) | `device token` and the manager's PIN session (`pos.reopen`) |
+| PUT | `/v1/pos/factura-requests/{id}` | Write down a guest's invoice data from a device, added by id (v0.240.0, #1904, section 5.15) | `device token` |
+| POST | `/v1/pos/factura-requests/{id}/done` | A manager marks a guest's factura as made (v0.240.0, #1904) | `device token` and the manager's PIN session (`pos.reopen`) |
 | PUT | `/v1/pos/menu-items/{menu_item_id}/availability` | A manager, or the cook, marks a dish sold out, or back, from a device (v0.58.0, #1244; v0.145.0, #1664) | `device token` and a manager's PIN proof, or the marking person's PIN session (`pos.sold_out`) |
 | POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
 | GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
@@ -931,7 +940,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
 | GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` (an open shift also `pos.reopen`, since v0.143.0) |
 | GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
-| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (v0.231.0, #1904, section 5.15) | `pos.reopen` |
+| GET | `/v1/factura-requests` | The invoice data guests left, oldest first (v0.240.0, #1904, section 5.15) | `pos.reopen` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -2952,6 +2961,22 @@ cashier, the manager, the admin and the owner hold it; support does not): withou
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
 
+**An allergy for the whole table** (since v0.222.0, #1775, proposed, recommended default, waiter loop
+r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
+`{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
+"Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
+stored and flagged `permission_missing` without it, never refused. It is added like any event (union by
+id) and nothing takes one off: the table's allergy is every such event of the order put together
+(`tamal_pos_core.table_allergy`: allergens in `Allergen` order then unknown codes, words once each case
+aside, events by instant to the millisecond then id; the tablets read the same vectors,
+`packages/pos-core/tests/vectors/table_allergy.json`), each one counting, a flagged or `unproven` one
+included. Every dish of the order, sent before the mark or after and a remake, shows it on Cocina and on
+the kitchen paper. On such an order an `allergy_checked` also lists `data.table_allergy_ids`, the marks the
+cook saw, and checks a line only when it names every `table_allergy` of the order (any case of a canonical
+id), so a later mark reads unchecked again in any order of arrival. Joining a bill into another adds one
+`table_allergy` on the bill that stays with the marks of the one that goes. Since the same version a
+dish's `other` with a note is shown by its note in the kitchen bar ("ALERGIA: CACAHUATE").
+
 **A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
 default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own
 list in the fixed `Allergen` set, once each in that order; `other`: one the list does not have, which the
@@ -3962,7 +3987,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A guest asks for a factura (v0.231.0, #1904, proposed, recommended default "nota-factura")
+### 5.15 A guest asks for a factura (v0.240.0, #1904, proposed, recommended default "nota-factura")
 
 Until Tamal makes CFDI invoices (#215), a device writes down a guest's invoice data so a manager
 makes the factura later. It is personal data (an RFC and an email), so it is not part of the order:
@@ -3983,7 +4008,7 @@ it has its own route, its own table and its own readers.
    `pos.reopen` (owner, admin, manager; by account or PIN): `finance.read` holders are among them.
    A waiter, cashier, cook or support gets `403`, and the database's row-level security reads them
    nothing. Each row carries the order's folio, table and total (the check's total when it names
-   one), who asked and, once done, who marked it.
+   one, and no total when it names a check the order does not have), who asked and, once done, who marked it.
 4. **Done.** `POST /v1/pos/factura-requests/{id}/done`, with the device's token and, in the body,
    the PIN session the manager typed on that device (`FacturaDoneIn`). A PIN session may not write
    outside `/v1/pos/*` (section 5.7), so the session is checked as the cook's is for a sold-out mark

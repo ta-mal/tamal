@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.231.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.240.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1344,7 +1344,7 @@ export interface FacturaRequest {
   status: FacturaStatus;
   table_label: string | null;
   tax_regime: string | null;
-  /** Centavos: the check's total when `check_id` is given, else the order's. */
+  /** Centavos: the check's total when `check_id` is given, else the order's. Null when `check_id` names no check of this order (never the order's total instead). */
   total: number | null;
 }
 
@@ -1989,7 +1989,7 @@ export interface LineAllergy {
    * @maxItems 12
    */
   allergens?: Allergen[];
-  /** "Otra": an allergy the list does not have; the line's `note` says which. */
+  /** "Otra": an allergy the list does not have; the line's `note` says which. Since v0.222.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: FRESA"), and the note is not repeated under it. */
   other?: boolean;
 }
 
@@ -2549,7 +2549,8 @@ export type OrderEventKind =
   | 'kitchen_recalled'
   | 'dish_refunded'
   | 'kitchen_fired'
-  | 'change_corrected';
+  | 'change_corrected'
+  | 'table_allergy';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**

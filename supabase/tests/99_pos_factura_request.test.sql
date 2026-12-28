@@ -1,8 +1,8 @@
--- #1904 (migration 20261229120000, proposed, "nota-factura"): a guest asks for a factura at the
+-- #1904 (migration 20261229170000, proposed, "nota-factura"): a guest asks for a factura at the
 -- table. Only who may reopen (`pos.reopen`: owner, admin, manager, by account or PIN session) reads
 -- the requests of a location; waiter, cashier, kitchen and support read none; another location's
--- and another tenant's are not read. Nobody writes the table but the two functions, which only the
--- backend runs. A request is added once (the first write wins), marked done once, and the audit row
+-- and another tenant's are not read. `anon` and `authenticated` write nothing and run neither
+-- function (only the backend, `service_role`, does). A request is added once (the first write wins), marked done once, and the audit row
 -- of "done" carries no RFC and no email.
 begin;
 select * from no_plan();
@@ -99,6 +99,8 @@ select is(pg_temp.seen(pg_temp.claims('waiter', 'account')), '', 'a waiter reads
 select is(pg_temp.seen(pg_temp.claims('cashier', 'account')), '', 'a cashier reads none');
 select is(pg_temp.seen(pg_temp.claims('kitchen', 'account')), '', 'the kitchen reads none');
 select is(pg_temp.seen(pg_temp.claims('support', 'account')), '', 'support reads none');
+select is(pg_temp.seen(pg_temp.claims('owner', 'pin')), 'e1,e2', 'an owner by PIN session reads the tablet''s location''s requests');
+select is(pg_temp.seen(pg_temp.claims('support', 'pin')), '', 'support by PIN session reads none');
 select is(pg_temp.seen(pg_temp.claims('waiter', 'pin')), '', 'a waiter by PIN reads none');
 select is(pg_temp.seen(pg_temp.claims('cashier', 'pin')), '', 'a cashier by PIN reads none');
 select is(pg_temp.seen(pg_temp.claims('kitchen', 'pin')), '', 'the kitchen by PIN reads none');

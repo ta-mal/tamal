@@ -1,4 +1,4 @@
-"""#1904 (proposed, "nota-factura", contract v0.231.0): a guest asks for a factura at the table.
+"""#1904 (proposed, "nota-factura", contract v0.240.0): a guest asks for a factura at the table.
 
 - `PUT /v1/pos/factura-requests/{id}`: a tablet saves the request (the device's token; the tenant
   and the location are the device's). Added by id, first write wins: a new id is `applied`, one the
@@ -65,7 +65,7 @@ from .pos_device import (
     secret_version_missing,
     token_hash,
 )
-from .pos_limits import FacturaDevice
+from .pos_limits import FacturaDevice, FacturaDoneDevice
 from .session import Session, UserSession
 
 log = logging.getLogger(__name__)
@@ -96,6 +96,20 @@ def flags_of(rfc: str, email: str, postal_code: str | None) -> list[FacturaFlag]
     if postal_code is not None and not postal_code_ok(postal_code):
         flags.append(FacturaFlag.postal_code_invalid)
     return flags
+
+
+def _database_error(device_id: UUID, exc: psycopg.Error) -> ApiError:
+    """An error the route did not foresee. Only the SQLSTATE is logged: the message of a database
+    error can carry the row ("Failing row contains (...)"), and the row holds the RFC and email.
+    It is answered as the contract's 500 (an `ApiError`, written as JSON with no traceback), so
+    nothing of the original reaches a log through an unhandled-exception trace either."""
+    log.error("factura: device %s: database error %s", device_id, exc.sqlstate)
+    return ApiError(
+        500,
+        ErrorCode.internal,
+        "The request could not be stored.",
+        "No se pudo guardar. Intenta de nuevo.",
+    )
 
 
 def put_factura_request(
@@ -136,6 +150,8 @@ def put_factura_request(
     except BUSY as exc:
         log.warning("factura: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
+    except psycopg.Error as exc:
+        raise _database_error(device.id, exc) from None
     assert row is not None
     return FacturaRequestAck(
         id=id,
@@ -189,7 +205,12 @@ def _load(conn: Any, tenant_id: UUID, rows: list[tuple[Any, ...]]) -> list[Factu
                 check_id=r[3],
                 folio=order[2] if order else None,
                 table_label=order[3] if order else None,
-                total=None if order is None else (check[2] if check else order[4]),
+                # a `check_id` that matches no check of this order shows no total, never the order's
+                total=(
+                    None
+                    if order is None
+                    else (order[4] if r[3] is None else (check[2] if check else None))
+                ),
                 rfc=r[4],
                 email=r[5],
                 name=r[6],
@@ -275,7 +296,7 @@ def mark_factura_request_done(
     id: UUID,
     body: FacturaDoneIn,
     secrets: PosSecrets,
-    device: FacturaDevice,
+    device: FacturaDoneDevice,
     token: Annotated[str, Depends(device_token)],
     conn: PosConnection,
 ) -> FacturaRequest:
@@ -320,6 +341,8 @@ def mark_factura_request_done(
     except BUSY as exc:
         log.warning("factura: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
+    except psycopg.Error as exc:
+        raise _database_error(device.id, exc) from None
     return out[0]
 
 

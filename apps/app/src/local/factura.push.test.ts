@@ -5,7 +5,7 @@ import { migrate } from '../db/schema';
 import type { LocalDb } from '../db/types';
 import { applySnapshot, clearLocal } from './apply';
 import { askFactura, type FacturaCall, facturaAsked, pushFacturas } from './factura';
-import { id, LOCATION_ID, snapshotOf } from './fixtures.testing';
+import { id, LOCATION_ID, order, snapshotOf } from './fixtures.testing';
 import { type PushApi, pushOutbox } from './push';
 
 const ORDER = id(500);
@@ -110,6 +110,17 @@ describe('asking for a factura and sending it', () => {
     expect(await facturaAsked(db, ORDER, CHECK)).toBe(true);
   });
 
+  it('a 404 (the route is not deployed yet) keeps the request waiting, data included', async () => {
+    const db = await fresh();
+    await ask(db);
+    await expect(
+      pushFacturas(db, () => Promise.reject(failure(404, 'not_found'))),
+    ).rejects.toBeInstanceOf(ApiError);
+    const [row] = await rows(db);
+    expect(row?.doc).not.toBeNull();
+    expect(row?.sent_at).toBeNull();
+  });
+
   it('a second push after a 200 sends nothing', async () => {
     const db = await fresh();
     await ask(db);
@@ -208,25 +219,64 @@ describe('the push cycle sends facturas after the sales', () => {
     },
   });
 
-  it('sends the factura, and a 500 on it does not stop the cycle having sent the sales', async () => {
+  const queueOrder = async (db: LocalDb) => {
+    await applySnapshot(db, snapshotOf({ open_orders: [] }));
+    const doc = order(7);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, ?, NULL, ?)`,
+        params: [doc.id, doc.status, JSON.stringify(doc)],
+      },
+      {
+        sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [doc.id, T],
+      },
+    ]);
+  };
+
+  it('sends the sales first, then the factura; a 500 on it keeps the doc and throws last', async () => {
     const db = await fresh();
+    await queueOrder(db);
     await ask(db);
     const calls: string[] = [];
     const api = apiOf(calls, () => Promise.reject(failure(500)));
     await expect(pushOutbox(db, api, LOCATION_ID, () => T)).rejects.toBeInstanceOf(ApiError);
-    expect(calls).toEqual(['factura']);
+    expect(calls).toEqual(['sales', 'factura']);
     expect((await rows(db))[0]?.doc).not.toBeNull();
   });
 
-  it('a passing failure ends the cycle by throwing', async () => {
+  it('a passing failure on the factura ends the cycle by throwing, after the sales', async () => {
     const db = await fresh();
+    await queueOrder(db);
     await ask(db);
-    const api = apiOf([], () => Promise.reject(failure(503, 'unavailable')));
+    const calls: string[] = [];
+    const api = apiOf(calls, () => Promise.reject(failure(503, 'unavailable')));
     await expect(pushOutbox(db, api, LOCATION_ID, () => T)).rejects.toBeInstanceOf(ApiError);
+    expect(calls).toEqual(['sales', 'factura']);
+    expect((await rows(db))[0]?.doc).not.toBeNull();
   });
 
-  it('a 200 goes through the cycle', async () => {
+  it('a stalled order push (a 500) does not hold the factura back, and the order failure is the cause', async () => {
     const db = await fresh();
+    await queueOrder(db);
+    await ask(db);
+    const calls: string[] = [];
+    const api: PushApi = {
+      ...apiOf(calls, (sent, body) => Promise.resolve(ack(body, sent))),
+      push: () => {
+        calls.push('sales');
+        return Promise.reject(failure(500));
+      },
+    };
+    const caught = await pushOutbox(db, api, LOCATION_ID, () => T).catch((e: unknown) => e);
+    expect(caught).toMatchObject({ status: 500, operation: 'putFacturaRequest' });
+    expect(calls).toEqual(['sales', 'factura']);
+    expect((await rows(db))[0]?.doc).toBeNull();
+  });
+
+  it('a 200 goes through the cycle after the sales', async () => {
+    const db = await fresh();
+    await queueOrder(db);
     await ask(db);
     const calls: string[] = [];
     await pushOutbox(
@@ -235,7 +285,7 @@ describe('the push cycle sends facturas after the sales', () => {
       LOCATION_ID,
       () => T,
     );
-    expect(calls).toEqual(['factura']);
+    expect(calls).toEqual(['sales', 'factura']);
     expect((await rows(db))[0]?.doc).toBeNull();
   });
 });

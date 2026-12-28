@@ -1,4 +1,4 @@
--- #1904 (proposed, "nota-factura", contract v0.231.0): a guest asks for a factura at the table.
+-- #1904 (proposed, "nota-factura", contract v0.240.0): a guest asks for a factura at the table.
 --
 -- The waiter types the guest's RFC and email on the tablet; the tablet saves the request offline
 -- and sends it (`PUT /v1/pos/factura-requests/{id}`, the device's token). A manager (`pos.reopen`)
@@ -8,7 +8,11 @@
 --    refuses a well-formed request, so there is no foreign key to the order (it may arrive later)
 --    and the flags (a bad RFC, email or postal code, an order the server does not know) are stored,
 --    never refused. Only `pos.reopen` reads it (an owner, an admin or a manager, by account or
---    PIN session); nobody writes it but the two functions below.
+--    PIN session). The two functions below are the only writers the product has; `service_role`
+--    still holds the table grants, like every POS table (revoke_rest test), so this is by
+--    convention for the backend, not enforced against it. `anon` and `authenticated` cannot write.
+-- TODO: retention: the RFC and email stay after a request is done; there is no purge rule yet
+-- (docs/decisions/pos-sync.md, #1904 entry, "Not in this version").
 -- 2. app.pos_add_factura_request: the one write from a device, called by the backend. Insert, or
 --    nothing when the id is held; answers whether it was applied and the flags that stand.
 -- 3. app.set_factura_request_done: the backend has checked the manager's PIN session; this checks
@@ -44,8 +48,12 @@ create table public.pos_factura_request (
   constraint pos_factura_request_done_by check ((done_at is null) = (done_by is null)),
   foreign key (tenant_id, location_id) references public.location (tenant_id, id) on delete restrict
 );
+-- The list is `order by requested_at, id` per location, pending (the Caja row) or done.
 create index pos_factura_request_pending_idx
-  on public.pos_factura_request (tenant_id, location_id, requested_at) where done_at is null;
+  on public.pos_factura_request (tenant_id, location_id, requested_at, id) where done_at is null;
+create index pos_factura_request_done_idx
+  on public.pos_factura_request (tenant_id, location_id, requested_at, id)
+  where done_at is not null;
 select app.tag('public.pos_factura_request', 'values=tamal_contracts.factura.FacturaFlag', array['flags']);
 select app.finish_table('public.pos_factura_request', 'location', 'location_id');
 select app.require_permission('public.pos_factura_request', 'pos.reopen');

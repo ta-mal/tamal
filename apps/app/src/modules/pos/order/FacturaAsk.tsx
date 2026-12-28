@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   askFactura,
   emailProblem,
@@ -263,7 +263,16 @@ export function FacturaButton({ asked, onOpen }: { asked: boolean; onOpen: () =>
  * The button and its sheet for one check (`checkId` null: the whole order). Nothing without a
  * person at the tablet.
  */
-export function FacturaAsk({ orderId, checkId }: { orderId: string; checkId: string | null }) {
+export function FacturaAsk({
+  orderId,
+  checkId,
+  onOpenChange,
+}: {
+  orderId: string;
+  checkId: string | null;
+  /** Told whenever the form opens or closes (Cobrado must not close itself under it). */
+  onOpenChange?: (open: boolean) => void;
+}) {
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
   const [asked, setAsked] = useState(false);
@@ -287,6 +296,15 @@ export function FacturaAsk({ orderId, checkId }: { orderId: string; checkId: str
       stopped = true;
     };
   }, [orderId, checkId]);
+  // Also told on unmount, so a form that goes with its sheet never leaves the parent waiting.
+  const told = useRef(onOpenChange);
+  told.current = onOpenChange;
+  useEffect(() => {
+    told.current?.(open);
+    return () => {
+      if (open) told.current?.(false);
+    };
+  }, [open]);
   if (staffId === null) return null;
   const close = () => {
     setOpen(false);

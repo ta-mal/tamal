@@ -410,7 +410,7 @@ same policy, as the alert's `costing.read` does. The device's snapshot and pull 
 backend and still carry the open shift to the paired tablet.
 
 **A guest's invoice data asks for `pos.reopen`** (#1904, proposed "nota-factura",
-`20261229120000_pos_factura_request.sql`). `pos_factura_request` holds what a device wrote down
+`20261229170000_pos_factura_request.sql`). `pos_factura_request` holds what a device wrote down
 when a guest asked for a factura: the RFC, the email and, when given, the name or business name,
 the postal code and the SAT tax regime code, with the order, the check, who asked, the server's
 flags and when a manager marked it done. The row's id is the device's; the device route writes it

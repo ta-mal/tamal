@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FACTURA_ES as F } from '../facturaStrings';
 import { PosContext, type PosContextValue } from '../PosContext';
 import { TabletErpContext } from '../../../shell/tabletErp';
-import { FacturasList, FacturasPending } from './FacturasPending';
+import { FacturasList, FacturasPending, FacturasRow } from './FacturasPending';
 import {
   facturaExtra,
   facturaTitle,
@@ -95,6 +95,18 @@ describe('"Facturas pendientes" in Caja (#1904)', () => {
     expect(list([row('1')], () => undefined)).toContain('data-testid="factura-done"');
     expect(list([row('1')])).not.toContain('data-testid="factura-done"');
     expect(list([])).toContain(F.none);
+  });
+
+  it('shows the Caja line: the count, or the failure (never "none pending" when it cannot read)', () => {
+    const line = (count: number, failed: boolean) =>
+      renderToStaticMarkup(<FacturasRow count={count} failed={failed} onOpen={() => undefined} />);
+    expect(line(2, false)).toContain(F.pendingRow(2));
+    expect(line(2, false)).toContain('data-testid="facturas-row"');
+    expect(line(0, false)).toBe('');
+    const unread = line(0, true);
+    expect(unread).toContain(F.readFailed);
+    expect(unread).toContain('data-testid="facturas-row-failed"');
+    expect(unread).toContain('role="alert"');
   });
 
   it('says the list could not be read', () => {

@@ -25,6 +25,39 @@ function askedLine(row: FacturaRequest, stamp: CajaStamp | null): string {
   return when === '' ? `Pidió ${row.requested_by_name}` : F.askedBy(row.requested_by_name, when);
 }
 
+/**
+ * Caja's line. Hidden at none; when the read failed it says so, so an offline manager never reads
+ * "none pending" (docs/tamal/08-pos-design.md section 5.4).
+ */
+export function FacturasRow({
+  count,
+  failed,
+  onOpen,
+}: {
+  count: number;
+  failed: boolean;
+  onOpen: () => void;
+}) {
+  if (failed && count === 0) {
+    return (
+      <p className="pos-field-error" role="alert" data-testid="facturas-row-failed">
+        {F.readFailed}
+      </p>
+    );
+  }
+  if (count === 0) return null;
+  return (
+    <button
+      type="button"
+      className="btn btn-outline btn-pos cash-factura-row"
+      data-testid="facturas-row"
+      onClick={onOpen}
+    >
+      {F.pendingRow(count)}
+    </button>
+  );
+}
+
 /** The sheet's list, from props alone. */
 export function FacturasList({
   rows,
@@ -93,8 +126,8 @@ export function FacturasList({
 
 /**
  * Caja's line "Facturas pendientes: 2" and its list, for a person who may reopen. Read online
- * with the PIN session's client when Caja opens and after each "Hecha"; hidden at none or when
- * the read fails; never stored on the tablet.
+ * with the PIN session's client when Caja opens and after each "Hecha"; hidden at none, and
+ * saying so when the read fails; never stored on the tablet.
  */
 export function FacturasPending() {
   const pos = usePosContext();
@@ -160,18 +193,14 @@ export function FacturasPending() {
         };
   return (
     <>
-      {rows.length > 0 && (
-        <button
-          type="button"
-          className="btn btn-outline btn-pos cash-factura-row"
-          data-testid="facturas-row"
-          onClick={() => {
-            setOpen(true);
-          }}
-        >
-          {F.pendingRow(rows.length)}
-        </button>
-      )}
+      <FacturasRow
+        count={rows.length}
+        failed={failed}
+        onOpen={() => {
+          setOpen(true);
+        }}
+      />
+
       {open && (
         <FacturasList
           rows={rows}

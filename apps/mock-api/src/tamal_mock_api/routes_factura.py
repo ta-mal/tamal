@@ -1,4 +1,4 @@
-"""#1904 (v0.231.0, proposed, "nota-factura"): a guest asks for a factura at the table.
+"""#1904 (v0.240.0, proposed, "nota-factura"): a guest asks for a factura at the table.
 
 The tablet saves the request offline and sends it (`PUT /v1/pos/factura-requests/{id}`, a device);
 a manager (`pos.reopen`) reads the pending ones in Caja and marks each done. The server never
@@ -9,7 +9,7 @@ never in an error (the 422 handler drops `input`), never logged.
 
 import datetime as dt
 from dataclasses import dataclass, replace
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -26,6 +26,7 @@ from tamal_contracts.factura import (
     postal_code_ok,
     rfc_ok,
 )
+from tamal_contracts.identity import Me
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.pos import PinSession, SyncFlag
 from tamal_mock_api.devices import DEVICES, Caller, proof_keys
@@ -52,9 +53,13 @@ office = APIRouter(prefix="/v1", tags=["POS sync"], dependencies=[Depends(user_b
 
 @dataclass(frozen=True, slots=True)
 class _Stored:
-    """What the mock keeps per request id: the first write, plus who and when it was marked."""
+    """What the mock keeps per request id: the first write (its folio, table, total and
+    `order_unknown` are looked up when it is READ, as the real API does: a request that arrived
+    before its order shows the table once the order is there), plus who and when it was marked.
+    `acked` are the flags the device was told at the write."""
 
     row: FacturaRequest
+    acked: list[FacturaFlag]
 
 
 # By request id. The mock never resets and an id is the device's own, so one id is one request.
@@ -63,6 +68,40 @@ _REQUESTS: dict[UUID, _Stored] = {}
 
 def _caller(auth: DeviceAuth) -> Caller:
     return DEVICES.caller(auth.credentials if auth else None)
+
+
+def _order_of(row: FacturaRequest) -> Any:
+    """The order of this request at its own location, or none (another place's is not it)."""
+    found = STATE.orders.get(row.order_id)
+    order = found[1] if found else None
+    return order if order is not None and order.location_id == row.location_id else None
+
+
+def _view(row: FacturaRequest, scope: str | None) -> FacturaRequest:
+    """The request as a manager reads it now: the order's folio, table and total (a `check_id`
+    that matches no check of the order shows no total), `order_unknown` only while the order is
+    not here, and the name of whoever asked."""
+    order = _order_of(row)
+    flags: list[FacturaFlag] = [f for f in row.flags if f is not FacturaFlag.order_unknown]
+    total = None
+    if order is not None:
+        check = next((c for c in order.checks if c.id == row.check_id), None)
+        if row.check_id is None:
+            total = order.totals.total
+        elif check is not None:
+            total = check.totals.total
+    else:
+        flags.append(FacturaFlag.order_unknown)
+    named = STATE.roster.people(scope).get(row.requested_by) if row.requested_by else None
+    return row.model_copy(
+        update={
+            "folio": order.folio if order else None,
+            "table_label": order.table_label if order else None,
+            "total": total,
+            "flags": flags,
+            "requested_by_name": named[0] if named else None,
+        }
+    )
 
 
 def _flags(body: FacturaRequestIn, known: bool) -> list[FacturaFlag]:
@@ -81,37 +120,29 @@ def _flags(body: FacturaRequestIn, known: bool) -> list[FacturaFlag]:
 @device.put(
     "/factura-requests/{id}",
     summary="A tablet saves a guest's request for a factura",
-    description='Since v0.231.0 (#1904, proposed, "nota-factura"): added by id, first write '
+    description='Since v0.240.0 (#1904, proposed, "nota-factura"): added by id, first write '
     "wins: a new id is stored (`applied`), one the server already has is `unchanged` and nothing "
     "is rewritten. Only lengths are refused (`422`); a bad RFC, email or postal code, or an "
     "order the server does not know yet, is stored and flagged. Never answers `426`. The answer "
     "never echoes the personal data.",
 )
 def put_factura_request(
-    id: UUID, body: FacturaRequestIn, caller: Annotated[Caller, Depends(_caller)], request: Request
+    id: UUID, body: FacturaRequestIn, caller: Annotated[Caller, Depends(_caller)]
 ) -> FacturaRequestAck:
     held = _REQUESTS.get(id)
     if held is not None:
-        return FacturaRequestAck(id=id, outcome="unchanged", flags=held.row.flags)
+        return FacturaRequestAck(id=id, outcome="unchanged", flags=held.acked)
     found = STATE.orders.get(body.order_id)
-    order = found[1] if found else None
-    if order is not None and order.location_id != caller.device.location_id:
-        order = None
-    check = None
-    if order is not None and body.check_id is not None:
-        check = next((c for c in order.checks if c.id == body.check_id), None)
-    flags = _flags(body, order is not None)
-    scope = request.headers.get("x-mock-scope")
-    people = STATE.roster.people(scope)
-    named = people.get(body.requested_by)
+    known = found is not None and found[1].location_id == caller.device.location_id
+    acked = _flags(body, known)
     row = FacturaRequest(
         id=id,
         location_id=caller.device.location_id,
         order_id=body.order_id,
         check_id=body.check_id,
-        folio=order.folio if order else None,
-        table_label=order.table_label if order else None,
-        total=None if order is None else (check.totals if check else order.totals).total,
+        folio=None,
+        table_label=None,
+        total=None,
         rfc=body.rfc,
         email=body.email,
         name=body.name,
@@ -119,45 +150,50 @@ def put_factura_request(
         tax_regime=body.tax_regime,
         requested_at=body.requested_at,
         requested_by=body.requested_by,
-        requested_by_name=named[0] if named else None,
-        flags=flags,
+        requested_by_name=None,
+        flags=acked,
         status=FacturaStatus.pending,
         done_at=None,
         done_by_name=None,
     )
-    _REQUESTS[id] = _Stored(row)
-    return FacturaRequestAck(id=id, outcome="applied", flags=flags)
+    _REQUESTS[id] = _Stored(row, acked)
+    return FacturaRequestAck(id=id, outcome="applied", flags=acked)
 
 
-def _may_read(auth: UserAuth) -> str:
-    """The caller's name, if they hold `pos.reopen` (an owner, an admin or a manager, by account
-    or PIN session); anyone else is `403`."""
+def _may_read(auth: UserAuth) -> Me:
+    """Who is asking, if they hold `pos.reopen` (an owner, an admin or a manager, by account or
+    PIN session); anyone else is `403`."""
     me = me_of(auth.credentials if auth else "")
     if P.pos_reopen not in me.permissions:
         raise forbidden()
-    return me.user.name
+    return me
 
 
 @office.get(
     "/factura-requests",
     summary="The factura requests of a location, oldest first",
-    description='Since v0.231.0 (#1904, proposed, "nota-factura"): for someone who may reopen '
+    description='Since v0.240.0 (#1904, proposed, "nota-factura"): for someone who may reopen '
     "(`pos.reopen`: an owner, an admin or a manager, by account or PIN session); anyone else "
     "is `403` and reads nothing. `status` defaults to `pending`.",
     **perm(P.pos_reopen),
 )
 def list_factura_requests(
     auth: UserAuth,
+    request: Request,
     limit: Limit = 50,
     cursor: CursorParam = None,
     location_id: Annotated[UUID | None, Query()] = None,
     status: Annotated[FacturaStatus, Query()] = FacturaStatus.pending,
 ) -> Page[FacturaRequest]:
-    _may_read(auth)
+    me = _may_read(auth)
+    scope = request.headers.get("x-mock-scope")
+    mine = None if me.all_locations else {loc.id for loc in me.locations}
     rows = [
-        s.row
+        _view(s.row, scope)
         for s in _REQUESTS.values()
-        if s.row.status is status and (location_id is None or s.row.location_id == location_id)
+        if s.row.status is status
+        and (location_id is None or s.row.location_id == location_id)
+        and (mine is None or s.row.location_id in mine)
     ]
     rows.sort(key=lambda r: (r.requested_at, str(r.id)))
     return page(rows, limit, cursor)
@@ -193,7 +229,7 @@ def _who_marks(session: PinSession, caller: Caller, request: Request) -> str:
 @device.post(
     "/factura-requests/{id}/done",
     summary="A manager marks a factura request done, with their PIN session",
-    description='Since v0.231.0 (#1904, proposed, "nota-factura"): the factura was made outside '
+    description='Since v0.240.0 (#1904, proposed, "nota-factura"): the factura was made outside '
     "Tamal. The PIN session of a person who holds `pos.reopen` (an owner, an admin or a "
     "manager), typed on this device, rides in the body: a PIN session may not write outside "
     "`/v1/pos/*`. The session must check as the cook's does for a sold-out mark; else `403`. "
@@ -215,8 +251,9 @@ def mark_factura_request_done(
     held = _REQUESTS.get(id)
     if held is None or held.row.location_id != caller.device.location_id:
         raise not_found("factura request")
+    scope = request.headers.get("x-mock-scope")
     if held.row.status is FacturaStatus.done:
-        return held.row
+        return _view(held.row, scope)
     row = held.row.model_copy(
         update={
             "status": FacturaStatus.done,
@@ -225,4 +262,4 @@ def mark_factura_request_done(
         }
     )
     _REQUESTS[id] = replace(held, row=row)
-    return row
+    return _view(row, scope)

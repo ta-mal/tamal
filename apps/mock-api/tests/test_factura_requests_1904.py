@@ -1,4 +1,4 @@
-"""#1904 (proposed, v0.231.0, "nota-factura") in the mock: a waiter's tablet saves a factura request
+"""#1904 (proposed, v0.240.0, "nota-factura") in the mock: a waiter's tablet saves a factura request
 (`PUT /v1/pos/factura-requests/{id}`), a manager reads the pending ones in Caja and marks each done.
 The server never refuses a well-formed body: it stores it and flags it. Personal data (RFC, email)
 is never echoed by an acknowledgement or an error. Fake RFCs only."""
@@ -260,3 +260,50 @@ def test_a_422_never_contains_the_rfc_or_the_email_sent() -> None:
     extra = _put(uuid4(), _body(nombre="Ana Secreta"))
     assert extra.status_code == 422
     assert "Secreta" not in extra.text
+
+
+def test_a_request_that_came_before_its_order_shows_the_table_once_the_order_is_there() -> None:
+    """The facts are looked up when the list is read, as the real API does."""
+    known = next(o for _, o in STATE.orders.values() if o.location_id == demo.LOC)
+    later = known.model_copy(update={"id": uuid4(), "folio": "Z-0099", "table_label": "T9"})
+    rid = uuid4()
+    asked = _put(rid, _body(order_id=str(later.id)))
+    assert asked.json()["flags"] == ["order_unknown"]
+    before = next(x for x in _pending() if x.id == rid)
+    assert (before.folio, before.total) == (None, None)
+    assert FacturaFlag.order_unknown in before.flags
+    STATE.orders[later.id] = (0, later)
+    try:
+        after = next(x for x in _pending() if x.id == rid)
+    finally:
+        del STATE.orders[later.id]
+    assert (after.folio, after.table_label) == ("Z-0099", "T9")
+    assert after.total == later.totals.total
+    assert FacturaFlag.order_unknown not in after.flags
+    assert _put(rid, _body(order_id=str(later.id))).json()["outcome"] == "unchanged"
+
+
+def test_a_check_that_is_not_the_orders_shows_no_total() -> None:
+    known = next(o for _, o in STATE.orders.values() if o.location_id == demo.LOC)
+    rid = uuid4()
+    _put(rid, _body(order_id=str(known.id), check_id=str(uuid4())))
+    row = next(x for x in _pending() if x.id == rid)
+    assert row.folio == known.folio and row.total is None
+
+
+def test_the_list_holds_only_the_locations_the_caller_may_see() -> None:
+    from tamal_mock_api import routes_factura as rf
+
+    rid, elsewhere = uuid4(), uuid4()
+    _put(rid, _body())
+    mine = next(s.row for s in rf._REQUESTS.values() if s.row.id == rid)
+    rf._REQUESTS[elsewhere] = rf._Stored(
+        mine.model_copy(update={"id": elsewhere, "location_id": uuid4()}), []
+    )
+    try:
+        manager = {x.id for x in _pending("mock-manager")}
+        owner = {x.id for x in _pending("mock-owner")}
+    finally:
+        del rf._REQUESTS[elsewhere]
+    assert rid in manager and elsewhere not in manager
+    assert rid in owner and elsewhere in owner

@@ -121,13 +121,16 @@ export async function facturaAsked(
 /** The one call: the app's client with the tablet's device token. */
 export type FacturaCall = (id: string, body: FacturaRequestIn) => Promise<FacturaRequestAck>;
 
-/** A 4xx about this very request is final; a 401 (the token), 408 and 429 pass, so it waits. */
+/**
+ * A 4xx about this very request is final; a 401 (the token), 404 (the route is not deployed yet:
+ * the PUT never answers 404 otherwise), 408 and 429 pass, so it waits.
+ */
 function refusal(error: unknown): boolean {
   return (
     isApiError(error) &&
     error.status >= 400 &&
     error.status < 500 &&
-    ![401, 408, 429].includes(error.status)
+    ![401, 404, 408, 429].includes(error.status)
   );
 }
 

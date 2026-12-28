@@ -1,4 +1,4 @@
-"""#1904 (proposed, "nota-factura", contract v0.231.0) against the database.
+"""#1904 (proposed, "nota-factura", contract v0.240.0) against the database.
 
 A tablet saves a guest's request for a factura (`PUT /v1/pos/factura-requests/{id}`): added by id,
 the first write wins, a bad RFC, email or postal code or an order the server does not know is
@@ -261,15 +261,67 @@ def test_a_manager_by_account_reads_too_and_another_locations_request_is_a_404(
     with account(pins, "manager") as bearer:
         got = pins.api.get("/v1/factura-requests", headers=bearer)
         assert got.status_code == 200 and [i["id"] for i in got.json()["items"]] == [str(id)]
-    other = pins.rig.device(pins.rig.there)
-    token = give_token(pins.rig, other)
-    s = pins.rig.person("manager")
-    seal_pins(pins.rig)
-    theirs = session(pins.rig, other, s, now() - dt.timedelta(minutes=1))
-    assert done(pins, id, theirs, token).status_code in (403, 404)
     assert done(pins, uuid4(), pins.session()).status_code == 404
     held = row(pins, id)
     assert held is not None and held[4] is None
+
+
+def at_the_other_place(pins: Pins, *, works_there: bool) -> tuple[Any, str]:
+    """A manager's PIN session on a tablet of the other location, and that tablet's token."""
+    other = pins.rig.device(pins.rig.there)
+    token = give_token(pins.rig, other)
+    who = pins.rig.person("manager", linked=False)
+    if works_there:
+        pins.rig.conn.execute(
+            "insert into public.staff_location (tenant_id, staff_id, location_id)"
+            " values (%s, %s, %s)",
+            (pins.rig.tenant, who, pins.rig.there),
+        )
+        pins.rig.conn.commit()
+    seal_pins(pins.rig)
+    return session(pins.rig, other, who, now() - dt.timedelta(minutes=1)), token
+
+
+def test_a_request_of_another_location_is_a_404_for_a_manager_who_works_there(pins: Pins) -> None:
+    order, _ = an_order(pins)
+    id = uuid4()
+    assert put(pins, id, body(order, pins.manager)).status_code == 200
+    theirs, token = at_the_other_place(pins, works_there=True)
+    refused = done(pins, id, theirs, token)
+    assert refused.status_code == 404, refused.text
+    held = row(pins, id)
+    assert held is not None and held[4] is None
+
+
+def test_a_session_of_a_person_who_does_not_work_at_the_place_is_a_403(pins: Pins) -> None:
+    order, _ = an_order(pins)
+    id = uuid4()
+    assert put(pins, id, body(order, pins.manager)).status_code == 200
+    theirs, token = at_the_other_place(pins, works_there=False)
+    refused = done(pins, id, theirs, token)
+    assert refused.status_code == 403, refused.text
+    held = row(pins, id)
+    assert held is not None and held[4] is None
+
+
+def test_a_check_that_is_not_the_orders_shows_no_total(pins: Pins) -> None:
+    """A `check_id` the server cannot match to this order must not fall back to the order's total
+    (the manager would read a number that is not the bill the guest asked about)."""
+    order, check = an_order(pins)
+    _, foreign = an_order(pins)  # a check of another order
+    missing = uuid4()
+    ids = {name: uuid4() for name in ("missing", "foreign", "right", "none")}
+    for name, check_id in (("missing", missing), ("foreign", foreign), ("right", check)):
+        assert (
+            put(pins, ids[name], body(order, pins.manager, check_id=str(check_id))).status_code
+            == 200
+        )
+    assert put(pins, ids["none"], body(order, pins.manager)).status_code == 200
+    got = listed(pins, pins.staff_token(pins.session()), limit="10")
+    by_id = {UUID(i["id"]): FacturaRequest.model_validate(i) for i in got.json()["items"]}
+    assert by_id[ids["missing"]].total is None and by_id[ids["foreign"]].total is None
+    assert by_id[ids["missing"]].folio == "A-0012" and by_id[ids["missing"]].table_label == "T1"
+    assert by_id[ids["right"]].total == 20000 and by_id[ids["none"]].total == 36975
 
 
 def test_a_session_of_another_tablet_does_not_mark_one_done(pins: Pins) -> None:
@@ -306,6 +358,46 @@ def test_the_personal_data_is_never_in_the_logs_or_an_error(
     longer = put(pins, uuid4(), body(order, pins.manager, email="a" * 300 + "@" + EMAIL))
     assert longer.status_code == 422 and EMAIL not in longer.text and "aaaa" not in longer.text
     assert RFC not in caplog.text and EMAIL not in caplog.text
+
+
+def test_a_tablet_flushing_requests_does_not_use_up_the_managers_hecha(
+    pins: Pins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mermia_api.v1 import pos_limits
+
+    order, _ = an_order(pins)
+    first = uuid4()
+    assert put(pins, first, body(order, pins.manager)).status_code == 200
+    s = pins.session()
+    small = pos_limits.Limit("factura", most=2, window_s=600)
+    monkeypatch.setitem(pos_limits._LIMITERS, "factura", pos_limits.DeviceLimiter(small))
+    try:
+        assert put(pins, uuid4(), body(order, pins.manager)).status_code == 200
+        assert put(pins, uuid4(), body(order, pins.manager)).status_code == 200
+        assert put(pins, uuid4(), body(order, pins.manager)).status_code == 429
+        assert done(pins, first, s).status_code == 200  # its own budget
+    finally:
+        pos_limits.reset()
+
+
+def test_a_database_error_is_logged_by_its_code_alone(
+    pins: Pins, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A forced check violation: its message reads "Failing row contains (...)" with the RFC."""
+    from mermia_api.v1 import factura_requests
+
+    real = factura_requests._text
+    monkeypatch.setattr(
+        factura_requests, "_text", lambda v: "x" * 300 if v == "Taquería Ejemplo" else real(v)
+    )
+    caplog.set_level(logging.NOTSET)
+    order, _ = an_order(pins)
+    answered = put(pins, uuid4(), body(order, pins.manager))  # no exception reaches the server
+    assert answered.status_code == 500, answered.text
+    for text in (caplog.text, answered.text):
+        assert RFC not in text and EMAIL not in text and "privado.zorro" not in text
+        assert "Failing row" not in text and "Traceback" not in text
+    assert "database error 23514" in caplog.text
 
 
 @pytest.mark.parametrize("root", ["apps/api/src/mermia_api/agent", "packages/contracts/src"])

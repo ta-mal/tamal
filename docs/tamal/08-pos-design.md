@@ -155,6 +155,16 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
 - **After an idle lock, the same person's PIN returns to the screen that was open** (today it
   returns to the start). A waiter who was mid-order is back on that order. "Soy otra persona"
   always lands on Mesas, never on someone else's order.
+- **A PIN typed while the tablet's clock is wrong still opens the POS** (#1798 "seguir-vendiendo",
+  2026-12-28, proposed, recommended default). The server will not give the session its
+  back-office token (it was stamped on the wrong clock); the person stays in and sells, and only
+  what needs the token waits: Ventas de hoy is off the rail, Caja's "Hoy trabajan" does not show,
+  the back office is not offered. A note under the greeting stays on every screen: "La hora de
+  esta tablet está mal (adelantada 30 h). Corrígela en Ajustes > Fecha y hora. Mientras tanto
+  puedes vender, pero algunas pantallas no abren." 0 extra taps to keep selling. Once the clock is
+  right the tablet asks the same person's PIN once ("La hora ya está bien. Escribe tu PIN de
+  nuevo para abrir todas las pantallas.") and returns to the open screen, as after an idle lock.
+  A wrong PIN, or a session the server does not take, locks as before.
 - **Table actions on the phone** use the same **⋯** button on each of "Mis mesas" rows; long press
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
@@ -279,6 +289,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+- **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
+  "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
+  Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
+  names the allergen ("ALERGIA: CACAHUATE"). A guest's allergy for the whole table is one mark
+  from the order's header ("Alergia" → chips → "Marcar alergia", 3 taps once), shown on every
+  dish of the table in the kitchen: 0 taps for the next dishes (a design departure, proposed,
+  recommended default (waiter loop r39), for ERMO to decide). On a take-out's bar (named or not)
+  "Alergia" is its icon like the bar's other buttons, filled in wine once marked; on a phone it
+  goes last, at the end of the name's row when the name has a row of its own, and on a 1024 px
+  tablet it is among the buttons, so the name's row stays as tall as the name; under 380 px an
+  unnamed take-out's bar has no room for it, so it shows once the take-out has a name (#1805).
 - **Required groups come first on every path.** When the dish has a required group, the Extras
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
@@ -835,6 +856,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Sold out, already on the order, not sent** (design addition, waiter loop r15, #1623; proposed, recommended default) | the unsent line | red chip "Agotado" and a "Cambiar" button on the line the moment the dish runs out; a line under the foot, "1 platillo agotado: quítalo o cámbialo" | "Enviar" leaves that line behind, sends the rest and says "1 platillo agotado no se envió"; "Cambiar" then one tap on the menu swaps the dish, keeping count, note, seat and the options the new dish also offers. Dishes already sent are the kitchen's |
 | **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO: avisa al mesero" on the Cocina ticket |
 | **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
+| **Tablet clock wrong at the PIN** (#1798, proposed, recommended default "seguir-vendiendo") | a yellow note under the greeting, every screen | "La hora de esta tablet está mal (adelantada 30 h). Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren." | keep selling; fix the date in the tablet's settings; then the PIN once ("La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.") brings back Ventas de hoy, "Hoy trabajan" and the back office |
 | **A new person not on the picker yet** (#1764; proposed, recommended default) | lock screen, under the names | "¿No apareces? Actualizar" | tap it: "Buscando…", then the name appears and "Lista al día."; offline the saved list keeps working |
 | **Signed in, then given up in Personal** (#1768; proposed, recommended default) | lock screen, "¿Quién eres?", over the names | "Tu acceso cambió. Pide a un gerente que te ayude." | nothing to tap: the tablet signs them out at its next sync (seconds), their name is gone from the picker, and what they recorded stays on the tablet and goes up as usual |
 | **Busy (saving)** | the button pressed | ring spinner before the label, `aria-busy` | wait; a local write, or the kitchen printer on Enviar (8 s at most) |

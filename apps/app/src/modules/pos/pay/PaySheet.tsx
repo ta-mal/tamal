@@ -32,6 +32,7 @@ import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
 import { FacturaAsk } from '../order/FacturaAsk';
+import { leavesByItself } from './autoLeave';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -202,15 +203,18 @@ export function PaySheet({
   };
   const leave = useRef(finish);
   leave.current = finish;
+  // #1904: a "Pide factura" form open on this sheet holds the auto-close back.
+  const [facturaOpen, setFacturaOpen] = useState(false);
+  const stays = !leavesByItself(autoLeave, clean, facturaOpen);
   useEffect(() => {
-    if (!autoLeave || !clean) return;
+    if (stays) return;
     const timer = window.setTimeout(() => {
       leave.current();
     }, AUTO_LEAVE_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [autoLeave, clean]);
+  }, [stays]);
 
   if (done !== null) {
     const left = totalDue(payableChecks(done.order).map((check) => check.totals.due));
@@ -276,7 +280,13 @@ export function PaySheet({
                 : T.allPaid}
           </p>
           {/* #1904: "Pide factura" saves the guest's data for a manager (was #1558's hint). */}
-          {left <= 0 && <FacturaAsk orderId={done.order.id} checkId={payment.check_id} />}
+          {left <= 0 && (
+            <FacturaAsk
+              orderId={done.order.id}
+              checkId={payment.check_id}
+              onOpenChange={setFacturaOpen}
+            />
+          )}
           {done.order.status === 'closed' && (
             <ClosedNotice
               orderId={done.order.id}

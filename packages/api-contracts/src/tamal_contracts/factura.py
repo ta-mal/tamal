@@ -1,4 +1,4 @@
-"""#1904 (proposed, v0.231.0, "nota-factura"): a guest asks for a factura at the table.
+"""#1904 (proposed, v0.240.0, "nota-factura"): a guest asks for a factura at the table.
 
 The waiter types the guest's RFC and email on the tablet (`PUT /v1/pos/factura-requests/{id}`,
 saved offline and sent like a mark); a manager reads the pending ones in Caja
@@ -137,7 +137,8 @@ class FacturaRequest(Model):
     folio: str | None = Field(description="Null while the server does not know the order.")
     table_label: str | None
     total: int | None = Field(
-        description="Centavos: the check's total when `check_id` is given, else the order's."
+        description="Centavos: the check's total when `check_id` is given, else the order's. "
+        "Null when `check_id` names no check of this order (never the order's total instead)."
     )
     rfc: str
     email: str
