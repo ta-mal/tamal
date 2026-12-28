@@ -1,0 +1,72 @@
+/* #1737 "cuenta-activa": after a split by dish a check of the Cuentas strip is a button (name
+   over amount, as before) and the current one is filled like a chosen chip; each line names its
+   check, and the selected line offers "Pasar a Cuenta 2". */
+.pos-check-pick {
+  min-height: 44px;
+  margin: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pos-check-pick[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-check-pick[aria-pressed='true'] .pos-check-owed,
+.pos-check-pick[aria-pressed='true'] .pos-check-credit {
+  color: inherit;
+}
+.pos-check-pick:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Narrow and short screens lay a check's name and amount straight into the row's grid
+   (`display: contents`, orderStrip.css and orderShort.css): a button needs a box of its own to
+   be lit and to take the focus, so it takes the name's column over both rows. */
+.pos-order-strips .pos-checks li .pos-check-text.pos-check-pick {
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-content: center;
+  min-width: 0;
+}
+.pos-order-strips .pos-checks li .pos-check-pick > .pos-check-name {
+  grid-column: 1;
+  grid-row: 1;
+}
+.pos-order-strips .pos-checks li .pos-check-pick > .pos-check-state {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.pos-tline-sub.is-check {
+  color: var(--primary);
+  font-weight: 600;
+}
+.pos-tline-move {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  grid-column: 1 / -1;
+}
+.pos-tline-move .pos-move-btn {
+  min-height: 44px;
+  padding: 0 14px;
+}
+/* Only the selected line shows its moves, as its other buttons (#1191, #1306). */
+@media (min-width: 721px) {
+  .pos-tline:not(.is-selected) > .pos-tline-move {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-move {
+    display: none;
+  }
+}

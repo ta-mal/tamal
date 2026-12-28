@@ -863,9 +863,15 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
       // notice after a face tap, with the way to take that one off for 5 s.
       addedOne: (name: string) => `1 × ${name} en el pedido`,
+      // DECISION (proposed, recommended default, waiter loop r34, #1737): after a split by dish
+      // the notice names the check the dish went on, first, since the notice is one row and a
+      // long dish name is cut at its end: "Cuenta 2 · 1 × Cerveza Corona".
+      addedOneIn: (name: string, check: string) => `${check} · 1 × ${name}`,
       undo: 'Deshacer',
       addedWith: (name: string, extras: readonly string[]) =>
         `${name} + ${extras.join(' + ')} en el pedido`,
+      addedWithIn: (name: string, extras: readonly string[], check: string) =>
+        `${check} · ${name} + ${extras.join(' + ')}`,
       quantity: 'Cantidad',
       less: 'Menos',
       more: 'Más',
@@ -918,6 +924,8 @@ export const S = {
       emptyBody: 'Toca un platillo del menú para agregarlo.',
       pieces: (n: number) => (n === 1 ? '1 artículo' : `${n} artículos`),
       added: (qty: number, name: string) => `${qty} × ${name} en el pedido`,
+      // #1737: after a split by dish, the check the dish went on ("en la Cuenta 2").
+      addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
       // DECISION (proposed, 2026-12-14, #720): what a screen reader hears after a weighed dish.
       addedKilos: (kilos: string, name: string) => `${kilos} de ${name} en el pedido`,
       oneLess: (name: string) => `Quitar uno de ${name}`,
@@ -1258,6 +1266,19 @@ export const S = {
       shareChecks: (name: string) => `Cuentas que comparten ${name}`,
       sharedIn: (parts: number) => `${shareFraction(parts)} en cada cuenta`,
       shareOne: 'Toca otra cuenta para compartir el platillo.',
+      // DECISION (proposed, recommended default, waiter loop r34, #1737, design addition to 5.5):
+      // after a split by dish a tap on a check of the Cuentas strip makes it the current one (lit)
+      // and the next dishes go there; each line names its check; "Pasar a Cuenta 2" on a line
+      // moves it. Text: "Pasar a Cuenta 2", "Cuenta 2 · 1 × …" (heard: "en la Cuenta 2", "en la
+      // cuenta de Asiento 6"),
+      // "Cerveza Corona pasó a la Cuenta 2.".
+      moveTo: (name: string) => `Pasar a ${name}`,
+      inCheck: (name: string) =>
+        name.startsWith('Cuenta ') ? `en la ${name}` : `en la cuenta de ${name}`,
+      moved: (dish: string, name: string) =>
+        name.startsWith('Cuenta ')
+          ? `${dish} pasó a la ${name}.`
+          : `${dish} pasó a la cuenta de ${name}.`,
       confirm: 'Dividir',
       saving: 'Guardando…',
       single: 'Volver a una cuenta',
@@ -1665,7 +1686,29 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1326): a closed account shows what was paid and how:
       // "Cobró Beto · 11:10 · Cambio $345.00".
       chargedBy: (who: string) => `Cobró ${who}`,
-      changeGiven: (amount: string) => `Cambio ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787 "propina-en-cuenta-cerrada"):
+      // a closed account's payment says its tip and what it charged, and cash what was handed over
+      // and the change, so the figures add up: "Efectivo $85.00 + propina $8.50 · recibido
+      // $200.00 · cambio $106.50", "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados".
+      // Cash handed over says "recibido" (and "cambio" when there was some) in place of what it
+      // charged; a payment with nothing handed over says what it charged when it has a tip.
+      closedPayment: (
+        label: string,
+        tip: string | null,
+        charged: string | null,
+        received: string | null,
+        change: string | null,
+      ) =>
+        `${label}${tip === null ? '' : ` + propina ${tip}`}${
+          received !== null
+            ? ` · recibido ${received}`
+            : charged === null
+              ? ''
+              : ` = ${charged} cobrados`
+        }${change === null ? '' : ` · cambio ${change}`}`,
+      // #1787: a QR payment's own words, with what it charged when it has a tip
+      closedQr: (text: string, charged: string | null) =>
+        charged === null ? text : `${text} = ${charged} cobrados`,
       undoneReason: 'Cobro deshecho',
       undone: 'Cobro deshecho.',
       otherReason: 'Otro motivo',
@@ -1748,6 +1791,12 @@ export const S = {
       // the closed bill, under the payment: "Devuelto $30.00 de Tarjeta · 1 Coca-Cola"
       returned: (amount: string, method: string, dishes: string, tip: string | null) =>
         `Devuelto ${amount} de ${method} · ${dishes}${tip === null ? '' : ` · propina ${tip}`}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787): under a refunded bill's
+      // total, what the refunds gave back and what the bill is worth now.
+      billRefunded: 'Devuelto',
+      // a refund that does not fit the bill (over): the server flags it, a manager checks it
+      billRefundedReview: 'Devuelto · revisar',
+      billNow: 'Total actual',
     },
     reopen: {
       button: 'Reabrir cuenta',
@@ -2408,6 +2457,17 @@ export const S = {
         'Ese cambio volvería a abrir una cuenta que ya está pagada. Agrega el platillo en una cuenta sin pagar.',
       check_paid_discount:
         'Por el descuento de todo el pedido, ese platillo cambiaría lo que ya pagó una cuenta cobrada. Cóbralo en un pedido aparte.',
+      // DECISION (proposed, recommended default, waiter loop r34, #1737): "Pasar a Cuenta 2"
+      // refused. A payment is never rewritten, so what a check with a cobro holds stays.
+      move_line_paid:
+        'Ese platillo está en una cuenta que ya tiene un cobro, así que se queda ahí. Lo cobrado no se cambia.',
+      move_check_paid:
+        'Esa cuenta ya tiene un cobro: no se le pueden pasar platillos. Pásalo a una cuenta sin cobro.',
+      move_not_split: 'Los platillos se pasan entre cuentas solo en una división por platillo.',
+      move_not_in_split:
+        'Esa cuenta ya no está en la división. Revisa las cuentas e intenta de nuevo.',
+      move_line_gone: 'Ese platillo ya no está en el pedido.',
+      move_same_check: 'Ese platillo ya está en esa cuenta.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },
