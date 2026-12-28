@@ -22,6 +22,28 @@
   flex-wrap: wrap;
   row-gap: 2px;
 }
+/* #1883 "Nota de mesa": one short line with its icon, cut with "…"; the whole note is its tip. */
+.pos-table-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.pos-table-note > span[aria-hidden] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-table-note .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--primary);
+}
 /* The total keeps the right edge, alone on its row when the time takes the width. */
 .pos-table-amount {
   margin-inline-start: auto;

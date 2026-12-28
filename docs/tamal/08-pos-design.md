@@ -226,6 +226,20 @@ agent knows the contract part). "Today" names the file it changes.
   fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
   exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
   like Toast, never a sheet or a keyboard.
+- **Nota de mesa (design addition, #1883, proposed, recommended default "nota-de-mesa"; waiter
+  loop r62):** a table's order bar has one chip, **Nota de mesa** (dashed while empty), for what
+  the whole floor must know and is no dish's business ("Silla para bebé", "Cumpleaños",
+  "Prisa"). One tap opens the sheet "Nota de la mesa" ("La ven los meseros en Mesas y la cocina
+  en la comanda."): quick chips **Silla para bebé**, **Cumpleaños**, **Prisa** first, then a text
+  field "Otra indicación" with **Guardar**, and **Quitar nota** once there is one. **A chip saves
+  at once and closes the sheet (2 taps)**; a second chip is added after the first ("Silla para
+  bebé, Cumpleaños") and a chip already there (shown pressed) comes off. Before the first dish the
+  note is held and goes on with it. Once set the chip reads the note itself (cut with "…"). It
+  writes `Order.note` (its own clock, `changed_at.note`, contract section 5.1), never blocks a send
+  or a payment, and shows on the Mesas tile as one short line with a note icon, at the top of the
+  kitchen ticket ("NOTA DE MESA: Silla para bebé", under the table) and above the dishes on
+  Cocina. "Alergia" as a chip waits for the table allergy of #1775 (not merged yet). Today:
+  `order/TableNoteSheet.tsx`, `order/useTableNote.ts`, `floor/TileNote.tsx`.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
   one open order still asks which (rare).
@@ -267,7 +281,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   that line; a second extra replaces the unsent line (contract rule 5.3.2). Two extras: 4 taps,
   as today.
 - **Nota:** the quick notes from the location settings as chips (`Sin cebolla`, `Sin cilantro`,
-  `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
+  `Sin salsa`, `Bien dorado`, `Empacar`, and since #1883 `Porción de niño`, a note only: the
+  price does not change; a location's own list still wins), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
 - **Required groups come first on every path.** When the dish has a required group, the Extras
@@ -526,6 +541,10 @@ dish back (2 taps). The table's tile says "2 de 3 listos" (plates) in the ready 
 not all, dishes are done; **Lista para servir** only once all are. A dish marked done counts as
 Listo for that dish in Rehacer's replace-or-separate rule (§5.6). Options, seat and the age read
 18 px in ink.
+
+Addition (#1883, proposed, recommended default "nota-de-mesa"): a ticket of a table with a note
+(§5.1 "Nota de mesa") shows "Nota de mesa: Silla para bebé" in bold on a quiet band under its
+head, above the dishes; the printed ticket has it under the table, before the folio.
 
 ### 5.11 Cocina: Agotar and Agotados
 

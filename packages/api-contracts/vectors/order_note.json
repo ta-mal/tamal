@@ -1,0 +1,132 @@
+{
+  "description": "#1883 \"Nota de mesa\": the table note (`Order.note`) is a fact with its own clock, `changed_at.note` (contract section 5.1). Each case starts from one stored order of a table. Each tablet edits its own copy: `from` is \"base\" or the index of an earlier tablet whose copy it had already pulled; `now` is its clock; `set` is the note it saves (null clears it; spaces around it are trimmed and a blank is no note) or `guests` the people it says. `writes` is the copy the tablet pushes: the note and its clock (`later`: its own clock, or 1 ms after the clock it replaces when that one is ahead), the guests and their clock. The same note again changes nothing. `server` is what the server stores after every tablet pushed, in every order of arrival. Read by the tablet (`apps/app/src/local/tableNote.vectors.test.ts`) and the server (`packages/pos-core/tests/test_order_note_vectors_1883.py`).",
+  "cases": [
+    {
+      "name": "two tablets set different notes: the later clock wins in either order",
+      "base": { "note": null, "note_clock": null, "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:00:00.000Z",
+          "set": "Silla para bebé",
+          "writes": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:00:00.000Z", "guests": null, "guests_clock": null }
+        },
+        {
+          "from": "base",
+          "now": "2026-12-28T20:01:00.000Z",
+          "set": "Cumpleaños",
+          "writes": { "note": "Cumpleaños", "note_clock": "2026-12-28T20:01:00.000Z", "guests": null, "guests_clock": null }
+        }
+      ],
+      "server": { "note": "Cumpleaños", "note_clock": "2026-12-28T20:01:00.000Z", "guests": null, "guests_clock": null }
+    },
+    {
+      "name": "clearing the note is a change too: a later clear wins over an earlier note",
+      "base": { "note": null, "note_clock": null, "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:00:00.000Z",
+          "set": "Prisa",
+          "writes": { "note": "Prisa", "note_clock": "2026-12-28T20:00:00.000Z", "guests": null, "guests_clock": null }
+        },
+        {
+          "from": 0,
+          "now": "2026-12-28T20:05:00.000Z",
+          "set": null,
+          "writes": { "note": null, "note_clock": "2026-12-28T20:05:00.000Z", "guests": null, "guests_clock": null }
+        }
+      ],
+      "server": { "note": null, "note_clock": "2026-12-28T20:05:00.000Z", "guests": null, "guests_clock": null }
+    },
+    {
+      "name": "a note set after another tablet cleared it wins",
+      "base": { "note": "Cumpleaños", "note_clock": "2026-12-28T19:00:00.000Z", "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:05:00.000Z",
+          "set": "   ",
+          "writes": { "note": null, "note_clock": "2026-12-28T20:05:00.000Z", "guests": null, "guests_clock": null }
+        },
+        {
+          "from": "base",
+          "now": "2026-12-28T20:06:00.000Z",
+          "set": "  Silla para bebé ",
+          "writes": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:06:00.000Z", "guests": null, "guests_clock": null }
+        }
+      ],
+      "server": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:06:00.000Z", "guests": null, "guests_clock": null }
+    },
+    {
+      "name": "a tablet whose clock is behind still replaces the note it saw, 1 ms after its clock",
+      "base": { "note": "Prisa", "note_clock": "2026-12-28T20:10:00.000Z", "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:00:00.000Z",
+          "set": "Prisa, Silla para bebé",
+          "writes": { "note": "Prisa, Silla para bebé", "note_clock": "2026-12-28T20:10:00.001Z", "guests": null, "guests_clock": null }
+        }
+      ],
+      "server": { "note": "Prisa, Silla para bebé", "note_clock": "2026-12-28T20:10:00.001Z", "guests": null, "guests_clock": null }
+    },
+    {
+      "name": "equal clocks from two tablets: the same note wins in either order",
+      "base": { "note": "Prisa", "note_clock": "2026-12-28T20:10:00.000Z", "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:00:00.000Z",
+          "set": "Silla para bebé",
+          "writes": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:10:00.001Z", "guests": null, "guests_clock": null }
+        },
+        {
+          "from": "base",
+          "now": "2026-12-28T20:05:00.000Z",
+          "set": "Cumpleaños",
+          "writes": { "note": "Cumpleaños", "note_clock": "2026-12-28T20:10:00.001Z", "guests": null, "guests_clock": null }
+        }
+      ],
+      "server": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:10:00.001Z", "guests": null, "guests_clock": null }
+    },
+    {
+      "name": "the note and the guests are facts of their own: neither undoes the other",
+      "base": { "note": null, "note_clock": null, "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:00:00.000Z",
+          "set": "Silla para bebé",
+          "writes": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:00:00.000Z", "guests": null, "guests_clock": null }
+        },
+        {
+          "from": "base",
+          "now": "2026-12-28T20:01:00.000Z",
+          "guests": 5,
+          "writes": { "note": null, "note_clock": null, "guests": 5, "guests_clock": "2026-12-28T20:01:00.000Z" }
+        }
+      ],
+      "server": { "note": "Silla para bebé", "note_clock": "2026-12-28T20:00:00.000Z", "guests": 5, "guests_clock": "2026-12-28T20:01:00.000Z" }
+    },
+    {
+      "name": "the same note again changes nothing, so it cannot undo a later one",
+      "base": { "note": "Prisa", "note_clock": "2026-12-28T19:00:00.000Z", "guests": null, "guests_clock": null },
+      "tablets": [
+        {
+          "from": "base",
+          "now": "2026-12-28T20:30:00.000Z",
+          "set": " Prisa ",
+          "writes": { "note": "Prisa", "note_clock": "2026-12-28T19:00:00.000Z", "guests": null, "guests_clock": null }
+        },
+        {
+          "from": "base",
+          "now": "2026-12-28T20:00:00.000Z",
+          "set": "Cumpleaños",
+          "writes": { "note": "Cumpleaños", "note_clock": "2026-12-28T20:00:00.000Z", "guests": null, "guests_clock": null }
+        }
+      ],
+      "server": { "note": "Cumpleaños", "note_clock": "2026-12-28T20:00:00.000Z", "guests": null, "guests_clock": null }
+    }
+  ]
+}

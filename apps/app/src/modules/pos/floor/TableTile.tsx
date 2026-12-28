@@ -10,6 +10,7 @@ import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
+import { TileNote } from './TileNote';
 import { useLongPress } from './useLongPress';
 import '../floor.css';
 import '../floorTiles.css';
@@ -274,6 +275,7 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
+          <TileNote orders={orders} />
           <span className="pos-table-foot">
             {wait?.state === 'ready' && serve ? (
               <span className="pos-pill is-ready is-placeholder" aria-hidden="true">

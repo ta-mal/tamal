@@ -22,6 +22,9 @@ export const K = {
   undo: 'Deshacer',
   ago: (minutes: number) => (minutes < 1 ? 'ahora' : `hace ${String(minutes)} min`),
   addition: 'Adición',
+  // DECISION (proposed, recommended default "nota-de-mesa", #1883): the table's note at the top of
+  // its ticket. Text: "Nota de mesa: Silla para bebé".
+  tableNote: (note: string) => `Nota de mesa: ${note}`,
   doNotMake: 'NO PREPARAR',
   // DECISION (proposed, recommended default, #1626): a dish that went to the kitchen after it ran
   // out (the server's `sold_out_sent`) and is still agotado: the cook tells the waiter.

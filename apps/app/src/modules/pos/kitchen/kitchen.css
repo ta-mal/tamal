@@ -248,6 +248,18 @@
 /* #1673: a replaced dish and the REHACER that replaces it share REHACER's solid ink, so the cook
    links the two at a glance; the struck dish under it is not cooked. */
 .cocina-replaced,
+/* #1883 "Nota de mesa": the table's note above the dishes, bold, on a quiet band. */
+.cocina-table-note {
+  margin: 0;
+  padding: 4px 8px;
+  border-left: 4px solid var(--primary);
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .cocina-remake-replaces {
   align-self: flex-start;
   margin: 0;

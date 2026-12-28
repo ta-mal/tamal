@@ -36,6 +36,9 @@ export const paper = {
     voidSection: 'NO PREPARAR',
     waiter: (name: string) => `Mesero: ${name}`,
     orderNote: (note: string) => `Nota: ${note}`,
+    // DECISION (proposed, recommended default "nota-de-mesa", #1883): the table's note prints at
+    // the top, under the table. Text: "NOTA DE MESA: Silla para bebé" ("NOTA: …" with no table).
+    tableNote: (note: string, table: boolean) => `${table ? 'NOTA DE MESA' : 'NOTA'}: ${note}`,
     seat: (seat: number) => `Comensal ${seat}`,
     reason: (label: string) => `Motivo: ${label}`,
     wasPrepared: 'Ya estaba preparado',

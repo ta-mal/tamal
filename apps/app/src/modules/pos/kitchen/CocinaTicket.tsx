@@ -89,6 +89,12 @@ export function CocinaTicket({
           </span>
         )}
       </header>
+      {(ticket.order.note?.trim() ?? '') !== '' && (
+        // #1883 "Nota de mesa": the table's note above the dishes, read before them.
+        <p className="cocina-table-note" data-testid="cocina-table-note">
+          {K.tableNote(ticket.order.note?.trim() ?? '')}
+        </p>
+      )}
       {ticket.remake?.replaces === true && (
         <p className="cocina-remake-replaces" data-testid="cocina-remake-replaces">
           {K.remakeReplaces}

@@ -159,6 +159,60 @@
   }
 }
 
+/* #1883 "Nota de mesa": a table's chip in the bar, dashed while empty ("Nota de mesa"), solid
+   with the note itself once set, cut with "…" so the bar keeps one row (its tip is the whole
+   note). It pushes itself to the right; "Mover o unir" stays next to it. */
+.pos-table-note-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 240px;
+  min-height: 48px;
+  margin-left: auto;
+  padding: 0 14px 0 10px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pos-table-note-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-table-note-chip .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.pos-table-note-chip.is-set {
+  border-style: solid;
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--foreground);
+}
+.pos-table-note-chip:active {
+  transform: scale(0.97);
+}
+.pos-table-note-chip:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.pos-table-note-chip + .pos-transfer-button {
+  margin-left: 0;
+}
+@media (max-width: 720px) {
+  .pos-table-note-chip {
+    max-width: 160px;
+  }
+}
+
 /* #1325: the letters left under the name field (the bar itself shows the name whole, #1306). */
 .pos-name-left {
   min-height: 1.2em;

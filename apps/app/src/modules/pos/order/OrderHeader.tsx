@@ -17,6 +17,8 @@ interface OrderHeaderProps {
   nameChip?: { name: string | null; onOpen: () => void } | undefined;
   /** #1649: a take-out's "¿Para cuándo?" chip, beside the name chip; left out: none. */
   pickup?: ReactNode;
+  /** #1883: a table's "Nota de mesa" chip (the note itself once set); left out: none. */
+  tableNote?: { note: string | null; onOpen: () => void } | undefined;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
@@ -37,6 +39,7 @@ export function OrderHeader({
   headingLevel,
   nameChip,
   pickup,
+  tableNote,
   onTransfer,
   onCancel,
   pending = false,
@@ -73,6 +76,29 @@ export function OrderHeader({
         </button>
       )}
       {pickup}
+      {tableNote !== undefined && (
+        // #1883: one tap opens the sheet; once set, the chip reads the note (cut with "…").
+        <button
+          type="button"
+          className={`pos-table-note-chip${tableNote.note === null ? '' : ' is-set'}`}
+          data-testid="table-note-chip"
+          disabled={pending}
+          aria-label={
+            tableNote.note === null
+              ? S.pos.orderScreen.tableNote.chip
+              : S.pos.orderScreen.tableNote.tip(tableNote.note)
+          }
+          title={
+            tableNote.note === null
+              ? S.pos.orderScreen.tableNote.chip
+              : S.pos.orderScreen.tableNote.tip(tableNote.note)
+          }
+          onClick={tableNote.onOpen}
+        >
+          <Icon name="note" />
+          <span>{tableNote.note ?? S.pos.orderScreen.tableNote.chip}</span>
+        </button>
+      )}
       {onTransfer !== undefined && (
         <button
           type="button"

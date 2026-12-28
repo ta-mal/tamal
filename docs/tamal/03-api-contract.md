@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.205.0** (`API_VERSION` 0.205.0; v0.205.0, 2026-12-27, #1822, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.221.0** (`API_VERSION` 0.221.0; v0.221.0, 2026-12-28, #1883, proposed, recommended
+default (waiter loop r62) "nota-de-mesa": version only, a new shared vector `vectors/order_note.json` (two tablets editing a
+table's note, `Order.note`, end alike in any order of arrival: its own clock `changed_at.note`, a clear is a change, a tablet
+whose clock is behind writes 1 ms after the clock it replaces, the same note again changes nothing; section 5.1); no model or
+route change, no migration, minimum app not raised (0.32.0); 0.205.0 is on main and open PRs claim versions up to 0.220.0, so
+this takes 0.221.0;
+v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
 its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
@@ -1518,6 +1524,10 @@ The details:
    carry the instant of their own last change, and so do the check and the discount of every
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
+   Since v0.221.0 (#1883, "Nota de mesa"): the shared vector `vectors/order_note.json` holds
+   what a tablet writes when it edits a table's note (`note` and `changed_at.note`) and what the
+   server stores after two tablets' edits arrive in either order; the tablet and `merge_order`
+   both run it.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
    its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
