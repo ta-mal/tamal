@@ -1,4 +1,4 @@
--- #1775 (proposed, recommended default, waiter loop r39; contract v0.191.0): "Alergia en la mesa".
+-- #1775 (proposed, recommended default, waiter loop r39; contract v0.200.0): "Alergia en la mesa".
 -- A guest's allergy marked once for the whole table, from the order's header: every dish of the
 -- order, sent or to be sent, shows it on the kitchen and bar tickets.
 --

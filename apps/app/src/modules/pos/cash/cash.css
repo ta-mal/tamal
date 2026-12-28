@@ -178,6 +178,12 @@
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
+/* #1776: a row of another day than today names it, small, above its time */
+.cash-date {
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
 .cash-what i {
   color: var(--muted-foreground);
 }

@@ -1,14 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.191.0** (`API_VERSION` 0.191.0; v0.191.0, 2026-12-27, #1775, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.200.0** (`API_VERSION` 0.200.0; v0.200.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1649's
 `kitchen_fired`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put together
 (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows it in the
 kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish only when
 it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration `20261227210000_pos_table_allergy.sql`;
-minimum app 0.31.0 (an older Cocina would show a marked table's dishes with no allergy; 0.30.0 is #1772's); 0.190.0 (#1808)
-is on main and 0.184.0 and 0.187.0 to 0.189.0 are claimed by open PRs, so this takes 0.191.0 (it was 0.182.0, then 0.183.0,
-0.186.0 and 0.187.0); v0.190.0, 2026-12-27, #1806, approved by ERMO
+minimum app 0.31.0 (an older Cocina would show a marked table's dishes with no allergy; 0.30.0 is #1772's); 0.199.0 (#1799)
+is on main and open PRs claim versions up to 0.198.0, so this takes 0.200.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0
+and 0.191.0); v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
+v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
 hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
@@ -748,7 +753,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -2881,7 +2888,7 @@ cashier, the manager, the admin and the owner hold it; support does not): withou
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
 
-**An allergy for the whole table** (since v0.191.0, #1775, proposed, recommended default, waiter loop
+**An allergy for the whole table** (since v0.200.0, #1775, proposed, recommended default, waiter loop
 r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
 `{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
 "Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
