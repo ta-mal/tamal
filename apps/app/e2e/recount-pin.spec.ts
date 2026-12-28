@@ -79,8 +79,16 @@ test.describe('a recount after the result needs a manager PIN (#175)', () => {
     await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
     await lockTablet(page);
 
+    // "Hoy trabajan" is a read of its own that lands above the recount button, on a loaded
+    // runner after the button is drawn (TM-1860): hold it back so every run meets that order.
+    await page.route('**/v1/locations/*/staff-today', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await route.continue();
+    });
     await enter(page, 'Marisol', '1111');
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    // the settled screen: the row above the button is drawn, so the button stops moving
+    await expect(page.getByTestId('cash-staff-today')).toBeVisible();
     await page.getByRole('button', { name: 'Volver a contar el último turno cerrado' }).click();
     await expect(page.getByTestId('result-counted')).toHaveText('$500.00');
     await page.getByRole('button', { name: 'Volver a contar el cajón' }).click();
