@@ -76,6 +76,7 @@ function noReactTracks(): void {
 
 function quietReactTracks(browser: Browser): void {
   // Every browser of this worker shares one prototype: patched once, every new context has it.
+  // Not the reused context of `--ui` or `PW_TEST_REUSE_CONTEXT` (made another way), never in CI.
   const shared = Object.getPrototypeOf(browser) as {
     newContext: Browser['newContext'];
     quiet?: true;
