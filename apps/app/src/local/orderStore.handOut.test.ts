@@ -9,7 +9,7 @@ import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.t
 import { addOnOf, awaitingPickup, handedOutAtMs } from './handedOut';
 import { kitchenTickets } from './kitchenDocs';
 import { createOrderCommands, PosError } from './orderStore';
-import { readKitchenOrders, readOrder } from './queries';
+import { readClosedChecks, readKitchenOrders, readOrder } from './queries';
 
 // #1817 "para-llevar-en-mesas": a take-out paid before pickup waits on Mesas until "Entregar"
 // (one `picked_up`, no PIN); "+ Agregar" is a bill of its own, and the paid one is never reopened.
@@ -99,7 +99,7 @@ async function tablet() {
     ).filter((t) => t.orderId === orderId);
     await cashier.markKitchenReady(orderId, COCINA.id, ticket?.lineIds ?? []);
   };
-  return { db, cashier, as, takeout, payAll, listo };
+  return { db, cashier, as, takeout, payAll, listo, now };
 }
 
 const pickedUp = (order: Order | null) =>
@@ -163,6 +163,60 @@ describe('a take-out paid before pickup waits on Mesas until Entregar (#1817)', 
     await cashier.sendOrder(open.id);
     const paid = await payAll(open, 'cash');
     expect(awaitingPickup(paid)).toBe(false);
+  });
+
+  it('a cashier who may take payments but not sell leaves the hand-over to someone who may', async () => {
+    const { db, cashier, as } = await tablet();
+    const open = await cashier.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: CERVEZA.id },
+    );
+    await cashier.sendOrder(open.id);
+    const sent = (await readOrder(db, open.id)) ?? open;
+    const paid = await as(BETO, ['pos.pay']).pay(sent.id, {
+      checkId: sent.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: sent.totals.due,
+      tip: 0,
+      tendered: sent.totals.due,
+    });
+    expect(paid.status).toBe('closed');
+    expect(pickedUp(paid)).toHaveLength(0);
+    expect(awaitingPickup(paid)).toBe(true);
+  });
+
+  it('Entregar on a bag whose other bill is no longer paid hands over the paid one', async () => {
+    const { db, cashier, takeout, payAll } = await tablet();
+    const paid = await payAll(await takeout());
+    const open = await takeout();
+    await expect(cashier.handOut([open.id, paid.id])).resolves.toHaveLength(1);
+    expect(pickedUp(await readOrder(db, paid.id))).toHaveLength(1);
+    expect(pickedUp(await readOrder(db, open.id))).toHaveLength(0);
+  });
+
+  it('bags waiting on "Para llevar" never leave "Cuentas cerradas" short of checks', async () => {
+    const { db, cashier, takeout, payAll, now } = await tablet();
+    const drinks = await cashier.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: CERVEZA.id },
+    );
+    await cashier.sendOrder(drinks.id);
+    const gone = await payAll(drinks, 'cash');
+    expect(awaitingPickup(gone)).toBe(false);
+    for (let n = 0; n < 30; n += 1) await payAll(await takeout());
+    expect((await readClosedChecks(db, now())).map((order) => order.id)).toEqual([gone.id]);
+  });
+
+  it('an opened event whose instant does not read is not the first one', () => {
+    const parent = id(990);
+    const order = {
+      id: id(991),
+      events: [
+        { id: id(1), kind: 'opened', at: 'not a time', data: { add_on_of: id(992) } },
+        { id: id(2), kind: 'opened', at: T0, data: { add_on_of: parent } },
+      ],
+    } as unknown as Order;
+    expect(addOnOf(order)).toBe(parent);
   });
 });
 

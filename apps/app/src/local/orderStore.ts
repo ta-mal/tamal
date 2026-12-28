@@ -1876,8 +1876,12 @@ export function createOrderCommands(
         return await onOrder(orderId, async (order, actor, db) => {
           const paid = await takePayment(order, actor, db);
           // #1817: a take-out paid when the kitchen has nothing left for it goes with its guest.
+          // "Entregar" is a selling act: a cashier without `pos.sell` leaves it to someone who has.
           const closed = closeIfPaid(paid, actor);
-          if (!handsOutWithPayment(order, closed, await kitchenDone(db, closed, actor.now))) {
+          if (
+            !hasPermission(who.permissions, 'pos.sell') ||
+            !handsOutWithPayment(order, closed, await kitchenDone(db, closed, actor.now))
+          ) {
             return paid;
           }
           return recordPickedUp(closed, actor);
@@ -2274,10 +2278,21 @@ export function createOrderCommands(
 
     handOut: (orderIds) =>
       selling(async () => {
+        // Each bill of the bag on its own: one reopened on another tablet meanwhile (it is back in
+        // "Sin mesa") does not keep the others from going out; only when none could is it refused.
         const done: Order[] = [];
+        let refused: PosError | null = null;
         for (const orderId of orderIds) {
-          done.push(await onOrder(orderId, (order, actor) => recordPickedUp(order, actor)));
+          try {
+            done.push(await onOrder(orderId, (order, actor) => recordPickedUp(order, actor)));
+          } catch (failure) {
+            if (!(failure instanceof PosError) || failure.code !== 'not_awaiting_pickup') {
+              throw failure;
+            }
+            refused ??= failure;
+          }
         }
+        if (done.length === 0 && refused !== null) throw refused;
         return done;
       }),
 

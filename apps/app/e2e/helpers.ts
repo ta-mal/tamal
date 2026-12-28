@@ -245,12 +245,30 @@ export async function enter(
  * (#1300), so a takeout other tests left on the shared mock can push this test's card out of
  * sight. Unfolds the strip if the card is not drawn, and leaves the card visible.
  */
-export async function unfold(page: Page, card: Locator): Promise<void> {
+export async function unfold(_page: Page, card: Locator): Promise<void> {
   await card.first().waitFor({ state: 'attached' });
   if (!(await card.first().isVisible())) {
-    await page.getByRole('button', { name: /^Ver todos/ }).click();
+    // The card's own strip's button: "Para llevar" (#1817) folds the same way.
+    await card
+      .first()
+      .locator('xpath=ancestor::section[1]')
+      .getByRole('button', { name: /^Ver todos/ })
+      .click();
   }
   await expect(card.first()).toBeVisible();
+}
+
+/**
+ * #1817 "para-llevar-en-mesas": a take-out paid before pickup waits on Mesas' "Para llevar" row
+ * until "Entregar"; only then is it in "Cuentas cerradas". From Mesas, taps Entregar on the bag
+ * that shows `text` (its name or folio), so the shared mock keeps no bag of this test waiting on
+ * other tests' floors, and waits for the bag to leave the row.
+ */
+export async function handOutPaid(page: Page, text: string | RegExp): Promise<void> {
+  const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: text });
+  await unfold(page, bag);
+  await bag.first().getByTestId('pickup-hand-out').click();
+  await expect(bag).toHaveCount(0);
 }
 
 /**

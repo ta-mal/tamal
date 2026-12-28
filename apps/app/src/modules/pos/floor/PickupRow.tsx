@@ -26,11 +26,15 @@ export function PickupRow({
   onOrder: (target: OrderTarget) => void;
 }) {
   const awaiting: Order[] = useAwaitingPickup();
-  const groups = useMemo(() => pickupGroups(awaiting), [awaiting]);
+  const groups = useMemo(
+    () => readyFirst(pickupGroups(awaiting), now, kitchen),
+    [awaiting, now, kitchen],
+  );
   const commands = useOrderCommands();
   const heading = useId();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const [all, setAll] = useState(false);
   if (groups.length === 0 && note === null) return null;
 
   const handOut = (group: PickupGroup) => {
@@ -51,10 +55,25 @@ export function PickupRow({
   };
 
   return (
-    <section className="pos-area pos-pickup-row" aria-labelledby={heading}>
+    <section className={`pos-area pos-pickup-row${all ? ' is-all' : ''}`} aria-labelledby={heading}>
       <div className="pos-area-head">
         <h3 id={heading}>{S.pos.floor.pickupRow}</h3>
         <span>{S.pos.floor.pickupRowHint}</span>
+        {/* As "Sin mesa" (#1300): the first bag (CSS), one line, so the tables stay in the first
+            screen; this opens the rest in place. */}
+        {groups.length > 1 && (
+          <button
+            type="button"
+            className="btn btn-outline pos-elsewhere-all"
+            data-testid="pickup-all"
+            aria-expanded={all}
+            onClick={() => {
+              setAll(!all);
+            }}
+          >
+            {all ? S.pos.floor.elsewhereFewer : S.pos.floor.elsewhereAll(groups.length)}
+          </button>
+        )}
       </div>
       {note !== null && (
         <p
@@ -95,6 +114,22 @@ export function PickupRow({
       )}
     </section>
   );
+}
+
+/** The bags the kitchen marked Listo first (the guest may be at the counter), then the newest. */
+function readyFirst(
+  groups: readonly PickupGroup[],
+  now: number,
+  kitchen: KitchenWaitOptions,
+): PickupGroup[] {
+  const ready = (group: PickupGroup) =>
+    kitchenWaitOf(group.orders, now, kitchen)?.state === 'ready';
+  const closedAt = (group: PickupGroup) =>
+    Math.max(...group.orders.map((order) => Date.parse(order.closed_at ?? '') || 0));
+  return groups
+    .map((group) => ({ group, ready: ready(group), at: closedAt(group) }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready) || b.at - a.at)
+    .map(({ group }) => group);
 }
 
 function PickupCard({
@@ -166,7 +201,7 @@ function PickupCard({
       <div className="pos-pickup-actions">
         <button
           type="button"
-          className="btn btn-outline btn-pos"
+          className="btn btn-outline"
           data-testid="pickup-add"
           aria-label={S.pos.floor.pickupAddLabel(title)}
           disabled={busy}
@@ -176,7 +211,7 @@ function PickupCard({
         </button>
         <button
           type="button"
-          className="btn btn-primary btn-pos"
+          className="btn btn-primary"
           data-testid="pickup-hand-out"
           aria-label={S.pos.floor.pickupHandOutLabel(title)}
           disabled={busy}

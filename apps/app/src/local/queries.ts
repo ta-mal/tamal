@@ -170,6 +170,10 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
 /** The stations of this location in their order: where the kitchen's tickets go. */
 /** How far back the floor lists closed checks to reopen: a shift's worth, not the whole day. */
 export const CLOSED_CHECKS_HOURS = 12;
+/** How many closed checks the floor lists, newest first. */
+const CLOSED_CHECKS_SHOWN = 30;
+/** #1817: rows read past those, for the bags waiting on "Para llevar" that the list leaves out. */
+const CLOSED_CHECKS_READ_AHEAD = 200;
 
 /**
  * The closed checks of this location that closed within the last 12 hours (before `nowMs`),
@@ -179,7 +183,10 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Orde
   const rows = await db.query(
     `SELECT doc FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
-      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT 30`,
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ?`,
+    // #1817: read past the 30 shown, so the bags waiting on "Para llevar" (dropped below) never
+    // leave "Cuentas cerradas" with fewer than 30 checks.
+    [CLOSED_CHECKS_SHOWN + CLOSED_CHECKS_READ_AHEAD],
   );
   const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
   return (
@@ -188,6 +195,7 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Orde
       .filter((order) => Date.parse(order.closed_at ?? '') >= since)
       // #1817: a paid take-out not handed over yet is on Mesas' "Para llevar" instead.
       .filter((order) => !awaitingPickup(order))
+      .slice(0, CLOSED_CHECKS_SHOWN)
   );
 }
 

@@ -1,7 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -124,6 +133,9 @@ async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<st
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Recibido').fill('300');
@@ -133,6 +145,10 @@ async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<st
     timeout: 20_000,
   });
   await page.getByRole('button', { name: 'Listo' }).click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar (which
+  // also keeps a pushed one off other tests' floors).
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
   return name;
 }
 

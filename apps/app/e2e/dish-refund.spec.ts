@@ -1,6 +1,15 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 import { listOrderIds } from './server-orders';
 import { navigation } from './shell-helpers';
 
@@ -74,6 +83,9 @@ async function closedSplitBill(page: Page, keepSales = true): Promise<string> {
     await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   }
   await expect(page.getByTestId('order-total')).toHaveText('$150.00');
+  const head = page.locator('.pos-order-head .pos-folio');
+  await expect(head).toHaveText(/\S/);
+  const folio = ((await head.textContent()) ?? '').trim();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Monto a cobrar').fill('75');
@@ -91,6 +103,10 @@ async function closedSplitBill(page: Page, keepSales = true): Promise<string> {
   await expect(notice).toContainText('Cuenta cerrada');
   await expect(notice).not.toContainText('Imprimiendo el recibo');
   await page.getByRole('button', { name: 'Listo' }).click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar (which
+  // also keeps a pushed one off other tests' floors).
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
   await closedChecks(page).locator('.pos-card').first().click();
   await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
   return coca;

@@ -254,7 +254,9 @@ agent knows the contract part). "Today" names the file it changes.
   min**, then **Listo**) and the amount, and two buttons. **Entregar** (1 tap, no PIN) hands it
   over and moves it to Cuentas cerradas ("Entregada a las 13:52"). **+ Agregar** opens a new bill
   under the same name, paid on its own with no PIN; the paid bill is never reopened, and the card
-  then shows both folios, both methods and their sum, and Entregar hands both over. Paid at the
+  then shows both folios, both methods and their sum, and Entregar hands both over. One bag per
+  line: the first (Listo first, then the newest) and "Ver todos (N)" for the rest, as "Sin mesa"
+  (proposed, recommended default). Paid at the
   counter with nothing left in the kitchen, it is handed over with the payment (proposed,
   recommended default). An unpaid take-out stays in "Sin mesa" as before. Rules:
   `docs/decisions/pos-sync.md` entry "A take-out paid before pickup waits on Mesas until

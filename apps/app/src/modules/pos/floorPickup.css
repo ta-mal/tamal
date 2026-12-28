@@ -1,17 +1,31 @@
 /* #1817 "para-llevar-en-mesas": Mesas' "Para llevar" row. A paid bag waits here, near the top,
-   until "Entregar": its card (tap: the paid bill) and two buttons under it, "+ Agregar" and
-   "Entregar", each a full touch target. Loaded with the floor's other sheets. */
+   until "Entregar": its card (tap: the paid bill) and two buttons, "+ Agregar" and "Entregar",
+   each a full touch target. One bag per line, the first one shown and "Ver todos (N)" for the
+   rest (as "Sin mesa", #1300), so the row is one card high however many wait and the tables
+   stay in the first screen. Loaded with the floor's other sheets. */
 
+.pos-pickup-row {
+  min-width: 0;
+}
 .pos-pickup-row .pos-card-list {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  contain: inline-size;
+}
+.pos-pickup-row:not(.is-all) .pos-card-list > li.pos-pickup:nth-child(n + 2) {
+  display: none;
 }
 .pos-pickup {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  align-content: start;
+  align-items: center;
 }
 .pos-pickup .pos-card {
   border-color: var(--success);
+  min-height: 0;
+  padding-block: 6px;
 }
 .pos-pickup-paid {
   color: var(--foreground);
@@ -32,6 +46,7 @@
   background: var(--destructive);
   color: #fff;
 }
+/* The two buttons side by side: under the card on a phone, beside it on a tablet. */
 .pos-pickup-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -40,4 +55,16 @@
 .pos-pickup-actions .btn {
   min-height: 48px;
   width: 100%;
+  white-space: nowrap;
+}
+@media (min-width: 721px) {
+  .pos-pickup {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pos-pickup-actions {
+    grid-template-columns: auto auto;
+  }
+  .pos-pickup-actions .btn {
+    min-width: 132px;
+  }
 }

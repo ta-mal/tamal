@@ -1,5 +1,13 @@
 import { expect, type Page, test } from './base';
-import { enter, floorDrawn, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+  unfold,
+} from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -113,7 +121,8 @@ test.describe('a takeout paid before pickup stays in "Para llevar" until Entrega
     // On Mesas: in "Para llevar", paid, cooking; not in "Sin mesa" nor in "Cuentas cerradas".
     const row = page.getByTestId('pickup-row');
     const card = row.locator('li.pos-pickup', { hasText: guest });
-    await expect(card).toBeVisible();
+    // Other tests' bags on the shared mock may fold it behind "Ver todos".
+    await unfold(page, card);
     await expect(card).toContainText('Pagado · Transferencia');
     await expect(card.getByTestId('pickup-kitchen')).toContainText('En cocina');
     await expect(page.locator('.pos-elsewhere .pos-card', { hasText: guest })).toHaveCount(0);
@@ -133,6 +142,7 @@ test.describe('a takeout paid before pickup stays in "Para llevar" until Entrega
       timeout: 15_000,
     });
     await openMesas(page);
+    await unfold(page, card);
     await expect(card.getByTestId('pickup-kitchen')).toHaveText('Listo');
 
     // She comes and adds a beer: + Agregar, the beer, Cobrar, Exacto. No PIN, no reopening.
@@ -151,6 +161,7 @@ test.describe('a takeout paid before pickup stays in "Para llevar" until Entrega
     await closedBackToMesas(page);
 
     // One card for both bills: $205.00, transfer and cash, still waiting for Entregar.
+    await unfold(page, card);
     await expect(card).toContainText('$205.00');
     await expect(card).toContainText('Pagado · Transferencia · Efectivo');
     await expect(card.locator('.pos-folio')).toContainText('+');

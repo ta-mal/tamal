@@ -319,6 +319,9 @@ test.describe('a take-out for later paid ahead (TM-1649 with #1679)', () => {
       await send(page);
       await backToTable(page);
       await expect(chip(page).getByText('Programado')).toBeVisible();
+      const head = page.locator('.pos-order-head .pos-folio');
+      await expect(head).toHaveText(/\S/);
+      const folio = ((await head.textContent()) ?? '').trim();
 
       await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
       const pay = page.getByRole('dialog', { name: 'Cobrar' });
@@ -329,7 +332,12 @@ test.describe('a take-out for later paid ahead (TM-1649 with #1679)', () => {
       await expect(notice).toContainText('Cuenta cerrada');
       await expect(notice).not.toContainText('Imprimiendo el recibo');
       await page.getByRole('button', { name: 'Listo' }).click();
-      await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+      // #1817: paid ahead, it waits on "Para llevar" ("Programado"): its card opens the paid bill.
+      // Its own bag: the shared mock brings other tests' bags to this floor too.
+      const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: folio });
+      await unfold(page, bag);
+      await expect(bag.getByTestId('pickup-kitchen')).toHaveText('Programado');
+      await bag.getByTestId('pickup-card').click();
       // The settled closed bill: its header and "Reabrir cuenta" in sight.
       await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: /^Reabrir/ })).toBeVisible();

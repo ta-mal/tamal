@@ -1,6 +1,14 @@
 import type { Locator } from '@playwright/test';
 import { expect, type Page, test } from './base';
-import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  handOutPaid,
+  keepSalesOnTablet,
+  openPay,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * #1784: a closed bill opened from "Cuentas cerradas" lays out in the column it sits in, not by
@@ -71,6 +79,8 @@ async function closedBill(page: Page): Promise<string[]> {
   await page.getByRole('button', { name: /^Enviar \(/ }).click();
   await expect(page.getByRole('button', { name: /^Enviar \(/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Volver a la mesa' }).click();
+  await expect(page.locator('.pos-order-head .pos-folio')).toHaveText(/\S/);
+  const folio = ((await page.locator('.pos-order-head .pos-folio').textContent()) ?? '').trim();
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByRole('radio', { name: 'Efectivo' }).check();
@@ -78,6 +88,9 @@ async function closedBill(page: Page): Promise<string[]> {
   await pay.getByRole('button', { name: 'Cobrar $130.00' }).click();
   await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
   await page.getByRole('button', { name: 'Listo' }).click();
+  // #1817: paid before the kitchen is done, the bag waits on "Para llevar" until Entregar.
+  await floorDrawn(page);
+  await handOutPaid(page, folio);
   await page.getByTestId('closed-checks').locator('.pos-card').first().click();
   await expect(page.getByTestId('closed-account')).toBeVisible();
   await expect(page.getByTestId('closed-total')).toHaveText('$130.00');

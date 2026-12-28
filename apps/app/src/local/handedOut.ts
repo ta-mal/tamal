@@ -44,6 +44,8 @@ export function addOnOf(order: Facts & Pick<Order, 'id'>): string | null {
   for (const event of order.events ?? []) {
     if (event.kind !== 'opened') continue;
     const ms = Date.parse(event.at);
+    // An instant that does not read is no event the server would have stored (as `handedOutAtMs`).
+    if (Number.isNaN(ms)) continue;
     if (first === null || ms < first.ms || (ms === first.ms && event.id < first.id)) {
       first = { ms, id: event.id, named: event.data?.add_on_of };
     }
