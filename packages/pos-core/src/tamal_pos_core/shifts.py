@@ -8,7 +8,7 @@ the middle of a shift gets the same number as the server.
 """
 
 import datetime as dt
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from typing import Final
 from uuid import UUID
 
@@ -242,6 +242,21 @@ def reversed_out_of(
     ]
 
 
+def late_reversals(
+    shift: Shift,
+    close_stored: dt.datetime | None,
+    reversals_stored: Mapping[UUID, dt.datetime],
+) -> frozenset[UUID]:
+    """#1824 (review round 2; #1560's rule, kept): the payment ids whose reversal the server
+    stored after it stored `shift`'s close (both by its own clock). A reversal's `at` is the
+    clock of the device that made it, so it can be dated inside a closed shift; one stored after
+    the close never lowers what that close counted (`reverted_received_here`). Empty for an open
+    shift, or with no receipt of the close (a tablet's own sum)."""
+    if shift.close is None or close_stored is None:
+        return frozenset()
+    return frozenset(pay for pay, stored in reversals_stored.items() if stored > close_stored)
+
+
 def reverted_received_here(
     shift: Shift,
     orders: Iterable[Order],
@@ -249,6 +264,7 @@ def reverted_received_here(
     *,
     shifts: Iterable[Shift],
     closed_weekdays: Collection[int] = (),
+    late: Collection[UUID] = (),
 ) -> dict[UUID, int]:
     """#1824 (proposed, "revertido-no-se-entrega"): by waiter, what this drawer gives back of
     her cash at the table of another open shift's money that its standing receipts of her cash
@@ -258,7 +274,10 @@ def reverted_received_here(
 
     - Each payment counts at its worth (`hand_in_worth`); one reversed after its drawer's close
       stays in the money that close counted (rule 3), and one reversed after this shift's close
-      stays in what this close counted, as a closed drawer's money does.
+      stays in what this close counted, as a closed drawer's money does: by the reversal's
+      `at`, and (review round 2, server only) one in `late`, whose reversal the server stored
+      after it stored this shift's close (`late_reversals`), however the device dated it, so a
+      backdated reversal never lowers a stored close.
     - Security review round 1: never more than what those receipts (with their corrections) took
       in from her of that shift, so a receipt naming a payment it never received (a short one,
       or a second hand-in of a payment her own drawer received, `duplicate_hand_in`) cannot
@@ -267,7 +286,8 @@ def reverted_received_here(
     By waiter, every group read from the documents alone: any order of arrival ends the same."""
     known = {s.id: s for s in shifts} | {shift.id: shift}
     listed = [m for m in cash_movements if m.shift_id == shift.id]
-    fixes = _fixes(listed)
+    # standing corrections only, as `table_cash` reads what these receipts took in (#1524)
+    fixes = _fixes(m for m in listed if cross_stands(m))
     # (named shift, waiter) -> what the receipts took in, and the payments they cover
     took: dict[tuple[UUID, UUID], int] = {}
     covers: dict[tuple[UUID, UUID], set[UUID]] = {}
@@ -283,7 +303,7 @@ def reverted_received_here(
         for pay in order.payments:
             if pay.reversal is None or not at_table(pay):
                 continue
-            if close is not None and close.at < pay.reversal.at:
+            if close is not None and (close.at < pay.reversal.at or pay.id in late):
                 continue
             drawer = known.get(_drawer(pay, known, closed_weekdays))
             if drawer is None or drawer.id == shift.id:
@@ -357,6 +377,7 @@ def expected_cash_of(
     *,
     shifts: Iterable[Shift],
     closed_weekdays: Collection[int] = (),
+    late_reversals: Collection[UUID] = (),
 ) -> int:
     """What should be in the drawer: the opening float, plus the counted cash payments
     (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
@@ -387,9 +408,16 @@ def expected_cash_of(
     # what the drawer paid back is the sale cash it held (`hand_in_worth`), never her tip
     back = table_cash(shift, counted, out, every).taken_back
     # #1824: another open shift's waiter's cash this drawer received and that was reversed since
+    # (`late_reversals`: the server's reversals stored after it stored this close, which never
+    # lower it)
     back += sum(
         reverted_received_here(
-            shift, listed, every, shifts=held, closed_weekdays=closed_weekdays
+            shift,
+            listed,
+            every,
+            shifts=held,
+            closed_weekdays=closed_weekdays,
+            late=late_reversals,
         ).values()
     )
     # #1679 (proposed): a dish refunded in cash from this drawer, with any tip given back

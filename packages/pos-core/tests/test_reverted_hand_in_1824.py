@@ -32,6 +32,7 @@ from pos_documents import (
 )
 
 from tamal_contracts import pos as p
+from tamal_pos_core.moved_sales import Receipts
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.shifts import expected_cash_of, table_cash_of
 
@@ -183,6 +184,52 @@ def test_review_1_a_reversal_after_the_receiving_drawers_close_stays_counted() -
     )
     assert report.expected_cash == 173000
     assert [h for h in report.hand_ins if h.staff_id == WAITER] == []
+
+
+def test_review_2_a_short_receipt_leaves_her_nothing_to_hand_over() -> None:
+    # review round 2: B received 1.00 of Pedro's 230.00, then it was reversed: B gives back the
+    # 1.00 and the guest got the other 229.00 from his hand, so A asks him for nothing
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    assert _corte(A, [sale], [_there(100)]) == (0, 0, 0, 150000)
+    # his own drawer the same: A received 1.00 of it and gives back the 1.00, never 230.00
+    # (1,500.00 + 1.00 - 1.00), and he owes nothing
+    assert _corte(A, [sale], [_receipt(100, [_pay(1)])]) == (0, 100, 100, 150000)
+    # a live payment next to it, both in one 1.00 receipt: what it took in goes to the reversed
+    # one first, so the live 30.00 is still his to hand over
+    kept = _cash_then_card(7, 3000, 0, None)
+    both = _receipt(100, [_pay(1), _pay(7)])
+    assert _corte(A, [sale, kept], [both]) == (3000, 100, 100, 150000)
+
+
+def test_review_2_a_reversal_stored_after_the_receiving_close_never_lowers_it() -> None:
+    # review round 2: B closed at 35 counting Pedro's 230.00; a reversal dated 34 by an offline
+    # phone reached the server after B's close: B's stored close stands (1,500.00 + 230.00)
+    sale = _cash_then_card(1, 23000, 0, PHONE)
+    early = sale.payments[0].model_copy(
+        update={"reversal": reversal(34, by=MANAGER, authorized_by=MANAGER, device_id=PHONE)}
+    )
+    backdated = sale.model_copy(update={"payments": [early, *sale.payments[1:]]})
+    closed_b = B.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
+    )
+    moves = [_there(23000)]
+    stored = Receipts(
+        payments={}, events={}, shifts={}, closes={B.id: at(36)}, reversals={early.id: at(50)}
+    )
+    late = shift_report(
+        closed_b, [backdated], moves, location_name="Centro", names={}, shifts=[A, closed_b],
+        receipts=stored,
+    )  # fmt: skip
+    assert late.expected_cash == 173000
+    # stored before the close: dated inside it, so B gave it back (1,500.00)
+    on_time = Receipts(
+        payments={}, events={}, shifts={}, closes={B.id: at(36)}, reversals={early.id: at(34)}
+    )
+    kept = shift_report(
+        closed_b, [backdated], moves, location_name="Centro", names={}, shifts=[A, closed_b],
+        receipts=on_time,
+    )  # fmt: skip
+    assert kept.expected_cash == 150000
 
 
 def test_any_order_of_arrival_and_any_device_ends_the_same() -> None:

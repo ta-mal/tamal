@@ -345,7 +345,8 @@ export function revertedReceivedHere(
 ): Map<string, number> {
   const all = new Map(known).set(shift.id, shift);
   const listed = movements.filter((m) => m.shift_id === shift.id);
-  const fixes = fixesOf(listed);
+  // standing corrections only, as `tableCash` reads what these receipts took in (#1524)
+  const fixes = fixesOf(listed.filter(crossStands));
   // `${named shift} ${waiter}` -> what the receipts took in, and the payments they cover
   const took = new Map<string, number>();
   const covers = new Map<string, Set<string>>();

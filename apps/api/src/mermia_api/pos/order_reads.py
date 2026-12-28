@@ -148,8 +148,8 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # receipts of another open shift's cash cover (`pos_cash_movement (tenant_id, shift_id)`, then
 # the payment by id): this drawer received it and gives it back
 # (`tamal_pos_core.reverted_received_here`). #1560: also when the database stored the reversal
-# each of the orders' payments holds (`reversal_received_at`).
-# TODO: #1832 drop `reversal_received_at` here (no rule reads it since #1824).
+# each of the orders' payments holds (`reversal_received_at`): since #1824 (review round 2) one
+# stored after this shift's close gives nothing back (`shifts.late_reversals`).
 # And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.

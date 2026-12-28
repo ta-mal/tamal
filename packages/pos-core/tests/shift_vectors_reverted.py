@@ -52,6 +52,15 @@ def _cash_then_card(
     return edit(doc, 50 + n, status=p.OrderStatus.closed, closed_at=at(50 + n), events=[closing])
 
 
+def _live(n: int, amount: int) -> p.Order:
+    """Pedro's cash at the table on table `n`, not reversed."""
+    pay = payment(n, amount, method="cash", t=10 + n, shift_id=S1, device=1)
+    pays = [pay.model_copy(update={"created_by": WAITER, "at_table": True})]
+    doc = order([line(n, amount, device=2)], payments=pays, id=uid(9, n), folio=f"A-{n:04d}")
+    closing = event(n, "closed", t=50 + n, device=1)
+    return edit(doc, 50 + n, status=p.OrderStatus.closed, closed_at=at(50 + n), events=[closing])
+
+
 def hand_ins_reverted() -> list[tuple[Any, ...]]:
     """Round 51's cash changed to card, and a revert after "Recibir"."""
     round_51 = [
@@ -119,6 +128,29 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
             "receipt naming the payment), then it was reversed: it gives back the 1.00 it took "
             "in, never more (it expects its float), and lists 1.00.",
             S2, shifts, [on_phone], [there.model_copy(update={"amount": 100})], [],
+        ),
+        (
+            "hand_ins_short_receipt_elsewhere_then_reverted_charged_here",
+            "Review round 2, the same documents, shift 1: register 2 gave back the 1.00 it took "
+            "in and the guest got the other 229.00 from Pedro's hand, so he has nothing to hand "
+            "over here and this drawer expects its float.",
+            S1, shifts, [on_phone], [there.model_copy(update={"amount": 100})], [],
+        ),
+        (
+            "hand_ins_short_receipt_here_then_reverted",
+            "Review round 2: the cashier received only 1.00 of Pedro's 230.00 naming the payment, "
+            "then it was reversed: the drawer gives back the 1.00 it took in, never 230.00 (it "
+            "expects its float), Pedro owes nothing, and his line lists 1.00.",
+            S1, [shift(1)], [received], [receipt.model_copy(update={"amount": 100})], [],
+        ),
+        (
+            "hand_ins_short_receipt_here_reverted_and_live",
+            "Review round 2: one 1.00 receipt names Pedro's 230.00 (reversed since) and his live "
+            "30.00: what it took in goes to the reversed payment first, so the drawer gives back "
+            "1.00 and the 30.00 is still his to hand over.",
+            S1, [shift(1)], [received, _live(7, 3000)],
+            [receipt.model_copy(update={"amount": 100,
+                                        "covers_payment_ids": [uid(6, 1, 1), uid(6, 7, 1)]})], [],
         ),
         (
             "hand_ins_received_elsewhere_reversed_after_that_close",

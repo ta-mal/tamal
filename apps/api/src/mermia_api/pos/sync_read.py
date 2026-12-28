@@ -207,6 +207,7 @@ order by 1"""
 # same repeatable read transaction, so no migration replaces that function; `pos_payment
 # (tenant_id, order_id)` is indexed. (#1489's closed shift of the register a waiter's cash was
 # reversed on is no longer sent: since #1824 no register pays back cash it did not receive.)
+# TODO: #1832 carry an earlier day's order whose cash an open shift's receipt received (#1511).
 _PAYMENT_SHIFTS = f"""
 select z.id from public.pos_shift z
 where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 'open'

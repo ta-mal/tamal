@@ -140,3 +140,37 @@ def test_a_short_or_misnamed_receipt_elsewhere_gives_back_only_what_it_took_in(d
     assert all(r.code is None for r in answer.results), answer
     assert _report(day, b).expected_cash == b.opening_float + 1
     assert _hers(day, b, waiter) == (0, 100, 0)
+    # review round 2: and A asks her for none of it (the rest went back from her hand)
+    assert _hers(day, a, waiter) is None
+    assert _report(day, a).expected_cash == a.opening_float
+
+
+@pytest.mark.db
+def test_a_backdated_reversal_after_the_receiving_close_never_lowers_it(day: Day) -> None:
+    # review round 2: B received her 137.00 and closed at 160 counting it; a reversal dated 150
+    # by its device reaches the server after B's close: B's stored close stands
+    waiter, manager = day.rig.person("waiter"), day.rig.person("manager")
+    a = _open_shift(day, manager, -50, 100000)
+    sale = _table_sale(day.rig, day.centro, waiter, a.id)
+    answer = day.rig.push(day.centro, orders=[sale], shifts=[a], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    b = _open_shift(day, day.cashier, 130, 50000)
+    answer = day.rig.push(day.centro, shifts=[b], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    cross = _receipt(b, waiter, day.cashier, sale.payments[0].id, a.id)
+    sessions = [day.rig.session(day.centro, day.cashier, at(135))]
+    answer = day.rig.push(day.centro, cash=[cross], sessions=sessions, sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    close = p.ShiftClose(
+        at=at(160), by=day.cashier, counted_cash=50000 + LEFT, expected_cash=50000 + LEFT,
+        difference=0, opening_float=b.opening_float,
+    )  # fmt: skip
+    done = b.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": close, "updated_at": at(160)}
+    )
+    answer = day.rig.push(day.centro, shifts=[done], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    answer = day.rig.push(day.centro, orders=[_reversed(sale, day.cashier, manager)], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    assert _report(day, b).expected_cash == b.opening_float + LEFT
+    assert _hers(day, b, waiter) is None

@@ -268,6 +268,35 @@ export const handInWorth = (p: Pick<Payment, 'amount'>): number => p.amount;
 const value = handInWorth;
 
 /**
+ * #1824 (skeptic review round 2): what other open shifts' drawers received of her payments here
+ * reversed since (`away`, not live): for each receiving shift, the reversed payments its receipts
+ * cover, at most what those receipts took in (with their corrections), as that drawer gives it
+ * back (`revertedReceivedHere`). The server's `table_cash._away_reverted`.
+ */
+function awayReverted(
+  elsewhere: readonly CashMovement[],
+  away: ReadonlySet<string>,
+  mine: ReadonlyMap<string, number>,
+  gone: ReadonlyMap<string, Payment>,
+  awayFixes: ReadonlyMap<string, number>,
+): number {
+  const byShift = new Map<string, CashMovement[]>();
+  for (const r of elsewhere) byShift.set(r.shift_id, [...(byShift.get(r.shift_id) ?? []), r]);
+  let total = 0;
+  for (const rs of byShift.values()) {
+    const ids = new Set(rs.flatMap((r) => r.covers_payment_ids ?? []).filter((i) => away.has(i)));
+    let reverted = 0;
+    for (const id of ids) {
+      const lost = gone.get(id);
+      if (lost !== undefined && !mine.has(id)) reverted += value(lost);
+    }
+    const took = rs.reduce((a, r) => a + r.amount + (awayFixes.get(r.id) ?? 0), 0);
+    total += Math.min(reverted, Math.max(0, took));
+  }
+  return total;
+}
+
+/**
  * `table_cash`: each person's cash at the table in the shift, and what left its drawer again.
  * `inMoney` are the shift's counted payments; `reversedOut` the ones whose drawer is the shift
  * that were reversed out of its money (`reversedOutOf`). #1824 (proposed, "revertido-no-se-
@@ -331,10 +360,21 @@ export function tableCash(
     // #1824: a reversed payment a receipt here covers is in this drawer, which gives it back; one
     // no receipt here covers went back from her hand (it was never in a drawer), whoever
     // reversed it on whatever register. Read from the documents alone: any order ends the same.
-    // TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
     const refunded = new Map<string, number>();
     for (const [id, p] of gone) if (covered.has(id)) refunded.set(id, value(p));
-    for (const v of refunded.values()) takenBack += v;
+    const amountOf = (r: CashMovement): number => r.amount + (fixes.get(r.id) ?? 0);
+    const named = theirs
+      .filter((r) => r.covers_payment_ids != null)
+      .reduce((a, r) => a + amountOf(r), 0);
+    // #1824 (skeptic review round 2): the drawer gives back what its receipts took in of those
+    // payments, never more (#1490): the rest of a short receipt's reversed payment went back from
+    // her hand, so none of it is hers to hand over. What they took in counts first towards the
+    // reversed payments, then towards her live ones (as `revertedReceivedHere` reads another's).
+    const given = Math.min(
+      [...refunded.values()].reduce((a, b) => a + b, 0),
+      Math.max(0, named),
+    );
+    takenBack += given;
     // #1511: handed over in another open shift's drawer: hers no more. A payment this shift's
     // own receipt covers too is read as that receipt says (`duplicate_hand_in`).
     const elsewhere = aways.get(staffId) ?? [];
@@ -346,20 +386,14 @@ export function tableCash(
     const held = new Map<string, number>();
     for (const [id, v] of mine) if (!covered.has(id) && !away.has(id)) held.set(id, v);
     const awayNamed = elsewhere.reduce((a, r) => a + r.amount + (awayFixes.get(r.id) ?? 0), 0);
-    // #1824: one reversed since still counts at its worth: that drawer received it (and gives it
-    // back, `revertedReceivedHere`), so its receipt fell short of nothing here
+    // #1824: one reversed since counts as far as each receiving drawer's receipts took it in (that
+    // drawer gives that back, `revertedReceivedHere`); the rest went back from her hand
     let awayWorth = 0;
-    for (const id of away) {
-      const lost = gone.get(id);
-      awayWorth += mine.get(id) ?? (lost === undefined ? 0 : value(lost));
-    }
+    for (const id of away) awayWorth += mine.get(id) ?? 0;
+    awayWorth += awayReverted(elsewhere, away, mine, gone, awayFixes);
     const base = [...held.values()].reduce((a, b) => a + b, 0);
-    const amountOf = (r: CashMovement): number => r.amount + (fixes.get(r.id) ?? 0);
-    const named = theirs
-      .filter((r) => r.covers_payment_ids != null)
-      .reduce((a, r) => a + amountOf(r), 0);
-    let worth = 0;
-    for (const id of covered) worth += (mine.get(id) ?? 0) + (refunded.get(id) ?? 0);
+    let worth = given;
+    for (const id of covered) worth += mine.get(id) ?? 0;
     const short = Math.max(0, worth - named);
     // #1511: what other drawers' receipts fell short of what they cover is still hers, and what
     // they received above it makes up `short`; a receipt here above what it covers first makes
@@ -400,7 +434,7 @@ export function tableCash(
         .filter((p) => p.amount > 0),
       short: short as Centavos,
       spare: spare as Centavos,
-      reverted: cappedSum([...refunded.values()] as Centavos[]),
+      reverted: cappedSum([given as Centavos]),
     };
   });
   return { hands, takenBack: (0 - takenBack) as Centavos };

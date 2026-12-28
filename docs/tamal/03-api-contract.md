@@ -5,11 +5,14 @@ default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the tabl
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
 `HandIn.reverted` (additive, default 0); one another open shift received (`CashMovement.from_shift_id`, #1511) is given back by that
-receiving drawer and listed on its corte. Read from the documents alone (no new flag), so any order of arrival on any number of
-devices ends the same; shared vectors `packages/api-contracts/vectors/shift_report.json` (`hand_ins_cash_changed_to_card` and three
-more). It replaces #1485's rule for cash reversed on the drawer's register before a receipt (paid from the drawer, still hers),
-#1489's (paid from another register's open shift) and #1560's listing of such refunds after a close; `payment_shifts` no longer carries
-the reversal's register's shift; no migration (`pos_payment.reversal_received_at` stays, unread, #1832). Caja says "Ana entregó
+receiving drawer and listed on its corte. A drawer gives back only what its receipts took in from her (their corrections applied;
+another shift's receipts only when they name her), counted first towards the reversed payments they cover; the rest went back from
+her hand. A closed shift keeps what its close counted: a reversal after it, by its `at` or stored by the server after the close
+(`pos_payment.reversal_received_at`, #1560's clock), gives nothing back. Read from the documents alone (no new flag), so any order of
+arrival on any number of devices ends the same; shared vectors `packages/api-contracts/vectors/shift_report.json`
+(`hand_ins_cash_changed_to_card` and nine more). It replaces #1485's rule for cash reversed on the drawer's register before a receipt
+(paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
+`payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
 $230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.34.0
 (an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.31.0 to 0.33.0 are open PRs #1783, #1814, #1821);
 0.187.0 to 0.194.0 are claimed by open PRs; v0.186.0, 2026-12-27, #1737, proposed, recommended
@@ -2540,7 +2543,9 @@ paid only into another location's shift), and anything else of a shift that is a
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
 The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.195.0
-(#1824, proposed): a drawer gives back only cash at the table one of its own receipts received.
+(#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
+shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
+if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own

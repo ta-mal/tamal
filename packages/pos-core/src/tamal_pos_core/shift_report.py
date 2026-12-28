@@ -104,6 +104,7 @@ from tamal_pos_core.shifts import (
     drawer_of,
     expected_cash_of,
     kitchen_voids,
+    late_reversals,
     reverted_received_here,
     standing_count,
     standing_float,
@@ -381,6 +382,13 @@ def shift_report(
         for method in PaymentMethod
         if (mine := [pay for pay in payments if pay.method is method])
     ]
+    # #1824 (review round 2): reversals the server stored after it stored this close never lower
+    # it, however their device dated them (none in a tablet's own sum)
+    late = (
+        frozenset()
+        if receipts is None
+        else late_reversals(shift, receipts.closes.get(shift.id), receipts.reversals)
+    )
     # #962: a rogue tablet's pushes can sum past the cap; the corte still builds
     expected = max(
         -MAX_CENTS,
@@ -388,7 +396,12 @@ def shift_report(
             MAX_CENTS,
             # #1511: with other shifts' receipts that name this one
             expected_cash_of(
-                shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
+                shift,
+                ours,
+                listed_movements,
+                shifts=known.values(),
+                closed_weekdays=week,
+                late_reversals=late,
             ),
         ),
     )
@@ -426,7 +439,7 @@ def shift_report(
         written_off_after_close(shift.id, listed_movements),
         # #1824: other open shifts' waiters' cash this drawer received, reversed since
         reverted_received_here(
-            shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week
+            shift, ours, listed_movements, shifts=known.values(), closed_weekdays=week, late=late
         ),
     )
     hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])

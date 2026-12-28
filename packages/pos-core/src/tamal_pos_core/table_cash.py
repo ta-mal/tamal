@@ -19,7 +19,7 @@ amount against what she still has, as #1449 did, and what it received above that
 drawer with a refund. Pure: the server's corte and the tablet's work it out alike.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -264,6 +264,29 @@ def hand_in_worth(pay: Payment) -> int:
     return pay.amount
 
 
+def _away_reverted(
+    aways: Iterable[CashMovement],
+    away: Collection[UUID],
+    mine: Mapping[UUID, int],
+    gone: Mapping[UUID, Payment],
+    away_fixes: Mapping[UUID, int],
+) -> int:
+    """#1824 (skeptic review round 2): what other open shifts' drawers received of her payments
+    here reversed since (`away`, not live): for each receiving shift, the reversed payments its
+    receipts cover, at most what those receipts took in (with their corrections), as that drawer
+    gives it back (`shifts.reverted_received_here`)."""
+    by_shift: dict[UUID, list[CashMovement]] = {}
+    for r in aways:
+        by_shift.setdefault(r.shift_id, []).append(r)
+    total = 0
+    for rs in by_shift.values():
+        ids = {i for r in rs for i in (r.covers_payment_ids or ())} & set(away)
+        reverted = sum(hand_in_worth(gone[i]) for i in ids if i in gone and i not in mine)
+        took = sum(r.amount + away_fixes.get(r.id, 0) for r in rs)
+        total += min(reverted, max(0, took))
+    return total
+
+
 def table_cash(
     shift: Shift,
     in_money: Iterable[Payment],
@@ -324,9 +347,17 @@ def table_cash(
         # alone (the set-once reversal, the receipts added by id): any order of arrival ends the
         # same. #1485's and #1489's "reversed by a cashier on a register: that drawer paid it"
         # are gone with it.
-        # TODO: #1490 a covered refund is the drawer's only up to what its receipts took in
         refunded = {i: hand_in_worth(p) for i, p in gone.items() if i in covered}
-        taken_back += sum(refunded.values())
+        named = sum(
+            r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is not None
+        )
+        # #1824 (skeptic review round 2): the drawer gives back what its receipts took in of
+        # those payments, never more (#1490): a short receipt's reversed payment went back from
+        # her hand for the rest, so none of it is hers to hand over. What they took in counts
+        # first towards the reversed payments they cover (as `reverted_received_here` reads
+        # another drawer's), then towards her live ones.
+        given = min(sum(refunded.values()), max(0, named))
+        taken_back += given
         # #1511: handed over in another open shift's drawer: hers no more. A payment this
         # shift's own receipt covers too is read as that receipt says (`duplicate_hand_in`).
         aways = by_away.get(who, [])
@@ -335,16 +366,14 @@ def table_cash(
         held = {i: v for i, v in mine.items() if i not in covered and i not in away}
         # #1522: what other drawers received of it, as the corte says (`WaiterCash.elsewhere`)
         away_named = sum(r.amount + away_fixes.get(r.id, 0) for r in aways)
-        # #1824: one reversed since still counts at its worth: that drawer received it (and gives
-        # it back, `shifts.reverted_received_here`), so its receipt fell short of nothing here
-        away_worth = sum(
-            mine[i] if i in mine else hand_in_worth(gone[i]) for i in away if i in mine or i in gone
+        # #1824: one reversed since counts as far as each receiving drawer's receipts took it in
+        # (that drawer gives that back, `shifts.reverted_received_here`); the rest went back from
+        # her hand, so none of it is hers to hand over
+        away_worth = sum(mine[i] for i in away if i in mine) + _away_reverted(
+            aways, away, mine, gone, away_fixes
         )
         base = sum(held.values())
-        named = sum(
-            r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is not None
-        )
-        worth = sum(mine.get(i, 0) + refunded.get(i, 0) for i in covered)
+        worth = sum(mine.get(i, 0) for i in covered) + given
         short = max(0, worth - named)
         # #1511: what other drawers' receipts fell short of what they cover is still hers, and
         # what they received above it makes up `short`; a receipt here above what it covers
@@ -391,6 +420,6 @@ def table_cash(
             ),
             short=short,
             spare=spare,
-            reverted=sum(refunded.values()),
+            reverted=given,
         )
     return TableCash(by_person=rows, taken_back=taken_back)
