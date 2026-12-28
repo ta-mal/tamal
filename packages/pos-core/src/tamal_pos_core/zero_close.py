@@ -1,0 +1,83 @@
+"""#1854 (proposed, recommended default "cerrar-en-cero", waiter loop r58): a bill its discounts
+or courtesies leave at $0.00 closes with one tap, "Cerrar cuenta · $0.00", and no payment
+(contract 03 section 5.1, `closed`). A staff meal ("Comida de personal", 100 % off the bill) is
+the usual one.
+
+- `closes_at_zero`: when the tablet offers it (`apps/app/src/local/closeAtZero.ts`,
+  `canCloseAtZero`; shared vectors `packages/api-contracts/vectors/close_at_zero.json`): the bill
+  is open, has a line that counts, its total is 0, nothing is due and no payment stands. A bill
+  with no line that counts is empty: it is cancelled ("Cancelar cuenta"), never closed this way.
+- The close is a `closed` event whose `data.line_ids` names the lines that counted when it was
+  made (each id in its canonical form). Its person needs `pos.pay`, like a payment's
+  (`zero_closers`, read by `flags`).
+- `missed_by_zero_close`: a bill stored closed with no payment standing that holds a line that
+  counts named by no such event: a dish another tablet added while it was closed at $0.00, or a
+  close with no payment that names nothing (an older tablet). It is stored as merged, never
+  refused, and is `sync_conflict` for a person (`flags.needs_a_person`): under a whole-bill
+  100 % discount the new dish is free too, so `due` alone never shows it. Pure, read from the
+  merged document (events are a union by id), so any order of arrival ends the same.
+
+The corte counts such a bill like any closed one (`shift_report`): its discount in `discounts`,
+each courtesy in `courtesy_items` with its reason, nothing in sales, voids or waste.
+"""
+
+from uuid import UUID
+
+from tamal_contracts.money import counts
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
+
+ZERO_CLOSE_LINES = "line_ids"
+"""The key of a $0.00 close's `closed` event `data` that names the lines it saw."""
+
+
+def _paid(order: Order) -> bool:
+    """A payment stands (one not reversed)."""
+    return any(payment.reversal is None for payment in order.payments)
+
+
+def closes_at_zero(order: Order) -> bool:
+    """The tablet offers "Cerrar cuenta · $0.00": open, a line that counts, total 0, nothing due
+    and no payment standing (`close_at_zero.json`)."""
+    return (
+        order.status is OrderStatus.open
+        and any(counts(line) for line in order.lines)
+        and order.totals.total == 0
+        and order.totals.due == 0
+        and not _paid(order)
+    )
+
+
+def zero_close_lines(event: OrderEvent) -> frozenset[UUID] | None:
+    """The lines a $0.00 close saw; None: `event` is no such close (not `closed`, or its `data`
+    has no list under `line_ids`). An entry that is no id names nothing."""
+    if event.kind is not OrderEventKind.closed:
+        return None
+    raw = event.data.get(ZERO_CLOSE_LINES)
+    if not isinstance(raw, list):
+        return None
+    seen: set[UUID] = set()
+    for entry in raw:
+        if isinstance(entry, str):
+            try:
+                seen.add(UUID(entry))
+            except ValueError:
+                continue
+    return frozenset(seen)
+
+
+def zero_closers(order: Order) -> list[UUID]:
+    """The people of the order's $0.00 closes: each needs `pos.pay`."""
+    return [event.by for event in order.events if zero_close_lines(event) is not None]
+
+
+def missed_by_zero_close(order: Order) -> bool:
+    """Stored closed with no payment standing, and a line that counts is named by no $0.00
+    close of the order: a person looks (`sync_conflict`)."""
+    if order.status is not OrderStatus.closed or _paid(order):
+        return False
+    seen: set[UUID] = set()
+    for event in order.events:
+        named = zero_close_lines(event)
+        if named is not None:
+            seen |= named
+    return any(counts(line) and line.id not in seen for line in order.lines)

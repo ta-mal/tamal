@@ -1072,6 +1072,14 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
       // Mesas, a toast says where it went for 5 s with a way back to the table.
       sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1854 "cerrar-en-cero", waiter loop
+      // r58): a bill its discounts or courtesies leave at $0.00 (a staff meal) closes with one
+      // tap in Cobrar's place, no payment; back on Mesas a toast says it closed and why.
+      closeAtZero: (amount: string) => `Cerrar cuenta · ${amount}`,
+      closedAtZeroToast: (table: string, reason: string | null) =>
+        reason === null
+          ? `${table}: cuenta cerrada sin cobro.`
+          : `${table}: cuenta cerrada sin cobro. Quedó como ${reason}.`,
       // DECISION (proposed, 2026-12-18, #1070): when a ticket came out at another printer the toast
       // names it, so the waiter knows where to pick it up. Alone: "Mesa 7: la comanda de Cocina
       // salió en Impresora Barra"; after the usual "enviado a ..." it adds `rerouted` below.
@@ -1806,6 +1814,10 @@ export const S = {
       // the total, the payments with who charged and the change, "Reimprimir recibo" and, for a
       // manager's PIN, "Reabrir cuenta". Text: "Cerrada a las 11:14", "Cobros", "Platillos".
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1854 "cerrar-en-cero"): a bill
+      // closed at $0.00 with no payment says so on its closed account, with why it was free.
+      closedFree: (reason: string | null) =>
+        reason === null ? 'Cerrada sin cobro' : `Cerrada sin cobro · ${reason}`,
       closedDishes: 'Platillos',
       closedPayments: 'Cobros',
       closedNoDishes: 'Esta cuenta no tiene platillos.',
