@@ -472,6 +472,17 @@ From Mesas, long press (or **⋯**) on the table:
   button). Leaving a table whose only unsent dishes another waiter added, on a table one does not
   hold, asks nothing (5.3): they stay for whoever holds the table. Entry in
   `docs/decisions/pos-sync.md`.
+- **Whose the tips are** (wording addition, #1806, waiter loop r45, "propina-quien-cobra",
+  approved by ERMO 2026-12-27): a tip is of whoever holds the table when the
+  guest pays, so a tip paid before a hand-over stays with the earlier waiter. Every hand-over's
+  names (one table or "Pasar todas sus mesas a…", from Mesas, the order or Mi turno) have one
+  line above them: "Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora
+  serán de quien elijas."; the toast adds "Las propinas que se cobren desde ahora serán de Pepe.".
+  A hand-over the server will not count (a third waiter's, #1602) says the tips stay with who
+  held the table, and what to do instead.
+  Mi turno (5.9) lists "Mesas que ya no atiendes", each "Mesa 2 · propina: Pepe". No tap added.
+  The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
+  (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
 
 ### 5.8 Reprint (rows 24, 25)
 
