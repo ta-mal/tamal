@@ -22,15 +22,17 @@
   flex-wrap: wrap;
   row-gap: 2px;
 }
-/* #1813: "sin enviar · 2 h 03" is wider than a narrow tile: it breaks onto a second line inside
-   the tile instead of running past its edge. */
+/* #1813: "sin enviar · 2 h" stays on one line (the tile keeps its height); on a very narrow tile
+   it is cut with an ellipsis instead of running past the edge. */
 .pos-table-time.is-unsent {
   min-width: 0;
-  white-space: normal;
-  text-wrap: balance;
+  max-width: 100%;
 }
-.pos-table-time.is-unsent.is-slow {
-  border-radius: 12px;
+.pos-table-time.is-unsent > span[aria-hidden='true'] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The total keeps the right edge, alone on its row when the time takes the width. */
 .pos-table-amount {

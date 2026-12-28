@@ -251,6 +251,19 @@
   }
 }
 
+/* #1806: whose the tips are, above the names of a hand-over: read before the tap, never louder
+   than the names themselves. */
+.pos-tip-rule {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
 /* #1259: "Mesa 6 tiene 2 cuentas · Unir", under a tile and at the top of a bill. */
 .pos-twobills {
   display: flex;
