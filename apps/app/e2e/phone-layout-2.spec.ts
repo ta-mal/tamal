@@ -163,10 +163,13 @@ for (const size of SIZES) {
     );
     expect(stepper?.y ?? 0).toBeGreaterThanOrEqual(body?.y ?? 0);
     expect((save?.y ?? 0) + (save?.height ?? 0)).toBeLessThanOrEqual(view?.height ?? 0);
-    expect(save?.height ?? 0).toBeGreaterThanOrEqual(48);
+    // #1775: a sheet as tall as it may be (its dish's allergen chips always there) stands at a
+    // fraction of a px, and Firefox then reads a 48 px button as 47.99999: to the hundredth.
+    const px = (value: number | undefined) => Math.round((value ?? 0) * 100) / 100;
+    expect(px(save?.height)).toBeGreaterThanOrEqual(48);
     const more = await sheet.getByRole('button', { name: 'Más', exact: true }).boundingBox();
-    expect(more?.width ?? 0).toBeGreaterThanOrEqual(48);
-    expect(more?.height ?? 0).toBeGreaterThanOrEqual(48);
+    expect(px(more?.width)).toBeGreaterThanOrEqual(48);
+    expect(px(more?.height)).toBeGreaterThanOrEqual(48);
   });
 }
 
