@@ -1,6 +1,7 @@
 import type { Order, OrderEvent, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { lineOf, MINUTE, openOrderOf, T0_MS } from '../modules/pos/floor/orders.testing';
+import { kitchenWaitOf } from '../modules/pos/floor/kitchenWait';
 import { id } from './fixtures.testing';
 import { kitchenTickets, minutesSince } from './kitchenDocs';
 
@@ -91,6 +92,22 @@ describe('a REHACER that replaces an open ticket keeps its age (#1896)', () => {
     expect(standing).toHaveLength(1);
     expect(standing[0]?.remake?.replaces).toBe(true);
     expect(standing[0]?.sentAt).toBe(at(4));
+  });
+
+  it("the table's tile already counts the same wait (from the first Enviar), as Cocina now does", () => {
+    const order = table(1, 5);
+    const lineId = order.lines?.[0]?.id ?? '';
+    const remade = {
+      ...order,
+      events: [
+        ...(order.events ?? []),
+        ev('line_remade', 18, { line_id: lineId, station_id: KITCHEN }),
+      ],
+    };
+    const tile = kitchenWaitOf([remade], now, { stations: STATIONS, kitchen: STAFF });
+    expect(tile).toMatchObject({ state: 'waiting', minutes: 15 });
+    const rehacer = board([remade]).find((t) => t.remake !== null);
+    expect(minutesSince(rehacer?.sentAt ?? '', now)).toBe(15);
   });
 
   it('a remake after the dish was marked Listo is a ticket of its own and counts from its Rehacer', () => {
