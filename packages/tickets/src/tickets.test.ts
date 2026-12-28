@@ -300,6 +300,19 @@ describe('kitchenTicket', () => {
     expect(text(ticket)).toContain('3 x PASTOR');
   });
 
+  it('prints a note for some of the units as the waiter chose it: 2 SIN CEBOLLA (#1865)', () => {
+    const [first] = lines;
+    if (!first) throw new Error('no sample line');
+    const ticket = kitchenTicket({
+      order: SAMPLE_OPEN_ORDER,
+      station: SAMPLE_KITCHEN,
+      lines: [{ ...first, note: '2 sin cebolla' }],
+      sentAt: '2026-12-01T13:40:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(ticket)).toContain('** 2 SIN CEBOLLA **');
+  });
+
   it('rings the kitchen beeper and prints the time in the restaurant, not in UTC', () => {
     const ticket = SAMPLE_TICKETS.kitchen();
     expect(ticket.beep).toBe(true);

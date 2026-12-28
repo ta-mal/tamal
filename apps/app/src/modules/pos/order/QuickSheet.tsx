@@ -18,7 +18,9 @@ import {
   selectionOf,
   toggle,
 } from './modifiers';
-import { NOTE_MAX, normalizeNote, partsOf, toggleNote } from './noteParts';
+import { NOTE_MAX, normalizeNote, toggleNote } from './noteParts';
+import { quickPartOf, unitNote, unitsOf } from './unitNote';
+import { UnitRow } from './UnitRow';
 import '../orderSheet.css';
 
 /**
@@ -79,6 +81,22 @@ export function QuickForm({
     allergy: marked,
     seat: editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
   });
+
+  /** #1865: a chip asks "¿A cuántos?" on a dish of more than one unit; this is the chip asked. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const units = unitsOf(item.name, editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1));
+
+  /**
+   * A quick note was added or taken off. The chip that is tapped is the one that adds, once the
+   * required group is chosen; before that, or taking a chip off, it only marks the note. So it
+   * does while the waiter marks an allergy (#1572): "Agregar" adds it whole.
+   */
+  const noteChanged = (next: string, adding: boolean) => {
+    setNote(next);
+    if (adding && !stillMarking(item, allergy) && complete(selection) && chosen(selection, next)) {
+      onSubmit(choice(selection, next), target);
+    }
+  };
 
   const submit = () => {
     const [first] = pending;
@@ -254,28 +272,31 @@ export function QuickForm({
                   key={quick}
                   type="button"
                   className="pos-chip"
-                  aria-pressed={partsOf(note).includes(quick)}
+                  aria-pressed={quickPartOf(note, quick) !== undefined}
                   onClick={() => {
-                    const adding = !partsOf(note).includes(quick);
-                    const next = toggleNote(note, quick);
-                    setNote(next);
-                    // The chip that is tapped is the one that adds, once the required group is
-                    // chosen; before that, or taking a chip off, it only marks the note. So it
-                    // does while the waiter marks an allergy (#1572): "Agregar" adds it whole.
-                    if (
-                      adding &&
-                      !stillMarking(item, allergy) &&
-                      complete(selection) &&
-                      chosen(selection, next)
-                    ) {
-                      onSubmit(choice(selection, next), target);
+                    const own = quickPartOf(note, quick);
+                    // #1865: on a dish of more than one unit a chip first asks how many.
+                    if (own === undefined && units > 1) {
+                      setAsking(quick);
+                      return;
                     }
+                    setAsking(null);
+                    noteChanged(toggleNote(note, own ?? quick), own === undefined);
                   }}
                 >
                   {quick}
                 </button>
               ))}
             </div>
+            {asking !== null && (
+              <UnitRow
+                units={units}
+                onPick={(count) => {
+                  setAsking(null);
+                  noteChanged(toggleNote(note, unitNote(asking, count, units)), true);
+                }}
+              />
+            )}
             <input
               id={`${formId}-note`}
               className="pos-input"

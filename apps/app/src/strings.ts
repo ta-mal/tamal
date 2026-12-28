@@ -859,6 +859,10 @@ export const S = {
       // button that does not exist yet ("Otro extra" appears in the notice after the first extra).
       extrasHint: 'Cada extra se agrega al momento; después puedes sumar otro.',
       writeNote: 'Escribe una nota',
+      // DECISION (proposed, recommended default, 2026-12-28, #1865; waiter loop r60): a note chip
+      // on a dish of more than one unit asks how many it is for; the last number is all of them.
+      howMany: '¿A cuántos?',
+      howManyAll: (count: number) => `${String(count)} (todos)`,
       anotherExtra: 'Otro extra',
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
       // notice after a face tap, with the way to take that one off for 5 s.
