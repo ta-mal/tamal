@@ -93,7 +93,13 @@ for (const hours of [-30, 30]) {
     const rail = navigation(page);
     await expect(rail.getByRole('button', { name: 'Caja' })).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Ventas de hoy' })).toHaveCount(0);
+    // no regression: the back office never shows before `GET /v1/me` answers
     await expect(rail.getByRole('button', { name: 'Reportes' })).toHaveCount(0);
+    // Caja opens, without "Hoy trabajan" (it reads through the token)
+    await rail.getByRole('button', { name: 'Caja' }).click();
+    await expect(page.getByLabel('Fondo de caja')).toBeVisible();
+    await expect(page.getByTestId('cash-staff-today')).toHaveCount(0);
+    await rail.getByRole('button', { name: 'Mesas' }).click();
 
     // she sells: the order reaches the server, stored and flagged, never refused
     await tableCard(page, label).click();
@@ -139,5 +145,8 @@ for (const hours of [-30, 30]) {
     });
     await expect(page.getByTestId('clock-note')).toHaveCount(0);
     await expect.poll(() => heard.tokens.slice(before)).toContain('201 token');
+    // and Caja's "Hoy trabajan" is back (she typed her PIN here today)
+    await rail.getByRole('button', { name: 'Caja' }).click();
+    await expect(page.getByTestId('cash-staff-today')).toContainText('Marisol');
   });
 }

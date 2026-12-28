@@ -1,6 +1,7 @@
 import { isApiError, type PinSession, type StaffSession } from '@tamal/api-client';
 import { uuid7 } from '../lib/bytes';
 import { onServerClock, serverClockKnown } from '../local/serverClock';
+import { CLOCK_RIGHT_MS } from './clockNote';
 import { proveSession, type PinKeys } from './pinCrypto';
 
 /**
@@ -58,9 +59,6 @@ export class ClockRefused extends Error {
     super("The PIN session's first token was refused: the tablet's clock is off.");
   }
 }
-
-/** The server's first-token window (`FIRST_TOKEN_WITHIN`): a clock nearer than this is right. */
-export const CLOCK_RIGHT_MS = 5 * 60_000;
 
 /** The server's clock less the tablet's, once an answer measured it; null before. */
 export function measuredClockGap(): number | null {

@@ -9,6 +9,26 @@ export const CLOCK_ES = {
   body: 'Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren.',
 } as const;
 
+/** The server's first-token window (`FIRST_TOKEN_WITHIN`): a clock nearer than this is right. */
+export const CLOCK_RIGHT_MS = 5 * 60_000;
+
+/**
+ * How the tablet locks when the PIN is asked for again (`PinAgain`). Only when it was waiting on
+ * the clock and the clock is right now does it say so and keep the person's place; anything else
+ * (a person given up, a session past its 12 hours on a clock still wrong) locks as before, with
+ * the server's or the tablet's own words (skeptic review r1).
+ */
+export function lockAfterPinAgain(
+  waitingOnClock: boolean,
+  clockGap: number | null,
+  messageEs: string,
+): { notice: string; keepPlace: boolean } {
+  const right = clockGap !== null && Math.abs(clockGap) <= CLOCK_RIGHT_MS;
+  return waitingOnClock && right
+    ? { notice: CLOCK_ES.fixed, keepPlace: true }
+    : { notice: messageEs, keepPlace: false };
+}
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 

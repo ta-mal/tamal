@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { destinationsFor, posOnly, withoutTokenPlaces } from '../modules/access';
-import { CLOCK_ES, clockNoteTitle } from '../pin/clockNote';
+import { CLOCK_ES, clockNoteTitle, lockAfterPinAgain } from '../pin/clockNote';
 import { ClockNote } from './ClockNote';
 
 const HOUR = 3_600_000;
@@ -27,6 +27,35 @@ describe('the note of a tablet whose clock is off (#1798)', () => {
 
   it('shows nothing while the clock is right', () => {
     expect(renderToStaticMarkup(<ClockNote offsetMs={null} />)).toBe('');
+  });
+});
+
+describe('the lock when the PIN is asked for again (#1798, skeptic review r1)', () => {
+  const server = 'Escribe tu PIN de nuevo.';
+
+  it('says the clock is right and keeps the place only once the clock is right', () => {
+    expect(lockAfterPinAgain(true, 20_000, server)).toEqual({
+      notice: CLOCK_ES.fixed,
+      keepPlace: true,
+    });
+  });
+
+  it('a person given up while the clock is still off locks with the server words', () => {
+    expect(lockAfterPinAgain(true, -30 * HOUR, server)).toEqual({
+      notice: server,
+      keepPlace: false,
+    });
+  });
+
+  it('a session past its 12 hours on a clock still behind locks with its own words', () => {
+    expect(lockAfterPinAgain(true, 30 * HOUR, server)).toEqual({
+      notice: server,
+      keepPlace: false,
+    });
+  });
+
+  it('a tablet that was not waiting on the clock locks as before', () => {
+    expect(lockAfterPinAgain(false, 0, server)).toEqual({ notice: server, keepPlace: false });
   });
 });
 

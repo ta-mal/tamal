@@ -7,8 +7,8 @@ import { destinationsFor, landingFor, posOnly, withoutTokenPlaces } from '../mod
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
-import { ClockRefused, PinAgain, type StaffTokens } from '../pin/pinSession';
-import { CLOCK_ES } from '../pin/clockNote';
+import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../pin/pinSession';
+import { lockAfterPinAgain } from '../pin/clockNote';
 import { serverClockMoves } from '../local/serverClock';
 import { ClockNote } from '../shell/ClockNote';
 import { connectionStatus } from '../connectivity/connectivity';
@@ -113,10 +113,14 @@ export function HomeScreen({
           waitingOnClock.current = true;
           setClockOff(error.offsetMs);
         } else if (error instanceof PinAgain) {
-          // #1798: the clock is right now, and the session it stamped wrong will never get its
+          // #1798: once the clock is right, the session it stamped wrong will never get its
           // token: the same person's PIN, once, takes them back to where they were
-          if (waitingOnClock.current) onLock(CLOCK_ES.fixed, true);
-          else onLock(error.messageEs);
+          const how = lockAfterPinAgain(
+            waitingOnClock.current,
+            measuredClockGap(),
+            error.messageEs,
+          );
+          onLock(how.notice, how.keepPlace);
         } else if (isApiError(error) && error.code === 'session_expired') onLock(error.messageEs);
         else if (!onDeviceError(error)) {
           // No places came back (403, 500, a timeout). With no connection the text is still the
