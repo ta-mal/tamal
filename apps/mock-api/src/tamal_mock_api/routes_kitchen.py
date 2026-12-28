@@ -1,4 +1,4 @@
-"""#1837 (contract v0.222.0, proposed, "ultima-llamada"): `PUT /v1/pos/kitchen`, the cook or a
+"""#1837 (contract v0.225.0, proposed, "ultima-llamada"): `PUT /v1/pos/kitchen`, the cook or a
 manager calls the last call, closes the kitchen or reopens it from a POS device.
 
 As the real API: the person of the PIN session (or the manager whose PIN proof signs the change)

@@ -1,4 +1,4 @@
-"""#1837 (contract v0.222.0, proposed, recommended default "ultima-llamada"): `PUT /v1/pos/kitchen`,
+"""#1837 (contract v0.225.0, proposed, recommended default "ultima-llamada"): `PUT /v1/pos/kitchen`,
 the cook or a manager calls the last call, closes the kitchen or reopens it from a POS device
 (docs/tamal/03-api-contract.md section 5.15). As `pos_availability` (a dish's "agotado"):
 

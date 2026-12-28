@@ -1,4 +1,4 @@
--- #1837 (proposed, recommended default "ultima-llamada"; contract v0.222.0): the kitchen's last call and its
+-- #1837 (proposed, recommended default "ultima-llamada"; contract v0.225.0): the kitchen's last call and its
 -- close, for the whole location (docs/tamal/03-api-contract.md section 5.15).
 --
 -- 1. public.pos_kitchen_state: one row per location, the kitchen mark that stands. `state` is 'open',

@@ -223,13 +223,13 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
   });
 
-  // #1837 (proposed, recommended default "ultima-llamada"): an app from before 0.42.0 never reads
+  // #1837 (proposed, recommended default "ultima-llamada"): an app from before 0.45.0 never reads
   // the kitchen's last call or close: its Mesas shows no bar, and its Enviar sends a kitchen dish
   // after the close with no manager's PIN, so every such dish flags the order
-  // `kitchen_closed_sent` for the kitchen and the manager. 0.42.0 is the first that asks the PIN
-  // (open PRs claim versions up to 0.41.0).
-  it('is 0.42.0 or newer, so a kitchen dish after the close asks a manager’s PIN', () => {
-    expect(atLeast(least ?? '0', '0.42.0')).toBe(true);
+  // `kitchen_closed_sent` for the kitchen and the manager. 0.45.0 is the first that asks the PIN
+  // (open PRs claim versions up to 0.42.0).
+  it('is 0.45.0 or newer, so a kitchen dish after the close asks a manager’s PIN', () => {
+    expect(atLeast(least ?? '0', '0.45.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

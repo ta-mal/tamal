@@ -32,7 +32,7 @@ insert into pos_tables values
   ('pos_sales_gap'), ('pos_sales_cutover'), ('pos_sales_hold_clear'),
   -- TM-314 (20261209200000_pos_cutover_batches.sql)
   ('pos_sales_cutover_pending'),
-  -- #1837 (20261229010000_pos_kitchen_close.sql)
+  -- #1837 (20261229040000_pos_kitchen_close.sql)
   ('pos_kitchen_state');
 grant select on pos_tables to service_role;
 

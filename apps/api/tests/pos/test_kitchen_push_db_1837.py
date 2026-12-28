@@ -1,4 +1,4 @@
-"""#1837 (contract v0.222.0, proposed, "ultima-llamada") through the real push, in the database.
+"""#1837 (contract v0.225.0, proposed, "ultima-llamada") through the real push, in the database.
 
 Once the location's kitchen reads closed by the server's clock as the push arrives (`received_at`,
 here the push's `sent`), a dish for a kitchen station that the server first learns was sent is

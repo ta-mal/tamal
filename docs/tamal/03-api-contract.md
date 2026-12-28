@@ -1,11 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.222.0** (`API_VERSION` 0.222.0; v0.222.0, 2026-12-28, #1837, proposed,
+Date: 2026-12-02. Status: **proposed, v0.225.0** (`API_VERSION` 0.225.0; v0.225.0, 2026-12-28, #1837, proposed,
 recommended default "ultima-llamada": `PUT /v1/pos/kitchen`, `PosSnapshot.kitchen`, `PullChanges.kitchen`,
 `SyncFlag.kitchen_closed_sent`, `OrderEventKind.kitchen_closed_allowed`, shared vectors `vectors/kitchen_state.json`,
-section 5.15; migration `20261229010000_pos_kitchen_close.sql`, minimum app 0.42.0; 0.211.0 (#1851) is on main and open
-PRs claim versions up to 0.221.0, migrations up to `20261228235000` and minimum apps up to 0.41.0, so this takes 0.222.0
-(it was 0.195.0, then 0.207.0, then 0.213.0);
+section 5.15; migration `20261229040000_pos_kitchen_close.sql`, minimum app 0.45.0; 0.211.0 (#1851) is on main and open
+PRs claim versions up to 0.222.0, migrations up to `20261229010000` and minimum apps up to 0.42.0, so this takes 0.225.0,
+with room left for PRs bumping at the same time (it was 0.195.0, then 0.207.0, 0.213.0 and 0.222.0);
 v0.211.0, 2026-12-27, #1851, proposed, recommended
 default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
 `dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
@@ -3959,7 +3959,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 The kitchen's last call and its close (v0.222.0, #1837, proposed, recommended default "ultima-llamada")
+### 5.15 The kitchen's last call and its close (v0.225.0, #1837, proposed, recommended default "ultima-llamada")
 
 Stopping the kitchen at closing was "Agotar" dish by dish (about 78 taps for the demo menu) and the
 floor was never told. Now the kitchen of a location has one state, `KitchenState`: `open`,
@@ -4012,7 +4012,7 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   never read: a dish sent offline before the close that arrives after it is stored and flagged. An
   allowance the server cannot prove, with no `authorized_by`, or whose `authorized_by` lacks
   `pos.sold_out` as it arrives, is stored and marked `unproven`, and lets nothing through.
-- **Minimum app 0.42.0.** An older tablet neither shows the last call nor asks the PIN, so its
+- **Minimum app 0.45.0.** An older tablet neither shows the last call nor asks the PIN, so its
   waiters would keep sending after the close (every such dish flagged); it is asked to update.
 
 Not in this version: a closing time on the location ("La cocina cierra a las 11:00 p. m.") that
