@@ -63,7 +63,9 @@ export function CocinaTicket({
   const anyDone = live.some(doneOf);
   const rest = live.filter((line) => !doneOf(line)).reduce((sum, line) => sum + line.plates, 0);
   // #1924: the same dish is one row with its count; a ticket of many rows takes two columns.
-  const rows = groupLines(ticket.lines, (line) => tappable(line) && doneOf(line));
+  // The rows follow what the list says (`line.done`), not this screen's taps still saving: a row
+  // keeps together, and busy, until its last plate is saved.
+  const rows = groupLines(ticket.lines, (line) => tappable(line) && line.done);
   return (
     <li
       className="cocina-ticket"
@@ -102,7 +104,7 @@ export function CocinaTicket({
       <ul className="cocina-lines">
         {rows.map((row) => {
           const { line } = row;
-          const done = tappable(line) && doneOf(line);
+          const done = tappable(line) && row.lines.every(doneOf);
           const dish = `${row.qty} ${line.name}`;
           const body = <LineBody line={line} qty={row.qty} done={done} />;
           return (

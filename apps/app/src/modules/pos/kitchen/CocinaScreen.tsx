@@ -18,6 +18,7 @@ import { localWrites } from '../../../local/writes';
 import { orderTitle } from '../orders';
 import { usePosContext } from '../PosContext';
 import { CocinaTicket, tappable } from './CocinaTicket';
+import { rowAction } from './cocinaGroups';
 import {
   dishKey,
   type Held,
@@ -307,11 +308,7 @@ export function CocinaScreen() {
     if (commands === null || lines.some((l) => toggled.has(dishKey(ticket, l)))) return;
     const doneNow = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
     const left = ticket.lines.filter((l) => tappable(l) && !doneNow(l));
-    if (
-      lines.length > 1 &&
-      lines.every((l) => !l.done) &&
-      left.every((l) => lines.some((each) => each.id === l.id))
-    ) {
+    if (rowAction(lines, left) === 'ready') {
       void ready(ticket);
       return;
     }

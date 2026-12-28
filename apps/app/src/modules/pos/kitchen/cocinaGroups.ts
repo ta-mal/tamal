@@ -41,6 +41,19 @@ function sameKey(line: KitchenLineView, done: boolean): string | null {
   ]);
 }
 
+/**
+ * What a tap on a row does: `ready` when its lines, all still to make, are every dish left on the
+ * ticket (it is the ticket's "Listo"); else `each`, one write per line. `left`: the ticket's
+ * tappable lines not done as the screen shows them.
+ */
+export function rowAction(
+  lines: readonly KitchenLineView[],
+  left: readonly KitchenLineView[],
+): 'ready' | 'each' {
+  const all = lines.length > 1 && lines.every((l) => !l.done);
+  return all && left.every((l) => lines.some((each) => each.id === l.id)) ? 'ready' : 'each';
+}
+
 /** The ticket's rows, in order of each dish's first line. */
 export function groupLines(
   lines: readonly KitchenLineView[],

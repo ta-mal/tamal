@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KitchenLineView } from '../../../local/kitchenDocs';
-import { groupLines, isBigTicket } from './cocinaGroups';
+import { groupLines, isBigTicket, rowAction } from './cocinaGroups';
 
 function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView {
   return {
@@ -60,8 +60,30 @@ describe('groupLines (#1924)', () => {
   });
 
   it('never adds a weight', () => {
-    const rows = groupLines([line('a', { qty: '0.35 kg' }), line('b', { qty: '0.35 kg' })], notDone);
+    const rows = groupLines(
+      [line('a', { qty: '0.35 kg' }), line('b', { qty: '0.35 kg' })],
+      notDone,
+    );
     expect(rows).toHaveLength(2);
+  });
+});
+
+describe('rowAction (#1924)', () => {
+  const a = line('a');
+  const b = line('b');
+  const other = line('c', { name: 'Gringa' });
+
+  it('is the ticket Listo when the row is all that is left to make', () => {
+    expect(rowAction([a, b], [a, b])).toBe('ready');
+  });
+
+  it('writes each line when something else is still to make', () => {
+    expect(rowAction([a, b], [a, b, other])).toBe('each');
+  });
+
+  it('writes each line to take a done row back, and for a single line', () => {
+    expect(rowAction([line('a', { done: true }), line('b', { done: true })], [other])).toBe('each');
+    expect(rowAction([a], [a])).toBe('each');
   });
 });
 
