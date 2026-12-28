@@ -1119,7 +1119,7 @@ def get_sales_report(
         start=start,
         end=end,
         timezone=location.timezone,
-        names={person.id: person.display_name for person in demo.POS_STAFF},
+        names=STATE.roster.names(),  # #1768: a waiter added in Personal by name too
     )
     return f.SalesReport(
         location_id=demo.LOC, start=start, end=end, group_by=group_by, rows=rows, total=total

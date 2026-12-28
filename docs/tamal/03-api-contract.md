@@ -3,7 +3,13 @@
 Date: 2026-12-02. Status: **proposed, v0.208.0** (`API_VERSION` 0.208.0; v0.208.0, 2026-12-27, #1859, proposed, recommended
 default "mas-vendido" (waiter loop r59): additive, `SalesRow.dish_refunds` (only on the total of `group_by` `item`), and
 `GET /v1/reports/sales` answers `group_by` `item` from the POS bills (see "Today's sales"); no migration; minimum app unchanged
-(0.32.0); 0.203.0 (#1810) is on main and open PRs claim up to 0.207.0, so this takes 0.208.0 (it was 0.202.0);
+(0.32.0); 0.205.0 (#1822) is on main; when taken, open PRs claimed up to 0.207.0, so this takes 0.208.0 (it was 0.202.0);
+v0.205.0, 2026-12-27, #1822, proposed, recommended
+default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
+`open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
+its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
+own corte as before); 0.203.0 (#1814) is on main and open PRs claim versions up to 0.204.0, so this takes 0.205.0 (it was
+0.191.0, then 0.192.0);
 v0.203.0, 2026-12-27, #1810, proposed,
 recommended default "corregir-cambio" (waiter loop r46): additive, the order event kind `change_corrected` ("Corregir
 cambio" on a paid cash sale, `ChangeFixData`: the payment, its shift and the change the guest really got; the payment is
@@ -2679,6 +2685,28 @@ that took it:
    payments taken after its close that the register's next shift holds (rule 3), took for the
    sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
    paid_not_in_sales` is the sum of `by_method.amount`.
+   Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): `paid_on_open_orders`
+   is the part of `paid_not_in_sales` whose order was open at the corte's cut (the shift's close,
+   or now while it is open): opened by then, not merged into another, and its latest `closed`,
+   `cancelled` or `reopened` event by then (by instant to the millisecond, then id) is a reopen,
+   or it has none and had not ended by then; while the shift is open, `status` open. The corte
+   prints it "Cobros a cuenta de mesas abiertas" and the rest "Cobros de ventas de otros cortes".
+   `open_orders` lists those orders of the location (`OpenOrder`: `channel`, `table_label`,
+   `name`, `total` now, `paid` live at the cut, `due` = `total - paid`, never below 0), by
+   `opened_at` then id, at most 50 with the biggest `due` kept; `open_orders_count` and
+   `open_orders_due` count every one. In no money. Which tables a closed shift lists and what
+   they had paid do not move when a later shift closes a table; a row's `total` (so its `due`)
+   is the order's now, and an order merged into another after the cut leaves the list (#1828:
+   both as at the cut). The cut and the orders' times are the devices' own stamps: a
+   clock that is off can put a table on the other side of the cut, which moves money between
+   the two "Cobros" lines and the list, never a sum of the drawer. `tamal_pos_core.open_orders` is the rule; the tablet's
+   `corteOpenOrders.ts` sums the same on the shared vectors. The printed corte (screen and paper,
+   one function) shows "Mesas abiertas: n · $X pendientes" first, "Venta neta (con IVA)" as
+   `net_sales - dish_refunds` (with both parts under it when there is a refund) and, when a sale
+   and the money differ, "CUADRE DE COBROS": venta neta + `paid_on_open_orders` + the rest of
+   `paid_not_in_sales` - `sales_paid_elsewhere` + `tips` - `dish_refund_tips` = "Total cobrado
+   neto" (the sum of `by_method.amount` + `tips` - `dish_refunds` - `dish_refund_tips`); what does
+   not meet prints as "Diferencia por revisar".
 5. **A payment that names no shift of the location** (another location's shift, or an id no
    shift has, #292) is in no number of any report. Its live payments are listed, by
    `created_at`, in `stray_payments` of every report of the order's location's shifts of the

@@ -10,6 +10,7 @@ import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
 import { recountBlocks } from './recounts';
 import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
+import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
 
@@ -18,7 +19,8 @@ import { uncountedCorrections } from './uncounted';
  * drawer and what was counted against what was expected.
  *
  * Every amount is the report's own (`ShiftReport`, computed by the server, or by the device
- * with `@tamal/money` while offline). Nothing is added up here.
+ * with `@tamal/money` while offline). Nothing is added up here but the rows that tie the sales
+ * to the money (#1822, `shiftReportOpenOrders.ts`), which are differences of the report's own.
  */
 export interface ShiftReportInput {
   report: ShiftReport;
@@ -471,11 +473,19 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     blocks.push(row(paper.shift.closedBy, report.staff_names[close.by] ?? '?'));
   }
 
+  // #1822 (proposed, "mesas-abiertas"): the tables open at the cut, first
+  blocks.push(...openOrdersBlocks(report));
+
   blocks.push(
     rule(),
     text(paper.shift.sales, { bold: true }),
-    row(paper.shift.netSales, formatCentavos(report.net_sales), { bold: true }),
-    row(paper.shift.tax, formatCentavos(report.tax)),
+    // #1822: less this drawer's refunds
+    ...netSalesBlocks(report),
+    // #1822: the tax is of the closed bills' sales, before refunds: said so when there is one
+    row(
+      (report.dish_refunds ?? 0) > 0 ? paper.shift.taxClosedSales : paper.shift.tax,
+      formatCentavos(report.tax),
+    ),
     row(paper.shift.discounts, formatCentavos(report.discounts)),
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
     ...courtesyBlocks(report, context),
@@ -511,12 +521,9 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       ),
     );
 
-  // What ties net sales to the money above (contract 03 section 5.5 rule 4): printed as the
-  // report carries them, only when there is something to tie.
-  if (report.paid_not_in_sales !== undefined && report.paid_not_in_sales > 0)
-    blocks.push(row(paper.shift.paidNotInSales, formatCentavos(report.paid_not_in_sales)));
-  if (report.sales_paid_elsewhere !== undefined && report.sales_paid_elsewhere > 0)
-    blocks.push(row(paper.shift.salesPaidElsewhere, formatCentavos(report.sales_paid_elsewhere)));
+  // What ties net sales to the money above (contract 03 section 5.5 rule 4), only when there is
+  // something to tie; #1822: as rows that add up to what was charged
+  blocks.push(...tieOutBlocks(report));
 
   blocks.push(
     ...refundBlocks(report),
