@@ -16,3 +16,5 @@ show in `GET /v1/health` after the deploy; never write one in a PR title, note o
 Never delete or rename a note, and never lower a base: a version would go back, and a lower least
 app would let old tablets sync. A revert keeps its note. The "Branch clash" CI job enforces all of
 this (`scripts/check_branch_clash.py`).
+
+<!-- TODO: #1944 move the change log at the top of docs/tamal/03-api-contract.md into these notes. -->
