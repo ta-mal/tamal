@@ -614,6 +614,20 @@ when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names 
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
 
+**Agotar varios** (#1877, waiter loop r61, proposed, recommended default "agotar-varios"; design
+addition, changes the one-tap mark above). When an ingredient runs out, several dishes go with it
+(aguacate: guacamole, a tostada, a torta), and the sheet used to close after each. Now a tap on a
+dish **ticks** it (wine outline, tap again to untick) and the sheet stays open; ticks stay across
+searches and categories. One button at the foot, **Agotar 3 platillos** ("Agotar 1 platillo"; off
+and reading "Elegir los platillos que se acabaron" with none ticked), marks them all with the
+chosen "¿Hasta cuándo?"; the toast says "3 platillos quedaron agotados." with **Deshacer** for all.
+The search says **Buscar platillo o ingrediente**: it finds a dish by name, then any whose
+description names the word ("aguacate"), because no recipe reaches the POS; with 2 or more results
+a chip **Elegir los 3** ticks them all. Laura: Agotar, "aguacate", Elegir los 3, Agotar 3 platillos
+(4 taps, the search typed once). A single dish is now 3 taps (was 2): the price of the tick. Empty
+search: "Ningún platillo ni ingrediente se llama “x”.". Each dish is still its own sold-out fact, so
+nothing changes for the waiters' tablets.
+
 **The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
 addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
 day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
