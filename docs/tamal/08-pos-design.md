@@ -437,6 +437,8 @@ Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), *
   waiter's taps do not change; the corte counts every remake once either way. The order of the
   facts decides (a Listo the kitchen tapped before it saw the remake keeps the dish cooked), never
   a tablet's clock. The table's tile reads the replaced dish ready once its REHACER has its Listo.
+  A REHACER of its own (after the Listo, or once served) brings **En cocina** back on the tile,
+  counting from the Rehacer, until its Listo; then "Lista para servir" serves it (#1605, proposed).
 
 ### 5.7 Move, join, hand over (rows 17 to 19)
 
@@ -470,6 +472,17 @@ From Mesas, long press (or **⋯**) on the table:
   button). Leaving a table whose only unsent dishes another waiter added, on a table one does not
   hold, asks nothing (5.3): they stay for whoever holds the table. Entry in
   `docs/decisions/pos-sync.md`.
+- **Whose the tips are** (wording addition, #1806, waiter loop r45, "propina-quien-cobra",
+  approved by ERMO 2026-12-27): a tip is of whoever holds the table when the
+  guest pays, so a tip paid before a hand-over stays with the earlier waiter. Every hand-over's
+  names (one table or "Pasar todas sus mesas a…", from Mesas, the order or Mi turno) have one
+  line above them: "Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora
+  serán de quien elijas."; the toast adds "Las propinas que se cobren desde ahora serán de Pepe.".
+  A hand-over the server will not count (a third waiter's, #1602) says the tips stay with who
+  held the table, and what to do instead.
+  Mi turno (5.9) lists "Mesas que ya no atiendes", each "Mesa 2 · propina: Pepe". No tap added.
+  The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
+  (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
 
 ### 5.8 Reprint (rows 24, 25)
 
@@ -539,6 +552,14 @@ demo), on every tablet, with no tap. Each **Agotados** row says under the dish w
 when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names it: "24 dic 21:04 ·
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
+
+**The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
+addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
+day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
+stay tappable): "Ayer se agotaron 3 platillos; hoy ya están a la venta. 1 sigue agotado: Pozole."
+with **Ver agotados** (1 tap, Cocina with the list open), or **Entendido** when nothing is still
+agotado. Said once per tablet and business day (the corte's day, on the server's clock);
+waiters and cashiers see nothing.
 
 ### 5.12 Ventas de hoy (manager)
 
