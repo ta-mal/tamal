@@ -13,6 +13,7 @@ import {
   referenceFor,
   type TakenMethod,
 } from '../../../local/paymentDocs';
+import { deliveryAppOf } from '../../../local/deliveryApps';
 import { parsePesos } from './pesos';
 
 /** The payment sheet's fields, as typed. */
@@ -29,6 +30,11 @@ export interface Form {
   terminalId?: string;
   /** #1610: the tip picked on each other method, kept for when the cashier goes back to it. */
   tipsByMethod?: Partial<Record<TakenMethod, { tip: string; tipText: string }>>;
+  /**
+   * #1888: the delivery app picked as the method ("Rappi"): an "Otro" payment whose `reference`
+   * names the app, with no field to fill. Left out on any other method.
+   */
+  app?: string;
 }
 
 /**
@@ -38,10 +44,25 @@ export interface Form {
  * 15 % again. A reference belongs to its method too (a card's last digits are no transfer key).
  */
 export function switchMethod(form: Form, method: TakenMethod): Form {
-  if (method === form.method) return form;
+  // #1888: "Otro" tapped while a delivery app was picked asks what it is again
+  if (method === form.method && form.app === undefined) return form;
+  const rest: Form = { ...form };
+  delete rest.app;
+  if (method === form.method) return { ...rest, reference: '' };
   const kept = { ...form.tipsByMethod, [form.method]: { tip: form.tip, tipText: form.tipText } };
   const own = kept[method] ?? { tip: 'none', tipText: '' };
-  return { ...form, method, reference: '', tip: own.tip, tipText: own.tipText, tipsByMethod: kept };
+  return { ...rest, method, reference: '', tip: own.tip, tipText: own.tipText, tipsByMethod: kept };
+}
+
+/**
+ * #1888: a delivery app's payment carries no tip (the app pays none to the restaurant), also an
+ * "Otro" typed by hand as the app (security review R2: the corte counts it as the app's). The
+ * pay sheet shows no tip row then (skeptic review R3), so no tip is picked that is not charged.
+ */
+export function takesNoTip(form: Form): boolean {
+  return (
+    form.app !== undefined || (form.method === 'other' && deliveryAppOf(form.reference) !== null)
+  );
 }
 
 /** The check being paid, as its own totals say. */
@@ -102,7 +123,9 @@ export function readDraft(
   if (amount > check.due) return { ok: false, problem: 'amount_over' };
 
   let tip = 0;
-  if (form.tip === 'other') {
+  if (takesNoTip(form)) {
+    tip = 0;
+  } else if (form.tip === 'other') {
     const typed = form.tipText.trim() === '' ? 0 : parsePesos(form.tipText);
     if (typed === null) return { ok: false, problem: 'tip_bad' };
     tip = typed;
