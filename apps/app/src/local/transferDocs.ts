@@ -2,6 +2,9 @@ import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { copyOfData, copyState, withCarriedVoids } from './foldCopies';
 import type { CopySpec } from './foldIds';
+import { instantUs } from './copyOf';
+import { absorbedSince, absorbedTableIds } from './joinedTables';
+import { carriedTableAllergy } from './tableAllergyDocs';
 import {
   type Actor,
   cancelCycle,
@@ -20,6 +23,20 @@ import {
  * with their own clock (`changed_at`), a new clock is at least 1 ms after the one it replaces,
  * events are only added, and a merge is one action (client rule 17).
  */
+
+/** TM-1830: the table a bill is on, then the tables it had taken in (a chained join). */
+function tablesOf(bill: Order): string[] {
+  const own = bill.table_id == null ? [] : [bill.table_id];
+  return [...new Set([...own, ...absorbedTableIds(bill)])];
+}
+
+/** TM-1830: when each of those tables was joined (µs): the bill's own table now, the rest as it had. */
+function tableInstants(bill: Order, nowUs: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [table, us] of absorbedSince(bill)) out[table] = us;
+  if (bill.table_id != null) out[bill.table_id.toLowerCase()] = nowUs;
+  return out;
+}
 
 /** A new clock for a fact: the device's time, but never behind the clock it replaces. */
 export function later(previous: string | null | undefined, now: number): string {
@@ -465,6 +482,8 @@ export function mergeOrders(
         : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
   const note = joinedNote(source, target);
+  // TODO: #1780 carry the marks when only some dishes move to another table.
+  const carried = carriedTableAllergy(source, target);
   // #1246: the name of the bill joined away is not lost when the one that stays has none (a name
   // on the order that stays is the other tablet's, and stays). Only orders with no table have one.
   const name = target.table_id == null && target.name == null ? (source.name ?? null) : null;
@@ -493,10 +512,21 @@ export function mergeOrders(
           from_order_id: source.id,
           line_count: copies.length,
           ...(input.automatic === true ? { automatic: true } : {}),
+          // TM-1830: the tables the joined bill held, so every tablet keeps them occupied.
+          from_table_ids: tablesOf(source),
+          from_table_at_us: tableInstants(source, instantUs(at)),
           ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
         }),
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
       },
+      // #1775: the bill that goes away had a table allergy: the one that stays says it too, so
+      // its dishes keep it in the kitchen. Always new ids: an id anyone could work out ahead could be taken first by a forged event
+      // and the carried mark dropped. Two tablets folding the same bill write two marks: the
+      // reading puts them together; the cook taps "Revisado" once more (the safe side).
+      ...carried.map((mark) => ({
+        ...eventOf('table_allergy', actor, at, { allergens: mark.allergens }),
+        note: mark.note,
+      })),
     ],
   );
   return { source: mergedSource, target: mergedTarget };

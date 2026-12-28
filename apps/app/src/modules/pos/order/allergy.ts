@@ -1,4 +1,5 @@
 import type { Allergen, LineAllergy, MenuItem, Order, OrderEvent } from '@tamal/api-client';
+import { allergyParts, allergyWords, type TableAllergy, tableAllergyOf } from '@tamal/tickets';
 import { allergyOf, sameAllergy } from '../../../local/allergyDocs';
 import { S } from '../../../strings';
 import { allergensOf } from './dishInfo';
@@ -9,17 +10,70 @@ import { allergensOf } from './dishInfo';
  * the lines, the earliest standing). Pure functions; nothing here reads a clock.
  */
 
-/** The chips the note sheet offers: the dish's own allergens this app knows, in the list's order. */
-export const allergyChoices = (item: MenuItem): Allergen[] => allergensOf(item);
+/**
+ * #1775 (proposed, recommended default, waiter loop r39): the common allergens in Mexico, offered
+ * on every dish whatever its menu lists (a guest's nut allergy is not only for dishes that list
+ * nuts): Cacahuate, Nueces, Mariscos, Trigo/gluten, Leche, Huevo, Soya.
+ */
+export const COMMON_ALLERGENS: readonly Allergen[] = [
+  'peanut',
+  'tree_nuts',
+  'shellfish',
+  'gluten',
+  'milk',
+  'egg',
+  'soy',
+];
+
+/**
+ * The chips the note sheet offers: the dish's own allergens this app knows, in the list's order,
+ * then (#1775) the common ones it does not list.
+ */
+export const allergyChoices = (item: MenuItem): Allergen[] => {
+  const own = allergensOf(item);
+  return [...own, ...COMMON_ALLERGENS.filter((a) => !own.includes(a))];
+};
 
 /**
  * #1572 (proposed, recommended default): the waiter is still marking the guest's allergy, so no
  * single tap adds the dish (not an allergen chip, a required option nor a quick note), only
- * "Agregar": the dish has two or more allergens to choose from, or "Otra" is marked, whose note
- * says which. A dish with one allergen marked, or none, adds with the tap as before.
+ * "Agregar". #1775: every dish now offers several chips, so only one allergy adds with a tap: the
+ * dish's one allergen of its menu, alone (Nota, then its chip: 2 taps, as before). Anything else
+ * marked (a common chip, two allergens, "Otra" or a typed one) waits for "Agregar".
  */
-export const stillMarking = (item: MenuItem, allergy: LineAllergy | null): boolean =>
-  allergy !== null && (allergy.other === true || allergyChoices(item).length > 1);
+export const stillMarking = (item: MenuItem, allergy: LineAllergy | null): boolean => {
+  if (allergy === null) return false;
+  const own = allergensOf(item);
+  const marked = allergy.allergens ?? [];
+  const alone = own.length === 1 && marked.length === 1 && marked[0] === own[0];
+  return allergy.other === true || !alone;
+};
+
+/**
+ * #1775 (proposed, recommended default): what a waiter typed as "Otra" on a dish of this order
+ * (its note, but the location's ready-made notes) or on the table's mark, each once: the next
+ * dish offers each as a chip (one tap). Newest dishes first, at most `max`.
+ */
+export function typedAllergies(
+  order: Pick<Order, 'lines' | 'events'> | null,
+  quickNotes: readonly string[],
+  max = 4,
+): string[] {
+  if (order === null) return [];
+  const ready = new Set(quickNotes.map((q) => q.toLowerCase()));
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const add = (part: string) => {
+    const key = part.toLowerCase();
+    if (seen.has(key) || ready.has(key)) return;
+    seen.add(key);
+    found.push(part);
+  };
+  const lines = [...(order.lines ?? [])].filter((l) => l.void == null && l.allergy?.other === true);
+  for (const line of lines.reverse()) for (const part of allergyParts(line.note)) add(part);
+  for (const part of tableAllergyOf(order)?.others ?? []) add(part);
+  return found.slice(0, max);
+}
 
 /**
  * #1571: the staff list the server sent this tablet, each person with whether they hold
@@ -86,6 +140,17 @@ export const marksReady = (
 
 export { sameAllergy };
 
+/** #1775: a "Revisado"'s `table_allergy_ids` names every mark of the table (ids in any case). */
+function seesEveryMark(raw: unknown, table: TableAllergy): boolean {
+  if (!Array.isArray(raw)) return false;
+  const named = new Set(
+    (raw as unknown[])
+      .filter((x): x is string => typeof x === 'string')
+      .map((x) => x.toLowerCase()),
+  );
+  return table.ids.every((id) => named.has(id.toLowerCase()));
+}
+
 const normal = (allergens: readonly Allergen[], other: boolean): LineAllergy | null =>
   allergyOf({ allergens: [...allergens], other });
 
@@ -106,34 +171,48 @@ export function toggleOther(allergy: LineAllergy | null): LineAllergy | null {
   return normal(allergy?.allergens ?? [], allergy?.other !== true);
 }
 
-/** An allergen's Spanish name; a code a newer device wrote that this app does not know, as is. */
-function allergenName(allergen: Allergen): string {
-  const names: Partial<Record<string, string>> = S.pos.dishInfo.allergen;
-  return names[allergen] ?? allergen;
+/**
+ * A dish's allergy with its table's (#1775), in words: "Cacahuate, Ajonjolí", "Fresa" ("Otra"
+ * with its note, which then is not repeated: `noteShown`), "Otra (ver nota)" with no note. Null:
+ * neither the dish nor its table has one.
+ */
+export function dishAllergy(
+  line: { allergy?: LineAllergy | null; note?: string | null },
+  table: TableAllergy | null,
+): { text: string; noteShown: boolean } | null {
+  return allergyWords(line, table, {
+    names: S.pos.dishInfo.allergen,
+    otherRead: S.pos.allergy.otherRead,
+    andOther: S.pos.allergy.andOther,
+    unnamed: S.pos.allergy.unnamed,
+  });
 }
 
 /** What the order line and the Cocina screen say: "Cacahuate, Ajonjolí", "Otra (ver nota)". */
-export function allergyText(allergy: LineAllergy): string {
-  const names = (allergy.allergens ?? []).map((a) => allergenName(a));
-  const other = allergy.other === true || names.length === 0;
-  if (!other) return names.join(', ');
-  return names.length === 0 ? S.pos.allergy.otherRead : S.pos.allergy.andOther(names.join(', '));
+export function allergyText(allergy: LineAllergy, note: string | null = null): string {
+  return dishAllergy({ allergy, note }, null)?.text ?? S.pos.allergy.otherRead;
 }
 
 /**
  * Each line with an allergy that some `allergy_checked` event names, with the instant of the
  * earliest one by a person `kitchen` lists with `pos.kitchen` (#1571, `checksAllergy`). Events
  * are added by id and never rewritten, so every device with the same staff list ends the same.
+ * #1775: on an order with a table allergy every line has one, and only a "Revisado" whose
+ * `table_allergy_ids` holds every mark of the table counts (as `tamal_pos_core.allergy_checked_at`).
  */
 export function checkedAllergies(
   order: Pick<Order, 'lines' | 'events'>,
   kitchen: KitchenStaff,
 ): Map<string, string> {
-  const marked = new Set((order.lines ?? []).filter((l) => l.allergy != null).map((l) => l.id));
+  const table = tableAllergyOf(order);
+  const marked = new Set(
+    (order.lines ?? []).filter((l) => table !== null || l.allergy != null).map((l) => l.id),
+  );
   const found = new Map<string, string>();
   const vouched = vouchedIds(order);
   for (const event of order.events ?? []) {
     if (event.kind !== 'allergy_checked' || !checksAllergy(event, kitchen, vouched)) continue;
+    if (table !== null && !seesEveryMark(event.data?.table_allergy_ids, table)) continue;
     const ids: unknown = event.data?.line_ids;
     if (!Array.isArray(ids)) continue;
     for (const id of ids as unknown[]) {

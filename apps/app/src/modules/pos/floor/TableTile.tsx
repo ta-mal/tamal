@@ -1,5 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
+import { openedAfterJoin } from '../../../local/joinedTables';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
@@ -11,6 +12,7 @@ import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor'
 import { type KitchenWait, kitchenWaitOf } from './kitchenWait';
 import { initialsOf } from './tableActions';
 import { useLongPress } from './useLongPress';
+import { unsentWaitOf } from './waiterWaits';
 import '../floor.css';
 import '../floorTiles.css';
 
@@ -148,13 +150,16 @@ export const TableTile = memo(function TableTile({
   onServed,
 }: TableTileProps) {
   const { table, orders } = floorTable;
-  const stage = tableStage(orders, now);
+  // TM-1830: a table another table's bill took in is occupied, in the style of an open one.
+  const joined = floorTable.joinedInto !== undefined && orders.length === 0;
+  const stage = joined ? 'open' : tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
   // Once the bill is asked for or paid the food is out: the clock is the time open again.
   const wait =
     stage === 'open' ? kitchenWaitOf(orders, now, { stations, served: held, kitchen }) : null;
+  const unsent = stage === 'open' && wait === null ? unsentWaitOf(orders, now) : null;
   const withActions = onActions !== undefined && first !== undefined;
   // The chip is its own button beside the tile's (a button holds no button): one tap serves.
   const serve = wait?.state === 'ready' && onServed !== undefined && pick == null;
@@ -164,6 +169,7 @@ export const TableTile = memo(function TableTile({
   const classes = [
     'pos-table',
     `is-${stage}`,
+    joined ? 'is-joined' : '',
     dimmedFor != null ? 'is-dimmed' : '',
     pick === 'target' ? 'is-pick' : '',
     pick === 'blocked' ? 'is-blocked' : '',
@@ -190,6 +196,7 @@ export const TableTile = memo(function TableTile({
           stage={stage}
           minutes={minutes}
           wait={wait}
+          unsent={unsent}
           serve={serve}
           who={who}
           dimmedFor={dimmedFor}
@@ -234,6 +241,7 @@ function TileBody({
   stage,
   minutes,
   wait,
+  unsent,
   serve,
   who,
   dimmedFor,
@@ -242,6 +250,8 @@ function TileBody({
   floorTable: FloorTable;
   stage: TableStage;
   minutes: number;
+  /** #1813: how long the oldest dish nobody sent has waited, or null. */
+  unsent: { minutes: number; slow: boolean } | null;
   /** #1541: the food's wait, or null (then the clock is the time open). */
   wait: KitchenWait | null;
   /** #1543: the chip is the button beside the tile; here it only keeps its place. */
@@ -250,20 +260,30 @@ function TileBody({
   dimmedFor: string | null | undefined;
   pick: 'target' | 'blocked' | null | undefined;
 }) {
-  const { table, orders } = floorTable;
+  const { table, orders, joinedInto, holds } = floorTable;
   const first = orders[0];
+  const joined = joinedInto !== undefined && first === undefined;
   return (
     <>
       <span className="pos-table-head">
-        <span className="pos-table-label">
-          <span className="pos-sr">{S.pos.floor.tableWord} </span>
-          {table.label}
+        <span className="pos-table-title">
+          <span className="pos-table-label">
+            <span className="pos-sr">{S.pos.floor.tableWord} </span>
+            {table.label}
+          </span>
+          {holds !== undefined && (
+            <span className="pos-table-also" data-testid="tile-holds">
+              {S.pos.floor.alsoHolds(holds.map((each) => each.label))}
+            </span>
+          )}
         </span>
-        <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+        {!joined && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>}
       </span>
       {first === undefined ? (
-        <span className="pos-table-who">
-          {table.seats != null && S.pos.floor.seats(table.seats)}
+        <span className="pos-table-who" data-testid={joined ? 'tile-joined' : undefined}>
+          {joined
+            ? S.pos.floor.unitedTo(joinedInto.table.label)
+            : table.seats != null && S.pos.floor.seats(table.seats)}
         </span>
       ) : (
         <>
@@ -274,7 +294,12 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
-          <span className="pos-table-foot">
+          {joinedInto !== undefined && orders.some((o) => openedAfterJoin(o, joinedInto.since)) && (
+            <b className="pos-unsent" data-testid="tile-joined-review">
+              {S.pos.floor.joinedReview(joinedInto.table.label)}
+            </b>
+          )}
+          <span className={`pos-table-foot${unsent !== null ? ' has-unsent' : ''}`}>
             {wait?.state === 'ready' && serve ? (
               <span className="pos-pill is-ready is-placeholder" aria-hidden="true">
                 <Icon name="check" />
@@ -303,13 +328,30 @@ function TileBody({
                   spoken={S.pos.kitchen.waitingSpoken(wait.minutes)}
                 />
               </span>
-            ) : (
+            ) : unsent !== null ? null : (
               <span className="pos-table-time">
                 <Icon name="clock" />
                 <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
               </span>
             )}
             <span className="pos-table-amount">{tableAmountText(orders)}</span>
+            {unsent !== null && (
+              // #1813: a dish nobody sent is the quietest wait: it counts after the total, on the
+              // same line (the tile keeps its height), and warns past the slow mark. A tile too
+              // narrow for the words shows only the time.
+              <span
+                className={`pos-table-time${unsent.slow ? ' is-slow' : ''} is-unsent`}
+                data-testid="tile-unsent-wait"
+              >
+                <span aria-hidden="true" className="unsent-full">
+                  {S.pos.unsentFor(unsent.minutes)}
+                </span>
+                <span aria-hidden="true" className="unsent-short">
+                  {S.pos.unsentForShort(unsent.minutes)}
+                </span>
+                <span className="pos-sr">{S.pos.unsentForSpoken(unsent.minutes)}</span>
+              </span>
+            )}
           </span>
         </>
       )}

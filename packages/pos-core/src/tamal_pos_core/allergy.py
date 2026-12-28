@@ -13,6 +13,10 @@ same rule with the staff list the server sends them.
 
 #1575 (proposed): nor does one the server marked `unproven` when it arrived (no PIN session of its
 person on the device that pushed it: a modified tablet passing a real cook's id).
+
+#1775 (proposed): on an order with a table allergy (`table_allergy` events) a "Revisado" counts
+only when its `data.table_allergy_ids` holds every one of them: a mark added after the cook looked
+reads unchecked again, whatever the order the events arrive in.
 """
 
 from collections.abc import Collection, Mapping
@@ -24,6 +28,7 @@ from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderEventKind
 from tamal_pos_core.event_proofs import counts, vouched_events
 from tamal_pos_core.served import line_ids_of
+from tamal_pos_core.table_allergy import table_allergy, table_allergy_ids_of
 
 
 def allergy_checked_at(
@@ -36,12 +41,17 @@ def allergy_checked_at(
     tablets."""
     checked: dict[UUID, AwareDatetime] = {}
     vouched = vouched_events(order)
+    # #1775: on an order with a table allergy only a "Revisado" that saw every mark of it counts.
+    table = table_allergy(order)
+    marks = set(table.ids) if table is not None else set()
     for event in order.events:
         # #1575: nor one the server could not prove its person for (a forged cook's id), unless
         # a manager vouched for it (#1580).
         if event.kind is not OrderEventKind.allergy_checked or not counts(event, vouched):
             continue
         if Permission.pos_kitchen not in staff.get(event.by, ()):
+            continue
+        if not marks <= table_allergy_ids_of(event.data.get("table_allergy_ids")):
             continue
         for line_id in line_ids_of(event.data.get("line_ids")):
             earlier = checked.get(line_id)

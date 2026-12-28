@@ -38,6 +38,7 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
+from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
@@ -82,6 +83,7 @@ STICKY = frozenset(
 # #1693 (proposed): a move of the order to a table (a bar tab seated, or "Deshacer" of it)
 # needs `pos.sell` as on the tablet (#170 rule 5), with no PIN.
 # #1649 (proposed): so does "Mandar ya" on a take-out held for later (`kitchen_fired`).
+# #1775 (proposed): and "Alergia en la mesa" (`table_allergy`); one without it still counts.
 SELLING_EVENTS = frozenset(
     {
         OrderEventKind.sent,
@@ -89,6 +91,7 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.line_remade,
         OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
+        OrderEventKind.table_allergy,
     }
 )
 
@@ -379,6 +382,12 @@ def state_flags_of_order(
         ctx.table_ids is not None
         and order.table_id is not None
         and order.table_id not in ctx.table_ids
+    ):
+        flags.add(SyncFlag.sync_conflict)
+    # TM-1830 (proposed): opened on a table another bill took in, after the join (a tablet that
+    # had not heard of it): kept as sent, a manager merges or moves it.
+    if ctx.joined_tables is not None and on_joined_table(
+        order, ctx.joined_tables, ctx.clock_skew_tolerance
     ):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the
