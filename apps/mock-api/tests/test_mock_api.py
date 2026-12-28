@@ -1303,6 +1303,37 @@ def test_a_pin_session_nobody_typed_a_pin_for_gets_no_token() -> None:
     )
 
 
+def test_a_session_a_day_off_is_told_apart_from_a_proof_that_does_not_check_1798() -> None:
+    """#1798 ("seguir-vendiendo"): the tablet keeps a person in only on `session_expired` for a
+    first token, never on `unauthenticated`. The server checks the proof before the clock, so a
+    session a day off with a proof that does not check is `unauthenticated` (the tablet locks),
+    and a token never opens what the person's role may not (unchanged)."""
+    pairing = _paired()
+    now = dt.datetime.now(dt.UTC)
+    key = _typed(pairing, demo.ANA, "3333")
+    assert key is not None
+
+    def answer(session: p.PinSession) -> Any:
+        return client.post(
+            "/v1/pos/sessions", content=session.model_dump_json(), headers=_as(pairing) | JSON
+        )
+
+    for hours in (-30, 30):
+        skewed = _session(pairing, demo.ANA, key, now + dt.timedelta(hours=hours))
+        assert _error(answer(skewed)) == (401, "session_expired")
+        forged = skewed.model_copy(update={"staff_id": demo.MARISOL})
+        assert _error(answer(forged)) == (401, "unauthenticated")
+    right = answer(_session(pairing, demo.ANA, key, now))
+    assert right.status_code == 201, right.text
+    token = right.json()["token"]
+    sales = client.get(
+        "/v1/reports/sales",
+        params={"group_by": "hour", "location_id": LOC},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert _error(sales) == (403, "forbidden")  # a waiter's session holds no `reports.read`
+
+
 def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> None:
     pairing = _paired()
     key = _typed(pairing, demo.ANA, "3333")

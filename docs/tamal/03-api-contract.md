@@ -5,9 +5,15 @@ recommended default (waiter loop r55) "nota-en-cortesia": additive `OrderLine.ch
 `OrderLine.sent_words_at`, migration
 `20261229160000_pos_line_kitchen_words.sql`, minimum app unchanged (0.41.0 on main); the note, `allergy`, `seat` and the
 free options of an unsent line may change in place under that clock (section 5 merge table, client rule 2, section 5.7),
-which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.222.0
-(#1783) is on main and open PRs claim up to 0.236.0, so this takes 0.228.0 (it was 0.196.0, 0.198.0, 0.201.0, 0.206.0,
+which a device does for a line with a discount or courtesy, so the manager's proof stays on the line id it signs; 0.223.0
+(#1830) is on main and open PRs claim up to 0.236.0, so this takes 0.228.0 (it was 0.196.0, 0.198.0, 0.201.0, 0.206.0,
 then 0.209.0; the code comments and field descriptions that say "since v0.209.0" mean this change);
+v0.223.0, 2026-12-28, #1830, proposed, recommended
+default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
+stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
+flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
+held; migration `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.211.0 is on main and
+open PRs claim up to 0.222.0 (#1885, #1858, #1783, #1848, #1841, #1861, #1782, #1833 and #1846 among them), so this takes 0.223.0;
 v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
 `change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
@@ -1872,6 +1878,26 @@ The details:
    it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
+
+2g. **A joined table stays taken** (v0.223.0, proposed, recommended default, #1830, waiter loop
+   r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
+   but the table is still occupied while the bill that took it in is open: the tablets show it
+   "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
+   joined bill held in `data.from_table_ids` (its own table first, then those it had taken in;
+   canonical ids; an older join has none, and a tablet reads the joined bill's table when it still
+   holds it). When a push brings an order that is open, on such a table (as the server holds the
+   joins: `PushContext.joined_tables`, from `app.pos_push_context` rows of kind `joined_table`:
+   the table, the holding bill and the joined bill's `cancelled_at`, the earliest when two
+   bills took one table; the holding bill is the open one a chain of joins ends at, at most 20
+   joins), not the holding bill, not itself joined away, and opened after the join (or up to the
+   clock tolerance before it: two tablets' clocks are compared), the server stores it as sent
+   and flags it `sync_conflict` (`tamal_pos_core.joined_table`), never refusing it: a tablet that
+   had not heard of the join seated a party on a table somebody holds, and a manager merges or
+   moves the order (the tile says "Mesa unida a Mesa 5 · revisar"). It is worked out again each
+   time that order is pushed, so it goes at its next push after it is joined, moved, closed or
+   cancelled, or after the holding bill closes. An order opened well before the join (two
+   tablets at once) is not flagged. No field changes; migration
+   `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
