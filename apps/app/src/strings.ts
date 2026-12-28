@@ -259,6 +259,15 @@ const TIP_KIND_TITLE: Readonly<Record<'card' | 'cash' | 'transfer' | 'other' | '
   mixed: 'Propinas',
 };
 
+/**
+ * #1806 (proposed, "propina-quien-cobra"): what every hand-over toast adds: a tip is of who holds
+ * the table when the guest pays, so the next ones are the new waiter's.
+ */
+const tipsFrom = (name: string) => `Las propinas que se cobren desde ahora serán de ${name}.`;
+/** #1806 review round 1: a hand-over the server will not count moves no tip (null: unknown). */
+const tipsStay = (holder: string | null) =>
+  `Sus propinas siguen siendo de ${holder ?? 'quien la atendía'}.`;
+
 /** #1618: one check's part of a dish `parts` checks share: "½", "⅓", then "1/7". */
 export function shareFraction(parts: number): string {
   return FRACTIONS[parts] ?? `1/${String(parts)}`;
@@ -635,6 +644,23 @@ export const S = {
         handAllWhich: (name: string, tables: string) => `${name}: ${tables}`,
         handAllTitle: (name: string) => `Mesas de ${name}`,
         handAllPick: 'Toca el nombre de quien las atiende.',
+        // DECISION (proposed, recommended default, 2026-12-27, #1806 "propina-quien-cobra"): a tip
+        // is of who holds the table when the guest pays; a hand-over sheet says so before the tap,
+        // by whether the server will count it (`handOverTipRule.tipRuleKind`, review round 1).
+        // Review round 2: each says what works today (no screen confirms a hand-over yet, #1620).
+        tipRule: {
+          counts:
+            'Las propinas ya cobradas no cambian de dueño; las que se cobren desde ahora serán de quien elijas.',
+          // a third waiter: only taking it herself moves the tips
+          self: 'Si la tomas tú, las propinas nuevas serán tuyas. Para dársela a otra persona, que la pase quien la atiende o un gerente.',
+          // the floor's holder came from a hand-over the server did not count
+          manager: (holder: string | null) =>
+            `Las propinas siguen siendo de ${holder ?? 'quien la atendía'}. Para cambiarlas, primero regresa la mesa a ${holder ?? 'esa persona'}.`,
+          // "Pasar todas": some of the tables are in that case.
+          some: 'Las propinas ya cobradas no cambian de dueño. Las de alguna de estas mesas seguirán siendo de quien la atendía hasta que se la regreses.',
+        },
+        // #1806: and the toast after it names who.
+        tipsFrom,
         // "Mesa 1, Mesa 2 y Mesa 4"; past four, "Mesa 1, Mesa 2, Mesa 4 y 3 más".
         tableList: (titles: readonly string[]) => {
           const shown = titles.length > 4 ? titles.slice(0, 3) : titles;
@@ -669,10 +695,19 @@ export const S = {
       },
       done: {
         moved: (from: string, to: string) => `Mesa ${from} pasó a Mesa ${to}.`,
-        handed: (label: string, name: string) => `Mesa ${label} ahora la atiende ${name}.`,
-        // #1718: every table of a waiter at once.
-        handedAll: (n: number, name: string) =>
-          n === 1 ? `1 mesa pasó a ${name}.` : `${n} mesas pasaron a ${name}.`,
+        // #1806: each hand-over toast says whose the tips are from now on; `stays` (review round
+        // 1): the server will not count it, so they stay with who held the table (null: unknown).
+        handed: (label: string, name: string, stays?: string | null) =>
+          `Mesa ${label} ahora la atiende ${name}. ${stays === undefined ? tipsFrom(name) : tipsStay(stays)}`,
+        // #1718: every table of a waiter at once; `counted` false: some move no tip (#1806).
+        handedAll: (n: number, name: string, counted = true) =>
+          `${n === 1 ? `1 mesa pasó a ${name}.` : `${n} mesas pasaron a ${name}.`} ${
+            counted
+              ? tipsFrom(name)
+              : n === 1
+                ? tipsStay(null)
+                : 'Las propinas de alguna siguen siendo de quien la atendía.'
+          }`,
         // Some did not move: how many, and why (the save's own words).
         handedSome: (n: number, why: string) =>
           n === 1 ? `1 mesa no se pasó: ${why}` : `${n} mesas no se pasaron: ${why}`,
@@ -828,9 +863,15 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
       // notice after a face tap, with the way to take that one off for 5 s.
       addedOne: (name: string) => `1 × ${name} en el pedido`,
+      // DECISION (proposed, recommended default, waiter loop r34, #1737): after a split by dish
+      // the notice names the check the dish went on, first, since the notice is one row and a
+      // long dish name is cut at its end: "Cuenta 2 · 1 × Cerveza Corona".
+      addedOneIn: (name: string, check: string) => `${check} · 1 × ${name}`,
       undo: 'Deshacer',
       addedWith: (name: string, extras: readonly string[]) =>
         `${name} + ${extras.join(' + ')} en el pedido`,
+      addedWithIn: (name: string, extras: readonly string[], check: string) =>
+        `${check} · ${name} + ${extras.join(' + ')}`,
       quantity: 'Cantidad',
       less: 'Menos',
       more: 'Más',
@@ -883,6 +924,8 @@ export const S = {
       emptyBody: 'Toca un platillo del menú para agregarlo.',
       pieces: (n: number) => (n === 1 ? '1 artículo' : `${n} artículos`),
       added: (qty: number, name: string) => `${qty} × ${name} en el pedido`,
+      // #1737: after a split by dish, the check the dish went on ("en la Cuenta 2").
+      addedIn: (qty: number, name: string, where: string) => `${qty} × ${name} ${where}`,
       // DECISION (proposed, 2026-12-14, #720): what a screen reader hears after a weighed dish.
       addedKilos: (kilos: string, name: string) => `${kilos} de ${name} en el pedido`,
       oneLess: (name: string) => `Quitar uno de ${name}`,
@@ -1223,6 +1266,19 @@ export const S = {
       shareChecks: (name: string) => `Cuentas que comparten ${name}`,
       sharedIn: (parts: number) => `${shareFraction(parts)} en cada cuenta`,
       shareOne: 'Toca otra cuenta para compartir el platillo.',
+      // DECISION (proposed, recommended default, waiter loop r34, #1737, design addition to 5.5):
+      // after a split by dish a tap on a check of the Cuentas strip makes it the current one (lit)
+      // and the next dishes go there; each line names its check; "Pasar a Cuenta 2" on a line
+      // moves it. Text: "Pasar a Cuenta 2", "Cuenta 2 · 1 × …" (heard: "en la Cuenta 2", "en la
+      // cuenta de Asiento 6"),
+      // "Cerveza Corona pasó a la Cuenta 2.".
+      moveTo: (name: string) => `Pasar a ${name}`,
+      inCheck: (name: string) =>
+        name.startsWith('Cuenta ') ? `en la ${name}` : `en la cuenta de ${name}`,
+      moved: (dish: string, name: string) =>
+        name.startsWith('Cuenta ')
+          ? `${dish} pasó a la ${name}.`
+          : `${dish} pasó a la cuenta de ${name}.`,
       confirm: 'Dividir',
       saving: 'Guardando…',
       single: 'Volver a una cuenta',
@@ -1630,7 +1686,29 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1326): a closed account shows what was paid and how:
       // "Cobró Beto · 11:10 · Cambio $345.00".
       chargedBy: (who: string) => `Cobró ${who}`,
-      changeGiven: (amount: string) => `Cambio ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787 "propina-en-cuenta-cerrada"):
+      // a closed account's payment says its tip and what it charged, and cash what was handed over
+      // and the change, so the figures add up: "Efectivo $85.00 + propina $8.50 · recibido
+      // $200.00 · cambio $106.50", "Tarjeta $130.00 + propina $19.50 = $149.50 cobrados".
+      // Cash handed over says "recibido" (and "cambio" when there was some) in place of what it
+      // charged; a payment with nothing handed over says what it charged when it has a tip.
+      closedPayment: (
+        label: string,
+        tip: string | null,
+        charged: string | null,
+        received: string | null,
+        change: string | null,
+      ) =>
+        `${label}${tip === null ? '' : ` + propina ${tip}`}${
+          received !== null
+            ? ` · recibido ${received}`
+            : charged === null
+              ? ''
+              : ` = ${charged} cobrados`
+        }${change === null ? '' : ` · cambio ${change}`}`,
+      // #1787: a QR payment's own words, with what it charged when it has a tip
+      closedQr: (text: string, charged: string | null) =>
+        charged === null ? text : `${text} = ${charged} cobrados`,
       undoneReason: 'Cobro deshecho',
       undone: 'Cobro deshecho.',
       otherReason: 'Otro motivo',
@@ -1713,6 +1791,12 @@ export const S = {
       // the closed bill, under the payment: "Devuelto $30.00 de Tarjeta · 1 Coca-Cola"
       returned: (amount: string, method: string, dishes: string, tip: string | null) =>
         `Devuelto ${amount} de ${method} · ${dishes}${tip === null ? '' : ` · propina ${tip}`}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1787): under a refunded bill's
+      // total, what the refunds gave back and what the bill is worth now.
+      billRefunded: 'Devuelto',
+      // a refund that does not fit the bill (over): the server flags it, a manager checks it
+      billRefundedReview: 'Devuelto · revisar',
+      billNow: 'Total actual',
     },
     reopen: {
       button: 'Reabrir cuenta',
@@ -1899,7 +1983,15 @@ export const S = {
       handOver: 'Cambiar mesero',
       handOverTitle: (label: string) => `Pasar ${label}`,
       handOverTo: 'Toca el nombre de quien la atiende.',
-      handed: (label: string, name: string) => `${label} pasó a ${name}.`,
+      handed: (label: string, name: string, stays?: string | null) =>
+        `${label} pasó a ${name}. ${stays === undefined ? tipsFrom(name) : tipsStay(stays)}`,
+      // DECISION (proposed, recommended default, 2026-12-27, #1806 "propina-quien-cobra"): the
+      // tables she handed on today that someone else holds now, and whose their tips are.
+      handedAwayTitle: 'Mesas que ya no atiendes',
+      handedAwayExplain:
+        'Las propinas cobradas mientras atendías estas mesas siguen siendo tuyas; las de después son de quien las atiende.',
+      handedAway: (label: string, name: string | null) =>
+        `${label} · propina: ${name ?? 'otra persona'}`,
       pending: (n: number) =>
         n === 1
           ? '1 cuenta todavía solo en esta tablet'
@@ -2365,6 +2457,17 @@ export const S = {
         'Ese cambio volvería a abrir una cuenta que ya está pagada. Agrega el platillo en una cuenta sin pagar.',
       check_paid_discount:
         'Por el descuento de todo el pedido, ese platillo cambiaría lo que ya pagó una cuenta cobrada. Cóbralo en un pedido aparte.',
+      // DECISION (proposed, recommended default, waiter loop r34, #1737): "Pasar a Cuenta 2"
+      // refused. A payment is never rewritten, so what a check with a cobro holds stays.
+      move_line_paid:
+        'Ese platillo está en una cuenta que ya tiene un cobro, así que se queda ahí. Lo cobrado no se cambia.',
+      move_check_paid:
+        'Esa cuenta ya tiene un cobro: no se le pueden pasar platillos. Pásalo a una cuenta sin cobro.',
+      move_not_split: 'Los platillos se pasan entre cuentas solo en una división por platillo.',
+      move_not_in_split:
+        'Esa cuenta ya no está en la división. Revisa las cuentas e intenta de nuevo.',
+      move_line_gone: 'Ese platillo ya no está en el pedido.',
+      move_same_check: 'Ese platillo ya está en esa cuenta.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },

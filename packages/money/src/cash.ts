@@ -37,6 +37,37 @@ export function cappedSum(amounts: Iterable<Centavos>): Centavos {
   return Number(stopped) as Centavos;
 }
 
+/**
+ * #1787: what a payment charged: the amount it put on the bill and its tip (a card's slip says
+ * this figure). Capped like the corte's sums, so a screen never throws for it.
+ */
+export function chargedOf(payment: { amount: Centavos; tip?: Centavos | null }): Centavos {
+  return cappedSum([payment.amount, payment.tip ?? (0 as Centavos)]);
+}
+
+/** #1787: a closed bill after its dish refunds. */
+export interface BillAfterRefunds {
+  /** What the refunds gave back of the bill (their stored `amount`s; tips are not the bill's). */
+  refunded: Centavos;
+  /** The bill's total less that: what it is worth now. Below 0 only for an over-refund. */
+  now: Centavos;
+}
+
+/**
+ * #1787: what a closed bill's dish refunds gave back and what the bill is worth now, or null
+ * when there is none. `refunds` are the stored amounts of every refund the order holds, over ones
+ * included, as the server's corte counts them (`dish_refunds`): an over-refund shows as it is.
+ */
+export function billAfterRefunds(
+  total: Centavos,
+  refunds: Iterable<Centavos>,
+): BillAfterRefunds | null {
+  const amounts = [...refunds];
+  if (amounts.length === 0) return null;
+  const refunded = cappedSum(amounts);
+  return { refunded, now: cappedSum([total, negateCentavos(refunded)]) };
+}
+
 /** What a cash payment is made of: what was applied to the check, the tip, what was handed over. */
 export interface CashTendered {
   amount: Centavos;
