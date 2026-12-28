@@ -164,6 +164,7 @@ export function HomeScreen({
       permissions: posPermissions,
       collectsAtTable: waitersCollect && person.role === 'waiter',
       pinSession: tokens.session,
+      staff,
       authority,
       // These two use the device token alone: a revoked tablet goes back to pairing (#924).
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
@@ -178,6 +179,7 @@ export function HomeScreen({
       waitersCollect,
       person.role,
       tokens.session,
+      staff,
       authority,
       api,
       unpairIfRevoked,

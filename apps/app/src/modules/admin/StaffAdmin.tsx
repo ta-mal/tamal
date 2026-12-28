@@ -671,6 +671,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                           </span>
                         )}
                       </p>
+                      {!gone && !p.has_pin && <p className="tablet-meta">{T.noPinNote}</p>}
                       {!allowed && !self && <p className="tablet-meta">{T.notYours}</p>}
                     </div>
                     {allowed && gone && (

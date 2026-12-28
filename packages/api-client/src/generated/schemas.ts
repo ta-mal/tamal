@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.212.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.231.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1908,7 +1908,7 @@ export interface LineAllergy {
    * @maxItems 12
    */
   allergens?: Allergen[];
-  /** "Otra": an allergy the list does not have; the line's `note` says which. */
+  /** "Otra": an allergy the list does not have; the line's `note` says which. Since v0.222.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: FRESA"), and the note is not repeated under it. */
   other?: boolean;
 }
 
@@ -2468,7 +2468,8 @@ export type OrderEventKind =
   | 'kitchen_recalled'
   | 'dish_refunded'
   | 'kitchen_fired'
-  | 'change_corrected';
+  | 'change_corrected'
+  | 'table_allergy';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -4054,7 +4055,7 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
-  /** Since v0.212.0 (#1859, proposed, recommended default "mas-vendido"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere. */
+  /** Since v0.231.0 (#1859, proposed, recommended default "mas-vendido"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere. */
   dish_refunds?: Centavos | null;
   key: string;
   label: string;
