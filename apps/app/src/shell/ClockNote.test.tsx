@@ -54,6 +54,17 @@ describe('the lock when the PIN is asked for again (#1798, skeptic review r1)', 
     });
   });
 
+  it('reads the clock as right only within the 4.5-minute line', () => {
+    expect(lockAfterPinAgain(true, 4 * 60_000, server)).toEqual({
+      notice: CLOCK_ES.fixed,
+      keepPlace: true,
+    });
+    expect(lockAfterPinAgain(true, -4.75 * 60_000, server)).toEqual({
+      notice: server,
+      keepPlace: false,
+    });
+  });
+
   it('a tablet that was not waiting on the clock locks as before', () => {
     expect(lockAfterPinAgain(false, 0, server)).toEqual({ notice: server, keepPlace: false });
   });
