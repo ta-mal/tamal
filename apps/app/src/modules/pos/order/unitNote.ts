@@ -36,9 +36,12 @@ export function unitNote(quick: string, count: number, units: number): string {
  */
 export function withoutCounted(note: string, quickNotes: readonly string[]): string {
   const counted = quickNotes.map((quick) => lowerFirst(quick));
-  return partsOf(note)
-    .filter((part) => !(/^\d+ /.test(part) && counted.includes(part.replace(/^\d+ /, ''))))
-    .join(', ');
+  const parts = partsOf(note);
+  const kept = parts.filter(
+    (part) => !(/^\d+ /.test(part) && counted.includes(part.replace(/^\d+ /, ''))),
+  );
+  // Nothing dropped: the note stays as it is, with the ", " a chip leaves for the next typed part.
+  return kept.length === parts.length ? note : kept.join(', ');
 }
 
 /** The part of a note that is this quick note, for all or for some units; undefined if none. */

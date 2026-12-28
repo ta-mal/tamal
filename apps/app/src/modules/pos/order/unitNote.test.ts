@@ -33,6 +33,11 @@ describe('notes for some of the units (#1865)', () => {
     );
   });
 
+  it('leaves a note with nothing counted exactly as it is, trailing separator included', () => {
+    expect(withoutCounted('Bien dorado, ', ['Sin cebolla'])).toBe('Bien dorado, ');
+    expect(withoutCounted('2 cervezas', ['Sin cebolla'])).toBe('2 cervezas');
+  });
+
   it('joins with the other notes like any chip', () => {
     expect(toggleNote('Bien dorado', unitNote('Sin cebolla', 2, 3))).toBe(
       'Bien dorado, 2 sin cebolla, ',
