@@ -348,6 +348,7 @@
   line-height: 1.3;
 }
 .pos-drawer-ask > .pos-drawer-open,
+.pos-drawer-ask > .cash-early,
 .pos-drawer-ask > .pos-pay-error {
   grid-column: 1 / -1;
 }

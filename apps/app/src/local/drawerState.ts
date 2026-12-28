@@ -61,6 +61,8 @@ export function showsDrawerClosed(
   return state !== null && !state.mine && hasPermission(permissions, 'pos.shift');
 }
 
+let lastRead: { deviceId: string; state: DrawerState } | null = null;
+
 /**
  * This tablet's drawer, read again when a sync or a write changed the local data. Null until
  * read, and while the tablet has no download yet.
@@ -68,7 +70,11 @@ export function showsDrawerClosed(
 export function useDrawerState(deviceId: string | null): DrawerState | null {
   const { changes, hasSnapshot } = useSyncState();
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
-  const [state, setState] = useState<DrawerState | null>(null);
+  // The last state read on this tablet: a pay sheet that opens starts from it instead of
+  // blinking its cash fields in and out while it reads (skeptic review R1)
+  const [state, setState] = useState<DrawerState | null>(() =>
+    lastRead !== null && lastRead.deviceId === deviceId ? lastRead.state : null,
+  );
   useEffect(() => {
     if (deviceId === null || hasSnapshot !== true) {
       setState(null);
@@ -79,6 +85,7 @@ export function useDrawerState(deviceId: string | null): DrawerState | null {
       .then((db) => readDrawerState(db, deviceId))
       .then(
         (found) => {
+          lastRead = { deviceId, state: found };
           if (!stopped) setState(found);
         },
         () => undefined, // a busy database keeps what was shown; the next change reads again
@@ -159,8 +166,15 @@ export async function readEarlyCash(db: LocalDb, deviceId: string): Promise<Earl
     (row) => JSON.parse(String(row.doc)) as Shift,
   );
   if (!shifts.some((s) => s.device_id !== deviceId)) return [];
-  const orders = (await db.query(`SELECT doc FROM pos_order`)).map(
-    (row) => JSON.parse(String(row.doc)) as Order,
-  );
+  // Only the orders with a cash payment of this tablet are parsed: this is read at every change
+  const orders = (
+    await db.query(
+      `SELECT doc FROM pos_order WHERE EXISTS (
+         SELECT 1 FROM json_each(doc, '$.payments') AS p
+          WHERE json_extract(p.value, '$.device_id') = ?
+            AND json_extract(p.value, '$.method') = 'cash')`,
+      [deviceId],
+    )
+  ).map((row) => JSON.parse(String(row.doc)) as Order);
   return earlyCashOf(orders, shifts, deviceId, String(loc.value));
 }

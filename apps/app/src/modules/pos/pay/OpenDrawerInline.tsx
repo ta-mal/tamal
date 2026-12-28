@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import type { DrawerState } from '../../../local/drawerState';
 import { S } from '../../../strings';
 import { messageOf } from '../useOrderActions';
@@ -11,26 +11,31 @@ const T = S.pos.pay;
  * tablet whose own drawer is not open, for who may open it (`pos.shift`). With another drawer
  * of the location open the cash still goes through and counts there (contract 03 section 5.5,
  * #1250), and the sheet says so with "Abrir turno" beside it: Abrir turno, the float, Abrir
- * turno, then the bill as always. With none open a charge here has no drawer at all, so the
- * float is asked at once and the cash part waits for it. Card and the rest never see this.
+ * turno, then the bill as always; card and the rest never see it. With none open no payment
+ * here has a shift to name (`no_open_shift`, any method), so the float is asked at once and the
+ * charge waits for it (skeptic review R1).
  */
 export function drawerAsk(
   state: DrawerState | null,
   mayOpen: boolean,
   cash: boolean,
 ): 'none' | 'elsewhere' | 'nowhere' {
-  if (!cash || !mayOpen || state === null || state.mine) return 'none';
-  return state.other === null ? 'nowhere' : 'elsewhere';
+  if (!mayOpen || state === null || state.mine) return 'none';
+  if (state.other === null) return 'nowhere';
+  return cash ? 'elsewhere' : 'none';
 }
 
 export function OpenDrawerInline({
   state,
   ask,
   onOpen,
+  early = null,
 }: {
   state: DrawerState | null;
   ask: 'none' | 'elsewhere' | 'nowhere';
   onOpen: (cents: number) => Promise<unknown>;
+  /** "Efectivo cobrado antes de abrir caja", shown with the float field. */
+  early?: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
   const [text, setText] = useState('');
@@ -66,6 +71,9 @@ export function OpenDrawerInline({
           ? T.drawerClosedNone
           : T.drawerClosedElsewhere(state?.other?.name ?? null)}
       </p>
+      {/* cash already taken into another drawer is said before the float is counted, so it
+          is never counted into this drawer's float (security review R1) */}
+      {open && early}
       {open ? (
         <div className="pos-drawer-open">
           <label className="pos-label" htmlFor={id}>

@@ -24,7 +24,7 @@ export function EarlyCashNote({
   return (
     <ul className="cash-early" data-testid="cash-early">
       {rows.map((row) => (
-        <li key={row.shiftId} className="alert alert-warning" role="status">
+        <li key={row.shiftId} className="cash-early-row" role="status">
           <strong>{T.earlyCash(formatCentavos(row.amount))}</strong>{' '}
           <span>{T.earlyCashWhere(names.get(row.openedBy) ?? null)}</span>
         </li>

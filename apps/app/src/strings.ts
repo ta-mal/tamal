@@ -1388,7 +1388,8 @@ export const S = {
         name === null
           ? 'Caja cerrada. Si cobras así, el efectivo cuenta en la otra caja abierta.'
           : `Caja cerrada. Si cobras así, el efectivo cuenta en la caja de ${name}.`,
-      drawerClosedNone: 'Caja cerrada. Abre el turno para cobrar en efectivo.',
+      // with no drawer open anywhere no method can be charged (`no_open_shift`)
+      drawerClosedNone: 'Caja cerrada. Abre el turno para cobrar.',
       drawerOpen: 'Abrir turno',
       paid: 'Pagado',
       dueLabel: 'Por cobrar',
@@ -2177,10 +2178,11 @@ export const S = {
       // #1954 (proposed, "caja-cerrada"): cash this tablet charged into another register's open
       // drawer before opening its own: that drawer's corte counts it (contract 5.5, #1250)
       earlyCash: (amount: string) => `Efectivo cobrado antes de abrir caja · ${amount}`,
+      // a record, not a task: nothing on the tablet says it was handed over (skeptic review R1)
       earlyCashWhere: (name: string | null) =>
         name === null
-          ? 'Cuenta en la otra caja abierta: llévalo a esa caja.'
-          : `Cuenta en la caja de ${name}: llévaselo a esa caja.`,
+          ? 'Lo cuenta el corte de la otra caja abierta, no el de esta caja.'
+          : `Lo cuenta el corte de ${name}, no el de esta caja.`,
       floatLabel: 'Fondo de caja',
       open: 'Abrir turno',
       openedAt: (time: string) => `Turno abierto a las ${time}`,

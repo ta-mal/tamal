@@ -48,6 +48,56 @@ test.describe('A fresh tablet says its drawer is closed and opens it where the c
     await expect(chip(page)).toHaveCount(0);
   });
 
+  test('on a 360 px phone the chip keeps the status row on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await freshTablet(page);
+    await expect(chip(page)).toBeVisible();
+    const row = await page.locator('.greeting-notes').boundingBox();
+    const box = await chip(page).boundingBox();
+    expect(row).not.toBeNull();
+    expect(box).not.toBeNull();
+    // one 28 px line, and the chip inside the screen
+    expect(row?.height ?? 99).toBeLessThanOrEqual(30);
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(360);
+  });
+
+  test('cash charged before opening is listed in Caja with the drawer that counts it', async ({
+    page,
+  }) => {
+    test.setTimeout(75_000);
+    const name = unique('Agua antes');
+    await makeDishes(page, [name], { price: 5000 });
+    await freshTablet(page);
+    await page
+      .getByRole('group', { name: 'Pedido sin mesa' })
+      .getByRole('button', { name: 'Venta rápida' })
+      .click();
+    await tapFace(page, name);
+    await expect(page.getByTestId('order-total')).toHaveText('$50.00');
+    await page
+      .getByRole('region', { name: 'Pedido', exact: true })
+      .getByRole('button', { name: /^Cobrar/ })
+      .click();
+    const ask = pay(page).getByTestId('pay-drawer-closed');
+    await expect(ask).toBeVisible();
+    // Only with another register's drawer open can the cash go without opening this one
+    const elsewhere = (await ask.textContent())?.includes('Si cobras así') === true;
+    test.skip(!elsewhere, 'the shared mock holds no other open drawer');
+    await pay(page).getByRole('button', { name: 'Exacto' }).click();
+    const paid = page.getByRole('dialog', { name: 'Cobrado' });
+    await expect(paid).toContainText('La cuenta está pagada.');
+    await paid.getByRole('button', { name: 'Cerrar' }).click();
+
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    const early = page.getByTestId('cash-early');
+    await expect(early).toContainText('Efectivo cobrado antes de abrir caja · $50.00');
+    await expect(early).toContainText('no el de esta caja.');
+    await page.getByLabel('Fondo de caja').fill('500');
+    await page.getByRole('button', { name: 'Abrir turno' }).click();
+    await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+    await expect(early).toContainText('Efectivo cobrado antes de abrir caja · $50.00');
+  });
+
   test('Cobrar in cash opens the shift in the sheet, charges, and the corte counts the sale', async ({
     page,
   }) => {

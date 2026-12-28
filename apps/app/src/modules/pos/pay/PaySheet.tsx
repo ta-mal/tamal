@@ -41,6 +41,7 @@ import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
 import { drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
+import { EarlyCashRow } from '../cash/EarlyCash';
 import { useDrawerState } from '../../../local/drawerState';
 import { useShiftCommands } from '../../../local/shiftStore';
 import '../bill.css';
@@ -493,10 +494,18 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
       );
   };
 
+  // #1954 (proposed, "caja-cerrada"): cash with this tablet's drawer closed offers the shift
+  const ask = drawerAsk(
+    drawer,
+    shiftCommands !== null && pos !== null && hasPermission(pos.permissions, 'pos.shift'),
+    form.method === 'cash' && form.app === undefined,
+  );
   const submit = () => {
     quickDraft.current = null;
     setShown(true);
     if (qrHeld) return;
+    // no drawer open anywhere: the cash waits for the opening above (security review R1)
+    if (ask === 'nowhere') return;
     if (!draft.ok || commands === null || inFlight.current) return;
     if (needsManager) {
       setAsking(true);
@@ -576,11 +585,6 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   }
 
   const bills = quickCash(need);
-  const ask = drawerAsk(
-    drawer,
-    shiftCommands !== null && pos !== null && hasPermission(pos.permissions, 'pos.shift'),
-    form.method === 'cash' && form.app === undefined,
-  );
 
   return (
     <Sheet
@@ -592,7 +596,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           type="submit"
           form={formId}
           className="btn btn-primary btn-pos pos-submit"
-          aria-disabled={!draft.ok || busy}
+          aria-disabled={!draft.ok || busy || ask === 'nowhere'}
         >
           <span>{T.confirm(formatCentavos(draft.ok ? draft.charged : need))}</span>
         </button>
@@ -843,6 +847,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           state={drawer}
           ask={ask}
           onOpen={(cents) => shiftCommands?.open(cents) ?? Promise.resolve()}
+          early={<EarlyCashRow deviceId={pos?.deviceId ?? null} />}
         />
         {ask === 'nowhere' ? null : form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">

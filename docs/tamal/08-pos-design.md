@@ -693,10 +693,10 @@ approved design): with **Efectivo** chosen on a tablet whose own drawer is not o
 shift reads one warning line above the cash. With another drawer of the location open, "Caja
 cerrada. Si cobras así, el efectivo cuenta en la caja de Beto." and **Abrir turno**, which shows
 "Fondo de caja" and **Abrir turno**; the bills stay and work as before (the cash then counts in
-that drawer, #1250). With none open anywhere, "Caja cerrada. Abre el turno para cobrar en
-efectivo." with the float field at once, and the bills wait for the opening. Card and the other
-methods never see it. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is
-closed").
+that drawer, #1250); card and the other methods never see it. With none open anywhere no method
+can be charged, so every method shows "Caja cerrada. Abre el turno para cobrar." with the float
+field at once, and the method's fields and **Cobrar** wait for the opening. Entry in
+`docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
@@ -789,7 +789,7 @@ on every screen but Caja; one tap opens Caja with **Fondo de caja** focused (0 t
 to get there). Caja's opening text reads "Cuenta el efectivo que dejas en el cajón y ábrelo para
 llevar el corte de hoy." (it no longer says the shift is needed to charge, which was false with
 another drawer open), and Caja lists, before and after the opening, "Efectivo cobrado antes de
-abrir caja · $85.00" with "Cuenta en la caja de Beto: llévaselo a esa caja." for the cash this
+abrir caja · $85.00" with "Lo cuenta el corte de Beto, no el de esta caja." for the cash this
 tablet charged into another register's drawer before its own opened. The pay sheet's inline
 opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 

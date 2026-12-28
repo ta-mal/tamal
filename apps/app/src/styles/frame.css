@@ -528,7 +528,12 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .greeting-notes:has(> .conn-link .chip-warn, .sync-note .chip:not(.chip-ok)) > .drawer-closed {
+  .greeting-notes:has(
+      > .conn-link .chip-warn,
+      .sync-note .chip:not(.chip-ok),
+      .sync-note [data-testid='uploaded-notice']
+    )
+    > .drawer-closed {
     display: none;
   }
   /* A change more than a day old says what to do, and nothing else would fit beside it. */

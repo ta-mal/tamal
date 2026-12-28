@@ -30,10 +30,12 @@ describe('the status chip (#1954)', () => {
 });
 
 describe('Cobrar in cash with this drawer closed (#1954)', () => {
-  it('asks only for cash, only who may open a shift, only while this tablet has none', () => {
+  it('asks only who may open a shift, only while this tablet has none, and for cash unless none is open', () => {
     expect(drawerAsk(ELSEWHERE, true, true)).toBe('elsewhere');
     expect(drawerAsk(NOWHERE, true, true)).toBe('nowhere');
     expect(drawerAsk(ELSEWHERE, true, false)).toBe('none'); // card, transfer, other, an app
+    expect(drawerAsk(NOWHERE, true, false)).toBe('nowhere'); // no shift to name: no method goes
+    expect(drawerAsk(NOWHERE, false, true)).toBe('none');
     expect(drawerAsk(ELSEWHERE, false, true)).toBe('none'); // a waiter who collects
     expect(drawerAsk({ mine: true, other: null }, true, true)).toBe('none');
     expect(drawerAsk(null, true, true)).toBe('none');
@@ -49,11 +51,18 @@ describe('Cobrar in cash with this drawer closed (#1954)', () => {
     expect(markup).not.toContain('Fondo de caja'); // one tap opens the float, kept short
   });
 
+  it('says the cash already taken before the float is counted', () => {
+    const markup = renderToStaticMarkup(
+      <OpenDrawerInline state={NOWHERE} ask="nowhere" onOpen={noop} early={<b>antes</b>} />,
+    );
+    expect(markup.indexOf('antes')).toBeLessThan(markup.indexOf('Fondo de caja'));
+  });
+
   it('with no drawer open anywhere, asks the float at once', () => {
     const markup = renderToStaticMarkup(
       <OpenDrawerInline state={NOWHERE} ask="nowhere" onOpen={noop} />,
     );
-    expect(text(markup)).toContain('Caja cerrada. Abre el turno para cobrar en efectivo.');
+    expect(text(markup)).toContain('Caja cerrada. Abre el turno para cobrar.');
     expect(text(markup)).toContain('Fondo de caja');
     expect(markup).toContain('type="button"'); // never the pay form's submit
   });
@@ -80,7 +89,7 @@ describe('Caja with this drawer closed (#1954)', () => {
       />,
     );
     expect(text(markup)).toBe(
-      'Efectivo cobrado antes de abrir caja · $85.00 Cuenta en la caja de Beto: llévaselo a esa caja.',
+      'Efectivo cobrado antes de abrir caja · $85.00 Lo cuenta el corte de Beto, no el de esta caja.',
     );
     expect(renderToStaticMarkup(<EarlyCashNote rows={[]} names={new Map()} />)).toBe('');
   });
