@@ -24,6 +24,7 @@ import { orderTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
+import { appOfOrder, appReference, firstForm, pickApp } from './appPay';
 import { type Draft, type Form, readDraft, switchMethod, tipOf, totalDue } from './draft';
 import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
@@ -360,14 +361,9 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const quickDraft = useRef<Draft | null>(null);
   // #880: the check the cashier chose to charge although a guest is paying it by QR.
   const [acked, setAcked] = useState<string | null>(null);
-  const [form, setForm] = useState<Form>({
-    method: 'cash',
-    amountText: pesosText(check?.totals.due ?? 0),
-    tip: 'none',
-    tipText: '',
-    tenderedText: '',
-    reference: '',
-  });
+  // #1888: an order named for a delivery app opens on that app, any other on Efectivo
+  const [form, setForm] = useState<Form>(() => firstForm(order, check?.totals.due ?? 0));
+  const app = appOfOrder(order);
   useEffect(() => {
     let stopped = false;
     void localDb()
@@ -631,12 +627,27 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
             <span>{T.method}</span>
           </div>
           <div className="pos-methods">
+            {app !== null && (
+              // #1888: the delivery app, first: an "Otro" payment that says the app
+              <label className="pos-method">
+                <input
+                  type="radio"
+                  name={`${formId}-method`}
+                  checked={form.app === app}
+                  onChange={() => {
+                    setForm((before) => pickApp(before, app, appReference(order, app)));
+                    setError(null);
+                  }}
+                />
+                <span>{app}</span>
+              </label>
+            )}
             {(['cash', 'card', 'transfer', 'other'] as const).map((method) => (
               <label key={method} className="pos-method">
                 <input
                   type="radio"
                   name={`${formId}-method`}
-                  checked={form.method === method}
+                  checked={form.method === method && form.app === undefined}
                   onChange={() => {
                     // A reference belongs to its method: a card's last digits must not pass as a key.
                     // #1610: so does a tip: a card's 15 % never rides into a cash chip.
@@ -856,6 +867,11 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               ) : null}
             </p>
           </div>
+        ) : form.app !== undefined ? (
+          // #1888: nothing to type: the app pays later and no cash reaches the drawer
+          <p className="pos-group pos-pay-row pos-paid-note" data-testid="app-pays">
+            {T.appPays}
+          </p>
         ) : (
           <div className="pos-group pos-pay-row">
             <label className="pos-label" htmlFor={`${formId}-ref`}>

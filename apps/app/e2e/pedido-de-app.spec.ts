@@ -1,0 +1,113 @@
+import { expect, type Page, test } from './base';
+import { enter, openPay, pairByLink, tapDish } from './helpers';
+import { navigation } from './shell-helpers';
+
+/**
+ * #1888 (proposed, recommended default, waiter loop r64): Mariana rings up a Rappi order at the
+ * counter. "Nombre (opcional)", the "Rappi" chip, the app's order number and Guardar name it
+ * "Rappi 4821"; Cobrar opens on Rappi (an "Otro" payment that says the app, "Lo paga la app. No
+ * entra efectivo al cajón."), so one more tap charges it. The drawer expects no cash of it and
+ * the corte lists it under "Apps de reparto". The mock is shared and never reset: the dishes and
+ * the drawer are this test's own (a tablet of its own), and the dishes are deleted at the end.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+
+async function dishOfOwn(page: Page, base: string, price: number) {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const name = `${base} ${Math.random().toString(36).slice(2, 7)}`;
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price },
+  });
+  expect(made.ok()).toBe(true);
+  return { id: ((await made.json()) as { id: string }).id, name };
+}
+
+test.describe('a delivery-app order at the counter (#1888)', () => {
+  test('Rappi and its number name it, Cobrar opens on Rappi, the corte lists it apart', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const dishes = [await dishOfOwn(page, 'Torta', 9500), await dishOfOwn(page, 'Agua', 7500)];
+    try {
+      await pairByLink(page);
+      await enter(page, 'Beto', '2222');
+      await navigation(page).getByRole('button', { name: 'Caja' }).click();
+      await page.getByLabel('Fondo de caja').fill('100');
+      await page.getByRole('button', { name: 'Abrir turno' }).click();
+      await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+
+      await navigation(page).getByRole('button', { name: 'Mesas' }).click();
+      await page
+        .getByRole('group', { name: 'Pedido sin mesa' })
+        .getByRole('button', { name: 'Venta rápida' })
+        .click();
+      await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
+
+      // The name: the chip, the app's number, Guardar (2 taps and the digits)
+      let taps = 0;
+      await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nombre del pedido' });
+      await sheet
+        .getByRole('group', { name: 'Apps de reparto' })
+        .getByRole('button', { name: 'Rappi' })
+        .click();
+      taps += 1;
+      const number = sheet.getByRole('textbox', { name: 'Número del pedido en Rappi (opcional)' });
+      await expect(number).toBeFocused();
+      await page.keyboard.type('4821');
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      taps += 1;
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Rappi 4821 · Venta rápida' })).toBeVisible();
+
+      const menu = page.getByRole('region', { name: 'Menú', exact: true });
+      for (const dish of dishes) {
+        await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
+        await tapDish(menu.getByRole('button', { name: new RegExp(dish.name) }));
+      }
+      await expect(page.getByTestId('order-total')).toHaveText('$170.00');
+
+      // Cobrar opens on Rappi, with nothing to type and no cash received
+      const ticket = page.getByRole('region', { name: 'Pedido', exact: true });
+      await openPay(page, ticket.getByRole('button', { name: /^Cobrar/ }));
+      taps += 1;
+      const pay = page.getByRole('dialog', { name: 'Cobrar' });
+      await expect(pay.getByRole('radio', { name: 'Rappi' })).toBeChecked();
+      await expect(pay.getByRole('radio', { name: 'Efectivo' })).not.toBeChecked();
+      await expect(pay.getByTestId('app-pays')).toHaveText(
+        'Lo paga la app. No entra efectivo al cajón.',
+      );
+      await expect(pay.getByTestId('change-preview')).toHaveCount(0);
+      await pay.getByRole('button', { name: 'Cobrar $170.00' }).click();
+      taps += 1;
+      const done = page.getByRole('dialog', { name: 'Cobrado' });
+      await expect(done).toBeVisible();
+      // From the name to the payment: the chip, Guardar, Cobrar, Cobrar $170.00
+      expect(taps).toBeLessThanOrEqual(4);
+      await done.getByRole('button', { name: 'Listo' }).click();
+      // The bill closed: "Listo" is back on Mesas
+      await expect(done).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Mesas', level: 2 })).toBeVisible();
+
+      // The corte: the drawer expects only its float; Rappi is under "Apps de reparto"
+      await navigation(page).getByRole('button', { name: 'Caja' }).click();
+      await page.getByRole('button', { name: 'Cerrar turno' }).click();
+      const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+      await count.getByLabel('Cuántos $100.00').fill('1');
+      await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+      await expect(page.getByTestId('result-expected')).toHaveText('$100.00');
+      const corte = page.getByTestId('cash-ticket');
+      await expect(corte).toContainText(/Otro \(1\)\s+\$170\.00/);
+      await expect(corte).toContainText('Apps de reparto (en Otro)');
+      await expect(corte).toContainText(/Rappi \(1\)\s+\$170\.00/);
+      await expect(corte).not.toContainText(/Efectivo \(\d+\)/);
+    } finally {
+      for (const dish of dishes)
+        await page.request.delete(`/v1/menu/items/${dish.id}`, { headers: OWNER });
+    }
+  });
+});
