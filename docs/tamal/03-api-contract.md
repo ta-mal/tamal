@@ -1,13 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.193.0** (`API_VERSION` 0.193.0; v0.193.0, 2026-12-27, #1829, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.203.0** (`API_VERSION` 0.203.0; v0.203.0, 2026-12-27, #1829, proposed, recommended
 default (waiter loop r51, design addition to 08 section 6.4) "cambiar-forma-de-pago": additive `Payment.replaces_payment_id` (set
 once); on a closed bill a manager's PIN changes how a payment was paid with no reopening: the payment's reversal (`reason_code`
 `change_method`, `authorized_by` holding `pos.void`, always) and a new payment of the same check, amount, tip and drawer naming
 it, dated the replaced payment's `created_at`; such a whole change is no reversal on a closed bill (`sync_conflict`), section
 5.15; shared vectors
 `packages/api-contracts/vectors/change_method.json`; migration `20261228010000_pos_payment_replaces.sql`; minimum app unchanged;
-0.187.0 to 0.192.0 are claimed by open PRs or lanes, so this takes 0.193.0;
+0.199.0 (#1776) is on main and open PRs claim versions up to 0.202.0, so this takes 0.203.0 (it was 0.193.0);
+v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -748,7 +753,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -2074,7 +2081,7 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
   a payment whose reversal the server holds sent with a different reversal by another device
   than the one stamped on it (`PaymentReversal.device_id`; any device when it has none; since
-  v0.193.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
+  v0.203.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
   earliest reversal stands as before, and it keeps the stamp the server gave it first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
@@ -3892,7 +3899,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar forma de pago on a closed bill (v0.193.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
+### 5.15 Cambiar forma de pago on a closed bill (v0.203.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
 
 A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
 reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's

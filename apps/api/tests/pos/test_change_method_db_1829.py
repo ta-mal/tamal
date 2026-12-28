@@ -1,4 +1,4 @@
-"""#1829 (v0.193.0, proposed, recommended default "cambiar-forma-de-pago"), in the database.
+"""#1829 (v0.203.0, proposed, recommended default "cambiar-forma-de-pago"), in the database.
 
 "Cambiar forma de pago" on a closed bill is the payment's reversal (reason `change_method`) and a
 new payment of the same check, amount and tip naming it (`replaces_payment_id`), pushed at once:
