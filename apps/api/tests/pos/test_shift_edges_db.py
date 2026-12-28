@@ -290,7 +290,8 @@ def test_a_tablet_that_starts_mid_shift_lists_no_false_stray(edges: Edges) -> No
         assert getattr(tablet, field) == getattr(served, field), field
     # the known gap (contract section 8): orders with no payment into a shift of Centro that
     # other tablets ended before the snapshot are not in it; since v0.97.0 (#1507) those of the
-    # business today (W) are (`shift_orders`), so only V, yesterday's sale, is missing
+    # business today (W) are (`shift_orders`), and since v0.197.0 (TM-1844) those of the 6 days
+    # before too, so V, yesterday's sale, is in it as well and the gap is closed
     assert edges.orders["W"].id in {o.id for o in held}
-    gap = edges.orders["V"].totals.total
-    assert tablet.net_sales == served.net_sales - gap
+    assert edges.orders["V"].id in {o.id for o in held}
+    assert tablet.net_sales == served.net_sales
