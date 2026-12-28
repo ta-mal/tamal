@@ -94,18 +94,40 @@
   padding: 0 12px;
   font-size: 15px;
 }
-/* #1305: a 1024 px tablet's ticket is 340 px: with the word "Asiento" the last chip, "+", was cut at
-   the edge. The chips say "Mesa", "1", "2"; the group's name stays for a screen reader. */
+.pos-guest-ask-short {
+  display: none;
+}
+/* #1305, #1951: a 1024 px tablet's ticket is 340 px, too narrow for a label and a row of 44 px
+   chips on one line. Both rows of numbers start with a short label of one width ("Personas",
+   "Asiento"), so a waiter never takes the seats for the guests; the seats' chips wrap onto more
+   lines instead of running off the panel's edge. */
 @media (min-width: 721px) and (max-width: 1100px) {
-  .pos-seat-ask {
+  .pos-guest-ask {
     display: none;
   }
+  .pos-guest-ask-short,
+  .pos-seat-ask {
+    display: block;
+    flex: none;
+    width: 62px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 600;
+  }
   .pos-seat-strip {
+    align-items: flex-start;
     padding-inline: 0;
   }
+  .pos-seat-ask {
+    padding-top: 13px;
+  }
+  .pos-seat-row {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
   .pos-seat-row .pos-chip {
-    flex: 1 1 auto;
-    min-width: 44px;
+    flex: 0 0 auto;
+    min-width: 40px;
     padding: 0 8px;
   }
 }

@@ -1950,6 +1950,10 @@ export const S = {
       // one tap on a chip; opening a table goes straight to the menu. Text: "¿Cuántas
       // personas?", chips 1 to 6 and "+" (one more, from 7), "Más personas" read aloud.
       guestsAsk: '¿Cuántas personas?',
+      // DECISION (proposed, recommended default, waiter loop r82, #1951): on a tablet 721 to 1100 px
+      // wide the guests' row and the seats' row each start with a short label of one width, so the
+      // two rows of numbers are told apart: "Personas" and "Asiento".
+      guestsAskShort: 'Personas',
       guestsMore: 'Más personas',
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
