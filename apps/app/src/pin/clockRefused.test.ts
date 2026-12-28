@@ -72,6 +72,28 @@ describe('a first token refused while the tablet clock is a day off (#1798)', ()
     });
   }
 
+  // The line is the server's first-token window (5 minutes): past it, every session this tablet
+  // stamps is refused, so a PIN typed again never helps; inside it, a PIN typed again does.
+  for (const minutes of [-6, 6]) {
+    it(`a clock ${String(minutes)} min off, past the 5-minute window, does not lock`, async () => {
+      const { tokens } = tokensWith(
+        [() => Promise.reject(refusal('session_expired'))],
+        () => minutes * 60_000,
+      );
+      await expect(tokens.token()).rejects.toBeInstanceOf(ClockRefused);
+    });
+  }
+
+  for (const minutes of [-4, 4]) {
+    it(`a clock ${String(minutes)} min off, inside the window, asks for the PIN`, async () => {
+      const { tokens } = tokensWith(
+        [() => Promise.reject(refusal('session_expired'))],
+        () => minutes * 60_000,
+      );
+      await expect(tokens.token()).rejects.toBeInstanceOf(PinAgain);
+    });
+  }
+
   it('a proof the server does not take still asks for the PIN, whatever the clock', async () => {
     const { tokens } = tokensWith(
       [() => Promise.reject(refusal('unauthenticated'))],

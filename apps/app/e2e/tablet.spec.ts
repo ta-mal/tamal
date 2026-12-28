@@ -314,14 +314,67 @@ test.describe('the PIN (contract 5.7)', () => {
     await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toHaveCount(0);
   });
 
-  test('a PIN typed too long ago for the server asks for the PIN again', async ({ page }) => {
+  test('a tablet 6 minutes behind, past the first-token window, keeps selling (#1798)', async ({
+    page,
+  }) => {
     await pairByLink(page);
-    // The tablet's clock runs 6 minutes behind: to the server the PIN is too old for a token.
+    // The tablet's clock runs 6 minutes behind: to the server every PIN session it stamps is
+    // older than the 5 minutes a first token is given in, so typing the PIN again never helps.
+    // The tablet measured the gap (the first pull answer) and says so instead of locking.
     await page.clock.setSystemTime(Date.now() - 6 * 60_000);
     await page.reload();
+    // a pull answer of the reloaded page (one of the page before would measure nothing here)
+    await page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/pos/sync/pull' && r.ok());
+    const refused = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/v1/pos/sessions' && r.status() === 401,
+    );
     await enter(page, 'Marisol', '1111');
+    await refused;
+    await expect(page.getByTestId('clock-note')).toContainText(
+      'La hora de esta tablet está mal (atrasada 6 min).',
+    );
+    await expect(page.getByRole('heading', { name: 'Hola, Marisol', exact: true })).toBeVisible();
+    await expect(page.getByText('Escribe tu PIN de nuevo.')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toHaveCount(0);
+  });
+
+  test('a PIN typed too long ago for the server, on a right clock, asks for the PIN again', async ({
+    page,
+  }) => {
+    // The tablet measures the server's clock first (a pull answer): it is right.
+    const measured = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/v1/pos/sync/pull' && r.ok(),
+    );
+    await pairByLink(page);
+    await measured;
+    // No sync while the PIN is typed (nothing measures the clock again), and the token request
+    // waits, as on a slow link, until the PIN is more than 5 minutes old to the server.
+    const syncs = (url: URL) => /^\/v1\/pos\/(sync|snapshot)/.test(url.pathname);
+    let cut = 0;
+    await page.route(syncs, (route) => {
+      cut += 1;
+      return route.abort('internetdisconnected');
+    });
+    // the sync sends one request at a time: once one is cut, no pull sent before it can still
+    // answer on the clock set back below (it would measure that clock as 6 minutes off)
+    await expect.poll(() => cut, { timeout: 30_000 }).toBeGreaterThan(0);
+    let held: () => Promise<void> = () => Promise.resolve();
+    const asked = new Promise<void>((resolve) => {
+      void page.route('**/v1/pos/sessions', (route) => {
+        held = () => route.continue();
+        resolve();
+      });
+    });
+    await page.clock.setSystemTime(Date.now() - 6 * 60_000);
+    await enter(page, 'Marisol', '1111', { lands: false });
+    await asked;
+    // The tablet's clock is right again when the server answers: the PIN itself is too old.
+    await page.clock.setSystemTime(Date.now());
+    await page.unroute(syncs);
+    await held();
     await expect(page.getByText('Escribe tu PIN de nuevo.')).toBeVisible();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await expect(page.getByTestId('clock-note')).toHaveCount(0);
   });
 
   test('locks after 3 minutes without a touch', async ({ page }) => {
