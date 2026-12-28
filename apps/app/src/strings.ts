@@ -908,6 +908,9 @@ export const S = {
       quantity: 'Cantidad',
       less: 'Menos',
       more: 'Más',
+      // DECISION (proposed, recommended default, waiter loop r70, #1905): the "−" beside an option
+      // taken in a group of several ("elige 2") takes one of it off.
+      oneLess: (name: string) => `Uno menos de ${name}`,
       add: 'Agregar',
       save: 'Guardar',
       estimate: (amount: string) => `Aprox. ${amount}`,
