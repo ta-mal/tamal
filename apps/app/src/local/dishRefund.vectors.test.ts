@@ -28,6 +28,7 @@ interface Case {
     items: [string, string][];
     amount: number;
     tip: number;
+    whole?: string;
   }[];
   expected: { id: string; computed: number; over: boolean }[];
 }
@@ -89,6 +90,7 @@ function run(each: Case, reversed: boolean) {
     items: r.items.map(([lineId, qty]) => ({ lineId, qty })),
     amount: r.amount,
     tip: r.tip,
+    whole: r.whole ?? null,
   }));
   return workOut(lines, payments, reversed ? [...asked].reverse() : asked);
 }

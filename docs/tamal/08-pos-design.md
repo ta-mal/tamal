@@ -709,6 +709,20 @@ cost the guest nothing. With 1 of 2 Gringas free, the sheet offers one Gringa (n
 "¿Cuántos?"); once it is back, only the other dishes; a dish free whole is not on the sheet, and
 with nothing else left the bill shows no **Devolver un platillo**. On the corte each courtesy
 prints the units it freed beside the dish, as a void does: "A-0003 1 Gringa $65.00" (#1751).
+**Devolver toda la cuenta** gives back only the units paid for, too.
+
+**Devolver toda la cuenta** (#1851 "devolver-toda", proposed, recommended default, 2026-12-27,
+waiter loop r57, design addition): beside **Devolver un platillo** while the bill has something
+left to give back. The sheet says what goes back, one line per payment with its tip ("Tarjeta:
+devolver $201.25 en la terminal", "Efectivo: entregar $100.00 del cajón"); no dish to pick and no
+tip switch (the guest gets back what was charged; a tip already paid to the waiter is said before
+the PIN). The same reason chips, the manager (only with two or more) and one PIN; then one line
+per payment ("Devuelve $201.25 en la terminal de tarjeta. Aquí solo se anota.") and **Listo**.
+About 8 taps and one PIN, where giving back a three-dish card bill one dish at a time took 25 taps,
+three PINs and three terminal refunds. Each payment lists "Devuelto $175.00 de Tarjeta · toda la
+cuenta". Once "Total actual" is $0.00 the bill says "Cuenta devuelta por completo" and offers no
+**Devolver toda la cuenta**, **Devolver un platillo** or **Reabrir cuenta**. Entry in
+`docs/decisions/pos-sync.md`.
 
 ## 7. Layout per device
 

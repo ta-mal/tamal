@@ -14,7 +14,7 @@ import { type BillAfterRefunds, billAfterRefunds, counts, courtesyUnitsOf } from
 /** The reasons the app offers (`REFUND_REASONS`). */
 export const REFUND_REASON_CODES = ['no_llego', 'calidad', 'cobro_de_mas', 'otro'] as const;
 
-const SCALE = 1_000_000n;
+export const SCALE = 1_000_000n;
 const PLAIN = /^([0-9]+)(?:\.([0-9]+))?$/;
 // lowercase only: the server's reader and its corte query read only the canonical spelling
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -22,7 +22,7 @@ const MAX_COUNT = 9999;
 const MAX_ITEMS = 50;
 
 /** A decimal string in millionths, or null when it is not a plain decimal of the contract. */
-function micro(value: unknown): bigint | null {
+export function micro(value: unknown): bigint | null {
   const match = typeof value === 'string' ? PLAIN.exec(value) : null;
   if (match === null) return null;
   const whole = match[1] ?? '0';
@@ -31,7 +31,7 @@ function micro(value: unknown): bigint | null {
   return BigInt(whole) * SCALE + BigInt(decimals.padEnd(6, '0'));
 }
 
-const isWhole = (value: bigint): boolean => value % SCALE === 0n;
+export const isWhole = (value: bigint): boolean => value % SCALE === 0n;
 const unitsOf = (value: bigint): number => Number(value / SCALE);
 
 /**
@@ -66,7 +66,7 @@ export interface PaymentFact {
   reversed: boolean;
 }
 
-/** One refund as the device wrote it. */
+/** One refund as the device wrote it, and the "Devolver toda la cuenta" it is part of (#1851). */
 export interface Asked {
   id: string;
   atMs: number;
@@ -74,6 +74,8 @@ export interface Asked {
   items: { lineId: string; qty: string }[];
   amount: number;
   tip: number;
+  /** `data.whole_bill_id` (#1851): the parts of one whole-bill refund are one refund. */
+  whole?: string | null;
 }
 
 /** What the rule gives one refund: its amount by the rule, and whether it went over. */
@@ -83,7 +85,12 @@ export interface Worked {
   over: boolean;
 }
 
-function unitShare(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): number | null {
+export function unitShare(
+  line: LineFact,
+  qtyLine: bigint,
+  done: bigint,
+  qty: bigint,
+): number | null {
   if (!line.live || qty <= 0n || done + qty > qtyLine) return null;
   if (isWhole(qtyLine) && isWhole(qty) && isWhole(done)) {
     // `net` shared by unit as an even split: the first `net % n` units take one centavo more.
@@ -104,6 +111,12 @@ function unitShare(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): 
  * refund that went over asked of a dish is not taken from that dish, so a later honest one still
  * finds it; its money is taken from its payment (it was given back). #1750: one over only because
  * it names a freed unit still takes the units paid for it covers.
+ *
+ * #1851 (proposed, "devolver-toda"): the parts of one "Devolver toda la cuenta" (the same
+ * `whole`) are one refund, worked out where its first part falls: every part names the same
+ * dishes (else all are over), the dishes are taken once, each part's money is checked on its own
+ * payment, and their `amount`s add up to the dishes' worth. If one part is over, all are; each
+ * part's `computed` is the dishes' worth. `tamal_pos_core.dish_refund.work_out`'s twin.
  */
 export function workOut(
   lines: ReadonlyMap<string, LineFact>,
@@ -125,27 +138,72 @@ function paidPart(line: LineFact, qtyLine: bigint, done: bigint, qty: bigint): b
   return left <= 0n ? 0n : left < qty ? left : qty;
 }
 
-/** `workOut`, and how much of each line the refunds took (what a new one finds taken). */
-function work(
+/**
+ * What the refunds leave: each one's view, how much of each line they took, what is left on each
+ * payment (amount and tip less its refunds, 0 once reversed) and the payments whose tip went back.
+ */
+export interface Ledger {
+  worked: Worked[];
+  done: Map<string, bigint>;
+  left: Map<string, number>;
+  tipsBack: Set<string>;
+}
+
+const byAtThenId = (a: Asked, b: Asked): number =>
+  a.atMs - b.atMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** The refunds by (`atMs`, id), the parts of one whole-bill refund together where the first falls. */
+function groups(asked: Iterable<Asked>): Asked[][] {
+  const out: Asked[][] = [];
+  const wholes = new Map<string, Asked[]>();
+  for (const r of [...asked].sort(byAtThenId)) {
+    const whole = r.whole ?? null;
+    if (whole === null) {
+      out.push([r]);
+      continue;
+    }
+    const group = wholes.get(whole);
+    if (group !== undefined) {
+      group.push(r);
+    } else {
+      wholes.set(whole, [r]);
+      out.push(wholes.get(whole) ?? []);
+    }
+  }
+  return out;
+}
+
+function sameDishes(a: Asked['items'], b: Asked['items']): boolean {
+  return (
+    a.length === b.length &&
+    a.every((x, i) => {
+      const y = b[i];
+      const qty = micro(x.qty);
+      return qty !== null && y?.lineId === x.lineId && qty === micro(y.qty);
+    })
+  );
+}
+
+/** `workOut`, and what the refunds leave (`Ledger`). */
+export function work(
   lines: ReadonlyMap<string, LineFact>,
   payments: ReadonlyMap<string, PaymentFact>,
   asked: Iterable<Asked>,
-): { worked: Worked[]; done: Map<string, bigint> } {
+): Ledger {
   const done = new Map<string, bigint>();
   const left = new Map<string, number>(
     [...payments].map(([id, p]) => [id, p.reversed ? 0 : p.amount + p.tip]),
   );
   const tipsBack = new Set<string>();
-  const sorted = [...asked].sort(
-    (a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
   const worked: Worked[] = [];
-  for (const r of sorted) {
-    let over = false;
+  for (const group of groups(asked)) {
+    const lead = group[0];
+    if (lead === undefined) continue;
+    let over = !group.every((r) => sameDishes(r.items, lead.items));
     let free = false;
     let computed = 0;
     const took = new Map<string, bigint>();
-    for (const item of r.items) {
+    for (const item of lead.items) {
       const line = lines.get(item.lineId);
       const qty = micro(item.qty);
       const qtyLine = line === undefined ? null : micro(line.qty);
@@ -163,10 +221,12 @@ function work(
       free = free || takesFree(line, qtyLine, before, qty);
       took.set(item.lineId, (took.get(item.lineId) ?? 0n) + paidPart(line, qtyLine, before, qty));
     }
-    const pay = payments.get(r.paymentId);
-    if (pay === undefined) {
-      over = true;
-    } else {
+    for (const r of group) {
+      const pay = payments.get(r.paymentId);
+      if (pay === undefined) {
+        over = true;
+        continue;
+      }
       if ((r.tip !== 0 && r.tip !== pay.tip) || (r.tip > 0 && tipsBack.has(r.paymentId))) {
         over = true;
       }
@@ -175,11 +235,11 @@ function work(
       left.set(r.paymentId, Math.max(0, have - r.amount - r.tip));
       if (r.tip > 0) tipsBack.add(r.paymentId);
     }
-    if (r.amount !== computed) over = true;
+    if (group.reduce((sum, r) => sum + r.amount, 0) !== computed) over = true;
     if (!over) for (const [id, qty] of took) done.set(id, (done.get(id) ?? 0n) + qty);
-    worked.push({ id: r.id, computed, over: over || free });
+    for (const r of group) worked.push({ id: r.id, computed, over: over || free });
   }
-  return { worked, done };
+  return { worked, done, left, tipsBack };
 }
 
 /** The `data` of a `dish_refunded` event. */
@@ -190,6 +250,8 @@ export interface RefundData {
   amount: number;
   tip: number;
   cycle: number;
+  /** #1851: the "Devolver toda la cuenta" it is part of; absent (or null) for one of its own. */
+  whole_bill_id?: string;
 }
 
 const isCents = (value: unknown): value is number =>
@@ -203,6 +265,7 @@ const DATA_KEYS: ReadonlySet<string> = new Set([
   'amount',
   'tip',
   'cycle',
+  'whole_bill_id',
 ]);
 
 export function refundData(event: OrderEvent): RefundData | null {
@@ -213,6 +276,9 @@ export function refundData(event: OrderEvent): RefundData | null {
   const { payment_id, shift_id, items, amount, cycle } = d;
   // review round 2: a missing tip is 0; a null one is unreadable, as on the server
   const tip = d.tip === undefined ? 0 : d.tip;
+  // #1851: a whole-bill refund's id, in its canonical spelling; null or absent: none
+  const whole = d.whole_bill_id ?? null;
+  if (whole !== null && (typeof whole !== 'string' || !UUID.test(whole))) return null;
   if (
     typeof payment_id !== 'string' ||
     !UUID.test(payment_id) ||
@@ -239,7 +305,8 @@ export function refundData(event: OrderEvent): RefundData | null {
     if (typeof raw.qty !== 'string' || qty === null || qty <= 0n) return null;
     rows.push({ line_id: raw.line_id, qty: raw.qty });
   }
-  return { payment_id, shift_id, items: rows, amount, tip, cycle };
+  const read: RefundData = { payment_id, shift_id, items: rows, amount, tip, cycle };
+  return whole === null ? read : { ...read, whole_bill_id: whole };
 }
 
 /** A standing dish refund of an order: its event, what it says, and the rule's view of it. */
@@ -251,7 +318,7 @@ export interface Refund {
 }
 
 // TODO: #1785 a courtesy on the whole order frees every line too: read it as `comped`.
-function factsOf(order: Order): {
+export function factsOf(order: Order): {
   lines: Map<string, LineFact>;
   payments: Map<string, PaymentFact>;
 } {
@@ -279,7 +346,6 @@ function factsOf(order: Order): {
 
 const atOf = (event: OrderEvent): number => Date.parse(event.at);
 
-/** The order's dish refunds the contract reads, by (`at`, id), each with the rule's view of it. */
 function parsedRefunds(order: Order): { event: OrderEvent; data: RefundData }[] {
   return (order.events ?? []).flatMap((event) => {
     const data = refundData(event);
@@ -287,35 +353,36 @@ function parsedRefunds(order: Order): { event: OrderEvent; data: RefundData }[] 
   });
 }
 
-function workOrder(
-  order: Order,
-  parsed: readonly { event: OrderEvent; data: RefundData }[],
-): ReturnType<typeof work> {
-  const { lines, payments } = factsOf(order);
-  return work(
-    lines,
-    payments,
-    parsed.map(({ event, data }) => ({
-      id: event.id,
-      atMs: atOf(event),
-      paymentId: data.payment_id,
-      items: data.items.map((i) => ({ lineId: i.line_id, qty: i.qty })),
-      amount: data.amount,
-      tip: data.tip,
-    })),
-  );
+/** The order's readable refunds as the rule reads them. */
+export function askedOf(order: Order): Asked[] {
+  return parsedRefunds(order).map(({ event, data }) => ({
+    id: event.id,
+    atMs: atOf(event),
+    paymentId: data.payment_id,
+    items: data.items.map((i) => ({ lineId: i.line_id, qty: i.qty })),
+    amount: data.amount,
+    tip: data.tip,
+    whole: data.whole_bill_id ?? null,
+  }));
 }
 
-/** How much of each line the order's standing refunds took (what a new refund finds taken). */
+/**
+ * #1851: what the order's refunds took of each line, the dishes of a whole bill once (#1750: what
+ * a new refund finds taken, the units paid for an over-only-because-free refund covers included).
+ */
 function takenOf(order: Order): Map<string, bigint> {
-  const parsed = parsedRefunds(order);
-  return parsed.length === 0 ? new Map<string, bigint>() : workOrder(order, parsed).done;
+  const asked = askedOf(order);
+  if (asked.length === 0) return new Map<string, bigint>();
+  const { lines, payments } = factsOf(order);
+  return work(lines, payments, asked).done;
 }
 
+/** The order's dish refunds the contract reads, by (`at`, id), each with the rule's view of it. */
 export function standingRefunds(order: Order): Refund[] {
   const parsed = parsedRefunds(order);
   if (parsed.length === 0) return [];
-  const worked = new Map(workOrder(order, parsed).worked.map((w) => [w.id, w]));
+  const { lines, payments } = factsOf(order);
+  const worked = new Map(workOut(lines, payments, askedOf(order)).map((w) => [w.id, w]));
   return parsed
     .map(({ event, data }) => ({
       event,
@@ -353,7 +420,7 @@ export interface RefundableLine {
   qtyLeft: string;
 }
 
-function qtyText(value: bigint): string {
+export function qtyText(value: bigint): string {
   const whole = value / SCALE;
   const decimals = (value % SCALE).toString().padStart(6, '0').replace(/0+$/, '');
   return decimals === '' ? whole.toString() : `${whole.toString()}.${decimals}`;
