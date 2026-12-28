@@ -1900,7 +1900,7 @@ export const S = {
         placeholder: 'Ej. Ana o Barra 2',
         quick: ['Barra 1', 'Barra 2', 'Barra 3'] as readonly string[],
         // DECISION (proposed, recommended default (waiter loop r64), 2026-12-28, #1888): on an
-        // order with no table one chip per delivery app ("Rappi", "Uber Eats", "DiDi") after the
+        // order with no table one chip per delivery app ("Rappi", "Uber Eats", "DiDi Food") after the
         // Barra ones; a tap picks the app and asks for its order number, optional. Text: "Apps
         // de reparto", "Número del pedido en Rappi (opcional)", "Ej. 4821".
         apps: 'Apps de reparto',

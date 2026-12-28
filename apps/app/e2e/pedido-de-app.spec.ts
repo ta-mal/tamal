@@ -26,6 +26,27 @@ async function dishOfOwn(page: Page, base: string, price: number) {
   return { id: ((await made.json()) as { id: string }).id, name };
 }
 
+type Counted = Window & { tamalTaps?: number; tamalCounting?: true };
+
+/** From now on the page counts every click that reaches it, starting at 0. */
+async function countTaps(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as Counted;
+    w.tamalTaps = 0;
+    if (w.tamalCounting === true) return;
+    w.tamalCounting = true;
+    document.addEventListener(
+      'click',
+      () => {
+        w.tamalTaps = (w.tamalTaps ?? 0) + 1;
+      },
+      true,
+    );
+  });
+}
+
+const taps = (page: Page) => page.evaluate(() => (window as Counted).tamalTaps ?? 0);
+
 test.describe('a delivery-app order at the counter (#1888)', () => {
   test('Rappi and its number name it, Cobrar opens on Rappi, the corte lists it apart', async ({
     page,
@@ -47,21 +68,22 @@ test.describe('a delivery-app order at the counter (#1888)', () => {
         .click();
       await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
 
-      // The name: the chip, the app's number, Guardar (2 taps and the digits)
-      let taps = 0;
+      // The name: the chip, the app's number, Guardar (2 taps and the digits), counted by the
+      // page itself (every click that reaches the document)
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
       const sheet = page.getByRole('dialog', { name: 'Nombre del pedido' });
+      await expect(sheet).toBeVisible();
+      await countTaps(page);
       await sheet
         .getByRole('group', { name: 'Apps de reparto' })
         .getByRole('button', { name: 'Rappi' })
         .click();
-      taps += 1;
       const number = sheet.getByRole('textbox', { name: 'Número del pedido en Rappi (opcional)' });
       await expect(number).toBeFocused();
       await page.keyboard.type('4821');
       await sheet.getByRole('button', { name: 'Guardar' }).click();
-      taps += 1;
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(await taps(page)).toBe(2);
       await expect(page.getByRole('heading', { name: 'Rappi 4821 · Venta rápida' })).toBeVisible();
 
       const menu = page.getByRole('region', { name: 'Menú', exact: true });
@@ -73,8 +95,8 @@ test.describe('a delivery-app order at the counter (#1888)', () => {
 
       // Cobrar opens on Rappi, with nothing to type and no cash received
       const ticket = page.getByRole('region', { name: 'Pedido', exact: true });
+      await countTaps(page);
       await openPay(page, ticket.getByRole('button', { name: /^Cobrar/ }));
-      taps += 1;
       const pay = page.getByRole('dialog', { name: 'Cobrar' });
       await expect(pay.getByRole('radio', { name: 'Rappi' })).toBeChecked();
       await expect(pay.getByRole('radio', { name: 'Efectivo' })).not.toBeChecked();
@@ -82,12 +104,13 @@ test.describe('a delivery-app order at the counter (#1888)', () => {
         'Lo paga la app. No entra efectivo al cajón.',
       );
       await expect(pay.getByTestId('change-preview')).toHaveCount(0);
+      // no tip on what the app pays
+      await expect(pay.getByRole('group', { name: 'Propina' })).toHaveCount(0);
       await pay.getByRole('button', { name: 'Cobrar $170.00' }).click();
-      taps += 1;
       const done = page.getByRole('dialog', { name: 'Cobrado' });
       await expect(done).toBeVisible();
-      // From the name to the payment: the chip, Guardar, Cobrar, Cobrar $170.00
-      expect(taps).toBeLessThanOrEqual(4);
+      // Charged in 2 taps: Cobrar, Cobrar $170.00
+      expect(await taps(page)).toBe(2);
       await done.getByRole('button', { name: 'Listo' }).click();
       // The bill closed: "Listo" is back on Mesas
       await expect(done).toHaveCount(0);

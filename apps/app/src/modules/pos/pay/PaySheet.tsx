@@ -24,7 +24,7 @@ import { orderTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
-import { appOfOrder, appReference, firstForm, pickApp } from './appPay';
+import { appOfOrder, appReference, firstForm, followName, pickApp } from './appPay';
 import { type Draft, type Form, readDraft, switchMethod, tipOf, totalDue } from './draft';
 import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
@@ -364,6 +364,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // #1888: an order named for a delivery app opens on that app, any other on Efectivo
   const [form, setForm] = useState<Form>(() => firstForm(order, check?.totals.due ?? 0));
   const app = appOfOrder(order);
+  const appRef = app === null ? null : appReference(order, app);
+  // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
+  // app's payment follows the new name, or the sheet goes back to Efectivo
+  useEffect(() => {
+    setForm((before) => followName(before, app, appRef));
+  }, [app, appRef]);
   useEffect(() => {
     let stopped = false;
     void localDb()
@@ -635,7 +641,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
                   name={`${formId}-method`}
                   checked={form.app === app}
                   onChange={() => {
-                    setForm((before) => pickApp(before, app, appReference(order, app)));
+                    setForm((before) => pickApp(before, app, appRef ?? app));
                     setError(null);
                   }}
                 />
@@ -742,73 +748,77 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
         </div>
 
-        <div className="pos-group pos-pay-tip pos-pay-lean" role="group" aria-label={T.tip}>
-          <div className="pos-label">
-            <span>{T.tip}</span>
-          </div>
-          <div className="pos-quick">
-            <button
-              type="button"
-              className="pos-chip"
-              aria-pressed={form.tip === 'none'}
-              onClick={() => {
-                set({ tip: 'none' });
-              }}
-            >
-              {T.noTip}
-            </button>
-            {presets.map((percent) => (
+        {/* #1888: an app's payment takes no tip: the app never pays one to the restaurant, and a
+            tip here would be drawer cash owed to the waiter. */}
+        {form.app === undefined && (
+          <div className="pos-group pos-pay-tip pos-pay-lean" role="group" aria-label={T.tip}>
+            <div className="pos-label">
+              <span>{T.tip}</span>
+            </div>
+            <div className="pos-quick">
               <button
-                key={percent}
                 type="button"
                 className="pos-chip"
-                aria-pressed={form.tip === percent}
+                aria-pressed={form.tip === 'none'}
                 onClick={() => {
-                  set({ tip: percent });
+                  set({ tip: 'none' });
                 }}
               >
-                {`${Number(percent)}%`}
-                <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
+                {T.noTip}
               </button>
-            ))}
-            <button
-              type="button"
-              className="pos-chip"
-              aria-pressed={form.tip === 'other'}
-              onClick={() => {
-                set({ tip: 'other' });
-              }}
-            >
-              {T.otherTip}
-            </button>
-          </div>
-          {/* #1610: a tip in the total is said in words before the cashier charges it. */}
-          {draft.ok && draft.input.tip > 0 && (
-            <p className="pos-pay-sum" data-testid="pay-sum">
-              {T.sumWithTip(
-                formatCentavos(draft.input.amount),
-                formatCentavos(draft.input.tip),
-                formatCentavos(draft.charged),
-              )}
-            </p>
-          )}
-          {form.tip === 'other' && (
-            <span className="pos-money">
-              <span aria-hidden="true">$</span>
-              <input
-                className="pos-input"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label={T.tipAmount}
-                value={form.tipText}
-                onChange={(event) => {
-                  set({ tipText: event.target.value });
+              {presets.map((percent) => (
+                <button
+                  key={percent}
+                  type="button"
+                  className="pos-chip"
+                  aria-pressed={form.tip === percent}
+                  onClick={() => {
+                    set({ tip: percent });
+                  }}
+                >
+                  {`${Number(percent)}%`}
+                  <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="pos-chip"
+                aria-pressed={form.tip === 'other'}
+                onClick={() => {
+                  set({ tip: 'other' });
                 }}
-              />
-            </span>
-          )}
-        </div>
+              >
+                {T.otherTip}
+              </button>
+            </div>
+            {/* #1610: a tip in the total is said in words before the cashier charges it. */}
+            {draft.ok && draft.input.tip > 0 && (
+              <p className="pos-pay-sum" data-testid="pay-sum">
+                {T.sumWithTip(
+                  formatCentavos(draft.input.amount),
+                  formatCentavos(draft.input.tip),
+                  formatCentavos(draft.charged),
+                )}
+              </p>
+            )}
+            {form.tip === 'other' && (
+              <span className="pos-money">
+                <span aria-hidden="true">$</span>
+                <input
+                  className="pos-input"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label={T.tipAmount}
+                  value={form.tipText}
+                  onChange={(event) => {
+                    set({ tipText: event.target.value });
+                  }}
+                />
+              </span>
+            )}
+          </div>
+        )}
 
         {form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">

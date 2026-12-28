@@ -111,7 +111,10 @@ export function readDraft(
   if (amount > check.due) return { ok: false, problem: 'amount_over' };
 
   let tip = 0;
-  if (form.tip === 'other') {
+  // #1888: a delivery app's payment carries no tip (the app pays none to the restaurant)
+  if (form.app !== undefined) {
+    tip = 0;
+  } else if (form.tip === 'other') {
     const typed = form.tipText.trim() === '' ? 0 : parsePesos(form.tipText);
     if (typed === null) return { ok: false, problem: 'tip_bad' };
     tip = typed;

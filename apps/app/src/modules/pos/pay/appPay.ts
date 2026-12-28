@@ -20,10 +20,23 @@ export function appReference(order: Pick<Order, 'name'>, app: string): string {
 
 /**
  * The app picked as the method: a non-cash "Otro" payment whose reference names the app, so no
- * cash is counted and the corte finds it. Its tip is "Otro"'s, as any other method's is its own.
+ * cash is counted and the corte finds it. No tip: the app pays the restaurant none, and an "Otro"
+ * tip would be drawer cash owed to the waiter (security review R1).
  */
 export function pickApp(form: Form, app: string, reference: string): Form {
-  return { ...switchMethod(form, 'other'), app, reference };
+  return { ...switchMethod(form, 'other'), app, reference, tip: 'none', tipText: '' };
+}
+
+/**
+ * The form after the order's name changed while the sheet was open (another tablet renamed it):
+ * an app's payment follows the new name (`app`, `reference`), or goes back to Efectivo when the
+ * name is no app's any more. A form on any other method is left as the cashier set it.
+ */
+export function followName(form: Form, app: string | null, reference: string | null): Form {
+  if (form.app === undefined) return form;
+  if (app === null || reference === null) return switchMethod(form, 'cash');
+  if (form.app === app && form.reference === reference) return form;
+  return pickApp(form, app, reference);
 }
 
 /**

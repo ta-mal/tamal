@@ -1,5 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { appOrderName, deliveryAppOf } from '../../../local/deliveryApps';
+import {
+  appNumberMax,
+  appNumberText,
+  appOrderName,
+  deliveryAppOf,
+} from '../../../local/deliveryApps';
 import { MAX_ORDER_NAME } from '../../../local/orderDocs';
 import { S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
@@ -26,7 +31,8 @@ function startOf(
 ): { app: string | null; rest: string } {
   const app = deliveryAppOf(name);
   if (name === null || app === null || !apps.includes(app)) return { app: null, rest: '' };
-  return { app, rest: name.trim().slice(app.length).trim() };
+  const spaced = name.normalize('NFKC').trim().replace(/\s+/g, ' ');
+  return { app, rest: appNumberText(app, spaced.slice(app.length).trim()) };
 }
 
 /**
@@ -85,13 +91,14 @@ export function NameSheet({ name, onSave, onClose, apps = [] }: Props) {
               className="pos-input"
               type="text"
               value={number}
-              maxLength={MAX_ORDER_NAME - app.length - 1}
+              maxLength={appNumberMax(app)}
               placeholder={T.appNumberPlaceholder}
               autoComplete="off"
               enterKeyHint="done"
               ref={numberField}
               onChange={(event) => {
-                setNumber(event.target.value);
+                // only what the app's payment reference keeps, so it carries the number
+                setNumber(appNumberText(app, event.target.value));
               }}
             />
           </div>

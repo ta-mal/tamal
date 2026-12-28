@@ -12,6 +12,8 @@ import { countedPayments, ordersTaken, shiftsById } from './shiftRules';
  * with the app's name; it is never cash, so it is in no expected cash. Counted like `by_method`:
  * the drawer's counted payments, none reversed, none of a QR in review (a QR is no "Otro").
  * One row per app that paid, in the order of `DELIVERY_APPS`.
+ * TODO: #1891 the same per-app rows in the server's corte (`ShiftReport`), so the owner checks
+ * each app's payout from the back office too.
  */
 export function deliveryAppTotals(input: LocalReportInput): DeliveryAppTotal[] {
   const { shift } = input;

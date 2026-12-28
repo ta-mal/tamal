@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
-import { appOfOrder, firstForm, pickApp } from './appPay';
+import { appOfOrder, firstForm, followName, pickApp } from './appPay';
 import { readDraft, switchMethod } from './draft';
 
 /**
@@ -66,6 +66,34 @@ describe('Cobrar on a delivery-app order (#1888)', () => {
       ok: true,
       input: { method: 'cash', amount: 2500 },
     });
+  });
+
+  it('an app payment carries no tip, even one picked on Otro before (security review R1)', () => {
+    const other = { ...switchMethod(firstForm(counter('Ana'), 2500), 'other'), tip: '15' };
+    const app = pickApp(other, 'Rappi', 'Rappi 4821');
+    expect(app).toMatchObject({ tip: 'none', tipText: '' });
+    expect(
+      readDraft({ ...app, tip: 'other', tipText: '50' }, { due: 2500, total: 2500 }),
+    ).toMatchObject({
+      ok: true,
+      input: { method: 'other', amount: 2500, tip: 0 },
+      charged: 2500,
+    });
+  });
+
+  it('a name changed on another tablet while Cobrar is open: the app follows it', () => {
+    const app = firstForm(counter('Rappi 4821'), 2500);
+    expect(followName(app, 'Rappi', 'Rappi 4821')).toBe(app);
+    expect(followName(app, 'Rappi', 'Rappi 99')).toMatchObject({
+      app: 'Rappi',
+      reference: 'Rappi 99',
+    });
+    const gone = followName(app, null, null);
+    expect(gone).toMatchObject({ method: 'cash', reference: '' });
+    expect(gone.app).toBeUndefined();
+    // a cashier who chose a method herself keeps it
+    const card = switchMethod(app, 'card');
+    expect(followName(card, 'Uber Eats', 'Uber Eats')).toBe(card);
   });
 
   it('Otro from the app asks what it is again; the app chip brings it back', () => {

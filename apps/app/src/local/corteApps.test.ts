@@ -78,8 +78,10 @@ describe('delivery-app payments in the corte (#1888)', () => {
     order(2, 'Rappi', [pay(2, 'other', 9000, 'Rappi')]),
     order(3, 'Uber Eats A7', [pay(3, 'other', 12000, 'Uber Eats A7')]),
     order(4, 'Ana', [pay(4, 'other', 5000, 'Vale 123')]),
+    // An "Otro" typed by hand as "didi" is no app's (spelled unlike the chip).
+    order(8, 'Didi', [pay(8, 'other', 1000, 'didi')]),
     // The guest of an app order paid cash at the counter after all: it is cash.
-    order(5, 'DiDi 77', [pay(5, 'cash', 4000)]),
+    order(5, 'DiDi Food 77', [pay(5, 'cash', 4000)]),
   ];
 
   it('groups the Otro payments of each app, apart from other Otro payments', () => {
@@ -95,7 +97,7 @@ describe('delivery-app payments in the corte (#1888)', () => {
     expect(report.expected_cash).toBe(54000);
     expect(report.by_method).toEqual([
       { method: 'cash', count: 1, amount: 4000, tips: 0 },
-      { method: 'other', count: 4, amount: 43000, tips: 0 },
+      { method: 'other', count: 5, amount: 44000, tips: 0 },
     ]);
   });
 
