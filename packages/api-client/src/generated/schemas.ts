@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.190.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.202.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -4001,6 +4001,8 @@ export type SalesGroupBy =
 export interface SalesRow {
   /** Centavos, >= 0. */
   discounts: Centavos;
+  /** Since v0.202.0 (#1859, proposed, recommended default "mas-vendido"): only on the `total` of `group_by` `item` worked out from the POS bills: what dish refunds gave back of those bills' dishes (each refund the rule accepts, at the rule's amount; `tamal_pos_core.dish_refund`). A refunded unit is out of its row's `units` and its money out of the row's `net_sales`, while the total's `net_sales` keeps the sale (the corte's), so the rows' `net_sales` plus this make the total's. Null elsewhere. */
+  dish_refunds?: Centavos | null;
   key: string;
   label: string;
   /** Centavos, >= 0. */

@@ -1,0 +1,132 @@
+"""#1859 (proposed, recommended default "mas-vendido"; waiter loop r59): a business day's dishes,
+for "Lo más vendido hoy" on a manager's "Ventas de hoy" (`GET /v1/reports/sales`, `group_by`
+`item`).
+
+A dish's units are the ones paid for on the day's closed bills: a voided dish, the units a
+courtesy freed and the units a dish refund gave back are out, as the corte counts them. Its money
+is what those units sold for (`amounts.net`, less what a refund gave back). The rows add up to the
+day's "Vendido" less the dish refunds, which the total names (`dish_refunds`), to the centavo.
+Most units first, then the most money. Fixed clocks: `at(seconds)` from 14:00 (UTC-6) on
+2026-12-01.
+"""
+
+import datetime as dt
+from decimal import Decimal as D
+from typing import Any
+from uuid import UUID
+
+from pos_documents import ITEMS, T0, at, edit, event, line, order, payment, uid, void
+
+from tamal_contracts import pos as p
+from tamal_contracts.finance import SalesGroupBy, SalesRow
+from tamal_pos_core.day_sales import day_sales
+from tamal_pos_core.dish_refund import refund_amount
+
+ZONE = "America/Mexico_City"
+DAY = T0.date()
+MANAGER = UUID(int=13)
+
+
+def _closed(n: int, lines: list[p.OrderLine], *, t: float = 30, day: dt.date = DAY,
+            **header: Any) -> p.Order:  # fmt: skip
+    """Bill `n` with `lines`, paid whole by card at `t` and closed then."""
+    base: dict[str, Any] = {"id": uid(9, n), "folio": f"A-{n:04d}", "business_date": day}
+    doc = order(lines, **(base | header))
+    pay = payment(n, doc.totals.total, t=t)
+    return edit(
+        doc, t, payments=[pay], status=p.OrderStatus.closed, closed_at=at(t),
+        events=[event(n, "closed", t=t)],
+    )  # fmt: skip
+
+
+def _items(orders: list[p.Order], day: dt.date = DAY) -> tuple[list[SalesRow], SalesRow]:
+    return day_sales(orders, group_by=SalesGroupBy.item, start=day, end=day, timezone=ZONE)
+
+
+def _refund(doc: p.Order, n: int, items: list[tuple[UUID, str]], *, amount: int | None = None,
+            t: float = 60) -> p.Order:  # fmt: skip
+    """`doc` with a dish refund of `items` on its first payment (the rule's amount, or `amount`)."""
+    asked = [(line_id, D(qty)) for line_id, qty in items]
+    worth = refund_amount(doc, asked)
+    assert worth is not None
+    data = p.DishRefundData(
+        payment_id=doc.payments[0].id, shift_id=doc.payments[0].shift_id,
+        items=[p.RefundItem(line_id=line_id, qty=qty) for line_id, qty in asked],
+        amount=worth if amount is None else amount, tip=0, cycle=doc.reopen_count,
+    ).model_dump(mode="json")  # fmt: skip
+    ev = event(100 + n, "dish_refunded", t=t, authorized_by=MANAGER)
+    return doc.model_copy(update={"events": [*doc.events, ev.model_copy(update={"data": data})]})
+
+
+def _courtesy(units: int | None) -> p.Discount:
+    return p.Discount(kind=p.DiscountKind.courtesy, qty=units, reason_code="cortesia",
+                      at=at(10), by=MANAGER)  # fmt: skip
+
+
+def test_most_units_first_then_the_most_money_and_the_rows_add_up_to_the_day() -> None:
+    bills = [
+        _closed(1, [line(1, 1000, "3", item=0), line(2, 2000, "2", item=1)]),
+        _closed(2, [line(3, 2000, "1", item=1), line(4, 500, "5", item=2)]),
+        _closed(3, [line(5, 9000, "1", item=3)]),
+    ]
+    rows, total = _items(bills)
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [
+        (str(ITEMS[2]), D("5"), 2500),
+        (str(ITEMS[1]), D("3"), 6000),  # 3 units like ITEMS[0], more money
+        (str(ITEMS[0]), D("3"), 3000),
+        (str(ITEMS[3]), D("1"), 9000),
+    ]
+    assert [r.label for r in rows] == ["Item 2", "Item 1", "Item 0", "Item 3"]
+    assert total.net_sales == sum(o.totals.total for o in bills) == sum(r.net_sales for r in rows)
+    assert total.dish_refunds == 0
+    by_hour, hour_total = day_sales(
+        bills, group_by=SalesGroupBy.hour, start=DAY, end=DAY, timezone=ZONE
+    )
+    assert by_hour and total.net_sales == hour_total.net_sales
+    assert total.tickets == hour_total.tickets == 3
+
+
+def test_a_refunded_unit_is_out_of_units_and_money_and_the_total_names_what_went_back() -> None:
+    coca, quesadilla = uid(2, 1), uid(2, 2)
+    bill = _closed(1, [line(1, 3000, "2", item=1), line(2, 4800, "2", item=2)])
+    refunded = _refund(bill, 1, [(coca, "1")])
+    rows, total = _items([refunded])
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [
+        (str(ITEMS[2]), D("2"), 9600),
+        (str(ITEMS[1]), D("1"), 3000),
+    ]
+    # the sale stays where it was ("Vendido", the corte's net sales): the total says what went back
+    assert total.net_sales == bill.totals.total == 15600
+    assert total.dish_refunds == 3000
+    assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales
+    # a refund whose amount is not the rule's went over: the money went, the dish is not taken
+    over = _refund(bill, 2, [(quesadilla, "1")], amount=1)
+    rows, total = _items([over])
+    assert [(r.key, r.units) for r in rows] == [(str(ITEMS[2]), D("2")), (str(ITEMS[1]), D("2"))]
+    assert total.dish_refunds == 0
+
+
+def test_voided_courtesy_and_open_units_are_out() -> None:
+    voided = line(1, 5000, "1", item=0).model_copy(update={"void": void(5)})
+    half_free = line(2, 4000, "2", item=1).model_copy(update={"discount": _courtesy(1)})
+    all_free = line(3, 7000, "1", item=2).model_copy(update={"discount": _courtesy(None)})
+    bill = _closed(1, [voided, half_free, all_free, line(4, 1000, "1", item=3)])
+    still_open = order([line(5, 1000, "4", item=3)], id=uid(9, 2), folio="A-0002")
+    rows, total = _items([bill, still_open])
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [
+        (str(ITEMS[1]), D("1"), 4000),  # 2 at $40.00, 1 of them free
+        (str(ITEMS[3]), D("1"), 1000),
+    ]
+    assert total.net_sales == bill.totals.total == 5000
+    assert sum(r.net_sales for r in rows) == total.net_sales
+
+
+def test_a_sale_before_the_cutoff_counts_toward_the_day_before() -> None:
+    """The server dated a bill closed at 1 a.m. by the 05:00 cutoff: it is yesterday's."""
+    yesterday = DAY - dt.timedelta(days=1)
+    late = _closed(1, [line(1, 2500, "2", item=4)], t=-13 * 3600, day=yesterday)  # 01:00
+    today = _closed(2, [line(2, 1500, "1", item=5)], t=60)
+    rows, _ = _items([late, today], yesterday)
+    assert [(r.key, r.units) for r in rows] == [(str(ITEMS[4]), D("2"))]
+    rows, _ = _items([late, today])
+    assert [(r.key, r.units) for r in rows] == [(str(ITEMS[5]), D("1"))]

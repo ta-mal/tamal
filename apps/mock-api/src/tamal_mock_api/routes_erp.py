@@ -1064,14 +1064,19 @@ def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> 
     '"ventas-hoy"): `start` and `end` go together, or neither: then the days are the '
     "location's business day now (the server's clock, the location's time zone and "
     "`business_day_cutoff`, the corte's boundary), and the answer's `start` and `end` name it. "
-    "For `hour` and `staff`, a caller who can see more than one location names one "
+    "For `hour`, `staff` and `item`, a caller who can see more than one location names one "
     "(`location_id`, else `422`). `group_by` "
-    "`hour` and `staff` are worked out from the POS bills of those business days "
+    "`hour`, `staff` and `item` are worked out from the POS bills of those business days "
     "(`tamal_pos_core.day_sales`): a closed bill's total (no tip) is a sale, `hour` keys each "
     "by the local hour it closed (`2026-12-27T23:00`, label `23:00`), `staff` by the waiter "
     "who held the table at each payment (key the person's id, label the name), with `tickets` "
-    "the bills each one closed and `tips` each one's tips. Rows carry no voids; the total "
-    "does, and on a day one shift sold the total is its corte's.",
+    "the bills each one closed and `tips` each one's tips. Since v0.202.0 (#1859, proposed, "
+    'recommended default "mas-vendido"), `item` keys each dish by its menu item (label the '
+    "name its latest line was sold under), `units` the units paid for (voided, courtesy and "
+    "refunded units out) and `net_sales` what they sold for, most units first, then the most "
+    "money; the total's `dish_refunds` is what dish refunds gave back of those bills, so the "
+    "rows' `net_sales` plus it make the total's. Rows carry no voids; the total does, and on "
+    "a day one shift sold the total is its corte's.",
     responses={
         404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
         422: {"model": ErrorResponse, "description": "`validation_error`."},

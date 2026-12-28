@@ -2744,6 +2744,10 @@ export const S = {
     close: 'Cerrar',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
+    // #1859 (proposed, "mas-vendido"; waiter loop r59): Reportes on a PIN tablet is no dead end
+    reportsOnTablet: 'Reportes completos: en Tamal web (próximamente).',
+    reportsToday: 'Lo vendido hoy, por hora, por mesero y por platillo, está en Ventas de hoy.',
+    reportsOpenToday: 'Ver Ventas de hoy',
     sectionsOf: (module: string) => `Secciones de ${module}`,
     loadFailedTitle: 'No se pudo cargar esta sección',
     loadFailedBody: 'Revisa tu conexión e intenta de nuevo.',
