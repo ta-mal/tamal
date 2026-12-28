@@ -34,8 +34,9 @@ export function TopDishes({ view }: { view: DishesView | null }) {
       {view === null ? (
         <p className="today-note">{T.dishesFailed}</p>
       ) : view.all.length === 0 ? (
+        // every dish sold so far given back: "Vendido" is not zero, so say why the list is
         <p className="today-note" data-testid="today-no-dishes">
-          {T.noDishes}
+          {view.refunds > 0 ? T.refundsOut(formatCentavos(view.refunds)) : T.noDishes}
         </p>
       ) : (
         <>

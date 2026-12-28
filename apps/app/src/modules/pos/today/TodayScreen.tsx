@@ -54,18 +54,19 @@ export function TodayScreen() {
       Promise.all([
         api.call('getSalesReport', query('hour')),
         api.call('getSalesReport', query('staff')),
-        // #1859: the dishes alone failing (an older server refuses `item`) keeps the rest
-        api.call('getSalesReport', query('item')).then(dishesView, () => undefined),
+        // #1859: the dishes alone failing (an older server refuses `item`) keeps the rest, and
+        // says so in their block rather than showing an older answer under a fresh total
+        api.call('getSalesReport', query('item')).then(dishesView, () => null),
       ]).then(
         ([byHour, byStaff, byItem]) => {
           if (stopped) return;
-          setShown((before) => ({
+          setShown({
             view: todayView(byHour, byStaff),
-            dishes: byItem ?? before.dishes,
+            dishes: byItem,
             at: new Date().toISOString(),
             failed: false,
             refused: false,
-          }));
+          });
         },
         (failure: unknown) => {
           if (stopped) return;

@@ -73,7 +73,7 @@ def test_a_manager_reads_the_day_s_dishes_and_they_add_up_to_the_total(
 
 def test_a_waiter_or_a_cashier_is_refused_the_dishes(rig: Rig, db_url: str) -> None:
     with pin_rig(rig, db_url) as pins:
-        for role in ("waiter", "cashier"):
+        for role in ("waiter", "cashier", "kitchen"):
             person = pins.rig.person(role)
             seal_pins(pins.rig)
             token = pins.staff_token(pins.session(who=person))

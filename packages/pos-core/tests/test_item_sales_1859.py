@@ -29,12 +29,13 @@ MANAGER = UUID(int=13)
 
 def _closed(n: int, lines: list[p.OrderLine], *, t: float = 30, day: dt.date = DAY,
             **header: Any) -> p.Order:  # fmt: skip
-    """Bill `n` with `lines`, paid whole by card at `t` and closed then."""
+    """Bill `n` with `lines`, paid whole by card at `t` (nothing to pay: no payment) and closed
+    then."""
     base: dict[str, Any] = {"id": uid(9, n), "folio": f"A-{n:04d}", "business_date": day}
     doc = order(lines, **(base | header))
-    pay = payment(n, doc.totals.total, t=t)
+    pays = [payment(n, doc.totals.total, t=t)] if doc.totals.total > 0 else []
     return edit(
-        doc, t, payments=[pay], status=p.OrderStatus.closed, closed_at=at(t),
+        doc, t, payments=pays, status=p.OrderStatus.closed, closed_at=at(t),
         events=[event(n, "closed", t=t)],
     )  # fmt: skip
 
@@ -119,6 +120,24 @@ def test_voided_courtesy_and_open_units_are_out() -> None:
     ]
     assert total.net_sales == bill.totals.total == 5000
     assert sum(r.net_sales for r in rows) == total.net_sales
+
+
+def test_a_courtesy_bill_a_refund_after_a_courtesy_and_a_replaced_line() -> None:
+    """A bill a courtesy freed whole sells no unit; 3 at $10.00 with 1 free and 1 given back
+    leave 1 unit and $10.00; a dish replaced before it was sent counts only as its replacement."""
+    free_bill = _closed(1, [line(1, 5000, "2", item=0)], discount=_courtesy(None))
+    three = line(2, 1000, "3", item=1).model_copy(update={"discount": _courtesy(1)})
+    first = line(3, 2000, "1", item=2)
+    second = line(4, 2000, "2", item=2, t=5).model_copy(update={"replaces_line_id": first.id})
+    bill = _refund(_closed(2, [three, first, second]), 1, [(three.id, "1")])
+    rows, total = _items([free_bill, bill])
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [
+        (str(ITEMS[2]), D("2"), 4000),
+        (str(ITEMS[1]), D("1"), 1000),
+    ]
+    assert total.dish_refunds == 1000
+    assert total.net_sales == free_bill.totals.total + bill.totals.total == 6000
+    assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales
 
 
 def test_a_sale_before_the_cutoff_counts_toward_the_day_before() -> None:
