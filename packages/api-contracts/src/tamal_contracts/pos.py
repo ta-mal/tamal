@@ -1609,7 +1609,7 @@ class CourtesyItem(Model):
     folio: str
     table_label: Text | None = Field(
         default=None,
-        description="Since v0.209.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
+        description="Since v0.213.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
         "or none.",
     )
     line_id: UUID
@@ -1628,7 +1628,7 @@ class CourtesyItem(Model):
 
 
 class DiscountItem(Model):
-    """One discount of a shift's sales that is not a dish's courtesy (since v0.209.0, #1800,
+    """One discount of a shift's sales that is not a dish's courtesy (since v0.213.0, #1800,
     proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
     a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
     the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
@@ -1661,7 +1661,7 @@ class DiscountItem(Model):
 
 
 class ReasonTotal(Model):
-    """Since v0.209.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
+    """Since v0.213.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
     shift's sales gave, and what they took off, every one counted, listed or not."""
 
     reason_code: Code
@@ -1863,6 +1863,30 @@ class MovedSale(Model):
     )
 
 
+class OpenOrder(Model):
+    """Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+    shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+    the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+    `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+    and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+    open. So a closed shift's list does not change when a later shift closes the table. Its sale
+    counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+    of the money."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    opened_at: AwareDatetime
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(
+        description="The `amount` of every payment of the order, in any shift, live at the cut: "
+        "taken by then and not reversed by then. While the shift is open, every live payment."
+    )
+    due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
@@ -1933,25 +1957,25 @@ class ShiftReport(Model):
     discount_items: list[DiscountItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.209.0 (#1800, proposed): each discount of this shift's closed "
+        description="Since v0.213.0 (#1800, proposed): each discount of this shift's closed "
         "tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; "
         "the whole bill's first). At most 50: the biggest `amount` first, then the earliest, "
         "listed in `at` order; `discount_items_omitted` counts the rest.",
     )
     discount_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.209.0 (#1800): how many discounts beyond the 50 listed are left "
+        description="Since v0.213.0 (#1800): how many discounts beyond the 50 listed are left "
         "out of `discount_items`.",
     )
     discount_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.209.0 (#1800, proposed): every row of `discount_items`, listed "
+        description="Since v0.213.0 (#1800, proposed): every row of `discount_items`, listed "
         "or not, summed by reason, the biggest first (then the code). With `courtesies` they "
         "add up to `discounts`.",
     )
     courtesy_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.209.0 (#1800, proposed): every courtesy that `courtesies` "
+        description="Since v0.213.0 (#1800, proposed): every courtesy that `courtesies` "
         "counts, listed or not, summed by reason, the biggest first (then the code). They add "
         "up to `courtesies`.",
     )
@@ -2258,4 +2282,27 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
         "left out of `hand_ins`.",
+    )
+    paid_on_open_orders: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
+        "order was open at the corte's cut (`OpenOrder`): a table paid in part, "
+        'by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the '
+        'rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes".',
+    )
+    open_orders: list[OpenOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.205.0 (#1822, proposed): the location's orders open at the "
+        "corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, "
+        "the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
+    )
+    open_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): how many such orders, listed or not.",
+    )
+    open_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
+        "what is still to charge. In no sum of the money.",
     )

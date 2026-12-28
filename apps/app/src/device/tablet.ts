@@ -127,9 +127,13 @@ export class Tablet {
     await exclusive('staff', () => this.kv.delete('staff'));
   }
 
-  // TODO: #1768 check it is the same pairing (location) the download was asked for
-  private async isPaired(): Promise<boolean> {
-    return isPaired(await this.kv.get('paired'));
+  /**
+   * Paired, and (#1768) to the location a download or pull was asked for: one on its way while the
+   * tablet was un-paired and paired to another location never saves the old location's staff.
+   */
+  private async isPairedTo(locationId: string): Promise<boolean> {
+    const paired: unknown = await this.kv.get('paired');
+    return isPaired(paired) && paired.location.id === locationId;
   }
 
   async unpairedReason(): Promise<UnpairedReason | null> {
@@ -154,11 +158,12 @@ export class Tablet {
   /**
    * #1764: a download's whole list, taken at `at` by the server's clock, unless the list kept
    * is newer (a pull merged after that download was made). True when the list changed. Under
-   * one lock every tab shares, as `mergeStaff`; nothing once the tablet is no longer paired.
+   * one lock every tab shares, as `mergeStaff`; nothing once the tablet is no longer paired to
+   * `locationId`, the location it was asked for.
    */
-  async replaceStaff(staff: PosStaff[], at: string): Promise<boolean> {
+  async replaceStaff(staff: PosStaff[], at: string, locationId: string): Promise<boolean> {
     return exclusive('staff', async () => {
-      if (!(await this.isPaired())) return false;
+      if (!(await this.isPairedTo(locationId))) return false;
       const kept = await this.loadStaff();
       if (kept !== null && isOlder(at, kept.savedAt)) return false;
       await this.saveStaff(staff, at);
@@ -169,12 +174,19 @@ export class Tablet {
   /**
    * #1764: what a pull answered at `at` (the server's clock) about the staff, merged into the
    * list kept, by id (`mergeStaff`). Nothing when the tablet has no list yet (its download
-   * brings the whole of it) or the list kept is newer. True when the list changed.
+   * brings the whole of it), the list kept is newer, or the tablet is no longer paired to
+   * `locationId`, the location the pull was asked for. True when the list changed.
    */
-  async mergeStaff(upserts: PosStaff[], deletedIds: string[], at: string): Promise<boolean> {
+  async mergeStaff(
+    upserts: PosStaff[],
+    deletedIds: string[],
+    at: string,
+    locationId: string,
+  ): Promise<boolean> {
     return exclusive('staff', async () => {
       const kept = await this.loadStaff();
-      if (kept === null || isOlder(at, kept.savedAt) || !(await this.isPaired())) return false;
+      if (kept === null || isOlder(at, kept.savedAt)) return false;
+      if (!(await this.isPairedTo(locationId))) return false;
       const staff = mergeStaff(kept.staff, upserts, deletedIds);
       const changed = JSON.stringify(kept.staff) !== JSON.stringify(staff);
       if (changed || at !== kept.savedAt) await this.saveStaff(staff, at);
