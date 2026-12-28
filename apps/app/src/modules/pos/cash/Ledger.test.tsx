@@ -179,4 +179,75 @@ describe('Caja’s list of movements (#1513)', () => {
             : '';
     expect(rows.map(label)).toEqual(['refused', 'elsewhere', 'elsewhere', '', 'payout']);
   });
+
+  it("reads each row's time as Caja's clock gives it: the server's, dated off today (#1776)", () => {
+    const [yesterday, today] = [receipt(1), { ...receipt(2), created_at: '2026-12-27T14:00:00Z' }];
+    // Caja's clock (`stampOnServer`): what the tablet stamped, on the server's clock and zone
+    const stamps: Record<string, { date: string | null; time: string }> = {
+      [yesterday.created_at]: { date: 'sáb 26 dic', time: '11:21 a. m.' },
+      [today.created_at]: { date: null, time: '08:05 a. m.' },
+    };
+    const html = renderToStaticMarkup(
+      <Ledger
+        desk={{
+          movements: [yesterday, today],
+          receivedTwice: new Set(),
+          refused: new Set(),
+          staffNames: new Map(),
+        }}
+        labelOf={(code) => code}
+        onCorrect={() => undefined}
+        onRemoveTwice={() => Promise.resolve()}
+        stampOf={(iso) => stamps[iso] ?? null}
+      />,
+    );
+    const times = [
+      ...html.matchAll(/<span class="cash-time">(.*?)<\/span><span class="cash-what">/g),
+    ];
+    expect(times.map((m) => m[1])).toEqual([
+      '<span class="cash-date">sáb 26 dic</span> 11:21 a. m.',
+      '08:05 a. m.',
+    ]);
+  });
+});
+
+describe('Caja lists the change corrections of the drawer (#1810)', () => {
+  const desk = (changeFixes: { eventId: string; difference: number }[]) => ({
+    movements: [],
+    receivedTwice: new Set<string>(),
+    refused: new Set<string>(),
+    staffNames: new Map<string, string>(),
+    changeFixes: changeFixes.map((f) => ({
+      ...f,
+      orderId: '00000000-0000-4000-8000-000000000005',
+      folio: 'C-0001',
+      at: '2026-12-13T18:00:00Z',
+    })),
+  });
+  const html = (changeFixes: { eventId: string; difference: number }[]) =>
+    renderToStaticMarkup(
+      <Ledger
+        desk={desk(changeFixes)}
+        labelOf={(code) => code}
+        onCorrect={() => undefined}
+        onRemoveTwice={() => Promise.resolve()}
+      />,
+    );
+
+  it('shows each one as a row with its folio and what it moved, and no "Corregir"', () => {
+    const out = html([
+      { eventId: 'e1', difference: 5000 },
+      { eventId: 'e2', difference: -1000 },
+    ]);
+    const rows = out.split('data-testid="cash-fix-row"').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Cambio corregido · C-0001 · +$50.00');
+    expect(rows[1]).toContain('Cambio corregido · C-0001 · -$10.00');
+    expect(out).not.toContain(S.pos.cash.correct);
+    expect(out).not.toContain(S.pos.cash.noMovements);
+  });
+
+  it('says there is nothing yet when there is no movement and no correction', () => {
+    expect(html([])).toContain(S.pos.cash.noMovements);
+  });
 });
