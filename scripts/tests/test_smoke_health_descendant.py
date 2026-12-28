@@ -115,6 +115,21 @@ def test_the_wait_fails_when_the_deployed_least_app_is_below_the_counted_one(
     assert smoke_health.main(["https://x", "--commit", "abc123", "--timeout", "5"]) == code
 
 
+def test_the_wait_retries_a_least_app_it_could_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    least = smoke_health.expected_version(kind="min_app")
+    reads = iter([None, "None", least])
+
+    def fake(_url: str, path: str, field: str) -> str | None:
+        if field == "min_app_version":
+            return next(reads)
+        return "abc123" if path == "/health" else smoke_health.expected_version()
+
+    monkeypatch.setattr(smoke_health, "_get", fake)
+    monkeypatch.setattr("smoke_health.time.sleep", lambda _s: None)
+
+    assert smoke_health.main(["https://x", "--commit", "abc123", "--timeout", "30"]) == 0
+
+
 def test_this_checkouts_version_is_counted_from_its_folder(tmp_path: Path) -> None:
     changes = tmp_path / "changes"
     (changes / "contract").mkdir(parents=True)

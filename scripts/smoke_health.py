@@ -57,7 +57,7 @@ def _get(base_url: str, path: str, field: str) -> str | None:
     try:
         with urllib.request.urlopen(f"{base_url.rstrip('/')}{path}", timeout=30) as resp:
             return str(json.load(resp).get(field))
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):  # AttributeError: JSON that is no object
         return None
 
 
@@ -115,18 +115,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=480, help="seconds")
     args = parser.parse_args(argv)
     want = expected_version()
+    least = expected_version(kind="min_app")
     deadline = time.monotonic() + args.timeout
     seen = "no answer"
     while time.monotonic() < deadline:
         ok, seen = live(args.base_url, args.commit, want)
         if ok:
-            least = expected_version(kind="min_app")
             seen_least = _get(args.base_url, "/v1/health", "min_app_version")
-            if not least_app_holds(seen_least, least):
+            if least_app_holds(seen_least, least):
+                print(f"live: {seen}, min_app_version {seen_least}")
+                return 0
+            if seen_least not in (None, "None"):  # an answer, and too low: no retry helps
                 print(f"live: {seen}, but min_app_version {seen_least} is below {least}")
                 return 1
-            print(f"live: {seen}, min_app_version {seen_least}")
-            return 0
+            seen += ", min_app_version not read yet"
         time.sleep(15)
     print(f"not live after {args.timeout} s: want {args.commit}, api_version {want}; saw {seen}")
     return 1

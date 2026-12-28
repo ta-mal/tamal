@@ -26,7 +26,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 MIGRATIONS_DIR = "supabase/migrations"
 CONTRACT_DIR = "packages/api-contracts"
@@ -101,10 +101,19 @@ def _note_place(path: str) -> tuple[str, str] | None:
     return kind, name
 
 
-def check_notes(changed: Sequence[str], added: Sequence[str], removed: Sequence[str]) -> list[str]:
+def check_notes(
+    changed: Sequence[str],
+    added: Sequence[str],
+    removed: Sequence[str],
+    irregular: Collection[str] = (),
+) -> list[str]:
     """Error messages for the PR's notes. `added` and `removed` are the paths under CHANGES_DIR
-    the PR added or deleted since it branched (a rename is both)."""
+    the PR added or deleted since it branched (a rename is both); `irregular` are the paths there
+    that are no plain file on the PR (a symlink, a submodule), which the package does not count."""
     errors: list[str] = []
+    for path in sorted(set(added) & set(irregular)):
+        errors.append(f"{path} is a link or a submodule, not a plain file, so it does not count.")
+    added = [path for path in added if path not in irregular]
     for path in sorted(removed):
         place = _note_place(path)
         if path == BASES_FILE or (place is not None and is_note(place[1])):
@@ -212,6 +221,16 @@ def lines(output: str) -> list[str]:
     return [line for line in output.split("\0") if line]
 
 
+def irregular_paths(ref: str, folder: str) -> set[str]:
+    """Paths under `folder` at `ref` that are no plain file (mode 100644 or 100755)."""
+    found: set[str] = set()
+    for entry in lines(git("ls-tree", "-z", "-r", "--full-tree", ref, "--", folder)):
+        meta, _, path = entry.partition("\t")
+        if meta.split(" ", 1)[0] not in ("100644", "100755"):
+            found.add(path)
+    return found
+
+
 def counted_versions(ref: str) -> dict[str, str]:
     """The versions `ref` counts from its notes (bases plus notes), for the switch check."""
     text = show(ref, BASES_FILE)
@@ -297,6 +316,7 @@ def run(base: str) -> list[str]:
         added=_diff(base, f"{CHANGES_DIR}/", only="A"),
         # T: a note turned into a symlink (or the like) no longer counts as a file.
         removed=_diff(base, f"{CHANGES_DIR}/", only="DT"),
+        irregular=irregular_paths("HEAD", f"{CHANGES_DIR}/"),
     )
     return errors + check_bases(show("HEAD", BASES_FILE), base_bases)
 

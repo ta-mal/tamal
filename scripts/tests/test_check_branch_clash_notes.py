@@ -127,6 +127,18 @@ def test_git_a_note_turned_into_a_symlink_fails(
     assert "TM-1.md" in out
 
 
+def test_git_a_note_added_as_a_symlink_does_not_count(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The package counts plain files only, so a linked "note" would leave the version where it was.
+    write(repo, CONTRACT_SRC, "x = 2\n")
+    (repo / CONTRACT_NOTES / "TM-1.md").symlink_to("nowhere")
+    commit_all(repo, "pr adds a linked note")
+    code, out = run_main(repo, capsys)
+    assert code == 1
+    assert "not a plain file" in out and "changes/contract/TM-<n>.md" in out
+
+
 def test_git_editing_an_existing_note_is_not_a_new_one(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
