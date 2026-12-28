@@ -205,14 +205,14 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
   });
 
-  // #1824 (proposed, recommended default "revertido-no-se-entrega"): an app from before 0.34.0
+  // #1824 (proposed, recommended default "revertido-no-se-entrega"): an app from before 0.35.0
   // reads a waiter's cash at the table reversed by a cashier on the register as paid from the
   // drawer and still hers: Caja's "Por entregar" and her Mi turno ask her for it, "Recibir"
   // records it as cash in, and the drawer's "Debía haber" differs from the server's corte.
-  // 0.34.0 is the first that owes nothing for it (0.31.0, 0.32.0 and 0.33.0 are open PRs #1783's,
-  // #1814's and #1821's).
-  it('is 0.34.0 or newer, so a reverted cash payment is never cash a waiter owes the drawer', () => {
-    expect(atLeast(least ?? '0', '0.34.0')).toBe(true);
+  // 0.35.0 is the first that owes nothing for it (0.31.0 to 0.34.0 are open PRs #1783's,
+  // #1814's, #1841's and #1821's).
+  it('is 0.35.0 or newer, so a reverted cash payment is never cash a waiter owes the drawer', () => {
+    expect(atLeast(least ?? '0', '0.35.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {
