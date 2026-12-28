@@ -46,6 +46,7 @@ import { DiscountSheet } from './DiscountSheet';
 import { orderBase, totalWith } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { RefundSheet } from './RefundSheet';
+import { WholeRefundSheet } from './WholeRefundSheet';
 import { standingFixOf } from '../../../local/changeFix';
 import { FixChangeSheet } from './FixChangeSheet';
 import { useNow } from '../floor/FloorScreen';
@@ -193,6 +194,7 @@ export function OrderScreen({
   const [reopening, setReopening] = useState(false);
   // #1679: "Devolver un platillo" open on a closed account
   const [refundingDish, setRefundingDish] = useState(false);
+  const [refundingWhole, setRefundingWhole] = useState(false);
   // #1810: "Corregir cambio" open on a cash payment of a closed account
   const [fixingChange, setFixingChange] = useState<Payment | null>(null);
   const [transferring, setTransferring] = useState(false);
@@ -609,6 +611,7 @@ export function OrderScreen({
       discounting !== null ||
       reopening ||
       refundingDish ||
+      refundingWhole ||
       fixingChange !== null ||
       transferring ||
       naming ||
@@ -1054,6 +1057,10 @@ export function OrderScreen({
                       onRefund: () => {
                         setRefundingDish(true);
                       },
+                      // #1851: "Devolver toda la cuenta"
+                      onRefundWhole: () => {
+                        setRefundingWhole(true);
+                      },
                       onFixChange: setFixingChange,
                     })}
                 onReopen={() => {
@@ -1086,6 +1093,19 @@ export function OrderScreen({
             onConfirm={async (input) => {
               if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
               await commands.refundDish(order.id, input);
+            }}
+          />
+        )}
+        {refundingWhole && order !== null && pos !== null && (
+          <WholeRefundSheet
+            order={order}
+            authority={pos.authority}
+            onClose={() => {
+              setRefundingWhole(false);
+            }}
+            onConfirm={async (input) => {
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+              await commands.refundWholeBill(order.id, input);
             }}
           />
         )}
