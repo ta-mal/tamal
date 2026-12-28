@@ -1,0 +1,136 @@
+{
+  "about": "#1806 (proposed, recommended default \"propina-quien-cobra\"; waiter loop r45): a tip belongs to whoever holds the table when the guest pays; a tip paid before a hand-over stays with the earlier waiter. Read by packages/pos-core/tests/test_hand_over_tips_1806.py (the server: every order of arrival of the devices' pushes through merge_order, then waiter_at and the sales report's tips by waiter) and apps/app/src/local/handOverTips.vectors.test.ts (the tablet: waiterAt in every order of the events, then Mi turno's tips and its list of tables she no longer serves). A person is UUID(int=n) in canonical form; t is seconds after the order opened. Each order is Ana's table, opened by her at second 0 with a $100.00 dish. `payments`: [order, n, t, amount, tip] in centavos, ids unique across the case. `moves`: [order, n, t, from, to, by], each a `waiter_changed` with its own id (a bulk hand-over writes one per order). `unproven`: the moves the server marks (stored, never refused). `expect.waiter_at`: whose each payment's tip is. `expect.tips`: each person's tips (nobody else has any). `expect.handed`: per person, the orders she held and handed on that someone else holds now, with who (Mi turno's \"propina: Pepe\").",
+  "people": { "laura": 13, "ana": 15, "beto": 16, "carla": 17, "pepe": 18 },
+  "cases": [
+    {
+      "name": "Cambiar mesero on one table: the tip paid before stays Ana's, the one after is Pepe's",
+      "orders": [1],
+      "devices": [
+        { "device": 1, "payments": [], "moves": [[1, 1, 100, "ana", "pepe", "laura"]] },
+        { "device": 2, "payments": [[1, 1, 60, 5000, 500]], "moves": [] },
+        { "device": 3, "payments": [[1, 2, 200, 5000, 1950]], "moves": [] }
+      ],
+      "unproven": [],
+      "expect": {
+        "waiter_at": [[1, "ana"], [2, "pepe"]],
+        "tips": { "ana": 500, "pepe": 1950 },
+        "handed": { "ana": [[1, "pepe"]], "pepe": [] }
+      }
+    },
+    {
+      "name": "a payment at the very second of the hand-over is the new waiter's",
+      "orders": [1],
+      "devices": [
+        { "device": 1, "payments": [], "moves": [[1, 1, 100, "ana", "pepe", "laura"]] },
+        { "device": 3, "payments": [[1, 1, 100, 10000, 1500]], "moves": [] }
+      ],
+      "unproven": [],
+      "expect": {
+        "waiter_at": [[1, "pepe"]],
+        "tips": { "pepe": 1500 },
+        "handed": { "ana": [[1, "pepe"]], "pepe": [] }
+      }
+    },
+    {
+      "name": "Pasar todas: the manager hands Ana's three tables to Pepe in one tap; only what was paid before is Ana's, in any order of arrival",
+      "orders": [1, 2, 3],
+      "devices": [
+        {
+          "device": 1,
+          "payments": [],
+          "moves": [
+            [1, 1, 100, "ana", "pepe", "laura"],
+            [2, 2, 100, "ana", "pepe", "laura"],
+            [3, 3, 100, "ana", "pepe", "laura"]
+          ]
+        },
+        { "device": 2, "payments": [[1, 1, 60, 5000, 500]], "moves": [] },
+        { "device": 3, "payments": [[1, 2, 200, 5000, 1950], [2, 3, 300, 10000, 1000]], "moves": [] }
+      ],
+      "unproven": [],
+      "expect": {
+        "waiter_at": [[1, "ana"], [2, "pepe"], [3, "pepe"]],
+        "tips": { "ana": 500, "pepe": 2950 },
+        "handed": { "ana": [[1, "pepe"], [2, "pepe"], [3, "pepe"]], "pepe": [] }
+      }
+    },
+    {
+      "name": "Pasar todas mis mesas: Ana hands her own two tables; the same rule",
+      "orders": [1, 2],
+      "devices": [
+        {
+          "device": 2,
+          "payments": [[2, 1, 50, 10000, 800]],
+          "moves": [
+            [1, 1, 100, "ana", "pepe", "ana"],
+            [2, 2, 100, "ana", "pepe", "ana"]
+          ]
+        },
+        { "device": 3, "payments": [[1, 2, 150, 10000, 1200]], "moves": [] }
+      ],
+      "unproven": [],
+      "expect": {
+        "waiter_at": [[1, "ana"], [2, "pepe"]],
+        "tips": { "ana": 800, "pepe": 1200 },
+        "handed": { "ana": [[1, "pepe"], [2, "pepe"]], "pepe": [] }
+      }
+    },
+    {
+      "name": "handed on again, Ana to Pepe to Beto: each keeps the tips of their own time, and the earlier two read Beto",
+      "orders": [1],
+      "devices": [
+        {
+          "device": 1,
+          "payments": [],
+          "moves": [
+            [1, 1, 100, "ana", "pepe", "laura"],
+            [1, 2, 200, "pepe", "beto", "laura"]
+          ]
+        },
+        { "device": 2, "payments": [[1, 1, 60, 3000, 300]], "moves": [] },
+        { "device": 3, "payments": [[1, 2, 150, 3000, 400], [1, 3, 250, 4000, 500]], "moves": [] }
+      ],
+      "unproven": [],
+      "expect": {
+        "waiter_at": [[1, "ana"], [2, "pepe"], [3, "beto"]],
+        "tips": { "ana": 300, "pepe": 400, "beto": 500 },
+        "handed": { "ana": [[1, "beto"]], "pepe": [[1, "beto"]], "beto": [] }
+      }
+    },
+    {
+      "name": "Deshacer: handed and given back; every tip is Ana's and she lists nothing",
+      "orders": [1],
+      "devices": [
+        {
+          "device": 1,
+          "payments": [],
+          "moves": [
+            [1, 1, 100, "ana", "pepe", "laura"],
+            [1, 2, 110, "pepe", "ana", "laura"]
+          ]
+        },
+        { "device": 2, "payments": [[1, 1, 200, 10000, 1000]], "moves": [] }
+      ],
+      "unproven": [],
+      "expect": {
+        "waiter_at": [[1, "ana"]],
+        "tips": { "ana": 1000 },
+        "handed": { "ana": [], "pepe": [[1, "ana"]] }
+      }
+    },
+    {
+      "name": "a hand-over the server cannot prove (another waiter made it) is stored and marked: it moves no tip and Ana lists nothing",
+      "orders": [1],
+      "devices": [
+        { "device": 4, "payments": [], "moves": [[1, 1, 100, "ana", "pepe", "carla"]] },
+        { "device": 3, "payments": [[1, 1, 200, 10000, 1950]], "moves": [] }
+      ],
+      "unproven": [1],
+      "expect": {
+        "waiter_at": [[1, "ana"]],
+        "tips": { "ana": 1950 },
+        "handed": { "ana": [], "pepe": [] }
+      }
+    }
+  ]
+}

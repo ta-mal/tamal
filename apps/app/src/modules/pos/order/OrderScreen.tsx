@@ -80,6 +80,7 @@ import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { typedAllergies } from './allergy';
 import { TableAllergyButton, tableAllergyText } from './TableAllergy';
+import { useOnReselect } from '../../../shell/reselect';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { OrderSyncNote } from '../../../shell/OrderSyncNote';
@@ -824,6 +825,19 @@ export function OrderScreen({
       : provisional.table_id == null &&
         provisional.channel === 'takeout' &&
         provisional.status === 'open';
+  const goBack = () => {
+    // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
+    // #1330: a send still in flight settles first; the question comes only if dishes remain.
+    if (opening) setBackWhenRead(true);
+    else if (order?.status === 'open' && canSell && leaveCount > 0) {
+      // #1714: dishes "En espera" were held on purpose: they never ask.
+      if (actions.sending) setLeaveAfter(true);
+      else setLeaving(true);
+    } else onLeave();
+  };
+  // Waiter loop r45 nit (#1806): the rail's "Mesas" (the place already on screen) goes back as
+  // "Volver a las mesas" does; the dishes stay on the order either way.
+  useOnReselect(goBack);
   const header = (
     <OrderHeader
       order={shown}
@@ -868,16 +882,7 @@ export function OrderScreen({
           <TableAllergyButton order={shown} pending={provisional !== null} />
         ) : undefined
       }
-      onBack={() => {
-        // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
-        // #1330: a send still in flight settles first; the question comes only if dishes remain.
-        if (opening) setBackWhenRead(true);
-        else if (order?.status === 'open' && canSell && leaveCount > 0) {
-          // #1714: dishes "En espera" were held on purpose: they never ask.
-          if (actions.sending) setLeaveAfter(true);
-          else setLeaving(true);
-        } else onLeave();
-      }}
+      onBack={goBack}
       headingLevel={headingLevel}
       onTransfer={
         shown?.status === 'open' &&
@@ -1263,7 +1268,7 @@ export function OrderScreen({
           soldOut={soldOutKeys}
           onSwap={canSell ? setSwapping : undefined}
           timeZone={voidInfo.timeZone}
-          // TODO: #1038 rush lines; leaving by the rail's Mesas also asks about unsent dishes.
+          // TODO: #1038 rush lines.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
           voidReprints={voidReprints}
