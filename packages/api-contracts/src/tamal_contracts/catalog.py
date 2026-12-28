@@ -57,6 +57,23 @@ _MIN_PRICE = (
     "Null: none set. It counts only while `open_price` is true. "
     "Set by who may change the menu (`catalog.write`)."
 )
+OFF_MENU_PIN_ABOVE = 30000
+"""#1930 (proposed, recommended default "platillo-libre", waiter loop r78): the default of
+`Location.off_menu_pin_above`, in centavos with IVA ($300.00 a unit)."""
+
+_OFF_MENU = (
+    'Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): the item a POS '
+    'rings a dish that is not on the menu as ("Fuera de menú": the guest asks for something the '
+    "menu does not have). The app never shows it as a tile or a search result; it offers it from "
+    "an empty search, with the name the waiter typed (the line's `name`), a typed price (the "
+    "line's `price`, like `open_price`), a whole quantity and a station (the line's "
+    "`station_id`). A line of it is checked as an open price (the 1 peso floor, its tax rate, no "
+    "options, no fraction) and, above the location's `Location.off_menu_pin_above` a unit, needs "
+    "a manager's proven `OrderLine.price_approval`; without one the sale is stored and raises "
+    "`price_changed` (never refused). The corte lists its lines apart "
+    "(`ShiftReport.off_menu_items`). At most one per location's catalog. On the real API none "
+    "is marked yet (#1937): always false there."
+)
 _TARGET = (
     "Since v0.83.0 (#1236): the food-cost target of {what}, in percent points ('30' is 30 %), "
     "0 to 100. The effective target of a dish is its own, else its category's, else the "
@@ -241,6 +258,7 @@ class MenuItem(Model):
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
     min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
+    off_menu: bool = Field(default=False, description=_OFF_MENU)
     target_food_cost_pct: Pct | None = _target("the dish")
     version: int
 

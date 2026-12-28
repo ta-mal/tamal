@@ -82,6 +82,26 @@ QR_ACTOR = demo.uid("staff:qr-system")
 QR_DEVICE = demo.uid("device:qr-system")
 
 
+_FIRST = demo.MENU_ITEMS[0]
+OFF_MENU_ITEM = MenuItem(
+    id=demo.uid("menu:off-menu"),
+    name="Fuera de menú",
+    category_id=_FIRST.category_id,
+    kind=_FIRST.kind,
+    price=100,
+    tax_rate=_FIRST.tax_rate,
+    station_id=demo.KITCHEN,
+    sort_order=9999,
+    open_price=True,
+    off_menu=True,
+    version=1,
+)
+"""#1930 (proposed, "platillo-libre"): the one hidden item a dish not on the menu is rung as. The
+mock adds it to the demo catalog here, not in `mermia_fixtures.demo`, which also seeds the real
+database, where no item is marked `off_menu` yet (a follow-up)."""
+_DEMO_ITEMS = [*demo.MENU_ITEMS, OFF_MENU_ITEM]
+
+
 def shown_menu(items: Iterable[MenuItem]) -> list[MenuItem]:
     """#1728: the menu as read now: a dish whose mark "Por hoy" ended is for sale, as the API's
     documents read it (the stored mark stays, as the database keeps it)."""
@@ -105,7 +125,7 @@ _CONTEXT = PushContext(
     location_id=demo.LOC,
     device_id=demo.DEVICE,
     proof_keys=UNCHECKED,
-    menu_item_ids=frozenset(demo.ITEM),
+    menu_item_ids=frozenset(demo.ITEM) | {OFF_MENU_ITEM.id},
     remake_cost_on=_remake_cost_on,
     staff={
         **{person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
@@ -405,8 +425,8 @@ class PosState:
 
     def full_menu(self) -> list[MenuItem]:
         """The demo's menu, with the items changed or created since the mock started."""
-        demo_ids = {m.id for m in demo.MENU_ITEMS}
-        changed = [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+        demo_ids = {m.id for m in _DEMO_ITEMS}
+        changed = [self.menu[m.id][1] if m.id in self.menu else m for m in _DEMO_ITEMS]
         created = [item for key, (_, item) in self.menu.items() if key not in demo_ids]
         return [*changed, *created]
 
@@ -446,6 +466,10 @@ class PosState:
         return MenuPrices(
             price_on=lambda item, _day: prices.get(item),
             open_price=frozenset(m.id for m in items if m.open_price),
+            # #1930: the dishes not on the menu, and the location's limit above which they need a
+            # manager's PIN
+            off_menu=frozenset(m.id for m in items if m.off_menu),
+            off_menu_pin_above=self.location[1].off_menu_pin_above,
             by_weight=frozenset(m.id for m in items if m.sold_by_weight),
             min_price={m.id: m.min_price for m in items if m.min_price is not None},
             min_weight={m.id: m.min_weight_kg for m in items if m.min_weight_kg is not None},
@@ -680,6 +704,8 @@ class PosState:
             closed_weekdays=self.location[1].closed_weekdays,
             # #1632: tips owed to waiters where they collect (every payout is in the movements)
             waiters_collect=self.location[1].waiters_collect,
+            # #1930: the dishes not on the menu the corte lists apart
+            off_menu=[m.id for m in self.full_menu() if m.off_menu],
         )
 
 

@@ -10,12 +10,14 @@ order of arrival ends the same. The tablet's twin is `apps/app/src/local/corteDe
 shared corte vectors keep the two equal. Pure: no clock, no database.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from decimal import Decimal
 from uuid import UUID
 
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
+    OffMenuItem,
     Order,
     OrderEventKind,
     Payment,
@@ -70,6 +72,33 @@ def remake_items(orders: Iterable[Order]) -> list[RemakeItem]:
                 )
             )  # fmt: skip
     return sorted(rows, key=lambda r: (instant_ms(r.at), str(r.event_id)))
+
+
+def off_menu_items(orders: Iterable[Order], off_menu: Collection[UUID]) -> list[OffMenuItem]:
+    """#1930 (proposed, "platillo-libre"): the dishes not on the menu (`off_menu`: the catalog's
+    off-menu items) that `orders` (the shift's closed sales) sold: lines only, never a voided or
+    replaced one, one row per name and unit price with the units summed and the net amount, the
+    biggest amount first, then the name, then the price. The caller keeps `SHIFT_REPORT_LIST_MAX`.
+    The tablet's twin is `offMenuItems` in `corteDetail.ts`."""
+    if not off_menu:
+        return []
+    qty: dict[tuple[str, int], Decimal] = {}
+    amount: dict[tuple[str, int], int] = {}
+    for order in orders:
+        for line in order.lines:
+            if line.menu_item_id not in off_menu or line.void is not None:
+                continue
+            if line.superseded_by is not None:
+                continue
+            key = (line.name, line.price)
+            qty[key] = qty.get(key, Decimal(0)) + line.qty
+            amount[key] = amount.get(key, 0) + line.amounts.net
+    rows = [
+        OffMenuItem(name=name, price=price, qty=qty[key], amount=min(amount[key], MAX_CENTS))
+        for key in qty
+        for name, price in [key]
+    ]
+    return sorted(rows, key=lambda r: (-r.amount, r.name, r.price))
 
 
 def reversed_payments(

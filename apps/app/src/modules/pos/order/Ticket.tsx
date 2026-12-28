@@ -122,9 +122,12 @@ function LineBody({
   pick: pickOnTablet,
   origin = null,
   check = null,
+  offMenu = false,
 }: {
   line: OrderLine;
   weight: boolean;
+  /** #1930: a dish the menu does not have ("Fuera de menú"): the name is the waiter's. */
+  offMenu?: boolean;
   discountNote?: string | null;
   /** #1621: after a join, "De Mesa 2" or "Compartido". */
   origin?: string | null;
@@ -175,6 +178,11 @@ function LineBody({
       <span className="pos-tline-name">{line.name}</span>
       {/* What was asked for, at the menu's price (with IVA); discounts are said in the total. */}
       <span className="pos-tline-amount">{formatCentavos(line.amounts.gross)}</span>
+      {offMenu && (
+        <span className="pos-tline-sub is-off-menu" data-testid="line-off-menu">
+          {S.pos.item.offMenuTag}
+        </span>
+      )}
       {subs.length > 0 && <span className="pos-tline-sub">{subs.join(', ')}</span>}
       {check !== null && (
         <span className="pos-tline-sub is-check" data-testid="line-check">
@@ -288,6 +296,8 @@ type RowProps = {
   origins: Origins | null;
   onMove: MoveHandler | undefined;
   discountNote: string | null;
+  /** #1930: the dish is the menu's "Fuera de menú" item. */
+  offMenu: boolean;
   /** #1621: after a join, "Compartido" (a dish asked for after it). */
   origin: string | null;
   /** The circle of "send only some" (design 5.3): null when there is only one line to send. */
@@ -306,6 +316,7 @@ const UnsentRow = memo(function UnsentRow({
   origins,
   onMove,
   discountNote,
+  offMenu,
   origin,
   hold,
   out,
@@ -346,6 +357,7 @@ const UnsentRow = memo(function UnsentRow({
         line={line}
         weight={row.weight}
         discountNote={discountNote}
+        offMenu={offMenu}
         origin={origin}
         check={onMove === undefined || order === null ? null : lineCheckTag(order, line, origins)}
         pick={{
@@ -514,6 +526,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   voided: readonly OrderLine[];
   /** The ids of the dishes sold by weight: a voided "2" of one of them is 2 kg. */
   weightItems?: ReadonlySet<string> | undefined;
+  /** #1930: ids of the menu's off-menu items: their lines carry "Fuera de menú". */
+  offMenuItems?: ReadonlySet<string> | undefined;
   names: Readonly<Record<string, string>>;
   reasons: Readonly<Record<string, string>>;
   /** The labels of the discount reasons (#169). */
@@ -559,6 +573,7 @@ export function Ticket({
   onRepeat,
   voided,
   weightItems,
+  offMenuItems,
   names,
   reasons,
   discountReasons,
@@ -891,6 +906,7 @@ export function Ticket({
                       line={row.line}
                       weight={row.weight}
                       discountNote={noteOf(row.line)}
+                      offMenu={offMenuItems?.has(row.line.menu_item_id) === true}
                       origin={dishOriginText(origins, row.line.id)}
                       check={
                         onMove === undefined || order === null
@@ -949,6 +965,7 @@ export function Ticket({
                   origins={origins}
                   onMove={onMove}
                   discountNote={noteOf(row.line)}
+                  offMenu={offMenuItems?.has(row.line.menu_item_id) === true}
                   origin={dishOriginText(origins, row.line.id)}
                   hold={
                     toggle === undefined
@@ -974,7 +991,11 @@ export function Ticket({
               <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
                 {voided.map((line) => (
                   <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
-                    <LineBody line={line} weight={isWeightLine(line, weightItems)} />
+                    <LineBody
+                      line={line}
+                      weight={isWeightLine(line, weightItems)}
+                      offMenu={offMenuItems?.has(line.menu_item_id) === true}
+                    />
                     <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
                     <small className="pos-void-trail">
                       {S.pos.ticket.voidedBy(

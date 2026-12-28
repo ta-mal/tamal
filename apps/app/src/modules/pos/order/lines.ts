@@ -207,6 +207,9 @@ export function inputOf(
   qty?: number;
   weightKg?: string;
   unitPrice: number;
+  /** #1930: a dish not on the menu keeps the name and the station it was rung with. */
+  name: string;
+  stationId: string | null;
   options: { optionId: string; qty: number }[];
   note: string | null;
   allergy: LineAllergy | null;
@@ -216,6 +219,8 @@ export function inputOf(
     menuItemId: line.menu_item_id,
     ...(qty === null ? { weightKg: line.qty } : { qty }),
     unitPrice: line.price,
+    name: line.name,
+    stationId: line.station_id ?? null,
     options: (line.modifiers ?? []).map((modifier) => ({
       optionId: modifier.option_id,
       qty: modifier.qty ?? 1,

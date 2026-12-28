@@ -95,4 +95,22 @@ describe('the cases to review above the corte (#1686)', () => {
     expect(onlyVoids.match(/<details/g)).toHaveLength(1);
     expect(html({ ...SAMPLE_SHIFT_REPORT, voids_count: 0 })).toBe('');
   });
+
+  it('lists the dishes not on the menu (#1930) with quantity and amount, even with no other case', () => {
+    const quiet = {
+      ...SAMPLE_SHIFT_REPORT,
+      voids_count: 0,
+      off_menu_items: [
+        { name: 'Quesadillas de flor', price: centavos(9500), qty: '3' as DecimalString, amount: centavos(28500) },
+      ],
+      off_menu_items_omitted: 2,
+    }; // prettier-ignore
+    const markup = html(quiet);
+    expect(markup.match(/<details/g)).toHaveLength(1);
+    const words = text(markup);
+    expect(words).toContain('Fuera de menú');
+    expect(words).toContain('3 x Quesadillas de flor');
+    expect(words).toContain('$285.00');
+    expect(words).toContain('Y 2 más sin listar');
+  });
 });

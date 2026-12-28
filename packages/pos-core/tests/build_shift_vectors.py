@@ -52,6 +52,7 @@ from shift_vectors_hand_ins import (
     hand_ins_written_off,
 )
 from shift_vectors_lists import lists_edges, lists_flood
+from shift_vectors_off_menu import OFF_MENU_CASES, off_menu_dishes
 from shift_vectors_open_orders import open_orders_cases
 from shift_vectors_partial_voids import partial_voids
 from shift_vectors_qr import qr_in_review
@@ -602,7 +603,7 @@ CASES: list[Callable[[], list[Case]]] = [
     hand_ins_refunded_elsewhere, hand_ins_refunded_after_close,
     hand_ins_received_then_refunded_elsewhere, carried_take_offs, remakes, drawer_tips,
     safe_drops, corte_detail, dish_refunds, recount_pin, courtesy_units, change_fixes,
-    open_orders_cases,
+    open_orders_cases, off_menu_dishes,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
@@ -615,6 +616,7 @@ def _report(
     movements: list[p.CashMovement],
     weekdays: list[int],
     collects: bool = False,
+    off_menu: list[UUID] | None = None,
 ) -> p.ShiftReport:
     return shift_report(
         next(s for s in shifts if s.id == under_test),
@@ -625,6 +627,7 @@ def _report(
         shifts=shifts,
         closed_weekdays=weekdays,
         waiters_collect=collects,
+        off_menu=off_menu or [],
     )
 
 
@@ -708,9 +711,13 @@ def build() -> str:
     for name, why, under_test, shifts, each in _all_cases():
         _, _, _, _, orders, movements, weekdays = each
         collects = name in COLLECTS | REFUND_COLLECTS
-        report = _report(shifts, under_test, orders, movements, weekdays, collects)
+        off_menu = OFF_MENU_CASES.get(name)
+        report = _report(shifts, under_test, orders, movements, weekdays, collects, off_menu)
         # #1632: `waiters_collect` only where it is on, so the older cases read as they did
-        where = {"waiters_collect": True} if collects else {}
+        where: dict[str, Any] = {"waiters_collect": True} if collects else {}
+        # #1930: the catalog's off-menu items, only in the cases that have one
+        if off_menu:
+            where["off_menu"] = [str(item) for item in off_menu]
         cases.append(
             {
                 "name": name,

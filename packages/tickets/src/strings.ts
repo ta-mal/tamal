@@ -48,6 +48,9 @@ export const paper = {
     // #1547): a ticket with a dish marked "Alergia" opens with an inverted banner, and the dish
     // carries its allergy inverted under it (the printers have no red).
     allergyBanner: '!! ALERGIA !!',
+    // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): a dish
+    // the menu does not have, under its name (the cook sees why the name is the waiter's).
+    offMenu: 'FUERA DE MENÚ',
     allergy: (what: string) => `ALERGIA: ${what}`,
     allergyOther: 'otra (ver nota)',
     allergyAndOther: (names: string) => `${names} y otra (ver nota)`,
@@ -127,6 +130,9 @@ export const paper = {
     // DECISION (proposed, recommended default, #1429): the bill of a check split by seat is
     // titled with its seat ("Asiento 2"), as the strip and Cobrar name it.
     seat: (seat: number) => `Asiento ${seat}`,
+    // DECISION (proposed, recommended default "platillo-libre", #1930): under a dish the menu
+    // does not have, so the guest reads why its name is not the menu's.
+    offMenu: 'Fuera de menú',
     subtotal: 'Subtotal sin IVA',
     tax: 'IVA incluido',
     taxAt: (rate: string) => `IVA ${rate} incluido`,
@@ -200,6 +206,10 @@ export const paper = {
     remakeBy: (name: string, time: string) => `Pidió ${name} ${time}`,
     remakeChange: (what: string) => `Cambio: ${what}`,
     remakeNoCost: 'sin costo',
+    // DECISION (proposed, recommended default "platillo-libre", #1930): the dishes the guests
+    // asked for that are not on the menu, with how many were sold and what they charged.
+    offMenu: 'Fuera de menú',
+    offMenuDish: (qty: string, name: string) => `${qty} x ${name}`,
     reversed: (count: number) => `Cobros revertidos (${count})`,
     reversedBy: (name: string, time: string) => `Revirtió ${name} ${time}`,
     chargedBy: (name: string) => `Cobró ${name}`,

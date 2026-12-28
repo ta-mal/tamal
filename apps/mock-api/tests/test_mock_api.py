@@ -521,7 +521,9 @@ def test_snapshot_push_pull() -> None:
         client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()
     )
     assert [o.folio for o in snap.open_orders if o.id == demo.OPEN_ORDER.id] == ["B-0017"]
-    assert snap.staff[0].pin is not None and len(snap.menu_items) == len(demo.MENU_ITEMS)
+    assert (
+        snap.staff[0].pin is not None and len(snap.menu_items) == len(demo.MENU_ITEMS) + 1
+    )  # #1930: and the hidden "Fuera de menú" item
 
     order = _new_order()
     first = _push(order)
@@ -1184,7 +1186,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.223.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.246.0"
     assert health.min_app_version == "0.1.0"
 
 

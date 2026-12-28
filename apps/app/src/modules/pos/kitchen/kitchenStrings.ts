@@ -26,6 +26,9 @@ export const K = {
   // DECISION (proposed, recommended default, #1626): a dish that went to the kitchen after it ran
   // out (the server's `sold_out_sent`) and is still agotado: the cook tells the waiter.
   soldOut: 'AGOTADO: avisa al mesero',
+  // DECISION (proposed, recommended default "platillo-libre", #1930): a dish the menu does not
+  // have: the cook sees why its name is the waiter's.
+  offMenu: 'Fuera de menú',
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',

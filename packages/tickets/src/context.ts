@@ -45,6 +45,11 @@ export interface TicketContext {
    */
   weightItems?: ReadonlySet<string>;
   /**
+   * #1930 (proposed, "platillo-libre"): ids of the menu's off-menu items ("Fuera de menú"). A line
+   * of one prints with the marker, since its name is what the waiter typed, not the menu's.
+   */
+  offMenuItems?: ReadonlySet<string>;
+  /**
    * D21: card payments of the shift that carry no reference, as the tablet counts them (the
    * server's corte has no such field). The corte prints one line when `count` is above 0.
    */

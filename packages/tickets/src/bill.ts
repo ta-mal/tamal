@@ -144,6 +144,10 @@ function lineBlocks(
           formatCentavos((part.total + part.discount) as Centavos),
         ),
   ];
+  // #1930: a dish the menu does not have says so under its line.
+  if (context.offMenuItems?.has(line.menu_item_id) === true) {
+    blocks.push(row(`   ${paper.bill.offMenu}`, ''));
+  }
   // #1286: every choice is printed, so a guest checks the bill against what they asked for: a
   // modifier that costs something with a "+", a free one ("Maíz") plain, then the dish's note.
   for (const modifier of line.modifiers ?? []) {

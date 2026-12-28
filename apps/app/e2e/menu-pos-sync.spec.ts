@@ -25,7 +25,8 @@ test('a dish made in the menu editor reaches an open tablet on its next sync', a
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  const dish = menu.getByRole('button', { name: new RegExp(name) });
+  // The tiles only: an empty search also offers "Agregar «…» fuera de menú" (#1930).
+  const dish = menu.locator('.pos-items').getByRole('button', { name: new RegExp(name) });
   await expect(dish).toHaveCount(0);
 
   const manager = await browser.newContext({

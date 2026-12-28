@@ -9,7 +9,8 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, field_validator, model_validator
 
-from tamal_contracts.common import NOT_BLANK, Code, Model, Name, Pct, Rate
+from tamal_contracts.catalog import OFF_MENU_PIN_ABOVE
+from tamal_contracts.common import NOT_BLANK, Code, Model, Name, Pct, PositiveCents, Rate
 from tamal_contracts.permissions import Permission, Role
 
 Pin = Annotated[str, Field(pattern=r"^[0-9]{4,6}$", description="4 to 6 digits. Write-only.")]
@@ -102,6 +103,16 @@ class Location(Model):
         "payments at the table ('Los meseros pueden cobrar'). Off: a waiter holds no `pos.pay`. "
         "On: the app and the push check treat a waiter as holding `pos.pay`, and only that. "
         "Her cash counts in the cashier tablet's open shift (`ShiftReport.hand_ins`).",
+    )
+    # TODO: #1937 store it per location and set it on the settings screen.
+    off_menu_pin_above: PositiveCents = Field(
+        default=OFF_MENU_PIN_ABOVE,
+        description='Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): '
+        "the most a dish not on the menu (`MenuItem.off_menu`) may cost a unit, with IVA, "
+        "without a manager's PIN. Up to it any waiter rings it; above it the tablet asks a "
+        "manager's PIN (`OrderLine.price_approval`), and a line pushed above it without a proven "
+        "one is stored and raises `price_changed`. The same value everywhere until it is stored "
+        "per location: 30000 ($300.00).",
     )
     version: int
 

@@ -14,6 +14,7 @@ import {
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { type JoinedInto, joinedTablesOf } from './joinedTables';
+import { OFF_MENU_PIN_ABOVE } from './orderDocs';
 import { readTopSellersOfDay } from './topSellers';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -93,6 +94,16 @@ export async function readWeightItems(db: LocalDb): Promise<ReadonlySet<string>>
   for (const row of await db.query(`SELECT doc FROM menu_item`)) {
     const item = JSON.parse(String(row.doc)) as MenuItem;
     if (item.sold_by_weight === true) ids.add(item.id);
+  }
+  return ids;
+}
+
+/** #1930: the ids of the menu's off-menu items ("Fuera de menú"), archived ones too. */
+export async function readOffMenuItems(db: LocalDb): Promise<ReadonlySet<string>> {
+  const ids = new Set<string>();
+  for (const row of await db.query(`SELECT doc FROM menu_item`)) {
+    const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.off_menu === true) ids.add(item.id);
   }
   return ids;
 }
@@ -252,6 +263,7 @@ export async function readTicketContext(db: LocalDb): Promise<TicketContext | nu
     staff,
     reasons: Object.fromEntries((settings?.void_reasons ?? []).map((r) => [r.code, r.label_es])),
     weightItems: await readWeightItems(db),
+    offMenuItems: await readOffMenuItems(db),
   };
 }
 
@@ -267,6 +279,8 @@ export interface VoidInfo {
   quickNotes: string[];
   /** #1201: the location turned seats on: the order shows the seat strip. */
   seatsEnabled: boolean;
+  /** #1930: the most a dish not on the menu may cost a unit without a manager's PIN (centavos). */
+  offMenuPinAbove: number;
 }
 
 export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
@@ -289,6 +303,7 @@ export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
     timeZone: location?.timezone ?? null,
     quickNotes: location?.quick_notes ?? [],
     seatsEnabled: location?.seats_enabled ?? false,
+    offMenuPinAbove: location?.off_menu_pin_above ?? OFF_MENU_PIN_ABOVE,
   };
 }
 

@@ -794,6 +794,9 @@ export const S = {
       loading: 'Cargando el menú…',
       soldOut: 'Agotado',
       soldOutToast: (name: string) => `${name} está agotado.`,
+      // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): a
+      // dish the menu does not have is rung from an empty search, as "Fuera de menú".
+      offMenuButton: (typed: string) => `Agregar «${typed}» fuera de menú`,
       // DECISION (proposed, 2026-12-20, #1244): a long press on a dish asks a manager's PIN to
       // mark it sold out ("Marcar agotado") or back ("Hay de nuevo"); same words for both ways.
       mark: {
@@ -966,6 +969,17 @@ export const S = {
       priceNoApprover: (minimum: string) =>
         `El precio mínimo de este platillo es ${minimum}. En esta tablet no hay un gerente con PIN que pueda autorizar uno menor.`,
       askManager: 'Pedir PIN de gerente',
+      // DECISION (proposed, recommended default "platillo-libre", waiter loop r78, #1930): the
+      // sheet of a dish that is not on the menu, and its marker on the ticket, the kitchen's
+      // screen and the paper.
+      offMenuTag: 'Fuera de menú',
+      offMenuSubtitle: 'Un platillo que no está en el menú',
+      offMenuName: 'Nombre del platillo',
+      offMenuNamePlaceholder: 'Ej. Quesadillas de flor',
+      offMenuStation: 'Se prepara en',
+      offMenuNeedsManager: (limit: string) => `Más de ${limit}: lo autoriza un gerente con su PIN.`,
+      offMenuNoApprover: (limit: string) =>
+        `Más de ${limit}: en esta tablet no hay un gerente con PIN que pueda autorizarlo.`,
       approvalWho: 'Gerente que autoriza',
       approvalChoose: 'Elige quién autoriza para escribir el PIN.',
       approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este precio'),
@@ -2497,6 +2511,9 @@ export const S = {
       price_invalid: 'Revisa el precio: en pesos y centavos, mayor que cero.',
       // DECISION (proposed, 2026-12-14, #750): the tablet refuses an open price under the dish's floor.
       price_too_low: 'Ese precio es menor al mínimo de este platillo.',
+      // DECISION (proposed, recommended default "platillo-libre", #1930): a dish not on the menu.
+      name_required: 'Escribe el nombre del platillo.',
+      price_needs_manager: 'Ese precio lo autoriza un gerente con su PIN.',
       // DECISION (proposed, 2026-12-14, #796): the line would charge under 1 peso.
       charge_too_low: 'Con sus opciones y cantidad, este platillo cobraría menos de $1.00.',
       modifiers_required: 'Falta elegir una opción obligatoria.',

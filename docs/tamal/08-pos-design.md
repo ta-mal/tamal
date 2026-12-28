@@ -315,6 +315,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Seats** (only if the restaurant turns them on, open question 7): a seat strip
   `Mesa · 1 · 2 · 3 · 4` above the order lines; dishes go to the selected seat. Off by default.
 - **Search:** the field above the categories; results replace the tiles. Unchanged.
+- **Fuera de menú** (#1930, proposed, recommended default "platillo-libre", waiter loop r78; a
+  design addition for ERMO to accept or reject): a search that finds nothing offers, under "Sin
+  resultados", **Agregar «quesadillas de flor» fuera de menú** (what was typed). It opens a small
+  sheet: the name (already typed, editable), the price in pesos on the number pad (focused), how
+  many (1), the station as chips (**Cocina** / **Barra**, Cocina chosen) and **Agregar · $95.00**.
+  2 taps plus the price. Up to the location's limit ($300.00 a unit by default) any waiter adds
+  it; above it the button asks a manager's PIN (the open price's PIN pad, §5.6's pattern). The
+  line reads its name with a **Fuera de menú** tag on the order, in Cocina, on the kitchen ticket
+  and on the bill, goes to the station chosen, and the corte lists such dishes apart (name,
+  quantity, amount) so the owner can add them to the menu. The restaurant's off-menu item never
+  shows as a tile or a search result.
 - **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
   12 dishes this location sold most in the last 14 days (computed on the device from its
   orders), so the top sellers are 1 tap from any category. It replaces nothing; it is first.

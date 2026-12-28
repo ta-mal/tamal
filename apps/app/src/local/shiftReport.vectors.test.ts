@@ -31,6 +31,8 @@ interface Case {
   closed_weekdays: number[];
   /** #1632: the location's waiters collect at the table (left out: they do not). */
   waiters_collect?: boolean;
+  /** #1930: the catalog's off-menu item ids (left out: none). */
+  off_menu?: string[];
   expected: ShiftReport;
 }
 
@@ -62,6 +64,7 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
       closedWeekdays: each.closed_weekdays,
       // #1632: tips owed to waiters only where they collect (the case says so)
       waitersCollect: each.waiters_collect ?? false,
+      offMenu: new Set(each.off_menu ?? []),
     });
     const changedAfter = (each.expected.after_close ?? []).length > 0;
     if (shift.close == null || !changedAfter) {

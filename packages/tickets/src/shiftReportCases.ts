@@ -76,6 +76,22 @@ export function remakeCaseBlocks(report: ShiftReport, context: TicketContext): T
 }
 
 /**
+ * #1930 (proposed, "platillo-libre"): "Fuera de menú", the dishes not on the menu the shift's
+ * sales sold, one line each: quantity x name and what they charged. Nothing when none.
+ */
+export function offMenuBlocks(report: ShiftReport): TicketBlock[] {
+  const rows = report.off_menu_items ?? [];
+  if (rows.length === 0) return [];
+  return [
+    text(S.offMenu, { bold: true }),
+    ...rows.map((r) =>
+      row(`   ${S.offMenuDish(formatQty(r.qty), r.name)}`, formatCentavos(r.amount)),
+    ),
+    ...omittedLine(report.off_menu_items_omitted),
+  ];
+}
+
+/**
  * "Cobros revertidos (n)" with their sum, then each one: method, folio, amount and tip, reason,
  * who reverted it and when, who charged it (when another person), who allowed it or that no
  * manager's PIN did (a "Deshacer cobro"), and whose tip was already paid out. Nothing when none.

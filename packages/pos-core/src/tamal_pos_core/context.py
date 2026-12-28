@@ -16,6 +16,7 @@ from typing import Final, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from tamal_contracts.catalog import OFF_MENU_PIN_ABOVE
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 
@@ -46,6 +47,15 @@ class MenuPrices:
 
     open_price: Collection[UUID] = frozenset()
     """Items marked "precio abierto": a line of one at any price is fine."""
+
+    off_menu: Collection[UUID] = frozenset()
+    """#1930 (proposed): the catalog's off-menu items (`MenuItem.off_menu`, "Fuera de menú"): a
+    line of one is checked as an open price, and above `off_menu_pin_above` needs a manager's
+    proven approval. Its price is never compared with a menu price."""
+
+    off_menu_pin_above: int = OFF_MENU_PIN_ABOVE
+    """#1930 (proposed): the location's limit (`Location.off_menu_pin_above`), centavos a unit,
+    with IVA, up to which any waiter rings an off-menu line."""
 
     by_weight: Collection[UUID] = frozenset()
     """Items marked "sold by weight" (#462): priced per kilo, so a line of one may have any

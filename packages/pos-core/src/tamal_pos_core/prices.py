@@ -31,7 +31,12 @@ checks above that are not its price or quantity (#746, proposed: its options and
 when its `price`, or what it charges in all (`OPEN_PRICE_FLOOR`, #791), is under 1 peso (a
 manager's approval never lifts that), or its `price` or net unit price (money-off options taken
 off) is under the item's own floor, `MenuItem.min_price` (#750, proposed), unless a manager's
-proven `price_approval` comes with it (`price_approved`). A line of an item
+proven `price_approval` comes with it (`price_approved`). A line of an off-menu item
+(#1930, proposed, "platillo-libre": a dish the menu does not have, `MenuPrices.off_menu`) is
+held when its `price`, or what it charges in all, is under 1 peso (never lifted), its quantity
+has a fraction, its tax rate or options fail as any line's, or its `price` is above the
+location's limit a unit (`off_menu_pin_above`) with no manager's proven approval; its price is
+never compared with a menu price. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
@@ -148,7 +153,22 @@ def _off_menu(
     line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices, approved: bool = False
 ) -> bool:
     item = line.menu_item_id
-    if item in prices.open_price:
+    if item in prices.off_menu:
+        # #1930 (proposed): a dish not on the menu is rung at the price the waiter typed, never
+        # compared with a menu price. The 1 peso floor on the price and on what the line charges
+        # and no part of a plate hold for everyone; above the location's limit a manager's
+        # proven approval is needed, and it lifts that limit only, never the floor.
+        charged = round_half_up(
+            line.qty * (line.price + sum(m.price_delta * m.qty for m in line.modifiers))
+        )
+        if (
+            line.price < OPEN_PRICE_FLOOR
+            or charged < OPEN_PRICE_FLOOR
+            or line.qty != line.qty.to_integral_value()
+            or (line.price > prices.off_menu_pin_above and not approved)
+        ):
+            return True
+    elif item in prices.open_price:
         # #746 (proposed): open price turns off the price and quantity checks only; a price
         # under the floor, the tax rate and the options are checked like any other line's. The
         # floor is on the price and on what the line charges (a tiny quantity or a money-off
@@ -174,7 +194,7 @@ def _off_menu(
                 return True
     elif any(line.price != prices.price_on(item, day) for day in days):
         return True
-    if item in prices.open_price:
+    if item in prices.open_price or item in prices.off_menu:
         pass
     elif line.menu_item_id in prices.by_weight:
         # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and

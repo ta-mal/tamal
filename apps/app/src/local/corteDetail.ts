@@ -1,12 +1,14 @@
 import type {
   Centavos,
   DecimalString,
+  OffMenuItem,
   Order,
   Payment,
   RemakeItem,
   ReversedPayment,
   VoidItem,
 } from '@tamal/api-client';
+import { cappedSum } from '@tamal/money';
 import { remadeLine } from './corteRemakes';
 import { countedVoids } from './corteVoids';
 import { voidedGross, voidedQty } from './orderDocs';
@@ -73,6 +75,56 @@ export function remakeItems(orders: readonly Order[]): RemakeItem[] {
     }
   }
   return rows.sort(byInstant((r) => r.event_id));
+}
+
+/** Adds decimal strings as the server's `Decimal` does: the result keeps the most decimals. */
+function addQty(quantities: readonly string[]): string {
+  const places = Math.max(0, ...quantities.map((q) => (q.split('.')[1] ?? '').length));
+  let sum = 0n;
+  for (const q of quantities) {
+    const [whole = '0', frac = ''] = q.split('.');
+    sum += BigInt(whole + frac.padEnd(places, '0'));
+  }
+  const digits = sum.toString().padStart(places + 1, '0');
+  return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
+}
+
+/**
+ * #1930 (proposed, "platillo-libre"): the dishes not on the menu (`offMenu`: the catalog's
+ * off-menu item ids) that `orders` (the shift's closed sales) sold, as the server lists them
+ * (`off_menu_items`): live lines only, one row per name and unit price with the units summed and
+ * the net amount, the biggest amount first, then the name, then the price. The caller keeps 50.
+ */
+export function offMenuItems(
+  orders: readonly Order[],
+  offMenu: ReadonlySet<string>,
+): OffMenuItem[] {
+  if (offMenu.size === 0) return [];
+  const groups = new Map<
+    string,
+    { name: string; price: Centavos; qty: string[]; net: Centavos[] }
+  >();
+  for (const order of orders) {
+    for (const line of order.lines ?? []) {
+      if (!offMenu.has(line.menu_item_id) || line.void != null) continue;
+      if (line.superseded_by != null) continue;
+      const key = JSON.stringify([line.name, line.price]);
+      const row = groups.get(key) ?? { name: line.name, price: line.price, qty: [], net: [] };
+      row.qty.push(line.qty);
+      row.net.push(line.amounts.net);
+      groups.set(key, row);
+    }
+  }
+  const rows: OffMenuItem[] = [...groups.values()].map((g) => ({
+    name: g.name,
+    price: g.price,
+    qty: addQty(g.qty) as DecimalString,
+    amount: cappedSum(g.net),
+  }));
+  return rows.sort(
+    (a, b) =>
+      b.amount - a.amount || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || a.price - b.price,
+  );
 }
 
 /**

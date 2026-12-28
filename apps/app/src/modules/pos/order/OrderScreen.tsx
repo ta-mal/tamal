@@ -64,7 +64,15 @@ import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import {
+  counts,
+  pieces,
+  ticketRows,
+  unsentByItem,
+  unsentRows,
+  voidedRows,
+  wholeQty,
+} from './lines';
 import { leaveAsks, othersDrafts } from './leaveUnsent';
 import { usePrintConfig, useStationPrints } from '../../../print/service';
 import { sendTargets } from '../stationNames';
@@ -74,6 +82,10 @@ import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
 import { ClosedAccount } from './ClosedAccount';
 import { MenuPane } from './MenuPane';
+import { OffMenuSheet } from './OffMenuSheet';
+import { offMenuItemOf } from './menu';
+import { pesosText } from '../pay/pesos';
+import type { OffMenuChoice } from './offMenu';
 import { isAvailable } from './menu';
 import { swapOptions } from './swap';
 import { rulesOf } from './modifiers';
@@ -178,6 +190,11 @@ export function OrderScreen({
   }, [target, orderId]);
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
+  // #1930: the sheet of a dish the menu does not have: what was typed, or the line being changed.
+  const [offMenuAsk, setOffMenuAsk] = useState<{
+    typed: string;
+    editing?: { rowKey: string; line: OrderLine };
+  } | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(target.split === true);
@@ -608,6 +625,12 @@ export function OrderScreen({
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
   );
+  // #1930: the catalog's "Fuera de menú" item, and its id as a set for the lines that carry it.
+  const offMenuItem = useMemo(() => offMenuItemOf([...items.values()]), [items]);
+  const offMenuItems = useMemo(
+    () => new Set([...items.values()].filter((item) => item.off_menu === true).map((i) => i.id)),
+    [items],
+  );
 
   // #1204: a save that lands after "Deshacer" (or after a sheet took the notice away) must not
   // bring it back.
@@ -752,6 +775,11 @@ export function OrderScreen({
       // The dish left the menu after it was ordered: it can be taken off, not changed.
       if (row === undefined || item === undefined) {
         setSoldOut(S.pos.errors.item_unavailable);
+        return;
+      }
+      // #1930: a dish not on the menu is changed in its own sheet (name, price, count, station).
+      if (item.off_menu === true) {
+        setOffMenuAsk({ typed: row.line.name, editing: { rowKey, line: row.line } });
         return;
       }
       setSheet({
@@ -1265,6 +1293,10 @@ export function OrderScreen({
           onTap={tapItem}
           onExtras={openExtras}
           onNote={openNote}
+          onOffMenu={(typed) => {
+            setSoldOut(null);
+            setOffMenuAsk({ typed });
+          }}
         />
         <Ticket
           order={order}
@@ -1331,6 +1363,7 @@ export function OrderScreen({
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
+          offMenuItems={offMenuItems}
           names={voidInfo.names}
           reasons={reasonLabels}
           discountReasons={discountLabels}
@@ -1581,6 +1614,56 @@ export function OrderScreen({
           onConfirm={async (input) => {
             await actions.remakeSent(remaking, input);
             setRemaking(null);
+          }}
+        />
+      )}
+      {offMenuAsk !== null && offMenuItem !== undefined && (
+        <OffMenuSheet
+          // A new sheet for each dish and for each line changed.
+          key={offMenuAsk.editing?.rowKey ?? offMenuAsk.typed}
+          item={offMenuItem}
+          typed={offMenuAsk.typed}
+          stations={stations}
+          limit={voidInfo.offMenuPinAbove}
+          authority={pos?.authority ?? null}
+          {...(offMenuAsk.editing === undefined
+            ? {}
+            : {
+                initial: {
+                  name: offMenuAsk.editing.line.name,
+                  priceText: pesosText(offMenuAsk.editing.line.price),
+                  qty: wholeQty(offMenuAsk.editing.line.qty) ?? 1,
+                  stationId: offMenuAsk.editing.line.station_id ?? null,
+                },
+              })}
+          onClose={() => {
+            setOffMenuAsk(null);
+          }}
+          onSubmit={(choice: OffMenuChoice, approval) => {
+            const { editing } = offMenuAsk;
+            const input = {
+              name: choice.name,
+              unitPrice: choice.unitPrice,
+              qty: choice.qty,
+              stationId: choice.stationId,
+              ...(approval === undefined ? {} : { priceApproval: approval }),
+            };
+            if (editing === undefined) {
+              actions.add(
+                offMenuItem,
+                { ...input, ...(seatNow === null ? {} : { seat: seatNow }), ...checkFor(seatNow) },
+                false,
+              );
+            } else {
+              actions.replace(editing.rowKey, {
+                ...input,
+                options: [],
+                note: editing.line.note ?? null,
+                allergy: editing.line.allergy ?? null,
+                seat: editing.line.seat ?? null,
+              });
+            }
+            setOffMenuAsk(null);
           }}
         />
       )}

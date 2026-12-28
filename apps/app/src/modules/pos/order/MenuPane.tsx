@@ -24,7 +24,15 @@ import { DishInfoSheet } from './DishInfoSheet';
 import { MarkSheet } from './MarkSheet';
 import { rankingOf, rememberRanking } from './rankingMemory';
 import { useCatsFade } from './useCatsFade';
-import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
+import {
+  indexMenu,
+  isAvailable,
+  menuSections,
+  offMenuItemOf,
+  search,
+  TOP_SELLERS_SHOWN,
+  topSellerItems,
+} from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
 
 /** How long a finger rests on a dish before it counts as a long press. */
@@ -46,6 +54,8 @@ interface MenuPaneProps {
   onExtras: (item: MenuItem) => void;
   /** The tile's "Nota" button. */
   onNote: (item: MenuItem) => void;
+  /** #1930: "Agregar «…» fuera de menú" on an empty search, with the text typed. */
+  onOffMenu: (typed: string) => void;
   /** #1323: the order this screen was entered with (null: a new one); its ranking is kept. */
   entryOrderId?: string | null | undefined;
   /** #1323: the order now (a new order has an id once its first dish is added). */
@@ -302,6 +312,34 @@ const ItemCard = memo(function ItemCard({
   );
 });
 
+interface NoResultsProps {
+  query: string;
+  /** The catalog's active off-menu item, when it has one. */
+  offMenu: MenuItem | undefined;
+  onOffMenu: (typed: string) => void;
+}
+
+/**
+ * #1930 (proposed, "platillo-libre"): under "Sin resultados", the way to ring a dish the menu
+ * does not have: one tap on the button opens the sheet with what was typed as its name.
+ */
+export function NoResults({ query, offMenu, onOffMenu }: NoResultsProps) {
+  const typed = query.trim();
+  if (offMenu === undefined || typed === '') return null;
+  return (
+    <button
+      type="button"
+      className="btn btn-primary btn-pos pos-off-menu"
+      data-testid="off-menu-open"
+      onClick={() => {
+        onOffMenu(typed);
+      }}
+    >
+      {S.pos.menu.offMenuButton(typed)}
+    </button>
+  );
+}
+
 /**
  * The menu: a search that forgives accents, the categories, and the dishes of the category
  * (or of the search) as buttons. The list follows the text a moment later
@@ -313,6 +351,7 @@ export function MenuPane({
   onTap,
   onExtras,
   onNote,
+  onOffMenu,
   entryOrderId = null,
   orderId = null,
 }: MenuPaneProps) {
@@ -357,8 +396,10 @@ export function MenuPane({
     [pos, marking],
   );
 
-  const sections = useMemo(
-    () => catalog.sections.filter((section) => section.items.length > 0),
+  // #1930: the off-menu item is no tile and no count; the empty search offers it.
+  const sections = useMemo(() => menuSections(catalog.sections), [catalog]);
+  const offMenu = useMemo(
+    () => offMenuItemOf(catalog.sections.flatMap((section) => section.items)),
     [catalog],
   );
   const index = useMemo(() => indexMenu(sections.flatMap((section) => section.items)), [sections]);
@@ -540,6 +581,7 @@ export function MenuPane({
             <>
               <b>{empty.title}</b>
               <span>{empty.body}</span>
+              <NoResults query={deferredQuery} offMenu={offMenu} onOffMenu={onOffMenu} />
             </>
           ) : (
             <>

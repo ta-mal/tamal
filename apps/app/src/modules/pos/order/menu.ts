@@ -24,11 +24,18 @@ export interface SearchIndex {
  * (#1544) the words of what it has and of its allergens. */
 export function indexMenu(items: readonly MenuItem[]): SearchIndex {
   return {
-    entries: items.map((item) => ({
-      item,
-      words: [...wordsOf(item.name), ...wordsOf(item.short_name ?? ''), ...wordsOf(item.sku ?? '')],
-      info: infoWords(item),
-    })),
+    // #1930: the off-menu item is never found: it is offered from an empty search instead.
+    entries: items
+      .filter((item) => item.off_menu !== true)
+      .map((item) => ({
+        item,
+        words: [
+          ...wordsOf(item.name),
+          ...wordsOf(item.short_name ?? ''),
+          ...wordsOf(item.sku ?? ''),
+        ],
+        info: infoWords(item),
+      })),
   };
 }
 
@@ -81,7 +88,7 @@ export function topSellerItems(
   const shown: MenuItem[] = [];
   for (const id of ranked) {
     const item = byId.get(id);
-    if (item === undefined || shown.includes(item)) continue;
+    if (item === undefined || item.off_menu === true || shown.includes(item)) continue;
     shown.push(item);
     if (shown.length === limit) break;
   }
@@ -91,4 +98,19 @@ export function topSellerItems(
 /** A dish that can be tapped onto an order now. The manager marks the others as sold out. */
 export function isAvailable(item: MenuItem): boolean {
   return item.is_active !== false && item.is_available !== false;
+}
+
+/** #1930 (proposed): the hidden item a dish not on the menu is rung as; never a tile. */
+export const isOffMenu = (item: MenuItem): boolean => item.off_menu === true;
+
+/** #1930: the catalog's active off-menu item, which the empty search offers; none: no offer. */
+export function offMenuItemOf(items: readonly MenuItem[]): MenuItem | undefined {
+  return items.find((item) => isOffMenu(item) && item.is_active !== false);
+}
+
+/** #1930: the categories as the menu shows them: without the off-menu item (and so its counts). */
+export function menuSections<T extends { items: MenuItem[] }>(sections: readonly T[]): T[] {
+  return sections
+    .map((section) => ({ ...section, items: section.items.filter((item) => !isOffMenu(item)) }))
+    .filter((section) => section.items.length > 0);
 }

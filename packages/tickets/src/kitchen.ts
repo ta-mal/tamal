@@ -100,6 +100,10 @@ function lineBlocks(
   const blocks: TicketBlock[] = [
     row(qty + name, '', { bold: true, size: 'tall', indent: qty.length }),
   ];
+  // #1930: a dish the menu does not have says so right under its name.
+  if (input.context.offMenuItems?.has(line.menu_item_id) === true) {
+    blocks.push(text(`   ${paper.kitchen.offMenu}`, { bold: true }));
+  }
   for (const modifier of line.modifiers ?? []) {
     const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
     blocks.push(row(`   + ${times}${modifier.name}`, '', { indent: 2 }));

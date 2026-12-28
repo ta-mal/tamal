@@ -450,12 +450,14 @@ export function useOrderActions(
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
         // #1737: after a split by dish, the check it went on ("en la Cuenta 2").
         const where = row === undefined ? null : addedWhere(saved, row.line.check_id);
+        // #1930: a dish not on the menu is announced by the name the waiter typed.
+        const said = row?.line.name ?? item.name;
         setSaid(
           row?.weight === true
-            ? S.pos.ticket.addedKilos(kilosText(row.line.qty), item.name)
+            ? S.pos.ticket.addedKilos(kilosText(row.line.qty), said)
             : where === null
-              ? S.pos.ticket.added(qty, item.name)
-              : S.pos.ticket.addedIn(qty, item.name, where),
+              ? S.pos.ticket.added(qty, said)
+              : S.pos.ticket.addedIn(qty, said, where),
         );
         return saved;
       }, input.priceApproval?.keys);

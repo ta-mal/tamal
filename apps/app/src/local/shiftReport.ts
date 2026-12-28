@@ -17,7 +17,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
-import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
+import { offMenuItems, peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { withKeptOrders } from './corteKept';
 import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
 import { remakeTotals } from './corteRemakes';
@@ -77,6 +77,8 @@ export interface LocalReportInput {
    * them); the server reads them apart too.
    */
   tipPayouts?: readonly CashMovement[];
+  /** #1930: the ids of the catalog's off-menu items (`MenuItem.off_menu`); none when left out. */
+  offMenu?: ReadonlySet<string>;
 }
 
 // The order of `PaymentMethod` in the contract, as the server's report lists them.
@@ -217,6 +219,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const reversals = reversedPayments(reversedHere, taken, tipPaidTo);
   const reversalsKept = keepBiggest(reversals, (r) => BigInt(r.amount) + BigInt(r.tip));
   for (const who of peopleOf(voidsKept, remakesKept, reversalsKept)) people.add(who);
+  // #1930 (proposed, "platillo-libre"): the dishes not on the menu the closed sales sold
+  const offMenuAll = offMenuItems(closed, input.offMenu ?? new Set());
   // the payments in the money of orders whose sale is not a closed ticket of the shift
   const notInSales = new Map(
     taken
@@ -256,6 +260,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     void_items_omitted: omittedOf(voidsAll),
     remake_items: remakesKept,
     remake_items_omitted: omittedOf(remakesAll),
+    off_menu_items: offMenuAll.slice(0, LIST_MAX),
+    off_menu_items_omitted: omittedOf(offMenuAll),
     reversed_payments_count: reversals.length,
     reversed_payments_amount: cappedSum(reversals.map((r) => r.amount)),
     reversed_payments: reversalsKept,
@@ -562,6 +568,12 @@ export async function readShiftReport(
       )
     ).map((row) => JSON.parse(String(row.doc)) as CashMovement),
   };
+  // #1930: the catalog's off-menu items, so the corte lists the dishes not on the menu
+  input.offMenu = new Set(
+    (await db.query(`SELECT id FROM menu_item WHERE json_extract(doc, '$.off_menu') = 1`)).map(
+      (row) => String(row.id),
+    ),
+  );
   const report = localShiftReport(input);
   const cardsNoReference = cardsWithoutReference(input);
   return {

@@ -24,6 +24,8 @@ interface CocinaTicketProps {
   /** #1580: a manager can confirm here (a PIN pad is reachable). */
   canVouch: boolean;
   checking: boolean;
+  /** #1930: ids of the lines that are a dish the menu does not have ("Fuera de menú"). */
+  offMenuLines?: ReadonlySet<string>;
   onDish: (line: KitchenLineView) => void;
   onReady: () => void;
   onCheck: () => void;
@@ -52,6 +54,7 @@ export function CocinaTicket({
   nameOf,
   canVouch,
   checking,
+  offMenuLines,
   onDish,
   onReady,
   onCheck,
@@ -98,7 +101,9 @@ export function CocinaTicket({
         {ticket.lines.map((line) => {
           const done = tappable(line) && doneOf(line);
           const dish = `${line.qty} ${line.name}`;
-          const body = <LineBody line={line} done={done} />;
+          const body = (
+            <LineBody line={line} done={done} offMenu={offMenuLines?.has(line.id) === true} />
+          );
           return (
             <li
               key={line.id}
@@ -188,7 +193,16 @@ export function CocinaTicket({
 }
 
 /** What a dish line says: quantity, name, its marks, options, allergy, note and seat. */
-function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
+function LineBody({
+  line,
+  done,
+  offMenu,
+}: {
+  line: KitchenLineView;
+  done: boolean;
+  /** #1930: a dish the menu does not have. */
+  offMenu: boolean;
+}) {
   return (
     <>
       <span className="cocina-dish">
@@ -200,6 +214,11 @@ function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
         <b>{line.qty}</b> {line.voided || line.replaced || done ? <s>{line.name}</s> : line.name}
         {done && <span className="cocina-dish-undo">{K.undo}</span>}
       </span>
+      {offMenu && (
+        <span className="cocina-mod" data-testid="cocina-off-menu">
+          {K.offMenu}
+        </span>
+      )}
       {line.voided && <span className="cocina-void">{K.doNotMake}</span>}
       {line.replaced && !line.voided && (
         <span className="cocina-replaced" data-testid="cocina-replaced">

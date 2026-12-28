@@ -222,7 +222,10 @@ class LinePriceApproval(Model):
     for this one line and price (`tamal_contracts.pin.price_authorization_message`, message
     version v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the
     server checks the proof like a void's. Set once with the line
-    and fixed like its price. `by` is the line's `created_by`."""
+    and fixed like its price. `by` is the line's `created_by`.
+
+    Since v0.246.0 (#1930, proposed): also a manager's allowance of a dish not on the menu
+    (`MenuItem.off_menu`) above `Location.off_menu_pin_above` a unit, with the same message."""
 
     at: AwareDatetime
     authorized_by: UUID
@@ -1758,6 +1761,18 @@ class VoidItem(Model):
     at: AwareDatetime
 
 
+class OffMenuItem(Model):
+    """Since v0.246.0 (#1930, proposed, recommended default "platillo-libre"): a dish not on the
+    menu the corte's sales sold (lines of the `MenuItem.off_menu` item that count: not voided,
+    not superseded), one row per name and unit price, so the owner sees what guests asked for
+    and can add it to the menu."""
+
+    name: Text = Field(description="The name the waiter typed.")
+    price: NonNegativeCents = Field(description="The unit price typed, with IVA.")
+    qty: Qty = Field(description="The units sold at that name and price.")
+    amount: NonNegativeCents = Field(description="What they charged (their net, with IVA).")
+
+
 class RemakeItem(Model):
     """One remake the corte counts (since v0.153.0, #1686, proposed): a `line_remade` event that
     `ShiftReport.remakes_count` counts, each once, whether or not it replaced a ticket still open
@@ -1966,6 +1981,18 @@ class ShiftReport(Model):
     void_items_omitted: Omitted = Field(
         default=0,
         description="Since v0.153.0 (#1686): how many voids beyond the 50 listed are left out.",
+    )
+    off_menu_items: list[OffMenuItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.246.0 (#1930, proposed): the dishes not on the menu the shift's "
+        'sales sold, printed "Fuera de menú" with name, quantity and amount. One row per name '
+        "and unit price, the biggest `amount` first, then the name. At most 50; "
+        "`off_menu_items_omitted` counts the rest. Their money is in `net_sales` already.",
+    )
+    off_menu_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.246.0 (#1930): how many rows beyond the 50 listed are left out.",
     )
     remake_items: list[RemakeItem] = Field(
         default=[],

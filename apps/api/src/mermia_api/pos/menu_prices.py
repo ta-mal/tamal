@@ -106,6 +106,8 @@ def load(
             group_max[group_id] = max_select
             if not is_active:
                 archived.add(option_id)
+    # TODO: #1937 pass the catalog's off-menu items (`off_menu`) and the location's limit
+    # (`off_menu_pin_above`) once the database stores them; until then none is marked here.
     return MenuPrices(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),

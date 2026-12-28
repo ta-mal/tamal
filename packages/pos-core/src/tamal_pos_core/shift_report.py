@@ -87,7 +87,13 @@ from tamal_contracts.pos import (
     VoidItem,
 )
 from tamal_pos_core.change_fix import change_fix_rows
-from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
+from tamal_pos_core.corte_detail import (
+    off_menu_items,
+    people_of,
+    remake_items,
+    reversed_payments,
+    void_items,
+)
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
@@ -345,6 +351,7 @@ def shift_report(
     voids_only: Collection[UUID] = (),
     waiters_collect: bool = False,
     tip_payouts: Iterable[CashMovement] = (),
+    off_menu: Collection[UUID] = frozenset(),
 ) -> ShiftReport:
     """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
     shift's, of its own location, is counted, but for a later shift's receipt that names this
@@ -362,7 +369,9 @@ def shift_report(
     is no ticket here either (`counts_as_ticket`). #1632: `waiters_collect` is the location's
     (`Location.waiters_collect`): only then are tips owed to waiters (`tips_owed_to_waiters`);
     `tip_payouts` are other drawers' payouts that may pay this shift's tips (the server reads
-    them apart; a caller whose `cash_movements` hold every movement passes none)."""
+    them apart; a caller whose `cash_movements` hold every movement passes none). #1930
+    (proposed): `off_menu` are the catalog's off-menu items (`MenuItem.off_menu`): the corte lists
+    their lines on its closed sales apart (`off_menu_items`)."""
     known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
     week = closed_weekdays
     ours = [order for order in orders if order.location_id == shift.location_id]
@@ -505,6 +514,8 @@ def shift_report(
     )
     reversals_kept = _kept(reversals, [-(r.amount + r.tip) for r in reversals])
     people |= people_of(voids_kept, remakes_kept, reversals_kept)
+    # #1930 (proposed, "platillo-libre"): the dishes not on the menu the closed sales sold
+    off_menu_rows = off_menu_items(closed, off_menu)
     # the payments in the money of orders whose sale is not a closed ticket of the shift
     not_in_sales = {
         str(o.id): [
@@ -540,6 +551,8 @@ def shift_report(
         void_items_omitted=_omitted(voids),
         remake_items=remakes_kept,
         remake_items_omitted=_omitted(remakes),
+        off_menu_items=off_menu_rows[:SHIFT_REPORT_LIST_MAX],
+        off_menu_items_omitted=max(0, len(off_menu_rows) - SHIFT_REPORT_LIST_MAX),
         reversed_payments_count=len(reversals),
         reversed_payments_amount=capped(r.amount for r in reversals),
         reversed_payments=reversals_kept,

@@ -9,7 +9,12 @@ import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@
 import { reasonLabel, SAFE_DROP_REASON, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
 import { recountBlocks } from './recounts';
-import { remakeCaseBlocks, reversedBlocks, voidCaseBlocks } from './shiftReportCases';
+import {
+  offMenuBlocks,
+  remakeCaseBlocks,
+  reversedBlocks,
+  voidCaseBlocks,
+} from './shiftReportCases';
 import { netSalesBlocks, openOrdersBlocks, tieOutBlocks } from './shiftReportOpenOrders';
 import { paper } from './strings';
 import { uncountedCorrections } from './uncounted';
@@ -493,6 +498,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     ...(detail ? voidCaseBlocks(report, context) : []),
     ...remakeBlocks(report),
     ...(detail ? remakeCaseBlocks(report, context) : []),
+    ...(detail ? offMenuBlocks(report) : []),
     ...reversedBlocks(report, context, detail),
     row(paper.shift.tips, formatCentavos(report.tips)),
     ...waiterTipBlocks(report),
