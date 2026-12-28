@@ -514,6 +514,16 @@ From Mesas, long press (or **⋯**) on the table:
   The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
   (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
 
+- **A joined table stays occupied** (design addition, #1830, waiter loop r52, proposed,
+  recommended default "mesa-unida"; not in the approved design, ERMO to accept or reject): after
+  a join, the table whose bill went away is not "Libre". Its tile is the occupied style with the
+  line "Unida a Mesa 5", and one tap opens Mesa 5's order (never an empty one); it is no free
+  table in "Cambiar de mesa". The table that took it in reads "Mesa 5 + 6". Both go back to plain
+  when that bill closes (a join has no undo, so no "Separar"; "Por mesa de origen" leaves the
+  join, the check of Mesa 6 being still open). An order another tablet opened on the joined table
+  before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
+  Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
+
 ### 5.8 Reprint (rows 24, 25)
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
