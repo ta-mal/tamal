@@ -416,6 +416,7 @@ export function OrderScreen({
   const [voidOut, setVoidOut] = useState(false);
   // #1903: the dish picked to replace it, added only once the old one's void stands. A ref, read
   // after the void's await: a sheet closed meanwhile has dropped it, so nothing is added.
+  // TODO: #1919 say so when a sheet closed mid-void drops it, and clear the sheet with the session.
   const pendingSwap = useRef<{ item: MenuItem; chosen: ReplacementInput } | null>(null);
   /** Forgets the replacement waiting on a void; a manager's price key it held is zeroed. */
   const dropPending = useCallback(() => {
