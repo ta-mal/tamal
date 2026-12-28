@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toggleNote } from './noteParts';
-import { countChoices, quickPartOf, unitNote, unitsOf } from './unitNote';
+import { countChoices, quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
 
 describe('notes for some of the units (#1865)', () => {
   it('an "orden de 3" is 3 units, a plain dish is its quantity', () => {
@@ -25,6 +25,12 @@ describe('notes for some of the units (#1865)', () => {
     expect(quickPartOf('2 sin cebolla, Bien dorado', 'Sin cebolla')).toBe('2 sin cebolla');
     expect(quickPartOf('Sin cebolla', 'Sin cebolla')).toBe('Sin cebolla');
     expect(quickPartOf('2 sin salsa', 'Sin cebolla')).toBeUndefined();
+  });
+
+  it('drops counted quick notes when the quantity changes, and keeps the rest', () => {
+    expect(withoutCounted('2 sin cebolla, Bien dorado, 1 término medio', ['Sin cebolla'])).toBe(
+      'Bien dorado, 1 término medio',
+    );
   });
 
   it('joins with the other notes like any chip', () => {

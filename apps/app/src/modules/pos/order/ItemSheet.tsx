@@ -15,7 +15,7 @@ import { hasAllergenData } from './dishInfo';
 import { DishInfo } from './DishInfoSheet';
 import { PriceApproval } from './PriceApproval';
 import { NOTE_MAX, normalizeNote, toggleNote } from './noteParts';
-import { quickPartOf, unitNote, unitsOf } from './unitNote';
+import { quickPartOf, unitNote, unitsOf, withoutCounted } from './unitNote';
 import { UnitRow } from './UnitRow';
 import { QuickForm } from './QuickSheet';
 import {
@@ -444,6 +444,8 @@ function ItemForm({
                 disabled={count <= 1}
                 onClick={() => {
                   setCount((before) => Math.max(1, before - 1));
+                  setAskUnits(null);
+                  setNote((before) => withoutCounted(before, quickNotes));
                 }}
               >
                 <Icon name="minus" />
@@ -457,6 +459,8 @@ function ItemForm({
                 aria-label={S.pos.item.more}
                 onClick={() => {
                   setCount((before) => before + 1);
+                  setAskUnits(null);
+                  setNote((before) => withoutCounted(before, quickNotes));
                 }}
               >
                 <Icon name="plus" />

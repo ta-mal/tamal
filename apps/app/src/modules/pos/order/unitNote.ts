@@ -30,6 +30,17 @@ export function unitNote(quick: string, count: number, units: number): string {
   return count >= units ? quick : `${String(count)} ${lowerFirst(quick)}`;
 }
 
+/**
+ * The note without its counted quick notes ("2 sin cebolla"): when the quantity changes they no
+ * longer say what they did, so the waiter picks them again. Other parts stay.
+ */
+export function withoutCounted(note: string, quickNotes: readonly string[]): string {
+  const counted = quickNotes.map((quick) => lowerFirst(quick));
+  return partsOf(note)
+    .filter((part) => !(/^\d+ /.test(part) && counted.includes(part.replace(/^\d+ /, ''))))
+    .join(', ');
+}
+
 /** The part of a note that is this quick note, for all or for some units; undefined if none. */
 export function quickPartOf(note: string, quick: string): string | undefined {
   const own = lowerFirst(quick);
