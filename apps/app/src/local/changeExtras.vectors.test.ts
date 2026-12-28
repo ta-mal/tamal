@@ -1,4 +1,11 @@
-import type { MenuItem, ModifierGroup, Permission, Station } from '@tamal/api-client';
+import type {
+  MenuItem,
+  ModifierGroup,
+  Order,
+  OrderLine,
+  Permission,
+  Station,
+} from '@tamal/api-client';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
@@ -7,8 +14,9 @@ import type { PrintDriver, PrintJob } from '../print/queue';
 import { applySnapshot } from './apply';
 import { changeWords, kitchenChange, removedPricedExtra } from './changeExtras';
 import { kitchenVoids } from './corteVoids';
-import { ANA, id, item, LOCATION_ID, snapshotOf, VOID_MANAGER } from './fixtures.testing';
+import { ANA, id, item, LOCATION_ID, order, snapshotOf, VOID_MANAGER } from './fixtures.testing';
 import { kitchenTickets } from './kitchenDocs';
+import { changeOf } from './orderDocs';
 import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
 
@@ -208,6 +216,54 @@ describe('Cambiar extras on a sent dish, the contract vectors (#1831)', () => {
     await expect(
       commands.changeExtras(order.id, line.id, { options: counted(c.before), authorizer: null }),
     ).rejects.toBeInstanceOf(PosError);
+  });
+});
+
+// Skeptic and security review, round 1: a change is one to one and never back, as the server's
+// `voided_qty.change_of` reads it (`test_change_extras_1831.py`), so a pushed bill cannot lower
+// itself with a "change" nobody allowed.
+describe('a forged change is an ordinary void (#1831 review)', () => {
+  const SENT_AT = '2026-12-27T18:00:01Z';
+  const T = '2026-12-27T18:00:09Z';
+  const taco = (n: number, createdAt = '2026-12-27T18:00:00Z', qty = '1'): OrderLine =>
+    ({
+      id: id(n),
+      menu_item_id: id(830),
+      name: 'Taco',
+      qty,
+      price: 10000,
+      tax_rate: '0.16',
+      modifiers: [],
+      sent_at: SENT_AT,
+      round_id: id(77),
+      created_at: createdAt,
+      created_by: ANA.id,
+      amounts: { gross: 10000 * Number(qty), discount: 0, net: 10000 * Number(qty), tax: 0 },
+    }) as unknown as OrderLine;
+  const voided = (line: OrderLine): OrderLine => ({
+    ...line,
+    void: { at: T, by: ANA.id, reason_code: 'cambio_extras', was_prepared: false },
+  });
+  const bill = (...lines: OrderLine[]) => ({ ...order(1), lines }) as Order;
+
+  it('one new line never covers two voided dishes', () => {
+    const doc = bill(voided(taco(1)), voided(taco(2)), taco(50, T));
+    expect(doc.lines?.map((l) => changeOf(doc, l))).toEqual([undefined, undefined, undefined]);
+    expect(kitchenVoids([doc])).toEqual({ count: 2, amount: 20000 });
+  });
+
+  it('an honest partial void leaves no change for another void', () => {
+    const doc = bill(voided(taco(1, undefined, '2')), voided(taco(2)), taco(50, T));
+    const [, other] = doc.lines ?? [];
+    if (other === undefined) throw new Error('no second dish');
+    expect(changeOf(doc, other)).toBeUndefined();
+    expect(kitchenVoids([doc]).count).toBe(2);
+  });
+
+  it('two lines are never each other’s change', () => {
+    const doc = bill(voided(taco(1, T)), voided(taco(50, T)));
+    expect(doc.lines?.map((l) => changeOf(doc, l))).toEqual([undefined, undefined]);
+    expect(kitchenVoids([doc])).toEqual({ count: 2, amount: 20000 });
   });
 });
 

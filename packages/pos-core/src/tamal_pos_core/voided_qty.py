@@ -21,31 +21,45 @@ def _whole(qty: Decimal) -> Decimal | None:
     return qty if qty == qty.to_integral_value() else None
 
 
-def remainder_of(lines: Sequence[OrderLine], voided: OrderLine) -> OrderLine | None:
-    """The line a partial void left in place of `voided`, or None."""
-    # TODO: #1599 index a bill's leftover lines once instead of scanning the bill per void.
-    if voided.void is None:
-        return None
-    return next(
-        (
-            each
-            for each in lines
-            if each.id != voided.id
-            and each.sent_at is not None
-            and each.sent_at == voided.sent_at
-            and each.round_id == voided.round_id
-            and each.menu_item_id == voided.menu_item_id
-            and each.created_by == voided.void.by
-            and each.created_at == voided.void.at
-        ),
-        None,
+def _left_by(voided: OrderLine, each: OrderLine) -> bool:
+    """Whether `each` is shaped as what the void of `voided` left in its place."""
+    return (
+        voided.void is not None
+        and each.id != voided.id
+        and each.sent_at is not None
+        and each.sent_at == voided.sent_at
+        and each.round_id == voided.round_id
+        and each.menu_item_id == voided.menu_item_id
+        and each.created_by == voided.void.by
+        and each.created_at == voided.void.at
     )
+
+
+def remainder_of(lines: Sequence[OrderLine], voided: OrderLine) -> OrderLine | None:
+    """The line a partial void left in place of `voided`, or None. #1831 review: one to one and
+    never back: the only line so shaped, made after `voided` (so two lines are never each other's),
+    that no other voided line can claim; else the void took the whole line (two voids never share
+    one line left, so neither takes off less than its whole line)."""
+    # TODO: #1599 index a bill's leftover lines once instead of scanning the bill per void.
+    left = [each for each in lines if _left_by(voided, each)]
+    if len(left) != 1:
+        return None
+    rest = left[0]
+    if not rest.created_at > voided.created_at:
+        return None
+    if any(each.id != voided.id and _left_by(each, rest) for each in lines):
+        return None
+    return rest
 
 
 def change_of(lines: Sequence[OrderLine], voided: OrderLine) -> OrderLine | None:
     """#1831 (proposed, recommended default "cambiar-extras"): the line a "Cambiar extras" put in
     place of `voided`, or None. It is the leftover of a partial void that keeps every unit (the
-    same whole quantity), so only its options and price may differ; a weight is never one."""
+    same whole quantity), so only its options and price may differ; a weight is never one.
+
+    One to one and never back: the new line is the only one the void left, no other voided line
+    claims it, and it was made after the line it replaces (so two lines can never be each other's
+    change). Anything else is an ordinary void: it needs `pos.void` and the corte counts it."""
     # TODO: #1839 flag a second change of one line from another device (its line stays charged).
     rest = remainder_of(lines, voided)
     whole = _whole(voided.qty)

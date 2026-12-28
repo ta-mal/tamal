@@ -176,6 +176,57 @@ def test_a_partial_void_is_no_change() -> None:
     assert OLD not in free_changes(partial.lines)
 
 
+def _taco(n: int, *, created: float = 0, qty: str = "1") -> p.OrderLine:
+    return line(n, 10000, qty, t=created).model_copy(
+        update={"sent_at": at(SENT), "round_id": uid(7, 1)}
+    )
+
+
+def _voided(x: p.OrderLine, t: float = CHANGED) -> p.OrderLine:
+    voided = p.LineVoid(at=at(t), by=WAITER, reason_code="cambio_extras", was_prepared=False)
+    return x.model_copy(update={"void": voided})
+
+
+def test_one_new_line_never_covers_two_voided_dishes() -> None:
+    """Skeptic and security review, round 1: two dishes of one round voided at one instant by a
+    waiter, and one dish of the same price beside them. Each void could read the one new line as
+    its change; neither may: both need a manager, and the corte counts both."""
+    l1, l2 = _taco(1), _taco(2)
+    new = _taco(50, created=CHANGED)
+    doc = edit(order([l1, l2]), CHANGED, lines=[_voided(l1), _voided(l2), new])
+    assert doc.totals.total == 10000
+    assert free_changes(doc.lines) == frozenset()
+    merged = merge_order(None, doc, KNOWS)
+    assert merged.result.flags == [p.SyncFlag.permission_missing]
+    assert kitchen_voids([doc]) == (2, 20000)
+
+
+def test_an_honest_partial_void_leaves_no_change_for_another_void() -> None:
+    """Two of the dish, one taken off (a partial void that leaves one), and a forged void of
+    another dish of the round at that instant: the line left is the partial void's, never the
+    other dish's change."""
+    two, other = _taco(1, qty="2"), _taco(2)
+    left = _taco(50, created=CHANGED)
+    doc = edit(order([two, other]), CHANGED, lines=[_voided(two), _voided(other), left])
+    assert change_of(doc.lines, doc.lines[1]) is None
+    assert free_changes(doc.lines) == frozenset()
+    assert merge_order(None, doc, KNOWS).result.flags == [p.SyncFlag.permission_missing]
+
+
+def test_two_lines_are_never_each_others_change() -> None:
+    """Security review, round 1: a pushed dish and its "change" each name the other (made and
+    voided at one instant by one person): neither is a change, both voids need a manager."""
+    first = _voided(_taco(1, created=CHANGED))
+    second = _voided(_taco(50, created=CHANGED))
+    doc = order([first, second], t=CHANGED)
+    assert change_of(doc.lines, first) is None
+    assert change_of(doc.lines, second) is None
+    assert free_changes(doc.lines) == frozenset()
+    assert merge_order(None, doc, KNOWS).result.flags == [p.SyncFlag.permission_missing]
+    # Neither is a partial void of the other: the corte counts both whole.
+    assert kitchen_voids([doc]) == (2, 20000)
+
+
 def _push(stored: p.Order | None, pushed: p.Order) -> p.Order:
     merged = merge_order(stored, pushed, KNOWS)
     assert merged.result.outcome is not PushOutcome.rejected

@@ -3905,7 +3905,11 @@ has. No field is new and nothing needs a migration.
    rewritten. N is L's change when it is the remainder of L's void (section 5.5: the line the
    same person made at the void's instant) and keeps every unit of it (the same whole quantity):
    `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
-   discount or a price approval, is never changed this way.
+   discount or a price approval, is never changed this way. A remainder is one to one and never
+   back (since v0.195.0, for partial voids too): the only line so shaped, made after the voided
+   line, and claimed by no other voided line; otherwise the void took its whole line (an
+   ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
+   moves money; the check, seat and note are the device's to copy.
 2. **The bill.** N's amounts are the new price; the check owes it at once. A paid check is never
    left owing less than nothing (the device refuses that change).
 3. **Who may.** A change that keeps or raises the price needs only `pos.sell`: its void is exempt

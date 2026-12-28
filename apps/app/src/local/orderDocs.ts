@@ -1356,25 +1356,41 @@ function qtyUnits(line: OrderLine): number | null {
  * without `replaces_line_id`, so it is found by what it shares with the voided line: made the
  * instant of the void, by the same person, the same dish sent in the same instant and round.
  */
-function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
-  if (voided.void == null) return undefined;
-  const at = Date.parse(voided.void.at);
-  return (order.lines ?? []).find(
-    (each) =>
-      each.id !== voided.id &&
-      each.sent_at != null &&
-      each.sent_at === voided.sent_at &&
-      each.round_id === voided.round_id &&
-      each.menu_item_id === voided.menu_item_id &&
-      each.created_by === voided.void?.by &&
-      Date.parse(each.created_at) === at,
+/** Whether `each` is shaped as what the void of `voided` left in its place. */
+function leftBy(voided: OrderLine, each: OrderLine): boolean {
+  return (
+    voided.void != null &&
+    each.id !== voided.id &&
+    each.sent_at != null &&
+    each.sent_at === voided.sent_at &&
+    each.round_id === voided.round_id &&
+    each.menu_item_id === voided.menu_item_id &&
+    each.created_by === voided.void.by &&
+    Date.parse(each.created_at) === Date.parse(voided.void.at)
   );
+}
+
+/**
+ * The line a partial void left in place of `voided`. #1831 review: one to one and never back:
+ * the only line so shaped, made after `voided` (so two lines are never each other's), that no
+ * other voided line can claim; else the void took the whole line (`voided_qty.remainder_of`).
+ */
+function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
+  const lines = order.lines ?? [];
+  const left = lines.filter((each) => leftBy(voided, each));
+  const [rest] = left;
+  if (left.length !== 1 || rest === undefined) return undefined;
+  if (!(instantUs(rest.created_at) > instantUs(voided.created_at))) return undefined;
+  if (lines.some((each) => each.id !== voided.id && leftBy(each, rest))) return undefined;
+  return rest;
 }
 
 /**
  * #1831 (proposed, recommended default "cambiar-extras"): the line a "Cambiar extras" put in place
  * of `voided`: the leftover of a partial void that keeps every unit (the same whole quantity), so
  * only its options and price may differ; a weight is never one (`tamal_pos_core.voided_qty`).
+ * One to one and never back: the new line is the only one the void left, no other voided line
+ * claims it, and it was made after the line it replaces. Anything else is an ordinary void.
  */
 export function changeOf(order: Order, voided: OrderLine): OrderLine | undefined {
   const rest = remainderOf(order, voided);
