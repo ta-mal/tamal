@@ -1,4 +1,4 @@
--- #1810 (contract v0.197.0, proposed, recommended default "corregir-cambio", waiter loop r46):
+-- #1810 (contract v0.203.0, proposed, recommended default "corregir-cambio", waiter loop r46):
 -- "Corregir cambio" on a paid cash sale adds an order event of the new kind `change_corrected`
 -- (`by`, `at`, a manager in `authorized_by` with the PIN proof when needed, and `data`:
 -- `payment_id`, `shift_id`, `change_given`). The payment is never rewritten. Without this value

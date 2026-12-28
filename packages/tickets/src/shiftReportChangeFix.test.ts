@@ -79,7 +79,7 @@ describe('change corrections on the printed corte (#1810)', () => {
     expect(text).toContain('Y 3 más sin listar');
   });
 
-  it('prints nothing on a corte with none (or one from before v0.197.0)', () => {
+  it('prints nothing on a corte with none (or one from before v0.203.0)', () => {
     expect(printed({})).not.toContain('Cambio corregido');
     expect(printed({ change_fixed: centavos(0), change_fix_items: [] })).not.toContain(
       'Cambio corregido',

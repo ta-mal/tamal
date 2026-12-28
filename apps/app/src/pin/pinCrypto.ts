@@ -554,7 +554,7 @@ export interface ChangeFixSigned {
 }
 
 /**
- * What a manager's PIN allows for a "Corregir cambio" (#1810, proposed, contract v0.197.0,
+ * What a manager's PIN allows for a "Corregir cambio" (#1810, proposed, contract v0.203.0,
  * message v4): the event's id, the order, the cycle, the payment, the drawer and the change given
  * in centavos, the device that wrote it and the event's `at`. So a proof made for one amount is
  * no proof of another, another payment or another drawer.

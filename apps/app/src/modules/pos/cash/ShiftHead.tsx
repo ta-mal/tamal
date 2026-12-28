@@ -2,7 +2,7 @@ import type { Shift } from '@tamal/api-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { maySeeDrawerCash } from '../../../local/blindCount';
 import { onServerClock, serverClockKnown, serverClockMoves } from '../../../local/serverClock';
-import { type ShiftDay, shiftDayOf } from '../../../local/shiftDay';
+import { type CajaStamp, type ShiftDay, shiftDayOf, stampOnServer } from '../../../local/shiftDay';
 import { standingFloat } from '../../../local/shiftRules';
 import { maySeeStaffToday, staffTodayText } from '../../../local/staffToday';
 import { useTabletErp } from '../../../shell/tabletErp';
@@ -27,12 +27,15 @@ export function OpenedLine({
   staffNames,
   permissions,
   day = null,
+  stampOf,
 }: {
   shift: Shift;
   staffNames: ReadonlyMap<string, string>;
   permissions: readonly string[];
   /** #1770: the drawer's day; on another date than today the line names it. */
   day?: ShiftDay | null;
+  /** #1776: Caja's clock (`useCajaStamps`), for the opening's time when there is no day. */
+  stampOf?: (iso: string) => CajaStamp | null;
 }) {
   const name = staffNames.get(shift.opened_by) ?? null;
   const float = formatCentavos(standingFloat(shift));
@@ -48,9 +51,9 @@ export function OpenedLine({
         ? on.at(day.date, day.time)
         : on.by(name, day.date, day.time);
   } else {
-    // the same opening as a dated line reads (the server's clock), when the day is known
-    // TODO: #1776 the fallback in the location's time zone too
-    const at = day?.time ?? time(shift.opened_at);
+    // the same opening as a dated line reads (the server's clock), when the day is known; with
+    // none, Caja's clock (#1776: the server's, in the location's zone when the tablet holds it)
+    const at = day?.time ?? stampOf?.(shift.opened_at)?.time ?? time(shift.opened_at);
     text = manager
       ? name === null
         ? T.openedWithFloatNoName(float, at)
@@ -100,14 +103,17 @@ export function StaleShiftNotice({
 /** How often Caja reads the day again while it stays open, so the cutoff passing shows. */
 export const SHIFT_DAY_EVERY_MS = 60_000;
 
-/** #1770: the open drawer's day, on the server's clock, read again every minute. */
-export function useShiftDay(
-  shift: Pick<Shift, 'opened_at' | 'received'> | null,
-  location: Parameters<typeof shiftDayOf>[1],
-): ShiftDay | null {
+/**
+ * #1770, #1776: Caja's "now" on the server's clock, read again every minute and as soon as the
+ * pulls move the tablet onto the server's clock.
+ */
+export function useServerNow(): number {
   const [now, setNow] = useState(() => Date.now());
-  // read again as soon as the pulls move the tablet onto the server's clock
-  useSyncExternalStore(serverClockMoves.subscribe, serverClockMoves.getVersion);
+  useSyncExternalStore(
+    serverClockMoves.subscribe,
+    serverClockMoves.getVersion,
+    serverClockMoves.getVersion,
+  );
   useEffect(() => {
     const every = window.setInterval(() => {
       setNow(Date.now());
@@ -116,12 +122,32 @@ export function useShiftDay(
       window.clearInterval(every);
     };
   }, []);
+  return onServerClock(now);
+}
+
+/** #1770: the open drawer's day, on the server's clock, read again every minute. */
+export function useShiftDay(
+  shift: Pick<Shift, 'opened_at' | 'received'> | null,
+  location: Parameters<typeof shiftDayOf>[1],
+): ShiftDay | null {
+  const serverNow = useServerNow();
   // Caja shows this tablet's own drawer: an opening the server has not received yet was stamped
-  // on this tablet's clock, which `onServerClock` puts on the server's
-  // TODO: #1776 a test of this wiring (rendered before any answer, with a received_at)
+  // on this tablet's clock, which `onServerClock` puts on the server's. Until an answer set that
+  // clock, the server's own `received_at` must not count (ShiftHead.wiring.test.tsx).
   return shift === null
     ? null
-    : shiftDayOf(shift, location, onServerClock(now), onServerClock, serverClockKnown());
+    : shiftDayOf(shift, location, serverNow, onServerClock, serverClockKnown());
+}
+
+/**
+ * #1776: how Caja writes what this tablet stamped (the ledger's rows, the opening's fallback):
+ * on the server's clock, in the location's time zone, dated when not today (`stampOnServer`).
+ */
+export function useCajaStamps(
+  location: Parameters<typeof stampOnServer>[1],
+): (iso: string) => CajaStamp | null {
+  const serverNow = useServerNow();
+  return (iso) => stampOnServer(iso, location, serverNow, onServerClock);
 }
 
 /**

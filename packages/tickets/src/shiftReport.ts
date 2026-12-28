@@ -388,7 +388,7 @@ function signed(amount: number): string {
  * "Cambio corregido": the total it moved in the drawer ("Debía haber" already holds it), then
  * per sale the folio and what it moved, who recorded it and when, the change due and the change
  * given. One the server marked counts nowhere and says so; none on a corte with none (or from
- * before v0.197.0).
+ * before v0.203.0).
  */
 function changeFixBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const listed = report.change_fix_items ?? [];

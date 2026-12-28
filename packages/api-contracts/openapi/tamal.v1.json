@@ -1256,7 +1256,7 @@
       },
       "ChangeFix": {
         "additionalProperties": false,
-        "description": "Since v0.197.0 (#1810, proposed, \"corregir-cambio\"): a \"Corregir cambio\" of a cash\npayment in this drawer, printed under \"Cambio corregido\".",
+        "description": "Since v0.203.0 (#1810, proposed, \"corregir-cambio\"): a \"Corregir cambio\" of a cash\npayment in this drawer, printed under \"Cambio corregido\".",
         "properties": {
           "at": {
             "format": "date-time",
@@ -15180,7 +15180,7 @@
           },
           "change_fix_items": {
             "default": [],
-            "description": "Since v0.197.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.",
+            "description": "Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/ChangeFix"
             },
@@ -15190,14 +15190,14 @@
           },
           "change_fix_items_omitted": {
             "default": 0,
-            "description": "Since v0.197.0 (#1810): how many corrections beyond the 50 are left out.",
+            "description": "Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.",
             "minimum": 0.0,
             "title": "Change Fix Items Omitted",
             "type": "integer"
           },
           "change_fixed": {
             "default": 0,
-            "description": "Since v0.197.0 (#1810, proposed, recommended default \"corregir-cambio\"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed \"Cambio corregido\".",
+            "description": "Since v0.203.0 (#1810, proposed, recommended default \"corregir-cambio\"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed \"Cambio corregido\".",
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Change Fixed",
@@ -18809,7 +18809,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.197.0"
+    "version": "0.203.0"
   },
   "openapi": "3.1.0",
   "paths": {
