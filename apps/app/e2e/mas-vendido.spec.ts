@@ -123,4 +123,56 @@ test.describe('A manager sees today’s best-selling dishes on the tablet (#1859
     await page.getByRole('button', { name: 'Ver Ventas de hoy' }).click();
     await expect(page.getByRole('heading', { name: 'Lo más vendido hoy' })).toBeVisible();
   });
+
+  test('a refresh whose dishes fail shows no older list and closes "Ver todos" for good', async ({
+    page,
+  }) => {
+    // The dishes' answer is the test's own (7 dishes), then a failure, then the 7 again; the
+    // hour and waiter answers are the mock's. The screen asks again every minute (fake clock).
+    let failing = false;
+    await page.route(/\/v1\/reports\/sales\?.*group_by=item/, async (route) => {
+      if (failing) {
+        await route.fulfill({ status: 500, json: { error: { code: 'internal' } } });
+        return;
+      }
+      const real = await route.fetch();
+      const answer = (await real.json()) as Report;
+      const rows = Array.from({ length: 7 }, (_, i) => ({
+        key: `00000000-0000-4000-8000-00000000000${String(i)}`,
+        label: `Platillo ${String(i + 1)}`,
+        units: String(7 - i),
+        net_sales: (7 - i) * 1000,
+        discounts: 0,
+        voids_count: 0,
+        voids_amount: 0,
+      }));
+      await route.fulfill({ response: real, json: { ...answer, rows } });
+    });
+    await page.clock.install();
+    await pairByLink(page);
+    await enter(page, 'Marisol', '1111');
+    await navigation(page).getByRole('button', { name: 'Ventas de hoy' }).click();
+    await expect(page.getByTestId('today-updated')).toBeVisible();
+    await expect(page.getByTestId('today-top-dishes').locator('li')).toHaveCount(5);
+    await page.getByRole('button', { name: 'Ver todos (7)' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Lo más vendido hoy' });
+    await expect(sheet.getByTestId('today-all-dishes').locator('li')).toHaveCount(7);
+
+    failing = true;
+    const failed = page.waitForResponse((r) => r.url().includes('group_by=item'));
+    await page.clock.runFor(60_000);
+    expect((await failed).status()).toBe(500);
+    await expect(page.getByText('No se pudo leer lo más vendido.', { exact: false })).toBeVisible();
+    await expect(page.getByTestId('today-top-dishes')).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);
+
+    failing = false;
+    const back = page.waitForResponse((r) => r.url().includes('group_by=item'));
+    await page.clock.runFor(60_000);
+    expect((await back).status()).toBe(200);
+    await expect(page.getByTestId('today-top-dishes').locator('li')).toHaveCount(5);
+    // the list is back, and the sheet stays closed until someone taps "Ver todos" again
+    await expect(page.getByRole('button', { name: 'Ver todos (7)' })).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+  });
 });

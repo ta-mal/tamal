@@ -12,7 +12,7 @@ import './today.css';
 
 interface Shown {
   view: TodayView | null;
-  /** #1859: "Lo más vendido hoy"; null until the server's answer for the dishes came. */
+  /** #1859: "Lo más vendido hoy"; null when the last answer for the dishes failed. */
   dishes: DishesView | null;
   /** When the tablet got the answer on screen (only to say how fresh it is). */
   at: string | null;
@@ -169,7 +169,8 @@ export function TodayScreen() {
                   </ul>
                 )}
               </section>
-              <TopDishes view={dishes} />
+              {/* a new block when the dishes go missing: an open "Ver todos" closes for good */}
+              <TopDishes key={dishes === null ? 'none' : 'some'} view={dishes} />
             </div>
           </div>
         </>

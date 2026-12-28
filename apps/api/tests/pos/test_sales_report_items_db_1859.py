@@ -71,7 +71,7 @@ def test_a_manager_reads_the_day_s_dishes_and_they_add_up_to_the_total(
         assert _report(pins, token, group_by="hour").total.net_sales == items.total.net_sales
 
 
-def test_a_waiter_or_a_cashier_is_refused_the_dishes(rig: Rig, db_url: str) -> None:
+def test_a_waiter_a_cashier_or_a_cook_is_refused_the_dishes(rig: Rig, db_url: str) -> None:
     with pin_rig(rig, db_url) as pins:
         for role in ("waiter", "cashier", "kitchen"):
             person = pins.rig.person(role)
