@@ -206,12 +206,12 @@ describe('the least app version the server asks for (#1369)', () => {
   });
 
   // #1811 (approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47): an app from before
-  // 0.34.0 cannot read `kitchen_moved`: its Barra screen never shows a dish the cook moved there,
+  // 0.38.0 cannot read `kitchen_moved`: its Barra screen never shows a dish the cook moved there,
   // its Cocina screen keeps it (and its "Listo" at Barra never clears it), its tile waits on it,
-  // and its "Rehacer" sends it back to the wrong station. 0.34.0 is the first that reads the move
-  // (0.31.0, 0.32.0 and 0.33.0 are open PRs #1783's, #1814's and #1841's).
-  it('is 0.34.0 or newer, so a dish moved to Barra shows on Barra on every tablet', () => {
-    expect(atLeast(least ?? '0', '0.34.0')).toBe(true);
+  // and its "Rehacer" sends it back to the wrong station. 0.38.0 is the first that reads the move
+  // (0.31.0 to 0.33.0, 0.36.0 and 0.37.0 are claimed by open PRs).
+  it('is 0.38.0 or newer, so a dish moved to Barra shows on Barra on every tablet', () => {
+    expect(atLeast(least ?? '0', '0.38.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

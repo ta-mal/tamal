@@ -1,4 +1,4 @@
--- #1811 (contract v0.197.0, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
+-- #1811 (contract v0.208.0, approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47):
 -- "Pasar a…" on a dish of a Cocina ticket adds an order event of the new kind `kitchen_moved` (`by`,
 -- `at`, and `data`: `line_id`, `from_station_id`, `to_station_id`). The dish goes to the other
 -- station's screen and printer; the line is never rewritten. The rules are
