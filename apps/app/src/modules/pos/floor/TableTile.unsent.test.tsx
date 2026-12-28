@@ -7,7 +7,7 @@ import { TableTile } from './TableTile';
 
 /**
  * #1813 ("espera-por-mesero", approved by ERMO 2026-12-27): a table whose dish nobody sent says
- * "sin enviar · N min" in the tile's clock place, and turns amber at the kitchen's slow mark.
+ * "· sin enviar N min" after the total on its line, and turns amber at the kitchen's slow mark.
  */
 const TABLE = { id: id(410), area_id: id(11), label: '4', version: 1 };
 

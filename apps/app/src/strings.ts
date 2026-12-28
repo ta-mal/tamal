@@ -505,7 +505,7 @@ export const S = {
     // back on purpose read apart from forgotten ones, in a calm colour.
     waiting: (n: number) => `${n} en espera`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
-    // dish nobody sent says how long it has waited, in the tile's clock place.
+    // dish nobody sent says how long it has waited, after the total on its line.
     // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
     // 28 min" under an hour, "· sin enviar 2 h" after (no minutes); "· 28 min" on a tile too narrow.
     unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
