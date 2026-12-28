@@ -1826,6 +1826,30 @@ class MovedSale(Model):
     )
 
 
+class OpenOrder(Model):
+    """Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+    shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+    the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+    `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+    and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+    open. So a closed shift's list does not change when a later shift closes the table. Its sale
+    counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+    of the money."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    opened_at: AwareDatetime
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(
+        description="The `amount` of every payment of the order, in any shift, live at the cut: "
+        "taken by then and not reversed by then. While the shift is open, every live payment."
+    )
+    due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
@@ -2196,4 +2220,27 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
         "left out of `hand_ins`.",
+    )
+    paid_on_open_orders: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
+        "order was open at the corte's cut (`OpenOrder`): a table paid in part, "
+        'by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the '
+        'rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes".',
+    )
+    open_orders: list[OpenOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.205.0 (#1822, proposed): the location's orders open at the "
+        "corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, "
+        "the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
+    )
+    open_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): how many such orders, listed or not.",
+    )
+    open_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
+        "what is still to charge. In no sum of the money.",
     )
