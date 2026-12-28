@@ -361,6 +361,12 @@ export function changeExtrasLine(
       lines: [...(order.lines ?? []).map((each) => (each.id === lineId ? voided : each)), added],
     }),
   );
+  // Skeptic review, round 2: the server must read the new line as this dish's change, or the
+  // void counts whole and is flagged. A dish rung on a tablet whose clock was ahead of this one
+  // (made "after" this instant) is refused here instead; nothing is saved.
+  if (changeOf(after, voided)?.id !== added.id) {
+    throw new PosError('change_clock', 'the dish was made after this tablet’s clock');
+  }
   let remakeId: string | null = null;
   if (input.made) {
     after = recordRemake(

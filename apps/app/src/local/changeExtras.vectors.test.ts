@@ -12,7 +12,7 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob } from '../print/queue';
 import { applySnapshot } from './apply';
-import { changeWords, kitchenChange, removedPricedExtra } from './changeExtras';
+import { changeExtrasLine, changeWords, kitchenChange, removedPricedExtra } from './changeExtras';
 import { kitchenVoids } from './corteVoids';
 import { ANA, id, item, LOCATION_ID, order, snapshotOf, VOID_MANAGER } from './fixtures.testing';
 import { kitchenTickets } from './kitchenDocs';
@@ -207,6 +207,34 @@ describe('Cambiar extras on a sent dish, the contract vectors (#1831)', () => {
     const { db, commands, order, line } = await sent(c, ['pos.sell', 'pos.void']);
     await commands.changeExtras(order.id, line.id, { options: counted(c.after), authorizer: null });
     expect((await readOrder(db, order.id))?.totals.total).toBe(c.total_after);
+  });
+
+  // Skeptic review, round 2: a dish rung on a tablet whose clock was ahead of this one.
+  it('refuses a change the server would read as a cancellation, and saves nothing', async () => {
+    const c = VECTORS.cases[1];
+    if (c === undefined) throw new Error('no case');
+    const { order: sentOrder, line } = await sent(c);
+    const ahead = { ...line, created_at: '2026-12-27T19:00:00Z' };
+    const doc = { ...sentOrder, lines: [ahead] };
+    const modifiers = [
+      ...(line.modifiers ?? []),
+      { group_id: EXTRAS.id, option_id: optionId('aguacate'), name: 'Aguacate', price_delta: 2000 },
+    ] as never;
+    const input = {
+      modifiers,
+      authorizedBy: null,
+      authorizationProof: null,
+      mayVoid: false,
+      made: false,
+      stationId: null,
+    };
+    const actor = { by: ANA.id, deviceId: id(900), now: Date.parse('2026-12-27T18:30:00Z') };
+    expect(() => changeExtrasLine(doc, line.id, input, actor)).toThrow(
+      expect.objectContaining({ code: 'change_clock' }),
+    );
+    // The same change from a tablet whose clock is right goes through.
+    const later = { ...actor, now: Date.parse('2026-12-27T19:30:00Z') };
+    expect(changeExtrasLine(doc, line.id, input, later).order.totals.total).toBe(c.total_after);
   });
 
   it('refuses a change that changes nothing', async () => {

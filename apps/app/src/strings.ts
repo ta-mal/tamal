@@ -2312,6 +2312,10 @@ export const S = {
     },
     errors: {
       prepared_needed: 'Di si los platillos ya se prepararon.',
+      // #1831 (proposed): the dish was rung on a tablet whose clock was ahead of this one, so a
+      // change from here would read as a cancellation; nothing is saved.
+      change_clock:
+        'No se pudo cambiar: la hora de esta tablet va atrás de la de la tablet que pidió el platillo. Revisa la hora o usa Anular y pídelo de nuevo.',
       nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',

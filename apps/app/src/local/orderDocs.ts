@@ -1352,21 +1352,22 @@ function qtyUnits(line: OrderLine): number | null {
 }
 
 /**
- * The line a partial void left in place of the voided one. The contract (5.3 rule 2) has it
- * without `replaces_line_id`, so it is found by what it shares with the voided line: made the
- * instant of the void, by the same person, the same dish sent in the same instant and round.
+ * Whether `each` is shaped as what the void of `voided` left in its place. The contract (5.3
+ * rule 2) has that line without `replaces_line_id`, so it is found by what it shares with the
+ * voided line: made the instant of the void, by the same person, the same dish sent in the same
+ * instant and round. Instants are compared to the microsecond, as the server compares them.
  */
-/** Whether `each` is shaped as what the void of `voided` left in its place. */
 function leftBy(voided: OrderLine, each: OrderLine): boolean {
   return (
     voided.void != null &&
     each.id !== voided.id &&
     each.sent_at != null &&
-    each.sent_at === voided.sent_at &&
+    voided.sent_at != null &&
+    instantUs(each.sent_at) === instantUs(voided.sent_at) &&
     each.round_id === voided.round_id &&
     each.menu_item_id === voided.menu_item_id &&
     each.created_by === voided.void.by &&
-    Date.parse(each.created_at) === Date.parse(voided.void.at)
+    instantUs(each.created_at) === instantUs(voided.void.at)
   );
 }
 
