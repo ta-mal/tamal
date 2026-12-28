@@ -242,13 +242,17 @@ export function recordServed(
   lineIds: readonly string[],
   actor: Actor,
   remakeIds: readonly string[] = [],
+  /** #1762: the id made at the tap; an order that already has it is left as it is. */
+  eventId?: string,
 ): Order {
+  if (eventId !== undefined && (order.events ?? []).some((e) => e.id === eventId)) return order;
   const at = instantOf(actor.now);
   const data =
     remakeIds.length === 0
       ? { line_ids: [...lineIds] }
       : { line_ids: [...lineIds], remake_ids: [...remakeIds] };
-  return saved(order, at, {}, [eventOf('served', actor, at, data)]);
+  const event = eventOf('served', actor, at, data);
+  return saved(order, at, {}, [eventId === undefined ? event : { ...event, id: eventId }]);
 }
 
 /** The station a `sent` event is for: a dish with no station goes where "Enviar" sends it. */

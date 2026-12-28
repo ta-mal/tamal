@@ -63,6 +63,7 @@ import { repeatLines, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
+  proveChangeFixAuthorization,
   proveDiscountAuthorization,
   proveDishRefundAuthorization,
   proveEventAuthorization,
@@ -71,6 +72,7 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { changeFixSigned, recordChangeFix } from './changeFixDocs';
 import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { moveLineTo } from './moveLine';
@@ -443,13 +445,29 @@ export interface OrderCommands {
    * #1550: `tappedAt` is when the chip was tapped (saved up to 5 s later, after "Deshacer"): the
    * event takes it, so the tapper's PIN session window is read at the tap; never later than now.
    * #1685: `remakeIds`, the REHACERs it serves of a dish a "Rehacer" replaced (`remake_ids`).
+   * #1762: `eventId`, made at the tap: an order that already has that event is left as it is.
    */
   markServed(
     orderId: string,
     lineIds: readonly string[],
     tappedAt?: number,
     remakeIds?: readonly string[],
+    eventId?: string,
   ): Promise<Order>;
+  /**
+   * #1762: a "Lista para servir" tap a closed page wrote down (`heldServes`) and could not save,
+   * saved by the device when the tablet opens again: in the tapper's name (`by`, who must hold
+   * `pos.sell` on this tablet's staff list), at the tap's time, with the tap's event id, so a tap
+   * that was saved after all adds nothing.
+   */
+  saveHeldServedForDevice(mark: {
+    orderId: string;
+    lineIds: readonly string[];
+    remakeIds?: readonly string[] | undefined;
+    eventId: string;
+    by: string;
+    tappedAt: number;
+  }): Promise<Order>;
   /**
    * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
    * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
@@ -477,6 +495,15 @@ export interface OrderCommands {
    * with the amount the rule gives. For people who may take payments (`pos.pay`).
    */
   refundDish(orderId: string, input: RefundDishInput): Promise<Order>;
+  /**
+   * #1810 (proposed, "corregir-cambio"): "Corregir cambio" on a cash payment: adds one
+   * `change_corrected` event with the change the guest really got; the payment is never
+   * rewritten. With no `authorizer` the person must be the one who took the payment, hold
+   * `pos.cash_movement`, and the payment must be in this tablet's open shift
+   * (`authorization_needed` otherwise); with one, a manager who may reopen typed their PIN and
+   * `authorizer.keys` makes the one proof of it, zeroed whatever happens.
+   */
+  fixChange(orderId: string, input: FixChangeInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
   /**
@@ -585,6 +612,14 @@ export interface RefundDishInput {
   authorizer: { staffId: string; keys: PinKeys };
 }
 
+/** #1810: what the cashier typed for "Corregir cambio". */
+export interface FixChangeInput {
+  paymentId: string;
+  /** The change the guest really got, in centavos. */
+  changeGiven: number;
+  authorizer?: { staffId: string; keys: PinKeys };
+}
+
 export interface CancelOrderInput {
   reasonCode: string;
   note: string | null;
@@ -678,6 +713,15 @@ async function requireMayVoid(db: LocalDb, staffId: string): Promise<void> {
   const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
   if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.void')) {
     throw new PosError('approver_not_allowed', 'that person may not allow a void or a cancel');
+  }
+}
+
+/** #1810: the manager whose PIN allows a change correction holds `pos.reopen` (the server's rule). */
+async function requireMayReopen(db: LocalDb, staffId: string): Promise<void> {
+  const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+  const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+  if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.reopen')) {
+    throw new PosError('approver_not_allowed', 'that person may not allow a change correction');
   }
 }
 
@@ -2321,7 +2365,7 @@ export function createOrderCommands(
       }
     },
 
-    markServed: (orderId, lineIds, tappedAt, remakeIds) =>
+    markServed: (orderId, lineIds, tappedAt, remakeIds, eventId) =>
       selling(() =>
         onOrder(
           orderId,
@@ -2331,9 +2375,27 @@ export function createOrderCommands(
               lineIds,
               tappedAt === undefined ? actor : { ...actor, now: Math.min(tappedAt, actor.now) },
               remakeIds,
+              eventId,
             ),
           false,
         ),
+      ),
+
+    saveHeldServedForDevice: ({ orderId, lineIds, remakeIds, eventId, by, tappedAt }) =>
+      onOrder(
+        orderId,
+        async (order, actor, db) => {
+          // Deliberately no `is_active` check: the tap happened while they worked; a person let
+          // go since still stands behind it (the server checks their PIN session at the tap).
+          const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [by]);
+          const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+          if (person === null || !hasPermission(person.permissions, 'pos.sell')) {
+            throw new PosError('sell_permission_missing', 'the person who tapped may not sell');
+          }
+          const tapper = { by, deviceId: actor.deviceId, now: Math.min(tappedAt, actor.now) };
+          return recordServed(order, lineIds, tapper, remakeIds, eventId);
+        },
+        false,
       ),
 
     setName: (orderId, name) =>
@@ -2625,6 +2687,59 @@ export function createOrderCommands(
         );
       } finally {
         keys.proofKey.fill(0);
+      }
+    },
+
+    fixChange: async (orderId, { authorizer, paymentId, changeGiven }) => {
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            const eventId = uuidv7(actor.now);
+            const asked = { eventId, paymentId, changeGiven };
+            if (authorizer === undefined) {
+              // No PIN: the person who took the payment, in the drawer it went into
+              const pay = (order.payments ?? []).find((p) => p.id === paymentId);
+              const shift = await readPaymentShift(db, who.deviceId);
+              if (
+                pay?.created_by !== who.staffId ||
+                !hasPermission(who.permissions, 'pos.cash_movement') ||
+                shift?.id !== pay.shift_id
+              ) {
+                throw new PosError(
+                  'authorization_needed',
+                  'authorization needed: a manager must allow this correction with their PIN',
+                );
+              }
+              return recordChangeFix(order, asked, actor);
+            }
+            await requireMayReopen(db, authorizer.staffId);
+            // Validated first (no proof is made for a correction that will be refused).
+            // #1810: the proof signs the change, payment and drawer the event says, read from it
+            const checking = recordChangeFix(
+              order,
+              { ...asked, authorizedBy: authorizer.staffId, authorizationProof: 'checking' },
+              actor,
+            );
+            const proof = await proveChangeFixAuthorization(
+              authorizer.keys,
+              authorizer.staffId,
+              actor.deviceId,
+              eventId,
+              actor.now,
+              changeFixSigned(checking, eventId),
+            );
+            return recordChangeFix(
+              order,
+              { ...asked, authorizedBy: authorizer.staffId, authorizationProof: proof },
+              actor,
+            );
+          },
+          false,
+        );
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
       }
     },
 
@@ -3323,11 +3438,11 @@ export function useOrderCommands(): OrderCommands | null {
 /**
  * The device's own commands, for what the tablet does by itself with nobody logged in (the
  * scheduled kitchen tickets, #1649). It holds no permission and hands out only
- * `printHeldKitchenForDevice`.
+ * `printHeldKitchenForDevice` and `saveHeldServedForDevice` (#1762).
  */
 export function useDeviceOrderCommands(
   deviceId: string | null,
-): Pick<OrderCommands, 'printHeldKitchenForDevice'> | null {
+): Pick<OrderCommands, 'printHeldKitchenForDevice' | 'saveHeldServedForDevice'> | null {
   return useMemo(
     () =>
       deviceId === null

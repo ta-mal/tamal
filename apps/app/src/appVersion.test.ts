@@ -205,13 +205,22 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
   });
 
+  // #1810 (proposed, recommended default "corregir-cambio"): an app from before 0.32.0 does not
+  // know the event kind `change_corrected`: it adds none of a "Corregir cambio" to its drawer, so
+  // its "Efectivo en caja ahora" and the "Debía haber" its close shows and prints would differ
+  // from the server's corte once any tablet of the location corrected a change, and the cashier
+  // counts against another number. 0.32.0 is the first that reads them as the server does.
+  it('is 0.32.0 or newer, so a tablet that does not count a change correction in its drawer is stopped', () => {
+    expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
+  });
+
   // #1811 (approved by ERMO 2026-12-27, "pasar-a-estacion", waiter loop r47): an app from before
-  // 0.38.0 cannot read `kitchen_moved`: its Barra screen never shows a dish the cook moved there,
+  // 0.40.0 cannot read `kitchen_moved`: its Barra screen never shows a dish the cook moved there,
   // its Cocina screen keeps it (and its "Listo" at Barra never clears it), its tile waits on it,
-  // and its "Rehacer" sends it back to the wrong station. 0.38.0 is the first that reads the move
-  // (0.31.0 to 0.33.0, 0.36.0 and 0.37.0 are claimed by open PRs).
-  it('is 0.38.0 or newer, so a dish moved to Barra shows on Barra on every tablet', () => {
-    expect(atLeast(least ?? '0', '0.38.0')).toBe(true);
+  // and its "Rehacer" sends it back to the wrong station. 0.40.0 is the first that reads the move
+  // (0.31.0, 0.33.0 and 0.36.0 to 0.39.0 are claimed by open PRs).
+  it('is 0.40.0 or newer, so a dish moved to Barra shows on Barra on every tablet', () => {
+    expect(atLeast(least ?? '0', '0.40.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

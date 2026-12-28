@@ -73,6 +73,7 @@ from tamal_contracts.sync import (
 )
 from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
 from tamal_pos_core.carried_voids import fold_sources_needed
+from tamal_pos_core.change_fix import fix_shift_ids
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
 from tamal_pos_core.dish_refund import refund_shift_ids
 from tamal_pos_core.fold_receipts import receipts_needed
@@ -286,6 +287,9 @@ def _merge_and_write(
     orders, shifts = list(docs.orders.values()), list(docs.shifts.values())
     cash, sessions = list(docs.cash_movements.values()), list(docs.pin_sessions.values())
     paid_into = {payment.shift_id for order in orders for payment in order.payments}
+    # #1810: the drawers the pushed change corrections name, so the server knows which it holds
+    # closed even when the push leaves out the payments it stores (`unbacked_change_fixes`)
+    fix_named = fix_shift_ids(orders)
     # #1496: the closed shifts receipts name, for what each close left (`duplicate_hand_in`)
     left_from = {m.from_shift_id for m in cash if m.from_shift_id is not None}
     covered_ids = {pid for m in cash for pid in m.covers_payment_ids or ()}
@@ -313,7 +317,8 @@ def _merge_and_write(
         | paid_into
         | {m.shift_id for m in cash}
         | left_from
-        | aimed_at,
+        | aimed_at
+        | fix_named,
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )

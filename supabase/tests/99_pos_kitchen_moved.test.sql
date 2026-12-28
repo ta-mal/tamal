@@ -1,4 +1,4 @@
--- #1811: "Pasar a…" (migrations/20261228160000_pos_kitchen_moved.sql): `kitchen_moved` is a value of
+-- #1811: "Pasar a…" (migrations/20261228210000_pos_kitchen_moved.sql): `kitchen_moved` is a value of
 -- app.order_event_kind, last, where tamal_contracts.pos.OrderEventKind has it, and
 -- app.pos_push_stations answers only the service role. The push storing a move and the stations it
 -- reads are apps/api/tests/pos/test_kitchen_moved_db_1811.py. Rolled back.
@@ -12,7 +12,7 @@ select ok(
 select is(
   (enum_range(null::app.order_event_kind))[cardinality(enum_range(null::app.order_event_kind))]::text,
   'kitchen_moved',
-  'added last, right after kitchen_fired, where the contract has it'
+  'added last, right after change_corrected, where the contract has it'
 );
 select ok(
   has_function_privilege('service_role', 'app.pos_push_stations(uuid)', 'execute'),
