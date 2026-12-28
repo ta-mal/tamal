@@ -169,7 +169,9 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # #1822 (proposed, "mesas-abiertas"): also the location's orders that may be open at the corte's
 # cut (`tamal_pos_core.open_orders` decides): opened by the shift's close (or any time while it is
 # open), not merged away, and open now (`pos_order_open_idx`) or, of a closed shift, of a business
-# date in `REACH` days before it to a day after and ended after its close. "Opened by" is to the
+# date in `REACH` days before it to a day after and ended after its close or ever reopened (a
+# reopened bill closed again keeps its first `closed_at`, so only its events tell whether it was
+# open at the cut). "Opened by" is to the
 # millisecond, as `instant_ms` compares (an order opened later in the close's millisecond is
 # open at the cut). Residual: a table opened more than `REACH` days before a corte and closed
 # after its cut is not read here, while a tablet that still holds it lists it. "Open now" has no
@@ -260,7 +262,7 @@ with s as (
     and (o.status = 'open'
          or (s.closed_at is not null
              and o.business_date between s.business_date - {REACH} and s.business_date + 1
-             and coalesce(o.closed_at, o.cancelled_at) > s.closed_at))
+             and (coalesce(o.closed_at, o.cancelled_at) > s.closed_at or o.reopen_count > 0)))
 ), ours as (
   select o.tenant_id, o.id, o.business_date, o.end_received_at, o.closed_at, o.cancelled_at,
          o.end_history

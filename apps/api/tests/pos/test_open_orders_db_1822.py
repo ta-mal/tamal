@@ -9,7 +9,10 @@ On top of `shift_rig`'s day (Centro's shift S1, closed at second 200):
   with no payment: only the open-orders branch of the read loads it);
 - Mesa 3, of two days before, opened then and cancelled at 260, after S1's close, with nothing
   paid: open at the cut (only the ended-after-the-close branch loads it);
-- Mesa 4, opened at 300, after the close, still open: not open at the cut.
+- Mesa 4, opened at 300, after the close, still open: not open at the cut;
+- Mesa 6, of two days before (opened 10 s after Mesa 3), cancelled at 50, reopened at 120 and
+  cancelled again at 400 (its `cancelled_at` still the first, 50, before the close): open at the
+  cut, which only its events tell (the ended-after-the-close branch loads it as reopened).
 
 The answer is `tamal_pos_core.shift_report` on the same documents.
 """
@@ -75,7 +78,21 @@ def tables(world: tuple[Rig, Pairing]) -> tuple[Day, list[p.Order]]:
     mesa3 = edited(mesa3, status=p.OrderStatus.cancelled, cancelled_at=at(260), events=[gone],
                    updated_at=at(260))  # fmt: skip
     mesa4 = _mesa(day, "4", 4500, opened=at(300), t=300)
-    orders = [mesa5, mesa2, mesa3, mesa4]
+    mesa6 = _mesa(day, "6", 7000, opened=at(10) - 2 * DAY, t=0)
+    cycles = [
+        p.OrderEvent(
+            id=uuid4(), kind=kind, at=at(t), by=day.cashier, device_id=day.centro,
+            data={"cycle": cycle},
+        )
+        for kind, t, cycle in [
+            (p.OrderEventKind.cancelled, 50, 0),
+            (p.OrderEventKind.reopened, 120, 1),
+            (p.OrderEventKind.cancelled, 400, 1),
+        ]
+    ]  # fmt: skip
+    mesa6 = edited(mesa6, status=p.OrderStatus.cancelled, cancelled_at=at(50), reopen_count=1,
+                   events=cycles, updated_at=at(400))  # fmt: skip
+    orders = [mesa5, mesa2, mesa3, mesa4, mesa6]
     answer = day.rig.push(day.centro, orders=orders, sent=SENT + dt.timedelta(seconds=10))
     assert all(r.code is None for r in answer.results), answer
     return day, orders
@@ -96,15 +113,20 @@ def _ours(report: p.ShiftReport, orders: list[p.Order]) -> list[p.OpenOrder]:
 def test_the_server_names_the_tables_open_at_the_close(tables: tuple[Day, list[p.Order]]) -> None:
     day, orders = tables
     report = _server(day, day.shift.id)
-    # Mesa 2 (three days ago), Mesa 3 (two days ago, cancelled after the close), Mesa 5; not 4
-    assert [(r.table_label, r.paid, r.due) for r in _ours(report, orders)] == [
-        ("2", 0, 13000),
-        ("3", 0, 9000),
-        ("5", 20500, 36500),
+    # Mesa 2 (three days ago), Mesa 3 (two days ago, cancelled after the close), Mesa 6 (two days
+    # ago, reopened before the close), Mesa 5; not 4. Mesa 6 owes $0.00: a cancelled bill's total
+    # now (#1828)
+    rows = _ours(report, orders)
+    assert [(r.table_label, r.paid) for r in rows] == [
+        ("2", 0),
+        ("3", 0),
+        ("6", 0),
+        ("5", 20500),
     ]
-    others = [r for r in report.open_orders if r not in _ours(report, orders)]
-    assert report.open_orders_count == 3 + len(others)
-    assert report.open_orders_due == 13000 + 9000 + 36500 + sum(r.due for r in others)
+    assert [r.due for r in rows if r.table_label != "6"] == [13000, 9000, 36500]
+    # the seed's open bills at Centro are listed too; every row is counted
+    assert report.open_orders_count == len(report.open_orders)
+    assert report.open_orders_due == sum(r.due for r in report.open_orders)
     # the rig's day sold A and B; Mesa 5's three seats are on a table open at the close
     assert (report.paid_not_in_sales, report.paid_on_open_orders) == (20500, 20500)
 
