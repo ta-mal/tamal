@@ -14,6 +14,7 @@ export function heldNoteToSave(
   held: string | null | undefined,
   order: Pick<Order, 'status' | 'table_id' | 'note'>,
 ): string | undefined {
+  // TODO: #1892 save an edit made while the first dish (which sent the held note) was saving.
   if (held == null || order.status !== 'open' || order.table_id == null) return undefined;
   return (order.note?.trim() ?? '') === '' ? held : undefined;
 }

@@ -51,7 +51,7 @@ describe('the table note said before the first dish (#1883)', () => {
     );
     expect(joined.id).toBe(first.id);
     expect(joined.note).toBe('Prisa');
-    expect(joined.changed_at?.note).not.toBeNull();
+    expect(joined.changed_at?.note).toBeTruthy();
     const again = await commands.addDish(
       { orderId: null, tableId: TABLE_ID, note: 'Cumpleaños' },
       { menuItemId: PASTOR.id, qty: 1 },
