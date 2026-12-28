@@ -1,10 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.187.0** (`API_VERSION` 0.187.0; v0.187.0, 2026-12-27, #1800, proposed,
+Date: 2026-12-02. Status: **proposed, v0.196.0** (`API_VERSION` 0.196.0; v0.196.0, 2026-12-27, #1800, proposed,
 recommended default "descuentos-en-corte": additive; `ShiftReport.discount_items` (+ `discount_items_omitted`),
 `discount_reasons`, `courtesy_reasons`, models `DiscountItem` and `ReasonTotal`, `CourtesyItem.table_label` (see "Discounts
-on the corte"); no migration; minimum app unchanged (0.30.0); 0.186.0 (#1746) and 0.185.0 (#1772) are on main, 0.183.0 and
-0.184.0 are claimed by open PRs #1783 and #1782;
+on the corte"); no migration; minimum app unchanged (0.30.0); 0.190.0 (#1806) is on main and open PRs claim 0.187.0 to
+0.195.0, so this takes 0.196.0 (it was 0.187.0);
+v0.190.0, 2026-12-27, #1806, approved by ERMO
+2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
+`packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
+hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
+minimum app unchanged (0.30.0); 0.186.0 (#1746) is on main and open PRs claim 0.187.0 to 0.189.0, so this takes 0.190.0;
 v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
@@ -2855,7 +2860,7 @@ an order discount), and `courtesies` sums those (case `courtesy_units`). A dish 
 on such a line takes the units paid for first and shares the line's net among them; the freed units give
 back nothing (`vectors/dish_refund.json`).
 
-**Discounts on the corte** (since v0.187.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
+**Discounts on the corte** (since v0.196.0, #1800, proposed, "descuentos-en-corte"). `discounts` counts
 every discount of the shift's closed tickets, the courtesies included. `ShiftReport.discount_items` lists
 each one that is not a dish's courtesy: a percent or amount off a live line (its own part, money rule 4)
 and the whole bill's discount (what it shared out over the live lines: their `amounts.discount` less their

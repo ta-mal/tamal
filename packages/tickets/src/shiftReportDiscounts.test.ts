@@ -125,7 +125,7 @@ describe('the paper corte lists each discount and courtesy (#1800)', () => {
     expect(printed({ ...DAY, discount_items_omitted: 3 })).toContain('Y 3 más sin listar');
   });
 
-  it('prints a report from before v0.187.0 as it did (no lists)', () => {
+  it('prints a report from before v0.196.0 as it did (no lists)', () => {
     const old = printed({ discounts: centavos(9000) });
     expect(old).toContain('Descuentos                          $90.00');
     expect(old).not.toContain('Toda la cuenta');
