@@ -1,13 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.191.0** (`API_VERSION` 0.191.0; v0.191.0, 2026-12-27, #1817, approved by ERMO
+Date: 2026-12-02. Status: **proposed, v0.201.0** (`API_VERSION` 0.201.0; v0.201.0, 2026-12-27, #1817, approved by ERMO
 2026-12-27 (waiter loop r49) "para-llevar-en-mesas": additive, order event kind `picked_up` ("Entregar" on a take-out paid
 before pickup, `data` `{}`, `pos.sell`, no PIN, after #1649's `kitchen_fired`; set once, the earliest stands) and an
 optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
 section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
-`20261227233000_pos_order_picked_up.sql`; minimum app unchanged (0.30.0: an older tablet keeps a paid take-out in "Cuentas
-cerradas" and carries the new event as it carries any); 0.190.0 (#1806) is on main and 0.187.0 to 0.189.0 are claimed by
-open PRs #1803, #1799 and #1814, so this takes 0.191.0 (it was 0.190.0); v0.190.0, 2026-12-27, #1806, approved by ERMO
+`20261228130000_pos_order_picked_up.sql`; minimum app unchanged (0.30.0: an older tablet keeps a paid take-out in "Cuentas
+cerradas" and carries the new event as it carries any); 0.190.0 (#1806) is on main and 0.191.0 to 0.200.0 are claimed by
+open PRs (up to #1803 and #1858), so this takes 0.201.0 (it was 0.191.0); v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
 hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
@@ -3890,7 +3890,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 A take-out paid before pickup, "Entregar" (v0.191.0, #1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
+### 5.15 A take-out paid before pickup, "Entregar" (v0.201.0, #1817, approved by ERMO 2026-12-27, "para-llevar-en-mesas")
 
 A guest pays a take-out before it is ready (a transfer, say). The bill closes as always; the bag
 has not gone yet.
