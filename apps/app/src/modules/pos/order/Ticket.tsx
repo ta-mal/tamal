@@ -915,7 +915,10 @@ export function Ticket({
                         },
                       }}
                     />
-                    <span className="pos-sent-mark">
+                    <span
+                      className={`pos-sent-mark${lineWho === undefined ? '' : ' has-who'}`}
+                      data-testid={lineWho === undefined ? undefined : 'line-who'}
+                    >
                       <Icon name="check" />
                       {lineWho === undefined
                         ? S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))
