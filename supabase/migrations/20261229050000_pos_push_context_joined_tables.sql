@@ -1,4 +1,4 @@
--- TM-1830 (proposed, recommended default, waiter loop r52; contract v0.206.0, no field changes):
+-- TM-1830 (proposed, recommended default, waiter loop r52; contract v0.223.0, no field changes):
 -- a table whose bill was joined into another table's stays taken while that bill is open. An order
 -- opened on it after the join, by a tablet that had not heard of it, is stored and flagged
 -- `sync_conflict` for a manager to merge or move; never refused (tamal_pos_core.joined_table).

@@ -1,11 +1,15 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.206.0** (`API_VERSION` 0.206.0; v0.206.0, 2026-12-28, #1830, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.223.0** (`API_VERSION` 0.223.0; v0.223.0, 2026-12-28, #1830, proposed, recommended
 default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
 stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
 flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
-held; migration `20261228150000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.199.0 is on main and
-open PRs claim 0.200.0 to 0.205.0 (#1858, #1857, #1861, #1848, #1841, #1825, and the others below it), so this takes 0.206.0;
+held; migration `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.211.0 is on main and
+open PRs claim up to 0.222.0 (#1885, #1858, #1783, #1848, #1841, #1861, #1782, #1833 and #1846 among them), so this takes 0.223.0;
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -1858,7 +1862,7 @@ The details:
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
 
-2g. **A joined table stays taken** (v0.206.0, proposed, recommended default, #1830, waiter loop
+2g. **A joined table stays taken** (v0.223.0, proposed, recommended default, #1830, waiter loop
    r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
    but the table is still occupied while the bill that took it in is open: the tablets show it
    "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
@@ -1876,7 +1880,7 @@ The details:
    time that order is pushed, so it goes at its next push after it is joined, moved, closed or
    cancelled, or after the holding bill closes. An order opened well before the join (two
    tablets at once) is not flagged. No field changes; migration
-   `20261228150000_pos_push_context_joined_tables.sql`; minimum app unchanged.
+   `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
@@ -2885,6 +2889,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
