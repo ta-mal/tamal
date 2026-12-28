@@ -276,16 +276,25 @@ export function closedCheck(page: Page, folio: string): Locator {
  */
 export async function handOutPaid(page: Page, text: string | RegExp): Promise<void> {
   const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: text });
-  await bag.first().waitFor({ state: 'attached' });
-  // Opened whenever it is there: the row re-sorts (Listo first, then the newest) as other tests'
-  // bags arrive, so a bag shown now may be folded a moment later.
-  const all = page.getByTestId('pickup-all');
-  if ((await all.count()) > 0 && (await all.getAttribute('aria-expanded')) !== 'true') {
-    await all.click();
-  }
-  await expect(bag.first()).toBeVisible();
-  await bag.first().getByTestId('pickup-hand-out').click();
+  await tapInBag(page, bag, 'pickup-hand-out');
   await expect(bag).toHaveCount(0);
+}
+
+/**
+ * Taps a button of a bag on "Para llevar" (`pickup-card`, `pickup-add`, `pickup-hand-out`). The
+ * row shows one bag and re-sorts (Listo first, then the newest) as other tests' bags arrive, so a
+ * bag drawn now may be folded a moment later: "Ver todos" is opened whenever it is there, and the
+ * open and the tap are tried again until the tap lands.
+ */
+export async function tapInBag(page: Page, bag: Locator, button: string): Promise<void> {
+  await bag.first().waitFor({ state: 'attached' });
+  await expect(async () => {
+    const all = page.getByTestId('pickup-all');
+    if ((await all.count()) > 0 && (await all.getAttribute('aria-expanded')) !== 'true') {
+      await all.click({ timeout: 2_000 });
+    }
+    await bag.first().getByTestId(button).click({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   openPay,
   pairByLink,
   tapDish,
+  tapInBag,
   unfold,
 } from './helpers';
 import { layoutProblems, shot } from './r7-helpers';
@@ -335,9 +336,8 @@ test.describe('a take-out for later paid ahead (TM-1649 with #1679)', () => {
       // #1817: paid ahead, it waits on "Para llevar" ("Programado"): its card opens the paid bill.
       // Its own bag: the shared mock brings other tests' bags to this floor too.
       const bag = page.getByTestId('pickup-row').locator('li.pos-pickup', { hasText: folio });
-      await unfold(page, bag);
       await expect(bag.getByTestId('pickup-kitchen')).toHaveText('Programado');
-      await bag.getByTestId('pickup-card').click();
+      await tapInBag(page, bag, 'pickup-card');
       // The settled closed bill: its header and "Reabrir cuenta" in sight.
       await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: /^Reabrir/ })).toBeVisible();

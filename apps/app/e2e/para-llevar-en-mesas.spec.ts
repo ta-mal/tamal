@@ -6,6 +6,7 @@ import {
   openPay,
   pairByLink,
   tapDish,
+  tapInBag,
   unfold,
 } from './helpers';
 import { navigation } from './shell-helpers';
@@ -146,7 +147,7 @@ test.describe('a takeout paid before pickup stays in "Para llevar" until Entrega
     await expect(card.getByTestId('pickup-kitchen')).toHaveText('Listo');
 
     // She comes and adds a beer: + Agregar, the beer, Cobrar, Exacto. No PIN, no reopening.
-    await card.getByTestId('pickup-add').click();
+    await tapInBag(page, card, 'pickup-add');
     await expect(page.locator('.pos-order-head')).toContainText(guest);
     await addDish(page, beer);
     await expect(page.getByTestId('order-total')).toHaveText('$45.00');
@@ -167,8 +168,9 @@ test.describe('a takeout paid before pickup stays in "Para llevar" until Entrega
     await expect(card.locator('.pos-folio')).toContainText('+');
 
     // Entregar: one tap, both go to "Cuentas cerradas", handed over.
-    await card.getByTestId('pickup-hand-out').click();
-    await expect(page.getByTestId('pickup-note')).toContainText('entregado');
+    await tapInBag(page, card, 'pickup-hand-out');
+    // Both bills went out: the whole-bag note, not the one for a bill reopened meanwhile.
+    await expect(page.getByTestId('pickup-note')).toHaveText(`${guest} · Para llevar: entregado.`);
     await expect(row.locator('li.pos-pickup', { hasText: guest })).toHaveCount(0);
     const closed = page.getByTestId('closed-checks').locator('li', { hasText: guest });
     await expect(closed).toHaveCount(2);
