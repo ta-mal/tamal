@@ -84,8 +84,8 @@ export function orderTitle(order: Pick<Order, 'channel' | 'table_label' | 'name'
  * TM-1907: the short number staff call a guest with no table by: the order's folio without its
  * zeros, device letter kept ("C-0006" is "C6"), so two tablets never give the same number.
  * None for a table order.
- * TODO: TM-1907 follow-up: print it on the receipt and the kitchen slip (`packages/tickets`), and
- * show it on the Mesas card.
+ * TODO: #1909 print it on the receipt and the kitchen slip (`packages/tickets`), and show it on the
+ * Mesas card.
  */
 export function pickupNumber(order: Pick<Order, 'table_label' | 'folio'>): string | null {
   if (order.table_label != null) return null;
