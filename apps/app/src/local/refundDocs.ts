@@ -10,6 +10,7 @@ import {
   saved,
   textOrNull,
 } from './orderDocs';
+import { wholeBillRefund } from './wholeBill';
 
 /** What a "Devolver un platillo" records: which dishes, which payment, who allowed it, and why. */
 export interface RefundInput {
@@ -99,5 +100,80 @@ export function refundSigned(order: Order, eventId: string): DishRefundSigned {
     amount: data.amount,
     tip: data.tip,
     reasonCode: event.reason_code ?? null,
+    wholeBillId: data.whole_bill_id ?? null,
   };
+}
+
+/** What a "Devolver toda la cuenta" records (#1851): why, who allowed it, and one id per part. */
+export interface WholeRefundInput {
+  /** The `whole_bill_id` its parts share. */
+  wholeBillId: string;
+  /** One id per part, in the plan's order (more is fine: the extra ones go unused). */
+  eventIds: readonly string[];
+  /** The drawer that pays it: this device's open shift. */
+  shiftId: string;
+  reasonCode: string;
+  /** What the sheet said goes back in all: a bill that changed since is refused. */
+  expectedTotal: number;
+  authorizedBy: string;
+  /** One proof per part, by event id (made from the one PIN typed). */
+  proofs: Readonly<Record<string, string>>;
+}
+
+/**
+ * #1851 (proposed, recommended default "devolver-toda"): gives back a whole closed bill: one
+ * `dish_refunded` per part of `wholeBillRefund` (one per payment with money left), all with the
+ * same `whole_bill_id`, the same dishes (every unit not yet back) and the same `at`. Refused before
+ * any proof: a bill that is not closed, one with nothing left (`nothing_to_refund`), or one whose
+ * total is not what the sheet showed (`refund_changed`: another tablet's refund arrived).
+ */
+export function recordWholeBillRefund(order: Order, input: WholeRefundInput, actor: Actor): Order {
+  requireClosed(order);
+  if (input.authorizedBy === '') {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this refund with their PIN',
+    );
+  }
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a refund needs a reason');
+  if (input.shiftId === '') throw new PosError('no_open_shift_refund', 'no cash shift is open');
+  const plan = wholeBillRefund(order);
+  if (plan === null) {
+    throw new PosError('nothing_to_refund', 'nothing is left on this bill to give back');
+  }
+  if (plan.total !== input.expectedTotal) {
+    throw new PosError('refund_changed', 'the bill changed: check the amount again');
+  }
+  if (input.eventIds.length < plan.parts.length) {
+    throw new PosError('authorization_needed', 'one proof per payment is needed');
+  }
+  const at = instantOf(actor.now);
+  const items = plan.items.map((item) => ({ line_id: item.lineId, qty: item.qty }));
+  const events: OrderEvent[] = plan.parts.map((part, n) => {
+    const id = input.eventIds[n] ?? '';
+    const proof = input.proofs[id] ?? '';
+    if (proof === '') {
+      throw new PosError(
+        'authorization_needed',
+        'authorization needed: a manager must allow this refund with their PIN',
+      );
+    }
+    return {
+      ...eventOf('dish_refunded', actor, at, {
+        payment_id: part.paymentId,
+        shift_id: input.shiftId,
+        items,
+        amount: part.amount,
+        tip: part.tip,
+        cycle: order.reopen_count ?? 0, // the manager's proof signs it
+        whole_bill_id: input.wholeBillId,
+      }),
+      id,
+      authorized_by: input.authorizedBy,
+      authorization_proof: proof,
+      reason_code: input.reasonCode,
+      note: null,
+    };
+  });
+  return saved(order, at, {}, events);
 }

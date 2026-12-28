@@ -117,9 +117,12 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates,
                       {S.pos.refund.returned(
                         formatCentavos(r.data.amount),
                         T.methods[payment.method] ?? payment.method,
-                        r.data.items
-                          .map((i) => `${i.qty} ${lineNames.get(i.line_id) ?? ''}`.trim())
-                          .join(', '),
+                        // #1851: each part of a whole-bill refund names every dish: say so once
+                        r.data.whole_bill_id !== undefined
+                          ? S.pos.wholeRefund.dishes
+                          : r.data.items
+                              .map((i) => `${i.qty} ${lineNames.get(i.line_id) ?? ''}`.trim())
+                              .join(', '),
                         r.data.tip > 0 ? formatCentavos(r.data.tip) : null,
                       )}
                     </span>

@@ -1,4 +1,4 @@
-"""#1851 (proposed, recommended default "devolver-toda", waiter loop r57): "Devolver toda la cuenta".
+"""#1851 (proposed, recommended default "devolver-toda", r57): "Devolver toda la cuenta".
 
 Mesa 1 closed: 2 Cerveza Corona at $45 and a Gringa at $85 ($175.00), paid by card with a 15% tip
 ($26.25). The guest comes back and asks for all of it. One reason, one manager's PIN: one

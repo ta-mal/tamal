@@ -69,7 +69,13 @@ async function closedSplit() {
     { menuItemId: PASTOR.id, qty: 2 },
   );
   const checkId = order.checks[0]?.id ?? '';
-  await commands.pay(order.id, { checkId, method: 'card', amount: 7500, tip: 750, reference: '4242' });
+  await commands.pay(order.id, {
+    checkId,
+    method: 'card',
+    amount: 7500,
+    tip: 750,
+    reference: '4242',
+  });
   const closed = await commands.pay(order.id, {
     checkId,
     method: 'cash',
@@ -106,7 +112,7 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
     const parts = (after.events ?? []).filter((e) => e.kind === 'dish_refunded');
     expect(parts).toHaveLength(2);
     const whole = parts[0]?.data?.whole_bill_id;
-    expect(typeof whole).toBe('string');
+    if (typeof whole !== 'string') throw new Error('no whole_bill_id');
     for (const part of parts) {
       expect(part).toMatchObject({
         by: ANA.id,
@@ -124,20 +130,26 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
         },
       });
       const data = part.data as { payment_id: string; amount: number; tip: number };
-      const message = dishRefundAuthorizationMessage(MANAGER, WHO.deviceId, part.id, Date.parse(part.at), {
-        orderId: closed.id,
-        cycle: 0,
-        paymentId: data.payment_id,
-        shiftId: SHIFT.id,
-        items: [
-          { line_id: agua, qty: '2' },
-          { line_id: taco, qty: '2' },
-        ],
-        amount: data.amount,
-        tip: data.tip,
-        reasonCode: 'calidad',
-        wholeBillId: String(whole),
-      });
+      const message = dishRefundAuthorizationMessage(
+        MANAGER,
+        WHO.deviceId,
+        part.id,
+        Date.parse(part.at),
+        {
+          orderId: closed.id,
+          cycle: 0,
+          paymentId: data.payment_id,
+          shiftId: SHIFT.id,
+          items: [
+            { line_id: agua, qty: '2' },
+            { line_id: taco, qty: '2' },
+          ],
+          amount: data.amount,
+          tip: data.tip,
+          reasonCode: 'calidad',
+          wholeBillId: whole,
+        },
+      );
       expect(message.split('\n').at(-1)).toBe(whole);
       expect(part.authorization_proof).toBe(await hmac(secret, message));
     }
@@ -152,7 +164,9 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
     expect(billNow(after)).toMatchObject({ refunded: 11000, now: 0, review: false });
     expect(refundableLines(after)).toEqual([]);
     expect(wholeBillRefund(after)).toBeNull();
-    expect((await readOrder(db, closed.id))?.events?.filter((e) => e.kind === 'dish_refunded')).toHaveLength(2);
+    expect(
+      (await readOrder(db, closed.id))?.events?.filter((e) => e.kind === 'dish_refunded'),
+    ).toHaveLength(2);
   });
 
   it('leaves out a dish already given back', async () => {

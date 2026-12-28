@@ -473,6 +473,8 @@ export interface DishRefundSigned {
   amount: number;
   tip: number;
   reasonCode: string | null;
+  /** #1851: the "Devolver toda la cuenta" it is part of (`data.whole_bill_id`); none: null. */
+  wholeBillId?: string | null;
 }
 
 /**
@@ -481,7 +483,8 @@ export interface DishRefundSigned {
  * amount and the tip in centavos, the dishes (`line_id:qty`, each quantity in its shortest form,
  * joined by commas, in the event's order), the reason (`-` for none), the device that wrote it
  * and the event's `at`. So a proof made for a small refund is no proof of a bigger one, another
- * dish, another payment or another drawer.
+ * dish, another payment or another drawer. #1851 (v0.199.0): a part of a "Devolver toda la
+ * cuenta" adds its `whole_bill_id` on one more line.
  */
 export function dishRefundAuthorizationMessage(
   staffId: string,
@@ -517,6 +520,8 @@ export function dishRefundAuthorizationMessage(
     String(refund.tip),
     refund.items.map((i) => `${i.line_id.toLowerCase()}:${shortDecimal(i.qty)}`).join(','),
     refund.reasonCode ?? '-',
+    // #1851: a part of a whole-bill refund signs its id on one more line
+    ...(refund.wholeBillId == null ? [] : [refund.wholeBillId.toLowerCase()]),
   ].join('\n');
 }
 

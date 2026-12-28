@@ -10,6 +10,7 @@ import { S } from '../../../strings';
 import { PosContext, type PosContextValue } from '../PosContext';
 import { ClosedAccount } from './ClosedAccount';
 import { WholeRefundSheet } from './WholeRefundSheet';
+import { wholeRefundLines } from './wholeRefundText';
 
 /**
  * #1851 (proposed, recommended default "devolver-toda", waiter loop r57): the closed bill offers
@@ -90,7 +91,9 @@ const text = (markup: string) => markup.replace(/<[^>]+>/g, '\n').replace(/&amp;
 
 const account = (order: Order) =>
   renderToStaticMarkup(
-    <PosContext.Provider value={{ permissions: ['pos.sell', 'pos.pay'] } as unknown as PosContextValue}>
+    <PosContext.Provider
+      value={{ permissions: ['pos.sell', 'pos.pay'] } as unknown as PosContextValue}
+    >
       <ClosedAccount
         order={order}
         names={{}}
@@ -101,6 +104,13 @@ const account = (order: Order) =>
     </PosContext.Provider>,
   );
 
+/** What the sheet says goes back, one line per payment (`wholeRefundLines`, as the sheet shows). */
+const amounts = (order: Order, when: 'before' | 'after' = 'before') =>
+  wholeRefundLines(order, wholeBillRefund(order)?.parts ?? [], when)
+    .map((l) => l.text)
+    .join('\n');
+
+/** The sheet itself, for a bill with no tip (a tip asks the tablet's payouts, not read here). */
 const sheet = (order: Order) =>
   text(
     renderToStaticMarkup(
@@ -122,17 +132,26 @@ describe('Devolver toda la cuenta (#1851)', () => {
     expect(text(markup)).toContain(S.pos.reopen.button);
   });
 
-  it('r57: the sheet says one amount for the card, tip included, and the four reasons', () => {
-    const out = sheet(closedOf([CARD]));
+  it('r57: the sheet says one amount for the card, tip included, and after the PIN what to do', () => {
+    const order = closedOf([CARD]);
     expect(S.pos.wholeRefund.button).toBe('Devolver toda la cuenta');
-    expect(out).toContain('Tarjeta: devolver $201.25 en la terminal');
-    for (const r of S.pos.refund.reasons) expect(out).toContain(r.label);
+    expect(amounts(order)).toBe('Tarjeta: devolver $201.25 en la terminal');
+    expect(amounts(order, 'after')).toBe(
+      'Devuelve $201.25 en la terminal de tarjeta. Aquí solo se anota.',
+    );
   });
 
   it('a bill paid in cash and by card: one amount per payment method', () => {
-    const out = sheet(closedOf(SPLIT));
-    expect(out).toContain('Efectivo: entregar $100.00 del cajón');
-    expect(out).toContain('Tarjeta: devolver $86.25 en la terminal');
+    expect(amounts(closedOf(SPLIT))).toBe(
+      'Efectivo: entregar $100.00 del cajón\nTarjeta: devolver $86.25 en la terminal',
+    );
+  });
+
+  it('the sheet: the amount, the four reasons and the PIN asked once a reason is picked', () => {
+    const out = sheet(closedOf([{ method: 'card', amount: 17500 }]));
+    expect(out).toContain('Tarjeta: devolver $175.00 en la terminal');
+    for (const r of S.pos.refund.reasons) expect(out).toContain(r.label);
+    expect(out).toContain(S.pos.wholeRefund.choose);
   });
 
   it('once the whole bill went back ("Total actual $0.00"): no Reabrir cuenta, nothing more to refund', () => {

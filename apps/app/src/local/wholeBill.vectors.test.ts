@@ -44,7 +44,11 @@ function run(each: Case) {
     tip: r.tip,
     whole: r.whole ?? null,
   }));
-  return planWhole(new Map(Object.entries(each.lines)), new Map(Object.entries(each.payments)), asked);
+  return planWhole(
+    new Map(Object.entries(each.lines)),
+    new Map(Object.entries(each.payments)),
+    asked,
+  );
 }
 
 describe('Devolver toda la cuenta on the tablet equals the server (whole_bills of dish_refund.json)', () => {
@@ -60,8 +64,8 @@ describe('Devolver toda la cuenta on the tablet equals the server (whole_bills o
     }
     expect(got).not.toBeNull();
     expect(got?.items.map((i) => [i.lineId, i.qty])).toEqual(each.expected.items);
-    expect(got?.parts.map((p) => ({ payment_id: p.paymentId, amount: p.amount, tip: p.tip }))).toEqual(
-      each.expected.parts,
-    );
+    expect(
+      got?.parts.map((p) => ({ payment_id: p.paymentId, amount: p.amount, tip: p.tip })),
+    ).toEqual(each.expected.parts);
   });
 });
