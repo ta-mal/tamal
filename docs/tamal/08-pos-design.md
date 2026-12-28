@@ -553,6 +553,14 @@ when and for how long: "Toño · 21:04 · por hoy" (a mark of another day names 
 hasta que lo quiten"), and the list's subtitle says the "por hoy" ones come back at 5:00. The menu
 card's mark (manager's PIN) is "Por hoy" with no extra question.
 
+**The morning notice** (#1740, proposed, recommended default "agotados-de-ayer"; design
+addition). The first time a manager (whoever holds `pos.sold_out`) opens **Mesas** in a business
+day and some "por hoy" dish came back, one quiet line sits over the floor (no modal, the tables
+stay tappable): "Ayer se agotaron 3 platillos; hoy ya están a la venta. 1 sigue agotado: Pozole."
+with **Ver agotados** (1 tap, Cocina with the list open), or **Entendido** when nothing is still
+agotado. Said once per tablet and business day (the corte's day, on the server's clock);
+waiters and cashiers see nothing.
+
 ### 5.12 Ventas de hoy (manager)
 
 Design addition (#1757, waiter loop r36, proposed, recommended default "ventas-hoy"; not in the
