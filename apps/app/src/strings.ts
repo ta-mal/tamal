@@ -2281,6 +2281,14 @@ export const S = {
       noApprovers:
         'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
+      // #1822 (proposed, "mesas-abiertas"): asked once before the count when tables are open
+      openTablesAsk: (count: number) =>
+        count === 1
+          ? 'Hay 1 mesa abierta. ¿Cerrar el turno de todos modos?'
+          : `Hay ${count} mesas abiertas. ¿Cerrar el turno de todos modos?`,
+      openTablesHint: 'Su venta cuenta en el corte en que se cierren.',
+      openTablesGo: 'Cerrar de todos modos',
+      openTablesBack: 'Volver',
       // #994, #1000: the drawer sum is too big to add up (the float, the cash payments or the
       // movements); the close waits for a manager to look at it
       tooBig:

@@ -1,13 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.204.0** (`API_VERSION` 0.204.0; v0.204.0, 2026-12-27, #1831, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.216.0** (`API_VERSION` 0.216.0; v0.216.0, 2026-12-28, #1831, proposed, recommended
 default (waiter loop r53) "cambiar-extras": no field change, no migration; "Cambiar extras" on a sent dish is the void and new
 line of client rule 2 (section 5.15): the void (`reason_code` `cambio_extras`) needs `pos.void` only when the price goes down,
 the corte counts a change only for what the price went down by, and the new line keeps the first `sent_at` so Cocina shows
 "CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; minimum app 0.33.0
-(an older tablet counts a $0 void and misses the drop); HEADS-UP: main is 0.203.0 (#1814); open PRs claim versions up to
-0.207.0 but not 0.204.0, which this took (it was 0.195.0); open PRs claim apps 0.31.0 and 0.36.0 to 0.38.0, and main is
-0.32.0; v0.203.0, 2026-12-27, #1810, proposed,
+(an older tablet counts a $0 void and misses the drop); HEADS-UP: main is 0.205.0 (#1825); open PRs claim versions up to
+0.215.0 (0.213.0 is claimed twice, by #1836 and #1803), so this takes 0.216.0 (it was 0.195.0, then 0.204.0, then 0.213.0); open PRs claim apps 0.31.0 and 0.36.0 to 0.38.0, and main is
+0.32.0; v0.205.0, 2026-12-27, #1822, proposed, recommended
+default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
+`open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
+its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
+own corte as before); 0.203.0 (#1814) is on main and open PRs claim versions up to 0.204.0, so this takes 0.205.0 (it was
+0.191.0, then 0.192.0);
+v0.203.0, 2026-12-27, #1810, proposed,
 recommended default "corregir-cambio" (waiter loop r46): additive, the order event kind `change_corrected` ("Corregir
 cambio" on a paid cash sale, `ChangeFixData`: the payment, its shift and the change the guest really got; the payment is
 never rewritten; per payment the latest counted one by (`at`, id) stands and moves the drawer that counts the payment by
@@ -2328,7 +2334,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      looking at, which is the one of its family that counts. A superseded line is shown as
      gone, is never sent to a station and is never printed on a bill.
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`. Since v0.204.0 (#1831, proposed) a change of only the options
+     without `replaces_line_id`. Since v0.216.0 (#1831, proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.15: it needs
      the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -2676,6 +2682,28 @@ that took it:
    payments taken after its close that the register's next shift holds (rule 3), took for the
    sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
    paid_not_in_sales` is the sum of `by_method.amount`.
+   Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): `paid_on_open_orders`
+   is the part of `paid_not_in_sales` whose order was open at the corte's cut (the shift's close,
+   or now while it is open): opened by then, not merged into another, and its latest `closed`,
+   `cancelled` or `reopened` event by then (by instant to the millisecond, then id) is a reopen,
+   or it has none and had not ended by then; while the shift is open, `status` open. The corte
+   prints it "Cobros a cuenta de mesas abiertas" and the rest "Cobros de ventas de otros cortes".
+   `open_orders` lists those orders of the location (`OpenOrder`: `channel`, `table_label`,
+   `name`, `total` now, `paid` live at the cut, `due` = `total - paid`, never below 0), by
+   `opened_at` then id, at most 50 with the biggest `due` kept; `open_orders_count` and
+   `open_orders_due` count every one. In no money. Which tables a closed shift lists and what
+   they had paid do not move when a later shift closes a table; a row's `total` (so its `due`)
+   is the order's now, and an order merged into another after the cut leaves the list (#1828:
+   both as at the cut). The cut and the orders' times are the devices' own stamps: a
+   clock that is off can put a table on the other side of the cut, which moves money between
+   the two "Cobros" lines and the list, never a sum of the drawer. `tamal_pos_core.open_orders` is the rule; the tablet's
+   `corteOpenOrders.ts` sums the same on the shared vectors. The printed corte (screen and paper,
+   one function) shows "Mesas abiertas: n · $X pendientes" first, "Venta neta (con IVA)" as
+   `net_sales - dish_refunds` (with both parts under it when there is a refund) and, when a sale
+   and the money differ, "CUADRE DE COBROS": venta neta + `paid_on_open_orders` + the rest of
+   `paid_not_in_sales` - `sales_paid_elsewhere` + `tips` - `dish_refund_tips` = "Total cobrado
+   neto" (the sum of `by_method.amount` + `tips` - `dish_refunds` - `dish_refund_tips`); what does
+   not meet prints as "Diferencia por revisar".
 5. **A payment that names no shift of the location** (another location's shift, or an id no
    shift has, #292) is in no number of any report. Its live payments are listed, by
    `created_at`, in `stray_payments` of every report of the order's location's shifts of the
@@ -3915,7 +3943,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar extras on a sent dish (v0.204.0, #1831, proposed, recommended default "cambiar-extras")
+### 5.15 Cambiar extras on a sent dish (v0.216.0, #1831, proposed, recommended default "cambiar-extras")
 
 A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
 price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
@@ -3930,7 +3958,7 @@ has. No field is new and nothing needs a migration.
    same person made at the void's instant) and keeps every unit of it (the same whole quantity):
    `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
    discount or a price approval, is never changed this way. A remainder is one to one and never
-   back (since v0.204.0, for partial voids too): the only line so shaped, made after the voided
+   back (since v0.216.0, for partial voids too): the only line so shaped, made after the voided
    line, and claimed by no other voided line; otherwise the void took its whole line (an
    ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
    moves money; the check, seat and note are the device's to copy.

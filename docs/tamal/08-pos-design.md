@@ -688,6 +688,14 @@ usual 3 to close. The opening line names the date whenever it is not today ("abr
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
 
+Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
+this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas
+abiertas. ¿Cerrar el turno de todos modos?" (the tables by name, no amount; **Volver** · **Cerrar de
+todos modos**, 1 more tap only then). The corte starts with "Mesas abiertas: 4 · $630.00 pendientes"
+and each table's due, calls their cobros "Cobros a cuenta de mesas abiertas", takes refunds off
+"Venta neta" and adds up its rows in **CUADRE DE COBROS** to "Total cobrado neto". Entry in
+`docs/decisions/pos-sync.md` ("The corte names the tables still open").
+
 Note, proposed (#1776 "caja-reloj-servidor", 2026-12-27, recommended default): the movement rows
 read their time on the same clock and zone as the opening line (the server's, the location's), and
 a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
