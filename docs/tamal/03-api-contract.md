@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.186.0** (`API_VERSION` 0.186.0; v0.186.0, 2026-12-27, #1737, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.193.0** (`API_VERSION` 0.193.0; v0.193.0, 2026-12-27, #1829, proposed, recommended
+default (waiter loop r51, design addition to 08 section 6.4) "cambiar-forma-de-pago": additive `Payment.replaces_payment_id` (set
+once); on a closed bill a manager's PIN changes how a payment was paid with no reopening: the payment's reversal (`reason_code`
+`change_method`, `authorized_by` holding `pos.void`, always) and a new payment of the same check, amount and tip naming it, at
+one instant; such a whole change is no reversal on a closed bill (`sync_conflict`), section 5.15; shared vectors
+`packages/api-contracts/vectors/change_method.json`; migration `20261228010000_pos_payment_replaces.sql`; minimum app unchanged;
+0.187.0 to 0.192.0 are claimed by open PRs or lanes, so this takes 0.193.0;
+v0.186.0, 2026-12-27, #1737, proposed, recommended
 default (waiter loop r34, design addition to 08 section 5.5) "cuenta-activa": no field change, no migration; client rule 5 lets a
 device move one dish of a split by dish onto another check ("Pasar a Cuenta 2") after a payment stood on another check, when no
 payment stands on the dish's checks nor on the one it goes to: the line's `check` fact (`check_id`, `share_check_ids` emptied,
@@ -3877,6 +3884,43 @@ its own station); the server stores it as it does any pushed sale.
 
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
+
+### 5.15 Cambiar forma de pago on a closed bill (v0.193.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
+
+A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
+reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's
+PIN changes the payment on the closed bill, which is never reopened.
+
+1. **Two facts at one instant.** The device adds, never rewriting anything: the payment's
+   `reversal` with `reason_code` `change_method`, `by` the person signed in and `authorized_by` a
+   manager with the usual reversal proof (section 5.7, subject `reversal`); and a new payment
+   (`Payment.replaces_payment_id` naming the reversed one) of the same check, `amount` and `tip`,
+   another method (`card`, `transfer` or `cash`; never `qr`, on either side), `created_at` the
+   reversal's `at` and `created_by` its `by`. Cash is carried as handed over (`tendered` = amount +
+   tip, `change` 0). The new payment goes into the device's own open shift, like any payment. A big
+   carried tip (#858) is allowed by the same PIN (`tip_approval` for the new payment).
+2. **A whole change is no reversal on a closed bill.** `tamal_pos_core.change_method.changed_payments`
+   (the tablet's `changedPayments`, shared vectors `packages/api-contracts/vectors/change_method.json`)
+   gives the payments replaced by a whole change, as in rule 1. Their reversals are not "a payment
+   reversed while the order stood closed" (section 5.2, `sync_conflict`); anything short of rule 1
+   (another tip or amount, the same method, another instant or person, another reason, the new
+   payment missing) still is. Read from the merged document alone: any order of arrival ends the
+   same.
+3. **The manager's permission is the server's.** A `change_method` reversal needs an
+   `authorized_by` who holds `pos.void`, whoever is signed in (a manager signed in types her own
+   PIN); without one, or with someone without it, the order is stored and flagged
+   `permission_missing`. The new payment's `created_by` needs `pos.pay`, as any payment.
+4. **Two devices.** Each fact merges as it always has: the earliest reversal stands, payments are
+   added by id. Two devices that change the same payment offline both keep their new payments
+   (each charged the guest): the check is paid twice and the bill is held (`sync_conflict`) for a
+   person, as for any double charge. A device that still holds the closed copy changes nothing.
+5. **The money follows with no rule of its own.** The reversed payment leaves its drawer, the
+   corte and the method totals as any reversal; a waiter's cash at the table that is reversed is
+   no longer hers to hand over, and cash a drawer already received is given back from that drawer
+   (#1824's rules). The new payment counts as any payment, its tip still the waiter's.
+
+The server never refuses any of it. Minimum app version unchanged: an older tablet reads the change
+as a reversal and a payment.
 
 ## 6. Alert data
 

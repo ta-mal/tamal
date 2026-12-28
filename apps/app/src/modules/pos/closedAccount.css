@@ -49,3 +49,39 @@
 .pos-closed-account .pos-payments {
   margin-top: 4px;
 }
+/* #1829: a payment that may change its method reads like the others, but is a 48 px target with a
+   chevron that says it opens; a tap shows "Cambiar forma de pago" under it. */
+.pos-closed-account .pos-payment-pick {
+  display: flex;
+  flex: 1 1 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.pos-closed-account .pos-payment-pick::after {
+  content: '›';
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 20px;
+  transition: transform 150ms ease-out;
+}
+.pos-closed-account .pos-payment-pick[aria-expanded='true']::after {
+  transform: rotate(90deg);
+}
+.pos-closed-account .pos-payment-pick:hover,
+.pos-closed-account .pos-payment-pick[aria-expanded='true'] {
+  background: var(--muted);
+}
+.pos-closed-account .pos-payment-pick:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

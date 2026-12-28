@@ -72,7 +72,14 @@ import {
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
 import { atTable } from './handIn';
-import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
+import {
+  addPayment,
+  isBigTipOn,
+  type PaymentInput,
+  reversePayment,
+  type TakenMethod,
+} from './paymentDocs';
+import { changeNeedsTipProof, changePaymentMethod } from './changeMethod';
 import { moveLineTo } from './moveLine';
 import { groupBills, splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
@@ -465,6 +472,17 @@ export interface OrderCommands {
    */
   reversePayment(orderId: string, paymentId: string, input: ReversePaymentInput): Promise<Order>;
   /**
+   * #1829 (proposed, "cambiar-forma-de-pago"): changes how a payment of a closed bill was paid,
+   * with one manager's PIN (`pos.void`) and no reopening: its reversal and a new payment of the
+   * same amount and tip, into this tablet's drawer. `authorizer.keys` makes the reversal's proof
+   * (and a big carried tip's, #858) and is zeroed whatever happens. For `pos.pay`.
+   */
+  changePaymentMethod(
+    orderId: string,
+    paymentId: string,
+    input: ChangeMethodCommandInput,
+  ): Promise<Order>;
+  /**
    * #1287: "Deshacer cobro". The person who took a cash or card payment (#1610) takes it back
    * within its method's `UNDO_CHARGE_WINDOWS_MS`, with no PIN: the payment is reversed and the check
    * reopened as one step (a new fact, nothing is deleted). Rejects with `undo_*` otherwise.
@@ -543,6 +561,14 @@ export type DiscountCommandInput = Omit<DiscountInput, 'authorizedBy' | 'authori
 export interface ReversePaymentInput {
   reasonCode: string;
   note: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
+}
+
+/** #1829: the method a closed bill's payment changes to, and the manager's PIN that allows it. */
+export interface ChangeMethodCommandInput {
+  method: TakenMethod;
+  /** A transfer's tracking key (required) or a card's last digits (optional). */
+  reference?: string | null;
   authorizer: { staffId: string; keys: PinKeys };
 }
 
@@ -2516,6 +2542,82 @@ export function createOrderCommands(
         });
       } finally {
         keys.proofKey.fill(0);
+      }
+    },
+
+    // Not settled: the bill stays closed, paid as it was, by another method.
+    changePaymentMethod: async (orderId, paymentId, { authorizer, ...input }) => {
+      const { staffId, keys } = authorizer;
+      // each proof zeroes the key it used: a big carried tip's is made with its own copy, which
+      // is zeroed here too whatever happens
+      const spare: { keys: PinKeys | null } = { keys: null };
+      try {
+        requirePay(who);
+        return await onOrder(
+          orderId,
+          async (order, actor, db) => {
+            // the sheet offers only managers; the store does not trust it (the server flags)
+            await requireMayVoid(db, staffId);
+            const shift = await readPaymentShift(db, who.deviceId);
+            if (shift === null) {
+              throw new PosError('no_open_shift_change', 'no cash shift is open on this tablet');
+            }
+            const mayAllowBigTip = hasPermission(who.permissions, 'pos.discount');
+            const needsTip = !mayAllowBigTip && changeNeedsTipProof(order, paymentId);
+            const asked = {
+              ...input,
+              authorizedBy: staffId,
+              atTable: who.collectsAtTable === true,
+              mayAllowBigTip,
+              newId: uuidv7(actor.now),
+            };
+            // Validated first (no proof is made for a change that will be refused).
+            changePaymentMethod(
+              order,
+              paymentId,
+              { ...asked, authorizationProof: 'checking', ...(needsTip ? { tipProof: '-' } : {}) },
+              actor,
+              shift.id,
+            );
+            if (needsTip) spare.keys = { proofKey: Uint8Array.from(keys.proofKey) };
+            const proof = await proveAuthorization(
+              keys,
+              staffId,
+              actor.deviceId,
+              'reversal',
+              paymentId,
+              actor.now,
+            );
+            const tip = (order.payments ?? []).find((p) => p.id === paymentId)?.tip ?? 0;
+            // #858: a big carried tip is allowed by the same PIN, for the new payment's id
+            const tipProof =
+              spare.keys !== null
+                ? await proveTipAuthorization(
+                    spare.keys,
+                    staffId,
+                    actor.deviceId,
+                    asked.newId,
+                    actor.now,
+                    tip,
+                  )
+                : undefined;
+            return changePaymentMethod(
+              order,
+              paymentId,
+              {
+                ...asked,
+                authorizationProof: proof,
+                ...(tipProof === undefined ? {} : { tipProof }),
+              },
+              actor,
+              shift.id,
+            );
+          },
+          false,
+        );
+      } finally {
+        keys.proofKey.fill(0);
+        spare.keys?.proofKey.fill(0);
       }
     },
 

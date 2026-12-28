@@ -669,6 +669,23 @@ cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
 
+### 6.4 Change how a closed bill was paid (addition)
+
+Note, proposed (#1829 "cambiar-forma-de-pago", 2026-12-27, waiter loop r51, design addition,
+recommended default; ERMO did not answer): on the closed bill each payment a person who may take
+payments can change is a row that opens with a tap (a chevron turns) and shows **Cambiar forma de
+pago** under it. The sheet offers the other methods as chips (**Tarjeta · Transferencia ·
+Efectivo**; a transfer opens its tracking key, focused; a card's last digits are optional) and the
+manager's pad (the PIN alone says who, #1216; the picker only when PIN lengths differ). The last
+digit saves it; the panel says what to do with the money ("Cobra $154.00 en la terminal de
+tarjeta." and "Devuelve al cliente los $154.00 en efectivo del cajón.", or the waiter's name when
+the cash is still in her hand) and **Listo**. Payment, Cambiar forma de pago, method, PIN, Listo =
+4 taps and one PIN, where reopening, reversing and charging again took 17 taps and two PINs. The
+bill stays closed and reads "Cambiado a Tarjeta a las 14:32. Autorizó Marisol." under the old
+payment and "En lugar de Efectivo." under the new one. Not offered on a QR payment, a payment a dish
+refund named, or one whose tip a payout already paid (said in words; Reabrir cuenta stays). No
+drawer figure (6.2). Entry in `docs/decisions/pos-sync.md`.
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |

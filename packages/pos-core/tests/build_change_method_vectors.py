@@ -1,0 +1,180 @@
+"""Builds `packages/api-contracts/vectors/change_method.json` (#1829, "cambiar-forma-de-pago"):
+what the server and the tablet must both read from a "Cambiar forma de pago" on a closed bill.
+
+    uv run python packages/pos-core/tests/build_change_method_vectors.py
+
+- `rules`: one order each; `expected.changed` are the payments a whole change replaced
+  (`tamal_pos_core.change_method.changed_payments`, the tablet's `changedPayments`), and
+  `expected.flags` what the server flags on it (server only: the tablet does not flag).
+- `corte`: cases in the shape of `shift_report.json` (the shift `shift_id` of `shifts`, its
+  orders and cash movements), with `expected` the `ShiftReport` the server works out: the drawer,
+  each waiter's "Por entregar", the methods and the tips after the change. The tablet's own corte
+  (`localShiftReport`) must give the same numbers.
+
+To add a case: add it below, run this file, commit the JSON.
+"""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from change_method_documents import changed, closed_paid
+from pos_documents import CASHIER, CTX, ITEMS, MANAGER, STAFF, TABLE, WAITER, at, shift, uid
+
+from tamal_contracts import pos as p
+from tamal_pos_core import merge_order
+from tamal_pos_core.change_method import changed_payments
+from tamal_pos_core.shift_report import shift_report
+
+TARGET = Path(__file__).resolve().parents[2] / "api-contracts" / "vectors" / "change_method.json"
+KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
+S1 = uid(8, 1)
+NAMES = {WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
+
+
+def _rules() -> list[tuple[str, str, p.Order]]:
+    closed = closed_paid()
+    card = closed_paid(method="card", tip=500)
+    to_cash = changed(card, method="cash")
+    one = changed(closed, device=1)
+    two = changed(closed, t=25, device=2, method="transfer", n=7, reference="ZZ99")
+    both = merge_order(merge_order(closed, one, KNOWS).document, two, KNOWS).document
+    assert both is not None
+    return [
+        ("cash_to_card", "A whole change: no flag, the bill stays closed.", one),
+        ("card_to_cash", "Card to cash, cash as handed over (no change).", to_cash),
+        (
+            "chain",
+            "Cash to card, then that card to a transfer: both are whole.",
+            changed(one, uid(6, 5, 1), t=30, method="transfer", n=6, reference="AB12"),
+        ),
+        ("other_tip", "The new payment carries another tip: no change.", changed(closed, tip=0)),
+        ("same_method", "Cash to cash is no change.", changed(closed, method="cash")),
+        (
+            "later",
+            "The new payment is dated after the reversal.",
+            changed(closed, created_at=at(25)),
+        ),
+        ("someone_else", "Taken by another person.", changed(closed, created_by=MANAGER)),
+        (
+            "plain_reason",
+            "A reversal with another reason is no change, even with a payment naming it.",
+            changed(closed, reason="customer_changed"),
+        ),
+        (
+            "no_manager",
+            "Whole, but nobody's PIN allowed it: permission_missing.",
+            changed(closed, authorized_by=None),
+        ),
+        (
+            "two_devices",
+            "Two tablets offline changed it, to card and to a transfer: the earliest reversal "
+            "stands, both payments stay, the check is paid twice (sync_conflict).",
+            both,
+        ),
+    ]
+
+
+# (name, why, orders, waiters collect)
+def _corte() -> list[tuple[str, str, list[p.Order], bool]]:
+    cash = closed_paid(1, into=S1)
+    card = closed_paid(2, method="card", tip=500, into=S1)
+    at_drawer_tip = closed_paid(3, tip=1500, into=S1, table=TABLE)
+    two = merge_order(
+        merge_order(cash, changed(cash, into=S1), KNOWS).document,
+        changed(cash, t=25, device=2, method="transfer", n=7, reference="ZZ99", into=S1),
+        KNOWS,
+    ).document
+    assert two is not None
+    return [
+        (
+            "cash_to_card",
+            "The cashier's cash sale changed to card: the drawer no longer expects it, the card "
+            "has it, the tip moves with it.",
+            [changed(cash, into=S1)],
+            False,
+        ),
+        (
+            "card_to_cash",
+            "A card sale changed to cash: the drawer expects the amount and the tip.",
+            [changed(card, uid(6, 2), method="cash", into=S1)],
+            False,
+        ),
+        (
+            "tip_carried",
+            "Where waiters collect, a cash tip taken into the drawer on a table is owed to the "
+            "waiter like a card one; changed to card, the same tip is still owed, once.",
+            [changed(at_drawer_tip, uid(6, 3), into=S1)],
+            True,
+        ),
+        (
+            "two_devices",
+            "Both tablets changed it offline: the corte counts what each charged, as the server "
+            "stores it (the bill is held for a person).",
+            [two],
+            False,
+        ),
+    ]
+
+
+def _report(orders: list[p.Order], collects: bool) -> p.ShiftReport:
+    return shift_report(
+        shift(1),
+        orders,
+        [],
+        location_name="Centro",
+        names=NAMES,
+        shifts=[shift(1)],
+        closed_weekdays=[],
+        waiters_collect=collects,
+    )
+
+
+def build() -> str:
+    rules: list[dict[str, Any]] = []
+    for name, why, doc in _rules():
+        merged = merge_order(None, doc, KNOWS)
+        assert merged.document is not None
+        rules.append(
+            {
+                "name": name,
+                "why": why,
+                "order": doc.model_dump(mode="json"),
+                "expected": {
+                    "changed": sorted(str(i) for i in changed_payments(doc)),
+                    "flags": [str(f) for f in merged.result.flags],
+                },
+            }
+        )
+    corte: list[dict[str, Any]] = []
+    for name, why, orders, collects in _corte():
+        corte.append(
+            {
+                "name": name,
+                "why": why,
+                "shift_id": str(S1),
+                "shifts": [shift(1).model_dump(mode="json")],
+                "orders": [o.model_dump(mode="json") for o in orders],
+                "cash_movements": [],
+                "names": {str(who): person for who, person in NAMES.items()},
+                "location_name": "Centro",
+                "closed_weekdays": [],
+                "waiters_collect": collects,
+                "expected": _report(orders, collects).model_dump(mode="json"),
+            }
+        )
+    out: dict[str, Any] = {
+        "about": '#1829 (proposed, recommended default "cambiar-forma-de-pago"): a change of '
+        "how a closed bill was paid (contract section 5.15). `rules`: the payments a whole change "
+        "replaced (`changed`) and the server's flags; `corte`: the shift `shift_id` must give "
+        "`expected` (every field except `moved_sales` and `moved_sales_omitted`).",
+        "rules": rules,
+        "corte": corte,
+    }
+    return json.dumps(out, indent=1, ensure_ascii=False) + "\n"
+
+
+if __name__ == "__main__":
+    TARGET.write_text(build(), encoding="utf-8")
+    print(f"wrote {TARGET}")

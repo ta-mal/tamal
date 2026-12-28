@@ -1,4 +1,4 @@
-import { hasPermission, type Order, type OrderLine } from '@tamal/api-client';
+import { hasPermission, type Order, type OrderLine, type Payment } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
 import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund';
@@ -34,6 +34,7 @@ export function ClosedAccount({
   weightItems,
   onRemake,
   onRefund,
+  onChangeMethod,
   onReopen,
 }: {
   order: Order;
@@ -43,6 +44,8 @@ export function ClosedAccount({
   onRemake?: (line: OrderLine) => void;
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
+  /** #1829: "Cambiar forma de pago" on a payment (a manager's PIN asks for itself). */
+  onChangeMethod?: ((payment: Payment) => void) | undefined;
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
@@ -184,7 +187,13 @@ export function ClosedAccount({
               </>
             )}
           </dl>
-          <PaymentsStrip order={order} names={names} detail />
+          <PaymentsStrip
+            order={order}
+            names={names}
+            detail
+            // #1829: for a person who may take payments, as Reimprimir and Devolver
+            onChangeMethod={mayReprint ? onChangeMethod : undefined}
+          />
         </div>
       </div>
       {note !== null && (

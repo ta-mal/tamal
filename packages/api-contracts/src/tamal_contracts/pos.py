@@ -544,6 +544,18 @@ class Payment(Model):
         "The server keeps it only on a payment of a waiter of a location whose waiters "
         "collect, else stores the payment as plain drawer cash.",
     )
+    replaces_payment_id: UUID | None = Field(
+        default=None,
+        description="Since v0.193.0 (#1829, proposed, recommended default "
+        '"cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" '
+        "on a closed bill, which is never reopened. The tablet writes both facts at one "
+        "instant: the replaced payment's `reversal` (`reason_code` `change_method`, a manager "
+        "in `authorized_by` with the PIN proof) and this payment, of the same check, `amount` "
+        "and `tip`, another method, `created_at` the reversal's `at` and `created_by` its `by`. "
+        "Such a whole change is no payment reversed while the order stood closed "
+        "(`sync_conflict`); anything short of it still is (section 5.15). Set once with the "
+        "payment. Null: a payment that replaces none.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
