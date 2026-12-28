@@ -65,7 +65,7 @@ test('a manager filters the floor by waiter with a chip; waiters see no strip', 
   await floorDrawn(page);
   await leaveUnsentDish(page, anasTable, dish);
   await expect(tile(page, anasTable).getByTestId('tile-unsent-wait')).toHaveText(
-    /sin enviar · \d+ min/,
+    /sin enviar \d+ min/,
   );
   await expect(strip(page)).toHaveCount(0);
   await lockTablet(page);

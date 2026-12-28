@@ -22,24 +22,48 @@
   flex-wrap: wrap;
   row-gap: 2px;
 }
-/* #1813: "sin enviar · 2 h" stays on one line (the tile keeps its height); on a very narrow tile
-   it is cut with an ellipsis instead of running past the edge. */
-.pos-table-time.is-unsent {
+/* #1813: a dish nobody sent: its wait sits on the total's line, after the total, so the tile keeps
+   its height at every width. The total comes first and is never cut; the wait takes the rest of
+   the line and ends in an ellipsis if it still does not fit. A tile too narrow for "· sin enviar
+   28 min" shows only "· 28 min". */
+.pos-table-foot.has-unsent {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  container-type: inline-size;
+}
+.pos-table-foot.has-unsent .pos-table-amount {
+  flex: none;
+  margin-inline-start: 0;
+}
+.pos-table-foot.has-unsent .pos-table-time.is-unsent {
+  flex: 1 1 0;
   min-width: 0;
-  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--destructive);
 }
-/* The words already say what the clock means: no icon, so the line fits a 150 px tile. */
-.pos-table-time.is-unsent .icon {
-  display: none;
+.pos-table-foot.has-unsent .pos-table-time.is-unsent.is-slow {
+  color: var(--warning-foreground);
+  font-weight: 600;
 }
-.pos-table-time.is-unsent.is-slow {
-  padding: 0 6px;
-}
-.pos-table-time.is-unsent > span[aria-hidden='true'] {
+.pos-table-time.is-unsent > .unsent-full,
+.pos-table-time.is-unsent > .unsent-short {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pos-table-time.is-unsent > .unsent-full {
+  display: none;
+}
+@container (min-width: 220px) {
+  .pos-table-time.is-unsent > .unsent-full {
+    display: block;
+  }
+  .pos-table-time.is-unsent > .unsent-short {
+    display: none;
+  }
 }
 /* The total keeps the right edge, alone on its row when the time takes the width. */
 .pos-table-amount {

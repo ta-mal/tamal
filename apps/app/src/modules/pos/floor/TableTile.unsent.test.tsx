@@ -27,13 +27,20 @@ describe('the tile of a table with a dish nobody sent (#1813)', () => {
   it('says how long it has waited and is amber past the slow mark', () => {
     const markup = tileAt(unsent, 28);
     expect(markup).toContain('data-testid="tile-unsent-wait"');
-    expect(markup).toContain('sin enviar · 28 min');
+    expect(markup).toContain('· sin enviar 28 min');
+    expect(markup).toContain('· 28 min');
     expect(markup).toContain('pos-table-time is-slow');
+  });
+
+  it('puts the total first and the wait after it, on the same line', () => {
+    const markup = tileAt(unsent, 28);
+    expect(markup).toContain('pos-table-foot has-unsent');
+    expect(markup.indexOf('pos-table-amount')).toBeLessThan(markup.indexOf('tile-unsent-wait'));
   });
 
   it('is calm before the slow mark', () => {
     const markup = tileAt(unsent, 4);
-    expect(markup).toContain('sin enviar · 4 min');
+    expect(markup).toContain('· sin enviar 4 min');
     expect(markup).not.toContain('is-slow');
   });
 

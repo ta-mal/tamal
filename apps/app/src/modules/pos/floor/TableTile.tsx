@@ -280,7 +280,7 @@ function TileBody({
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
           </span>
-          <span className="pos-table-foot">
+          <span className={`pos-table-foot${unsent !== null ? ' has-unsent' : ''}`}>
             {wait?.state === 'ready' && serve ? (
               <span className="pos-pill is-ready is-placeholder" aria-hidden="true">
                 <Icon name="check" />
@@ -309,25 +309,30 @@ function TileBody({
                   spoken={S.pos.kitchen.waitingSpoken(wait.minutes)}
                 />
               </span>
-            ) : unsent !== null ? (
-              // #1813: a dish nobody sent is the quietest wait: it counts, and warns past the slow mark.
-              <span
-                className={`pos-table-time${unsent.slow ? ' is-slow' : ''} is-unsent`}
-                data-testid="tile-unsent-wait"
-              >
-                <Icon name="clock" />
-                <Said
-                  seen={S.pos.unsentFor(unsent.minutes)}
-                  spoken={S.pos.unsentForSpoken(unsent.minutes)}
-                />
-              </span>
-            ) : (
+            ) : unsent !== null ? null : (
               <span className="pos-table-time">
                 <Icon name="clock" />
                 <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
               </span>
             )}
             <span className="pos-table-amount">{tableAmountText(orders)}</span>
+            {unsent !== null && (
+              // #1813: a dish nobody sent is the quietest wait: it counts after the total, on the
+              // same line (the tile keeps its height), and warns past the slow mark. A tile too
+              // narrow for the words shows only the time.
+              <span
+                className={`pos-table-time${unsent.slow ? ' is-slow' : ''} is-unsent`}
+                data-testid="tile-unsent-wait"
+              >
+                <span aria-hidden="true" className="unsent-full">
+                  {S.pos.unsentFor(unsent.minutes)}
+                </span>
+                <span aria-hidden="true" className="unsent-short">
+                  {S.pos.unsentForShort(unsent.minutes)}
+                </span>
+                <span className="pos-sr">{S.pos.unsentForSpoken(unsent.minutes)}</span>
+              </span>
+            )}
           </span>
         </>
       )}

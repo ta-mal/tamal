@@ -280,6 +280,11 @@ function elapsedText(minutes: number): string {
     : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
+/** "28 min" under an hour, "2 h" after: the unsent wait on a tile, never the minutes of an hour. */
+function unsentTimeText(minutes: number): string {
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
+}
+
 function elapsedSpokenText(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -501,10 +506,10 @@ export const S = {
     waiting: (n: number) => `${n} en espera`,
     // DECISION (approved by ERMO 2026-12-27, "espera-por-mesero", waiter loop r48, #1813): a
     // dish nobody sent says how long it has waited, in the tile's clock place.
-    // Copy detail chosen by the supervisor (proposed): one short line, "sin enviar · 28 min" under
-    // an hour, "sin enviar · 2 h" after (no minutes), so it fits a narrow tile on one line.
-    unsentFor: (minutes: number) =>
-      minutes < 60 ? `sin enviar · ${minutes} min` : `sin enviar · ${Math.floor(minutes / 60)} h`,
+    // Copy detail chosen by the supervisor (proposed): after the total, on its line, "· sin enviar
+    // 28 min" under an hour, "· sin enviar 2 h" after (no minutes); "· 28 min" on a tile too narrow.
+    unsentFor: (minutes: number) => `· sin enviar ${unsentTimeText(minutes)}`,
+    unsentForShort: (minutes: number) => `· ${unsentTimeText(minutes)}`,
     unsentForSpoken: (minutes: number) => `Sin enviar hace ${elapsedSpokenText(minutes)}`,
     // DECISION (proposed, 2026-12-25, #1541): a table's tile clock counts the food's wait.
     kitchen: {
