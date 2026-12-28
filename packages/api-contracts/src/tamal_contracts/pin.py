@@ -322,7 +322,7 @@ def dish_refund_authorization_message(
     another drawer. The v3 event message (`event_authorization_message`) no longer checks for a
     refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused.
 
-    #1851 (proposed, v0.199.0): a part of a "Devolver toda la cuenta" (`data.whole_bill_id`)
+    #1851 (proposed, v0.201.0): a part of a "Devolver toda la cuenta" (`data.whole_bill_id`)
     signs that id too, on one more line at the end, so a proof made for a refund of its own
     never passes for a part of a whole-bill refund (whose `amount` is not its dishes' worth
     alone), nor for a part of another one. A refund of its own signs the v4 message unchanged."""

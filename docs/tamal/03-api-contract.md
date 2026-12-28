@@ -1,9 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.199.0** (`API_VERSION` 0.199.0; v0.199.0, 2026-12-27, #1851, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.201.0** (`API_VERSION` 0.201.0; v0.201.0, 2026-12-27, #1851, proposed, recommended
 default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
 `dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
-change, no migration; minimum app 0.36.0; open PRs claim up to 0.198.0, so this takes 0.199.0;
+change, no migration; minimum app 0.36.0; open PRs claim up to 0.200.0, so this takes 0.201.0;
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -2812,7 +2812,7 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
-  Since v0.199.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  Since v0.201.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
   cuenta"** writes one `dish_refunded` per payment with money left, all with the same
   `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
   freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each

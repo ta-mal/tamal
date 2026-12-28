@@ -749,7 +749,7 @@ class DishRefundData(Model):
     )
     whole_bill_id: UUID | None = Field(
         default=None,
-        description='Since v0.199.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        description='Since v0.201.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
         'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
         "with money left, all with this id, the same `items` (every dish left) and the same "
         "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
