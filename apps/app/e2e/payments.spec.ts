@@ -182,6 +182,8 @@ test.describe('payments (#173)', () => {
     const pay = sheet(page);
 
     await pay.getByLabel('Recibido').fill('400');
+    // #1924: the greyed Cobrar says why on the spot, before anybody taps it.
+    await expect(page.getByTestId('change-preview')).toHaveText('Faltan $30.00');
     // Not a dead button: it says what is wrong (aria-disabled, so a plain click waits for ever).
     await pay.getByRole('button', { name: 'Cobrar $430.00' }).click({ force: true });
     await expect(pay.getByRole('alert')).toHaveText('Faltan $30.00 para cubrir el cobro.');

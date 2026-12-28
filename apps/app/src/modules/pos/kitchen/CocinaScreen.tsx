@@ -36,6 +36,7 @@ import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
 import { VouchSheet } from './VouchSheet';
 import './kitchen.css';
+import './kitchenBig.css';
 
 /** #1580: the kitchen event a manager is confirming with their PIN. */
 interface Vouching {
@@ -300,6 +301,23 @@ export function CocinaScreen() {
   // #1712: one tap on a dish saves at once: done (a "Listo" naming that dish) or, on a done dish,
   // taken back (a recall naming only it). It shows the new state while it saves. The last dish
   // still to make is the ticket's "Listo" (5 s "Deshacer", then Listas).
+  // #1924: a row of the same dish stands for several lines: one tap acts on each of them, and
+  // when they are all that is left to make, it is the ticket's "Listo".
+  async function dishRow(ticket: KitchenTicketView, lines: readonly KitchenLineView[]) {
+    if (commands === null || lines.some((l) => toggled.has(dishKey(ticket, l)))) return;
+    const doneNow = (l: KitchenLineView) => toggled.get(dishKey(ticket, l))?.done ?? l.done;
+    const left = ticket.lines.filter((l) => tappable(l) && !doneNow(l));
+    if (
+      lines.length > 1 &&
+      lines.every((l) => !l.done) &&
+      left.every((l) => lines.some((each) => each.id === l.id))
+    ) {
+      void ready(ticket);
+      return;
+    }
+    for (const line of lines) await dish(ticket, line);
+  }
+
   async function dish(ticket: KitchenTicketView, line: KitchenLineView) {
     const key = dishKey(ticket, line);
     // One tap at a time per dish: the next waits until the list read the last (`readToggles`).
@@ -527,8 +545,8 @@ export function CocinaScreen() {
                 nameOf={(staffId) => names.get(staffId) ?? K.someone}
                 canVouch={pos !== null}
                 checking={checking.has(checkKey(ticket))}
-                onDish={(line) => {
-                  void dish(ticket, line);
+                onDish={(lines) => {
+                  void dishRow(ticket, lines);
                 }}
                 onReady={() => {
                   void ready(ticket);

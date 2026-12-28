@@ -853,6 +853,9 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
                 ) : (
                   T.noChange
                 )
+              ) : draft.problem === 'cash_short' ? (
+                // #1924: the greyed Cobrar says why, before anybody taps it.
+                <span data-testid="cash-short">{T.short(formatCentavos(draft.missing ?? 0))}</span>
               ) : null}
             </p>
           </div>
