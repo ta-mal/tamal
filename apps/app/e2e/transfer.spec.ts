@@ -133,7 +133,9 @@ test.describe('move, join and hand over (#170)', () => {
     await expect(page.getByRole('heading', { name: `Mesa ${first}` })).toBeVisible();
     await expect(page.getByTestId('order-total')).toHaveText('$80.00');
     await leaveOrder(page);
-    await expect(tile(page, second)).toContainText('Libre');
+    // TM-1830: the table that went into the join is not free: it says where it went.
+    await expect(tile(page, second)).toContainText(`Unida a Mesa ${first}`);
+    await expect(tile(page, second)).not.toContainText('Libre');
   });
 
   test('a dish with a discount joins with it: the manager types the PIN again for the copy (#850)', async ({

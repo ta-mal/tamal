@@ -38,6 +38,7 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
+from tamal_pos_core.joined_table import on_joined_table
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
@@ -400,6 +401,12 @@ def state_flags_of_order(
         flags.add(SyncFlag.sync_conflict)
     # #1811: a dish moved to a station that is not one of the location's.
     if ctx.station_ids is not None and moved_elsewhere(order, ctx.station_ids):
+        flags.add(SyncFlag.sync_conflict)
+    # TM-1830 (proposed): opened on a table another bill took in, after the join (a tablet that
+    # had not heard of it): kept as sent, a manager merges or moves it.
+    if ctx.joined_tables is not None and on_joined_table(
+        order, ctx.joined_tables, ctx.clock_skew_tolerance
+    ):
         flags.add(SyncFlag.sync_conflict)
     # #1689 (proposed): a dish refund paid from a drawer that is no shift of the location the
     # server knows (unknown, or another location's): kept as sent, a person looks. Worked out

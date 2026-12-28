@@ -117,6 +117,9 @@ class Known:
     station_ids: frozenset[UUID] | None = None
     """#1811: every station of the device's location, archived ones too
     (`PushContext.station_ids`). None: not checked."""
+    joined_tables: dict[UUID, tuple[UUID, dt.datetime]] = field(default_factory=dict)
+    """TM-1830: each table of the location another open bill took in, with that bill's id and the
+    instant of the join (`PushContext.joined_tables`)."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -490,6 +493,7 @@ def load_known(
         "former_staff": {},  # #1485: deactivated, with their POS role
         "sold_out": {},  # #1626: agotado at the location, with the instant of the mark
         "sold_out_until": {},  # #1728: when a mark "Por hoy" of those ends by itself
+        "joined_table": {},  # TM-1830: `<holding bill> <instant of the join>` by table
     }
     unknown: set[str] = set()
     for kind, row_id, value in rows:
@@ -526,6 +530,12 @@ def load_known(
             for k, v in found["sold_out"].items()
         },
         sold_out_ends={k: dt.datetime.fromisoformat(v) for k, v in found["sold_out_until"].items()},
+        joined_tables={
+            k: (UUID(holder), dt.datetime.fromisoformat(since))
+            for k, (holder, since) in (
+                (table, value.split(" ", 1)) for table, value in found["joined_table"].items()
+            )
+        },
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
         station_ids=load_stations(conn, device_id),

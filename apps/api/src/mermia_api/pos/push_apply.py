@@ -413,6 +413,8 @@ def _merge_and_write(
         table_ids=known.table_ids,
         # #1811: a dish moved to a station that is not one of the location's (archived count)
         station_ids=known.station_ids,
+        # TM-1830: an order opened on a table another open bill took in is `sync_conflict`
+        joined_tables=known.joined_tables,
         # #1496: a receipt of cash another stored receipt received is `duplicate_hand_in`;
         # #1521: a correction names no shift, so the shifts its target names are read too
         left_received=push_store.load_left_received(conn, device.device_id, left_from | aimed_at),

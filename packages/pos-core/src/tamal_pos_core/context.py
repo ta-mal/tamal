@@ -238,6 +238,12 @@ class PushContext:
     later). A dish moved with "Pasar a…" (`kitchen_moved`) to a station not here (another
     location's, unknown or not in its canonical spelling) is stored and the order held
     `sync_conflict`. None: not checked."""
+    joined_tables: Mapping[UUID, tuple[UUID, dt.datetime]] | None = None
+    """TM-1830 (proposed): the tables of the location another table's bill took in while that bill
+    is still open, by table id: the bill that holds it and the instant of the join (the joined
+    bill's `cancelled_at`; the earliest when two bills took the table). An open order opened on
+    such a table after that instant, other than the holding bill, is stored and flagged
+    `sync_conflict` (`joined_table.on_joined_table`). None: not checked."""
 
     business_date_of: Callable[[dt.datetime], dt.date] | None = None
     """The location's business date for an instant (see `business_date`). None: the device's
