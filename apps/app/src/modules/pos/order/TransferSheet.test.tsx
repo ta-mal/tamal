@@ -146,6 +146,57 @@ describe('a bar tab moves to a free table (#1693)', () => {
     expect(markup).toContain(T.moveHint);
     expect(markup).not.toContain(T.mergeManager);
   });
+
+  it('never offers a held or out-of-service table (#1923): it is not free to seat', () => {
+    const at = '2026-12-13T17:00:00Z';
+    const marked: Floor = {
+      ...floor,
+      areas: [
+        {
+          area: { id: id(400), name: 'Salón' } as Floor['areas'][number]['area'],
+          tables: [
+            { table: { id: id(405), area_id: id(400), label: '5', version: 1 }, orders: [] },
+            {
+              table: {
+                id: id(406),
+                area_id: id(400),
+                label: '6',
+                version: 1,
+                hold: { held: true, held_for: '21:00', name: 'García', changed_at: at, by: id(1) },
+              },
+              orders: [],
+            },
+            {
+              table: {
+                id: id(407),
+                area_id: id(400),
+                label: '7',
+                version: 1,
+                service: { out_of_service: true, changed_at: at, by: id(1) },
+              },
+              orders: [],
+            },
+          ],
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(
+      <TransferSheet
+        order={check(false)}
+        floor={marked}
+        authority={authority}
+        canVoid={false}
+        canDiscount
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+    expect(markup).toContain(`data-table-id="${id(405)}"`);
+    expect(markup).not.toContain(`data-table-id="${id(406)}"`);
+    expect(markup).not.toContain(`data-table-id="${id(407)}"`);
+  });
 });
 
 describe('"Cambiar mesero": the tap on a name hands it over (#1718, design 5.7)', () => {

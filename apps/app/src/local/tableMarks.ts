@@ -76,9 +76,15 @@ export function serviceStands(held: ServiceFact | null, incoming: ServiceFact): 
   return held === null || byKey(serviceKey(incoming), serviceKey(held)) >= 0;
 }
 
-/** The name as stored: trimmed, runs of white space as one space; none when nothing is left. */
+/**
+ * The name as the server stores it (`clean_hold_name`): control and invisible characters gone,
+ * trimmed, runs of white space as one space; none when nothing is left.
+ */
 export function cleanName(raw: string | null | undefined): string | null {
-  const clean = (raw ?? '').replace(/\s+/g, ' ').trim();
+  const clean = (raw ?? '')
+    .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, (c) => (/\s/.test(c) ? ' ' : ''))
+    .replace(/\s+/g, ' ')
+    .trim();
   return clean === '' ? null : clean;
 }
 

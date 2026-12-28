@@ -159,7 +159,7 @@ def test_another_tablets_session_a_forged_proof_or_a_table_elsewhere_is_refused(
     elsewhere = put(pins, pins.rig.item, good, now(), kind="hold", on=True)  # not a table
     assert elsewhere.status_code == 404, elsewhere.text
     ahead = put(pins, table, good, now() + dt.timedelta(minutes=10), kind="hold", on=True)
-    assert ahead.status_code in (403, 422), ahead.text
+    assert ahead.status_code == 422, ahead.text  # the clock is checked before the session
     assert audits(pins, table, "table.hold_set") == []
 
 

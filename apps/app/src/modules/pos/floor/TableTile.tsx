@@ -381,7 +381,10 @@ function TileBody({
         </span>
       )}
       {pick === 'target' && <span className="pos-sr">{S.pos.floor.pick.target}</span>}
-      {pick === 'blocked' && <span className="pos-sr">{S.pos.floor.pick.taken}</span>}
+      {/* #1923: a held or out-of-service table already says so in its pill, never "Ocupada" */}
+      {pick === 'blocked' && mark === null && (
+        <span className="pos-sr">{S.pos.floor.pick.taken}</span>
+      )}
     </>
   );
 }

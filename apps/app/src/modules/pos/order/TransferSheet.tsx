@@ -8,7 +8,7 @@ import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
-import { isFree } from '../floor/tableActions';
+import { seatable } from '../floor/tableMarkView';
 import { tipRuleText } from '../floor/tipRuleText';
 import '../orderSheet.css';
 import { amountLeft, orderTitle } from '../orders';
@@ -113,7 +113,8 @@ function MovePanel({ order, floor, onMove, onClose }: Props) {
   const areas = floor.areas
     .map((area) => ({
       name: area.area.name,
-      free: area.tables.filter((t) => isFree(t) && t.table.id !== order.table_id),
+      // #1923: a held or out-of-service table is not offered (take the hold off first)
+      free: area.tables.filter((t) => seatable(t) && t.table.id !== order.table_id),
     }))
     .filter((area) => area.free.length > 0);
   return (

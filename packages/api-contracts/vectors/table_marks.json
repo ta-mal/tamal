@@ -67,6 +67,7 @@
   { "raw": "  García  ", "clean": "García" },
   { "raw": "Familia   López\tRuiz", "clean": "Familia López Ruiz" },
   { "raw": "   ", "clean": null },
-  { "raw": null, "clean": null }
+  { "raw": null, "clean": null },
+  { "raw": "Ana\u200b\u0007 Pérez\u00a0Gil", "clean": "Ana Pérez Gil" }
  ]
 }
