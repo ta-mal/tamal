@@ -625,7 +625,6 @@ export const S = {
       open: 'Abiertas',
       openList: 'Mesas abiertas, la más antigua primero',
       openEmpty: 'No hay mesas abiertas.',
-      openRow: (label: string) => `Abrir Mesa ${label}`,
       mineHint: (n: number) => (n === 1 ? '1 mesa tuya' : `${n} mesas tuyas`),
       ofWaiter: (name: string) => `Mesa de ${name}`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
