@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { keepSalesOnTablet, pairByLink, enter, typePin } from './helpers';
 import { navigation } from './shell-helpers';
+import { acceptOpenTablesAsk } from './base';
 import { test } from './scoped';
 
 /**
@@ -295,6 +296,7 @@ test.describe('cash shifts (#175)', () => {
     const other = await browser.newContext({ baseURL: baseURL ?? '', locale: 'es-MX' });
     try {
       const second = await other.newPage();
+      await acceptOpenTablesAsk(second); // #1822: other tests' tables are open on the mock
       await openCash(second);
       // The second tablet has no shift of its own yet, even though the first one has.
       await openShift(second, '300');

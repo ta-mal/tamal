@@ -118,7 +118,7 @@ def test_the_server_answers_what_the_second_tablet_prints(split: Split) -> None:
     served = _report(day, split.second, split.s2.id)
     printed = shift_report(
         split.s2,
-        [day.a, day.b, split.x, split.y],
+        day.held_open(split.second, day.a, day.b, split.x, split.y),  # #1822: and its open bills
         [day.cash_in],
         location_name=served.location_name,
         names={day.cashier: "Prueba"},

@@ -38,9 +38,29 @@ function holdPresses(page: Page): void {
  * Every spec imports `test` from here (or from `./scoped`, built on it); `src/e2e-specs-use-base.test.ts`
  * fails when one takes it from '@playwright/test' (#1480).
  */
+/**
+ * #1822 (proposed, "mesas-abiertas"): "Cerrar turno" asks "Hay 4 mesas abiertas. ¿Cerrar el turno
+ * de todos modos?" when the location has open tables. The mock is shared and never reset, so
+ * other tests' tables are open whenever a test closes its drawer: every page of the suite says
+ * "Cerrar de todos modos" by itself (a Playwright locator handler, run before each action and
+ * assertion). A test about that question takes the handler off (`keepOpenTablesAsk`).
+ */
+const openTablesGo = (page: Page) => page.getByTestId('open-tables-go');
+
+export async function acceptOpenTablesAsk(page: Page): Promise<void> {
+  await page.addLocatorHandler(openTablesGo(page), async (go) => {
+    await go.click();
+  });
+}
+
+export async function keepOpenTablesAsk(page: Page): Promise<void> {
+  await page.removeLocatorHandler(openTablesGo(page));
+}
+
 export const test = playwright.extend({
   page: async ({ page }, use) => {
     holdPresses(page);
+    await acceptOpenTablesAsk(page);
     await use(page);
     if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
   },
