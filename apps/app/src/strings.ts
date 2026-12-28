@@ -650,6 +650,21 @@ export const S = {
         `${name}: ${tables === 1 ? '1 mesa' : `${String(tables)} mesas`}${
           longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
         }`,
+      // DECISION (proposed, recommended default, waiter loop r72, #1915): the manager's strip
+      // starts with the kitchen's pace, "Cocina: 3 atrasadas · prom. 14 min" (red while any ticket
+      // is late, "Cocina: al día · prom. 7 min" otherwise); a tap opens Cocina on the late ones.
+      kitchenPace: (late: number, averageMin: number | null) =>
+        `Cocina: ${late === 0 ? 'al día' : late === 1 ? '1 atrasada' : `${String(late)} atrasadas`}${
+          averageMin === null ? '' : ` · prom. ${String(averageMin)} min`
+        }`,
+      kitchenPaceSpoken: (late: number, averageMin: number | null) =>
+        `Cocina: ${
+          late === 0
+            ? 'al día'
+            : late === 1
+              ? '1 comanda atrasada'
+              : `${String(late)} comandas atrasadas`
+        }${averageMin === null ? '' : `, promedio ${String(averageMin)} minutos`}. Abrir Cocina.`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,

@@ -93,9 +93,11 @@ export function readyTickets(
   weightItems: ReadonlySet<string> = new Set(),
   /** #1649: now on the server's clock (`onServerClock(now)`), which a hold on the kitchen reads. */
   serverNowMs: number = nowMs,
+  /** #1915: how far back a "Listo" counts; "Listas" keeps its own 15 minutes. */
+  windowMinutes: number = LISTAS_MINUTES,
 ): ReadyTicketView[] {
   const sentSince = nowMs - KITCHEN_HOURS * 3600_000;
-  const since = nowMs - LISTAS_MINUTES * 60_000;
+  const since = nowMs - windowMinutes * 60_000;
   const found: ReadyTicketView[] = [];
   for (const order of orders) {
     // A cancelled order is never cooked again: nothing to take back.

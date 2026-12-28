@@ -147,6 +147,12 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
   same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
   not count.
+- **The kitchen's pace (manager only; proposed, recommended default, waiter loop r72, #1915).**
+  The first chip of that strip reads "Cocina: 3 atrasadas · prom. 14 min", red while any open
+  ticket of a kitchen station is "atrasada" (sent 10 minutes ago or more, the tiles' mark), "Cocina:
+  al día · prom. 7 min" otherwise; "prom." is the average from Enviar to Listo of the tickets marked
+  Listo in the last hour, left out when there are none. One tap opens Cocina showing only the late
+  tickets; Cocina's header says the same count ("3 atrasadas", a button that shows them or all).
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the

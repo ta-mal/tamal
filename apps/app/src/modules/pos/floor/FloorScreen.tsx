@@ -19,6 +19,7 @@ import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import { useAutoJoin } from './useJoinBills';
+import { KitchenPaceChip } from './KitchenPaceChip';
 import { WaiterStrip } from './WaiterStrip';
 import { tablesOfWaiter, waiterChips } from './waiterWaits';
 import '../floor.css';
@@ -56,7 +57,14 @@ export function useNow(stepMs = 30_000): number {
  * It reads the local database only, so it is the same with no network, and an order another
  * device opened appears when the next pull saves it.
  */
-export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
+export function FloorScreen({
+  onOrder,
+  toKitchen,
+}: {
+  onOrder: (target: OrderTarget) => void;
+  /** #1915: the manager's kitchen chip opens Cocina; none: the chip only reads. */
+  toKitchen?: (() => void) | undefined;
+}) {
   const { floor, failed } = useLocalFloor();
   const { hasSnapshot, phase } = useSyncState();
   if (floor === null && !failed) {
@@ -88,10 +96,18 @@ export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => voi
       </div>
     );
   }
-  return <FloorBody floor={floor} onOrder={onOrder} />;
+  return <FloorBody floor={floor} onOrder={onOrder} toKitchen={toKitchen} />;
 }
 
-function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTarget) => void }) {
+function FloorBody({
+  floor,
+  onOrder,
+  toKitchen,
+}: {
+  floor: Floor;
+  onOrder: (target: OrderTarget) => void;
+  toKitchen: (() => void) | undefined;
+}) {
   const now = useNow();
   const { catalog } = useLocalCatalog();
   const [areaId, setAreaId] = useState<string | null>(null);
@@ -327,7 +343,14 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         </div>
       </div>
 
-      {mayWatch && !moving && <WaiterStrip chips={chips} chosen={watched} onChoose={setWaiterId} />}
+      {mayWatch && !moving && (
+        <WaiterStrip
+          chips={chips}
+          chosen={watched}
+          onChoose={setWaiterId}
+          kitchen={<KitchenPaceChip stations={floor.stations ?? []} now={now} onOpen={toKitchen} />}
+        />
+      )}
 
       <p className="pos-floor-summary">
         <span>

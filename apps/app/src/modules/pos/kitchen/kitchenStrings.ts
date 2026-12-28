@@ -28,6 +28,12 @@ export const K = {
   soldOut: 'AGOTADO: avisa al mesero',
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
+  // DECISION (proposed, recommended default, waiter loop r72, #1915): the header says how many
+  // tickets are "atrasadas" (10 minutes or more, as the amber on the tickets); a tap shows only
+  // those, a second tap shows them all.
+  late: (n: number) => (n === 1 ? '1 atrasada' : `${String(n)} atrasadas`),
+  lateOnlyHint: 'Mostrando solo las atrasadas',
+  lateNone: 'Ninguna comanda atrasada.',
   failed: 'No se pudo marcar Listo. Intenta otra vez.',
   // DECISION (proposed, recommended default "listo-al-tocar", 2026-12-27, #1762): "Listo" is
   // saved at the tap and "Deshacer" sends it back like "Volver a cocina"; if that fails the

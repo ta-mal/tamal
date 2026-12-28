@@ -79,6 +79,7 @@ export default function PosModule(props: ModuleScreenProps) {
   if (paired && floor) {
     built.floor = (
       <FloorScreen
+        toKitchen={props.toModule?.('kitchen')}
         onOrder={(target) => {
           // Another order was opened: the toast's way back to the old one is gone.
           setSentNotice(null);
