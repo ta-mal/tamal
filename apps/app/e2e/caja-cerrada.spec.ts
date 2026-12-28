@@ -59,6 +59,21 @@ test.describe('A fresh tablet says its drawer is closed and opens it where the c
     // one 28 px line, and the chip inside the screen
     expect(row?.height ?? 99).toBeLessThanOrEqual(30);
     expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(360);
+
+    // "Listo: se subieron 12 pedidos" (the sync note's own markup) takes the row: the chip gives
+    // way. Put in by hand: a real upload notice lasts seconds and needs a push to go through.
+    await page.evaluate(() => {
+      const note = document.querySelector('.greeting-notes .sync-note');
+      const chipOk = document.createElement('span');
+      chipOk.className = 'chip chip-ok';
+      chipOk.dataset.testid = 'uploaded-notice';
+      chipOk.textContent = 'Listo: se subieron 12 pedidos';
+      note?.append(chipOk);
+    });
+    await expect(page.getByTestId('uploaded-notice')).toBeVisible();
+    await expect(chip(page)).toBeHidden();
+    const after = await page.locator('.greeting-notes').boundingBox();
+    expect(after?.height ?? 99).toBeLessThanOrEqual(30);
   });
 
   test('cash charged before opening is listed in Caja with the drawer that counts it', async ({

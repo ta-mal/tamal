@@ -501,11 +501,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
     form.method === 'cash' && form.app === undefined,
   );
   const submit = () => {
+    // no drawer open anywhere: the charge waits for the opening above (security review R1),
+    // and says nothing about fields it hides (skeptic review R2)
+    if (ask === 'nowhere') return;
     quickDraft.current = null;
     setShown(true);
     if (qrHeld) return;
-    // no drawer open anywhere: the cash waits for the opening above (security review R1)
-    if (ask === 'nowhere') return;
     if (!draft.ok || commands === null || inFlight.current) return;
     if (needsManager) {
       setAsking(true);
@@ -519,7 +520,7 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const tap = (tendered: string) => {
     set({ tenderedText: tendered });
     setShown(true);
-    if (qrHeld || commands === null || inFlight.current) return;
+    if (qrHeld || commands === null || inFlight.current || ask === 'nowhere') return;
     const taken = readDraft({ ...form, tenderedText: tendered }, checkDue, inUse);
     if (!taken.ok) return;
     if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {

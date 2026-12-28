@@ -61,8 +61,6 @@ export function showsDrawerClosed(
   return state !== null && !state.mine && hasPermission(permissions, 'pos.shift');
 }
 
-let lastRead: { deviceId: string; state: DrawerState } | null = null;
-
 /**
  * This tablet's drawer, read again when a sync or a write changed the local data. Null until
  * read, and while the tablet has no download yet.
@@ -70,11 +68,9 @@ let lastRead: { deviceId: string; state: DrawerState } | null = null;
 export function useDrawerState(deviceId: string | null): DrawerState | null {
   const { changes, hasSnapshot } = useSyncState();
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
-  // The last state read on this tablet: a pay sheet that opens starts from it instead of
-  // blinking its cash fields in and out while it reads (skeptic review R1)
-  const [state, setState] = useState<DrawerState | null>(() =>
-    lastRead !== null && lastRead.deviceId === deviceId ? lastRead.state : null,
-  );
+  // Always read fresh (security review R2): a state kept from before decides nothing, so a
+  // failed read never holds a charge back on an old "no drawer open"; the read is one query
+  const [state, setState] = useState<DrawerState | null>(null);
   useEffect(() => {
     if (deviceId === null || hasSnapshot !== true) {
       setState(null);
@@ -85,7 +81,6 @@ export function useDrawerState(deviceId: string | null): DrawerState | null {
       .then((db) => readDrawerState(db, deviceId))
       .then(
         (found) => {
-          lastRead = { deviceId, state: found };
           if (!stopped) setState(found);
         },
         () => undefined, // a busy database keeps what was shown; the next change reads again
