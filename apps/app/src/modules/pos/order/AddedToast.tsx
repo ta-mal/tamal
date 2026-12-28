@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useSteadyWhilePressed } from '../../../lib/pressHold';
 import { S } from '../../../strings';
 
 /** How long "Otro extra" stays offered (design 08 section 5.2, as the 5 s of "Deshacer"). */
@@ -19,7 +20,7 @@ export interface AddedNotice {
 }
 
 export function AddedToast({
-  notice,
+  notice: latest,
   onAnother,
   onUndo,
   onUndoRepeat,
@@ -31,6 +32,10 @@ export function AddedToast({
   onUndoRepeat: (rowKeys: readonly string[]) => void;
   onGone: () => void;
 }) {
+  // TM-1878: the notice (and the band it takes above the lines) comes when its save lands and goes
+  // 5 s later, at no tap of the waiter's: while a pointer is pressed it waits for the press to end,
+  // so a tap on a line or a button below never loses its release to the band.
+  const notice = useSteadyWhilePressed(latest);
   const region = useRef<HTMLDivElement>(null);
   // #1287 round 9, #1439: one place for the notice, and it is never the menu. The menu keeps its
   // whole height (no dish is covered, none is cut, none moves while a finger is on its way to it);
