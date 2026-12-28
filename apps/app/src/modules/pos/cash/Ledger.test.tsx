@@ -179,4 +179,34 @@ describe('Caja’s list of movements (#1513)', () => {
             : '';
     expect(rows.map(label)).toEqual(['refused', 'elsewhere', 'elsewhere', '', 'payout']);
   });
+
+  it("reads each row's time as Caja's clock gives it: the server's, dated off today (#1776)", () => {
+    const [yesterday, today] = [receipt(1), { ...receipt(2), created_at: '2026-12-27T14:00:00Z' }];
+    // Caja's clock (`stampOnServer`): what the tablet stamped, on the server's clock and zone
+    const stamps: Record<string, { date: string | null; time: string }> = {
+      [yesterday.created_at]: { date: 'sáb 26 dic', time: '11:21 a. m.' },
+      [today.created_at]: { date: null, time: '08:05 a. m.' },
+    };
+    const html = renderToStaticMarkup(
+      <Ledger
+        desk={{
+          movements: [yesterday, today],
+          receivedTwice: new Set(),
+          refused: new Set(),
+          staffNames: new Map(),
+        }}
+        labelOf={(code) => code}
+        onCorrect={() => undefined}
+        onRemoveTwice={() => Promise.resolve()}
+        stampOf={(iso) => stamps[iso] ?? null}
+      />,
+    );
+    const times = [
+      ...html.matchAll(/<span class="cash-time">(.*?)<\/span><span class="cash-what">/g),
+    ];
+    expect(times.map((m) => m[1])).toEqual([
+      '<span class="cash-date">sáb 26 dic</span> 11:21 a. m.',
+      '08:05 a. m.',
+    ]);
+  });
 });
