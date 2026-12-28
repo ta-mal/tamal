@@ -44,7 +44,12 @@ export async function closeSteps(
     try {
       // TODO: #1639 hold a dish that ran out while the pay sheet was open (it is still charged).
       // #1714: a bill paid and closed leaves no dish "En espera": the kitchen gets them all.
-      const sent = await run.sendOrder(orderId, undefined, undefined, 'all');
+      // #1837: the bill is already paid, so every dish goes even if the kitchen closed meanwhile
+      // (a sale that happened is never lost); the server flags those dishes `kitchen_closed_sent`
+      // for the kitchen and the manager.
+      const sent = await run.sendOrder(orderId, undefined, undefined, 'all', {
+        afterPayment: true,
+      });
       const [bad] = sent.failed;
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
       // station, to tell the kitchen by hand.

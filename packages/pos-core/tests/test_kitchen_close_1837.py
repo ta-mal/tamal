@@ -292,6 +292,18 @@ def test_a_managers_pin_for_one_dish_lets_no_other_dish_through() -> None:
     assert merged.document is not None and merged.document.events[0].unproven
 
 
+def test_a_proof_moved_to_another_cycle_or_device_lets_nothing_through() -> None:
+    """The proof signs the order's cycle and the device that pushes it: the same allowance in
+    another cycle, or pushed by another device, does not check."""
+    proven = _proven_allowance(1, [uid(2, 1)], t=120)
+    other_cycle = proven.model_copy(update={"data": {**proven.data, "cycle": 1}})
+    other_device = replace(CHECKED, device_id=uid(7, 9))
+    for moved, ctx in ((other_cycle, CHECKED), (proven, other_device)):
+        merged = _pushed(_order_with(moved), ctx)
+        assert SyncFlag.kitchen_closed_sent in merged.result.flags
+        assert merged.document is not None and merged.document.events[0].unproven
+
+
 def test_the_plain_event_proof_no_longer_lets_a_dish_past_a_closed_kitchen() -> None:
     """A v3 event proof signs no dishes, so it does not check for this kind: the event is kept,
     marked unproven, and the dish flagged, never refused."""

@@ -439,7 +439,7 @@ export function kitchenTickets(
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
     // #1837: the server's `kitchen_closed_sent`, on a kitchen station's ticket, for a dish no
     // counted manager's PIN let through.
-    // TODO: #1837 mark only the dishes the server learned after the close (the tablet lacks it).
+    // TODO: #1872 mark only the dishes the server learned after the close (the tablet lacks it).
     const closedFlag =
       (order.flags ?? []).includes('kitchen_closed_sent') &&
       stations.find((s) => s.id === stationId)?.kind !== 'bar';

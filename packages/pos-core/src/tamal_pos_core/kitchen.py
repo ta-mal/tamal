@@ -114,6 +114,7 @@ def line_station_kinds(
 ) -> list[StationKind | None]:
     """The kinds of the stations a line goes to: its own (None when it has none or the station is
     unknown) and each part's that names another (`LineModifier.station_id`, #1725)."""
+    # TODO: #1873 take the station from the menu, not as the tablet sent it.
     kinds: list[StationKind | None] = [
         None if line.station_id is None else station_kinds.get(line.station_id)
     ]

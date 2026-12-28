@@ -306,6 +306,12 @@ export interface OrderCommands {
      * and closed leaves nothing waiting, `closeSteps`).
      */
     which?: SendWhich,
+    /**
+     * #1837: `afterPayment` (only `closeSteps`, the send of a bill already paid) sends every
+     * dish even while the kitchen reads closed; any other send holds back a kitchen dish no
+     * manager's allowance names, and says which in `SendResult.heldBack`.
+     */
+    options?: { afterPayment?: boolean },
   ): Promise<SendResult>;
   /**
    * #1714 "En espera": holds the unsent dishes named (`held` true) to send later, or lets them
@@ -639,6 +645,11 @@ export interface SendResult {
    * ticket comes out when it is time. `text` is what the person is told ("Programado: ...").
    */
   held?: { text: string };
+  /**
+   * #1837: the unsent kitchen dishes (line ids) this send left alone because the kitchen read
+   * closed when it ran and no manager's allowance names them. They are still unsent.
+   */
+  heldBack?: string[];
 }
 
 export type Who = Pick<
@@ -2870,7 +2881,7 @@ export function createOrderCommands(
     holdDishes: (orderId, lineIds, held) =>
       selling(() => onOrder(orderId, (order, actor) => holdLines(order, lineIds, held, actor))),
 
-    sendOrder: async (orderId, only, onPrinting, which = 'ready') => {
+    sendOrder: async (orderId, only, onPrinting, which = 'ready', options) => {
       requireSell(who);
       // #1725: a line is unsent while any of its parts is (a combo's drink at Barra goes on its
       // own); `unsentAt` says which stations still owe it.
@@ -2885,9 +2896,13 @@ export function createOrderCommands(
       // #1837: while the kitchen reads closed (set at the start of this send), an unsent dish for
       // a kitchen station goes only when a manager's allowance names it, whoever asks, a send
       // after a payment included. It stays unsent; the screen asks again at the next Enviar.
+      // The one exception is the send of a bill already paid (`afterPayment`, `closeSteps`): the
+      // sale happened, so every dish goes and the server flags the kitchen ones
+      // `kitchen_closed_sent` for the kitchen and the manager.
       let kitchenClosed = false;
       const heldBack = (order: Order, line: OrderLine, stations: readonly Station[]) =>
         kitchenClosed &&
+        options?.afterPayment !== true &&
         line.sent_at == null &&
         needsManagerPin(
           'closed',
@@ -2904,6 +2919,7 @@ export function createOrderCommands(
               !heldBack(order, line, stations) &&
               (only === undefined || only.includes(line.id)),
           );
+      let heldIds: string[] = [];
       const setup = await serially(async () => {
         const db = await writable(database);
         const first = await readOrder(db, orderId);
@@ -2916,6 +2932,16 @@ export function createOrderCommands(
         const stations = await readStations(db);
         const standing = kitchenNow(await readKitchen(db), onServerClock(clock()));
         kitchenClosed = standing.state === 'closed';
+        // The dishes this send would take but for the closed kitchen: the screen is told.
+        heldIds = ticketRows(first)
+          .map((row) => row.line)
+          .filter(
+            (line) =>
+              picked(line) &&
+              (only === undefined || only.includes(line.id)) &&
+              heldBack(first, line, stations),
+          )
+          .map((line) => line.id);
         if (unsentOf(first, stations).length === 0) {
           // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
           await settlePrinted(db, orderId);
@@ -2944,10 +2970,12 @@ export function createOrderCommands(
         const tap = { roundId, rounds: rememberTap(first, tapped, roundId) };
         return { stations, fallback, context, wanted, tapped, tap };
       });
-      if (setup === null) return { sent: [], failed: [], unprinted: [] };
+      // `heldBack` is there only when the closed kitchen held something back.
+      const heldNote = heldIds.length > 0 ? { heldBack: heldIds } : {};
+      if (setup === null) return { sent: [], failed: [], unprinted: [], ...heldNote };
       const { stations, fallback, context, wanted, tapped, tap } = setup;
       {
-        const result: SendResult = { sent: [], failed: [], unprinted: [] };
+        const result: SendResult = { sent: [], failed: [], unprinted: [], ...heldNote };
         let saveFailure: Error | undefined;
         const driver = printer();
         // The kitchen first: it is the slow one.

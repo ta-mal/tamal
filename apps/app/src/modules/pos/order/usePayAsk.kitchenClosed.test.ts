@@ -68,16 +68,16 @@ describe('usePayAsk with the kitchen closed (#1837)', () => {
     expect(paid).toEqual([]);
   });
 
-  it('after "Enviar solo barra" the kitchen dish stays unsent and the pay sheet opens', () => {
+  it('a kitchen dish still unsent after the send never opens the pay sheet', () => {
     screen({ kitchenHeld: 1 }).ask();
     screen({ kitchenHeld: 1 }).goAnyway();
     screen({ kitchenHeld: 1, sending: true });
-    // The bar dish went; the one kitchen dish left is held back, not owed to the cashier.
+    // A bar dish went but the kitchen dish is still unsent: nobody pays for it unasked.
     screen({ kitchenHeld: 1, unsentCount: 1, sendNote: { tone: 'ok', text: 'Enviado.' } });
     flushEffects();
     screen({ kitchenHeld: 1, unsentCount: 1 });
     flushEffects();
-    expect(paid).toEqual([true]);
+    expect(paid).toEqual([]);
   });
 
   it('a counter Cobrar after a refused send sends again through the sheet', () => {

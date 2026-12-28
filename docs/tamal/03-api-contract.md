@@ -3939,7 +3939,8 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   hyphens), or the event lets nothing through; the v3 event proof does not check for this kind, so
   a PIN typed for one dish never lets another through (vectors `allowance_proofs`). A dish goes to a kitchen station when its own station, or a part's (5.14), is not of kind
   `bar`; a dish with no station, or a station the device or server does not know, counts as
-  kitchen. A dish that goes only to bar stations ("Barra") still goes with no PIN.
+  kitchen. A dish that goes only to bar stations ("Barra") still goes with no PIN. The tablet sends a
+  paid bill's dishes whatever the kitchen reads (the server flags the kitchen ones).
 - **The server never refuses a sale that already happened.** A line the server first learns was sent
   while the kitchen reads closed by the server's clock as the push arrives, going to a kitchen
   station and named by no counted `kitchen_closed_allowed` event, flags the order

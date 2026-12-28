@@ -49,6 +49,11 @@ export const KC = {
   askPin: 'Pedir PIN de gerente',
   barOnly: (n: number) => `Enviar solo barra (${String(n)})`,
   cancel: 'Cancelar',
+  /** #1837: the kitchen closed between the tap and the send: these dishes did not go. */
+  heldByClose: (n: number) =>
+    n === 1
+      ? 'La cocina cerró: 1 platillo espera el PIN de un gerente.'
+      : `La cocina cerró: ${String(n)} platillos esperan el PIN de un gerente.`,
   pinTitle: 'PIN de gerente para enviar a cocina',
   // Cocina's ticket (the server's `kitchen_closed_sent`).
   closedSent: 'Llegó con la cocina cerrada',

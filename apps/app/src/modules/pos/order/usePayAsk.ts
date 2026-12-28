@@ -46,9 +46,10 @@ export function usePayAsk({
 }: {
   /**
    * #1837: unsent dishes for a kitchen station while the kitchen reads closed (in pieces; 0 when
-   * open). They never go without a manager's allowance: "Cobrar sin enviar" and a counter's
-   * second Cobrar ask "La cocina cerró" first (the send path), and once the bar's dishes went,
-   * what is held is not owed: the pay sheet opens (the close step never sends them either).
+   * open). They never go without a manager's allowance, and nobody pays for a dish the kitchen
+   * will not make: "Cobrar sin enviar" and a counter's second Cobrar ask "La cocina cerró"
+   * first (the send path; in the pay flow that sheet offers only the PIN and "Cancelar"), and
+   * the pay sheet opens only once every dish went (or the waiter took the dish off the bill).
    */
   kitchenHeld?: number;
   order: Order | null;
@@ -216,15 +217,13 @@ export function usePayAsk({
       return;
     }
     const bad = sendNote !== null && sendNote.tone !== 'ok';
-    // #1837: a dish held by the closed kitchen is not owed by this send: it never goes.
-    const owedCount = Math.max(0, unsentCount - kitchenHeld);
-    if (owedCount === 0 && soldOut > 0) {
+    if (unsentCount === 0 && soldOut > 0) {
       // #1626: a dish ran out while the rest went: it stays (with its chip) and is not charged
       // unasked; the next Cobrar asks about it.
       disarm();
       return;
     }
-    if (owedCount === 0) {
+    if (unsentCount === 0) {
       disarm();
       // #1322: the dishes went out (a kitchen ticket that did not come out still marks them
       // sent), so the bill the waiter asked for opens, and carries the notice. Cobrar keeps the
@@ -253,19 +252,7 @@ export function usePayAsk({
     return () => {
       clearTimeout(timer);
     };
-  }, [
-    armed,
-    sending,
-    sendNote,
-    unsentCount,
-    kitchenHeld,
-    soldOut,
-    order,
-    noTable,
-    disarm,
-    setPaying,
-    showBill,
-  ]);
+  }, [armed, sending, sendNote, unsentCount, soldOut, order, noTable, disarm, setPaying, showBill]);
 
   return {
     asking,

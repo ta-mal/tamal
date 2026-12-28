@@ -512,9 +512,11 @@ export function OrderScreen({
     },
   });
   const guardedSend = closedSend.send;
+  // Only Cobrar and Cuenta send through `sendAll`: its sheet has no "Enviar solo barra".
+  const sendForPay = closedSend.sendForPay;
   const sendAll = useCallback(() => {
-    guardedSend(soldOutKeys, 'all');
-  }, [guardedSend, soldOutKeys]);
+    sendForPay(soldOutKeys, 'all');
+  }, [sendForPay, soldOutKeys]);
   const { drop } = actions;
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.

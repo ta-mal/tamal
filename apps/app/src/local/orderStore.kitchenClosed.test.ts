@@ -78,6 +78,22 @@ describe('a send while the kitchen is closed (#1837)', () => {
     expect(result.sent.map((s) => s.stationName)).toEqual(['Barra']);
   });
 
+  it('closed: the result names the dishes it held back', async () => {
+    const t = await tablet(true);
+    const kitchenLine = t.order.lines?.find((l) => l.menu_item_id === TACO.id);
+    const result = await t.commands.sendOrder(t.order.id, undefined, undefined, 'all');
+    expect(result.heldBack).toEqual([kitchenLine?.id]);
+  });
+
+  it('closed: a send after a payment sends every dish (the sale happened)', async () => {
+    const t = await tablet(true);
+    const result = await t.commands.sendOrder(t.order.id, undefined, undefined, 'all', {
+      afterPayment: true,
+    });
+    expect((await t.sentIds()).sort()).toEqual([BEBIDA.id, TACO.id].sort());
+    expect(result.heldBack ?? []).toEqual([]);
+  });
+
   it('closed: a manager’s allowance lets exactly the dish it names go', async () => {
     const t = await tablet(true);
     const kitchenLine = t.order.lines?.find((l) => l.menu_item_id === TACO.id);

@@ -27,6 +27,8 @@ interface Asking {
   pin: TicketRow[];
   /** The dishes that go only to a bar: they go as before. */
   free: TicketRow[];
+  /** Asked from a Cobrar: no "Enviar solo barra" (nobody pays for a dish that will not be made). */
+  payFlow?: boolean;
 }
 
 /**
@@ -78,7 +80,7 @@ export function useKitchenClosedSend({
   send: Send;
   /** The waiter kept the dishes ("Cancelar"): an "Enviar y cobrar" waiting for it stops. */
   onCancel: () => void;
-}): { send: Send; node: ReactNode; held: number } {
+}): { send: Send; sendForPay: Send; node: ReactNode; held: number } {
   const kitchen = useKitchenClose();
   const [asking, setAsking] = useState<Asking | null>(null);
   const kinds = useMemo(() => new Map(stations.map((s) => [s.id, s.kind])), [stations]);
@@ -99,23 +101,29 @@ export function useKitchenClosedSend({
     [kitchen.now.state, rows, soldOutKeys, kinds],
   );
 
-  const guarded = useCallback<Send>(
-    (out, which, keep) => {
-      // Read at the tap: the close may have come since the screen last drew.
-      const state = kitchenNow(doc, onServerClock(Date.now())).state;
-      if (state !== 'closed' || orderId === null) {
-        send(out, which, keep);
-        return;
-      }
-      const split = splitClosedSend(goingRows(rows, out, which, keep), state, kinds);
-      if (split.pin.length === 0) {
-        send(out, which, keep);
-        return;
-      }
-      setAsking({ orderId, out, which, keep, pin: split.pin, free: split.free });
-    },
+  const guard = useCallback(
+    (payFlow: boolean): Send =>
+      (out, which, keep) => {
+        // Read at the tap: the close may have come since the screen last drew.
+        const state = kitchenNow(doc, onServerClock(Date.now())).state;
+        if (state !== 'closed' || orderId === null) {
+          send(out, which, keep);
+          return;
+        }
+        const split = splitClosedSend(goingRows(rows, out, which, keep), state, kinds);
+        if (split.pin.length === 0) {
+          send(out, which, keep);
+          return;
+        }
+        setAsking({ orderId, out, which, keep, pin: split.pin, free: split.free, payFlow });
+      },
     [doc, orderId, rows, kinds, send],
   );
+  const guarded = useMemo(() => guard(false), [guard]);
+  // #1837 (proposed): in the pay flow (any Cobrar) the sheet offers only the PIN and "Cancelar":
+  // a guest must not pay for a dish the kitchen will not make, so the waiter takes it off the
+  // bill or gets a manager's PIN. Enviar on the order screen keeps "Enviar solo barra".
+  const guardedForPay = useMemo(() => guard(true), [guard]);
 
   const node =
     asking === null ? null : (
@@ -143,14 +151,14 @@ export function useKitchenClosedSend({
         }}
       />
     );
-  return { send: guarded, node, held };
+  return { send: guarded, sendForPay: guardedForPay, node, held };
 }
 
 /** "2 × Taco al pastor"; a dish by weight by its name alone. */
 const dishText = (row: TicketRow) =>
   row.weight ? row.line.name : `${String(Number(row.line.qty))} × ${row.line.name}`;
 
-function KitchenClosedSheet({
+export function KitchenClosedSheet({
   asking,
   authority,
   onAllow,
@@ -187,7 +195,7 @@ function KitchenClosedSheet({
         >
           {KC.askPin}
         </button>
-        {bar > 0 && (
+        {bar > 0 && asking.payFlow !== true && (
           <button type="button" className="btn btn-outline btn-pos" onClick={onBarOnly}>
             {KC.barOnly(bar)}
           </button>

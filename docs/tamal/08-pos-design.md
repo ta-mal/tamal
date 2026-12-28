@@ -579,8 +579,13 @@ on the server's clock (every tablet uses its estimate of it, never its own): the
 business day (the corte's cutoff), like "Por hoy". During the last call new dishes still go.
 After the close, Enviar of a dish for a kitchen station asks a manager's PIN (someone with
 `pos.sold_out`): a sheet "La cocina cerró" lists the dishes, **Pedir PIN de gerente** (then the
-PIN) sends them all, **Enviar solo barra (N)** sends only the drinks, **Cancelar** keeps them. A
-dish that goes only to Barra goes with no PIN. The server checks the PIN and the time itself: a
+PIN) sends them all, **Enviar solo barra (N)** sends only the drinks, **Cancelar** keeps them.
+On the way to paying (any Cobrar or Cuenta) the same sheet asks first and offers only **Pedir PIN
+de gerente** and **Cancelar**: a guest never pays for a dish the kitchen won't make, so the waiter
+takes it off or gets the PIN. If the kitchen closes while the guest pays, the paid bill's dishes
+all go and the server flags the kitchen ones. If it closes between the tap and the send, the
+kitchen dishes stay unsent, the waiter stays on the table and reads "La cocina cerró: 2 platillos
+esperan el PIN de un gerente." A dish that goes only to Barra goes with no PIN. The server checks the PIN and the time itself: a
 dish it learns was sent after the close with no manager's PIN (an offline tablet's included) is
 kept and flagged for the kitchen and the manager, never refused. Mesas shows it on every device
 (section 3).

@@ -13,6 +13,7 @@ import {
 import { owedPartsOf } from '../../local/comboParts';
 import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import { offlineNow } from '../../local/offlineNow';
+import { KC } from './kitchen/closeStrings';
 import { printerCutOff } from './printCutOff';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
@@ -769,6 +770,11 @@ export function useOrderActions(
           } else if (failed.length > 0) {
             // One entry per station: each printer has its own reason (#1129).
             setSendNote(stationsNote(false, failed));
+          } else if (maybe.length === 0 && (result.heldBack?.length ?? 0) > 0) {
+            // #1837: the kitchen closed between the tap and the send, so the store left the
+            // kitchen dishes unsent: the waiter stays on the table and is told (the next Enviar
+            // asks the manager's PIN), never taken off it by what went to the bar.
+            setSendNote({ tone: 'warn', text: KC.heldByClose(result.heldBack?.length ?? 0) });
           } else if (maybe.length === 0 && result.sent.length > 0) {
             // #1649: a take-out for later says it is scheduled, not that it went to Cocina.
             const text =

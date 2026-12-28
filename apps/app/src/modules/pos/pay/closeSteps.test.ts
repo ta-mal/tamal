@@ -42,7 +42,10 @@ describe('the steps after an order closed (#727)', () => {
     const result = await closeSteps(run(c), 'o1', true, { kitchen: false, receipt: false }, says);
     expect(c.sendOrder).toHaveBeenCalledTimes(1);
     // #1714: a paid bill leaves nothing "En espera": the held dishes go too.
-    expect(c.sendOrder).toHaveBeenCalledWith('o1', undefined, undefined, 'all');
+    // #1837: a bill already paid sends every dish, whatever the kitchen reads (the sale happened).
+    expect(c.sendOrder).toHaveBeenCalledWith('o1', undefined, undefined, 'all', {
+      afterPayment: true,
+    });
     expect(c.printReceipt).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ kitchen: null, receipt: 'ok' });
   });
