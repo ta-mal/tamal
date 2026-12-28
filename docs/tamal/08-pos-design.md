@@ -243,12 +243,13 @@ agent knows the contract part). "Today" names the file it changes.
   orders and for orders with no table); `order/GuestChips.tsx`.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
-- **Pedido C6 (design addition, TM-1907, proposed, recommended default (waiter loop r71)):** an
+- **Pedido C-6 (design addition, TM-1907, proposed, recommended default (waiter loop r71)):** an
   order with no table is called by a short number, taken from its folio with the zeros dropped
-  and the device's letter kept ("C-0006" is **Pedido C6**; the letter keeps two tablets from
-  giving the same number). **Cobrado** shows it first, big, with "Dile este número al cliente.",
-  and stays until **Listo** (no auto-leave); the Cocina and Barra ticket heads with it ("Pedido
-  C6", or "Pedido C6 · Luis" when a name was given). No new tap: the name stays optional, one tap
+  and the device's prefix and dash kept ("C-0006" is **Pedido C-6**; the prefix keeps two tablets
+  from giving the same number). **Cobrado** shows it first, big, with "Dile este número al
+  cliente.", and stays until **Listo** (no auto-leave); the Cocina and Barra ticket, the Listas
+  panel and the recall notices head with it ("Pedido C-6", or "Pedido C-6 · Luis" when a name was
+  given). No new tap: the name stays optional, one tap
   away on the order's bar as before.
 - **Para cuándo (design addition, #1649, proposed, recommended default "para-cuando"; waiter
   loop r18):** a take-out order's bar has one chip beside the name's pencil, **Ahora** by default

@@ -284,7 +284,7 @@ export function CocinaScreen() {
       await commands.recallKitchenReady(row.orderId, row.stationId, withMine(row.eventIds, mine));
       // One saved and held hidden must not keep the ticket hidden now that it is back.
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
-      setRecalled(K.recalled(orderTitle(row.order)));
+      setRecalled(K.recalled(kitchenTitle(row.order)));
       setListasOpen(false);
     } catch {
       setError(K.recallFailed);
@@ -340,7 +340,7 @@ export function CocinaScreen() {
       const named = withMine(line.doneBy, mine);
       await commands.recallKitchenDish(row.orderId, row.stationId, line.id, named);
       setHeld((all) => all.filter((h) => h.ticket.key !== row.key));
-      setRecalled(K.dishRecalled(`${line.qty} ${line.name}`, orderTitle(row.order)));
+      setRecalled(K.dishRecalled(`${line.qty} ${line.name}`, kitchenTitle(row.order)));
       setListasOpen(false);
     } catch {
       setError(K.recallFailed);

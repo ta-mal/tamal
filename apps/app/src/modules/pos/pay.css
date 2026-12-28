@@ -191,7 +191,7 @@
   letter-spacing: -0.03em;
   text-align: center;
 }
-/* TM-1907: "Pedido C6" for a sale with no table, big, with what to tell the guest under it. */
+/* TM-1907: "Pedido C-6" for a sale with no table, big, with what to tell the guest under it. */
 .pos-paid-pickup {
   display: grid;
   gap: 4px;

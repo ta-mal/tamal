@@ -3,7 +3,7 @@ import { enter, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
- * TM-1907: a Venta rápida paid first gives the guest a number: "Pedido C6" big on Cobrado, and the
+ * TM-1907: a Venta rápida paid first gives the guest a number: "Pedido C-6" big on Cobrado, and the
  * same heading on the Cocina ticket, so four sales paid first are four different tickets.
  * Against the shared mock: each test has its own dish names and its own tablet.
  */
@@ -47,7 +47,7 @@ async function sellFirst(page: Page, dish: string): Promise<string> {
   await expect(shown).toBeVisible();
   await expect(shown).toContainText('Dile este número al cliente.');
   const heading = (await shown.locator('strong').textContent()) ?? '';
-  expect(heading).toMatch(/^Pedido [A-Z0-9]+\d$/);
+  expect(heading).toMatch(/^Pedido [A-Z0-9]+-\d+$/);
   await done.getByRole('button', { name: 'Listo' }).click();
   await expect(done).toHaveCount(0);
   return heading;
