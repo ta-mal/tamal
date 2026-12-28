@@ -72,6 +72,7 @@ export function countOf(selection: Selection, rule: GroupRule, optionId: string)
  * as "Otro extra" relies on (#1173), so a second tap never charges an extra twice by mistake.
  */
 export function repeats(rule: GroupRule): boolean {
+  // TODO: #1911 honour a group's own "se puede repetir" switch once the catalog has one.
   return rule.min > 0 && rule.max > 1;
 }
 
