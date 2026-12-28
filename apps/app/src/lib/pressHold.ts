@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
  * brings no click, or after `MAX_HOLD_MS` at most, so a finger left on the screen never freezes
  * it for long.
  */
-export const MAX_HOLD_MS = 2_000;
+export const MAX_HOLD_MS = 3_000;
 /** A release with no click after it (a drag, a right button) ends the press this much later. */
 export const NO_CLICK_MS = 300;
 
@@ -41,6 +41,8 @@ const browserTimers: Timers = {
 /** The hold over `target`'s pointer events (the window, in the app). */
 export function createPressHold(target: EventTarget, timers: Timers = browserTimers): PressHold {
   let down = false;
+  // The pointers pressed now (two fingers): the press ends when the last one is lifted.
+  const pointers = new Set<number>();
   let timer: unknown = null;
   const waiting = new Set<() => void>();
   const stopTimer = () => {
@@ -49,6 +51,7 @@ export function createPressHold(target: EventTarget, timers: Timers = browserTim
   };
   const end = () => {
     stopTimer();
+    pointers.clear();
     if (!down) return;
     down = false;
     const runs = [...waiting];
@@ -59,31 +62,42 @@ export function createPressHold(target: EventTarget, timers: Timers = browserTim
     stopTimer();
     timer = timers.set(end, ms);
   };
+  const idOf = (event: Event) => (event as Partial<PointerEvent>).pointerId ?? 0;
   // Capture on the target: seen before any handler of the page, even one that stops the event.
   const options = { capture: true, passive: true };
   target.addEventListener(
     'pointerdown',
-    () => {
+    (event) => {
+      pointers.add(idOf(event));
+      // The longest hold counts from the first pointer down.
+      if (!down) endIn(MAX_HOLD_MS);
       down = true;
-      endIn(MAX_HOLD_MS);
     },
     options,
   );
   target.addEventListener(
     'pointerup',
-    () => {
-      if (down) endIn(NO_CLICK_MS);
+    (event) => {
+      pointers.delete(idOf(event));
+      if (down && pointers.size === 0) endIn(NO_CLICK_MS);
     },
     options,
   );
-  target.addEventListener('pointercancel', end, options);
+  target.addEventListener(
+    'pointercancel',
+    (event) => {
+      pointers.delete(idOf(event));
+      if (pointers.size === 0) end();
+    },
+    options,
+  );
   // The press's click is aimed when it is dispatched: what changes now lands after its handlers
   // ran. A click with no press behind it (Enter on a button, `element.click()`: `detail` 0) is not
-  // the end of the press.
+  // the end of the press, nor is one while another finger is still down.
   target.addEventListener(
     'click',
     (event) => {
-      if ((event as MouseEvent).detail > 0) end();
+      if ((event as MouseEvent).detail > 0 && pointers.size === 0) end();
     },
     options,
   );

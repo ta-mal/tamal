@@ -106,9 +106,16 @@ export function AddedToast({
     };
   }, [notice]);
 
+  // The notice in force now, which a held one may lag behind (TM-1878).
+  const current = useRef(latest);
+  current.current = latest;
   useEffect(() => {
     if (notice === null) return;
-    const timer = window.setTimeout(onGone, ADDED_TOAST_MS);
+    const timer = window.setTimeout(() => {
+      // A newer notice that landed during a press is not this one's to take away: it shows once
+      // the press ends and gets its own 5 s.
+      if (current.current === null || current.current === notice) onGone();
+    }, ADDED_TOAST_MS);
     return () => {
       window.clearTimeout(timer);
     };

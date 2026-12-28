@@ -31,8 +31,8 @@ function setup() {
   const target = new EventTarget();
   const timers = fakeTimers();
   const hold = createPressHold(target, timers);
-  const fire = (type: string, detail = 1) => {
-    target.dispatchEvent(new CustomEvent(type, { detail }));
+  const fire = (type: string, detail = 1, pointerId = 1) => {
+    target.dispatchEvent(Object.assign(new CustomEvent(type, { detail }), { pointerId }));
   };
   return { target, timers, hold, fire };
 }
@@ -110,6 +110,22 @@ describe('press hold (TM-1878)', () => {
     // Still held down: what lands now shows at once.
     hold.after(() => ran.push('next read'));
     expect(ran).toEqual(['read', 'next read']);
+  });
+
+  it('with two fingers down, it ends when the last one is lifted', () => {
+    const { hold, fire, timers } = setup();
+    const ran: string[] = [];
+    fire('pointerdown', 1, 1);
+    fire('pointerdown', 1, 2);
+    hold.after(() => ran.push('read'));
+    fire('pointerup', 1, 1);
+    fire('click', 1, 1);
+    timers.pass(NO_CLICK_MS);
+    expect(hold.pressed()).toBe(true);
+    expect(ran).toEqual([]);
+    fire('pointerup', 1, 2);
+    fire('click', 1, 2);
+    expect(ran).toEqual(['read']);
   });
 
   it('the window losing focus (another app) ends it', () => {

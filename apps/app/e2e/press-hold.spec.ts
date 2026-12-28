@@ -76,8 +76,10 @@ test('a dish that lands while "Dividir cuenta" is pressed does not eat the tap (
   await face(page, gringa).evaluate((node) => {
     (node as HTMLElement).click();
   });
-  // The save landed: before TM-1878 its line and notice were drawn now, under the pointer.
-  await expect(saved(page, gringa)).toHaveCount(1, { timeout: 1_500 });
+  // The save landed: before TM-1878 its line and notice were drawn now, under the pointer. The
+  // wait stays well inside the app's longest hold (`MAX_HOLD_MS`, 3 s), after which a finger left
+  // down no longer holds the screen.
+  await expect(saved(page, gringa)).toHaveCount(1, { timeout: 2_000 });
   await page.mouse.up();
 
   await expect(page.getByRole('dialog', { name: 'Dividir cuenta' })).toBeVisible();
