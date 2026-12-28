@@ -11,6 +11,7 @@ import {
 } from '../../../local/kitchenMarks';
 import type { MenuEntry } from '../../../local/queries';
 import { onServerClock } from '../../../local/serverClock';
+import { agotadosAsk } from '../../../local/soldOutNotice';
 import { localDb } from '../../../local/store';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -50,7 +51,10 @@ export function KitchenSoldOut() {
   const pos = usePosContext();
   const menu = useMarkMenu();
   const place = useSoldOutPlace();
-  const [open, setOpen] = useState<'pick' | 'list' | null>(null);
+  // #1740: the notice on Mesas ("Ver agotados") opens Cocina with the list already open.
+  const [open, setOpen] = useState<'pick' | 'list' | null>(() =>
+    agotadosAsk.take() ? 'list' : null,
+  );
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
@@ -178,7 +182,6 @@ export function KitchenSoldOut() {
           }}
         />
       )}
-      {/* TODO: #1740 tell the morning manager on Mesas which "por hoy" dishes came back. */}
       {open === 'list' && (
         <Sheet
           title={KS.listTitle}
