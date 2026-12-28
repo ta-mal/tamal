@@ -34,6 +34,7 @@ from tamal_pos_core.table_cash import (
     TableCash,
     _fixes,
     cross_stands,
+    given_back,
     hand_in_worth,
     is_cross_receipt,
     received_after_close,
@@ -279,7 +280,8 @@ def reverted_received_here(
       after it stored this shift's close (`late_reversals`), however the device dated it, so a
       backdated reversal never lowers a stored close.
     - Security review round 1: never more than what those receipts (with their corrections) took
-      in from her of that shift, so a receipt naming a payment it never received (a short one,
+      in from her of that shift (only the ones that name such a payment, skeptic round 3), so
+      a receipt naming a payment it never received (a short one,
       or a second hand-in of a payment her own drawer received, `duplicate_hand_in`) cannot
       make this drawer give back cash it never held.
     - A receipt counts for a payment only when it names the waiter who took it.
@@ -288,22 +290,22 @@ def reverted_received_here(
     listed = [m for m in cash_movements if m.shift_id == shift.id]
     # standing corrections only, as `table_cash` reads what these receipts took in (#1524)
     fixes = _fixes(m for m in listed if cross_stands(m))
-    # (named shift, waiter) -> what the receipts took in, and the payments they cover
-    took: dict[tuple[UUID, UUID], int] = {}
+    # (named shift, waiter) -> the receipts, and the payments they cover
+    held: dict[tuple[UUID, UUID], list[CashMovement]] = {}
     covers: dict[tuple[UUID, UUID], set[UUID]] = {}
     for m in listed:
         if is_cross_receipt(m) and cross_stands(m):
             assert m.from_shift_id is not None and m.from_staff_id is not None
             key = (m.from_shift_id, m.from_staff_id)
-            took[key] = took.get(key, 0) + m.amount + fixes.get(m.id, 0)
+            held.setdefault(key, []).append(m)
             covers.setdefault(key, set()).update(m.covers_payment_ids or ())
-    worth: dict[tuple[UUID, UUID], int] = {}
+    # (named shift, waiter) -> her reversed payments these receipts name, and her live ones
+    gone: dict[tuple[UUID, UUID], dict[UUID, Payment]] = {}
+    live: dict[tuple[UUID, UUID], dict[UUID, int]] = {}
     close = shift.close
     for order in orders:
         for pay in order.payments:
-            if pay.reversal is None or not at_table(pay):
-                continue
-            if close is not None and (close.at < pay.reversal.at or pay.id in late):
+            if not at_table(pay):
                 continue
             drawer = known.get(_drawer(pay, known, closed_weekdays))
             if drawer is None or drawer.id == shift.id:
@@ -311,11 +313,17 @@ def reverted_received_here(
             key = (drawer.id, pay.created_by)
             if pay.id not in covers.get(key, ()):
                 continue
-            if not _counted(drawer, pay, known, closed_weekdays):
-                worth[key] = worth.get(key, 0) + hand_in_worth(pay)
+            if pay.reversal is None or _counted(drawer, pay, known, closed_weekdays):
+                live.setdefault(key, {})[pay.id] = hand_in_worth(pay)
+                continue
+            if close is not None and (close.at < pay.reversal.at or pay.id in late):
+                continue
+            gone.setdefault(key, {})[pay.id] = pay
     back: dict[UUID, int] = {}
-    for key in sorted(worth, key=str):
-        given = min(worth[key], max(0, took.get(key, 0)))
+    for key in sorted(gone, key=str):
+        # reviews rounds 1 to 3: only what its receipts made before the reversal took in of
+        # those payments, after the live ones they name (`given_back`, as `table_cash` reads it)
+        given = given_back(held[key], gone[key], live.get(key, {}), fixes)
         if given > 0:
             back[key[1]] = back.get(key[1], 0) + given
     return back

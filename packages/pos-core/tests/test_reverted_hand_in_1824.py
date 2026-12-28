@@ -194,11 +194,47 @@ def test_review_2_a_short_receipt_leaves_her_nothing_to_hand_over() -> None:
     # his own drawer the same: A received 1.00 of it and gives back the 1.00, never 230.00
     # (1,500.00 + 1.00 - 1.00), and he owes nothing
     assert _corte(A, [sale], [_receipt(100, [_pay(1)])]) == (0, 100, 100, 150000)
-    # a live payment next to it, both in one 1.00 receipt: what it took in goes to the reversed
-    # one first, so the live 30.00 is still his to hand over
+    # a live payment next to it, both in one 1.00 receipt: what it took in goes to the live one
+    # first (security review round 3), so the drawer keeps the 1.00 and he owes 29.00 more
     kept = _cash_then_card(7, 3000, 0, None)
     both = _receipt(100, [_pay(1), _pay(7)])
-    assert _corte(A, [sale, kept], [both]) == (3000, 100, 100, 150000)
+    assert _corte(A, [sale, kept], [both]) == (2900, 0, 100, 150100)
+
+
+def test_review_3_a_receipt_of_live_cash_alone_is_never_given_back() -> None:
+    # skeptic review round 3: one receipt took 1.00 naming Pedro's 230.00 (reversed since),
+    # another 30.00 naming only his live 30.00. His own drawer gives back the 1.00 and keeps the
+    # 30.00 (1,500.00 + 31.00 - 1.00), and he owes nothing
+    sale, kept = _cash_then_card(1, 23000, 0, PHONE), _cash_then_card(7, 3000, 0, None)
+    short = _receipt(100, [_pay(1)])
+    full = _receipt(3000, [_pay(7)]).model_copy(update={"id": uid(5, 93)})
+    assert _corte(A, [sale, kept], [short, full]) == (0, 100, 3100, 153000)
+    # the same two receipts in register 2's open shift: A asks him for nothing, and B gives
+    # back only the 1.00 (1,500.00 + 31.00 - 1.00)
+    there = [_there(100), _there(3000).model_copy(update={"covers_payment_ids": [_pay(7)]})]
+    there[1] = there[1].model_copy(update={"id": uid(5, 92)})
+    assert _corte(A, [sale, kept], there) == (0, 0, 0, 150000)
+    assert _corte(B, [sale, kept], there)[3] == 153000
+
+
+def test_review_3_naming_a_reversed_payment_never_moves_live_cash() -> None:
+    # security review round 3: Pedro's 230.00 was reversed at 20 (he paid the guest back from his
+    # hand); at 30 he hands register 2 the 30.00 of his live sale, and its receipt names both
+    # payments: register 2 keeps the 30.00 (1,500.00 + 30.00) and gives nothing back, and A
+    # asks him for nothing
+    early = _cash_then_card(1, 23000, 0, PHONE)
+    first = early.payments[0].model_copy(
+        update={"reversal": reversal(20, by=MANAGER, authorized_by=MANAGER, device_id=PHONE)}
+    )
+    sale = early.model_copy(update={"payments": [first, *early.payments[1:]]})
+    kept = _cash_then_card(7, 3000, 0, None)
+    both = _there(3000).model_copy(update={"covers_payment_ids": [_pay(1), _pay(7)]})
+    assert _corte(B, [sale, kept], [both]) == (0, 0, 0, 153000)
+    assert _corte(A, [sale, kept], [both]) == (0, 0, 0, 150000)
+    # a receipt made after the reversal that names it alone gives nothing back either: that
+    # 30.00 was live cash
+    alone = _there(3000)
+    assert _corte(B, [sale, kept], [alone]) == (0, 0, 0, 153000)
 
 
 def test_review_2_a_reversal_stored_after_the_receiving_close_never_lowers_it() -> None:

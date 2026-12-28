@@ -268,10 +268,59 @@ export const handInWorth = (p: Pick<Payment, 'amount'>): number => p.amount;
 const value = handInWorth;
 
 /**
+ * `shiftRules.readMs` (kept here, as that module reads this one): an instant in milliseconds with
+ * the microseconds the server keeps; one that cannot be read is `unreadable`.
+ */
+function readTime(iso: string, unreadable: number): number {
+  const read = Date.parse(iso);
+  if (Number.isNaN(read)) return unreadable;
+  const finer = /^[^.]*\.\d{3}(\d{1,3})/.exec(iso)?.[1];
+  return finer === undefined ? read : read + Number(`0.${finer}`);
+}
+
+/**
+ * #1824 (reviews rounds 1 to 3): what one drawer gives back of one waiter's reversed cash at the
+ * table (`reverted`, by payment id) that its receipts of her cash (`receipts`) received. A receipt
+ * counts only for a reversed payment it names and made before that reversal; those receipts' cash
+ * (corrections applied) goes first to the live payments they name (`live`), then to the reversed
+ * ones; never more than their worth, never below 0. The server's `table_cash.given_back`.
+ */
+export function givenBack(
+  receipts: readonly CashMovement[],
+  reverted: ReadonlyMap<string, Payment>,
+  live: ReadonlyMap<string, number>,
+  fixes: ReadonlyMap<string, number>,
+): number {
+  const named = new Set<string>();
+  const liveNamed = new Set<string>();
+  let took = 0;
+  for (const r of receipts) {
+    const covers = r.covers_payment_ids ?? [];
+    // a receipt whose time cannot be read is after every reversal, a reversal's before every receipt
+    const made = readTime(r.created_at, Infinity);
+    const before = covers.filter((id) => {
+      const p = reverted.get(id);
+      return p?.reversal != null && made < readTime(p.reversal.at, -Infinity);
+    });
+    if (before.length === 0) continue;
+    for (const id of before) named.add(id);
+    for (const id of covers) if (live.has(id)) liveNamed.add(id);
+    took += r.amount + (fixes.get(r.id) ?? 0);
+  }
+  let worth = 0;
+  for (const id of named) {
+    const p = reverted.get(id);
+    if (p !== undefined) worth += value(p);
+  }
+  let liveWorth = 0;
+  for (const id of liveNamed) liveWorth += live.get(id) ?? 0;
+  return Math.min(worth, Math.max(0, took - liveWorth));
+}
+
+/**
  * #1824 (skeptic review round 2): what other open shifts' drawers received of her payments here
- * reversed since (`away`, not live): for each receiving shift, the reversed payments its receipts
- * cover, at most what those receipts took in (with their corrections), as that drawer gives it
- * back (`revertedReceivedHere`). The server's `table_cash._away_reverted`.
+ * reversed since (`away`, not live): for each receiving shift, what it gives back (`givenBack`, as
+ * `revertedReceivedHere` reads it there). The server's `table_cash._away_reverted`.
  */
 function awayReverted(
   elsewhere: readonly CashMovement[],
@@ -282,17 +331,13 @@ function awayReverted(
 ): number {
   const byShift = new Map<string, CashMovement[]>();
   for (const r of elsewhere) byShift.set(r.shift_id, [...(byShift.get(r.shift_id) ?? []), r]);
-  let total = 0;
-  for (const rs of byShift.values()) {
-    const ids = new Set(rs.flatMap((r) => r.covers_payment_ids ?? []).filter((i) => away.has(i)));
-    let reverted = 0;
-    for (const id of ids) {
-      const lost = gone.get(id);
-      if (lost !== undefined && !mine.has(id)) reverted += value(lost);
-    }
-    const took = rs.reduce((a, r) => a + r.amount + (awayFixes.get(r.id) ?? 0), 0);
-    total += Math.min(reverted, Math.max(0, took));
+  const lost = new Map<string, Payment>();
+  for (const id of away) {
+    const p = gone.get(id);
+    if (p !== undefined && !mine.has(id)) lost.set(id, p);
   }
+  let total = 0;
+  for (const rs of byShift.values()) total += givenBack(rs, lost, mine, awayFixes);
   return total;
 }
 
@@ -366,14 +411,13 @@ export function tableCash(
     const named = theirs
       .filter((r) => r.covers_payment_ids != null)
       .reduce((a, r) => a + amountOf(r), 0);
-    // #1824 (skeptic review round 2): the drawer gives back what its receipts took in of those
-    // payments, never more (#1490): the rest of a short receipt's reversed payment went back from
-    // her hand, so none of it is hers to hand over. What they took in counts first towards the
-    // reversed payments, then towards her live ones (as `revertedReceivedHere` reads another's).
-    const given = Math.min(
-      [...refunded.values()].reduce((a, b) => a + b, 0),
-      Math.max(0, named),
-    );
+    // #1824 (reviews rounds 2 and 3): the drawer gives back only what its receipts made before the
+    // reversal took in of those payments, after the live ones they name (`givenBack`, as
+    // `revertedReceivedHere` reads another drawer's): the rest of a reversed payment went back
+    // from her hand, so none of it is hers to hand over
+    const reverted = new Map<string, Payment>();
+    for (const [id, p] of gone) if (refunded.has(id)) reverted.set(id, p);
+    const given = givenBack(theirs, reverted, mine, fixes);
     takenBack += given;
     // #1511: handed over in another open shift's drawer: hers no more. A payment this shift's
     // own receipt covers too is read as that receipt says (`duplicate_hand_in`).

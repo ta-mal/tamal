@@ -264,6 +264,43 @@ def hand_in_worth(pay: Payment) -> int:
     return pay.amount
 
 
+def given_back(
+    receipts: Iterable[CashMovement],
+    reverted: Mapping[UUID, Payment],
+    live: Mapping[UUID, int],
+    fixes: Mapping[UUID, int],
+) -> int:
+    """#1824 (reviews rounds 1 to 3): what one drawer gives back of one waiter's reversed cash at
+    the table (`reverted`, by payment id) that its receipts of her cash (`receipts`) received.
+
+    - A receipt counts only for a reversed payment it names and made before that reversal (the
+      receipt's `created_at` before the reversal's `at`): one made after it received live cash,
+      not the reversed payment's.
+    - Those receipts' cash (their corrections applied) goes first to the live payments they name
+      (`live`, worth by id), then to the reversed ones: a receipt never gives back cash it took
+      in for a live payment, so naming a reversed payment beside a live one moves no money.
+    - Never more than the reversed payments' worth (`hand_in_worth`), never below 0."""
+    named: set[UUID] = set()
+    live_named: set[UUID] = set()
+    took = 0
+    for r in receipts:
+        covers = set(r.covers_payment_ids or ())
+        before = {
+            i
+            for i in covers
+            if (pay := reverted.get(i)) is not None
+            and pay.reversal is not None
+            and r.created_at < pay.reversal.at
+        }
+        if not before:
+            continue
+        named |= before
+        live_named |= covers & live.keys()
+        took += r.amount + fixes.get(r.id, 0)
+    worth = sum(hand_in_worth(reverted[i]) for i in named)
+    return min(worth, max(0, took - sum(live[i] for i in live_named)))
+
+
 def _away_reverted(
     aways: Iterable[CashMovement],
     away: Collection[UUID],
@@ -272,19 +309,13 @@ def _away_reverted(
     away_fixes: Mapping[UUID, int],
 ) -> int:
     """#1824 (skeptic review round 2): what other open shifts' drawers received of her payments
-    here reversed since (`away`, not live): for each receiving shift, the reversed payments its
-    receipts cover, at most what those receipts took in (with their corrections), as that drawer
-    gives it back (`shifts.reverted_received_here`)."""
+    here reversed since (`away`, not live): for each receiving shift, what it gives back
+    (`given_back`, as `shifts.reverted_received_here` reads it there)."""
     by_shift: dict[UUID, list[CashMovement]] = {}
     for r in aways:
         by_shift.setdefault(r.shift_id, []).append(r)
-    total = 0
-    for rs in by_shift.values():
-        ids = {i for r in rs for i in (r.covers_payment_ids or ())} & set(away)
-        reverted = sum(hand_in_worth(gone[i]) for i in ids if i in gone and i not in mine)
-        took = sum(r.amount + away_fixes.get(r.id, 0) for r in rs)
-        total += min(reverted, max(0, took))
-    return total
+    lost = {i: gone[i] for i in away if i in gone and i not in mine}
+    return sum(given_back(rs, lost, mine, away_fixes) for rs in by_shift.values())
 
 
 def table_cash(
@@ -351,12 +382,11 @@ def table_cash(
         named = sum(
             r.amount + fixes.get(r.id, 0) for r in receipts if r.covers_payment_ids is not None
         )
-        # #1824 (skeptic review round 2): the drawer gives back what its receipts took in of
-        # those payments, never more (#1490): a short receipt's reversed payment went back from
-        # her hand for the rest, so none of it is hers to hand over. What they took in counts
-        # first towards the reversed payments they cover (as `reverted_received_here` reads
-        # another drawer's), then towards her live ones.
-        given = min(sum(refunded.values()), max(0, named))
+        # #1824 (reviews rounds 2 and 3): the drawer gives back only what its receipts made
+        # before the reversal took in of those payments, after the live ones they name
+        # (`given_back`, as `shifts.reverted_received_here` reads another drawer's): the rest of
+        # a reversed payment went back from her hand, so none of it is hers to hand over
+        given = given_back(receipts, {i: gone[i] for i in refunded}, mine, fixes)
         taken_back += given
         # #1511: handed over in another open shift's drawer: hers no more. A payment this
         # shift's own receipt covers too is read as that receipt says (`duplicate_hand_in`).

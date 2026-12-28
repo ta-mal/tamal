@@ -14,6 +14,7 @@ import {
   atTable,
   crossStands,
   fixesOf,
+  givenBack,
   handInWorth,
   isCrossReceipt,
   type TableCash,
@@ -347,35 +348,43 @@ export function revertedReceivedHere(
   const listed = movements.filter((m) => m.shift_id === shift.id);
   // standing corrections only, as `tableCash` reads what these receipts took in (#1524)
   const fixes = fixesOf(listed.filter(crossStands));
-  // `${named shift} ${waiter}` -> what the receipts took in, and the payments they cover
-  const took = new Map<string, number>();
+  // `${named shift} ${waiter}` -> the receipts, and the payments they cover
+  const held = new Map<string, CashMovement[]>();
   const covers = new Map<string, Set<string>>();
   for (const m of listed) {
     if (!isCrossReceipt(m) || !crossStands(m)) continue;
     const key = `${m.from_shift_id} ${m.from_staff_id}`;
-    took.set(key, (took.get(key) ?? 0) + m.amount + (fixes.get(m.id) ?? 0));
+    held.set(key, [...(held.get(key) ?? []), m]);
     const set = covers.get(key) ?? new Set<string>();
     for (const id of m.covers_payment_ids ?? []) set.add(id);
     covers.set(key, set);
   }
-  const worth = new Map<string, { who: string; sum: number }>();
+  // `${named shift} ${waiter}` -> her reversed payments these receipts name, and her live ones
+  const gone = new Map<string, { who: string; pays: Map<string, Payment> }>();
+  const live = new Map<string, Map<string, number>>();
   const close = shift.close;
   for (const order of orders) {
     for (const p of order.payments ?? []) {
-      if (p.reversal == null || !atTable(p)) continue;
-      if (close != null && closeMs(close.at) < ms(p.reversal.at)) continue;
+      if (!atTable(p)) continue;
       const drawer = all.get(drawerOf(p, all, closedWeekdays));
       if (drawer === undefined || drawer.id === shift.id) continue;
       const key = `${drawer.id} ${p.created_by}`;
       if (!(covers.get(key)?.has(p.id) ?? false)) continue;
-      if (isCounted(drawer, p, all, closedWeekdays)) continue;
-      const row = worth.get(key) ?? { who: p.created_by, sum: 0 };
-      worth.set(key, { who: row.who, sum: row.sum + handInWorth(p) });
+      if (p.reversal == null || isCounted(drawer, p, all, closedWeekdays)) {
+        live.set(key, (live.get(key) ?? new Map<string, number>()).set(p.id, handInWorth(p)));
+        continue;
+      }
+      if (close != null && closeMs(close.at) < ms(p.reversal.at)) continue;
+      const row = gone.get(key) ?? { who: p.created_by, pays: new Map<string, Payment>() };
+      gone.set(key, { who: row.who, pays: row.pays.set(p.id, p) });
     }
   }
   const back = new Map<string, number>();
-  for (const [key, { who, sum }] of [...worth].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const given = Math.min(sum, Math.max(0, took.get(key) ?? 0));
+  const sorted = [...gone].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [key, { who, pays }] of sorted) {
+    // reviews rounds 1 to 3: only what its receipts made before the reversal took in of those
+    // payments, after the live ones they name (`givenBack`, as `tableCash` reads it)
+    const given = givenBack(held.get(key) ?? [], pays, live.get(key) ?? new Map(), fixes);
     if (given > 0) back.set(who, (back.get(who) ?? 0) + given);
   }
   return back;

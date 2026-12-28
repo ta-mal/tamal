@@ -5,12 +5,12 @@ default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the tabl
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
 `HandIn.reverted` (additive, default 0); one another open shift received (`CashMovement.from_shift_id`, #1511) is given back by that
-receiving drawer and listed on its corte. A drawer gives back only what its receipts took in from her (their corrections applied;
-another shift's receipts only when they name her), counted first towards the reversed payments they cover; the rest went back from
-her hand. A closed shift keeps what its close counted: a reversal after it, by its `at` or stored by the server after the close
+receiving drawer and listed on its corte. A drawer gives back only what its receipts that name such a payment, made before its
+reversal, took in from her (their corrections applied; another shift's receipts only when they name her) after the live payments
+they name; the rest went back from her hand. A closed shift keeps what its close counted: a reversal after it, by its `at` or stored by the server after the close
 (`pos_payment.reversal_received_at`, #1560's clock), gives nothing back. Read from the documents alone (no new flag), so any order of
 arrival on any number of devices ends the same; shared vectors `packages/api-contracts/vectors/shift_report.json`
-(`hand_ins_cash_changed_to_card` and nine more). It replaces #1485's rule for cash reversed on the drawer's register before a receipt
+(`hand_ins_cash_changed_to_card` and fourteen more). It replaces #1485's rule for cash reversed on the drawer's register before a receipt
 (paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
 $230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.34.0

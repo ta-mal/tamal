@@ -80,6 +80,26 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
         device_id=REGISTER_2, reason_code="waiter_hand_in", from_staff_id=WAITER,
         from_shift_id=S1, covers_payment_ids=[uid(6, 1, 1)],
     )  # fmt: skip
+    # skeptic review round 3: a 1.00 receipt of the reversed payment and a 30.00 one of a live one
+    both_there = [
+        there.model_copy(update={"amount": 100}),
+        there.model_copy(
+            update={"id": uid(5, 98), "amount": 3000, "covers_payment_ids": [uid(6, 7, 1)]}
+        ),
+    ]
+    # security review round 3: reversed at 20, before register 2's receipt at 30 that names it
+    # beside his live 30.00
+    first = on_phone.payments[0].model_copy(
+        update={"reversal": reversal(20, by=MANAGER, authorized_by=MANAGER, device_id=PHONE)}
+    )
+    early = on_phone.model_copy(update={"payments": [first, *on_phone.payments[1:]]})
+    after = there.model_copy(
+        update={
+            "id": uid(5, 99),
+            "amount": 3000,
+            "covers_payment_ids": [uid(6, 1, 1), uid(6, 7, 1)],
+        }
+    )
     open_2 = shift(2, device_id=REGISTER_2, opened_at=at(5))
     closed_2 = open_2.model_copy(
         update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
@@ -145,12 +165,45 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
         ),
         (
             "hand_ins_short_receipt_here_reverted_and_live",
-            "Review round 2: one 1.00 receipt names Pedro's 230.00 (reversed since) and his live "
-            "30.00: what it took in goes to the reversed payment first, so the drawer gives back "
-            "1.00 and the 30.00 is still his to hand over.",
+            "Reviews rounds 2 and 3: one 1.00 receipt names Pedro's 230.00 (reversed since) and "
+            "his live 30.00: what it took in goes to the live payment first, so the drawer keeps "
+            "the 1.00, gives nothing back, and he still owes 29.00.",
             S1, [shift(1)], [received, _live(7, 3000)],
             [receipt.model_copy(update={"amount": 100,
                                         "covers_payment_ids": [uid(6, 1, 1), uid(6, 7, 1)]})], [],
+        ),
+        (
+            "hand_ins_short_receipt_here_and_live_receipt_then_reverted",
+            "Skeptic review round 3: a 1.00 receipt names Pedro's 230.00 (reversed since), a "
+            "30.00 one only his live 30.00: the drawer gives back the 1.00 and keeps the 30.00, "
+            "and he owes nothing.",
+            S1, [shift(1)], [received, _live(7, 3000)],
+            [receipt.model_copy(update={"amount": 100}),
+             receipt.model_copy(update={"id": uid(5, 97), "amount": 3000,
+                                        "covers_payment_ids": [uid(6, 7, 1)]})], [],
+        ),
+        (
+            "hand_ins_short_and_live_receipts_elsewhere_then_reverted",
+            "Skeptic review round 3, register 2's shift: the same two receipts there of Pedro's "
+            "cash charged into shift 1; register 2 gives back only the 1.00 and keeps the 30.00.",
+            S2, shifts, [on_phone, _live(7, 3000)], both_there, [],
+        ),
+        (
+            "hand_ins_receipt_elsewhere_after_the_reversal_names_it_and_live_cash",
+            "Security review round 3, register 2's shift: Pedro's 230.00 was reversed at 20; at "
+            "30 he hands over his live 30.00 and the receipt names both: register 2 keeps the "
+            "30.00 and gives nothing back.",
+            S2, shifts, [early, _live(7, 3000)], [after], [],
+        ),
+        (
+            "hand_ins_receipt_elsewhere_after_the_reversal_names_it_and_live_cash_charged_here",
+            "Security review round 3, shift 1: Pedro owes nothing here.",
+            S1, shifts, [early, _live(7, 3000)], [after], [],
+        ),
+        (
+            "hand_ins_short_and_live_receipts_elsewhere_then_reverted_charged_here",
+            "Skeptic review round 3, shift 1: Pedro has nothing to hand over here.",
+            S1, shifts, [on_phone, _live(7, 3000)], both_there, [],
         ),
         (
             "hand_ins_received_elsewhere_reversed_after_that_close",
