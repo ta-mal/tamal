@@ -1,4 +1,4 @@
-import { type Locator, type Page, test as playwright } from '@playwright/test';
+import { type Browser, type Locator, type Page, test as playwright } from '@playwright/test';
 
 /**
  * `TAMAL_E2E_PRESS_MS=<ms>`: every locator click holds its press that long before the release
@@ -57,7 +57,47 @@ export async function keepOpenTablesAsk(page: Page): Promise<void> {
   await page.removeLocatorHandler(openTablesGo(page));
 }
 
+/**
+ * #1928: the suite runs the dev server, where React (19.2 and later) logs every component render
+ * with `console.timeStamp` for its Performance Tracks, and only when that function exists at load.
+ * Chromium keeps those calls to itself; Firefox reports each one as a console message, which
+ * Playwright carries over its protocol and writes into the trace: 1,500 to 10,000 per test on CI
+ * (3 to 7 in Chromium). That kept a loaded Firefox runner busy: its clicks took a median 50 to
+ * 130 ms from press to release (Chromium 11 to 33 ms), time in which a late save, pull or notice
+ * could move the screen. Every context of the suite, its own and the ones a spec opens with
+ * `browser.newContext()` or `browser.newPage()`, takes the function away before the app loads.
+ */
+function noReactTracks(): void {
+  Reflect.deleteProperty(console, 'timeStamp');
+  if (typeof (console as { timeStamp?: unknown }).timeStamp === 'function') {
+    Object.defineProperty(console, 'timeStamp', { value: undefined, configurable: true });
+  }
+}
+
+function quietReactTracks(browser: Browser): void {
+  // Every browser of this worker shares one prototype: patched once, every new context has it.
+  const shared = Object.getPrototypeOf(browser) as {
+    newContext: Browser['newContext'];
+    quiet?: true;
+  };
+  if (shared.quiet === true) return;
+  shared.quiet = true;
+  const newContext = shared.newContext;
+  shared.newContext = async function (this: Browser, ...args: Parameters<Browser['newContext']>) {
+    const context = await newContext.apply(this, args);
+    await context.addInitScript(noReactTracks);
+    return context;
+  };
+}
+
 export const test = playwright.extend({
+  browser: [
+    async ({ browser }, use) => {
+      quietReactTracks(browser);
+      await use(browser);
+    },
+    { scope: 'worker' },
+  ],
   page: async ({ page }, use) => {
     holdPresses(page);
     await acceptOpenTablesAsk(page);
