@@ -10,7 +10,7 @@ import {
   saved,
   textOrNull,
 } from './orderDocs';
-import { wholeBillRefund } from './wholeBill';
+import { type WholePart, wholeBillRefund } from './wholeBill';
 
 /** What a "Devolver un platillo" records: which dishes, which payment, who allowed it, and why. */
 export interface RefundInput {
@@ -113,8 +113,8 @@ export interface WholeRefundInput {
   /** The drawer that pays it: this device's open shift. */
   shiftId: string;
   reasonCode: string;
-  /** What the sheet said goes back in all: a bill that changed since is refused. */
-  expectedTotal: number;
+  /** What the sheet said goes back from each payment: a bill whose split changed is refused. */
+  expectedParts: readonly WholePart[];
   authorizedBy: string;
   /** One proof per part, by event id (made from the one PIN typed). */
   proofs: Readonly<Record<string, string>>;
@@ -125,7 +125,8 @@ export interface WholeRefundInput {
  * `dish_refunded` per part of `wholeBillRefund` (one per payment with money left), all with the
  * same `whole_bill_id`, the same dishes (every unit not yet back) and the same `at`. Refused before
  * any proof: a bill that is not closed, one with nothing left (`nothing_to_refund`), or one whose
- * total is not what the sheet showed (`refund_changed`: another tablet's refund arrived).
+ * parts (payment, amount, tip) are not what the sheet showed (`refund_changed`: another
+ * tablet's refund arrived), so the done screen's amount per terminal is the one recorded.
  */
 export function recordWholeBillRefund(order: Order, input: WholeRefundInput, actor: Actor): Order {
   requireClosed(order);
@@ -141,7 +142,17 @@ export function recordWholeBillRefund(order: Order, input: WholeRefundInput, act
   if (plan === null) {
     throw new PosError('nothing_to_refund', 'nothing is left on this bill to give back');
   }
-  if (plan.total !== input.expectedTotal) {
+  const same =
+    plan.parts.length === input.expectedParts.length &&
+    plan.parts.every((part, n) => {
+      const shown = input.expectedParts[n];
+      return (
+        shown?.paymentId === part.paymentId &&
+        shown.amount === part.amount &&
+        shown.tip === part.tip
+      );
+    });
+  if (!same) {
     throw new PosError('refund_changed', 'the bill changed: check the amount again');
   }
   if (input.eventIds.length < plan.parts.length) {

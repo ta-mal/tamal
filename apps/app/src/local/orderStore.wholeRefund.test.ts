@@ -48,6 +48,12 @@ async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string>
 }
 
 /** Two aguas ($60.00) and two tacos ($50.00): card $75.00 + $7.50 tip first, then cash $35.00. */
+/** What the sheet shows for `closedSplit`'s bill: the card's $75.00 + $7.50, the cash's $35.00. */
+const shown = (payOf: (method: string) => string) => [
+  { paymentId: payOf('card'), amount: 7500, tip: 750 },
+  { paymentId: payOf('cash'), amount: 3500, tip: 0 },
+];
+
 async function closedSplit() {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
@@ -103,7 +109,7 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
 
     const after = await commands.refundWholeBill(closed.id, {
       reasonCode: 'calidad',
-      expectedTotal: 11750,
+      expectedParts: shown(payOf),
       authorizer: { staffId: MANAGER, keys },
     });
 
@@ -190,7 +196,7 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
     ]);
     const after = await commands.refundWholeBill(closed.id, {
       reasonCode: 'calidad',
-      expectedTotal: 8750,
+      expectedParts: plan?.parts ?? [],
       authorizer: { staffId: MANAGER, keys: proofKey() },
     });
     expect(standingRefunds(after).every((r) => !r.over)).toBe(true);
@@ -212,7 +218,25 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
     await expect(
       commands.refundWholeBill(closed.id, {
         reasonCode: 'calidad',
-        expectedTotal: 11750,
+        expectedParts: shown(payOf),
+        authorizer: { staffId: MANAGER, keys },
+      }),
+    ).rejects.toMatchObject({ code: 'refund_changed' });
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  // Review: the done screen says each terminal's amount; a split that moved between payments
+  // with the same total would have it tell the manager the wrong amount per terminal.
+  it('refuses when the sheet showed another split, even for the same total', async () => {
+    const { commands, closed, payOf } = await closedSplit();
+    const keys = proofKey();
+    await expect(
+      commands.refundWholeBill(closed.id, {
+        reasonCode: 'calidad',
+        expectedParts: [
+          { paymentId: payOf('card'), amount: 7000, tip: 750 },
+          { paymentId: payOf('cash'), amount: 4000, tip: 0 },
+        ],
         authorizer: { staffId: MANAGER, keys },
       }),
     ).rejects.toMatchObject({ code: 'refund_changed' });
@@ -220,16 +244,16 @@ describe('Devolver toda la cuenta on the tablet (#1851)', () => {
   });
 
   it('refuses a bill with nothing left to give back', async () => {
-    const { commands, closed } = await closedSplit();
+    const { commands, closed, payOf } = await closedSplit();
     await commands.refundWholeBill(closed.id, {
       reasonCode: 'otro',
-      expectedTotal: 11750,
+      expectedParts: shown(payOf),
       authorizer: { staffId: MANAGER, keys: proofKey() },
     });
     await expect(
       commands.refundWholeBill(closed.id, {
         reasonCode: 'otro',
-        expectedTotal: 0,
+        expectedParts: [],
         authorizer: { staffId: MANAGER, keys: proofKey() },
       }),
     ).rejects.toMatchObject({ code: 'nothing_to_refund' });

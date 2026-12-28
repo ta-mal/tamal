@@ -51,7 +51,7 @@ export function WholeRefundSheet({ order, authority, onConfirm, onClose }: Props
       if (plan === null || reason === null) return;
       await onConfirm({
         reasonCode: reason,
-        expectedTotal: plan.total,
+        expectedParts: plan.parts,
         authorizer: { staffId: who.id, keys },
       });
       setDone(plan.parts);

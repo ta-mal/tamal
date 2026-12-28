@@ -97,7 +97,7 @@ import {
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, recordWholeBillRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
-import { wholeBillRefund } from './wholeBill';
+import { type WholePart, wholeBillRefund } from './wholeBill';
 import {
   type Catalog,
   readCatalog,
@@ -460,7 +460,7 @@ export interface OrderCommands {
    * #1851 (proposed, "devolver-toda"): "Devolver toda la cuenta" on a closed bill: one manager's
    * PIN (`authorizer.keys`, zeroed whatever happens) makes one proof per payment with money left;
    * one `dish_refunded` per payment, all with one `whole_bill_id`. Refused (`refund_changed`)
-   * when the bill no longer gives back `expectedTotal`. For people who may take payments.
+   * when the bill no longer gives back `expectedParts`. For people who may take payments.
    */
   refundWholeBill(orderId: string, input: RefundWholeBillInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
@@ -574,8 +574,8 @@ export interface RefundDishInput {
 /** #1851: "Devolver toda la cuenta": why, what the sheet said goes back, and the manager's PIN. */
 export interface RefundWholeBillInput {
   reasonCode: string;
-  /** What the sheet showed goes back in all, tips included (centavos). */
-  expectedTotal: number;
+  /** What the sheet showed goes back from each payment, in its order (centavos). */
+  expectedParts: readonly WholePart[];
   authorizer: { staffId: string; keys: PinKeys };
 }
 
@@ -2512,7 +2512,7 @@ export function createOrderCommands(
       }
     },
 
-    refundWholeBill: async (orderId, { authorizer, reasonCode, expectedTotal }) => {
+    refundWholeBill: async (orderId, { authorizer, reasonCode, expectedParts }) => {
       const { staffId, keys } = authorizer;
       try {
         requirePay(who);
@@ -2530,7 +2530,7 @@ export function createOrderCommands(
               eventIds,
               shiftId: shift.id,
               reasonCode,
-              expectedTotal,
+              expectedParts,
               authorizedBy: staffId,
             };
             // Validated first (no proof is made for a refund that will be refused); each part's
