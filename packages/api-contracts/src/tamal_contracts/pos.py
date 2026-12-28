@@ -706,8 +706,9 @@ class OrderEventKind(StrEnum):
     # ready where it was at the move's instant (a counted, not recalled `kitchen_ready` naming
     # it, dated at or before the move). Once moved, only a "Listo" of the station the dish is at
     # marks it ready (`tamal_pos_core.line_stations`, vectors `kitchen_moves.json`). Its `by`
-    # needs `pos.kitchen` (else `permission_missing`), and a `to_station_id` that is not an
-    # active station of the order's location flags the order `sync_conflict`; never refused.
+    # needs `pos.kitchen` (else `permission_missing`), and a `to_station_id` that is not one of
+    # the order's location's stations (archived ones count) flags the order `sync_conflict`;
+    # never refused.
     kitchen_moved = "kitchen_moved"
 
 
