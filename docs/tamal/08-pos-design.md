@@ -249,7 +249,8 @@ agent knows the contract part). "Today" names the file it changes.
   writes `Order.note` (its own clock, `changed_at.note`, contract section 5.1), never blocks a send
   or a payment, and shows on the Mesas tile as one short line with a note icon, at the top of the
   kitchen ticket ("NOTA DE MESA: Silla para bebé", under the table) and above the dishes on
-  Cocina. "Alergia" as a chip waits for the table allergy of #1775 (not merged yet). Today:
+  Cocina. The table's allergy is #1775's own "Alergia" button, right after this chip in the bar,
+  so the note's sheet has no "Alergia" chip: an allergy is marked in one place. Today:
   `order/TableNoteSheet.tsx`, `order/useTableNote.ts`, `floor/TileNote.tsx`.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
@@ -296,6 +297,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   price does not change; a location's own list still wins), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+- **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
+  "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
+  Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
+  names the allergen ("ALERGIA: CACAHUATE"). A guest's allergy for the whole table is one mark
+  from the order's header ("Alergia" → chips → "Marcar alergia", 3 taps once), shown on every
+  dish of the table in the kitchen: 0 taps for the next dishes (a design departure, proposed,
+  recommended default (waiter loop r39), for ERMO to decide). On a take-out's bar (named or not)
+  "Alergia" is its icon like the bar's other buttons, filled in wine once marked; on a phone it
+  goes last, at the end of the name's row when the name has a row of its own, and on a 1024 px
+  tablet it is among the buttons, so the name's row stays as tall as the name; under 380 px an
+  unnamed take-out's bar has no room for it, so it shows once the take-out has a name (#1805).
 - **Required groups come first on every path.** When the dish has a required group, the Extras
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its

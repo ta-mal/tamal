@@ -204,7 +204,9 @@
   outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
-.pos-table-note-chip + .pos-transfer-button {
+/* The buttons after it (#1775's "Alergia", "Mover o unir") keep their place next to it. */
+.pos-table-note-chip + .pos-transfer-button,
+.pos-order-head .pos-table-note-chip + .pos-table-allergy {
   margin-left: 0;
 }
 /* Below 1440 px the bar is a column narrower (beside the ticket) or a phone's, and the back and

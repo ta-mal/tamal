@@ -19,6 +19,8 @@ interface OrderHeaderProps {
   pickup?: ReactNode;
   /** #1883: a table's "Nota de mesa" chip (the note itself once set); left out: none. */
   tableNote?: { note: string | null; onOpen: () => void } | undefined;
+  /** #1775: "Alergia" (the table's allergy), before "Mover o unir"; left out: none. */
+  allergy?: ReactNode;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
@@ -40,6 +42,7 @@ export function OrderHeader({
   nameChip,
   pickup,
   tableNote,
+  allergy,
   onTransfer,
   onCancel,
   pending = false,
@@ -99,6 +102,7 @@ export function OrderHeader({
           <span>{tableNote.note ?? S.pos.orderScreen.tableNote.chip}</span>
         </button>
       )}
+      {allergy}
       {onTransfer !== undefined && (
         <button
           type="button"
