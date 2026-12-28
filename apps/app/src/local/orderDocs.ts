@@ -1562,7 +1562,7 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   // The manager's proof is for this line's id: a new version would carry a discount nobody
   // proved. #1838 (proposed, "nota-en-cortesia"): a change that charges the same (only the note,
   // allergy, seat or a free option) is made on this very line, in place, under its clock
-  // `changed_at.note` (contract v0.206.0, `tamal_pos_core.kitchen_words`); any other change
+  // `changed_at.note` (contract v0.209.0, `tamal_pos_core.kitchen_words`); any other change
   // takes the discount off first.
   const had = new Set((order.lines ?? []).map((each) => each.id));
   const added = (changed.lines ?? []).filter((each) => !had.has(each.id));

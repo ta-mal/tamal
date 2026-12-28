@@ -1,4 +1,4 @@
--- #1838 (proposed, recommended default "nota-en-cortesia", waiter loop r55; contract v0.206.0): the
+-- #1838 (proposed, recommended default "nota-en-cortesia", waiter loop r55; contract v0.209.0): the
 -- note, the allergy marks, the seat and the options that cost nothing of an unsent line change in
 -- place, under one clock (`changed_at.note`), so a note on a courtesy stays on the line id the
 -- manager's proof signs. The rules are tamal_pos_core.kitchen_words (the later change wins; the

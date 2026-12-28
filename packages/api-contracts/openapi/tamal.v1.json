@@ -1254,6 +1254,96 @@
         "title": "CategoryAmount",
         "type": "object"
       },
+      "ChangeFix": {
+        "additionalProperties": false,
+        "description": "Since v0.203.0 (#1810, proposed, \"corregir-cambio\"): a \"Corregir cambio\" of a cash\npayment in this drawer, printed under \"Cambio corregido\".",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `staff_names`.",
+            "title": "Authorized By"
+          },
+          "by": {
+            "description": "Who recorded it. Named in `staff_names`.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "change": {
+            "description": "The payment's `change` (0 when none).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Change",
+            "type": "integer"
+          },
+          "change_given": {
+            "description": "`ChangeFixData.change_given`.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Change Given",
+            "type": "integer"
+          },
+          "counted": {
+            "default": true,
+            "description": "False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed \"No cuenta\", for a manager.",
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "difference": {
+            "description": "`change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count.",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Difference",
+            "type": "integer"
+          },
+          "event_id": {
+            "description": "The `change_corrected` event.",
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "event_id",
+          "payment_id",
+          "change",
+          "change_given",
+          "difference",
+          "by",
+          "at"
+        ],
+        "title": "ChangeFix",
+        "type": "object"
+      },
       "Changes_Area_": {
         "additionalProperties": false,
         "properties": {
@@ -5538,7 +5628,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.206.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a sent line whose clock is not the one it was sent with (`sent_words_at`) raises `sync_conflict` (the kitchen has other words). Null: as created.",
+            "description": "Since v0.209.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a sent line whose clock is not the one it was sent with (`sent_words_at`) raises `sync_conflict` (the kitchen has other words). Null: as created.",
             "title": "Note"
           }
         },
@@ -5600,7 +5690,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.171.0 (#1725, proposed, recommended default \"combo-por-estacion\"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed (since v0.206.0 a free option of an unsent line may change in place, `changed_at.note`, with its station). The price, IVA and money of the line do not change.",
+            "description": "Since v0.171.0 (#1725, proposed, recommended default \"combo-por-estacion\"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed (since v0.209.0 a free option of an unsent line may change in place, `changed_at.note`, with its station). The price, IVA and money of the line do not change.",
             "title": "Station Id"
           }
         },
@@ -8359,14 +8449,15 @@
           "line_remade",
           "kitchen_recalled",
           "dish_refunded",
-          "kitchen_fired"
+          "kitchen_fired",
+          "change_corrected"
         ],
         "title": "OrderEventKind",
         "type": "string"
       },
       "OrderLine": {
         "additionalProperties": false,
-        "description": "One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes\nafter creation. To change a line nobody sent yet, add another that names it\n(`replaces_line_id`); to change one a station received, void it and add another. Since\nv0.206.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost\nnothing of an unsent line may also change in place, under the clock `changed_at.note` (what\na device does for a line with a discount, whose proof is for this line's id).",
+        "description": "One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes\nafter creation. To change a line nobody sent yet, add another that names it\n(`replaces_line_id`); to change one a station received, void it and add another. Since\nv0.209.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost\nnothing of an unsent line may also change in place, under the clock `changed_at.note` (what\na device does for a line with a discount, whose proof is for this line's id).",
         "properties": {
           "allergy": {
             "anyOf": [
@@ -8377,7 +8468,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set with the line and fixed like the note (since v0.206.0 both may change in place under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; its note may still say it)."
+            "description": "Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set with the line and fixed like the note (since v0.209.0 both may change in place under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; its note may still say it)."
           },
           "amounts": {
             "$ref": "#/components/schemas/LineAmounts"
@@ -8549,7 +8640,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.206.0 (#1838, proposed): computed by the server, like the amounts. The earliest clock of the words (`changed_at.note`, or `created_at` when never changed) that any version that sent the line had: words a station received. Kept only while the line has other words, which raises `sync_conflict` (a change in place crossed a send: the kitchen has other words); a push claiming an earlier send never clears it. Null: every send had the words the line has, or not sent. A device leaves it as it got it; a value it writes can only add a conflict, never clear the server's.",
+            "description": "Since v0.209.0 (#1838, proposed): computed by the server, like the amounts. The earliest clock of the words (`changed_at.note`, or `created_at` when never changed) that any version that sent the line had: words a station received. Kept only while the line has other words, which raises `sync_conflict` (a change in place crossed a send: the kitchen has other words); a push claiming an earlier send never clears it. Null: every send had the words the line has, or not sent. A device leaves it as it got it; a value it writes can only add a conflict, never clear the server's.",
             "title": "Sent Words At"
           },
           "share_check_ids": {
@@ -15113,6 +15204,31 @@
             "title": "Cashier Name",
             "type": "string"
           },
+          "change_fix_items": {
+            "default": [],
+            "description": "Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/ChangeFix"
+            },
+            "maxItems": 50,
+            "title": "Change Fix Items",
+            "type": "array"
+          },
+          "change_fix_items_omitted": {
+            "default": 0,
+            "description": "Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.",
+            "minimum": 0.0,
+            "title": "Change Fix Items Omitted",
+            "type": "integer"
+          },
+          "change_fixed": {
+            "default": 0,
+            "description": "Since v0.203.0 (#1810, proposed, recommended default \"corregir-cambio\"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed \"Cambio corregido\".",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Change Fixed",
+            "type": "integer"
+          },
           "counted_cash": {
             "anyOf": [
               {
@@ -18719,7 +18835,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.206.0"
+    "version": "0.209.0"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -571,6 +571,7 @@ export async function readCursor(
  */
 export async function clearLocal(db: LocalDb): Promise<void> {
   // A mark of a dish belongs to the location it was made at: it never goes to another one.
-  await db.batch([...emptyAll(), clearSold(), clearMarks()]);
+  // #1762: and a "Lista para servir" tap a closed page left is of that location's tablet too.
+  await db.batch([...emptyAll(), clearSold(), clearMarks(), { sql: `DELETE FROM serve_held` }]);
   refusals.say(null); // and so does the notice of a refusal
 }
