@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.203.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.208.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -386,6 +386,31 @@ export interface CategoryAmount {
   amount: Centavos;
   category_id: string;
   name: string;
+}
+
+/**
+ * Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+ * payment in this drawer, printed under "Cambio corregido".
+ */
+export interface ChangeFix {
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** Who recorded it. Named in `staff_names`. */
+  by: string;
+  /** The payment's `change` (0 when none). */
+  change: Centavos;
+  /** `ChangeFixData.change_given`. */
+  change_given: Centavos;
+  /** False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed "No cuenta", for a manager. */
+  counted?: boolean;
+  /** `change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count. */
+  difference: Centavos;
+  /** The `change_corrected` event. */
+  event_id: string;
+  folio: string;
+  order_id: string;
+  payment_id: string;
 }
 
 export interface ChangesArea {
@@ -2415,7 +2440,8 @@ export type OrderEventKind =
   | 'line_remade'
   | 'kitchen_recalled'
   | 'dish_refunded'
-  | 'kitchen_fired';
+  | 'kitchen_fired'
+  | 'change_corrected';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -3496,7 +3522,7 @@ export interface PosSnapshot {
   /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. Since v0.23 (#410), when no shift of the register was open as the payment was taken, the drawer is the first one opened after it. */
   payment_shifts?: Shift[];
   settings: PosSettings;
-  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into. Since v0.203.0 (TM-1844, proposed) the days are the last 7 business days, today and the 6 before: a device keeps such an order for those 7 days (a waiter finds a regular's last order in "Cuentas cerradas"), then drops it. */
+  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. Since v0.97.0 (#1507, proposed) also every order no longer open whose `business_date` is the location's business today (its `business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day's sales and tips, so they stay after a cashier closes the shift. `payment_shifts` names the closed shifts they were paid into. Since v0.208.0 (TM-1844, proposed) the days are the last 7 business days, today and the 6 before: a device keeps such an order for those 7 days (a waiter finds a regular's last order in "Cuentas cerradas"), then drops it. */
   shift_orders: Order[];
   staff: PosStaff[];
   stations: Station[];
@@ -4149,6 +4175,18 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
+  /**
+   * Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  change_fix_items?: ChangeFix[];
+  /**
+   * Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.
+   * @minimum 0
+   */
+  change_fix_items_omitted?: number;
+  /** Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
+  change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */

@@ -207,7 +207,7 @@ class PosSnapshot(Model):
         "is the location's business today (its `business_day_cutoff` applied), whatever shift "
         "it was paid in: a waiter's \"Mi turno\" counts her day's sales and tips, so they stay "
         "after a cashier closes the shift. `payment_shifts` names the closed shifts they were "
-        "paid into. Since v0.203.0 (TM-1844, proposed) the days are the last 7 business days, "
+        "paid into. Since v0.208.0 (TM-1844, proposed) the days are the last 7 business days, "
         "today and the 6 before: a device keeps such an order for those 7 days (a waiter finds a "
         'regular\'s last order in "Cuentas cerradas"), then drops it.'
     )
