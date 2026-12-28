@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from pairing_rig import CENTRO, OWNER, POLANCO
+from psycopg.types.json import Jsonb
 from push_rig import Rig, at, open_price, verifier_key
 from sales_rig import admin, audited, edited, gap, held_seq
 from shift_rig import a_shift, restaurant
@@ -653,16 +654,30 @@ def _clear(shop: Shop, bill: p.Order) -> None:
 
 def test_a_new_cutoff_does_not_move_a_refund_already_counted(shop: Shop) -> None:
     sat = shop.sell(2 * DAY)
-    shop.give_back(sat, [(0, "1")], 2 * DAY + 11 * 60)  # Sunday at 01:00: Saturday's
+    done = shop.give_back(sat, [(0, "1")], 2 * DAY + 11 * 60)  # Sunday at 01:00: Saturday's
     before = (shop.day(SAT), shop.day("2026-12-06"))
     assert before == ((12600, 1, 2, 0), None)
-    cutoff = "update public.location set business_day_cutoff = %s where id = %s"
-    admin(shop.rig, cutoff, "00:00", CENTRO)
-    try:
-        sales_reproject.reproject(shop.rig.conn, shop.rig.tenant, order_id=sat.id)
-        assert (shop.day(SAT), shop.day("2026-12-06")) == before
-    finally:
-        admin(shop.rig, cutoff, "05:00", CENTRO)
+    # in one transaction that is rolled back: the location is the seed's, shared with other tests
+    conn = shop.rig.conn
+    conn.execute("set local role postgres")
+    conn.execute("update public.location set business_day_cutoff = '00:00' where id = %s", [CENTRO])
+    moved = conn.execute(
+        "select app.pos_sales_refund_day(%s, %s, %s, %s)",
+        [shop.rig.tenant, CENTRO, sat.business_date, at(2 * DAY + 11 * 60)],
+    ).fetchone()
+    assert moved == (dt.date(2026, 12, 6),)  # what a refund not yet counted would get
+    facts = sales_facts.project(done)
+    assert facts is not None
+    conn.execute(
+        "select app.pos_sales_write_refunds(%s, %s, app.pos_sales_fact_id(%s, 'order', %s), %s)",
+        [shop.rig.tenant, CENTRO, shop.rig.tenant, sat.id, Jsonb(facts.as_json())],
+    )
+    days = conn.execute(
+        "select array_agg(business_date) from public.sale_ticket where refund_of is not null"
+        " and tenant_id = %s", [shop.rig.tenant],
+    ).fetchone()  # fmt: skip
+    conn.rollback()
+    assert days == ([dt.date(2026, 12, 5)],)
 
 
 def test_the_review_list_says_what_the_reports_count(shop: Shop) -> None:
