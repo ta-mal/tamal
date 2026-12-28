@@ -17,32 +17,36 @@ interface Props {
 export function SoldOutSentRow({ line, onSwap, onDrop }: Props) {
   return (
     <div className="pos-tline-out is-sent-out" data-testid="sold-out-sent">
-      <span className="pos-pill is-out">{S.pos.ticket.soldOutSent}</span>
-      {onSwap !== undefined && (
-        <button
-          type="button"
-          className="btn btn-outline pos-swap"
-          data-testid="swap-sent"
-          aria-label={S.pos.ticket.swapSpoken(line.name)}
-          onClick={() => {
-            onSwap(line);
-          }}
-        >
-          {S.pos.ticket.swap}
-        </button>
-      )}
-      {onDrop !== undefined && (
-        <button
-          type="button"
-          className="btn btn-outline pos-swap"
-          data-testid="drop-sent"
-          aria-label={S.pos.ticket.dropSentSpoken(line.name)}
-          onClick={() => {
-            onDrop(line);
-          }}
-        >
-          {S.pos.ticket.dropSent}
-        </button>
+      <span className="pos-sent-out-words">{S.pos.ticket.soldOutSent}</span>
+      {(onSwap !== undefined || onDrop !== undefined) && (
+        <span className="pos-sent-out-actions">
+          {onSwap !== undefined && (
+            <button
+              type="button"
+              className="btn btn-outline pos-swap"
+              data-testid="swap-sent"
+              aria-label={S.pos.ticket.swapSpoken(line.name)}
+              onClick={() => {
+                onSwap(line);
+              }}
+            >
+              {S.pos.ticket.swap}
+            </button>
+          )}
+          {onDrop !== undefined && (
+            <button
+              type="button"
+              className="btn btn-outline pos-swap"
+              data-testid="drop-sent"
+              aria-label={S.pos.ticket.dropSentSpoken(line.name)}
+              onClick={() => {
+                onDrop(line);
+              }}
+            >
+              {S.pos.ticket.dropSent}
+            </button>
+          )}
+        </span>
       )}
     </div>
   );

@@ -70,9 +70,10 @@
   margin-inline-start: auto;
   white-space: nowrap;
 }
-/* #1903: a sent dish that ran out: a red band under the foot, "Agotado: Pozole", cut with an
-   ellipsis rather than wrapping, so the tile grows by one short line at most. */
+/* #1903: a sent dish that ran out: a red band under the foot, "Agotado: Pozole". The dish's
+   name is what the waiter needs, so it wraps to a second row before it is cut. */
 .pos-table-out {
+  display: -webkit-box;
   min-width: 0;
   padding: 2px 8px;
   border-inline-start: 4px solid var(--destructive);
@@ -81,7 +82,10 @@
   color: var(--destructive);
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }

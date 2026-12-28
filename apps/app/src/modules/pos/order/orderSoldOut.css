@@ -11,11 +11,29 @@
   min-height: 44px;
   padding-inline: 14px;
 }
-/* #1903: a sent dish that ran out: the line spans the whole row (the phone's sent grid too) and
-   wraps its buttons under the words when the ticket is narrow. */
+/* #1903: a sent dish that ran out: a red band across the whole line (the phone's sent grid
+   too), the words on their own row, "Cambiar" and "Quitar" side by side under them. */
 .pos-tline-out.is-sent-out {
   grid-column: 1 / -1;
   flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  border-inline-start: 4px solid var(--destructive);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+}
+.pos-sent-out-words {
+  flex: 1 0 100%;
+  color: var(--destructive);
+  font-size: 14px;
+  font-weight: 700;
+}
+.pos-sent-out-actions {
+  display: flex;
+  gap: 8px;
+}
+.pos-sent-out-actions .pos-swap {
+  background: var(--card);
 }
 .pos-sold-out-hint {
   grid-column: 1 / -1;
