@@ -9,6 +9,9 @@ import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
+import { useStations } from '../../../local/useStations';
+import { useKitchenStaff } from '../../../local/useKitchen';
+import { kitchenMissingOf } from '../floor/kitchenWait';
 import { type CardTerminal, readCardTerminals, readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { payableChecks } from '../../../local/leftoverChecks';
@@ -350,6 +353,13 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   // runs behind keeps the stored stamp, and the join would never show.
   const [joined, setJoined] = useState<{ order: Order; over: Order } | null>(null);
   const order = joined !== null && joined.over === given ? joined.order : given;
+  // TM-1963: dishes sent to Cocina and not marked done, as the table's tile counts them.
+  const stations = useStations();
+  const kitchenStaff = useKitchenStaff();
+  const missing = useMemo(
+    () => kitchenMissingOf([order], Date.now(), { stations, kitchen: kitchenStaff }),
+    [order, stations, kitchenStaff],
+  );
   const checks = useMemo(() => payableChecks(order), [order]);
   const [joining, setJoining] = useState<ReadonlySet<string> | null>(null);
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
@@ -603,6 +613,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
             data-testid="pay-send-note"
           >
             {sendNote.brief ?? sendNote.text}
+          </p>
+        )}
+        {missing > 0 && (
+          // TM-1963: the guest asked for the bill with a dish still in Cocina; nothing is blocked.
+          <p className="pos-receipt-note is-warn" role="status" data-testid="pay-kitchen-missing">
+            {T.kitchenMissing(missing)}
           </p>
         )}
         {qrHeld && (

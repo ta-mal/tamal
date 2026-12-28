@@ -328,6 +328,22 @@ export function kitchenWaitOf(
 }
 
 /**
+ * TM-1963 (proposed, recommended default, waiter loop r85): how many plates of the dishes sent to
+ * a kitchen station the kitchen has not marked done yet and nobody served or voided. The Cobrar
+ * sheet says it; it blocks nothing.
+ */
+export function kitchenMissingOf(
+  orders: readonly Order[],
+  nowMs: number,
+  options: KitchenWaitOptions = {},
+): number {
+  return waitingTickets(orders, nowMs, options).reduce(
+    (sum, ticket) => sum + ticket.plates.total - ticket.plates.ready,
+    0,
+  );
+}
+
+/**
  * What one tap on "Lista para servir" marks served: per order of the table, the dishes the chip
  * stands for. Empty unless the tile shows the chip (every counted dish is ready). #1685: with the
  * REHACERs it serves of a dish a "Rehacer" replaced (`remakeIds`, only when there are some), so

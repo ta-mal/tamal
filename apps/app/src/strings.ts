@@ -1377,6 +1377,12 @@ export const S = {
       button: 'Cobrar',
       title: 'Cobrar',
       due: (amount: string) => `Por cobrar ${amount}`,
+      // TM-1963 (proposed, recommended default, waiter loop r85): sent dishes the kitchen has not
+      // marked done; one line on Cobrar, no question.
+      kitchenMissing: (n: number) =>
+        n === 1
+          ? 'Falta 1 platillo por salir de cocina'
+          : `Faltan ${String(n)} platillos por salir de cocina`,
       paid: 'Pagado',
       dueLabel: 'Por cobrar',
       tipLabel: 'Propina',
