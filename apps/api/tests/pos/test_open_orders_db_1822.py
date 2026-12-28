@@ -87,16 +87,24 @@ def _server(day: Day, shift: UUID) -> p.ShiftReport:
     return p.ShiftReport.model_validate(answer.json())
 
 
+def _ours(report: p.ShiftReport, orders: list[p.Order]) -> list[p.OpenOrder]:
+    """The report's rows of the test's own orders (the seed has open bills at Centro too)."""
+    ids = {o.id for o in orders}
+    return [r for r in report.open_orders if r.order_id in ids]
+
+
 def test_the_server_names_the_tables_open_at_the_close(tables: tuple[Day, list[p.Order]]) -> None:
-    day, _ = tables
+    day, orders = tables
     report = _server(day, day.shift.id)
-    # Mesa 2 (three days ago), Mesa 3 (two days ago, cancelled after the close), Mesa 5
-    assert [(r.table_label, r.paid, r.due) for r in report.open_orders] == [
+    # Mesa 2 (three days ago), Mesa 3 (two days ago, cancelled after the close), Mesa 5; not 4
+    assert [(r.table_label, r.paid, r.due) for r in _ours(report, orders)] == [
         ("2", 0, 13000),
         ("3", 0, 9000),
         ("5", 20500, 36500),
     ]
-    assert (report.open_orders_count, report.open_orders_due) == (3, 13000 + 9000 + 36500)
+    others = [r for r in report.open_orders if r not in _ours(report, orders)]
+    assert report.open_orders_count == 3 + len(others)
+    assert report.open_orders_due == 13000 + 9000 + 36500 + sum(r.due for r in others)
     # the rig's day sold A and B; Mesa 5's three seats are on a table open at the close
     assert (report.paid_not_in_sales, report.paid_on_open_orders) == (20500, 20500)
 
@@ -109,6 +117,7 @@ def test_the_server_answers_what_the_tablet_works_out(tables: tuple[Day, list[p.
         server.shift, list(stored.values()), [day.cash_in], location_name=server.location_name,
         names={}, shifts=[server.shift],
     )  # fmt: skip
-    for field in ("open_orders", "open_orders_count", "open_orders_due", "paid_on_open_orders",
-                  "paid_not_in_sales", "net_sales"):  # fmt: skip
+    # the server's documents of the test's orders, as stored, read the same as the tablet's
+    assert _ours(server, orders) == tablet.open_orders
+    for field in ("paid_on_open_orders", "paid_not_in_sales", "net_sales"):
         assert getattr(server, field) == getattr(tablet, field), field

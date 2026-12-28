@@ -436,7 +436,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     ...netSalesBlocks(report),
     // #1822: the tax is of the closed bills' sales, before refunds: said so when there is one
     row(
-      report.dish_refunds > 0 ? paper.shift.taxClosedSales : paper.shift.tax,
+      (report.dish_refunds ?? 0) > 0 ? paper.shift.taxClosedSales : paper.shift.tax,
       formatCentavos(report.tax),
     ),
     row(paper.shift.discounts, formatCentavos(report.discounts)),
