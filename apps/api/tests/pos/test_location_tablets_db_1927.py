@@ -69,7 +69,9 @@ def test_a_manager_sees_each_tablet_of_her_location_and_what_it_has_not_sent(pin
     pins.rig.conn.commit()
     token = pins.staff_token(pins.session())
     rows = _rows(pins.api.get(_path(pins.rig.here), headers=auth(token)))
-    assert set(rows) == {"Caja", "Terraza"}
+    # (the rig's own tablet of this location is listed too)
+    assert {"Caja", "Terraza"} <= set(rows)
+    assert "Vieja" not in rows and "Otra sucursal" not in rows
     assert rows["Caja"]["this_device"] and rows["Caja"]["connected"]
     assert rows["Caja"]["unsent"] == 0
     assert not rows["Terraza"]["this_device"] and not rows["Terraza"]["connected"]
