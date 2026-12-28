@@ -21,6 +21,7 @@ from tamal_contracts.money import totals_match
 from tamal_contracts.pos import Order, OrderStatus, SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
+from tamal_pos_core.kitchen_words import priced_options
 
 EXAMPLES = int(os.environ.get("MERGE_EXAMPLES", "300"))
 PROPERTY = settings(
@@ -45,6 +46,10 @@ _LINE_LATER = {
     "check_id",
     "discount",
     "held",  # #1714
+    "note",  # #1838: the kitchen's words of an unsent line change in place
+    "allergy",
+    "seat",
+    "modifiers",
     "changed_at",
     "amounts",
     "superseded_by",
@@ -247,6 +252,8 @@ def test_nothing_sold_or_paid_is_ever_lost(
         for line in document.lines:
             kept = lines[line.id]
             assert kept.model_dump(exclude=_LINE_LATER) == line.model_dump(exclude=_LINE_LATER)
+            # #1838: the words change in place, what the options charge never does
+            assert priced_options(kept.modifiers) == priced_options(line.modifiers)
             assert kept.void is not None or line.void is None  # once voided, voided
             assert kept.sent_at is not None or line.sent_at is None
             assert kept.check_id in checks

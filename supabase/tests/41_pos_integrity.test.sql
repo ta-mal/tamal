@@ -355,7 +355,7 @@ select is(pg_temp.line('{"void_at": "2026-12-01T20:00:00Z", "void_by": "57aff000
 select throws_ok($$update public.pos_order_line set qty = 3 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.qty cannot change once written', 'the quantity of a line is fixed');
 select throws_ok($$update public.pos_order_line set price = 1 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.price cannot change once written', 'its price is fixed');
 select throws_ok($$update public.pos_order_line set menu_item_id = gen_random_uuid() where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'its item is fixed');
-select throws_ok($$update public.pos_order_line set modifiers = '[]' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'its modifiers are fixed');
+select lives_ok($$update public.pos_order_line set modifiers = '[]' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'since #1838 its options may change in place (the merge keeps the ones that cost something)');
 select throws_ok($$update public.pos_order_line set name = 'Otro', note = 'x' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.name cannot change once written', 'its name and note are fixed');
 select throws_ok($$update public.pos_order_line set created_by = gen_random_uuid() where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'who created it is fixed');
 select lives_ok($$update public.pos_order_line set qty = 2.000000, name = 'Taco al pastor' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'writing the same facts again is not a change');
@@ -387,7 +387,7 @@ select lives_ok($$update public.pos_order_line set void_reason_code = 'other', v
 select throws_ok($$update public.pos_order_line set void_at = null, void_by = null, void_authorized_by = null, void_reason_code = null, void_was_prepared = null where id = '11ae0000-0000-7000-8000-000000000001'$$,
   '42501', 'pos_order_line.void_at is kept: only an earlier one replaces it, and it is never cleared', 'a void is never cleared');
 select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:04:00Z', qty = 1 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.qty cannot change once written', 'an earlier void does not open the facts of the line');
-select is((select version from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), 10, 'each accepted change raised the version');
+select is((select version from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), 11, 'each accepted change raised the version');
 select throws_ok($$delete from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line rows are never deleted', 'a line is never deleted');
 -- TM-265: the lines written above have their superseded_by key waiting for the commit; check it now, as a commit would
 set constraints public.pos_order_line_superseded_by_fkey immediate;

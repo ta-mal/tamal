@@ -323,7 +323,7 @@ def test_the_clocks_of_an_order_start_empty() -> None:
         "pickup",
         "split",
     }
-    assert set(p.LineChangedAt.model_fields) == {"check", "discount", "hold"}
+    assert set(p.LineChangedAt.model_fields) == {"check", "discount", "hold", "note"}
 
 
 def test_the_whole_numbers_of_a_pos_document_stop_at_9999() -> None:

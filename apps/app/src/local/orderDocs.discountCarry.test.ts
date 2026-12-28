@@ -82,11 +82,13 @@ describe('a change that keeps the price on a line with a courtesy (#1838)', () =
       chuy(10),
     );
     const after = flanOf(noted);
-    expect(after.id).not.toBe(before.id);
-    expect(after.replaces_line_id).toBe(before.id);
+    // In place: the manager's proof is for this id (contract v0.198.0).
+    expect((noted.lines ?? []).map((l) => l.id)).toEqual([before.id]);
+    expect(after.replaces_line_id ?? null).toBeNull();
     expect(after.note).toBe('Cantar Las Mañanitas');
     expect(after.discount).toEqual(before.discount);
     expect(after.changed_at?.discount).toBe(before.changed_at?.discount);
+    expect(after.changed_at?.note).toBe(new Date(T + 10).toISOString());
     expect(noted.totals.total).toBe(0);
 
     const sent = sendLines(noted, [after.id], null, chuy(20));
@@ -116,6 +118,24 @@ describe('a change that keeps the price on a line with a courtesy (#1838)', () =
     expect(after.seat).toBe(2);
     expect(after.discount?.kind).toBe('courtesy');
     expect(changed.totals.total).toBe(0);
+  });
+
+  it('moves the clock past the one the note had, even on a slow clock', () => {
+    const order = birthday();
+    const line = flanOf(order).id;
+    const first = replaceLine(order, line, { item: FLAN, groups: [EXTRAS], note: 'a' }, chuy(10));
+    const second = replaceLine(first, line, { item: FLAN, groups: [EXTRAS], note: 'b' }, chuy(5));
+    const clock = (o: Order) => Date.parse(flanOf(o).changed_at?.note ?? '');
+    expect(clock(second)).toBeGreaterThan(clock(first));
+    expect(flanOf(second).note).toBe('b');
+  });
+
+  it('another seat stays on the same line', () => {
+    const order = birthday();
+    const line = flanOf(order).id;
+    const seated = replaceLine(order, line, { item: FLAN, groups: [EXTRAS], seat: 2 }, chuy(10));
+    expect(flanOf(seated).seat).toBe(2);
+    expect(flanOf(seated).id).toBe(line);
   });
 
   it('keeps a courtesy on some units when only the note changes', () => {

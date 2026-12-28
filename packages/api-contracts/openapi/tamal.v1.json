@@ -5527,6 +5527,19 @@
             ],
             "description": "Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold.",
             "title": "Hold"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.198.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a change clocked after `sent_at` raises `sync_conflict` (the kitchen has the earlier one). Null: as created.",
+            "title": "Note"
           }
         },
         "title": "LineChangedAt",
@@ -8353,7 +8366,7 @@
       },
       "OrderLine": {
         "additionalProperties": false,
-        "description": "One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes\nafter creation. To change a line nobody sent yet, add another that names it\n(`replaces_line_id`); to change one a station received, void it and add another.",
+        "description": "One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes\nafter creation. To change a line nobody sent yet, add another that names it\n(`replaces_line_id`); to change one a station received, void it and add another. Since\nv0.198.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost\nnothing of an unsent line may also change in place, under the clock `changed_at.note` (what\na device does for a line with a discount, whose proof is for this line's id).",
         "properties": {
           "allergy": {
             "anyOf": [
@@ -8364,7 +8377,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set once with the line and fixed like the note. Absent or null: none marked (an older device cannot mark one; its note may still say it)."
+            "description": "Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. Set with the line and fixed like the note (since v0.198.0 both may change in place under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; its note may still say it)."
           },
           "amounts": {
             "$ref": "#/components/schemas/LineAmounts"
@@ -18693,7 +18706,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.196.0"
+    "version": "0.198.0"
   },
   "openapi": "3.1.0",
   "paths": {

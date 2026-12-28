@@ -256,6 +256,16 @@ class LineChangedAt(Model):
         default=None,
         description="Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold.",
     )
+    note: AwareDatetime | None = Field(
+        default=None,
+        description="Since v0.198.0 (#1838, proposed): clock of what the kitchen reads of an "
+        "unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost "
+        "nothing in `modifiers`. The later change wins, all four together. The options that cost "
+        "something stay as the line was created (a change of them is not taken and raises "
+        "`totals_mismatch`); a free option added in place is checked against the menu "
+        "(`price_changed`); a change clocked after `sent_at` raises `sync_conflict` (the kitchen "
+        "has the earlier one). Null: as created.",
+    )
 
 
 class LineAllergy(Model):
@@ -286,7 +296,10 @@ class LineAllergy(Model):
 class OrderLine(Model):
     """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
     after creation. To change a line nobody sent yet, add another that names it
-    (`replaces_line_id`); to change one a station received, void it and add another."""
+    (`replaces_line_id`); to change one a station received, void it and add another. Since
+    v0.198.0 (#1838, proposed): the note, the allergy marks, the seat and the options that cost
+    nothing of an unsent line may also change in place, under the clock `changed_at.note` (what
+    a device does for a line with a discount, whose proof is for this line's id)."""
 
     id: UUID
     menu_item_id: UUID
@@ -321,8 +334,9 @@ class OrderLine(Model):
     allergy: LineAllergy | None = Field(
         default=None,
         description="Since v0.109.0 (#1547, proposed): the dish is for a guest with an allergy. "
-        "Set once with the line and fixed like the note. Absent or null: none marked (an older "
-        "device cannot mark one; its note may still say it).",
+        "Set with the line and fixed like the note (since v0.198.0 both may change in place "
+        "under `changed_at.note`). Absent or null: none marked (an older device cannot mark one; "
+        "its note may still say it).",
     )
     seat: Count | None = None
     check_id: UUID

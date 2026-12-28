@@ -40,7 +40,6 @@ from tamal_contracts.pos import (
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.cancel_cycle import event_cycle
-from tamal_pos_core.discount_carry import carried_lines
 from tamal_pos_core.dish_refund import refund_data
 from tamal_pos_core.qr import QR_REFUND_REASON
 
@@ -149,8 +148,6 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
-    # #1838 (proposed): the new versions that carry a discount the server checks (`discount_carry`)
-    carried = carried_lines(stored.lines if stored is not None else [], pushed.lines, sent_lines)
     for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
@@ -172,13 +169,7 @@ def new_acts_of_order(
         # A void that would replace a held one is asked for in `held_voids` (#620).
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))
-        # #1838 (proposed): a new version that keeps the price carries the discount of the line
-        # it replaces, whose own proof was checked when that discount arrived.
-        if (
-            line.discount is not None
-            and (had is None or had.discount != line.discount)
-            and not (had is None and line.id in carried)
-        ):
+        if line.discount is not None and (had is None or had.discount != line.discount):
             acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}

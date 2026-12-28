@@ -38,13 +38,14 @@ the catalog does not know is `unknown_menu_item`'s. A discount recorded as a dis
 
 import datetime as dt
 from collections import Counter
+from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
 from tamal_contracts import pin
 from tamal_contracts.money import round_half_up
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import Order, OrderLine, SyncFlag
+from tamal_contracts.pos import LineModifier, Order, OrderLine, SyncFlag
 from tamal_pos_core.context import UNCHECKED, MenuPrices, PushContext
 from tamal_pos_core.identity import at_an_edge
 
@@ -144,6 +145,18 @@ def _least_weight(item: UUID, days: tuple[dt.date, ...], prices: MenuPrices) -> 
     return min(least(day) for day in days)
 
 
+def _options_off_menu(line: OrderLine, options: Sequence[LineModifier], prices: MenuPrices) -> bool:
+    """An option of `options` the menu does not offer this dish at this amount (or archived)."""
+    offered = prices.item_groups.get(line.menu_item_id, ())
+    return any(
+        m.option_id in prices.archived_options
+        or prices.option_deltas.get(m.option_id) != m.price_delta
+        or prices.option_groups.get(m.option_id) != m.group_id
+        or m.group_id not in offered
+        for m in options
+    )
+
+
 def _off_menu(
     line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices, approved: bool = False
 ) -> bool:
@@ -189,15 +202,8 @@ def _off_menu(
     rate_on = prices.tax_rate_on
     if rate_on is not None and not _rate_ok(line.tax_rate, [rate_on(item, day) for day in days]):
         return True
-    offered = prices.item_groups.get(line.menu_item_id, ())
-    for m in line.modifiers:
-        if (
-            m.option_id in prices.archived_options
-            or prices.option_deltas.get(m.option_id) != m.price_delta
-            or prices.option_groups.get(m.option_id) != m.group_id
-            or m.group_id not in offered
-        ):
-            return True
+    if _options_off_menu(line, line.modifiers, prices):
+        return True
     # Money off: each option at most once, and no more of them in a group than it allows.
     per_option: Counter[UUID] = Counter()
     per_group: Counter[UUID] = Counter()
@@ -267,6 +273,11 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
         )
         if (had is None or unchecked) and _off_menu(
             line, days, prices, price_approved(line, ctx, proven=proven)
+        ):
+            return True
+        # #1838 (proposed): an option a line the server holds took in place (`kitchen_words`)
+        if had is not None and _options_off_menu(
+            line, [m for m in line.modifiers if m not in had.modifiers], prices
         ):
             return True
     return False

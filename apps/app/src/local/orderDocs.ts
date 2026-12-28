@@ -715,11 +715,7 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
       added.check_id = seatOrFirstCheck(order, added.seat);
       added.share_check_ids = [];
     }
-    if (replaces.discount != null) {
-      // #1838: carried as it was, with its own clock, so a later removal is still the newer one.
-      added.discount = replaces.discount;
-      added.changed_at = { ...added.changed_at, discount: replaces.changed_at?.discount ?? null };
-    }
+    if (replaces.discount != null) added.discount = replaces.discount;
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).
     const before = Date.parse(replaces.created_at);
@@ -1556,19 +1552,52 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   const line = findLine(order, lineId);
   requireChangeable(line);
   const changed = covered(order, put(order, input, actor, line));
-  // The manager's proof is for this line's id. #1838 (proposed, "nota-en-cortesia"): a new
-  // version that charges the same (only the note, allergy, seat or a free option changed) carries
-  // the discount as it was, and the server takes it as the replaced line's (`keepsPrice`, shared
-  // with `tamal_pos_core.discount_carry`); any other change would carry one nobody proved.
-  if (line.discount != null) {
-    const had = new Set((order.lines ?? []).map((each) => each.id));
-    const added = (changed.lines ?? []).filter((each) => !had.has(each.id));
-    // TODO: #1847 a note on a courtesy whose dish changed price on the menu since it was rung.
-    if (added.length !== 1 || added[0] === undefined || !keepsPrice(line, added[0])) {
-      throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
-    }
+  if (line.discount == null) return changed;
+  // The manager's proof is for this line's id: a new version would carry a discount nobody
+  // proved. #1838 (proposed, "nota-en-cortesia"): a change that charges the same (only the note,
+  // allergy, seat or a free option) is made on this very line, in place, under its clock
+  // `changed_at.note` (contract v0.198.0, `tamal_pos_core.kitchen_words`); any other change
+  // takes the discount off first.
+  const had = new Set((order.lines ?? []).map((each) => each.id));
+  const added = (changed.lines ?? []).filter((each) => !had.has(each.id));
+  // TODO: #1847 a note on a courtesy whose dish changed price on the menu since it was rung.
+  if (added.length !== 1 || added[0] === undefined || !keepsPrice(line, added[0])) {
+    throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
   }
-  return changed;
+  return covered(order, inPlace(order, line, added[0], actor));
+}
+
+/**
+ * #1838: the kitchen's words of `line` (an unsent line with a discount) become those of `next`,
+ * the version `put` made, on the same id: note, allergy, seat, options, and the check a seat
+ * picks in a split by seat. Its clock moves past the one it had; so does the check's, when the
+ * check changed.
+ */
+function inPlace(order: Order, line: OrderLine, next: OrderLine, actor: Actor): Order {
+  const at = later(line.changed_at?.note, instantOf(actor.now));
+  const moved =
+    next.check_id !== line.check_id ||
+    (next.share_check_ids ?? []).join() !== (line.share_check_ids ?? []).join();
+  const edited: OrderLine = {
+    ...line,
+    note: next.note ?? null,
+    allergy: next.allergy ?? null,
+    seat: next.seat ?? null,
+    modifiers: next.modifiers ?? [],
+    check_id: next.check_id,
+    share_check_ids: next.share_check_ids ?? [],
+    changed_at: {
+      ...line.changed_at,
+      check: moved ? later(line.changed_at?.check, at) : (line.changed_at?.check ?? null),
+      discount: line.changed_at?.discount ?? null,
+      note: at,
+    },
+  };
+  const result = saved(order, at, {
+    lines: (order.lines ?? []).map((each) => (each.id === line.id ? edited : each)),
+  });
+  if (order.split_mode === 'by_seat') refusePaidMoved(order, result, edited);
+  return result;
 }
 
 /** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */

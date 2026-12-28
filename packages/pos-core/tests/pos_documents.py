@@ -241,6 +241,11 @@ _LINE_CLOCK = {
     "share_check_ids": "check",
     "discount": "discount",
     "held": "hold",  # #1714
+    # #1838: the kitchen's words of an unsent line, changed in place
+    "note": "note",
+    "allergy": "note",
+    "seat": "note",
+    "modifiers": "note",
 }
 
 
@@ -478,6 +483,7 @@ OPS = (
     "line_discount",
     "order_discount",
     "hold",
+    "words",
     "move",
     "move",
     "pay",
@@ -591,6 +597,22 @@ def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p
         elif name == "hold" and some_line is not None and some_line.sent_at is None:
             # #1714: hold a dish nobody sent, or let it go ("En espera").
             changes = {"lines": with_line(doc, some_line.id, t=t, held=b % 2 == 0)}
+        elif name == "words" and some_line is not None and some_line.sent_at is None:
+            # #1838: the note, the seat and a free option of a dish nobody sent, in place.
+            free = p.LineModifier(
+                group_id=uid(5, 0), option_id=uid(5, 1 + b % 3), name="Sin cebolla", price_delta=0
+            )
+            changes = {
+                "lines": with_line(
+                    doc,
+                    some_line.id,
+                    t=t,
+                    note=("Con vela", None, "Sin sal")[a % 3],
+                    seat=(None, 1, 2)[b % 3],
+                    modifiers=[m for m in some_line.modifiers if m.price_delta != 0]
+                    + ([free] if a % 2 == 0 else []),
+                )
+            }
         elif name == "move" and some_line is not None:
             changes = {"lines": with_line(doc, some_line.id, t=t, check_id=some_check)}
         elif name == "pay":

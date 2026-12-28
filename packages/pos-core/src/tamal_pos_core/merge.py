@@ -30,7 +30,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Protocol
+from typing import Protocol, cast
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -43,6 +43,7 @@ from tamal_contracts.pos import (
     EqualPart,
     FiscalStatus,
     LineChangedAt,
+    LineModifier,
     Order,
     OrderChangedAt,
     OrderEvent,
@@ -90,6 +91,7 @@ from tamal_pos_core.identity import (
     signed_times,
     void_act,
 )
+from tamal_pos_core.kitchen_words import KITCHEN_FIELDS, kitchen_modifiers
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
@@ -367,6 +369,8 @@ _LINE_FACTS: Mapping[str, tuple[str, ...]] = {
     "check": ("check_id", "share_check_ids"),
     "discount": ("discount",),
     "hold": ("held",),  # #1714 "En espera"; it holds nothing once sent (`line_hold.on_hold`)
+    # #1838 (proposed): the kitchen's words, changed in place; the priced options stay as stored
+    "note": KITCHEN_FIELDS,
 }
 
 # "Open, then closed or cancelled." When one device closed (it was paid) and another cancelled
@@ -410,9 +414,16 @@ def _sent_round(old: OrderLine, new: OrderLine) -> UUID | None:
 
 def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
     values, clocks = _merge_facts(old, new, _LINE_FACTS)
+    if old.changed_at.note is None and new.changed_at.note is None:
+        # #1838: never changed in place, so the words are as created: the server's (a device
+        # that writes others with no clock breaks the contract)
+        values.update({field: getattr(old, field) for field in KITCHEN_FIELDS})
+    # #1838: a change in place never touches what the line charges (`kitchen_words`)
+    written = cast(list[LineModifier], values["modifiers"])
     return old.model_copy(  # what is not named here is what the line is: fixed
         update={
             **values,
+            "modifiers": kitchen_modifiers(old.modifiers, written),
             "changed_at": LineChangedAt(**clocks),
             "sent_at": _earliest(old.sent_at, new.sent_at),
             "round_id": _sent_round(old, new),

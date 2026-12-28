@@ -1,0 +1,224 @@
+"""#1838 (proposed, recommended default "nota-en-cortesia", waiter loop r55): a note on a courtesy.
+
+Don Chuy makes a birthday flan a courtesy with Marisol's PIN, then writes the kitchen's note "Con
+una vela". The manager's proof signs the flan's line id, so the tablet changes the note, the
+allergy marks, the seat and the free options of that very line, in place, under the clock
+`changed_at.note` (contract v0.198.0, `tamal_pos_core.kitchen_words`). The courtesy never moves to
+another id, so a removal, a void or a send on another tablet merges with the note like any two
+facts of one line, in any order of arrival. What the line charges never changes in place.
+"""
+
+from dataclasses import replace
+from uuid import UUID
+
+from pos_documents import (
+    CTX,
+    DEVICE0,
+    ITEMS,
+    MANAGER,
+    PROOF_KEYS,
+    STAFF,
+    WAITER,
+    at,
+    authorization,
+    line,
+    order,
+    pin_session,
+    void,
+)
+
+from tamal_contracts import pos as p
+from tamal_contracts.catalog import Allergen
+from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushOutcome
+from tamal_pos_core import merge_order
+from tamal_pos_core.context import MenuPrices
+
+DEVICE1 = UUID(int=21)
+CHECKED = replace(CTX, proof_keys=PROOF_KEYS, staff=STAFF, menu_item_ids=ITEMS)
+ONE = replace(CHECKED, device_id=DEVICE0, pin_sessions=[pin_session(1, WAITER)])
+"""The tablet that gave the courtesy: Ana's PIN session on it."""
+OTHER = replace(
+    CHECKED, device_id=DEVICE1, pin_sessions=[pin_session(2, WAITER, device_id=DEVICE1)]
+)
+"""Another tablet, where Ana opens the same table later."""
+EXTRAS, CINNAMON, ICE_CREAM = UUID(int=620), UUID(int=621), UUID(int=622)
+
+
+def option(option_id: UUID, delta: int) -> p.LineModifier:
+    return p.LineModifier(
+        group_id=EXTRAS, option_id=option_id, name=f"Opción {option_id.int}", price_delta=delta
+    )
+
+
+def flan() -> p.OrderLine:
+    """The flan (45 pesos), made a courtesy with Marisol's PIN for its own id."""
+    plain = line(1, 4500)
+    given = p.Discount(
+        kind=p.DiscountKind.courtesy,
+        reason_code="cumpleanos",
+        at=at(5),
+        by=WAITER,
+        authorized_by=MANAGER,
+    )
+    proof = authorization(MANAGER, "line_discount", plain.id, t=5, allowed=given)
+    return plain.model_copy(
+        update={
+            "discount": given.model_copy(update={"authorization_proof": proof}),
+            "changed_at": p.LineChangedAt(discount=at(5)),
+        }
+    )
+
+
+def words(target: p.OrderLine, t: float, **changes: object) -> p.OrderLine:
+    """The tablet's change in place at second `t`: the fields and the clock `changed_at.note`."""
+    clocks = target.changed_at.model_copy(update={"note": at(t)})
+    return target.model_copy(update={**changes, "changed_at": clocks})
+
+
+def run(*steps: tuple[p.Order, object]) -> tuple[p.Order, list[SyncFlag]]:
+    """Each push in turn; the stored order and the last push's flags."""
+    stored: p.Order | None = None
+    last: list[SyncFlag] = []
+    for document, ctx in steps:
+        merged = merge_order(stored, document, ctx)  # type: ignore[arg-type]
+        assert merged.result.outcome is not PushOutcome.rejected
+        assert merged.document is not None
+        stored, last = merged.document, merged.result.flags
+    assert stored is not None
+    return stored, last
+
+
+def test_the_birthday_note_is_saved_on_the_courtesy_line_with_no_flag() -> None:
+    first = flan()
+    noted = words(first, 10, note="Con una vela")
+    stored, flags = run((order([first]), ONE), (order([noted], t=10), ONE))
+    assert flags == []
+    assert [(x.id, x.note) for x in stored.lines] == [(first.id, "Con una vela")]
+    assert stored.lines[0].discount == first.discount
+    assert stored.totals.total == 0
+
+
+def test_note_allergy_seat_and_a_free_option_from_another_tablet_in_any_order() -> None:
+    first = flan()
+    changed = words(
+        first,
+        10,
+        note="Con una vela",
+        allergy=p.LineAllergy(allergens=[Allergen.milk]),
+        seat=2,
+        modifiers=[option(CINNAMON, 0)],
+    )
+    ab, flags = run((order([first]), ONE), (order([changed], t=10), OTHER))
+    assert flags == []
+    ba, _ = run((order([changed], t=10), OTHER), (order([first]), ONE))
+    for stored in (ab, ba):
+        (kept,) = stored.lines
+        assert (kept.note, kept.seat, kept.modifiers) == ("Con una vela", 2, [option(CINNAMON, 0)])
+        assert kept.allergy is not None and kept.allergy.allergens == [Allergen.milk]
+        assert kept.discount == first.discount
+    assert ab.lines == ba.lines and ab.totals == ba.totals
+
+
+def test_an_older_push_without_the_clock_never_takes_the_note_back() -> None:
+    first = flan()
+    noted = words(first, 10, note="Con una vela")
+    stored, _ = run((order([noted], t=10), ONE), (order([first]), OTHER))
+    assert stored.lines[0].note == "Con una vela"
+
+
+def test_a_courtesy_taken_off_while_another_tablet_wrote_the_note_ends_the_same() -> None:
+    """Rounds 1 and 4: the removal and the note are two facts of one line. Either order of
+    arrival, the courtesy is off, the note stays and nothing asks a person."""
+    first = flan()
+    taken = first.model_copy(
+        update={"discount": None, "changed_at": p.LineChangedAt(discount=at(8))}
+    )
+    removal = p.OrderEvent(
+        id=UUID(int=8800),
+        kind=p.OrderEventKind.discount_removed,
+        at=at(8),
+        by=WAITER,
+        device_id=DEVICE1,
+        data={"line_id": str(first.id), "kind": "courtesy", "reason_code": "cumpleanos"},
+    )
+    off = order([taken], events=[removal], t=8)
+    noted = order([words(first, 10, note="Con una vela")], t=10)
+    ab, _ = run((order([first]), ONE), (off, OTHER), (noted, ONE))
+    ba, _ = run((order([first]), ONE), (noted, ONE), (off, OTHER))
+    for stored in (ab, ba):
+        assert [(x.discount, x.note) for x in stored.lines] == [(None, "Con una vela")]
+        assert stored.totals.total == 4500
+    assert ab.flags == ba.flags
+
+
+def test_a_voided_courtesy_never_comes_back_free() -> None:
+    """Rounds 3 and 4: one tablet takes the flan off, the other writes its note. The void is set
+    once on the very line the note is on: the flan stays off, in either order."""
+    first = flan()
+    gone = order([first.model_copy(update={"void": void(8, by=MANAGER)})], t=8)
+    noted = order([words(first, 10, note="Con una vela")], t=10)
+    ab, _ = run((order([first]), ONE), (gone, OTHER), (noted, ONE))
+    ba, _ = run((order([first]), ONE), (noted, ONE), (gone, OTHER))
+    for stored in (ab, ba):
+        (kept,) = stored.lines
+        assert kept.void is not None
+        assert stored.totals.gross == 0
+    assert ab.lines == ba.lines
+
+
+def test_a_priced_option_changed_in_place_is_not_taken_and_is_flagged() -> None:
+    first = flan()
+    sneaky = words(first, 10, note="x", modifiers=[option(ICE_CREAM, 1500)])
+    stored, flags = run((order([first]), ONE), (order([sneaky], t=10), ONE))
+    assert stored.lines[0].modifiers == []
+    assert stored.lines[0].note == "x"
+    assert SyncFlag.totals_mismatch in flags
+    # and the free part of a change that also drops a priced option is taken, the priced kept
+    priced = first.model_copy(update={"modifiers": [option(ICE_CREAM, 1500)]})
+    dropped = words(priced, 10, modifiers=[option(CINNAMON, 0)])
+    kept, _ = run((order([priced]), ONE), (order([dropped], t=10), ONE))
+    assert kept.lines[0].modifiers == [option(ICE_CREAM, 1500), option(CINNAMON, 0)]
+
+
+def test_a_free_option_the_menu_charges_for_is_checked_against_the_menu() -> None:
+    """A modified tablet adds the ice cream in place as if it cost nothing."""
+    prices = MenuPrices(
+        price_on=lambda item, day: 4500,
+        option_deltas={CINNAMON: 0, ICE_CREAM: 1500},
+        option_groups={CINNAMON: EXTRAS, ICE_CREAM: EXTRAS},
+        item_groups={ITEMS[0]: [EXTRAS]},
+    )
+    ctx = replace(ONE, menu_prices=prices)
+    first = flan()
+    honest = words(first, 10, modifiers=[option(CINNAMON, 0)])
+    _, clean = run((order([first]), ctx), (order([honest], t=10), ctx))
+    assert SyncFlag.price_changed not in clean
+    free_ice = words(first, 10, modifiers=[option(ICE_CREAM, 0)])
+    _, flags = run((order([first]), ctx), (order([free_ice], t=10), ctx))
+    assert SyncFlag.price_changed in flags
+
+
+def test_a_note_written_after_the_dish_was_sent_asks_a_person() -> None:
+    first = flan()
+    sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
+    noted = order([words(first, 10, note="Con una vela")], t=10)
+    ab, _ = run((order([first]), ONE), (sent, OTHER), (noted, ONE))
+    ba, _ = run((order([first]), ONE), (noted, ONE), (sent, OTHER))
+    assert SyncFlag.sync_conflict in ab.flags
+    assert ab.flags == ba.flags
+    before = order([words(first, 6, note="Con una vela")], t=6)
+    clean, _ = run((order([first]), ONE), (before, ONE), (sent, OTHER))
+    assert SyncFlag.sync_conflict not in clean.flags
+
+
+def test_a_new_version_carrying_the_courtesy_still_needs_its_own_proof() -> None:
+    """An older or modified tablet replaces the line by a new one that carries the courtesy:
+    the proof is for the first line's id, so it is stored as sent and flagged (#169)."""
+    first = flan()
+    second = line(2, 4500, t=10).model_copy(
+        update={"replaces_line_id": first.id, "discount": first.discount, "note": "Con vela"}
+    )
+    stored, flags = run((order([first]), ONE), (order([first, second], t=10), ONE))
+    assert SyncFlag.identity_unverified in flags
+    assert {x.id for x in stored.lines} == {first.id, second.id}

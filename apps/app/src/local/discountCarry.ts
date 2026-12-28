@@ -1,15 +1,15 @@
 import type { OrderLine } from '@tamal/api-client';
 
 /**
- * #1838 (proposed, recommended default "nota-en-cortesia", waiter loop r55): whether a new version
- * of a line charges what the line it replaces charged, so a discount or courtesy on it may go
- * with the change. Only the kitchen's words and the line's place change: the note, the allergy
- * marks, the seat (and so its check), an option that costs nothing, "En espera". The same dish,
- * count or kilos, price, IVA and the options that cost something (same option, amount and times)
- * are the price; a line a manager allowed under the floor (`price_approval`) never keeps one,
- * since that proof is for the line's own id. The server reads the same rule
- * (`tamal_pos_core.discount_carry.keeps_price`); shared vectors in
- * `packages/api-contracts/vectors/discount_carry.json`.
+ * #1838 (proposed, recommended default "nota-en-cortesia", waiter loop r55): whether a changed
+ * version of a line charges what the line charged, so the change may be made in place on a line
+ * with a discount or courtesy (`replaceLine`, contract v0.198.0 `changed_at.note`). Only the
+ * kitchen's words and the line's place change: the note, the allergy marks, the seat (and so its
+ * check), an option that costs nothing. The same dish, count or kilos, price, IVA and the options
+ * that cost something (same option, amount and times) are the price; a line a manager allowed
+ * under the floor (`price_approval`) is left as before #1838 (take the discount off first). The
+ * server never takes a priced option changed in place (`tamal_pos_core.kitchen_words`). Cases in
+ * `discountCarry.vectors.json`.
  */
 export function keepsPrice(before: OrderLine, after: OrderLine): boolean {
   return (

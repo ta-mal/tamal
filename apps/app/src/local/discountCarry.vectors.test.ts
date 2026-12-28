@@ -4,9 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { keepsPrice } from './discountCarry';
 
 /**
- * #1838 "nota-en-cortesia" (waiter loop r55), read as on the server: both suites read the same
- * cases (`packages/api-contracts/vectors/discount_carry.json`, `test_discount_carry_1838.py`). A
- * new version of a line keeps its discount or courtesy only when it charges the same.
+ * #1838 "nota-en-cortesia" (waiter loop r55): a line with a discount or courtesy is changed in
+ * place only when the change charges the same (cases in `discountCarry.vectors.json`).
  */
 type ModRow = [number, number, number];
 interface Shape {
@@ -29,7 +28,7 @@ interface Case {
 }
 const V = JSON.parse(
   readFileSync(
-    new URL('../../../../packages/api-contracts/vectors/discount_carry.json', import.meta.url),
+    new URL('./discountCarry.vectors.json', import.meta.url),
     'utf-8',
   ),
 ) as { base: Shape; cases: Case[] };
@@ -77,7 +76,7 @@ function lineOf(n: number, shape: Shape): OrderLine {
   } as unknown as OrderLine;
 }
 
-describe('which change keeps a discount (#1838, shared vectors)', () => {
+describe('which change keeps a discount (#1838)', () => {
   for (const c of V.cases) {
     it(c.name, () => {
       const before = { ...V.base, ...c.before };
@@ -86,7 +85,7 @@ describe('which change keeps a discount (#1838, shared vectors)', () => {
     });
   }
 
-  it('reads an id in either case, as the server does', () => {
+  it('reads an id in either case', () => {
     const before = lineOf(1, { ...V.base, modifiers: [[52, 1500, 1]] });
     const upper = {
       ...before,
