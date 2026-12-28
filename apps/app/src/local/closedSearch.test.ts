@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { applySnapshot } from './apply';
-import { searchClosedChecks } from './closedSearch';
+import { searchClosedChecks, shownClosed } from './closedSearch';
 import { id, LOCATION_ID, order, snapshotOf } from './fixtures.testing';
 import { readClosedChecks } from './queries';
 
@@ -41,6 +41,22 @@ describe('readClosedChecks keeps 7 days (TM-1844)', () => {
     expect(found).toHaveLength(41);
     expect(found[0]?.id).toBe(id(600));
     expect(found.at(-1)?.id).toBe(id(700));
+  });
+});
+
+describe('shownClosed (TM-1844)', () => {
+  it('draws the newest 30 and counts the rest, searched or not', () => {
+    const many = Array.from({ length: 45 }, (_, i) => closed(800 + i, i));
+    const { shown, more } = shownClosed(many);
+    expect(shown).toHaveLength(30);
+    expect(shown[0]?.id).toBe(id(800));
+    expect(more).toBe(15);
+    expect(shownClosed(many.slice(0, 30)).more).toBe(0);
+  });
+  it('a one-digit search is a table or a total, never a folio', () => {
+    const bills = [closed(5, 1, { folio: 'A-0013' }), closed(6, 2, { folio: 'A-0007' })];
+    expect(searchClosedChecks(bills, '3', {}).map((o) => o.id)).toEqual([]);
+    expect(searchClosedChecks(bills, 'a-0013', {}).map((o) => o.id)).toEqual([id(5)]);
   });
 });
 

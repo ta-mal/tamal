@@ -275,7 +275,7 @@ order by y.order_id"""
 # (`tamal_pos_core.orders_of_business_day`). Read before `_PAYMENT_SHIFTS`, which then names the
 # closed shifts they were paid into. Indexed by `pos_order_day_id_idx` (tenant_id, location_id,
 # business_date, id; migration 20261209200000). Not capped, like `_SHIFT_ORDERS`: one location's
-# orders of one business day.
+# orders of one business day (TM-1844: of the 7 business days up to today, `_DAY_ORDERS` below).
 # #1576 (proposed, "propina-tuya"): the payouts of a waiter's card tips that name a payment of
 # the orders the snapshot sends (`tip_payout`, `covers_payment_ids`), whatever shift they were
 # paid in: without one paid in a shift that has closed since, a device would show her tips as

@@ -591,8 +591,10 @@ export const S = {
       closedChecksHint: 'Los últimos 7 días',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en los últimos 7 días.',
       closedChecksSearch: 'Buscar por mesa, mesero o total',
-      closedChecksMore: (shown: number, total: number) =>
-        `Se muestran las ${String(shown)} más recientes de ${String(total)}. Busca para ver las demás.`,
+      closedChecksMore: (shown: number, total: number, searching: boolean) =>
+        `Se muestran las ${String(shown)} más recientes de ${String(total)}. ${
+          searching ? 'Escribe más para acotar la búsqueda.' : 'Busca para ver las demás.'
+        }`,
       closedChecksNoMatch: 'Ninguna cuenta coincide con la búsqueda.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
       closedOnDay: (day: string, time: string) => `Cerrada el ${day} a las ${time}`,

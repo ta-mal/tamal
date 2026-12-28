@@ -46,6 +46,14 @@ function matchesToken(
     : total === typed.centavos;
 }
 
+/** How many bills Mesas draws at once, searched or not: the rest is reached by a narrower search. */
+export const CLOSED_SHOWN = 30;
+
+/** The bills to draw out of what was found, and how many were left out. */
+export function shownClosed(found: readonly Order[]): { shown: Order[]; more: number } {
+  return { shown: found.slice(0, CLOSED_SHOWN), more: Math.max(0, found.length - CLOSED_SHOWN) };
+}
+
 /**
  * TM-1844: the closed bills that match what a waiter typed, by table ("12", "mesa 3"), by the
  * name of the waiter who had it or the name given to the order, or by total ("$145.50", "145").

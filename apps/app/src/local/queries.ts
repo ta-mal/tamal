@@ -173,8 +173,8 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
  */
 export const CLOSED_CHECKS_DAYS = 7;
 
-/** The most closed checks the list holds: a week of a busy room, never an unbounded read. */
-const CLOSED_CHECKS_CAP = 1000;
+/** The most closed checks the list holds: a week of a very busy room (500 a day), never unbounded. */
+const CLOSED_CHECKS_CAP = 3500;
 
 /**
  * The closed checks of this location that closed within the last 7 days (before `nowMs`),

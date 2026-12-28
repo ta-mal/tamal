@@ -1,6 +1,6 @@
 import { hasPermission, type Order } from '@tamal/api-client';
 import { useId, useMemo, useState } from 'react';
-import { searchClosedChecks } from '../../../local/closedSearch';
+import { searchClosedChecks, shownClosed } from '../../../local/closedSearch';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -11,9 +11,6 @@ import { messageOf, type OrderTarget, printFailureText } from '../useOrderAction
 
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-
-/** How many bills the list draws with no search: the newest, as before the week (#727). */
-const CLOSED_SHOWN = 30;
 
 /** "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one. */
 function closedText(iso: string | null | undefined): string {
@@ -44,9 +41,9 @@ export function ClosedChecks({
   // TM-1844: a week of bills, found by table, waiter or total.
   const [query, setQuery] = useState('');
   const found = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
-  // The week is searched whole, but Mesas draws only the newest few until a search narrows it.
+  // The week is searched whole, but Mesas draws only the newest few, searched or not.
   const searching = query.trim() !== '';
-  const checks = searching ? found : found.slice(0, CLOSED_SHOWN);
+  const { shown: checks, more } = shownClosed(found);
   const heading = useId();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -130,9 +127,9 @@ export function ClosedChecks({
               {note.text}
             </p>
           )}
-          {!searching && found.length > checks.length && (
+          {more > 0 && (
             <p className="pos-field-hint" data-testid="closed-more">
-              {S.pos.floor.closedChecksMore(checks.length, found.length)}
+              {S.pos.floor.closedChecksMore(checks.length, found.length, searching)}
             </p>
           )}
           <ul className="pos-card-list" data-testid="closed-checks">
