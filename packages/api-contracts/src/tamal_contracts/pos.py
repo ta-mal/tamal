@@ -695,6 +695,18 @@ class OrderEventKind(StrEnum):
     # like any event (union by id); the order is fired from the earliest one, and nothing holds it
     # again.
     kitchen_fired = "kitchen_fired"
+    # Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio", waiter loop r46):
+    # "Corregir cambio" on a cash payment: the change the guest really got. `data` is
+    # `ChangeFixData`. The payment is never rewritten: the correction is its own fact, added by
+    # id. Per payment the one that counts is the latest by (`at`, id) of those that count
+    # (`tamal_pos_core.change_fix`); it moves the payment's drawer by the payment's `change` less
+    # `data.change_given`, and the corte lists it ("Cambio corregido"). With no `authorized_by`
+    # its `by` must be the person who took the payment, holding `pos.cash_movement`, and the
+    # server must not hold the payment's shift closed when the correction first arrives (the
+    # server's clock, never the tablet's); otherwise an `authorized_by` holding `pos.reopen`
+    # (a manager's PIN, proven like any event's, section 5.7). One that fails is stored, marked
+    # `unproven`, counts in no drawer and flags the order `permission_missing`; never refused.
+    change_corrected = "change_corrected"
 
 
 REMAKE_REASONS = ("cliente", "mal_hecho", "accidente")
@@ -746,6 +758,26 @@ class DishRefundData(Model):
     )
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
+
+
+class ChangeFixData(Model):
+    """Since v0.203.0 (#1810, proposed): the `data` of a `change_corrected` event."""
+
+    payment_id: UUID = Field(description="The order's cash payment whose change is corrected.")
+    shift_id: UUID = Field(
+        description="The drawer the change came out of: the payment's own `shift_id`. A "
+        "correction naming another shift counts in no drawer (#1772's rule)."
+    )
+    change_given: NonNegativeCents = Field(
+        description="The change the guest really got. The drawer holds the payment's `change` "
+        "(0 when none) less this more than the payment says: $55.00 due and $5.00 given is "
+        "$50.00 more in the drawer; $65.00 given is $10.00 less."
+    )
+    cycle: CountOrZero = Field(
+        description="The order's `reopen_count` when it was made; a manager's proof signs it "
+        "(`tamal_contracts.pin.change_fix_authorization_message`, with the payment, the shift "
+        "and `change_given`)."
     )
 
 
@@ -1577,7 +1609,7 @@ class CourtesyItem(Model):
     folio: str
     table_label: Text | None = Field(
         default=None,
-        description="Since v0.207.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
+        description="Since v0.209.0 (#1800, proposed): the order's `table_label` (Mesa 4), "
         "or none.",
     )
     line_id: UUID
@@ -1596,7 +1628,7 @@ class CourtesyItem(Model):
 
 
 class DiscountItem(Model):
-    """One discount of a shift's sales that is not a dish's courtesy (since v0.207.0, #1800,
+    """One discount of a shift's sales that is not a dish's courtesy (since v0.209.0, #1800,
     proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
     a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
     the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
@@ -1629,7 +1661,7 @@ class DiscountItem(Model):
 
 
 class ReasonTotal(Model):
-    """Since v0.207.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
+    """Since v0.209.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
     shift's sales gave, and what they took off, every one counted, listed or not."""
 
     reason_code: Code
@@ -1689,6 +1721,33 @@ class DishRefund(Model):
         "allowed it, or its `authorized_by` lacked `pos.void` (or its person had no PIN "
         "session). The money still left the drawer; `authorized_by` is what the device said, "
         'not a proven manager. Printed "revisar", for a manager.',
+    )
+
+
+class ChangeFix(Model):
+    """Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+    payment in this drawer, printed under "Cambio corregido"."""
+
+    order_id: UUID
+    folio: str
+    event_id: UUID = Field(description="The `change_corrected` event.")
+    payment_id: UUID
+    change: NonNegativeCents = Field(description="The payment's `change` (0 when none).")
+    change_given: NonNegativeCents = Field(description="`ChangeFixData.change_given`.")
+    difference: Cents = Field(
+        description="`change` - `change_given`: what it adds to `expected_cash` (below 0: the "
+        "guest got more change than the payment says). 0 when it does not count."
+    )
+    by: UUID = Field(description="Who recorded it. Named in `staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None, description="The manager whose PIN allowed it. Named in `staff_names`."
+    )
+    at: AwareDatetime
+    counted: bool = Field(
+        default=True,
+        description="False: the server marked it `unproven` (a cashier's after the server held "
+        "the shift closed, someone else's without a manager's PIN, or a person it could not "
+        'prove): it is in no `expected_cash`. Printed "No cuenta", for a manager.',
     )
 
 
@@ -1874,25 +1933,25 @@ class ShiftReport(Model):
     discount_items: list[DiscountItem] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.207.0 (#1800, proposed): each discount of this shift's closed "
+        description="Since v0.209.0 (#1800, proposed): each discount of this shift's closed "
         "tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; "
         "the whole bill's first). At most 50: the biggest `amount` first, then the earliest, "
         "listed in `at` order; `discount_items_omitted` counts the rest.",
     )
     discount_items_omitted: Omitted = Field(
         default=0,
-        description="Since v0.207.0 (#1800): how many discounts beyond the 50 listed are left "
+        description="Since v0.209.0 (#1800): how many discounts beyond the 50 listed are left "
         "out of `discount_items`.",
     )
     discount_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.207.0 (#1800, proposed): every row of `discount_items`, listed "
+        description="Since v0.209.0 (#1800, proposed): every row of `discount_items`, listed "
         "or not, summed by reason, the biggest first (then the code). With `courtesies` they "
         "add up to `discounts`.",
     )
     courtesy_reasons: list[ReasonTotal] = Field(
         default=[],
-        description="Since v0.207.0 (#1800, proposed): every courtesy that `courtesies` "
+        description="Since v0.209.0 (#1800, proposed): every courtesy that `courtesies` "
         "counts, listed or not, summed by reason, the biggest first (then the code). They add "
         "up to `courtesies`.",
     )
@@ -2025,6 +2084,25 @@ class ShiftReport(Model):
     dish_refund_items_omitted: Omitted = Field(
         default=0,
         description="Since v0.151.0 (#1679): how many refunds beyond the 50 listed are left out.",
+    )
+    change_fixed: Cents = Field(
+        default=0,
+        description='Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio"): '
+        "what the counted change corrections of this drawer's cash payments add to "
+        "`expected_cash` (the sum of their `difference`; below 0 when guests got more change "
+        'than the payments say). Printed "Cambio corregido".',
+    )
+    change_fix_items: list[ChangeFix] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.203.0 (#1810): per cash payment of this drawer, the correction "
+        "that counts, and every one the server marked (`counted` false), by `at` (then the "
+        "event's id). At most 50: the marked ones first, then the biggest `difference` either "
+        "way; `change_fix_items_omitted` counts the rest.",
+    )
+    change_fix_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.",
     )
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]

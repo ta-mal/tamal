@@ -63,6 +63,7 @@ from tamal_contracts.pos import (
     AfterCloseKind,
     CashMovement,
     CashMovementKind,
+    ChangeFix,
     CourtesyItem,
     DiscountItem,
     DiscountKind,
@@ -86,6 +87,7 @@ from tamal_contracts.pos import (
     TipPaidReversed,
     VoidItem,
 )
+from tamal_pos_core.change_fix import change_fix_rows
 from tamal_pos_core.corte_detail import people_of, remake_items, reversed_payments, void_items
 from tamal_pos_core.corte_discounts import discount_items, reason_totals
 from tamal_pos_core.dish_refund import tip_refunded_at
@@ -476,6 +478,12 @@ def shift_report(
         refunds, [(not (r.over or r.unverified), -(r.amount + r.tip)) for r in refunds]
     )
     people |= {r.authorized_by for r in refunds_kept if r.authorized_by is not None}
+    # #1810 (proposed, "corregir-cambio"): the change corrections of this drawer's cash payments;
+    # a marked one first, so the cap never leaves out the one a manager must check
+    fixes = change_fix_rows(ours, in_money)
+    fixes_kept = _kept(fixes, [(f.counted, -abs(f.difference)) for f in fixes])
+    people |= {f.by for f in fixes_kept}
+    people |= {f.authorized_by for f in fixes_kept if f.authorized_by is not None}
     unearned_kept = _kept(unearned, [-r.tip for r in unearned])
     people |= {r.staff_id for r in unearned_kept}
     courtesies = _courtesies(closed)
@@ -549,6 +557,9 @@ def shift_report(
         dish_refund_tips=capped(r.tip for r in refunds),
         dish_refund_items=refunds_kept,
         dish_refund_items_omitted=_omitted(refunds),
+        change_fixed=max(-MAX_CENTS, min(MAX_CENTS, sum(f.difference for f in fixes))),
+        change_fix_items=fixes_kept,
+        change_fix_items_omitted=_omitted(fixes),
         by_method=by_method,
         cash_movements=movements,
         safe_drops=drops,
@@ -767,6 +778,7 @@ def _kept[
         ReversedPayment,
         DishRefund,
         DiscountItem,
+        ChangeFix,
     )
 ](rows: list[R], ranks: Sequence[Any]) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
@@ -790,7 +802,8 @@ def _omitted(
     | list[RemakeItem]
     | list[ReversedPayment]
     | list[DishRefund]
-    | list[DiscountItem],
+    | list[DiscountItem]
+    | list[ChangeFix],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

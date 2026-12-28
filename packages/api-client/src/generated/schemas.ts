@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.207.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.209.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -386,6 +386,31 @@ export interface CategoryAmount {
   amount: Centavos;
   category_id: string;
   name: string;
+}
+
+/**
+ * Since v0.203.0 (#1810, proposed, "corregir-cambio"): a "Corregir cambio" of a cash
+ * payment in this drawer, printed under "Cambio corregido".
+ */
+export interface ChangeFix {
+  at: string;
+  /** The manager whose PIN allowed it. Named in `staff_names`. */
+  authorized_by?: string | null;
+  /** Who recorded it. Named in `staff_names`. */
+  by: string;
+  /** The payment's `change` (0 when none). */
+  change: Centavos;
+  /** `ChangeFixData.change_given`. */
+  change_given: Centavos;
+  /** False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed "No cuenta", for a manager. */
+  counted?: boolean;
+  /** `change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count. */
+  difference: Centavos;
+  /** The `change_corrected` event. */
+  event_id: string;
+  folio: string;
+  order_id: string;
+  payment_id: string;
 }
 
 export interface ChangesArea {
@@ -881,7 +906,7 @@ export interface CourtesyItem {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
-  /** Since v0.207.0 (#1800, proposed): the order's `table_label` (Mesa 4), or none. */
+  /** Since v0.209.0 (#1800, proposed): the order's `table_label` (Mesa 4), or none. */
   table_label?: string | null;
 }
 
@@ -1042,7 +1067,7 @@ export interface Discount {
 }
 
 /**
- * One discount of a shift's sales that is not a dish's courtesy (since v0.207.0, #1800,
+ * One discount of a shift's sales that is not a dish's courtesy (since v0.209.0, #1800,
  * proposed, recommended default "descuentos-en-corte"): a percent or amount off a live line of
  * a closed ticket, or the discount of the whole bill ("Descuento a la cuenta"), with the bill,
  * the reason, who gave it, who allowed it and when. `amount` is what it took off: a line's, its
@@ -2455,7 +2480,8 @@ export type OrderEventKind =
   | 'line_remade'
   | 'kitchen_recalled'
   | 'dish_refunded'
-  | 'kitchen_fired';
+  | 'kitchen_fired'
+  | 'change_corrected';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -3863,7 +3889,7 @@ export interface QuickCountCreate {
 }
 
 /**
- * Since v0.207.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
+ * Since v0.209.0 (#1800, proposed): how many discounts (or courtesies) of one reason a
  * shift's sales gave, and what they took off, every one counted, listed or not.
  */
 export interface ReasonTotal {
@@ -4209,6 +4235,18 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
+  /**
+   * Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.
+   * @maxItems 50
+   */
+  change_fix_items?: ChangeFix[];
+  /**
+   * Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.
+   * @minimum 0
+   */
+  change_fix_items_omitted?: number;
+  /** Since v0.203.0 (#1810, proposed, recommended default "corregir-cambio"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed "Cambio corregido". */
+  change_fixed?: Centavos;
   /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */
@@ -4223,20 +4261,20 @@ export interface ShiftReport {
    * @minimum 0
    */
   courtesy_items_omitted?: number;
-  /** Since v0.207.0 (#1800, proposed): every courtesy that `courtesies` counts, listed or not, summed by reason, the biggest first (then the code). They add up to `courtesies`. */
+  /** Since v0.209.0 (#1800, proposed): every courtesy that `courtesies` counts, listed or not, summed by reason, the biggest first (then the code). They add up to `courtesies`. */
   courtesy_reasons?: ReasonTotal[];
   difference?: Centavos | null;
   /**
-   * Since v0.207.0 (#1800, proposed): each discount of this shift's closed tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; the whole bill's first). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `discount_items_omitted` counts the rest.
+   * Since v0.209.0 (#1800, proposed): each discount of this shift's closed tickets that is not a dish's courtesy, by `at` (then the order's id, then the line's; the whole bill's first). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `discount_items_omitted` counts the rest.
    * @maxItems 50
    */
   discount_items?: DiscountItem[];
   /**
-   * Since v0.207.0 (#1800): how many discounts beyond the 50 listed are left out of `discount_items`.
+   * Since v0.209.0 (#1800): how many discounts beyond the 50 listed are left out of `discount_items`.
    * @minimum 0
    */
   discount_items_omitted?: number;
-  /** Since v0.207.0 (#1800, proposed): every row of `discount_items`, listed or not, summed by reason, the biggest first (then the code). With `courtesies` they add up to `discounts`. */
+  /** Since v0.209.0 (#1800, proposed): every row of `discount_items`, listed or not, summed by reason, the biggest first (then the code). With `courtesies` they add up to `discounts`. */
   discount_reasons?: ReasonTotal[];
   /** Centavos, >= 0. */
   discounts: Centavos;

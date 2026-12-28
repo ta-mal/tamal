@@ -397,6 +397,22 @@
   padding: 0 14px 10px;
   color: var(--muted-foreground);
 }
+/* #1810: under the reason "Cambio", the hint to "Corregir cambio" and the sales to pick from */
+.cash-change-hint {
+  display: grid;
+  gap: 8px;
+}
+.cash-sales {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cash-sales .btn {
+  width: 100%;
+  justify-content: flex-start;
+}
 .cash-ticket {
   margin: 0;
   padding: 16px;

@@ -283,6 +283,13 @@ export const paper = {
     refunds: 'Devoluciones',
     refundTip: 'Propina devuelta',
     refundReview: 'revisar',
+    // DECISION (proposed, recommended default "corregir-cambio", 2026-12-27, #1810): the change a
+    // cashier says she really gave on a cash sale, one line each, with what it moved in the drawer
+    changeFixed: 'Cambio corregido',
+    changeFixLine: (who: string, time: string, change: string, given: string) =>
+      `${who} ${time} · cambio ${change}, dio ${given}`,
+    changeFixAuthorized: (name: string) => `autorizó ${name}`,
+    changeFixNotCounted: 'No cuenta: falta el PIN de un gerente',
     strays: 'PAGOS SIN TURNO DE ESTA SUCURSAL',
     strayTip: 'Propina',
     omitted: (count: number) => `Y ${count} más sin listar`,

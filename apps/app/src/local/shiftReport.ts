@@ -16,6 +16,7 @@ import { cappedSum, courtesyUnitsOf, discountAmount, negateCentavos } from '@tam
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { changeFixedSum, changeFixRows, keptChangeFixes } from './changeFix';
 import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { discountItems, reasonTotals } from './corteDiscounts';
 import { withKeptOrders } from './corteKept';
@@ -190,6 +191,14 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       BigInt(r.tip),
   );
   for (const r of refundsKept) if (r.authorized_by != null) people.add(r.authorized_by);
+  // #1810 (proposed, "corregir-cambio"): the change corrections of this drawer's cash payments;
+  // a marked one first, so the cap never leaves out the one a manager must check
+  const fixes = changeFixRows(ours, inMoney);
+  const fixesKept = keptChangeFixes(fixes);
+  for (const f of fixesKept) {
+    people.add(f.by);
+    if (f.authorized_by != null) people.add(f.authorized_by);
+  }
   const courtesies = courtesyItems(closed);
   for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
@@ -267,6 +276,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     dish_refund_tips: cappedSum(refunds.map((r) => r.tip)),
     dish_refund_items: refundsKept,
     dish_refund_items_omitted: refunds.length - refundsKept.length,
+    change_fixed: cappedSum([changeFixedSum(fixes) as Centavos]),
+    change_fix_items: fixesKept,
+    change_fix_items_omitted: fixes.length - fixesKept.length,
     by_method: byMethod,
     cash_movements: movements,
     safe_drops: drops,
