@@ -1,12 +1,19 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.225.0** (`API_VERSION` 0.225.0; v0.225.0, 2026-12-28, #1837, proposed,
+Date: 2026-12-02. Status: **proposed, v0.245.0** (`API_VERSION` 0.245.0; v0.245.0, 2026-12-28, #1837, proposed,
 recommended default "ultima-llamada": `PUT /v1/pos/kitchen`, `PosSnapshot.kitchen`, `PullChanges.kitchen`,
 `SyncFlag.kitchen_closed_sent`, `OrderEventKind.kitchen_closed_allowed` (after #1775's `table_allergy`), shared vectors
-`vectors/kitchen_state.json`, section 5.15; migration `20261229040000_pos_kitchen_close.sql`, minimum app 0.45.0; 0.222.0
-(#1775) is on main and open PRs claim versions up to 0.222.0, migrations up to `20261229010000` and minimum apps up to
-0.42.0, so this takes 0.225.0, with room left for PRs bumping at the same time (it was 0.195.0, then 0.207.0, 0.213.0 and
-0.222.0); v0.222.0, 2026-12-27, #1775, proposed, recommended
+`vectors/kitchen_state.json`, section 5.15; migration `20261229200000_pos_kitchen_close.sql` (after #1830's, whose
+`app.pos_push_context` it carries), minimum app 0.54.0; 0.223.0 (#1830) is on main and open PRs claim versions up to
+0.241.0, migrations up to `20261229160000` and minimum apps up to 0.50.0, so this takes 0.245.0, with room left for PRs
+bumping at the same time (it was 0.195.0, then 0.207.0, 0.213.0, 0.222.0 and 0.225.0);
+v0.223.0, 2026-12-28, #1830, proposed, recommended
+default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
+stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
+flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
+held; migration `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.211.0 is on main and
+open PRs claim up to 0.222.0 (#1885, #1858, #1783, #1848, #1841, #1861, #1782, #1833 and #1846 among them), so this takes 0.223.0;
+v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
 `change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
 together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
@@ -1870,6 +1877,26 @@ The details:
    it: a carry of a take-off stamped more than the clock tolerance after the fold or the carry
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
+
+2g. **A joined table stays taken** (v0.223.0, proposed, recommended default, #1830, waiter loop
+   r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
+   but the table is still occupied while the bill that took it in is open: the tablets show it
+   "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
+   joined bill held in `data.from_table_ids` (its own table first, then those it had taken in;
+   canonical ids; an older join has none, and a tablet reads the joined bill's table when it still
+   holds it). When a push brings an order that is open, on such a table (as the server holds the
+   joins: `PushContext.joined_tables`, from `app.pos_push_context` rows of kind `joined_table`:
+   the table, the holding bill and the joined bill's `cancelled_at`, the earliest when two
+   bills took one table; the holding bill is the open one a chain of joins ends at, at most 20
+   joins), not the holding bill, not itself joined away, and opened after the join (or up to the
+   clock tolerance before it: two tablets' clocks are compared), the server stores it as sent
+   and flags it `sync_conflict` (`tamal_pos_core.joined_table`), never refusing it: a tablet that
+   had not heard of the join seated a party on a table somebody holds, and a manager merges or
+   moves the order (the tile says "Mesa unida a Mesa 5 · revisar"). It is worked out again each
+   time that order is pushed, so it goes at its next push after it is joined, moved, closed or
+   cancelled, or after the holding bill closes. An order opened well before the join (two
+   tablets at once) is not flagged. No field changes; migration
+   `20261229050000_pos_push_context_joined_tables.sql`; minimum app unchanged.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
@@ -3984,7 +4011,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 The kitchen's last call and its close (v0.225.0, #1837, proposed, recommended default "ultima-llamada")
+### 5.15 The kitchen's last call and its close (v0.245.0, #1837, proposed, recommended default "ultima-llamada")
 
 Stopping the kitchen at closing was "Agotar" dish by dish (about 78 taps for the demo menu) and the
 floor was never told. Now the kitchen of a location has one state, `KitchenState`: `open`,
@@ -4037,7 +4064,7 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   never read: a dish sent offline before the close that arrives after it is stored and flagged. An
   allowance the server cannot prove, with no `authorized_by`, or whose `authorized_by` lacks
   `pos.sold_out` as it arrives, is stored and marked `unproven`, and lets nothing through.
-- **Minimum app 0.45.0.** An older tablet neither shows the last call nor asks the PIN, so its
+- **Minimum app 0.54.0.** An older tablet neither shows the last call nor asks the PIN, so its
   waiters would keep sending after the close (every such dish flagged); it is asked to update.
 
 Not in this version: a closing time on the location ("La cocina cierra a las 11:00 p. m.") that

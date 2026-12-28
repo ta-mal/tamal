@@ -1,4 +1,4 @@
-"""#1837 (contract v0.225.0, proposed, "ultima-llamada"): the kitchen's last call and its close.
+"""#1837 (contract v0.245.0, proposed, "ultima-llamada"): the kitchen's last call and its close.
 
 One mark of the location's kitchen with its own clock: the latest stands in any order of arrival
 (`tamal_pos_core.kitchen`, the database's rule too). What holds now is read from it with the

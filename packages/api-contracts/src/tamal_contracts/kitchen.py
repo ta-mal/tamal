@@ -1,4 +1,4 @@
-"""#1837 (proposed, v0.225.0, recommended default "ultima-llamada"): the kitchen's last call and
+"""#1837 (proposed, v0.245.0, recommended default "ultima-llamada"): the kitchen's last call and
 its close, for the whole location (docs/tamal/03-api-contract.md section 5.15).
 
 Before, stopping the kitchen at closing meant "Agotar" one dish at a time (2 taps each, about 78

@@ -1,4 +1,4 @@
-"""#1837 (contract v0.225.0, proposed, recommended default "ultima-llamada"): the kitchen's last
+"""#1837 (contract v0.245.0, proposed, recommended default "ultima-llamada"): the kitchen's last
 call and its close on the mock, as on the real API.
 
 - `PUT /v1/pos/kitchen` by a person who holds `pos.sold_out` (a manager's proof, or the cook's own

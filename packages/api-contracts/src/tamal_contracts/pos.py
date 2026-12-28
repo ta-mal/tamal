@@ -725,7 +725,7 @@ class OrderEventKind(StrEnum):
     # only adds caution), and nothing takes one off. Joining a bill into another carries its marks
     # onto the one that stays (a new event naming the same allergens and words).
     table_allergy = "table_allergy"
-    # Since v0.225.0 (#1837, proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
+    # Since v0.245.0 (#1837, proposed, "ultima-llamada"): "Enviar" of dishes for a kitchen station
     # while the kitchen is closed, allowed by a manager's PIN. `data` is `{line_ids, cycle}`: the
     # lines it lets through (each id in its canonical form) and the order's `reopen_count`; the
     # manager's PIN proof signs both (`pin.kitchen_allowed_authorization_message`, section 5.15;
@@ -943,7 +943,7 @@ class SyncFlag(StrEnum):
     # dish that comes back does not clear it) and holds nothing. Shown to the kitchen (Cocina)
     # and managers, never to the waiter.
     sold_out_sent = "sold_out_sent"
-    # Since v0.225.0 (#1837, proposed, "ultima-llamada"): a line that goes to a kitchen station
+    # Since v0.245.0 (#1837, proposed, "ultima-llamada"): a line that goes to a kitchen station
     # (its own station or a part's is not a bar; no station counts as kitchen) reached the
     # kitchen, as the server first learned it was sent, while the location's kitchen was closed
     # by the server's own clock (`tamal_pos_core.kitchen`), and no counted

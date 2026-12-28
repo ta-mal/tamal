@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
 import { heldDestination, noteWhere } from '../pin/resume';
-import { destinationsFor, landingFor, posOnly } from '../modules/access';
+import { destinationsFor, landingFor, posOnly, withoutTokenPlaces } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
-import { PinAgain, type StaffTokens } from '../pin/pinSession';
+import { ClockRefused, measuredClockGap, PinAgain, type StaffTokens } from '../pin/pinSession';
+import { lockAfterPinAgain } from '../pin/clockNote';
+import { serverClockMoves } from '../local/serverClock';
+import { ClockNote } from '../shell/ClockNote';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
 import { ConnectionNote } from '../shell/ConnectionNote';
@@ -30,7 +33,8 @@ interface Props {
   verifierKeyB64: string;
   tokens: StaffTokens;
   api: ApiClient;
-  onLock: (notice: string | null) => void;
+  /** `keepPlace`: the same person's PIN returns to the screen that was open (as an idle lock). */
+  onLock: (notice: string | null, keepPlace?: boolean) => void;
   /** A device-token answer said the tablet is no longer paired. */
   onDeviceError: (error: unknown) => boolean;
 }
@@ -58,7 +62,8 @@ function EmptyNote({ state }: { state: EmptyState }) {
  * use. What the navigation shows comes from `GET /v1/me` (a PIN session holds less than the
  * role); until it answers, only the POS, from what the tablet knows. It also keeps the PIN
  * session's back-office token alive (asking again when it runs out) and locks with "Escribe tu
- * PIN de nuevo." when the server says the session is over.
+ * PIN de nuevo." when the server says the session is over. #1798: a first token refused because
+ * the tablet's clock is off does not lock; the person keeps selling (see `ClockRefused`).
  */
 export function HomeScreen({
   paired,
@@ -75,6 +80,13 @@ export function HomeScreen({
   const [held, setHeld] = useState<readonly Permission[] | null>(null);
   /** The last ask for the places got an answer that was not the places (403, 500). */
   const [failed, setFailed] = useState(false);
+  /**
+   * #1798: the server refused this session's first token and the tablet's clock explains it (the
+   * server's clock less the tablet's); null otherwise. The person keeps selling; the places that
+   * need the token wait, and a note says how to fix the clock.
+   */
+  const [clockOff, setClockOff] = useState<number | null>(null);
+  const waitingOnClock = useRef(false);
 
   useEffect(() => {
     let stopped = false;
@@ -90,13 +102,26 @@ export function HomeScreen({
           me = await api.call('getMe');
         }
         if (!stopped) {
+          waitingOnClock.current = false;
+          setClockOff(null);
           setHeld(me.permissions);
           setFailed(false);
         }
       } catch (error) {
         if (stopped) return;
-        if (error instanceof PinAgain) onLock(error.messageEs);
-        else if (isApiError(error) && error.code === 'session_expired') onLock(error.messageEs);
+        if (error instanceof ClockRefused) {
+          waitingOnClock.current = true;
+          setClockOff(error.offsetMs);
+        } else if (error instanceof PinAgain) {
+          // #1798: once the clock is right, the session it stamped wrong will never get its
+          // token: the same person's PIN, once, takes them back to where they were
+          const how = lockAfterPinAgain(
+            waitingOnClock.current,
+            measuredClockGap(),
+            error.messageEs,
+          );
+          onLock(how.notice, how.keepPlace);
+        } else if (isApiError(error) && error.code === 'session_expired') onLock(error.messageEs);
         else if (!onDeviceError(error)) {
           // No places came back (403, 500, a timeout). With no connection the text is still the
           // waiting one; once online, this one says the ask failed and is repeated.
@@ -106,9 +131,15 @@ export function HomeScreen({
     }
     void check();
     const t = window.setInterval(() => void check(), CHECK_EVERY_MS);
+    // #1798: the tablet's clock moved (a sync answer measured it again): a token waiting on it
+    // is asked for at once, not at the next minute
+    const unsubscribe = serverClockMoves.subscribe(() => {
+      if (waitingOnClock.current) void check();
+    });
     return () => {
       stopped = true;
       window.clearInterval(t);
+      unsubscribe();
     };
   }, [api, tokens, onLock, onDeviceError]);
 
@@ -120,10 +151,11 @@ export function HomeScreen({
     [onDeviceError],
   );
   const conn = useConnectivity();
-  const destinations = useMemo(
-    () => destinationsFor(held ?? posOnly(person.permissions)),
-    [held, person.permissions],
-  );
+  const destinations = useMemo(() => {
+    const all = destinationsFor(held ?? posOnly(person.permissions));
+    // #1798: no token while the clock is off: Ventas de hoy waits for it
+    return clockOff === null ? all : withoutTokenPlaces(all);
+  }, [held, person.permissions, clockOff]);
   // D27: after an idle lock the same person's PIN returns to the place they had open.
   const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
   // TM-1441: a cook with no earlier place lands on Cocina, not on the first stock screen.
@@ -240,6 +272,7 @@ export function HomeScreen({
           <SyncNote />
         </div>
       </header>
+      <ClockNote offsetMs={clockOff} />
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.
         <EmptyNote
@@ -247,7 +280,9 @@ export function HomeScreen({
         />
       ) : (
         <PosContext.Provider value={pos}>
-          <TabletErpContext.Provider value={erp}>
+          {/* #1798: nothing reads through a token that will not come while the clock is off
+              (Caja's "Hoy trabajan" stays hidden) */}
+          <TabletErpContext.Provider value={clockOff === null ? erp : null}>
             <ModuleView
               destination={current}
               headingLevel={2}

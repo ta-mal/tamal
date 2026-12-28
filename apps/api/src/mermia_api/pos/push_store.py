@@ -116,6 +116,9 @@ class Known:
     sold_out_ends: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1728: of those, the ones whose mark "Por hoy" ends by itself, with the instant
     (`PushContext.sold_out_ends`)."""
+    joined_tables: dict[UUID, tuple[UUID, dt.datetime]] = field(default_factory=dict)
+    """TM-1830: each table of the location another open bill took in, with that bill's id and the
+    instant of the join (`PushContext.joined_tables`)."""
     kitchen: kitchen_reads.Standing | None = None
     """#1837: the location's kitchen mark that stands, with when it ends; None: open."""
     station_kinds: dict[UUID, StationKind] = field(default_factory=dict)
@@ -485,6 +488,7 @@ def load_known(
         "former_staff": {},  # #1485: deactivated, with their POS role
         "sold_out": {},  # #1626: agotado at the location, with the instant of the mark
         "sold_out_until": {},  # #1728: when a mark "Por hoy" of those ends by itself
+        "joined_table": {},  # TM-1830: `<holding bill> <instant of the join>` by table
         "kitchen": {},  # #1837: the location's kitchen mark, as JSON
         "station": {},  # #1837: each station of the location, with its kind
     }
@@ -523,6 +527,12 @@ def load_known(
             for k, v in found["sold_out"].items()
         },
         sold_out_ends={k: dt.datetime.fromisoformat(v) for k, v in found["sold_out_until"].items()},
+        joined_tables={
+            k: (UUID(holder), dt.datetime.fromisoformat(since))
+            for k, (holder, since) in (
+                (table, value.split(" ", 1)) for table, value in found["joined_table"].items()
+            )
+        },
         kitchen=kitchen_reads.from_context(found["kitchen"]),
         station_kinds=kitchen_reads.station_kinds(found["station"]),
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},

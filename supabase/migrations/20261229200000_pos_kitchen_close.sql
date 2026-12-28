@@ -1,4 +1,4 @@
--- #1837 (proposed, recommended default "ultima-llamada"; contract v0.225.0): the kitchen's last call and its
+-- #1837 (proposed, recommended default "ultima-llamada"; contract v0.245.0): the kitchen's last call and its
 -- close, for the whole location (docs/tamal/03-api-contract.md section 5.15).
 --
 -- 1. public.pos_kitchen_state: one row per location, the kitchen mark that stands. `state` is 'open',
@@ -19,14 +19,14 @@
 --    locked; each applied change writes one audit row (who, which way, the PIN session, the state, minutes and
 --    end); a repeat or a mark that loses writes none and answers `applied` true or false with what stands.
 -- 3. app.sync_flags() gains 'kitchen_closed_sent' (tamal_contracts.pos.SyncFlag), and app.order_event_kind gains
---    'kitchen_closed_allowed', last, where tamal_contracts.pos.OrderEventKind has it.
+--    'kitchen_closed_allowed', last (after #1775's table_allergy), where tamal_contracts.pos.OrderEventKind has it.
 -- 4. app.pos_push_context also answers the location's kitchen mark (one row of kind 'kitchen', its value the mark
 --    as JSON, or none) and each station of the location with its kind (rows of kind 'station'), so the push flags a
 --    kitchen dish sent while the kitchen reads closed by the server's clock (kitchen_closed_sent) and lets a bar's
 --    dish through. An API that does not know the kinds yet skips them (TM-922).
 --
--- Merge note: open PR #1835 also recreates app.pos_push_context. This one is based on main's newest definition
--- (20261227160000_pos_sold_out_day.sql); whichever of the two merges second must carry both changes.
+-- app.pos_push_context is based on main's newest definition (#1830's
+-- 20261229050000_pos_push_context_joined_tables.sql) and keeps its 'joined_table' rows.
 
 create table public.pos_kitchen_state (
   id uuid primary key default app.uuid_v7(),
@@ -182,7 +182,7 @@ $$;
 revoke all on function app.pos_set_kitchen_state(uuid, text, int, timestamptz, uuid, text, uuid) from public;
 grant execute on function app.pos_set_kitchen_state(uuid, text, int, timestamptz, uuid, text, uuid) to service_role;
 
--- As 20261227160000_pos_sold_out_day.sql, plus the 'kitchen' and 'station' rows at the end.
+-- As 20261229050000_pos_push_context_joined_tables.sql, plus the 'kitchen' and 'station' rows at the end.
 create or replace function app.pos_push_context(
   p_device_id uuid, p_menu_items uuid[], p_from timestamptz, p_to timestamptz
 ) returns table (kind text, id uuid, value text)
@@ -237,6 +237,30 @@ begin
     from public.menu_item_location ml
     where ml.tenant_id = t and ml.location_id = loc and ml.menu_item_id = any (p_menu_items)
       and not ml.is_available and ml.sold_out_until is not null
+    union all
+    -- TM-1830: a table a bill joined away was on, while the open bill its chain of joins ends at is on
+    -- another table (a chain is followed at most 20 joins; one that never ends takes nothing).
+    select 'joined_table', j.table_id, j.value
+    from (
+      with recursive chain (table_id, cancelled_at, gone_id, at_id, depth) as (
+        select g.table_id, g.cancelled_at, g.id, g.merged_into_order_id, 1
+        from public.pos_order g
+        where g.tenant_id = t and g.location_id = loc and g.table_id is not null
+          and g.cancelled_at is not null and g.merged_into_order_id is not null
+        union all
+        select c.table_id, c.cancelled_at, c.gone_id, n.merged_into_order_id, c.depth + 1
+        from chain c
+        join public.pos_order n on n.tenant_id = t and n.id = c.at_id
+        where n.merged_into_order_id is not null and c.depth < 20
+      )
+      select distinct on (c.table_id) c.table_id,
+             host.id::text || ' ' || (to_jsonb(c.cancelled_at) #>> '{}') as value
+      from chain c
+      join public.pos_order host on host.tenant_id = t and host.id = c.at_id
+      where host.merged_into_order_id is null and host.status = 'open'
+        and host.table_id is distinct from c.table_id
+      order by c.table_id, c.cancelled_at, c.gone_id
+    ) j
     union all
     -- #1837: the location's kitchen mark, its instants as ISO 8601 with their offsets.
     select 'kitchen', k.id,
