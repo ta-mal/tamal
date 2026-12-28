@@ -37,7 +37,7 @@ from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
-from tamal_pos_core.kitchen_words import changed_after_send
+from tamal_pos_core.kitchen_words import changed_after_send, priced_options
 from tamal_pos_core.left_cash import left_by_close
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
@@ -412,6 +412,10 @@ def changes_money_facts(stored: Order, pushed: Order) -> bool:
             line_gross(line),
             line.tax_rate,
         ):
+            return True
+        # #1838: an option that costs something swapped for another of the same price is not
+        # taken either (`kitchen_words.kitchen_modifiers`)
+        if mine is not None and priced_options(mine.modifiers) != priced_options(line.modifiers):
             return True
     payments = {payment.id: payment for payment in stored.payments}
     for payment in pushed.payments:

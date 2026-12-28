@@ -1574,7 +1574,8 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
  * check changed.
  */
 function inPlace(order: Order, line: OrderLine, next: OrderLine, actor: Actor): Order {
-  const at = later(line.changed_at?.note, instantOf(actor.now));
+  // Past the line's birth too: the server reads a line never changed by its birth (`words_clock`).
+  const at = later(line.changed_at?.note ?? line.created_at, instantOf(actor.now));
   const moved =
     next.check_id !== line.check_id ||
     (next.share_check_ids ?? []).join() !== (line.share_check_ids ?? []).join();

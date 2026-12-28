@@ -199,17 +199,44 @@ def test_a_free_option_the_menu_charges_for_is_checked_against_the_menu() -> Non
     assert SyncFlag.price_changed in flags
 
 
-def test_a_note_written_after_the_dish_was_sent_asks_a_person() -> None:
+def test_a_note_that_crossed_the_send_asks_a_person_whatever_the_clocks() -> None:
+    """Review round 5: the other tablet sends the flan without the note, whichever tablet's
+    clock says what. The kitchen has other words than the line: `sync_conflict`, in any order
+    of arrival, and it stays on later pushes."""
     first = flan()
     sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
-    noted = order([words(first, 10, note="Con una vela")], t=10)
-    ab, _ = run((order([first]), ONE), (sent, OTHER), (noted, ONE))
-    ba, _ = run((order([first]), ONE), (noted, ONE), (sent, OTHER))
-    assert SyncFlag.sync_conflict in ab.flags
-    assert ab.flags == ba.flags
-    before = order([words(first, 6, note="Con una vela")], t=6)
-    clean, _ = run((order([first]), ONE), (before, ONE), (sent, OTHER))
-    assert SyncFlag.sync_conflict not in clean.flags
+    for t in (6, 10):  # the note clocked before the send (a slow clock), or after it
+        noted = order([words(first, t, note="Con una vela")], t=t)
+        ab, _ = run((order([first]), ONE), (sent, OTHER), (noted, ONE))
+        ba, _ = run((order([first]), ONE), (noted, ONE), (sent, OTHER))
+        again, _ = run((order([first]), ONE), (noted, ONE), (sent, OTHER), (sent, OTHER))
+        for stored in (ab, ba, again):
+            assert SyncFlag.sync_conflict in stored.flags
+            assert stored.lines[0].sent_words_at == first.created_at
+        assert ab.lines == ba.lines
+
+
+def test_a_send_that_had_the_note_is_clean_whatever_the_clocks() -> None:
+    """The other tablet pulled the note before it sent, though its clock is behind the note's
+    (a fast clock wrote the note): the kitchen got the note, so nothing asks a person."""
+    first = flan()
+    noted = words(first, 10, note="Con una vela")
+    sent = order([noted.model_copy(update={"sent_at": at(8)})], t=10)
+    for steps in (
+        ((order([first]), ONE), (order([noted], t=10), ONE), (sent, OTHER)),
+        ((order([first]), ONE), (sent, OTHER), (order([noted], t=10), ONE)),
+    ):
+        stored, _ = run(*steps)
+        assert SyncFlag.sync_conflict not in stored.flags
+        assert stored.lines[0].sent_words_at is None
+
+
+def test_a_priced_option_swapped_for_another_of_the_same_price_is_flagged() -> None:
+    first = flan().model_copy(update={"modifiers": [option(ICE_CREAM, 1500)]})
+    swapped = words(first, 10, modifiers=[option(CINNAMON, 1500)])
+    stored, flags = run((order([first]), ONE), (order([swapped], t=10), ONE))
+    assert stored.lines[0].modifiers == [option(ICE_CREAM, 1500)]
+    assert SyncFlag.totals_mismatch in flags
 
 
 def test_a_new_version_carrying_the_courtesy_still_needs_its_own_proof() -> None:

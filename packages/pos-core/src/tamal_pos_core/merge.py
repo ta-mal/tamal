@@ -91,7 +91,7 @@ from tamal_pos_core.identity import (
     signed_times,
     void_act,
 )
-from tamal_pos_core.kitchen_words import KITCHEN_FIELDS, kitchen_modifiers
+from tamal_pos_core.kitchen_words import KITCHEN_FIELDS, kitchen_modifiers, sent_words
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
@@ -424,6 +424,7 @@ def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
         update={
             **values,
             "modifiers": kitchen_modifiers(old.modifiers, written),
+            "sent_words_at": sent_words(old, new, clocks["note"] or old.created_at),
             "changed_at": LineChangedAt(**clocks),
             "sent_at": _earliest(old.sent_at, new.sent_at),
             "round_id": _sent_round(old, new),

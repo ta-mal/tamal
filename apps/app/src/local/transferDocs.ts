@@ -399,6 +399,9 @@ export function mergeOrders(
         // #1714: a dish "En espera" stays held on the bill that stays, with the clock of its hold.
         // TODO: #1719 a hold the other tablet taps after this copy was taken is not carried over.
         hold: line.changed_at?.hold ?? null,
+        // The copy is born with the words of the line (note, seat, options); its clock starts
+        // empty (as created).
+        // TODO: #1838 a note another tablet writes on the source after this copy was taken is not carried over.
       },
     };
   });

@@ -50,6 +50,7 @@ _LINE_LATER = {
     "allergy",
     "seat",
     "modifiers",
+    "sent_words_at",  # #1838: the server's, kept when a change in place crossed the send
     "changed_at",
     "amounts",
     "superseded_by",

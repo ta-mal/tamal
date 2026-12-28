@@ -15,14 +15,17 @@ What the line charges stays as created: its dish, count, price and IVA are not f
 the options that cost something: `kitchen_modifiers` keeps the stored ones whatever a push says, so
 a priced change made in place is never taken (and raises `totals_mismatch`, its gross differs). A
 free option added in place is checked against the menu (`prices.rung_off_menu`, `price_changed`).
-A change clocked after the line was sent raises `sync_conflict` (`changed_after_send`): the kitchen
-has the words of before. The tablet makes the change in place only for an unsent line with a
-discount (`apps/app/src/local/orderDocs.ts`, `replaceLine`).
+The server keeps the clock of the words a line was sent with (`OrderLine.sent_words_at`,
+`sent_words`); a sent line whose words have another clock raises `sync_conflict`
+(`changed_after_send`): a change in place crossed the send and the kitchen has other words. The
+tablet makes the change in place only for an unsent line with a discount
+(`apps/app/src/local/orderDocs.ts`, `replaceLine`).
 """
 
+import datetime as dt
 from collections.abc import Sequence
 
-from tamal_contracts.pos import LineModifier, Order
+from tamal_contracts.pos import LineModifier, Order, OrderLine
 
 KITCHEN_FIELDS = ("note", "allergy", "seat", "modifiers")
 """The fields of a line under `changed_at.note`."""
@@ -49,15 +52,36 @@ def kitchen_modifiers(
     ]
 
 
+def words_clock(line: OrderLine) -> dt.datetime:
+    """The clock of a version's words: its `changed_at.note`, or its birth when never changed."""
+    return line.changed_at.note or line.created_at
+
+
+def sent_words(old: OrderLine, new: OrderLine, merged: dt.datetime) -> dt.datetime | None:
+    """`sent_words_at` of two versions of a line whose words now have the clock `merged`: the
+    clock of the words the station received, from the version that holds the earliest
+    `sent_at`, kept only when it is not `merged` (null: sent with the words it has, or unsent).
+    A version with none holds the words it was sent with (`words_clock`; no device changes a
+    sent line in place). Same instant on both: the earlier clock. Read the same whichever side
+    is `old`."""
+    sent = [v for v in (old, new) if v.sent_at is not None]
+    if not sent:
+        return None
+    first = min(v.sent_at for v in sent if v.sent_at is not None)
+    received = min(v.sent_words_at or words_clock(v) for v in sent if v.sent_at == first)
+    return None if received == merged else received
+
+
 def changed_after_send(order: Order) -> bool:
-    """A line that counts was changed in place (`changed_at.note`) after it was sent: two
-    tablets crossed (one sent, the other, offline, wrote the note). The kitchen has the earlier
-    words, so a person looks (`sync_conflict`). Read from the merged order."""
+    """A line that counts has other words than the ones it was sent with: a change in place
+    crossed the send (one tablet sent, another, offline, wrote the note before or after it). The
+    kitchen has other words, so a person looks (`sync_conflict`). Compares the line's own clock
+    with the one it was sent with (`sent_words_at`, set by the merge only when they differ),
+    never two tablets' clocks."""
     return any(
         line.void is None
         and line.superseded_by is None
-        and line.sent_at is not None
-        and line.changed_at.note is not None
-        and line.changed_at.note > line.sent_at
+        and line.sent_words_at is not None
+        and words_clock(line) != line.sent_words_at
         for line in order.lines
     )

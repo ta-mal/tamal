@@ -95,3 +95,18 @@ def test_a_free_option_written_in_place_is_stored(rig: Rig) -> None:
     stored = rig.stored(base.id)
     assert stored is not None
     assert stored.lines[0].modifiers == [free]
+
+
+def test_a_note_that_crossed_the_send_is_kept_with_the_words_it_was_sent_with(rig: Rig) -> None:
+    a, b, waiter = rig.device(), rig.device(), rig.person("waiter")
+    base = _table(rig, a, waiter)
+    _push(rig, a, base)
+    line = base.lines[0].model_copy(update={"sent_at": at(5)})
+    _push(rig, b, edited(base, lines=[line], updated_at=at(5)))
+    flags = _push(rig, a, _words(base, at(6), note="Con una vela"))
+
+    stored = rig.stored(base.id)
+    assert stored is not None
+    assert stored.lines[0].note == "Con una vela"
+    assert stored.lines[0].sent_words_at == base.lines[0].created_at
+    assert p.SyncFlag.sync_conflict in flags

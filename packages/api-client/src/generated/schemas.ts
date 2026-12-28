@@ -1909,7 +1909,7 @@ export interface LineChangedAt {
   discount?: string | null;
   /** Since v0.166.0 (#1714): clock of `held`. Set it too when releasing the hold. */
   hold?: string | null;
-  /** Since v0.198.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a change clocked after `sent_at` raises `sync_conflict` (the kitchen has the earlier one). Null: as created. */
+  /** Since v0.198.0 (#1838, proposed): clock of what the kitchen reads of an unsent line, changed in place: `note`, `allergy`, `seat` and the options that cost nothing in `modifiers`. The later change wins, all four together. The options that cost something stay as the line was created (a change of them is not taken and raises `totals_mismatch`); a free option added in place is checked against the menu (`price_changed`); a sent line whose clock is not the one it was sent with (`sent_words_at`) raises `sync_conflict` (the kitchen has other words). Null: as created. */
   note?: string | null;
 }
 
@@ -1933,7 +1933,7 @@ export interface LineModifier {
    * @maximum 9999
    */
   qty?: number;
-  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed. The price, IVA and money of the line do not change. */
+  /** Since v0.171.0 (#1725, proposed, recommended default "combo-por-estacion"): the station this part of the dish goes to, copied from `ModifierOption.station_id` when the line was sold, only when it is another than the station the line goes to on that device (its own when the device knows it, else the first kitchen station). Null: the part goes with the line, as before. Each station a line's options name gets its own `sent` event naming the line, and its ticket shows the line's name with only those options (the line's own station shows the rest). A `kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is about that part only; one with any other station is about the line's own part. The line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what the line is: fixed (since v0.198.0 a free option of an unsent line may change in place, `changed_at.note`, with its station). The price, IVA and money of the line do not change. */
   station_id?: string | null;
 }
 
@@ -2482,6 +2482,8 @@ export interface OrderLine {
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
+  /** Since v0.198.0 (#1838, proposed): computed by the server, like the amounts. The clock `changed_at.note` the line had in the version that sent it (the one with the earliest `sent_at`): which words the station received. A line that counts, is sent and whose `changed_at.note` is another raises `sync_conflict` (a change in place crossed the send: the kitchen has other words). Null: sent as created, or not sent. A device leaves it as it got it. */
+  sent_words_at?: string | null;
   /**
    * Since v0.131.0 (#1618, proposed): the checks that share this dish in equal parts (a botana two guests split), 2 to 20, `check_id` among them; each pays its part of the dish's total, IVA and discount, the checks taken by `seq` and the first taking the leftover centavos (money rule 9). Since v0.163.0 (#1695, proposed): the dishes that exactly the same checks share are one pool, divided once (seats grouped by 'Juntar cuentas' pay equal parts to the centavo). Empty: the dish is on `check_id` alone. Read in every split but an equal one (where every check shares everything). Part of the line's `check` fact: it changes with `check_id`, under the clock `changed_at.check`. Each id once; the server keeps them in id order.
    * @maxItems 20

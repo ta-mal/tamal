@@ -130,6 +130,17 @@ describe('a change that keeps the price on a line with a courtesy (#1838)', () =
     expect(flanOf(second).note).toBe('b');
   });
 
+  it('clocks the first note past the line\'s birth, even on a clock behind it', () => {
+    // The server reads a line never changed by its birth: a note at that instant would look
+    // unchanged to it.
+    const order = birthday();
+    const flan = flanOf(order);
+    const noted = replaceLine(order, flan.id, { item: FLAN, groups: [EXTRAS], note: 'a' }, chuy(-60));
+    expect(Date.parse(flanOf(noted).changed_at?.note ?? '')).toBeGreaterThan(
+      Date.parse(flan.created_at),
+    );
+  });
+
   it('another seat stays on the same line', () => {
     const order = birthday();
     const line = flanOf(order).id;

@@ -198,7 +198,9 @@ class LineModifier(Model):
         "`kitchen_ready` or `line_remade` whose `data.station_id` is one of these stations is "
         "about that part only; one with any other station is about the line's own part. The "
         "line is ready once every part is (`tamal_pos_core.kitchen_ready_lines`). Part of what "
-        "the line is: fixed. The price, IVA and money of the line do not change.",
+        "the line is: fixed (since v0.198.0 a free option of an unsent line may change in place, "
+        "`changed_at.note`, with its station). The price, IVA and money of the line do not "
+        "change.",
     )
 
 
@@ -263,8 +265,9 @@ class LineChangedAt(Model):
         "nothing in `modifiers`. The later change wins, all four together. The options that cost "
         "something stay as the line was created (a change of them is not taken and raises "
         "`totals_mismatch`); a free option added in place is checked against the menu "
-        "(`price_changed`); a change clocked after `sent_at` raises `sync_conflict` (the kitchen "
-        "has the earlier one). Null: as created.",
+        "(`price_changed`); a sent line whose clock is not the one it was sent with "
+        "(`sent_words_at`) raises `sync_conflict` (the kitchen has other words). Null: as "
+        "created.",
     )
 
 
@@ -360,6 +363,15 @@ class OrderLine(Model):
     device_id: UUID
     sent_at: AwareDatetime | None = Field(
         default=None, description="When it was sent to its station. The earliest one stands."
+    )
+    sent_words_at: AwareDatetime | None = Field(
+        default=None,
+        description="Since v0.198.0 (#1838, proposed): computed by the server, like the amounts. "
+        "The clock `changed_at.note` the line had in the version that sent it (the one with the "
+        "earliest `sent_at`): which words the station received. A line that counts, is sent and "
+        "whose `changed_at.note` is another raises `sync_conflict` (a change in place crossed the "
+        "send: the kitchen has other words). Null: sent as created, or not sent. A device "
+        "leaves it as it got it.",
     )
     held: bool = Field(
         default=False,
