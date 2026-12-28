@@ -1,11 +1,16 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.194.0** (`API_VERSION` 0.194.0; v0.194.0, 2026-12-28, #1830, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.206.0** (`API_VERSION` 0.206.0; v0.206.0, 2026-12-28, #1830, proposed, recommended
 default (waiter loop r52, design addition to 08 section 5.7): no field change; a table whose bill was joined into another table's
 stays taken while that bill is open, and an order a tablet that had not heard of the join opened on it afterwards is stored and
 flagged `sync_conflict` (section 5.1 rule 2g); the `merged_in` event's `data.from_table_ids` names the tables the joined bill
-held; migration `20261228100000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.187.0 to 0.193.0 are
-claimed by open PRs #1803, #1799, #1814, #1821 and #1808, #1823, #1825 and #1782, and #1833, so this takes 0.194.0;
+held; migration `20261228100000_pos_push_context_joined_tables.sql`; minimum app unchanged; HEADS-UP: 0.199.0 is on main and
+open PRs claim 0.200.0 to 0.205.0 (#1858, #1857, #1861, #1848, #1841, #1825, and the others below it), so this takes 0.206.0;
+v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
 v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
@@ -746,7 +751,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -1829,7 +1836,7 @@ The details:
    is not tied to it, and both count (more voids, never fewer). No field changes; migration
    `20261226090000_pos_line_void_received.sql`.
 
-2g. **A joined table stays taken** (v0.194.0, proposed, recommended default, #1830, waiter loop
+2g. **A joined table stays taken** (v0.206.0, proposed, recommended default, #1830, waiter loop
    r52). A join of two tables leaves the joined bill cancelled and its table with no open order,
    but the table is still occupied while the bill that took it in is open: the tablets show it
    "Unida a Mesa 5" and open that bill from it. The join's `merged_in` event names the tables the
