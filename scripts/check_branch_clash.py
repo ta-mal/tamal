@@ -1,12 +1,19 @@
-"""Fails a PR whose migrations or contract version clash with the base branch.
+"""Fails a PR whose migrations clash with the base branch, or that breaks the version notes.
 
 Run by the "Branch clash" job in .github/workflows/ci.yml, from a checkout with full history:
 
     python3 scripts/check_branch_clash.py --base origin/main
 
 1. A migration the PR adds under supabase/migrations/ must sort after the newest one on base.
-2. A PR that changes the contract (packages/api-contracts: src, openapi, vectors) must raise
-   API_VERSION above base's, and must not reuse a version base has ever had.
+2. Versions are counted from note files (TM-1931, `tamal_contracts.versions`), never typed:
+   - a PR that changes the contract (packages/api-contracts: src, openapi, vectors) adds
+     `changes/contract/TM-<n>.md`;
+   - no PR deletes or renames a note, or lowers a base in `changes/bases.json`, so no version goes
+     back (a lower least app would let old tablets sync);
+   - a file added to a note folder is named so it counts (`TM-<n>.md`, `TM-<n>-<slug>.md`).
+   The note rules read only what the PR changed since it branched, so a moving main never turns
+   them red. While base still types its versions (before the switch), the PR's counted versions
+   must not be below base's typed `API_VERSION` and app version instead.
 
 Only `git` is used (read-only), and nothing is executed from the PR's files. Exit 0 = pass,
 1 = clash, 2 = the script could not compare (for example, the base ref is missing).
@@ -15,20 +22,29 @@ Only `git` is used (read-only), and nothing is executed from the PR's files. Exi
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 MIGRATIONS_DIR = "supabase/migrations"
 CONTRACT_DIR = "packages/api-contracts"
-VERSION_FILE = "packages/api-contracts/src/tamal_contracts/__init__.py"
-# Parts of the contract package that clients see. Its tests and README do not need a bump.
+# Parts of the contract package that clients see. Its tests and README do not need a note.
 CONTRACT_PARTS = ("src/", "openapi/", "vectors/")
+CHANGES_DIR = "packages/api-contracts/src/tamal_contracts/changes"
+BASES_FILE = f"{CHANGES_DIR}/bases.json"
+KINDS = ("contract", "min_app")
+KEEP_FILE = ".gitkeep"
+# Where base typed its versions before the switch (TM-1931).
+LEGACY_VERSION_FILE = "packages/api-contracts/src/tamal_contracts/__init__.py"
+LEGACY_APP_FILE = "apps/app/package.json"
 
+# The same rule as tamal_contracts.versions and smoke_health (test_check_branch_clash_notes.py
+# checks the three agree); the app's build has its own copy (apps/app/hosted/app-version.ts).
+_NOTE_RE = re.compile(r"TM-[0-9]+(?:-[a-z0-9]+)*\.md")
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
-_ASSIGN_RE = re.compile(r'API_VERSION\s*=\s*"([^"]*)"')
-_LOG_LINE_RE = re.compile(r'^[+-]API_VERSION\s*=\s*"([^"]*)"\s*$')
+_ASSIGN_RE = re.compile(r'^API_VERSION\s*=\s*"([^"]*)"', re.MULTILINE)
 
 
 class GitError(Exception):
@@ -40,6 +56,10 @@ def parse_version(text: str) -> tuple[int, int, int]:
         raise ValueError(f"{text!r} is not a x.y.z version")
     major, minor, patch = (int(part) for part in text.split("."))
     return major, minor, patch
+
+
+def is_note(name: str) -> bool:
+    return _NOTE_RE.fullmatch(name) is not None
 
 
 def check_migrations(added: Sequence[str], base_files: Sequence[str]) -> list[str]:
@@ -62,54 +82,113 @@ def timestamp(name: str) -> str:
 
 
 def contract_changed(paths: Sequence[str]) -> bool:
+    """Whether a path clients see changed. The notes themselves are not a contract change."""
     prefix = CONTRACT_DIR + "/"
-    return any(p.startswith(prefix) and p[len(prefix) :].startswith(CONTRACT_PARTS) for p in paths)
+    return any(
+        p.startswith(prefix)
+        and p[len(prefix) :].startswith(CONTRACT_PARTS)
+        and not p.startswith(CHANGES_DIR + "/")
+        for p in paths
+    )
 
 
-def versions_in_log(log: str) -> list[str]:
-    """The API_VERSION values on added or removed lines of a `git log -p` of the version file."""
-    found: list[str] = []
-    for line in log.splitlines():
-        match = _LOG_LINE_RE.match(line)
-        if match and match.group(1) not in found:
-            found.append(match.group(1))
+def _note_place(path: str) -> tuple[str, str] | None:
+    """(kind, file name) for a path directly in a note folder, else None."""
+    rest = path.removeprefix(CHANGES_DIR + "/")
+    kind, _, name = rest.partition("/")
+    if rest == path or kind not in KINDS or not name or "/" in name:
+        return None
+    return kind, name
+
+
+def check_notes(changed: Sequence[str], added: Sequence[str], removed: Sequence[str]) -> list[str]:
+    """Error messages for the PR's notes. `added` and `removed` are the paths under CHANGES_DIR
+    the PR added or deleted since it branched (a rename is both)."""
+    errors: list[str] = []
+    for path in sorted(removed):
+        place = _note_place(path)
+        if path == BASES_FILE or (place is not None and is_note(place[1])):
+            errors.append(
+                f"The PR deletes or renames {path}: a version would go back (and a lower least "
+                f"app would let old tablets sync). Restore it; a revert keeps its note."
+            )
+    added_notes: dict[str, int] = dict.fromkeys(KINDS, 0)
+    for path in sorted(added):
+        if path in (BASES_FILE, f"{CHANGES_DIR}/README.md"):
+            continue
+        place = _note_place(path)
+        if place is not None and place[1] == KEEP_FILE:
+            continue
+        if place is None or not is_note(place[1]):
+            errors.append(
+                f"{path} does not count as a note: put it in {CHANGES_DIR}/contract/ or "
+                f"{CHANGES_DIR}/min_app/ as TM-<n>.md (a second PR of one ticket: "
+                "TM-<n>-<slug>.md, lowercase letters, digits and hyphens)."
+            )
+            continue
+        added_notes[place[0]] += 1
+    if contract_changed(changed) and added_notes["contract"] == 0:
+        errors.append(
+            "The PR changes the contract (packages/api-contracts: src, openapi or vectors) but "
+            f"adds no note. Add {CHANGES_DIR}/contract/TM-<n>.md: one line saying what changed and "
+            "whether it breaks clients. Never type a version number; it is counted."
+        )
+    return errors
+
+
+def parse_bases(text: str) -> dict[str, int]:
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("not an object")
+    found: dict[str, int] = {}
+    for kind in KINDS:
+        value = data.get(kind)
+        if type(value) is not int or value < 0:
+            raise ValueError(f"no whole number for {kind!r}")
+        found[kind] = value
     return found
 
 
-def check_contract(
-    changed: Sequence[str],
-    pr_version: str | None,
-    base_version: str | None,
-    history: Sequence[str],
-) -> list[str]:
-    """Error messages when a contract change does not carry a fresh, higher version."""
-    if not contract_changed(changed) or base_version is None:
-        return []
-    if pr_version is None:
-        return [
-            f'{VERSION_FILE} has no readable API_VERSION = "x.y.z" line, but the PR changes '
-            f"the contract."
-        ]
+def check_bases(head_text: str | None, base_text: str) -> list[str]:
+    """Error messages when the PR's bases are missing, unreadable or lower than base's."""
     try:
-        pr = parse_version(pr_version)
-        known = [parse_version(v) for v in {base_version, *history}]
+        base = parse_bases(base_text)
     except ValueError as err:
-        return [f"API_VERSION check failed: {err}."]
-    base = parse_version(base_version)
-    if pr in known and pr != base:
-        return [
-            f"The PR changes the contract and sets API_VERSION {pr_version}, a version the base "
-            f"branch already used (it is at {base_version}). Pick a version above {base_version}."
-        ]
-    if pr <= base:
-        return [
-            f"The PR changes the contract but API_VERSION is {pr_version}; the base branch is at "
-            f"{base_version}. Bump API_VERSION above {base_version} in {VERSION_FILE} "
-            f"(and the OpenAPI info.version)."
-        ]
-    if pr in known:
-        return [f"API_VERSION {pr_version} was already used on the base branch. Pick a new one."]
-    return []
+        raise GitError(f"{BASES_FILE} on the base branch is unreadable ({err})") from err
+    if head_text is None:
+        return [f"The PR removes {BASES_FILE}: every version would go back. Restore it."]
+    try:
+        head = parse_bases(head_text)
+    except ValueError as err:
+        return [f"{BASES_FILE} is unreadable on the PR ({err}): it must hold whole numbers."]
+    return [
+        f"{BASES_FILE} lowers the {kind} base from {base[kind]} to {head[kind]}: a version would "
+        f"go back. Keep {base[kind]} or higher."
+        for kind in KINDS
+        if head[kind] < base[kind]
+    ]
+
+
+def check_switch(
+    head_versions: Mapping[str, str], base_api: str | None, base_app: str | None
+) -> list[str]:
+    """Before the switch base types its versions: the PR's counted ones must not be below them."""
+    errors: list[str] = []
+    for kind, typed, where in (
+        ("contract", base_api, LEGACY_VERSION_FILE),
+        ("min_app", base_app, LEGACY_APP_FILE),
+    ):
+        try:
+            below = typed is None or parse_version(head_versions[kind]) < parse_version(typed)
+        except (KeyError, ValueError):
+            below = True
+        if below:
+            errors.append(
+                f"The counted {kind} version {head_versions.get(kind)} is below {typed}, the "
+                f"version {where} types on the base branch (or it is unreadable): a version would "
+                "go back."
+            )
+    return errors
 
 
 def git(*args: str) -> str:
@@ -119,21 +198,45 @@ def git(*args: str) -> str:
     return result.stdout
 
 
-def read_version(ref: str, *, must_parse: bool = False) -> str | None:
-    """API_VERSION at `ref`; None when the file is missing (or, unless must_parse, unreadable)."""
+def show(ref: str, path: str) -> str | None:
+    """The file at `ref`, or None when it is not there."""
     try:
-        text = git("show", f"{ref}:{VERSION_FILE}")
+        return git("show", f"{ref}:{path}")
     except GitError:
         return None
-    match = _ASSIGN_RE.search(text)
-    if match is None and must_parse:
-        raise GitError(f'{VERSION_FILE} on {ref} has no API_VERSION = "x.y.z" line')
-    return match.group(1) if match else None
 
 
 def lines(output: str) -> list[str]:
     """Split git `-z` output (NUL-separated, so accented file names stay unquoted)."""
     return [line for line in output.split("\0") if line]
+
+
+def counted_versions(ref: str) -> dict[str, str]:
+    """The versions `ref` counts from its notes (bases plus notes), for the switch check."""
+    text = show(ref, BASES_FILE)
+    if text is None:
+        return {}
+    try:
+        bases = parse_bases(text)
+    except ValueError:
+        return {}
+    found: dict[str, str] = {}
+    for kind in KINDS:
+        names = lines(git("ls-tree", "-z", "--name-only", ref, f"{CHANGES_DIR}/{kind}/"))
+        notes = sum(1 for name in names if is_note(name.rsplit("/", 1)[-1]))
+        found[kind] = f"0.{bases[kind] + notes}.0"
+    return found
+
+
+def typed_versions(ref: str) -> tuple[str | None, str | None]:
+    """Before the switch: `API_VERSION` and the app's package.json version at `ref`."""
+    init = show(ref, LEGACY_VERSION_FILE) or ""
+    match = _ASSIGN_RE.search(init)
+    try:
+        app = json.loads(show(ref, LEGACY_APP_FILE) or "{}").get("version")
+    except (ValueError, AttributeError):
+        app = None
+    return (match.group(1) if match else None), (app if isinstance(app, str) else None)
 
 
 def push_base(before: str) -> str:
@@ -159,6 +262,15 @@ def push_base(before: str) -> str:
         ) from err
 
 
+def _diff(base: str, folder: str, *, only: str | None = None) -> list[str]:
+    # Three dots: what the PR changed since it branched off, not what base did meanwhile.
+    # --no-renames: a rename counts as a deletion plus a new file.
+    filters = [f"--diff-filter={only}"] if only else []
+    return lines(
+        git("diff", "-z", "--name-only", "--no-renames", *filters, f"{base}...HEAD", "--", folder)
+    )
+
+
 def run(base: str) -> list[str]:
     if base.startswith("-"):
         raise GitError("the base ref must not start with '-'")
@@ -168,43 +280,23 @@ def run(base: str) -> list[str]:
         for path in lines(git("ls-tree", "-z", "--name-only", base, f"{MIGRATIONS_DIR}/"))
         if path.endswith(".sql")
     ]
-    # Three dots: what the PR changed since it branched off, not what base did meanwhile.
-    # --no-renames: a renamed migration counts as a new file under its new name.
     added = [
         path.rsplit("/", 1)[-1]
-        for path in lines(
-            git(
-                "diff",
-                "-z",
-                "--name-only",
-                "--no-renames",
-                "--diff-filter=A",
-                f"{base}...HEAD",
-                "--",
-                f"{MIGRATIONS_DIR}/",
-            )
-        )
+        for path in _diff(base, f"{MIGRATIONS_DIR}/", only="A")
         if path.endswith(".sql") and path.count("/") == MIGRATIONS_DIR.count("/") + 1
     ]
-    changed = lines(
-        git("diff", "-z", "--name-only", "--no-renames", f"{base}...HEAD", "--", f"{CONTRACT_DIR}/")
+    errors = check_migrations(added, base_migrations)
+    base_bases = show(base, BASES_FILE)
+    if base_bases is None:
+        # Before the switch: base still types its versions.
+        return errors + check_switch(counted_versions("HEAD"), *typed_versions(base))
+    changed = _diff(base, f"{CONTRACT_DIR}/")
+    errors += check_notes(
+        changed,
+        added=_diff(base, f"{CHANGES_DIR}/", only="A"),
+        removed=_diff(base, f"{CHANGES_DIR}/", only="D"),
     )
-    history = versions_in_log(
-        git(
-            "log",
-            "--format=",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "-p",
-            base,
-            "--",
-            VERSION_FILE,
-        )
-    )
-    return check_migrations(added, base_migrations) + check_contract(
-        changed, read_version("HEAD"), read_version(base, must_parse=True), history
-    )
+    return errors + check_bases(show("HEAD", BASES_FILE), base_bases)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -229,7 +321,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"ERROR: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("Branch clash check: no migration or contract version clash with the base branch.")
+    print("Branch clash check: no migration or note clash with the base branch.")
     return 0
 
 

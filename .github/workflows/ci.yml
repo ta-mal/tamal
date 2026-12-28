@@ -199,12 +199,13 @@ jobs:
           echo "Browser jobs: $RESULT"
           test "$RESULT" = "success"
 
-  # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
-  # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is
-  # the one on the PR's merge commit, so a PR that edits it is judged in review, not by the check.
-  # It compares with main as it is when CI runs: two PRs that clash with each other can both be
-  # green, so `/pr merge` re-runs it on current main, and a push to main is checked against the
-  # commit before it.
+  # TM-agent-sync: a PR must not add a migration that sorts before main's newest. TM-1931: a
+  # contract PR adds a note (changes/contract/TM-<n>.md), and no PR deletes or renames a note or
+  # lowers changes/bases.json, so a counted version never goes back. Only reads git, no secrets.
+  # The script is the one on the PR's merge commit, so a PR that edits it is judged in review, not
+  # by the check. Migrations are compared with main as it is when CI runs: two PRs that clash with
+  # each other can both be green, so `/pr merge` re-runs it on current main, and a push to main is
+  # checked against the commit before it. The note rules read only the PR's own changes.
   branch-clash:
     name: Branch clash (migrations, contract version)
     runs-on: ubuntu-latest

@@ -20,7 +20,7 @@ GIT_ENV = {
     "GIT_COMMITTER_NAME": "t",
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
-VERSION_PATH = "packages/api-contracts/src/tamal_contracts/__init__.py"
+CHANGES = smoke_health.CHANGES_PATH
 
 
 def git(repo: Path, *args: str) -> str:
@@ -30,10 +30,15 @@ def git(repo: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def commit(repo: Path, version: str, note: str) -> str:
-    target = repo / VERSION_PATH
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(f'API_VERSION = "{version}"\n# {note}\n')
+def commit(repo: Path, version: str, note: str, notes: tuple[str, ...] = ()) -> str:
+    """A commit whose counted API_VERSION is `version` (0.N.0): base N minus the notes added."""
+    minor = int(version.split(".")[1]) - len(notes)
+    folder = repo / CHANGES / "contract"
+    folder.mkdir(parents=True, exist_ok=True)
+    (repo / CHANGES / "bases.json").write_text(f'{{"contract": {minor}, "min_app": 1}}\n')
+    (folder / ".gitkeep").write_text(f"{note}\n")
+    for name in notes:
+        (folder / name).write_text("a contract change\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-m", note)
     return git(repo, "rev-parse", "HEAD")
@@ -53,70 +58,94 @@ def fake_health(monkeypatch: pytest.MonkeyPatch, commit_seen: str, version_seen:
 def test_a_later_commit_that_contains_the_wanted_one_passes(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    wanted = commit(repo, "1.0.0", "first merge")
-    seen = commit(repo, "1.0.0", "second merge, minutes later")
-    fake_health(monkeypatch, seen, "1.0.0")
+    wanted = commit(repo, "0.10.0", "first merge")
+    seen = commit(repo, "0.10.0", "second merge, minutes later")
+    fake_health(monkeypatch, seen, "0.10.0")
 
-    ok, said = smoke_health.live("https://x", wanted, "1.0.0", repo=repo)
+    ok, said = smoke_health.live("https://x", wanted, "0.10.0", repo=repo)
 
     assert ok is True, said
     assert "later" in said
 
 
+def test_a_file_in_the_note_folder_that_is_not_a_note_does_not_count(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wanted = commit(repo, "0.10.0", "first merge")
+    (repo / CHANGES / "contract" / "README.md").write_text("not a note\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "a readme in the folder")
+    seen = git(repo, "rev-parse", "HEAD")
+    fake_health(monkeypatch, seen, "0.10.0")
+
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is True
+
+
+def test_this_checkouts_version_is_counted_from_its_folder(tmp_path: Path) -> None:
+    changes = tmp_path / "changes"
+    (changes / "contract").mkdir(parents=True)
+    (changes / "bases.json").write_text('{"contract": 223, "min_app": 41}\n')
+    assert smoke_health.expected_version(changes) == "0.223.0"
+    (changes / "contract" / "TM-1.md").write_text("a change\n")
+    (changes / "contract" / ".gitkeep").write_text("")
+    assert smoke_health.expected_version(changes) == "0.224.0"
+
+
 def test_a_later_commit_is_checked_against_its_own_api_version(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    wanted = commit(repo, "1.0.0", "first merge")
-    seen = commit(repo, "1.1.0", "second merge bumps the contract")
+    wanted = commit(repo, "0.10.0", "first merge")
+    # The second merge adds a contract note (TM-1931): its version is counted, never typed.
+    seen = commit(repo, "0.11.0", "second merge changes the contract", notes=("TM-2.md",))
 
-    fake_health(monkeypatch, seen, "1.1.0")
-    assert smoke_health.live("https://x", wanted, "1.0.0", repo=repo)[0] is True
-    fake_health(monkeypatch, seen, "1.0.0")  # still the old build answering /v1/health
-    assert smoke_health.live("https://x", wanted, "1.0.0", repo=repo)[0] is False
+    fake_health(monkeypatch, seen, "0.11.0")
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is True
+    fake_health(monkeypatch, seen, "0.10.0")  # still the old build answering /v1/health
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is False
 
 
 def test_an_older_commit_does_not_pass(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    older = commit(repo, "1.0.0", "older")
-    wanted = commit(repo, "1.0.0", "wanted")
-    fake_health(monkeypatch, older, "1.0.0")
+    older = commit(repo, "0.10.0", "older")
+    wanted = commit(repo, "0.10.0", "wanted")
+    fake_health(monkeypatch, older, "0.10.0")
 
-    assert smoke_health.live("https://x", wanted, "1.0.0", repo=repo)[0] is False
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is False
 
 
 def test_an_unrelated_commit_does_not_pass(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    base = commit(repo, "1.0.0", "base")
+    base = commit(repo, "0.10.0", "base")
     git(repo, "checkout", "-q", "-b", "other")
-    other = commit(repo, "1.0.0", "other branch")
+    other = commit(repo, "0.10.0", "other branch")
     git(repo, "checkout", "-q", "main")
-    wanted = commit(repo, "1.0.0", "wanted")
+    wanted = commit(repo, "0.10.0", "wanted")
     assert base != other != wanted
-    fake_health(monkeypatch, other, "1.0.0")
+    fake_health(monkeypatch, other, "0.10.0")
 
-    assert smoke_health.live("https://x", wanted, "1.0.0", repo=repo)[0] is False
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is False
 
 
 def test_the_exact_commit_still_passes_without_any_git(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake_health(monkeypatch, "abc123", "1.0.0")
+    fake_health(monkeypatch, "abc123", "0.10.0")
 
-    assert smoke_health.live("https://x", "abc123", "1.0.0", repo=tmp_path)[0] is True
+    assert smoke_health.live("https://x", "abc123", "0.10.0", repo=tmp_path)[0] is True
 
 
 @pytest.mark.parametrize("seen", ["None", "", "not-a-sha", "--upload-pack=x"])
 def test_an_answer_that_is_not_a_commit_never_reaches_git(
     repo: Path, monkeypatch: pytest.MonkeyPatch, seen: str
 ) -> None:
-    wanted = commit(repo, "1.0.0", "wanted")
-    fake_health(monkeypatch, seen, "1.0.0")
+    wanted = commit(repo, "0.10.0", "wanted")
+    fake_health(monkeypatch, seen, "0.10.0")
 
-    assert smoke_health.live("https://x", wanted, "1.0.0", repo=repo)[0] is False
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is False
 
 
 def test_a_commit_git_cannot_find_does_not_pass(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    wanted = commit(repo, "1.0.0", "wanted")
-    fake_health(monkeypatch, "f" * 40, "1.0.0")  # not in the repo, and there is no remote to fetch
+    wanted = commit(repo, "0.10.0", "wanted")
+    fake_health(monkeypatch, "f" * 40, "0.10.0")  # not in the repo, and there is no remote to fetch
 
-    assert smoke_health.live("https://x", wanted, "1.0.0", repo=repo)[0] is False
+    assert smoke_health.live("https://x", wanted, "0.10.0", repo=repo)[0] is False
