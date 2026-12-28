@@ -5,9 +5,14 @@ Date: 2026-12-02. Status: **proposed, v0.220.0** (`API_VERSION` 0.220.0; v0.220.
 before pickup, `data` `{}`, `pos.sell`, no PIN, after #1810's `change_corrected`; set once, the earliest stands) and an
 optional `data.add_on_of` on the `opened` event of a "+ Agregar" take-out (the bill it goes out with; stored as sent),
 section 5.15; shared vectors `packages/pos-core/tests/vectors/handed_out.json`; migration
-`20261228235000_pos_order_picked_up.sql`; minimum app unchanged (0.32.0, #1814's: an older tablet keeps a paid take-out in
-"Cuentas cerradas" and carries the new event as it carries any); 0.205.0 (#1825) is on main and open PRs claim versions up
-to 0.217.0, so this takes 0.220.0, with room (it was 0.215.0, 0.213.0, 0.211.0, 0.207.0, 0.201.0, before that 0.191.0); v0.205.0, 2026-12-27, #1822, proposed, recommended
+`20261228235000_pos_order_picked_up.sql`; minimum app unchanged (0.36.0, #1857's: an older tablet keeps a paid take-out in
+"Cuentas cerradas" and carries the new event as it carries any); 0.211.0 (#1857) is on main and open PRs claim versions up
+to 0.217.0, so this takes 0.220.0, with room (it was 0.215.0, 0.213.0, 0.211.0, 0.207.0, 0.201.0, before that 0.191.0);
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
+v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
 its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
@@ -2864,6 +2869,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
