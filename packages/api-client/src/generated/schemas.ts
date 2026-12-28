@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.204.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.213.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1489,7 +1489,7 @@ export interface HandIn {
   /** Cash applied to checks, tips left out. */
   amount: Centavos;
   count: number;
-  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that is not reversed (since v0.204.0, #1824; before, one reversed on the register counted as a refund the drawer paid and stayed hers), plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
+  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that is not reversed (since v0.213.0, #1824; before, one reversed on the register counted as a refund the drawer paid and stayed hers), plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
   pending?: Centavos | null;
   /** Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
@@ -1497,7 +1497,7 @@ export interface HandIn {
   received_after_close?: Centavos;
   /** Since v0.99.0 (#1522, proposed): what other open shifts' drawers received of her cash in this shift (`CashMovement.from_shift_id` with `covers_payment_ids`, their corrections applied; never one the server flagged as not a cashier's or a correction flagged as not a manager's), never below 0. In those drawers' `expected_cash`, never in this one's; already out of `pending`. */
   received_elsewhere?: Centavos;
-  /** Since v0.204.0 (#1824, proposed, recommended default "revertido-no-se-entrega"): what this shift's receipts received from her of her cash at the table that was reversed since (each payment worth its `amount`), her cash of another open shift its receipts received (`CashMovement.from_shift_id`, naming her) included. A receipt counts only for a reversed payment it names and made before that reversal (`created_at` before the reversal's `at`); never more than what those receipts took in (their corrections applied) after the live payments they name, so a receipt never gives back cash it took in for a live payment. That cash is in this drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. The rest of such a payment, and a reversed payment no receipt covers, went back to the guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it on whatever device. A closed shift's close keeps what it counted: a reversal after it (by its `at`, or stored by the server after the close) gives nothing back. */
+  /** Since v0.213.0 (#1824, proposed, recommended default "revertido-no-se-entrega"): what this shift's receipts received from her of her cash at the table that was reversed since (each payment worth its `amount`), her cash of another open shift its receipts received (`CashMovement.from_shift_id`, naming her) included. A receipt counts only for a reversed payment it names and made before that reversal (`created_at` before the reversal's `at`); never more than what those receipts took in (their corrections applied) after the live payments they name, so a receipt never gives back cash it took in for a live payment. That cash is in this drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. The rest of such a payment, and a reversed payment no receipt covers, went back to the guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it on whatever device. A closed shift's close keeps what it counted: a reversal after it (by its `at`, or stored by the server after the close) gives nothing back. */
   reverted?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */
@@ -2389,6 +2389,34 @@ export interface MovedSale {
   to_shift_id: string | null;
 }
 
+export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
+/**
+ * Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+ * shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+ * the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+ * `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+ * and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+ * open. So a closed shift's list does not change when a later shift closes the table. Its sale
+ * counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+ * of the money.
+ */
+export interface OpenOrder {
+  channel: OrderChannel;
+  /** `total` - `paid`, never below 0. */
+  due: Centavos;
+  folio: string;
+  /** The order's, as it is now. */
+  name?: string | null;
+  opened_at: string;
+  order_id: string;
+  /** The `amount` of every payment of the order, in any shift, live at the cut: taken by then and not reversed by then. While the shift is open, every live payment. */
+  paid: Centavos;
+  /** The order's, as it is now. */
+  table_label?: string | null;
+  /** The order's `totals.total` now. */
+  total: Centavos;
+}
+
 /**
  * The clocks of an order: when each fact that can change was last changed, by the clock
  * of the device that changed it. Empty means "as created". The later change wins, fact by
@@ -2415,7 +2443,6 @@ export interface OrderChangedAt {
   table?: string | null;
 }
 
-export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
 export type OrderEventKind =
   | 'opened'
   | 'sent'
@@ -2528,7 +2555,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since v0.204.0 (#1824, proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since v0.213.0 (#1824, proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**
@@ -4250,6 +4277,19 @@ export interface ShiftReport {
   moved_sales_omitted?: number;
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
+  /**
+   * Since v0.205.0 (#1822, proposed): the location's orders open at the corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, the biggest `due` kept, listed in order; `open_orders_count` counts every one.
+   * @maxItems 50
+   */
+  open_orders?: OpenOrder[];
+  /**
+   * Since v0.205.0 (#1822): how many such orders, listed or not.
+   * @minimum 0
+   * @maximum 9999
+   */
+  open_orders_count?: number;
+  /** Since v0.205.0 (#1822): the `due` of every such order, listed or not: what is still to charge. In no sum of the money. */
+  open_orders_due?: Centavos;
   /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
   opening_float: Centavos;
   orders_cancelled: number;
@@ -4267,6 +4307,8 @@ export interface ShiftReport {
   paid_into_closed_omitted?: number;
   /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
   paid_not_in_sales?: Centavos;
+  /** Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose order was open at the corte's cut (`OpenOrder`): a table paid in part, by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes". */
+  paid_on_open_orders?: Centavos;
   /**
    * Since v0.53.0 (#950, proposed): the `qr` payments of the shift's money that belong to an order marked `device_qr_fact` (a device made them; section 5.10), by `created_at` then id. They are in no money above (`by_method`, `tips`, `expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`); the sale of their order still counts. At most 50, the biggest `amount` + `tip` kept, listed in order; `qr_in_review_omitted` counts the rest.
    * @maxItems 50

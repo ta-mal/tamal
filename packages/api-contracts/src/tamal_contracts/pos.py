@@ -482,7 +482,7 @@ class PaymentReversal(Model):
         default=None,
         description="Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set "
         "by the server: a reversal it does not hold yet gets the device whose push brought it, "
-        "whatever was sent. Part of the reversal, so set once with it. Since v0.204.0 (#1824, "
+        "whatever was sent. Part of the reversal, so set once with it. Since v0.213.0 (#1824, "
         "proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) "
         "went back from: one no receipt covers went back from her hand, one received from the "
         "drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since "
@@ -1497,7 +1497,7 @@ class HandIn(Model):
         default=None,
         description="Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: "
         "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that "
-        "is not reversed (since v0.204.0, #1824; before, one reversed on the register counted "
+        "is not reversed (since v0.213.0, #1824; before, one reversed on the register counted "
         "as a refund the drawer paid and stayed hers), plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
         "received. Null: a report from before v0.93.0 (`amount + tips - received`). Since "
@@ -1526,7 +1526,7 @@ class HandIn(Model):
     )
     reverted: NonNegativeCents = Field(
         default=0,
-        description="Since v0.204.0 (#1824, proposed, recommended default "
+        description="Since v0.213.0 (#1824, proposed, recommended default "
         '"revertido-no-se-entrega"): what this shift\'s receipts received from her of her cash '
         "at the table that was reversed since (each payment worth its `amount`), her cash of "
         "another open shift its receipts received (`CashMovement.from_shift_id`, naming her) "
@@ -1832,6 +1832,30 @@ class MovedSale(Model):
         "`from_shift_id` for one that came in); `staff_names` has the name when the server "
         "knows the person. Null: there is no other shift.",
     )
+
+
+class OpenOrder(Model):
+    """Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+    shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+    the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+    `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+    and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+    open. So a closed shift's list does not change when a later shift closes the table. Its sale
+    counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+    of the money."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    opened_at: AwareDatetime
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(
+        description="The `amount` of every payment of the order, in any shift, live at the cut: "
+        "taken by then and not reversed by then. While the shift is open, every live payment."
+    )
+    due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
 
 
 SHIFT_REPORT_LIST_MAX = 50
@@ -2204,4 +2228,27 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
         "left out of `hand_ins`.",
+    )
+    paid_on_open_orders: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
+        "order was open at the corte's cut (`OpenOrder`): a table paid in part, "
+        'by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the '
+        'rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes".',
+    )
+    open_orders: list[OpenOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.205.0 (#1822, proposed): the location's orders open at the "
+        "corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, "
+        "the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
+    )
+    open_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): how many such orders, listed or not.",
+    )
+    open_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
+        "what is still to charge. In no sum of the money.",
     )

@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.204.0** (`API_VERSION` 0.204.0; v0.204.0, 2026-12-27, #1824, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.213.0** (`API_VERSION` 0.213.0; v0.213.0, 2026-12-27, #1824, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
@@ -16,7 +16,14 @@ expected cash counts them, and a receiving drawer never gives back more than its
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
 $230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.37.0
 (an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.31.0 and 0.33.0 to 0.36.0 are open PRs #1783,
-#1821, #1841, #1857; 0.32.0 is #1810's, below); 0.200.0 to 0.207.0 are claimed by open PRs; v0.203.0, 2026-12-27, #1810, proposed,
+#1821, #1841, #1857; 0.32.0 is #1810's, below); 0.205.0 (#1822) is on main and open PRs claim versions up to 0.212.0;
+v0.205.0, 2026-12-27, #1822, proposed, recommended
+default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
+`open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
+its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
+own corte as before); 0.203.0 (#1814) is on main and open PRs claim versions up to 0.204.0, so this takes 0.205.0 (it was
+0.191.0, then 0.192.0);
+v0.203.0, 2026-12-27, #1810, proposed,
 recommended default "corregir-cambio" (waiter loop r46): additive, the order event kind `change_corrected` ("Corregir
 cambio" on a paid cash sale, `ChangeFixData`: the payment, its shift and the change the guest really got; the payment is
 never rewritten; per payment the latest counted one by (`at`, id) stands and moves the drawer that counts the payment by
@@ -2559,7 +2566,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.203.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.204.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.212.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.213.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2571,7 +2578,7 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.204.0
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.213.0
 (#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
 if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
@@ -2685,6 +2692,28 @@ that took it:
    payments taken after its close that the register's next shift holds (rule 3), took for the
    sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
    paid_not_in_sales` is the sum of `by_method.amount`.
+   Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): `paid_on_open_orders`
+   is the part of `paid_not_in_sales` whose order was open at the corte's cut (the shift's close,
+   or now while it is open): opened by then, not merged into another, and its latest `closed`,
+   `cancelled` or `reopened` event by then (by instant to the millisecond, then id) is a reopen,
+   or it has none and had not ended by then; while the shift is open, `status` open. The corte
+   prints it "Cobros a cuenta de mesas abiertas" and the rest "Cobros de ventas de otros cortes".
+   `open_orders` lists those orders of the location (`OpenOrder`: `channel`, `table_label`,
+   `name`, `total` now, `paid` live at the cut, `due` = `total - paid`, never below 0), by
+   `opened_at` then id, at most 50 with the biggest `due` kept; `open_orders_count` and
+   `open_orders_due` count every one. In no money. Which tables a closed shift lists and what
+   they had paid do not move when a later shift closes a table; a row's `total` (so its `due`)
+   is the order's now, and an order merged into another after the cut leaves the list (#1828:
+   both as at the cut). The cut and the orders' times are the devices' own stamps: a
+   clock that is off can put a table on the other side of the cut, which moves money between
+   the two "Cobros" lines and the list, never a sum of the drawer. `tamal_pos_core.open_orders` is the rule; the tablet's
+   `corteOpenOrders.ts` sums the same on the shared vectors. The printed corte (screen and paper,
+   one function) shows "Mesas abiertas: n · $X pendientes" first, "Venta neta (con IVA)" as
+   `net_sales - dish_refunds` (with both parts under it when there is a refund) and, when a sale
+   and the money differ, "CUADRE DE COBROS": venta neta + `paid_on_open_orders` + the rest of
+   `paid_not_in_sales` - `sales_paid_elsewhere` + `tips` - `dish_refund_tips` = "Total cobrado
+   neto" (the sum of `by_method.amount` + `tips` - `dish_refunds` - `dish_refund_tips`); what does
+   not meet prints as "Diferencia por revisar".
 5. **A payment that names no shift of the location** (another location's shift, or an id no
    shift has, #292) is in no number of any report. Its live payments are listed, by
    `created_at`, in `stray_payments` of every report of the order's location's shifts of the

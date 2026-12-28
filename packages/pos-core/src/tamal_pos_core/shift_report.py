@@ -91,6 +91,12 @@ from tamal_pos_core.corte_detail import people_of, remake_items, reversed_paymen
 from tamal_pos_core.dish_refund import tip_refunded_at
 from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
+from tamal_pos_core.open_orders import (
+    kept_open_orders,
+    open_orders_due,
+    open_orders_of,
+    paid_on_open_orders,
+)
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.remakes import remake_totals
 from tamal_pos_core.safe_drop import safe_drops_of, safe_drops_over
@@ -489,6 +495,17 @@ def shift_report(
     )
     reversals_kept = _kept(reversals, [-(r.amount + r.tip) for r in reversals])
     people |= people_of(voids_kept, remakes_kept, reversals_kept)
+    # the payments in the money of orders whose sale is not a closed ticket of the shift
+    not_in_sales = {
+        str(o.id): [
+            pay
+            for pay in counted_payments_of(shift, [o], shifts=known.values(), closed_weekdays=week)
+            if pay.id not in review_ids
+        ]
+        for o in taken
+        if o.id not in in_sales
+    }
+    open_rows = open_orders_of(shift, ours)  # #1822: the tables open at the cut
     report = ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -545,13 +562,12 @@ def shift_report(
         expected_cash=expected,
         counted_cash=count,
         difference=None if count is None else max(-MAX_CENTS, min(MAX_CENTS, count - expected)),
-        paid_not_in_sales=capped(
-            pay.amount
-            for o in taken
-            if o.id not in in_sales
-            for pay in counted_payments_of(shift, [o], shifts=known.values(), closed_weekdays=week)
-            if pay.id not in review_ids
-        ),
+        paid_not_in_sales=capped(pay.amount for row in not_in_sales.values() for pay in row),
+        # #1822 (proposed, "mesas-abiertas"): the part of it on tables open at the cut
+        paid_on_open_orders=paid_on_open_orders(shift, taken, not_in_sales),
+        open_orders=kept_open_orders(open_rows),
+        open_orders_count=len(open_rows),
+        open_orders_due=open_orders_due(open_rows),
         sales_paid_elsewhere=capped(
             pay.amount
             for o in closed
