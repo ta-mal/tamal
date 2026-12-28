@@ -135,7 +135,7 @@ def list_shifts(
     """#1743 (proposed, the blind count of #1666): a shift still open is listed only to someone
     who may reopen; its float and the values its tablets sent complete what its drawer should
     hold. Left out in the query, so a page is still `limit` long. Row-level security holds the
-    same rule for a person's session since #1753 (`20261227220000_pos_open_shift_reopen_only.sql`);
+    same rule for a person's session since #1753 (`20261228170000_pos_open_shift_reopen_only.sql`);
     this read runs as the backend, so the filter here is what applies."""
     locations = _locations(s, location_id)
     open_too = may_see_drawer_cash(s.caller.permissions, counted=False)
