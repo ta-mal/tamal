@@ -60,6 +60,7 @@ import { checkPickable, newDishCheck, seatHome } from '../../../local/activeChec
 import { rowWhere } from './checkNames';
 import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
+import { useKitchenClosedSend } from './KitchenClosedSend';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { leaveAsks, othersDrafts } from './leaveUnsent';
@@ -494,9 +495,25 @@ export function OrderScreen({
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all, those "En
   // espera" too (#1714: the bill is being paid). #1626: a sold-out one never goes and comes off
   // the bill before the pay sheet (`dropSoldOut`).
+  // #1837: once the kitchen reads closed, a kitchen dish asks a manager's PIN before it goes
+  // ("La cocina cerró"); every Enviar below passes through it. "Cancelar" ends an "Enviar y
+  // cobrar" still waiting for its send.
+  const disarmRef = useRef<() => void>(() => undefined);
+  const closedSend = useKitchenClosedSend({
+    orderId: order?.id ?? null,
+    rows,
+    stations,
+    commands,
+    authority: pos?.authority,
+    send: actions.send,
+    onCancel: () => {
+      disarmRef.current();
+    },
+  });
+  const guardedSend = closedSend.send;
   const sendAll = useCallback(() => {
-    actions.send(soldOutKeys, 'all');
-  }, [actions, soldOutKeys]);
+    guardedSend(soldOutKeys, 'all');
+  }, [guardedSend, soldOutKeys]);
   const { drop } = actions;
   const dropSoldOut = useCallback(() => drop(droppableKeys), [drop, droppableKeys]);
   // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
@@ -524,6 +541,7 @@ export function OrderScreen({
     payAfterSend,
   });
   const { disarm } = payAsk;
+  disarmRef.current = disarm;
   // #1259: the other tablet's bill of this table usually arrives while dishes are still being
   // added, before anything is sent: this tablet folds its own bill into the older one now, and
   // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
@@ -592,8 +610,8 @@ export function OrderScreen({
   // waiting (#1194).
   const sendNow = useCallback(() => {
     disarm();
-    actions.send(soldOutKeys, readyCount > 0 ? 'ready' : 'waiting');
-  }, [readyCount, soldOutKeys, actions, disarm]);
+    guardedSend(soldOutKeys, readyCount > 0 ? 'ready' : 'waiting');
+  }, [readyCount, soldOutKeys, guardedSend, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -1333,11 +1351,12 @@ export function OrderScreen({
             if (othersKeys.size === 0) sendNow();
             else {
               disarm();
-              actions.send(soldOutKeys, 'ready', othersKeys);
+              guardedSend(soldOutKeys, 'ready', othersKeys);
             }
           }}
         />
       )}
+      {closedSend.node}
       {billing !== null && order !== null && (
         <BillSheet
           order={order}

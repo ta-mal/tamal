@@ -1,0 +1,118 @@
+/* #1837: Cocina's last call and close. The chip sits with "Agotar"; the banner takes a row of its
+   own under the bar: amber during the last call, red once closed, always with its words. */
+.cocina-station.cocina-last-call-chip {
+  display: inline-flex;
+  align-items: center;
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  cursor: pointer;
+}
+.cocina-close-banner {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+}
+.cocina-close-banner[data-tone='closed'] {
+  border-color: var(--destructive-line);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+.cocina-close-text {
+  font-size: 20px;
+  font-weight: 800;
+}
+.cocina-close-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cocina-close-button {
+  min-block-size: 56px;
+  padding: 0 20px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-close-button.is-strong {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: var(--card);
+}
+.cocina-close-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.cocina-close-error {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.cocina-close-minutes .pos-chip {
+  min-block-size: 64px;
+  min-inline-size: 96px;
+  font-size: 18px;
+}
+
+/* The bar on Mesas: the first row of the floor (above the filters on every layout), never over it. */
+.pos-floor > .pos-kitchen-bar {
+  order: -5;
+}
+.pos-kitchen-bar {
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-weight: 800;
+}
+.pos-kitchen-bar[data-tone='closed'] {
+  border-color: var(--destructive-line);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+/* "La cocina cerró": what needs the PIN, in ink, one dish a row. */
+.pos-kitchen-closed-lead {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 16px;
+}
+.pos-kitchen-closed-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-kitchen-closed-list li {
+  padding: 10px 14px;
+  border: 1px solid var(--destructive-line);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  color: var(--foreground);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Cocina's ticket: a dish that reached it after the close with no manager's PIN. */
+.cocina-closed-sent {
+  color: var(--destructive);
+  font-weight: 800;
+}

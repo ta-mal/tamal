@@ -18,6 +18,8 @@ import { clearMarks, keepMarks, refusals } from './availability';
 import { clearSold, pruneSold } from './topSellers';
 import { WRITE_OFF_HELD_BY } from './handIn';
 import { businessToday } from './orderDocs';
+import { settleDoc } from './kitchenClose';
+import { kitchenStatement, readKitchen } from './kitchenCloseDb';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
@@ -484,6 +486,8 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.cash_movements.map(cashMovement),
     dropKeptOrphans(),
     state('location', json(snapshot.location)),
+    // #1837: the kitchen's last call or close that stands (none from an older server: open)
+    kitchenStatement(snapshot.kitchen ?? null),
     state('settings', json(snapshot.settings)),
     state('tenant', json(snapshot.tenant)),
     state('snapshot_at', snapshot.generated_at),
@@ -501,6 +505,9 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
   const location =
     c.location ?? (held === undefined ? null : (JSON.parse(String(held.value)) as Location));
   const today = location === null ? null : businessToday(location, page.server_time);
+  // #1837: every page says the kitchen mark that stands; one older than what this tablet holds
+  // (an answer of its own that arrived first) never takes it back. None (an older server): open.
+  const kitchen = settleDoc(await readKitchen(db), c.kitchen);
   // The server lists each id once per page; deletions go last, as the contract's "then".
   await db.batch([
     ...(c.menu_categories?.upserts ?? []).map(category),
@@ -523,6 +530,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
+    kitchenStatement(kitchen),
     ...(page.has_more
       ? []
       : [

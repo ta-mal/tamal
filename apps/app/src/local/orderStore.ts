@@ -94,6 +94,7 @@ import {
   recordServed,
   replacementsAt,
 } from './kitchenDocs';
+import { recordKitchenClosedAllowed } from './kitchenAllowed';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
@@ -413,6 +414,16 @@ export interface OrderCommands {
   vouchEvent(
     orderId: string,
     eventId: string,
+    authorizer: { staffId: string; keys: PinKeys },
+  ): Promise<Order>;
+  /**
+   * #1837: Enviar after the kitchen closed: a manager (`pos.sold_out`) lets these kitchen lines
+   * go with their PIN (`authorizer.keys` makes the one proof and is zeroed whatever happens):
+   * adds `kitchen_closed_allowed` naming them, with the order's cycle. The send follows it.
+   */
+  allowKitchenClosed(
+    orderId: string,
+    lineIds: readonly string[],
     authorizer: { staffId: string; keys: PinKeys },
   ): Promise<Order>;
   /**
@@ -2178,6 +2189,37 @@ export function createOrderCommands(
               return recordEventVouched(
                 order,
                 { eventId, authorizedBy: staffId, authorizationProof: proof, vouchId },
+                actor,
+              );
+            },
+            false,
+          ),
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
+    allowKitchenClosed: async (orderId, lineIds, { staffId, keys }) => {
+      try {
+        return await selling(() =>
+          onOrder(
+            orderId,
+            async (order, actor) => {
+              const eventId = uuidv7(actor.now);
+              const proof = await proveEventAuthorization(
+                keys,
+                staffId,
+                actor.deviceId,
+                eventId,
+                actor.now,
+                'kitchen_closed_allowed',
+                order.id,
+                cancelCycle(order), // the cycle its `data.cycle` names, as a cancel's
+              );
+              return recordKitchenClosedAllowed(
+                order,
+                { eventId, lineIds, authorizedBy: staffId, proof },
                 actor,
               );
             },

@@ -1,4 +1,5 @@
 import type { KitchenLineView, KitchenTicketView } from '../../../local/kitchenDocs';
+import { KC } from './closeStrings';
 import { K } from './kitchenStrings';
 
 /** #1580: the doubtful kitchen event a manager is asked to confirm. */
@@ -209,6 +210,11 @@ function LineBody({ line, done }: { line: KitchenLineView; done: boolean }) {
       {line.soldOut && (
         <span className="cocina-void" data-testid="cocina-sold-out">
           {K.soldOut}
+        </span>
+      )}
+      {line.closedSent === true && !line.voided && (
+        <span className="cocina-closed-sent" data-testid="cocina-closed-sent">
+          {KC.closedSent}
         </span>
       )}
       {line.modifiers.map((modifier) => (

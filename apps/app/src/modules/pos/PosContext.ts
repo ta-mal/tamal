@@ -1,5 +1,6 @@
 import type { Permission, PinSession } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
+import type { KitchenCall } from '../../local/kitchenCloseDb';
 import type { PayLinkCall } from '../../local/payLink';
 import type { ReadRefundCall, RefundCall } from '../../local/qrRefund';
 import type { Authority } from '../../pin/authority';
@@ -36,6 +37,11 @@ export interface PosContextValue {
   readRefundQr: ReadRefundCall;
   /** #905: asks for a check's one-time pay link when the pre-check prints (device token). */
   payLink: PayLinkCall;
+  /**
+   * #1837: asks the server for the kitchen's last call, close or reopening (online only, device
+   * token; the person's PIN session goes in the body). Absent in tests that need none.
+   */
+  setKitchen?: KitchenCall;
 }
 
 export const PosContext = createContext<PosContextValue | null>(null);

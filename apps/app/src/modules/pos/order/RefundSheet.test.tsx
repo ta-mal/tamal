@@ -58,6 +58,7 @@ const authority = (managers = [VOID_MANAGER]) =>
     reopeners: [],
     priceApprovers: [],
     cashApprovers: [],
+    soldOutApprovers: [],
     waitOf: () => Promise.resolve(0),
     ask: () => Promise.reject(new Error('not used')),
     waitOfAny: () => Promise.resolve(0),

@@ -10,6 +10,7 @@ import {
   vouchedIds,
 } from '../modules/pos/order/allergy';
 import { partLine } from './comboParts';
+import { allowedLines } from './kitchenAllowed';
 import { remadeLine } from './corteRemakes';
 import { namedByRecalls, readyCoverOf, readyRemakeIds } from './kitchenRecall';
 import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
@@ -164,6 +165,12 @@ export interface KitchenLineView {
    * out) and this dish is agotado on the menu now: the cook sees "Agotado" and tells the waiter.
    */
   soldOut: boolean;
+  /**
+   * #1837: the server flagged the order `kitchen_closed_sent` (a dish reached the kitchen after it
+   * closed with no manager's PIN) and no counted allowance names this dish: "Llegó con la cocina
+   * cerrada". Never on a bar's ticket. Absent: no.
+   */
+  closedSent?: boolean;
   /**
    * #1673: a "Rehacer" replaced the dish while this ticket was still open: the cook sees it struck,
    * "REEMPLAZADO · ver REHACER", and makes the REHACER instead.
@@ -430,6 +437,14 @@ export function kitchenTickets(
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
     const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
+    // #1837: the server's `kitchen_closed_sent`, on a kitchen station's ticket, for a dish no
+    // counted manager's PIN let through.
+    // TODO: #1837 mark only the dishes the server learned after the close (the tablet lacks it).
+    const closedFlag =
+      (order.flags ?? []).includes('kitchen_closed_sent') &&
+      stations.find((s) => s.id === stationId)?.kind !== 'bar';
+    const allowed = closedFlag ? allowedLines(order) : new Set<string>();
+    const closedOf = (line: OrderLine) => closedFlag && !allowed.has(line.id.toLowerCase());
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -477,6 +492,7 @@ export function kitchenTickets(
             voided,
             // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
             soldOut: !voided && soldOutOf(line),
+            closedSent: !voided && closedOf(line),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,

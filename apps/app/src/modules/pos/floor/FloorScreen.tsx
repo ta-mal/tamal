@@ -14,6 +14,7 @@ import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
 import { dishSummary, takeoutKitchen, takeoutsReadyFirst } from './takeoutCard';
 import { WaitingLine } from '../../../shell/WaitingLine';
+import { KitchenBar } from '../kitchen/KitchenBar';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
@@ -231,6 +232,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   return (
     <div className={`pos-floor${moving ? ' is-picking' : ''}`}>
       {actions.node}
+      <KitchenBar />
       <JoinNotice text={joinNotice.text} />
       <WaitingLine />
       <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>

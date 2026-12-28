@@ -169,6 +169,9 @@ export function HomeScreen({
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       payLink: (name, args) => api.call(name, args).catch(unpairIfRevoked),
+      // #1837: the kitchen's last call and close, with the person's PIN session in the body.
+      setKitchen: (body) =>
+        api.call('setKitchenState', { body, timeoutMs: 15_000 }).catch(unpairIfRevoked),
     }),
     [
       person.id,

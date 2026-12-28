@@ -49,6 +49,11 @@ export interface Authority {
   priceApprovers: readonly PosStaff[];
   /** The same for a cash movement by a person without `pos.cash_movement` (#1028). */
   cashApprovers: readonly PosStaff[];
+  /**
+   * #1837: the same for sending a kitchen dish after the kitchen closed (`pos.sold_out`: the
+   * kitchen role, and owner, admin and manager).
+   */
+  soldOutApprovers: readonly PosStaff[];
   /** Milliseconds this person must still wait before a PIN may be tried; 0 when none. */
   waitOf(person: PosStaff): Promise<number>;
   /** `digits` is zeroed here, whatever happens. */
@@ -80,6 +85,7 @@ export function createAuthority(
     reopeners: holding('pos.reopen'),
     priceApprovers: holding('pos.discount'),
     cashApprovers: holding('pos.cash_movement'),
+    soldOutApprovers: holding('pos.sold_out'),
     async waitOf(person) {
       const at = clock();
       return waitLeft(await counter.readTries(person.id, at), at);

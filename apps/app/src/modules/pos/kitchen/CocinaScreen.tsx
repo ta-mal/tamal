@@ -28,6 +28,7 @@ import {
   type Toggle,
 } from './cocinaTaps';
 import { K } from './kitchenStrings';
+import { KitchenClose } from './KitchenClose';
 import { KitchenSoldOut } from './KitchenSoldOut';
 import { ListasPanel } from './ListasPanel';
 import { VouchSheet } from './VouchSheet';
@@ -381,6 +382,7 @@ export function CocinaScreen() {
           {listas.length > 0 && <b className="cocina-listas-count">{listas.length}</b>}
         </button>
         <KitchenSoldOut />
+        <KitchenClose />
         <span className="cocina-count" role="status">
           {K.count(shown.length)}
         </span>
