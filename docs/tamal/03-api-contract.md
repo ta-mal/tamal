@@ -1,14 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.210.0** (`API_VERSION` 0.210.0; v0.210.0, 2026-12-27, #1829, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.223.0** (`API_VERSION` 0.223.0; v0.223.0, 2026-12-27, #1829, proposed, recommended
 default (waiter loop r51, design addition to 08 section 6.4) "cambiar-forma-de-pago": additive `Payment.replaces_payment_id` (set
 once); on a closed bill a manager's PIN changes how a payment was paid with no reopening: the payment's reversal (`reason_code`
 `change_method`, `authorized_by` holding `pos.void`, always) and a new payment of the same check, amount, tip and drawer naming
 it, dated the replaced payment's `created_at`; such a whole change is no reversal on a closed bill (`sync_conflict`), section
 5.15; shared vectors
-`packages/api-contracts/vectors/change_method.json`; migration `20261228190000_pos_payment_replaces.sql`; minimum app unchanged
-(0.32.0); 0.205.0 (#1825) is on main and open PRs claim versions up to 0.209.0, so this takes 0.210.0 (it was 0.193.0, then
-0.203.0);
+`packages/api-contracts/vectors/change_method.json`; migration `20261229020000_pos_payment_replaces.sql`; minimum app unchanged
+(0.36.0); 0.211.0 (#1857) is on main and open PRs claim versions up to 0.222.0, so this takes 0.223.0 (it was 0.193.0, then
+0.203.0, then 0.210.0);
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2104,7 +2108,7 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   `amount`, `tip` or `method`. The server keeps its own. Since v0.108.0 (#1560, proposed), also
   a payment whose reversal the server holds sent with a different reversal by another device
   than the one stamped on it (`PaymentReversal.device_id`; any device when it has none; since
-  v0.210.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
+  v0.223.0, #1829, any device, its own included, when either reversal is a `change_method` one): the
   earliest reversal stands as before, and it keeps the stamp the server gave it first. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
@@ -2869,6 +2873,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
@@ -3944,7 +3963,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar forma de pago on a closed bill (v0.210.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
+### 5.15 Cambiar forma de pago on a closed bill (v0.223.0, #1829, proposed, recommended default "cambiar-forma-de-pago")
 
 A guest paid in cash and then wants to pay by card (or the other way round). Before, a manager
 reopened the bill, reversed the payment and charged again: 17 taps and two PINs. Now one manager's

@@ -3,6 +3,7 @@ import { formatLineQty } from '@tamal/tickets';
 import { useEffect, useMemo, useState } from 'react';
 import { billNow, paymentLeft, refundableLines } from '../../../local/dishRefund';
 import { useOrderCommands } from '../../../local/orderStore';
+import { wholeBillRefund } from '../../../local/wholeBill';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
 import { isSent } from '../orders';
@@ -34,6 +35,7 @@ export function ClosedAccount({
   weightItems,
   onRemake,
   onRefund,
+  onRefundWhole,
   onFixChange,
   onChangeMethod,
   onReopen,
@@ -45,6 +47,8 @@ export function ClosedAccount({
   onRemake?: (line: OrderLine) => void;
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
+  /** #1851: "Devolver toda la cuenta" (a manager's PIN asks for itself). Left out: no button. */
+  onRefundWhole?: (() => void) | undefined;
   /** #1810: "Corregir cambio" on a cash payment (a person who may take payments). Left out: none. */
   onFixChange?: ((payment: Payment) => void) | undefined;
   /** #1829: "Cambiar forma de pago" on a payment (a manager's PIN asks for itself). */
@@ -71,11 +75,18 @@ export function ClosedAccount({
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   // #1679: "Devolver un platillo" for a person who may take payments, while a dish and a payment
   // with something left to give back remain
+  // #1851: once "Total actual" is $0.00 the bill was given back whole: nothing more to refund,
+  // and reopening it would only charge a refunded bill again
+  const allBack = after !== null && after.now === 0;
   const mayRefund =
     onRefund !== undefined &&
     mayReprint &&
+    !allBack &&
     refundableLines(order).length > 0 &&
     (order.payments ?? []).some((p) => p.reversal == null && paymentLeft(order, p.id) > 0);
+  // #1851: "Devolver toda la cuenta" while there is something left to give back that way
+  const mayRefundWhole =
+    onRefundWhole !== undefined && mayReprint && !allBack && wholeBillRefund(order) !== null;
   const closed = order.closed_at == null ? null : new Date(order.closed_at);
   const time =
     closed === null || Number.isNaN(closed.getTime())
@@ -187,6 +198,11 @@ export function ClosedAccount({
                     {formatCentavos(after.now)}
                   </dd>
                 </div>
+                {allBack && (
+                  <div>
+                    <dt data-testid="closed-all-back">{S.pos.wholeRefund.allBack}</dt>
+                  </div>
+                )}
               </>
             )}
           </dl>
@@ -228,6 +244,16 @@ export function ClosedAccount({
             {S.pos.floor.reprint}
           </button>
         )}
+        {mayRefundWhole && (
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            data-testid="refund-whole-button"
+            onClick={onRefundWhole}
+          >
+            {S.pos.wholeRefund.button}
+          </button>
+        )}
         {mayRefund && (
           <button
             type="button"
@@ -238,7 +264,7 @@ export function ClosedAccount({
             {S.pos.refund.button}
           </button>
         )}
-        {pos !== null && (
+        {pos !== null && !allBack && (
           <button type="button" className="btn btn-outline btn-pos" onClick={onReopen}>
             {T.button}
           </button>

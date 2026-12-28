@@ -489,7 +489,7 @@ class PaymentReversal(Model):
         "the server holds a reversal, its stamp (a null one too) stays even when a later push "
         "brings a different reversal of the payment with an earlier `at` that replaces it; "
         "such a reversal from another device than the stamped one (any, for a null stamp; "
-        "since v0.210.0, #1829, any, its own included, when either is a `change_method` "
+        "since v0.223.0, #1829, any, its own included, when either is a `change_method` "
         "reversal) flags the order `totals_mismatch`.",
     )
 
@@ -547,7 +547,7 @@ class Payment(Model):
     )
     replaces_payment_id: UUID | None = Field(
         default=None,
-        description="Since v0.210.0 (#1829, proposed, recommended default "
+        description="Since v0.223.0 (#1829, proposed, recommended default "
         '"cambiar-forma-de-pago"): this payment replaces that one in a "Cambiar forma de pago" '
         "on a closed bill, which is never reopened. The tablet writes both facts: the replaced "
         "payment's `reversal` (`reason_code` `change_method`, a manager in `authorized_by` with "
@@ -772,6 +772,16 @@ class DishRefundData(Model):
     )
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
+    whole_bill_id: UUID | None = Field(
+        default=None,
+        description='Since v0.211.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
+        "with money left, all with this id, the same `items` (every dish left) and the same "
+        "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
+        "reads them as one refund (`tamal_pos_core.dish_refund.work_out`): the dishes are taken "
+        "once, their worth is the sum of the parts' `amount`, and if one part is over they all "
+        "are. The manager's proof of each part signs it. Null: a refund of its own.",
     )
 
 

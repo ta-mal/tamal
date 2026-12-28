@@ -465,6 +465,8 @@ def all_proven(
                     amount=refund.amount,
                     tip=refund.tip,
                     reason_code=act.reason_code,
+                    # #1851: a part of a whole-bill refund signs its id too
+                    whole_bill_id=refund.whole_bill_id,
                 )
             except ValueError:
                 return False

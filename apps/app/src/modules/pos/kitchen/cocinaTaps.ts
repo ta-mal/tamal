@@ -62,6 +62,10 @@ export function writtenReadyId(order: Pick<Order, 'events'>, stationId: string):
 export interface Toggle {
   done: boolean;
   saved: boolean;
+  /** Which tap on this dish it is: an older tap's save never touches a newer tap's toggle. */
+  tap: number;
+  /** Once saved: the count of this device's writes then; only a read started at or after it shows the save. */
+  after: number;
 }
 
 /** One dish of one ticket on this screen. */
@@ -86,23 +90,43 @@ export function keptToggles(
  * done shows the list's own state now, even when another screen's fact keeps the list from
  * showing what was tapped.
  */
-export function readToggles(all: ReadonlyMap<string, Toggle>): Map<string, Toggle> {
-  return new Map([...all].filter(([, tap]) => !tap.saved));
+export function readToggles(
+  all: ReadonlyMap<string, Toggle>,
+  /** The count of this device's writes when the orders just read were asked for. */
+  readAt: number,
+): Map<string, Toggle> {
+  return new Map([...all].filter(([, tap]) => !tap.saved || tap.after > readAt));
 }
 
 /**
- * A dish tap whose save is done; `reread`: the orders were read again since the tap, so the list
- * already shows the truth and the tap goes; else it waits for the next read (`readToggles`).
+ * A dish tap whose save is done, `writes` being this device's write count now. Only the tap that
+ * saved is touched (`tap`). When the orders on screen were read after that write (`readAt`) they
+ * already show the truth and the tap goes; a read that began before the write shows the dish as it
+ * was, so the tap waits for the next read (`readToggles`).
  */
 export function savedToggle(
   all: ReadonlyMap<string, Toggle>,
   key: string,
-  reread: boolean,
+  tap: number,
+  writes: number,
+  readAt: number,
 ): ReadonlyMap<string, Toggle> {
-  const tap = all.get(key);
-  if (tap === undefined) return all;
+  const found = all.get(key);
+  if (found?.tap !== tap) return all;
   const next = new Map(all);
-  if (reread) next.delete(key);
-  else next.set(key, { ...tap, saved: true });
+  if (readAt >= writes) next.delete(key);
+  else next.set(key, { ...found, saved: true, after: writes });
+  return next;
+}
+
+/** The dish taps without the one whose save failed (only that tap's own toggle). */
+export function failedToggle(
+  all: ReadonlyMap<string, Toggle>,
+  key: string,
+  tap: number,
+): ReadonlyMap<string, Toggle> {
+  if (all.get(key)?.tap !== tap) return all;
+  const next = new Map(all);
+  next.delete(key);
   return next;
 }
