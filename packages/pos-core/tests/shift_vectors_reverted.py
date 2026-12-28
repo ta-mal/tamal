@@ -126,6 +126,20 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
     )
     up_here = _fix(93, named_here, 3000, 31, S1)
     chain_here = [named_here, up_here, _fix(94, up_here, -3000, 32, S1)]
+    # skeptic review round 5: two devices each took 120.00 off the 230.00 receipt (it stands at
+    # -10.00), beside a 45.00 one of his other reversed payment
+    third_here = _cash_then_card(3, 4500, 450)
+    below_here = [
+        receipt, receipt.model_copy(update={"id": uid(5, 96), "amount": 4500,
+                                            "covers_payment_ids": [uid(6, 3, 1)]}),
+        _fix(89, receipt, -12000, 31, S1), _fix(88, receipt, -12000, 32, S1),
+    ]  # fmt: skip
+    third_there = _cash_then_card(3, 4500, 450, device=PHONE)
+    below_there = [
+        there, there.model_copy(update={"id": uid(5, 95), "amount": 4500,
+                                        "covers_payment_ids": [uid(6, 3, 1)]}),
+        _fix(87, there, -12000, 31, S2), _fix(86, there, -12000, 32, S2),
+    ]  # fmt: skip
     open_2 = shift(2, device_id=REGISTER_2, opened_at=at(5))
     closed_2 = open_2.model_copy(
         update={"status": p.ShiftStatus.closed, "close": shift_close(35, by=CASHIER)}
@@ -250,6 +264,20 @@ def hand_ins_reverted() -> list[tuple[Any, ...]]:
             "Security review round 4, the same in Pedro's own drawer: it keeps the 30.00 "
             "(float + 30.00), he owes nothing and handed over 30.00.",
             S1, [shift(1)], [received, _live(7, 3000)], chain_here, [],
+        ),
+        (
+            "hand_ins_receipt_here_corrected_below_zero_then_reverted",
+            "Skeptic review round 5: the 230.00 receipt stands at -10.00 after two -120.00 "
+            "corrections, beside a 45.00 one; both payments reversed since: the receipts took "
+            "in 35.00, so the drawer gives back 35.00 (it expects its float) and Pedro owes "
+            "nothing.",
+            S1, [shift(1)], [received, third_here], below_here, [],
+        ),
+        (
+            "hand_ins_receipt_elsewhere_corrected_below_zero_then_reverted",
+            "Skeptic review round 5, the same in register 2's open shift: it gives back the "
+            "35.00 its receipts took in (it expects its float).",
+            S2, shifts, [on_phone, third_there], below_there, [],
         ),
         (
             "hand_ins_received_elsewhere_reversed_after_that_close",

@@ -282,9 +282,10 @@ def given_back(
     - Those receipts' cash (their corrections applied) goes first to the live payments they name
       (`live`, worth by id), then to the reversed ones: a receipt never gives back cash it took
       in for a live payment, so naming a reversed payment beside a live one moves no money.
-    - Never more than the reversed payments' worth (`hand_in_worth`), never below 0; (security
-      review round 4) a receipt with its corrections (`fixes`, through their chain:
-      `chain_fixes`) took in never below 0."""
+    - Never more than the reversed payments' worth (`hand_in_worth`), never below 0. A receipt
+      took in its amount with its corrections (`fixes`, through their chain: `chain_fixes`,
+      security review round 4), below 0 too, as `named` in `table_cash` reads it (skeptic
+      review round 5)."""
     # TODO: #1832 a live payment another drawer already received (a duplicate hand-in) takes
     # none of these receipts' cash
     named: set[UUID] = set()
@@ -303,7 +304,7 @@ def given_back(
             continue
         named |= before
         live_named |= covers & live.keys()
-        took += max(0, r.amount + fixes.get(r.id, 0))
+        took += r.amount + fixes.get(r.id, 0)
     worth = sum(hand_in_worth(reverted[i]) for i in named)
     return min(worth, max(0, took - sum(live[i] for i in live_named)))
 

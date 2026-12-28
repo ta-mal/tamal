@@ -45,6 +45,7 @@ from tamal_pos_core.dish_refund import REFUND_REACH_DAYS
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.recount_pin import recount_people
 from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.table_cash import CROSS_HELD_BY
 from tamal_pos_core.tip_payout import is_tip_payout
 
 log = logging.getLogger(__name__)
@@ -148,9 +149,12 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # another open shift's cash cover (`pos_cash_movement (tenant_id, shift_id)`, then the payment
 # by id): this drawer gives back what it received of the reversed ones, after the live ones
 # those receipts name (reviews round 4: so the live ones, often on other bills, are read too)
-# (`tamal_pos_core.reverted_received_here`). #1560: also when the database stored the reversal
-# each of the orders' payments holds (`reversal_received_at`): since #1824 (review round 2) one
-# stored after this shift's close gives nothing back (`shifts.late_reversals`).
+# (`tamal_pos_core.reverted_received_here`); only the waiter's the receipt names, and none a held
+# receipt names (security review round 5: nothing else counts there, and each costs a read).
+# TODO: #1832 bound it by the named shift's business date too.
+# #1560: also when the database stored the reversal each of the orders' payments holds
+# (`reversal_received_at`): since #1824 (review round 2) one stored after this shift's close
+# gives nothing back (`shifts.late_reversals`).
 # And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
@@ -162,6 +166,9 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # shift's close the register's shifts that may be its drawer (`dish_refunds`, as `late` does for
 # payments), so this drawer and the named one agree on where the cash left.
 # TODO: #1699 keep one `dish_refunds` row per named shift and time window, so `near` stays bounded.
+_CROSS_HELD = ", ".join(f"'{flag.value}'" for flag in sorted(CROSS_HELD_BY))
+"""#1824 (security review round 5): a held receipt of another shift's cash gives nothing back
+(`cross_stands`), so the read skips the bills it names."""
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
                     where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""
@@ -198,7 +205,8 @@ with s as (
   where o.location_id = s.location_id and m.location_id = s.location_id
     and m.kind = 'cash_in' and m.from_shift_id is not null
     and m.covers_payment_ids is not null and y.id = any(m.covers_payment_ids)
-    and y.at_table
+    and y.at_table and y.created_by = m.from_staff_id
+    and not (m.flags && array[{_CROSS_HELD}]::text[])
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id

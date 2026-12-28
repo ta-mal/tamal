@@ -311,6 +311,18 @@ def test_review_4_a_receipts_total_follows_its_chain_of_corrections() -> None:
     assert (corte[1], corte[3]) == (0, 160000)  # before: 100.00 given back, 1,500.00
 
 
+def test_review_5_a_receipt_corrected_below_zero_counts_as_its_corrections_say() -> None:
+    # skeptic review round 5: 230.00 and 100.00 receipts of Pedro's two payments; two devices
+    # each took 140.00 off the first (it stands at -50.00); both payments were reversed since.
+    # His receipts took in 50.00 in all, so the drawer gives back 50.00 and expects 1,500.00 +
+    # 330.00 - 280.00 - 50.00, and he owes nothing (before: 100.00 given back and 50.00 owed)
+    one, two = _cash_then_card(1, 23000, 0, PHONE), _cash_then_card(2, 10000, 0, PHONE)
+    first = _receipt(23000, [_pay(1)])
+    second = _receipt(10000, [_pay(2)]).model_copy(update={"id": uid(5, 50)})
+    fixes = [_fix(25, first, -14000, 31), _fix(26, first, -14000, 32)]
+    assert _corte(A, [one, two], [first, second, *fixes]) == (0, 5000, 5000, 150000)
+
+
 def test_review_4_an_own_receipts_total_follows_its_chain_of_corrections() -> None:
     # the same in Pedro's own drawer: it keeps the 100.00 and he owes nothing
     sale, kept = _cash_then_card(1, 10000, 0, PHONE), _cash_then_card(7, 10000, 0, None)

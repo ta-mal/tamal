@@ -310,8 +310,8 @@ export function givenBack(
     if (before.length === 0) continue;
     for (const id of before) named.add(id);
     for (const id of covers) if (live.has(id)) liveNamed.add(id);
-    // security review round 4: a receipt with its corrections took in never below 0
-    took += Math.max(0, r.amount + (fixes.get(r.id) ?? 0));
+    // below 0 too, as `named` in `tableCash` reads it (skeptic review round 5)
+    took += r.amount + (fixes.get(r.id) ?? 0);
   }
   let worth = 0;
   for (const id of named) {
