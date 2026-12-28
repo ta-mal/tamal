@@ -28,8 +28,11 @@ export {
   totalsMatch,
 } from './money';
 export {
+  type BillAfterRefunds,
+  billAfterRefunds,
   cappedSum,
   cashDifference,
+  chargedOf,
   type CashTendered,
   changeDue,
   countedCash,

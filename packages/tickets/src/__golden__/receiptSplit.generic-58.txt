@@ -29,6 +29,7 @@ Efectivo (Cuenta 1)      $333.34
    Cambio                 $16.66
 Tarjeta 4821 (Cuenta 2)  $333.33
    Propina                $33.33
+   Cobrado               $366.66
 Efectivo (Cuenta 3)      $200.00
    Recibido              $200.00
 Transferencia (Cuenta 3) $133.33
