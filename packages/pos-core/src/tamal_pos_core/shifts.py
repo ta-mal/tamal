@@ -422,7 +422,7 @@ before), so a waiter finds a regular's last order. The tablet keeps the same day
 
 
 def orders_of_recent_days(orders: Iterable[Order], business_date: dt.date) -> list[Order]:
-    """What a snapshot sends as `shift_orders` since v0.215.0 (TM-1844, proposed): every order
+    """What a snapshot sends as `shift_orders` since v0.226.0 (TM-1844, proposed): every order
     that is no longer open of the last `RECENT_BILL_DAYS` business days up to `business_date`
     (the location's business today, its cutoff applied), the way `orders_of_business_day` sends
     today's. The tablet lists them as "Cuentas cerradas"."""

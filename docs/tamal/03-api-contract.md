@@ -1,10 +1,14 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.215.0** (`API_VERSION` 0.215.0; v0.215.0, 2026-12-28, TM-1844, proposed, recommended default
+Date: 2026-12-02. Status: **proposed, v0.226.0** (`API_VERSION` 0.226.0; v0.226.0, 2026-12-28, TM-1844, proposed, recommended default
 (ERMO did not answer, waiter loop r56) "pedir-lo-mismo": no field, route or migration; `PosSnapshot.shift_orders` carries the orders no
 longer open of the last 7 business days (today and the 6 before), not only today, and a device keeps them 7 business days: the tablet's
 "Cuentas cerradas" lists a week and "Pedir lo mismo" copies a closed bill into a new unsent order at today's menu prices; minimum app
-unchanged; HEADS-UP: main is 0.205.0 and open PRs claim up to 0.214.0, so this takes 0.215.0 (it was 0.197.0, 0.203.0, then 0.208.0);
+unchanged; HEADS-UP: main is 0.211.0 and open PRs claim up to 0.225.0, so this takes 0.226.0 (it was 0.197.0, 0.203.0, 0.208.0, then 0.215.0);
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2565,7 +2569,7 @@ does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does no
 order with no payment into a shift of the location (a courtesy, a cancelled order, an order
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
-is carried (`shift_orders`), and since v0.215.0 (TM-1844, proposed) those of the 6 business days before it too (a device keeps
+is carried (`shift_orders`), and since v0.226.0 (TM-1844, proposed) those of the 6 business days before it too (a device keeps
 them 7 business days, so "Cuentas cerradas" finds a regular's last order; the read is the same location-scoped one by the device's
 token, so no one reads more than before, only more days); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
 One known gap (#1489, proposed): an open shift's register that paid back a waiter's cash at the table of an order of an earlier business day,
@@ -2866,6 +2870,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 
@@ -4011,7 +4030,7 @@ with `location_id` it keeps the prices, which are every location's.
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the
   location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
   order, an order paid only into another location's shift; since v0.97.0, #1507, only those of
-  an earlier business day: the day's closed orders are in `shift_orders`, and since v0.215.0,
+  an earlier business day: the day's closed orders are in `shift_orders`, and since v0.226.0,
   TM-1844, those of the 6 days before it too: only those older than 7 business days). Its own printed sum can lack their
   sales, courtesies, voids and cancellations, and their stray payments; the server's report
   (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid

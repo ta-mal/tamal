@@ -162,7 +162,7 @@ def _case(case: dict[str, Any]) -> list[tuple[str, int, bool]]:
     }
     asked = [
         Asked(r["id"], r["at_ms"], r["payment_id"], tuple((i, D(q)) for i, q in r["items"]),
-              r["amount"], r["tip"])
+              r["amount"], r["tip"], r.get("whole"))
         for r in case["refunds"]
     ]  # fmt: skip
     return [(w.id, w.computed, w.over) for w in work_out(lines, pays, asked)]

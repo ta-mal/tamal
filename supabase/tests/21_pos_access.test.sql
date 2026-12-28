@@ -184,7 +184,11 @@ insert into session values
   ('owner of no tenant',        '{"location_ids":null,"session":"account","app_role":"owner"}', '<none>', '<none>');
 
 create temp table seen as
-select s.name, t.tbl, case t.tbl when 'pos_device' then s.devices else s.orders end as expected,
+-- TM-1753: the cash movements here are of open shifts, which ask for pos.reopen too: support,
+-- which holds reports.read without it, reads none (99_pos_open_shift_float_rls.test.sql)
+select s.name, t.tbl, case when t.tbl = 'pos_device' then s.devices
+                           when t.tbl = 'pos_cash_movement' and s.name like '% support,%' then '<none>'
+                           else s.orders end as expected,
        pg_temp.sees(s.claims, t.tbl, t.col) as actual
 from session s cross join tagged t;
 select diag(format('MISMATCH %s reading %s: expected %s, got %s', name, tbl, expected, actual)) from seen where expected is distinct from actual;

@@ -52,7 +52,7 @@ def _dish_refund(doc: p.Order, line_index: int, pay_index: int, t: float, n: int
         payment_id=doc.payments[pay_index].id, shift_id=R1,
         items=[p.RefundItem(line_id=line_id, qty=qty) for line_id, qty in asked],
         amount=worth, tip=0, cycle=doc.reopen_count,
-    ).model_dump(mode="json")  # fmt: skip
+    ).model_dump(mode="json", exclude_none=True)  # fmt: skip
     ev = p.OrderEvent(
         id=uid(5, 500 + n), kind=p.OrderEventKind.dish_refunded, at=at(t), by=CASHIER,
         authorized_by=MANAGER, device_id=UUID(int=20), reason_code="no_llego", data=data,
