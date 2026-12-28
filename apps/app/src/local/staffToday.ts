@@ -1,3 +1,4 @@
+import type { PosStaff } from '@tamal/api-client';
 import { S } from '../strings';
 
 /**
@@ -13,6 +14,39 @@ export const SEES_STAFF_TODAY = 'pos.reopen';
 /** May a holder of `permissions` be told who works today? */
 export function maySeeStaffToday(permissions: readonly string[]): boolean {
   return permissions.includes(SEES_STAFF_TODAY);
+}
+
+/**
+ * #1884 (proposed, recommended default, waiter loop r63): a person added with no PIN is on the
+ * tablet's list (`pin` null) but cannot sign in, so "¿Quién eres?" hides them. These are the
+ * names of the location's active people with no PIN, from the list the tablet already holds
+ * (the server sends this location's people only, and never a PIN here).
+ */
+export function staffWithoutPin(
+  staff: readonly Pick<PosStaff, 'display_name' | 'is_active' | 'pin'>[] | null | undefined,
+): string[] {
+  return (staff ?? [])
+    .filter((p) => p.is_active && p.pin === null)
+    .map((p) => p.display_name)
+    .sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+/** How many people "¿Quién eres?" hides for lack of a PIN. */
+export function hiddenForNoPin(
+  staff: readonly Pick<PosStaff, 'display_name' | 'is_active' | 'pin'>[] | null | undefined,
+): number {
+  return staffWithoutPin(staff).length;
+}
+
+/** A manager's Caja line for those people; null when there are none. */
+export function noPinText(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  return S.pos.cash.noPin(names.join(', '), names.length);
+}
+
+/** What a manager does about them. */
+export function noPinHint(count: number): string {
+  return S.pos.cash.noPinHint(count);
 }
 
 /** The row's words for these names, in the server's order; null when nobody is listed. */

@@ -97,3 +97,14 @@ const POS_PERMISSIONS: ReadonlySet<Permission> = new Set(
 export function posOnly(held: readonly Permission[]): Permission[] {
   return held.filter((permission) => POS_PERMISSIONS.has(permission));
 }
+
+/** The places of the POS family that read through the PIN session's token (Ventas de hoy). */
+const TOKEN_MODULES: ReadonlySet<string> = new Set(['today']);
+
+/**
+ * #1798: while the PIN session has no token because the tablet's clock is off, the places that
+ * need one leave the rail (the rest of the app is not there before `GET /v1/me` answers anyway).
+ */
+export function withoutTokenPlaces(destinations: readonly Destination[]): Destination[] {
+  return destinations.filter((d) => d.group === 'pos' && !TOKEN_MODULES.has(d.module.id));
+}
