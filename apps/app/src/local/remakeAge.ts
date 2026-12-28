@@ -5,9 +5,9 @@ import type { Replacements } from './remakeReplaces';
 /**
  * #1896 (proposed, recommended default, waiter loop r67): the instant a REHACER counts from. One
  * that replaces an open ticket keeps the age of what it replaces (the dish's first `sent`, or, in
- * a chain of remakes, the first REHACER's own origin), so the guest's real wait shows and it sorts
- * where the original did. One of its own (after "Listo" or served) counts from its Rehacer. An
- * origin later than the Rehacer (a device clock behind) is ignored.
+ * a chain of remakes down to it), so the guest's real wait shows and it sorts where the original
+ * did. One of its own (after "Listo" or served), and a Rehacer replacing it, counts from its
+ * Rehacer. An origin later than the Rehacer (a device clock behind) is ignored.
  */
 export function replacedAgeOf(order: Order, replaced: Replacements): (event: OrderEvent) => string {
   const targetOf = new Map<string, string>();
@@ -22,15 +22,15 @@ export function replacedAgeOf(order: Order, replaced: Replacements): (event: Ord
       if (known === undefined || event.at < known) firstSent.set(String(lineId), event.at);
     }
   }
-  const remakeAt = new Map(
-    (order.events ?? []).filter((e) => e.kind === 'line_remade').map((e) => [e.id, e.at] as const),
-  );
+  // A chain that does not reach a dish's first ticket (the dish was Listo or served first, so its
+  // first REHACER is a ticket of its own) has no origin to keep: it counts from its Rehacer, as
+  // the table's tile does (`kitchenWait.ts`).
   const originOf = (id: string, seen: Set<string>): string | null => {
     const target = targetOf.get(id);
     if (target === undefined || seen.has(id)) return null;
     seen.add(id);
     if (replaced.firstTickets.has(target)) return firstSent.get(target) ?? null;
-    return originOf(target, seen) ?? remakeAt.get(target) ?? null;
+    return originOf(target, seen);
   };
   return (event) => {
     const origin = originOf(event.id, new Set());

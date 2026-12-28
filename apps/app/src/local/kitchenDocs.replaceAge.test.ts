@@ -94,6 +94,28 @@ describe('a REHACER that replaces an open ticket keeps its age (#1896)', () => {
     expect(standing[0]?.sentAt).toBe(at(4));
   });
 
+  it('a Rehacer replacing a REHACER of its own counts from its own Rehacer, as the tile does', () => {
+    const order = table(1, 5);
+    const lineId = order.lines?.[0]?.id ?? '';
+    const done = ev('kitchen_ready', 9, { station_id: KITCHEN, line_ids: [lineId] });
+    const first = ev('line_remade', 12, { line_id: lineId, station_id: KITCHEN });
+    const second = ev('line_remade', 17, {
+      line_id: lineId,
+      station_id: KITCHEN,
+      replaces: first.id,
+    });
+    const cook = new Map([...STAFF, [WAITER, true]]);
+    const remade = { ...order, events: [...(order.events ?? []), done, first, second] };
+    const standing = kitchenTickets([remade], STATIONS, KITCHEN, now, cook).filter(
+      (t) => t.remake !== null,
+    );
+    expect(standing).toHaveLength(1);
+    expect(standing[0]?.remake?.replaces).toBe(true);
+    expect(standing[0]?.sentAt).toBe(at(17));
+    const tile = kitchenWaitOf([remade], now, { stations: STATIONS, kitchen: cook });
+    expect(tile).toMatchObject({ state: 'waiting', minutes: 3 });
+  });
+
   it("the table's tile already counts the same wait (from the first Enviar), as Cocina now does", () => {
     const order = table(1, 5);
     const lineId = order.lines?.[0]?.id ?? '';
