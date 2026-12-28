@@ -79,19 +79,23 @@ def carried_past_void(order: Order) -> bool:
     """A line that counts carries, unchanged, the discount of a line it replaces that was voided:
     a voided dish (sent and taken back, or one that fell) came back with its courtesy. No tablet
     replaces a voided line; two crossing (one takes the dish off, the other changes its note) or
-    a modified one do, so a person looks (`sync_conflict`). A table merge's copies sign their own
-    discount, so they carry none unchanged. Read from the merged document, so any order of
+    a modified one do, so a person looks (`sync_conflict`). Every line it replaces is walked,
+    whatever discount the merge left on it (a push can move a line's clocked discount, so a
+    walk that stopped at the first different one could be dodged): a discount given before a
+    void of any of them is flagged. A table merge's copies sign their own discount after the
+    copies were taken off, so they are not. Read from the merged document, so any order of
     arrival ends the same (a carry the server took before the void arrived included)."""
     by_id = {line.id: line for line in order.lines}
     for line in order.lines:
         if line.discount is None or line.void is not None or line.superseded_by is not None:
             continue
+        given = line.discount.at
         current, seen = line, {line.id}
         while current.replaces_line_id is not None and current.replaces_line_id not in seen:
             before = by_id.get(current.replaces_line_id)
-            if before is None or before.discount != current.discount:
+            if before is None:
                 break
-            if before.void is not None:
+            if before.void is not None and given < before.void.at:
                 return True
             seen.add(before.id)
             current = before

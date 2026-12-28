@@ -3260,8 +3260,9 @@ line of this push with its own proof. An id named twice in a push lends nothing.
 (another price, a loop, a sent or voided source, another discount) needs a proof for its own id, so an
 older or modified device's push is stored as sent and flagged `identity_unverified`, never repriced.
 A line that counts and carries a discount given at or before a `discount_removed` of a line it replaces
-(one device took it off while another carried it on), or carries unchanged the discount of a voided
-line it replaces (one device took the dish off while another changed it), raises `sync_conflict`, read
+(one device took it off while another carried it on), or carries a discount given before the void of
+any line it replaces, whatever discount the merge left on that line (one device took the dish off
+while another changed it), raises `sync_conflict`, read
 from the merged order, so both orders of arrival end the same; a source another device sent meanwhile
 ends with two lines a station received, `sync_conflict` already.
 

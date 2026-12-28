@@ -122,6 +122,64 @@ def test_a_dish_sent_on_another_tablet_while_its_note_changed_ends_the_same() ->
     assert ab.totals == ba.totals
 
 
+def flags_after_void(lines: list[p.OrderLine], events: list[p.OrderEvent], ctx: object) -> set[str]:
+    """The flan with its courtesy, taken off on the other tablet, then this push: the flags the
+    push answered and the stored order holds."""
+    first, _ = pair(CASES[0])
+    stored = merge_order(None, order([first]), ONE).document
+    gone = first.model_copy(
+        update={"void": p.LineVoid(at=at(8), by=WAITER, reason_code="not_sent", was_prepared=False)}
+    )
+    stored = merge_order(stored, order([gone], t=8), OTHER).document
+    merged = merge_order(stored, order(lines, events=events, t=10), ctx)  # type: ignore[arg-type]
+    assert merged.document is not None
+    return set(merged.result.flags) | set(merged.document.flags)
+
+
+SEEN = {SyncFlag.sync_conflict, SyncFlag.identity_unverified}
+
+
+def test_a_version_of_a_dish_the_server_holds_taken_off_is_flagged() -> None:
+    """The push brings only the version carrying the courtesy (or the flan as it knew it too)."""
+    first, second = pair(CASES[0])
+    assert SyncFlag.sync_conflict in flags_after_void([second], [], ONE)
+    assert SyncFlag.sync_conflict in flags_after_void([first, second], [], ONE)
+
+
+def test_a_voided_courtesy_whose_discount_a_push_moves_still_lends_nothing_unseen() -> None:
+    """Review round 3: a copy of the taken-off flan whose courtesy names someone else on a newer
+    clock (the proof does not sign `by`; Marisol's PIN is live on the tablet), beside a version
+    carrying the courtesy: the merged flan's discount differs from the version's."""
+    first, second = pair(CASES[0])
+    assert first.discount is not None
+    moved = first.model_copy(
+        update={
+            "discount": first.discount.model_copy(update={"by": MANAGER}),
+            "changed_at": p.LineChangedAt(discount=at(9)),
+        }
+    )
+    both = replace(ONE, pin_sessions=[session(1, WAITER), session(3, MANAGER)])
+    assert flags_after_void([moved, second], [], both) & SEEN
+
+
+def test_a_voided_courtesy_taken_off_at_an_older_clock_still_lends_nothing_unseen() -> None:
+    """Review round 3: a copy of the taken-off flan with its courtesy removed at a clock older
+    than the courtesy (and the matching event), beside a version carrying the courtesy."""
+    first, second = pair(CASES[0])
+    bare = first.model_copy(
+        update={"discount": None, "changed_at": p.LineChangedAt(discount=at(3))}
+    )
+    removal = p.OrderEvent(
+        id=UUID(int=8801),
+        kind=p.OrderEventKind.discount_removed,
+        at=at(3),
+        by=WAITER,
+        device_id=DEVICE0,
+        data={"line_id": str(first.id), "kind": "courtesy", "reason_code": "cumpleanos"},
+    )
+    assert flags_after_void([bare, second], [removal], ONE) & SEEN
+
+
 def test_a_source_named_twice_lends_nothing_even_when_the_server_holds_it() -> None:
     """A push repeats the courtesy line's id (one copy voided) beside a new version."""
     first, second = pair(CASES[0])
