@@ -4,6 +4,7 @@ import { copyOfData, copyState, withCarriedVoids } from './foldCopies';
 import type { CopySpec } from './foldIds';
 import { instantUs } from './copyOf';
 import { absorbedSince, absorbedTableIds } from './joinedTables';
+import { carriedTableAllergy } from './tableAllergyDocs';
 import {
   type Actor,
   cancelCycle,
@@ -481,6 +482,8 @@ export function mergeOrders(
         : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
   const note = joinedNote(source, target);
+  // TODO: #1780 carry the marks when only some dishes move to another table.
+  const carried = carriedTableAllergy(source, target);
   // #1246: the name of the bill joined away is not lost when the one that stays has none (a name
   // on the order that stays is the other tablet's, and stays). Only orders with no table have one.
   const name = target.table_id == null && target.name == null ? (source.name ?? null) : null;
@@ -516,6 +519,14 @@ export function mergeOrders(
         }),
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
       },
+      // #1775: the bill that goes away had a table allergy: the one that stays says it too, so
+      // its dishes keep it in the kitchen. Always new ids: an id anyone could work out ahead could be taken first by a forged event
+      // and the carried mark dropped. Two tablets folding the same bill write two marks: the
+      // reading puts them together; the cook taps "Revisado" once more (the safe side).
+      ...carried.map((mark) => ({
+        ...eventOf('table_allergy', actor, at, { allergens: mark.allergens }),
+        note: mark.note,
+      })),
     ],
   );
   return { source: mergedSource, target: mergedTarget };

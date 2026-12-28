@@ -17,6 +17,8 @@ interface OrderHeaderProps {
   nameChip?: { name: string | null; onOpen: () => void } | undefined;
   /** #1649: a take-out's "¿Para cuándo?" chip, beside the name chip; left out: none. */
   pickup?: ReactNode;
+  /** #1775: "Alergia" (the table's allergy), before "Mover o unir"; left out: none. */
+  allergy?: ReactNode;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
@@ -37,6 +39,7 @@ export function OrderHeader({
   headingLevel,
   nameChip,
   pickup,
+  allergy,
   onTransfer,
   onCancel,
   pending = false,
@@ -73,6 +76,7 @@ export function OrderHeader({
         </button>
       )}
       {pickup}
+      {allergy}
       {onTransfer !== undefined && (
         <button
           type="button"
