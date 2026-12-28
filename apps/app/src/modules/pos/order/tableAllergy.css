@@ -1,0 +1,185 @@
+/* #1775: "Alergia" in the order's header. Unmarked it is a quiet wine outline beside "Mover o
+   unir"; marked it fills in wine and names the allergy, so nobody misses it on the order. */
+.pos-table-allergy {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 48px;
+  max-width: 40%;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 14px 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--destructive-line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--destructive);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-table-allergy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-table-allergy > svg {
+  flex: none;
+}
+.pos-table-allergy.is-marked {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: #fff;
+}
+.pos-table-allergy:focus-visible {
+  outline: 3px solid var(--destructive-line);
+  outline-offset: 2px;
+}
+.pos-table-allergy:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* The buttons after it keep their place next to it. */
+.pos-name-chip + .pos-table-allergy,
+.pos-pickup-chip + .pos-table-allergy,
+.pos-order-head .pos-table-allergy + .pos-transfer-button {
+  margin-left: 0;
+}
+/* On a phone the unmarked button is its icon (its name stays for a screen reader and as its
+   tip); a marked one keeps its words, cut with an ellipsis. */
+@media (max-width: 720px) {
+  .pos-order-head .pos-table-allergy:not(.is-marked) {
+    justify-content: center;
+    width: 48px;
+    min-height: 48px;
+    padding: 0;
+  }
+  .pos-order-head .pos-table-allergy:not(.is-marked) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-order-head .pos-table-allergy.is-marked {
+    min-height: 48px;
+    max-width: 45%;
+    font-size: 14px;
+  }
+}
+/* A short phone's bar buttons are 44 px wide and 40 tall (orderShort.css): this one matches, so
+   the bar keeps its height and the menu its two rows of dishes. */
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head .pos-table-allergy:not(.is-marked) {
+    width: 44px;
+    min-width: 0;
+    min-height: 40px;
+  }
+  .pos-order-head .pos-table-allergy.is-marked {
+    min-height: 40px;
+  }
+}
+/* A named order's bar (a take-out's) is icons at every size so the name keeps its words
+   (orderName.css), and a take-out's bar holds its hour chip too: "Alergia" is its icon on both,
+   marked or not; marked it stays filled in wine and its words stay its name and tip. */
+.pos-order-head.has-name .pos-table-allergy,
+.pos-order-head.has-name .pos-table-allergy.is-marked,
+.pos-order-head.has-pickup .pos-table-allergy,
+.pos-order-head.has-pickup .pos-table-allergy.is-marked {
+  flex: none;
+  justify-content: center;
+  width: 48px;
+  min-width: 0;
+  max-width: none;
+  min-height: 48px;
+  margin-left: 0;
+  padding: 0;
+}
+.pos-order-head.has-name .pos-table-allergy > span,
+.pos-order-head.has-pickup .pos-table-allergy > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A take-out's bar already holds its hour chip: with "Alergia" its buttons would not keep one row
+   on a phone or a 1024 px tablet, so "Alergia" goes last, at the end of the name's row when the
+   name has a row of its own (the name gives it its width). */
+.pos-order-head.has-pickup .pos-table-allergy {
+  order: 10;
+}
+.pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h1,
+.pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h2 {
+  flex-basis: calc(100% - 60px);
+}
+/* A 1024 px tablet's bar (a column, orderFit.css, 477 px) holds it among the buttons: there the
+   name's row of its own stays as tall as the name (16 px), never the 48 px of the icon, so the
+   menu keeps its two whole rows of dishes. Six buttons with the held chip (its widest) are 440 px:
+   at the usual 10 px gap they would not keep one row, at 4 px (a phone's, above) they do. The bar
+   narrows 0.64 px per px of screen: under 1020 px six buttons may not keep one row even at 4 px,
+   and "Alergia" ends the name's row as on a phone (one 48 px row, never a third). */
+/* TODO: #1805 a 961-1019 px tablet's named take-out pays the 48 px name row for "Alergia". */
+@media (min-width: 1020px) and (max-width: 1100px) {
+  .panel .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) {
+    column-gap: 4px;
+  }
+  .panel .pos-order-head.has-pickup.has-name .pos-table-allergy {
+    order: 0;
+  }
+  .panel .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h1,
+  .panel .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h2 {
+    flex-basis: 100%;
+  }
+}
+/* A phone: a take-out with no name keeps one row (its pickup chip costs no row of dishes,
+   TM-1649), and its hour chip, "Mover o unir" and "Anular" leave "Alergia" no room at the usual
+   gap: the gap is 4 px there, and "Alergia" (its icon, `flex: none` above) never gives way. */
+/* TODO: #1805 on a phone an unnamed take-out's title gives way to the bar's buttons, and under
+   380 px its bar has no room for "Alergia". */
+@media (max-width: 720px) {
+  .pos-order-head.has-pickup:not(.has-name):has(> .pos-table-allergy) {
+    column-gap: 4px;
+  }
+}
+/* Under 380 px six whole buttons do not fit that one row at all (its pickup chip costs no row of
+   dishes, TM-1649): "Alergia" is left out of it until the take-out has a name, when it ends the
+   name's row (above). A dish's own allergy chips are there as always. */
+@media (max-width: 379px) {
+  .pos-order-head.has-pickup:not(.has-name) .pos-table-allergy {
+    display: none;
+  }
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .pos-order-head.has-name .pos-table-allergy,
+  .pos-order-head.has-name .pos-table-allergy.is-marked,
+  .pos-order-head.has-pickup .pos-table-allergy,
+  .pos-order-head.has-pickup .pos-table-allergy.is-marked {
+    width: 44px;
+    min-height: 40px;
+  }
+}
+/* In the note sheet: the table's own allergy, above the chips. */
+.pos-allergy-table {
+  margin: 0;
+  color: var(--destructive);
+  font-weight: 700;
+}
+.pos-table-allergy-already,
+.pos-table-allergy-keep {
+  margin: 0 0 10px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-table-allergy-already {
+  color: var(--destructive);
+  font-weight: 700;
+}
+.pos-table-allergy-error {
+  margin: 0;
+  color: var(--destructive);
+  font-weight: 700;
+}

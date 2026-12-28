@@ -1,5 +1,5 @@
 -- #1838: the kitchen's words of an unsent line change in place (pos_order_line.note_changed_at,
--- migrations/20261228180000_pos_line_kitchen_words.sql). The push and the document carry them:
+-- migrations/20261229160000_pos_line_kitchen_words.sql). The push and the document carry them:
 -- apps/api/tests/pos/test_kitchen_words_db.py. Rolled back.
 begin;
 select * from no_plan();
