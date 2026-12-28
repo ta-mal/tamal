@@ -170,6 +170,11 @@ export function HomeScreen({
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       payLink: (name, args) => api.call(name, args).catch(unpairIfRevoked),
+      // #1904: the device token, the manager's PIN session in the body.
+      markFacturaDone: (requestId, session) =>
+        api
+          .call('markFacturaRequestDone', { path: { id: requestId }, body: { pin_session: session } })
+          .catch(unpairIfRevoked),
     }),
     [
       person.id,

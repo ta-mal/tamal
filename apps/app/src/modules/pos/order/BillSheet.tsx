@@ -8,6 +8,7 @@ import { Sheet } from '../floor/FloorSheet';
 import '../bill.css';
 import '../orderSheet.css';
 import { billView } from './billView';
+import { FacturaAsk } from './FacturaAsk';
 import { seatCheckName } from './seatChecks';
 
 /**
@@ -62,6 +63,8 @@ export function BillSheet({
     const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
     return check === undefined ? null : seatCheckName(order, check);
   }, [order, checkId]);
+  // The check a factura is asked for: the one on screen, or the order's only one.
+  const factureCheck = checkId ?? (order.checks.length === 1 ? (order.checks[0]?.id ?? null) : null);
   return (
     <Sheet
       onClose={onClose}
@@ -227,10 +230,8 @@ export function BillSheet({
               {note.text}
             </p>
           )}
-          {/* #1558. TODO: #215 replace this line with the real "Factura" action when CFDI ships. */}
-          <p className="pos-factura-hint" data-testid="factura-hint">
-            {T.facturaHint}
-          </p>
+          {/* #1904: "Pide factura" saves the guest's data for a manager (was #1558's hint). */}
+          <FacturaAsk orderId={order.id} checkId={factureCheck} />
         </div>
       </div>
     </Sheet>

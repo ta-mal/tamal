@@ -203,6 +203,16 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // (`heldServes.ts`, its JSON in `doc`) so a tablet that closes within it saves it at the next
   // start. It is not in DATA_TABLES (a snapshot keeps it); `clearLocal` empties it.
   [`CREATE TABLE serve_held (id TEXT PRIMARY KEY, doc TEXT NOT NULL) STRICT, WITHOUT ROWID`],
+  // 14. #1904: a factura a guest asked for at a check. `doc` is the PUT body (JSON, with the
+  // guest's personal data) until the server answers 200 or refuses it for good; then it is NULL,
+  // so the tablet keeps only "a factura was asked for this check" (`factura.ts`). A snapshot
+  // keeps the rows (a request the server has not taken yet); `clearLocal` empties the table.
+  [
+    `CREATE TABLE factura_request (
+       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, check_id TEXT, doc TEXT,
+       queued_at INTEGER NOT NULL, sent_at INTEGER
+     ) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -228,6 +238,7 @@ export const DATA_TABLES = [
   'cash_batch',
   'pin_session_pending',
   'availability_pending',
+  'factura_request',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

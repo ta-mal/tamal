@@ -225,7 +225,13 @@ _OPS = [
     for path, ops in app.openapi()["paths"].items()
     for method, op in ops.items()
 ]
-DECLARED = [(m, p, Permission(op["x-permission"])) for m, p, op in _OPS if "x-permission" in op]
+# #1904: an operation of a DEVICE (`deviceAuth`) that names a permission checks the one of the PIN
+# session in its body, not an account's: tests/pos/test_factura_requests_db_1904.py walks its roles.
+DECLARED = [
+    (m, p, Permission(op["x-permission"]))
+    for m, p, op in _OPS
+    if "x-permission" in op and {"deviceAuth": []} not in op.get("security", [])
+]
 
 
 def _holders(permission: Permission) -> list[Role]:

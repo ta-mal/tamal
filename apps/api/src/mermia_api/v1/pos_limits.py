@@ -82,6 +82,11 @@ AVAILABILITY = Limit("availability", most=60, window_s=60)
 kept one after the other when it is back."""
 
 
+FACTURA = Limit("factura", most=60, window_s=60)
+"""#1904: a guest's request for a factura (a waiter types it, the tablet sends it) and a manager's
+"hecha"; a tablet that was offline sends the ones it kept one after the other when it is back."""
+
+
 def rate_limited(retry_after: int) -> ApiError:
     """`429`: nothing was read or stored; send the same request again after `retry_after`."""
     return ApiError(
@@ -168,7 +173,7 @@ class DeviceLimiter:
 
 _LIMITERS = {
     limit.name: DeviceLimiter(limit)
-    for limit in (SNAPSHOT, PULL, PUSH, REPORT, SESSIONS, AVAILABILITY)
+    for limit in (SNAPSHOT, PULL, PUSH, REPORT, SESSIONS, AVAILABILITY, FACTURA)
 }
 
 
@@ -214,3 +219,4 @@ PushingDevice = Annotated[PosDevice, Depends(_limited_device(PUSH))]
 ReportDevice = Annotated[PosDevice, Depends(_limited_device(REPORT))]
 SessionsDevice = Annotated[PosDevice, Depends(_limited_device(SESSIONS))]
 AvailabilityDevice = Annotated[PosDevice, Depends(_limited_device(AVAILABILITY))]
+FacturaDevice = Annotated[PosDevice, Depends(_limited_device(FACTURA))]

@@ -31,6 +31,7 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { FacturaAsk } from '../order/FacturaAsk';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -274,12 +275,8 @@ export function PaySheet({
                 ? T.allPaidQrOpen
                 : T.allPaid}
           </p>
-          {/* #1558. TODO: #215 replace this line with the real "Factura" action when CFDI ships. */}
-          {left <= 0 && (
-            <p className="pos-factura-hint" data-testid="factura-hint">
-              {S.pos.ticket.facturaHint}
-            </p>
-          )}
+          {/* #1904: "Pide factura" saves the guest's data for a manager (was #1558's hint). */}
+          {left <= 0 && <FacturaAsk orderId={done.order.id} checkId={payment.check_id} />}
           {done.order.status === 'closed' && (
             <ClosedNotice
               orderId={done.order.id}

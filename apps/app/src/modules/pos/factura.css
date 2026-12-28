@@ -1,0 +1,62 @@
+/* #1904: "Pide factura" and "Facturas pendientes". */
+.pos-factura-ask {
+  min-height: 40px;
+  padding-block: 0;
+  justify-self: start;
+  font-size: 15px;
+}
+.pos-factura-asked {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pos-factura-saved {
+  margin: 0;
+  font-weight: 600;
+}
+.pos-factura-form {
+  display: grid;
+  gap: 12px;
+}
+.pos-factura-form select.pos-input {
+  width: 100%;
+  min-width: 0;
+}
+.pos-factura-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-factura-item {
+  display: grid;
+  gap: 4px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.pos-factura-item p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pos-factura-title {
+  font-weight: 700;
+}
+.pos-factura-meta {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-factura-review {
+  color: var(--destructive);
+  font-size: 14px;
+  font-weight: 700;
+}
+.pos-factura-item .btn {
+  justify-self: end;
+}
+.cash-factura-row {
+  min-height: 40px;
+  justify-self: start;
+}

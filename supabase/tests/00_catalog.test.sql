@@ -224,6 +224,7 @@ insert into expected_class values
   ('dining_area','rls_class=L;loc_col=location_id'),('dining_table','rls_class=L;loc_col=location_id'),
   ('staff_location','rls_class=L;loc_col=location_id'),
   ('pos_device','rls_class=L;loc_col=location_id;perm=devices.manage'),
+  ('pos_factura_request','rls_class=L;loc_col=location_id;perm=pos.reopen'),
   ('pos_order','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_check','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_order_line','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_payment','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_order_event','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_shift','rls_class=L;loc_col=location_id;perm=reports.read'),
@@ -269,11 +270,11 @@ insert into expected_class values
   -- #501: each change of an item's minimum weight, so the push checks a line at its day's minimum
   ('menu_item_min_weight_change','rls_class=X');
 
-select is((select count(*) from expected_class), 92::bigint, 'the expected list has 92 tables');
+select is((select count(*) from expected_class), 93::bigint, 'the expected list has 93 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 92 domain tables');
+          0::bigint, 'public holds exactly the 93 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');

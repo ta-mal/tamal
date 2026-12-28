@@ -152,6 +152,7 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
   'cash_batch',
   'pin_session_pending', // #168: the proof of who made the sales that wait
   'availability_pending', // #1244: a manager's mark of a dish, until the server answers it
+  'factura_request', // #1904: a guest's factura data until the server has it; `clearLocal` drops it
 ]);
 
 const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
@@ -572,6 +573,13 @@ export async function readCursor(
 export async function clearLocal(db: LocalDb): Promise<void> {
   // A mark of a dish belongs to the location it was made at: it never goes to another one.
   // #1762: and a "Lista para servir" tap a closed page left is of that location's tablet too.
-  await db.batch([...emptyAll(), clearSold(), clearMarks(), { sql: `DELETE FROM serve_held` }]);
+  // #1904: and so is a guest's factura data: it leaves the tablet with the location.
+  await db.batch([
+    ...emptyAll(),
+    clearSold(),
+    clearMarks(),
+    { sql: `DELETE FROM serve_held` },
+    { sql: `DELETE FROM factura_request` },
+  ]);
   refusals.say(null); // and so does the notice of a refusal
 }

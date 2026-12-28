@@ -1,0 +1,360 @@
+import { useEffect, useId, useState } from 'react';
+import {
+  askFactura,
+  emailProblem,
+  facturaAsked,
+  isGenericRfc,
+  postalProblem,
+  rfcProblem,
+} from '../../../local/factura';
+import { localDb } from '../../../local/store';
+import { notifyWrite } from '../../../local/writes';
+import { Sheet } from '../floor/FloorSheet';
+import { FACTURA_ES as F, TAX_REGIMES } from '../facturaStrings';
+import { usePosContext } from '../PosContext';
+import '../orderSheet.css';
+import '../factura.css';
+
+/**
+ * #1904 (proposed, "nota-factura"): "Pide factura" on the Cuenta and Cobrado sheets. The waiter
+ * types the guest's RFC and email, saved on the tablet (offline too); a manager makes the factura
+ * later (Caja, `FacturasPending`). After saving, the place of the button reads "Factura pedida"
+ * for that check and the data is never shown again.
+ */
+
+export interface FacturaValues {
+  rfc: string;
+  email: string;
+  name: string;
+  postal: string;
+  regime: string;
+}
+
+export const NO_FACTURA_VALUES: FacturaValues = {
+  rfc: '',
+  email: '',
+  name: '',
+  postal: '',
+  regime: '',
+};
+
+/** What is wrong with each field as typed (null: nothing). */
+export function facturaProblems(values: FacturaValues): {
+  rfc: string | null;
+  email: string | null;
+  postal: string | null;
+} {
+  return {
+    rfc: rfcProblem(values.rfc),
+    email: emailProblem(values.email),
+    postal: postalProblem(values.postal),
+  };
+}
+
+/** Guardar waits for an RFC and a correo that pass (and a postal code that does, if given). */
+export function canSaveFactura(values: FacturaValues): boolean {
+  const problems = facturaProblems(values);
+  return problems.rfc === null && problems.email === null && problems.postal === null;
+}
+
+type Field = keyof FacturaValues;
+
+interface FormProps {
+  values: FacturaValues;
+  /** The fields the waiter has left (or tried to save): only those show their problem. */
+  touched: ReadonlySet<Field>;
+  busy: boolean;
+  /** Saved: the form is gone, the status line says so. */
+  done: boolean;
+  failed: boolean;
+  onChange: (field: Field, value: string) => void;
+  onLeave: (field: Field) => void;
+  onSave: () => void;
+  onClose: () => void;
+}
+
+/** The sheet "Datos para la factura": all of it comes from props, so it renders without state. */
+export function FacturaForm({
+  values,
+  touched,
+  busy,
+  done,
+  failed,
+  onChange,
+  onLeave,
+  onSave,
+  onClose,
+}: FormProps) {
+  const id = useId();
+  const problems = facturaProblems(values);
+  const shown = (field: 'rfc' | 'email' | 'postal') =>
+    touched.has(field) ? problems[field] : null;
+  const input = (field: Field) => ({
+    id: `${id}-${field}`,
+    value: values[field],
+    onChange: (event: { target: { value: string } }) => {
+      onChange(field, event.target.value);
+    },
+    onBlur: () => {
+      onLeave(field);
+    },
+  });
+  return (
+    <Sheet
+      title={F.title}
+      onClose={onClose}
+      footer={
+        done ? (
+          <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
+            {F.close}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary btn-pos"
+            data-testid="factura-save"
+            disabled={!canSaveFactura(values) || busy}
+            onClick={onSave}
+          >
+            {busy ? F.saving : F.save}
+          </button>
+        )
+      }
+    >
+      {done ? (
+        <p className="pos-factura-saved" role="status" data-testid="factura-saved">
+          {F.saved}
+        </p>
+      ) : (
+        <form
+          className="pos-item-form pos-factura-form"
+          autoComplete="off"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSave();
+          }}
+        >
+          <p className="pos-field-hint">{F.intro}</p>
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${id}-rfc`}>
+              {F.rfc}
+            </label>
+            <input
+              {...input('rfc')}
+              className="pos-input"
+              type="text"
+              maxLength={20}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={shown('rfc') !== null}
+              data-testid="factura-rfc"
+              onChange={(event) => {
+                onChange('rfc', event.target.value.toUpperCase());
+              }}
+            />
+            {shown('rfc') !== null && <p className="pos-field-error">{shown('rfc')}</p>}
+            {problems.rfc === null && isGenericRfc(values.rfc) && (
+              <p className="pos-field-hint" data-testid="factura-generic">
+                {F.genericRfc}
+              </p>
+            )}
+          </div>
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${id}-email`}>
+              {F.email}
+            </label>
+            <input
+              {...input('email')}
+              className="pos-input"
+              type="text"
+              inputMode="email"
+              maxLength={254}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={shown('email') !== null}
+              data-testid="factura-email"
+            />
+            {shown('email') !== null && <p className="pos-field-error">{shown('email')}</p>}
+          </div>
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${id}-name`}>
+              {F.name}
+            </label>
+            <input
+              {...input('name')}
+              className="pos-input"
+              type="text"
+              maxLength={254}
+              autoComplete="off"
+              data-testid="factura-name"
+            />
+          </div>
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${id}-postal`}>
+              {F.postal}
+            </label>
+            <input
+              {...input('postal')}
+              className="pos-input"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              autoComplete="off"
+              aria-invalid={shown('postal') !== null}
+              data-testid="factura-postal"
+            />
+            {shown('postal') !== null && <p className="pos-field-error">{shown('postal')}</p>}
+          </div>
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${id}-regime`}>
+              {F.regime}
+            </label>
+            <select
+              {...input('regime')}
+              className="pos-input"
+              data-testid="factura-regime"
+              autoComplete="off"
+            >
+              <option value="">{F.noRegime}</option>
+              {TAX_REGIMES.map(([code, label]) => (
+                <option key={code} value={code}>
+                  {`${code} ${label}`}
+                </option>
+              ))}
+            </select>
+          </div>
+          {failed && (
+            <p className="pos-field-error" role="alert">
+              {F.saveFailed}
+            </p>
+          )}
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+/** What the Cuenta and Cobrado sheets show: the button, or "Factura pedida" once asked. */
+export function FacturaButton({ asked, onOpen }: { asked: boolean; onOpen: () => void }) {
+  if (asked) {
+    return (
+      <p className="pos-factura-asked" data-testid="factura-asked">
+        {F.asked}
+      </p>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="btn btn-outline btn-pos pos-factura-ask"
+      data-testid="factura-ask"
+      onClick={onOpen}
+    >
+      {F.ask}
+    </button>
+  );
+}
+
+/**
+ * The button and its sheet for one check (`checkId` null: the whole order). Nothing without a
+ * person at the tablet.
+ */
+export function FacturaAsk({ orderId, checkId }: { orderId: string; checkId: string | null }) {
+  const pos = usePosContext();
+  const staffId = pos?.staffId ?? null;
+  const [asked, setAsked] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<FacturaValues>(NO_FACTURA_VALUES);
+  const [touched, setTouched] = useState<ReadonlySet<Field>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then((db) => facturaAsked(db, orderId, checkId))
+      .then(
+        (found) => {
+          if (!stopped) setAsked(found);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [orderId, checkId]);
+  if (staffId === null) return null;
+  const close = () => {
+    setOpen(false);
+    // Never kept on screen: whatever was typed goes when the sheet does.
+    setValues(NO_FACTURA_VALUES);
+    setTouched(new Set());
+    setFailed(false);
+    setDone(false);
+  };
+  const save = () => {
+    if (busy) return;
+    setTouched(new Set<Field>(['rfc', 'email', 'postal']));
+    if (!canSaveFactura(values)) return;
+    setBusy(true);
+    setFailed(false);
+    void localDb()
+      .then((db) =>
+        askFactura(db, {
+          orderId,
+          checkId,
+          rfc: values.rfc,
+          email: values.email,
+          name: values.name,
+          postalCode: values.postal,
+          taxRegime: values.regime,
+          requestedBy: staffId,
+        }),
+      )
+      .then(
+        () => {
+          setValues(NO_FACTURA_VALUES);
+          setAsked(true);
+          setDone(true);
+          setBusy(false);
+          notifyWrite(); // the sync engine sends it after the sales
+        },
+        () => {
+          setFailed(true);
+          setBusy(false);
+        },
+      );
+  };
+  return (
+    <>
+      {/* TODO: #215 the real "Factura" (CFDI) action goes here when Tamal stamps invoices. */}
+      <FacturaButton
+        asked={asked}
+        onOpen={() => {
+          setOpen(true);
+        }}
+      />
+      {open && (
+        <FacturaForm
+          values={values}
+          touched={touched}
+          busy={busy}
+          done={done}
+          failed={failed}
+          onChange={(field, value) => {
+            setValues((was) => ({ ...was, [field]: value }));
+          }}
+          onLeave={(field) => {
+            setTouched((was) => new Set([...was, field]));
+          }}
+          onSave={save}
+          onClose={close}
+        />
+      )}
+    </>
+  );
+}

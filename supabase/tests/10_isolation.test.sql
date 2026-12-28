@@ -43,6 +43,8 @@ insert into pins values
   ('device_pairing_code', '{"code_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
   ('pos_order', '{"folio": "''A-0001''"}'),
   ('pos_cash_movement', '{"reason_code": "''ok''"}'),
+  -- #1904: the text columns are short (an RFC is at most 20 characters)
+  ('pos_factura_request', '{"rfc": "''TACO900101AB1''", "email": "''a@b.mx''"}'),
   ('pos_pin_session', '{"proof": "repeat(''A'', 43) || ''=''"}'),
   ('pos_session_token', '{"token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "expires_at": "now() + interval ''10 minutes''"}'),
   ('pos_push_key', '{"key_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "fingerprint": "repeat(''0'', 64)"}'),
@@ -241,7 +243,7 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 92::bigint, 'the matrix has all 92 tables');
+select is((select count(*) from cls), 93::bigint, 'the matrix has all 93 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
@@ -250,7 +252,7 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
           'ingredient_alias=purchasing.read,ingredient_import=inventory.read,ingredient_location=inventory.read,ingredient_price=costing.read,'
           'item_sales_agg=reports.read,modifier_option_effect=costing.read,payment=reports.read,'
           'payroll_entry=finance.read,pending_change=reports.read,'
-          'pos_cash_movement=reports.read,pos_check=reports.read,pos_device=devices.manage,pos_order=reports.read,'
+          'pos_cash_movement=reports.read,pos_check=reports.read,pos_device=devices.manage,pos_factura_request=pos.reopen,pos_order=reports.read,'
           'pos_order_event=reports.read,pos_order_line=reports.read,pos_payment=reports.read,pos_shift=reports.read,'
           'price_suggestion=costing.read,production_batch=inventory.read,production_batch_cost=costing.read,'
           'purchase_doc=purchasing.read,'
@@ -276,6 +278,7 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   L/LP reports: 13 + 1 tables, 9 pairs, 3 shapes                           = 378
 --   L open shift and its cash (TM-1753, pos.reopen): 2 tables, 7 pairs (the 9 of reports
 --     less support by account and by PIN), 3 shapes                         =  42
+--   L factura requests (#1904, pos.reopen): 1 table, 7 pairs, 3 shapes      =  21
 --   L costing: 7 tables, 4 pairs, 3 shapes                                   =  84
 --     (TM-562: stock_movement, waste_entry_cost and production_batch_cost are L costing tables;
 --     TM-659: so are stock_count_expected and, for its margin breach, alert)
@@ -289,9 +292,9 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   L inventory.read: 7 tables, 10 pairs, 3 shapes                           = 210
 --     (TM-562: stock_movement left for costing.read)
 --   L finance.read: 5 tables, 2 pairs, 3 shapes                              =  30
-select is((select count(*) from result where perm is not null and expected <> '0'), 1161::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1182::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1161::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1182::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read', 'pos.reopen')

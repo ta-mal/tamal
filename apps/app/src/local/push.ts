@@ -10,6 +10,7 @@ import {
 import type { LocalDb } from '../db/types';
 import { type AvailabilityCall, pushMarks } from './availability';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
+import { type FacturaCall, pushFacturas } from './factura';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
 import { nextSessionBatch, sessionsWaiting, settleSessions } from './sessionOutbox';
 
@@ -38,6 +39,8 @@ export interface PushApi {
   ) => Promise<PushResponse>;
   /** A manager's mark of a dish (#1244), sent before the orders; optional like `pushSessions`. */
   putAvailability?: AvailabilityCall;
+  /** A guest's factura request (#1904), sent after the orders; optional like `putAvailability`. */
+  putFactura?: FacturaCall;
 }
 
 /** What a cycle that did not throw says. */
@@ -236,17 +239,33 @@ export async function pushOutbox(
       throw error;
     cashFailure = error;
   }
+  // A guest's factura request (#1904) goes after the orders, and even when the orders stalled (it
+  // names its order by id and the server flags one it does not know yet). A passing failure ends
+  // the cycle like the marks; any other failure is kept and thrown last.
+  let facturaFailure: unknown = null;
+  const sendFacturas = async (orderError: unknown): Promise<void> => {
+    if (api.putFactura === undefined) return;
+    try {
+      await pushFacturas(db, api.putFactura, now);
+    } catch (error) {
+      if (orderError !== null) return; // the orders' failure is the cycle's cause
+      if (!isApiError(error) || passingFailure(error)) throw error;
+      facturaFailure = error;
+    }
+  };
   let cycle: PushCycle;
   try {
     cycle = await pushOrders(db, api, locationId, now, stopped, options, sessionsFirst);
   } catch (error) {
+    await sendFacturas(error);
     // Orders that confirmed nothing must not hide the cash failure that is the cycle's cause
     // (#718); what got stuck is in `options.tally`.
     const failure = cashFailure ?? sessionsGaveUp ?? marksFailure;
     if (failure !== null && error instanceof StalledPushError) throw failure as Error;
     throw error;
   }
-  const failure = cashFailure ?? sessionsGaveUp ?? marksFailure;
+  await sendFacturas(null);
+  const failure = cashFailure ?? sessionsGaveUp ?? marksFailure ?? facturaFailure;
   if (failure !== null) throw failure as Error;
   return cycle;
 }

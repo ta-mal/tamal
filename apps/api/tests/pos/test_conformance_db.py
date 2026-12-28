@@ -518,6 +518,35 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
     staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)
     me = w.call("GET", "/v1/me", 200, auth(staff["token"]))
     assert (me["session"], me["device_id"]) == ("pin", str(device))
+    # #1904: a guest's factura request goes up from the tablet; the manager reads it with the
+    # PIN session's token and marks it done with the PIN session in the body (an order the server
+    # does not hold is stored and flagged, not refused)
+    asked = uuid4()
+    saved = w.call(
+        "PUT", "/v1/pos/factura-requests/{id}", 200, tablet, id=asked,
+        body={
+            "order_id": str(uuid4()), "rfc": "XAXX010101000", "email": "caja@example.com",
+            "requested_at": dt.datetime.now(dt.UTC).isoformat(), "requested_by": str(manager),
+        },
+    )  # fmt: skip
+    assert (saved["outcome"], saved["flags"]) == ("applied", ["order_unknown"])
+    listed = w.call("GET", "/v1/factura-requests", 200, auth(staff["token"]))
+    assert [i["id"] for i in listed["items"]] == [str(asked)]
+    marked = w.call(
+        "POST", "/v1/pos/factura-requests/{id}/done", 200, tablet, id=asked,
+        body={"pin_session": body},
+    )  # fmt: skip
+    assert marked["status"] == "done"
+    review.admin.execute("set session_replication_role = replica")
+    try:
+        review.admin.execute(
+            "delete from public.audit_log"
+            " where entity_id = %s and entity_type = 'pos_factura_request'",
+            (asked,),
+        )
+        review.admin.execute("delete from public.pos_factura_request where id = %s", (asked,))
+    finally:
+        review.admin.execute("set session_replication_role = origin")
 
 
 def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:

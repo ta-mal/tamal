@@ -83,6 +83,8 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
       }),
     putAvailability: (itemId, body) =>
       api.call('setItemAvailability', { path: { menuItemId: itemId }, body, timeoutMs: 30_000 }),
+    putFactura: (requestId, body) =>
+      api.call('putFacturaRequest', { path: { id: requestId }, body, timeoutMs: 30_000 }),
     pushCash: (locationId, docs, key) =>
       api.call('pushPosChanges', {
         body: {

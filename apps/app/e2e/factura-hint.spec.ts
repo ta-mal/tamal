@@ -2,14 +2,12 @@ import { expect, type Page, test } from './base';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
- * #1558: a guest asks for a factura and the waiter is told, on the Cuenta sheet and on the Cobrado
- * sheet, what to do today. One quiet line, no tap, and it never pushes "Listo" off a small screen.
+ * #1558, #1904: a guest asks for a factura: the Cuenta sheet and the Cobrado sheet offer the
+ * button "Pide factura" (it was a hint line). It never pushes "Listo" off a small screen.
  * The mock is shared and never reset: the dish has its own name and the test its own table.
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
-const HINT =
-  '¿Pide factura? Aún no se hace desde Tamal. Anota su RFC y correo, y avisa a un gerente antes de que se vaya.';
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 const SIZES = [
   { name: '320x640', width: 320, height: 640 },
@@ -68,7 +66,7 @@ async function inView(page: Page, selector: string): Promise<void> {
   expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
 }
 
-test.describe('the factura hint (#1558)', () => {
+test.describe('the "Pide factura" button (#1904)', () => {
   test.afterEach(async ({ page }) => {
     // The mock is shared: the dish this test added goes with it.
     if (madeItemId !== null) {
@@ -78,7 +76,7 @@ test.describe('the factura hint (#1558)', () => {
   });
 
   for (const size of SIZES) {
-    test(`Cuenta says what to do about a factura, "Listo" in view at ${size.name}`, async ({
+    test(`Cuenta offers "Pide factura", "Listo" in view at ${size.name}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
@@ -86,14 +84,14 @@ test.describe('the factura hint (#1558)', () => {
       await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
       const bill = page.getByRole('dialog', { name: 'Cuenta' });
       await expect(bill.getByTestId('bill-total')).toHaveText('$210.00');
-      await expect(bill.getByTestId('factura-hint')).toHaveText(HINT);
+      await expect(bill.getByTestId('factura-ask')).toHaveText('Pide factura');
       await expect(bill.getByRole('button', { name: 'Listo', exact: true })).toBeInViewport();
-      await expect(bill.getByTestId('factura-hint')).toBeInViewport({ ratio: 1 });
+      await expect(bill.getByTestId('factura-ask')).toBeInViewport({ ratio: 1 });
       // The pinned block keeps room for the bill's own lines: the first one is still in view.
       await expect(bill.locator('.pos-bill-lines li').first()).toBeInViewport({ ratio: 1 });
     });
 
-    test(`Cobrado says it after the payment, "Listo" in view at ${size.name}`, async ({ page }) => {
+    test(`Cobrado offers "Pide factura", "Listo" in view at ${size.name}`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await openOrder(page);
       await page.getByRole('button', { name: 'Cobrar $210.00' }).click();
@@ -101,9 +99,9 @@ test.describe('the factura hint (#1558)', () => {
       await pay.getByRole('button', { name: '$300.00', exact: true }).click();
       await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $90.00');
       const done = page.getByRole('dialog', { name: 'Cobrado' });
-      await expect(done.getByTestId('factura-hint')).toHaveText(HINT);
+      await expect(done.getByTestId('factura-ask')).toHaveText('Pide factura');
       await expect(done.getByRole('button', { name: 'Listo', exact: true })).toBeInViewport();
-      await inView(page, '[data-testid="factura-hint"]');
+      await inView(page, '[data-testid="factura-ask"]');
     });
   }
 });

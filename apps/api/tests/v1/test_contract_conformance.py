@@ -44,10 +44,6 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/webhooks/payments/{provider}"),
     # TODO: #905 build the one-time pay link of a check (pre-check QR) on the real API.
     ("POST", "/v1/pos/orders/{order_id}/checks/{check_id}/pay-link"),
-    # TODO: #1904 build the factura requests (the owner lane removes these three when built).
-    ("GET", "/v1/factura-requests"),
-    ("POST", "/v1/pos/factura-requests/{id}/done"),
-    ("PUT", "/v1/pos/factura-requests/{id}"),
     ("DELETE", "/v1/suppliers/{id}"),
     ("GET", "/v1/inventory/counts/{id}"),
     ("GET", "/v1/purchasing/capture-usage"),

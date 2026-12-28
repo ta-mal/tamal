@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import type { PayLinkCall } from '../../local/payLink';
 import type { ReadRefundCall, RefundCall } from '../../local/qrRefund';
 import type { Authority } from '../../pin/authority';
+import type { FacturaDoneCall } from './cash/pendingFacturas';
 
 /**
  * Who is selling and on which tablet: what every fact of an order records (contract 5.3).
@@ -41,6 +42,11 @@ export interface PosContextValue {
   readRefundQr: ReadRefundCall;
   /** #905: asks for a check's one-time pay link when the pre-check prints (device token). */
   payLink: PayLinkCall;
+  /**
+   * #1904: marks a guest's factura request done with the manager's PIN session in the body (the
+   * device token: a PIN session may not write outside `/v1/pos/*`). Absent in tests that need none.
+   */
+  markFacturaDone?: FacturaDoneCall;
 }
 
 export const PosContext = createContext<PosContextValue | null>(null);
