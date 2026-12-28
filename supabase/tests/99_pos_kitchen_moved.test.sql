@@ -12,7 +12,7 @@ select ok(
 select is(
   (enum_range(null::app.order_event_kind))[cardinality(enum_range(null::app.order_event_kind))]::text,
   'kitchen_moved',
-  'added last, right after change_corrected, where the contract has it'
+  'added last, right after #1775''s table_allergy, where the contract has it'
 );
 select ok(
   has_function_privilege('service_role', 'app.pos_push_stations(uuid)', 'execute'),

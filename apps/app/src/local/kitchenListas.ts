@@ -1,4 +1,5 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
+import { tableAllergyOf } from '@tamal/tickets';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
 import { partLine, partOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
@@ -123,6 +124,8 @@ export function readyTickets(
       counted.map((event) => ({ event, ids: idsOf(event.data?.remake_ids) })),
     );
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+    // #1775: a done dish of a table with an allergy still says it, as on its ticket.
+    const table = tableAllergyOf(order);
     // #1811: a dish moved to another station is off this station's ticket, and on that station's
     // "Listas" as a ticket of its own once its "Listo" there clears it.
     const moves = movesOf(order, kitchen);
@@ -148,7 +151,7 @@ export function readyTickets(
           // #1712: the "Listo" events marking each dish, which its own "Volver a cocina" names.
           const doneBy = struck ? [] : [...new Set((byLine.get(line.id) ?? []).map((e) => e.id))];
           return {
-            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
@@ -165,7 +168,7 @@ export function readyTickets(
         const struck = replaced.remakes.has(event.id);
         const lines = [
           {
-            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             replaced: struck,
           },
         ];
@@ -194,7 +197,7 @@ export function readyTickets(
         sentAt: line.sent_at,
         lines: [
           {
-            ...kitchenLineView(line, weightItems),
+            ...kitchenLineView(line, weightItems, table),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
