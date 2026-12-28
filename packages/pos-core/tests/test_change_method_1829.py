@@ -204,6 +204,12 @@ def test_new_cash_at_the_table_is_only_the_waiters_who_held_it() -> None:
     merged = merge_order(opened, both, knows)
     assert merged.document is not None and merged.document.payments[-1].at_table is True
     assert merged.result.flags == [], merged.result.flags
+    # but a take-over this push brings, backdated before a payment the server holds, moves
+    # nothing: who held the table then is in the events the server holds
+    grab = move.model_copy(update={"at": at(4)})
+    backdated = edit(forged, 20, events=[grab, *closed.events], assigned_to=CASHIER)
+    merged = merge_order(closed, backdated.model_copy(update={"opened_by": WAITER}), knows)
+    assert merged.document is not None and merged.document.payments[-1].at_table is False
 
 
 def test_the_pin_session_is_looked_up_at_the_reversal_that_stands() -> None:

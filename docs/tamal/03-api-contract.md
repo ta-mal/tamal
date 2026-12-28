@@ -3915,8 +3915,10 @@ PIN changes the payment on the closed bill, which is never reopened.
    the lowest id, as the tablet); a half pushed alone is looked up at its own `created_at`. New
    cash is the waiter's at the table (`at_table`) only when the person changing it held the
    table when the guest paid (`waiter_at`, read on the merged order with the server's marks: its
-   header, the hand-overs it holds even if a push leaves one out, and new ones once proven,
-   #1602); otherwise the server stores it as drawer cash
+   header, the hand-overs it holds even if a push leaves one out, and, only when the replaced
+   payment is new in the same push, new ones once proven, #1602; a hand-over a push brings
+   backdated before a payment the server holds moves nothing); otherwise the server stores it
+   as drawer cash
    (`table_cash_cleared`, section 5.5), as the tablet writes it.
 2. **Only in the drawer that took it.** The drawer that received the payment gives it back, so the
    device offers the change only while that drawer's shift is open and it is the one the device

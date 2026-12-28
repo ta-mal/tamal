@@ -306,13 +306,19 @@ def _change_cash_checked(
     if ctx.table_cash_staff is None:
         return merged, False
     held = {pay.id for pay in stored.payments} if stored is not None else set()
+    # the replaced payment held: who held the table then is in the events the server holds (a
+    # hand-over before a payment came with it), so one this push brings, backdated, moves
+    # nothing; both new (one offline push): its proven hand-overs count
+    known = {event.id for event in stored.events} if stored is not None else set()
+    as_held = merged.model_copy(update={"events": [e for e in merged.events if e.id in known]})
     bad = {
         pay.id
         for pay in merged.payments
         if pay.at_table
         and pay.id not in held
         and pay.replaces_payment_id is not None
-        and waiter_at(merged, pay.created_at) != pay.created_by
+        and waiter_at(as_held if pay.replaces_payment_id in held else merged, pay.created_at)
+        != pay.created_by
     }
     if not bad:
         return merged, False
