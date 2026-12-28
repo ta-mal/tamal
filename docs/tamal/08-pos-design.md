@@ -155,6 +155,16 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
 - **After an idle lock, the same person's PIN returns to the screen that was open** (today it
   returns to the start). A waiter who was mid-order is back on that order. "Soy otra persona"
   always lands on Mesas, never on someone else's order.
+- **A PIN typed while the tablet's clock is wrong still opens the POS** (#1798 "seguir-vendiendo",
+  2026-12-28, proposed, recommended default). The server will not give the session its
+  back-office token (it was stamped on the wrong clock); the person stays in and sells, and only
+  what needs the token waits: Ventas de hoy is off the rail, Caja's "Hoy trabajan" does not show,
+  the back office is not offered. A note under the greeting stays on every screen: "La hora de
+  esta tablet está mal (adelantada 30 h). Corrígela en Ajustes > Fecha y hora. Mientras tanto
+  puedes vender, pero algunas pantallas no abren." 0 extra taps to keep selling. Once the clock is
+  right the tablet asks the same person's PIN once ("La hora ya está bien. Escribe tu PIN de
+  nuevo para abrir todas las pantallas.") and returns to the open screen, as after an idle lock.
+  A wrong PIN, or a session the server does not take, locks as before.
 - **Table actions on the phone** use the same **⋯** button on each of "Mis mesas" rows; long press
   is a shortcut, never the only way.
 - **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
@@ -504,6 +514,16 @@ From Mesas, long press (or **⋯**) on the table:
   The rail's **Mesas** while an order is open goes back to Mesas as "Volver a las mesas" does
   (round 45 nit). Entry in `docs/decisions/pos-sync.md`.
 
+- **A joined table stays occupied** (design addition, #1830, waiter loop r52, proposed,
+  recommended default "mesa-unida"; not in the approved design, ERMO to accept or reject): after
+  a join, the table whose bill went away is not "Libre". Its tile is the occupied style with the
+  line "Unida a Mesa 5", and one tap opens Mesa 5's order (never an empty one); it is no free
+  table in "Cambiar de mesa". The table that took it in reads "Mesa 5 + 6". Both go back to plain
+  when that bill closes (a join has no undo, so no "Separar"; "Por mesa de origen" leaves the
+  join, the check of Mesa 6 being still open). An order another tablet opened on the joined table
+  before it heard of the join is stored and flagged for a manager: its tile adds "Mesa unida a
+  Mesa 5 · revisar", and the table's ⋯ moves or joins it. Entry in `docs/decisions/pos-sync.md`.
+
 ### 5.8 Reprint (rows 24, 25)
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
@@ -839,6 +859,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Sold out, already on the order, not sent** (design addition, waiter loop r15, #1623; proposed, recommended default) | the unsent line | red chip "Agotado" and a "Cambiar" button on the line the moment the dish runs out; a line under the foot, "1 platillo agotado: quítalo o cámbialo" | "Enviar" leaves that line behind, sends the rest and says "1 platillo agotado no se envió"; "Cambiar" then one tap on the menu swaps the dish, keeping count, note, seat and the options the new dish also offers. Dishes already sent are the kitchen's |
 | **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO: avisa al mesero" on the Cocina ticket |
 | **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
+| **Tablet clock wrong at the PIN** (#1798, proposed, recommended default "seguir-vendiendo") | a yellow note under the greeting, every screen | "La hora de esta tablet está mal (adelantada 30 h). Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren." | keep selling; fix the date in the tablet's settings; then the PIN once ("La hora ya está bien. Escribe tu PIN de nuevo para abrir todas las pantallas.") brings back Ventas de hoy, "Hoy trabajan" and the back office |
 | **A new person not on the picker yet** (#1764; proposed, recommended default) | lock screen, under the names | "¿No apareces? Actualizar" | tap it: "Buscando…", then the name appears and "Lista al día."; offline the saved list keeps working |
 | **Signed in, then given up in Personal** (#1768; proposed, recommended default) | lock screen, "¿Quién eres?", over the names | "Tu acceso cambió. Pide a un gerente que te ayude." | nothing to tap: the tablet signs them out at its next sync (seconds), their name is gone from the picker, and what they recorded stays on the tablet and goes up as usual |
 | **Busy (saving)** | the button pressed | ring spinner before the label, `aria-busy` | wait; a local write, or the kitchen printer on Enviar (8 s at most) |
