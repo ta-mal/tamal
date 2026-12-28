@@ -112,6 +112,22 @@ describe('press hold (TM-1878)', () => {
     expect(ran).toEqual(['read', 'next read']);
   });
 
+  it('a new press right after a release with no click is held as a press of its own', () => {
+    const { hold, fire, timers } = setup();
+    const ran: string[] = [];
+    fire('pointerdown');
+    fire('pointerup');
+    timers.pass(NO_CLICK_MS - 100);
+    fire('pointerdown');
+    hold.after(() => ran.push('read'));
+    timers.pass(NO_CLICK_MS);
+    expect(hold.pressed()).toBe(true);
+    expect(ran).toEqual([]);
+    fire('pointerup');
+    fire('click');
+    expect(ran).toEqual(['read']);
+  });
+
   it('with two fingers down, it ends when the last one is lifted', () => {
     const { hold, fire, timers } = setup();
     const ran: string[] = [];

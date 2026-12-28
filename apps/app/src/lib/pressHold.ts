@@ -69,8 +69,9 @@ export function createPressHold(target: EventTarget, timers: Timers = browserTim
     'pointerdown',
     (event) => {
       pointers.add(idOf(event));
-      // The longest hold counts from the first pointer down.
-      if (!down) endIn(MAX_HOLD_MS);
+      // The longest hold counts from the first pointer of this press (it also replaces the
+      // no-click wait of a release just before).
+      if (pointers.size === 1) endIn(MAX_HOLD_MS);
       down = true;
     },
     options,

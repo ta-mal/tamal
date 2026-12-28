@@ -113,8 +113,8 @@ export function AddedToast({
     if (notice === null) return;
     const timer = window.setTimeout(() => {
       // A newer notice that landed during a press is not this one's to take away: it shows once
-      // the press ends and gets its own 5 s.
-      if (current.current === null || current.current === notice) onGone();
+      // the press ends and gets its own 5 s. One already taken away (null) needs nothing more.
+      if (current.current === notice) onGone();
     }, ADDED_TOAST_MS);
     return () => {
       window.clearTimeout(timer);
