@@ -19,7 +19,7 @@ select ok(
 select is(
   array_position(enum_range(null::app.order_event_kind)::text[], 'kitchen_fired'),
   array_position(enum_range(null::app.order_event_kind)::text[], 'dish_refunded') + 1,
-  'right after dish_refunded, where the contract has it (#1817 added picked_up after it)'
+  'right after dish_refunded, where the contract has it (#1810''s change_corrected and #1817''s picked_up come after it)'
 );
 
 select ok(

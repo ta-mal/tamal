@@ -22,7 +22,7 @@ select is(
      join pg_namespace n on n.oid = t.typnamespace
     where n.nspname = 'app' and t.typname = 'order_event_kind'
       and e.enumsortorder >= (select e2.enumsortorder from pg_enum e2 where e2.enumtypid = t.oid and e2.enumlabel = 'line_remade')
-      -- up to kitchen_fired: values added after it (#1817's picked_up and later) are their own tests'
+      -- up to kitchen_fired: values added after it (#1810's change_corrected, #1817's picked_up) are their own tests'
       and e.enumsortorder <= (select e3.enumsortorder from pg_enum e3 where e3.enumtypid = t.oid and e3.enumlabel = 'kitchen_fired')),
   array['line_remade', 'kitchen_recalled', 'dish_refunded', 'kitchen_fired'],
   'kitchen_recalled sits right after line_remade (then #1679''s dish_refunded and #1649''s kitchen_fired)'

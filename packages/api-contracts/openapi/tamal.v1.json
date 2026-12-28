@@ -1254,6 +1254,96 @@
         "title": "CategoryAmount",
         "type": "object"
       },
+      "ChangeFix": {
+        "additionalProperties": false,
+        "description": "Since v0.203.0 (#1810, proposed, \"corregir-cambio\"): a \"Corregir cambio\" of a cash\npayment in this drawer, printed under \"Cambio corregido\".",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager whose PIN allowed it. Named in `staff_names`.",
+            "title": "Authorized By"
+          },
+          "by": {
+            "description": "Who recorded it. Named in `staff_names`.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "change": {
+            "description": "The payment's `change` (0 when none).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Change",
+            "type": "integer"
+          },
+          "change_given": {
+            "description": "`ChangeFixData.change_given`.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Change Given",
+            "type": "integer"
+          },
+          "counted": {
+            "default": true,
+            "description": "False: the server marked it `unproven` (a cashier's after the server held the shift closed, someone else's without a manager's PIN, or a person it could not prove): it is in no `expected_cash`. Printed \"No cuenta\", for a manager.",
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "difference": {
+            "description": "`change` - `change_given`: what it adds to `expected_cash` (below 0: the guest got more change than the payment says). 0 when it does not count.",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Difference",
+            "type": "integer"
+          },
+          "event_id": {
+            "description": "The `change_corrected` event.",
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "event_id",
+          "payment_id",
+          "change",
+          "change_given",
+          "difference",
+          "by",
+          "at"
+        ],
+        "title": "ChangeFix",
+        "type": "object"
+      },
       "Changes_Area_": {
         "additionalProperties": false,
         "properties": {
@@ -8347,6 +8437,7 @@
           "kitchen_recalled",
           "dish_refunded",
           "kitchen_fired",
+          "change_corrected",
           "picked_up"
         ],
         "title": "OrderEventKind",
@@ -15088,6 +15179,31 @@
             "title": "Cashier Name",
             "type": "string"
           },
+          "change_fix_items": {
+            "default": [],
+            "description": "Since v0.203.0 (#1810): per cash payment of this drawer, the correction that counts, and every one the server marked (`counted` false), by `at` (then the event's id). At most 50: the marked ones first, then the biggest `difference` either way; `change_fix_items_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/ChangeFix"
+            },
+            "maxItems": 50,
+            "title": "Change Fix Items",
+            "type": "array"
+          },
+          "change_fix_items_omitted": {
+            "default": 0,
+            "description": "Since v0.203.0 (#1810): how many corrections beyond the 50 are left out.",
+            "minimum": 0.0,
+            "title": "Change Fix Items Omitted",
+            "type": "integer"
+          },
+          "change_fixed": {
+            "default": 0,
+            "description": "Since v0.203.0 (#1810, proposed, recommended default \"corregir-cambio\"): what the counted change corrections of this drawer's cash payments add to `expected_cash` (the sum of their `difference`; below 0 when guests got more change than the payments say). Printed \"Cambio corregido\".",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Change Fixed",
+            "type": "integer"
+          },
           "counted_cash": {
             "anyOf": [
               {
@@ -18694,7 +18810,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.207.0"
+    "version": "0.211.0"
   },
   "openapi": "3.1.0",
   "paths": {
