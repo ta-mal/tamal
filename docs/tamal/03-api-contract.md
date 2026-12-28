@@ -1,12 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.195.0** (`API_VERSION` 0.195.0; v0.195.0, 2026-12-27, #1831, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.204.0** (`API_VERSION` 0.204.0; v0.204.0, 2026-12-27, #1831, proposed, recommended
 default (waiter loop r53) "cambiar-extras": no field change, no migration; "Cambiar extras" on a sent dish is the void and new
 line of client rule 2 (section 5.15): the void (`reason_code` `cambio_extras`) needs `pos.void` only when the price goes down,
 the corte counts a change only for what the price went down by, and the new line keeps the first `sent_at` so Cocina shows
 "CAMBIO: sin aguacate" on the same ticket; vectors `packages/api-contracts/vectors/change_extras.json`; minimum app 0.33.0
-(an older tablet counts a $0 void and misses the drop); HEADS-UP: open PRs claim up to 0.194.0 (#1835) and app 0.31.0 (#1783)
-and 0.32.0 (#1814); main is 0.190.0 (#1808); v0.190.0, 2026-12-27, #1806, approved by ERMO
+(an older tablet counts a $0 void and misses the drop); HEADS-UP: main is 0.199.0 (#1799) and open PRs claim up to 0.203.0
+(#1848), so this takes 0.204.0 (it was 0.195.0); open PRs claim app 0.31.0 (#1783), 0.32.0 (#1814), 0.34.0 (#1821) and
+0.35.0 (#1836); v0.199.0, 2026-12-27, #1776, proposed, recommended
+default "caja-reloj-servidor": version only, a new shared vector `vectors/business_day.json` (the business date of an
+instant: section 1, rule 4, the cutoff as the server sends it, `HH:MM:SS` with seconds and any fraction, compared to the
+millisecond), run by the server's rule and the tablet's; no model or route change, no migration, minimum app unchanged
+(0.30.0); 0.190.0 (#1806) is on main and open PRs claim versions up to 0.198.0, so this takes 0.199.0 (it was 0.188.0);
+v0.190.0, 2026-12-27, #1806, approved by ERMO
 2026-12-27 (waiter loop r45) "propina-quien-cobra": version only, for the new shared vectors
 `packages/api-contracts/vectors/hand_over_tips.json` (a tip is whoever holds the table when the guest pays, by the counted
 hand-overs, server `hand_overs.waiter_at` and the tablet's `waiterAt`); no model, route or rule text change, no migration,
@@ -746,7 +752,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
    a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
    Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
-   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
+   time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00. Since v0.199.0
+   (#1776): the cutoff counts to its seconds and any fraction (`05:00:30`), and every
+   implementation reproduces `vectors/business_day.json` (summer time included).
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
 6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
    that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
@@ -2304,7 +2312,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
      looking at, which is the one of its family that counts. A superseded line is shown as
      gone, is never sent to a station and is never printed on a bill.
    - **of a line a station received**: void it, which needs the permission, and add another
-     without `replaces_line_id`. Since v0.195.0 (#1831, proposed) a change of only the options
+     without `replaces_line_id`. Since v0.204.0 (#1831, proposed) a change of only the options
      of such a line ("Cambiar extras") is the void and the new line of section 5.15: it needs
      the permission only when the price goes down.
    - To take back a line nobody sent, with nothing in its place: void it. That needs no
@@ -3891,7 +3899,7 @@ its own station); the server stores it as it does any pushed sale.
 Not in this version: marking one option sold out ("Agotar" stays per dish, so a combo whose drink
 ran out is changed in the menu), option allergens, and the menu editor's "Sale por" field.
 
-### 5.15 Cambiar extras on a sent dish (v0.195.0, #1831, proposed, recommended default "cambiar-extras")
+### 5.15 Cambiar extras on a sent dish (v0.204.0, #1831, proposed, recommended default "cambiar-extras")
 
 A guest drops the avocado (+$20) from a dish the kitchen already has. "Rehacer" never changes the
 price, so the change of extras is its own action, made only of facts rule 2 of section 5.3 already
@@ -3906,7 +3914,7 @@ has. No field is new and nothing needs a migration.
    same person made at the void's instant) and keeps every unit of it (the same whole quantity):
    `tamal_pos_core.voided_qty.change_of`, the tablet's `changeOf`. A line sold by weight, with a
    discount or a price approval, is never changed this way. A remainder is one to one and never
-   back (since v0.195.0, for partial voids too): the only line so shaped, made after the voided
+   back (since v0.204.0, for partial voids too): the only line so shaped, made after the voided
    line, and claimed by no other voided line; otherwise the void took its whole line (an
    ordinary void, with `pos.void` and the corte's whole amount). The server checks only what
    moves money; the check, seat and note are the device's to copy.
