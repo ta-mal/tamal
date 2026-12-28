@@ -744,6 +744,7 @@ def merge_order(
     merged = with_event_marks(  # #1580: and vouches; #1602: and hand-overs
         stored, merged, unproven, ctx.staff,
         received_at=ctx.received_at, tolerance=ctx.clock_skew_tolerance,
+        closed_shifts=frozenset(ctx.closed_shifts),  # #1810: the server's record, not a clock
     )  # fmt: skip
     # #1597 (proposed): what a new remake's dish cost, the server's like the mark (set once)
     merged = with_waste_costs(stored, merged, ctx.remake_cost_on)

@@ -9,6 +9,7 @@ import type {
   ShiftClose,
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
+import { drawerChangeFixed } from './changeFix';
 import { standingRefunds } from './dishRefund';
 import {
   atTable,
@@ -523,6 +524,8 @@ export function expectedCashOf(
   return (capped ? cappedSum : sumCentavos)([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
+    // #1810 (proposed, "corregir-cambio"): the change its cashier really gave on those payments
+    drawerChangeFixed(taken, new Set(counted.map((p) => p.id))) as Centavos,
     ...own.filter((m) => !fixes.has(m.id)).map(movementEffect),
     // a waiter's cash that left the drawer again: a refund of cash it received (#1475, #1824)
     tableCash(shift, counted, out, movements).takenBack,

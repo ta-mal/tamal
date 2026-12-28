@@ -26,6 +26,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import LEFT_SHIFTS_DAYS, LEFT_SHIFTS_OWED_MAX
+from tamal_pos_core.change_fix import drawer_change_fixed
 from tamal_pos_core.correction_chain import chain_fixes, uncounted_corrections
 from tamal_pos_core.corte_voids import kitchen_voids as kitchen_voids
 from tamal_pos_core.dish_refund import cash_out, drawer_refunds
@@ -412,6 +413,8 @@ def expected_cash_of(
         for payment in counted
         if payment.method is PaymentMethod.cash and not at_table(payment)
     )
+    # #1810 (proposed, "corregir-cambio"): the change its cashier really gave on those payments
+    cash += drawer_change_fixed(listed, {payment.id for payment in counted})
     by_kind = dict.fromkeys(CashMovementKind, 0)
     every = list(cash_movements)
     movements = [m for m in every if m.shift_id == shift.id]
