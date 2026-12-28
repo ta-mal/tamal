@@ -19,6 +19,7 @@ import re
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderChannel, OrderEventKind, OrderStatus
+from tamal_pos_core.dish_refund import standing_refunds
 
 _CANONICAL = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -29,13 +30,23 @@ def handed_out_at(order: Order) -> dt.datetime | None:
     return min(taps, default=None)
 
 
+def given_back_in_full(order: Order) -> bool:
+    """Its dish refunds gave back the whole bill (or more): "Total actual" is $0.00, as the
+    tablet's closed account says "Cuenta devuelta por completo"."""
+    refunds = standing_refunds(order)
+    return bool(refunds) and order.totals.total - sum(r.data.amount for r in refunds) <= 0
+
+
 def awaiting_pickup(order: Order) -> bool:
     """A take-out paid in full (closed) that nobody handed over yet: it waits on Mesas. An open
-    one keeps today's place ("Sin mesa"); a table's order and a quick sale never wait."""
+    one keeps today's place ("Sin mesa"); a table's order and a quick sale never wait, nor does a
+    take-out given back in full (#1851's "Devolver toda la cuenta"): there is nothing to hand
+    over, so it goes to "Cuentas cerradas"; one dish given back leaves the rest waiting."""
     return (
         order.channel is OrderChannel.takeout
         and order.status is OrderStatus.closed
         and handed_out_at(order) is None
+        and not given_back_in_full(order)
     )
 
 

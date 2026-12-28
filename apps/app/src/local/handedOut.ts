@@ -1,4 +1,5 @@
 import type { Order } from '@tamal/api-client';
+import { billNow } from './dishRefund';
 
 /**
  * #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"): a take-out paid
@@ -28,11 +29,28 @@ export function handedOutAtMs(order: Facts): number | null {
 }
 
 /**
- * A take-out paid in full (closed) that nobody handed over yet: it waits on Mesas. An open one
- * keeps today's place ("Sin mesa"); a table's order and a quick sale never wait.
+ * Its dish refunds gave back the whole bill (or more): "Total actual" is $0.00, the closed
+ * account's "Cuenta devuelta por completo" (`tamal_pos_core.handed_out.given_back_in_full`).
  */
-export function awaitingPickup(order: Facts & Pick<Order, 'channel' | 'status'>): boolean {
-  return order.channel === 'takeout' && order.status === 'closed' && handedOutAtMs(order) === null;
+export function givenBackInFull(order: Order): boolean {
+  if (!(order.events ?? []).some((event) => event.kind === 'dish_refunded')) return false;
+  const now = billNow(order)?.now;
+  return now !== undefined && now <= 0;
+}
+
+/**
+ * A take-out paid in full (closed) that nobody handed over yet: it waits on Mesas. An open one
+ * keeps today's place ("Sin mesa"); a table's order and a quick sale never wait, nor does a
+ * take-out given back in full (#1851's "Devolver toda la cuenta"): there is nothing to hand over,
+ * so it goes to "Cuentas cerradas"; one dish given back leaves the rest waiting.
+ */
+export function awaitingPickup(order: Order): boolean {
+  return (
+    order.channel === 'takeout' &&
+    order.status === 'closed' &&
+    handedOutAtMs(order) === null &&
+    !givenBackInFull(order)
+  );
 }
 
 /**

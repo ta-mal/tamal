@@ -149,3 +149,16 @@ def test_entregar_by_a_waiter_or_a_cashier_needs_no_pin() -> None:
         assert stored is not None
         assert SyncFlag.permission_missing not in stored.flags, who
         assert not awaiting_pickup(stored)
+
+
+def test_a_take_out_given_back_in_full_no_longer_waits_one_dish_back_still_does() -> None:
+    """#1851's "Devolver toda la cuenta" on a take-out still in "Para llevar": nothing is left to
+    hand over, so it leaves Mesas for "Cuentas cerradas" ("Cuenta devuelta por completo"); one
+    dish given back leaves the rest of the bag waiting."""
+    from test_dish_refund_1679 import _refund, _with
+    from test_whole_bill_refund_1851 import CORONA, _mesa1, _whole
+
+    doc = _mesa1().model_copy(update={"channel": p.OrderChannel.takeout, "table_id": None})
+    assert awaiting_pickup(doc)
+    assert awaiting_pickup(_with(doc, _refund(1, doc, [(CORONA, "1")])))
+    assert not awaiting_pickup(_with(doc, *_whole(doc)))

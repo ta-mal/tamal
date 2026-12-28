@@ -3967,7 +3967,10 @@ has not gone yet.
 1. **Waiting** (`tamal_pos_core.handed_out.awaiting_pickup`): an order with `channel: takeout`,
    `status: closed` and no `picked_up` event. Mesas lists it in "Para llevar" (the tablet: closed in
    the last 12 hours, as "Cuentas cerradas"). An open take-out, a table's order and a quick sale
-   (`counter`) never wait.
+   (`counter`) never wait. Nor does a take-out its dish refunds gave back in full (proposed with
+   the #1857 merge: the bill less every standing refund's `amount` is $0.00 or less,
+   `given_back_in_full`, as "Devolver toda la cuenta" leaves it): nothing is left to hand over, so
+   it shows in "Cuentas cerradas"; one dish given back leaves the rest waiting.
 2. **"Entregar"**: an `OrderEvent` of kind `picked_up` (`data` `{}`), added like any event to the
    closed order, which is never reopened for it. Set once: the order was handed over at the
    earliest one (`handed_out_at`); nothing takes it back, a later one changes nothing, and a cook's
