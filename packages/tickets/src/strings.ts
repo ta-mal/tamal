@@ -147,6 +147,12 @@ export const paper = {
     tip: 'Propina',
     tendered: 'Recibido',
     change: 'Cambio',
+    // DECISION (proposed, recommended default, 2026-12-27, #1787 "propina-en-cuenta-cerrada"):
+    // a tipped payment with nothing handed over prints what it charged; a receipt reprinted after
+    // a dish refund prints what was given back and what the bill is worth now.
+    charged: 'Cobrado',
+    refunded: 'Devuelto',
+    totalNow: 'TOTAL ACTUAL',
     tips: 'Propinas',
     paid: 'Pagado',
     due: 'Por pagar',
