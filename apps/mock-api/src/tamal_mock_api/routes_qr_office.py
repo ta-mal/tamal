@@ -2,6 +2,7 @@
 location's payment account, a manager's refund from a tablet, and the provider's webhook."""
 
 import datetime as dt
+from dataclasses import replace
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -174,8 +175,10 @@ def update_payment_account(id: UUID, body: PaymentAccountUpdate) -> PaymentAccou
     return _account()
 
 
-def _caller(auth: DeviceAuth) -> Caller:
-    return DEVICES.caller(auth.credentials if auth else None)
+def _caller(auth: DeviceAuth, request: Request) -> Caller:
+    """#1768: with the request's `X-Mock-Scope`, whose team (`roster.py`) it sees."""
+    found = DEVICES.caller(auth.credentials if auth else None)
+    return replace(found, scope=request.headers.get("x-mock-scope"))
 
 
 def _qr_payment(payment_id: UUID) -> tuple[p.Order, p.Payment]:
@@ -213,8 +216,9 @@ def refund_qr_payment(
             "not a QR payment",
             "Solo un pago con QR se reembolsa aquí.",
         )
-    manager = next((s for s in demo.POS_STAFF if s.id == body.authorized_by), None)
-    if manager is None or P.pos_void not in manager.permissions:
+    # #1768: anyone on the caller's team now (`roster.py`), with that team's proof keys
+    held = STATE.roster.permissions(caller.scope).get(body.authorized_by)
+    if held is None or P.pos_void not in held:
         raise forbidden()
     if abs(_now() - body.at) > REFUND_PROOF_MAX_AGE:
         raise ApiError(
@@ -224,7 +228,7 @@ def refund_qr_payment(
         message = pin.authorization_message(
             body.authorized_by, caller.device.id, REFUND_PROOF_SUBJECT, payment.id, body.at
         )
-        key = proof_keys(caller.verifier_key).get(body.authorized_by)
+        key = proof_keys(caller.verifier_key, caller.scope).get(body.authorized_by)
         if key is None or not pin.verify(key, message, body.authorization_proof):
             raise forbidden()
     live = _REFUNDS.get(payment_id)
