@@ -105,7 +105,11 @@ describe('the orders kept for a closed shift (#1427)', () => {
   it('survives a snapshot that still lists its shift, and goes when the snapshot drops the shift', async () => {
     const { db, closed } = await soldAndClosed(AT);
     const rows = () => db.query(`SELECT key FROM local_state WHERE key LIKE 'corte_orders:%'`);
-    await applySnapshot(db, snapshotOf({ staff: [ANA, BETO], payment_shifts: [closed] }));
+    // #1822: no open bill (the fixture's bare one has no totals, and the corte now lists open bills)
+    await applySnapshot(
+      db,
+      snapshotOf({ staff: [ANA, BETO], payment_shifts: [closed], open_orders: [] }),
+    );
     expect(await rows()).toHaveLength(1);
     const found = await readShiftReport(db, closed.id);
     expect(found?.report.orders_closed).toBe(1);

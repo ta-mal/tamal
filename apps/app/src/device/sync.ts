@@ -19,7 +19,8 @@ export async function refreshStaff(
       query: { location_id: paired.location.id },
     });
     // #1764: never over a newer list a pull merged while this download was on its way
-    await tablet.replaceStaff(snapshot.staff, snapshot.generated_at);
+    // #1768: and only while the tablet is still paired to the location it asked for
+    await tablet.replaceStaff(snapshot.staff, snapshot.generated_at, paired.location.id);
     return 'ok';
   } catch (error) {
     const reason = unpairedBy(error);
