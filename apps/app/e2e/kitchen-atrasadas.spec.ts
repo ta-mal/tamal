@@ -96,7 +96,7 @@ test.describe('the kitchen is behind: a manager sees it on Mesas (#1915)', () =>
     const chip = page.getByTestId('kitchen-pace-chip');
     await expect(chip).toHaveText(/^Cocina: \d+ atrasadas/);
     await expect(chip).toHaveClass(/is-late/);
-    const count = Number(((await chip.textContent()) ?? '').match(/(\d+) atrasadas/)?.[1]);
+    const count = Number(/(\d+) atrasadas/.exec((await chip.textContent()) ?? '')?.[1]);
     expect(count).toBeGreaterThanOrEqual(2);
 
     // One tap opens Cocina on the late tickets, with the same count in its header.
