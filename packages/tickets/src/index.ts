@@ -14,6 +14,7 @@
 export { type BillInput, billTicket, receiptTicket } from './bill';
 export {
   CHANGE_EXTRAS_REASON,
+  type DeliveryAppTotal,
   destinationOf,
   HAND_IN_REASON,
   reasonLabel,
