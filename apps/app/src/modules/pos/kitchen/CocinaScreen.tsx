@@ -11,7 +11,7 @@ import {
   type KitchenTicketView,
 } from '../../../local/kitchenDocs';
 import { readyTickets, type ReadyTicketView } from '../../../local/kitchenListas';
-import { isLate, kitchenPaceOf, lateAsk } from '../../../local/kitchenPace';
+import { isLate, lateAsk } from '../../../local/kitchenPace';
 import { useOrderCommands, useVoidInfo } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
 import { useKitchenOrders } from '../../../local/useKitchen';
@@ -205,19 +205,14 @@ export function CocinaScreen() {
     setHeld(readHeld);
   }, [orders, readAt]);
 
-  // #1915: the count counts the kitchen stations, as the chip on Mesas does.
-  const pace = useMemo(
-    () =>
-      orders === null
-        ? null
-        : kitchenPaceOf(orders, stations, now, kitchen, weightItems, serverNow),
-    [orders, stations, now, kitchen, weightItems, serverNow],
-  );
-  const lateCount = pace?.late ?? 0;
-  // The late view lists a kitchen station: asked from Mesas while a bar was last chosen, it moves.
+  // #1915: opened from Mesas' chip while a bar was the last station chosen, Cocina moves to the
+  // kitchen once; after that the person's own station choice stands.
   const kitchenId = stations.find((s) => s.kind === 'kitchen')?.id;
+  const moved = useRef(false);
   useEffect(() => {
-    if (lateOnly && station?.kind !== 'kitchen' && kitchenId !== undefined) setPicked(kitchenId);
+    if (moved.current || station === undefined) return;
+    moved.current = true;
+    if (lateOnly && station.kind !== 'kitchen' && kitchenId !== undefined) setPicked(kitchenId);
   }, [lateOnly, station, kitchenId]);
 
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
@@ -401,7 +396,11 @@ export function CocinaScreen() {
   }
 
   const heldKeys = hiddenKeys(held);
-  const shown = tickets.filter((t) => !heldKeys.has(t.key) && (!lateOnly || isLate(t.sentAt, now)));
+  const waiting = tickets.filter((t) => !heldKeys.has(t.key));
+  // #1915: "atrasadas" are this station's tickets sent 10 minutes ago or more (a cancelled
+  // order's ticket stays until Listo, so it counts, as its red age says).
+  const lateCount = waiting.filter((t) => isLate(t.sentAt, now)).length;
+  const shown = lateOnly ? waiting.filter((t) => isLate(t.sentAt, now)) : waiting;
 
   return (
     <section className="cocina" data-testid="cocina" aria-label={K.title}>

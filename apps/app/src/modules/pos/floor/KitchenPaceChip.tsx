@@ -1,5 +1,5 @@
 import type { Station } from '@tamal/api-client';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { kitchenPaceOf, lateAsk } from '../../../local/kitchenPace';
 import { onServerClock } from '../../../local/serverClock';
 import { useKitchenOrders } from '../../../local/useKitchen';
@@ -22,6 +22,10 @@ export function KitchenPaceChip({
   onOpen: (() => void) | undefined;
 }) {
   const { orders, kitchen, weightItems } = useKitchenOrders();
+  // Back on Mesas: a request Cocina never took (no way to open it) is forgotten.
+  useEffect(() => {
+    lateAsk.take();
+  }, []);
   const pace = useMemo(
     () =>
       orders === null
@@ -36,8 +40,9 @@ export function KitchenPaceChip({
       className={`pos-chip pos-waiter-chip pos-kitchen-chip${pace.late > 0 ? ' is-late' : ''}`}
       data-testid="kitchen-pace-chip"
       onClick={() => {
+        if (onOpen === undefined) return;
         if (pace.late > 0) lateAsk.ask();
-        onOpen?.();
+        onOpen();
       }}
     >
       <Said
