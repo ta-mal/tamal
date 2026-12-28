@@ -122,6 +122,13 @@ test('the tabs share the period and the branch', async ({ page }) => {
 
 test('an error says so and retrying loads it', async ({ page }) => {
   let fail = true;
+  // "Tu resumen del lunes" comes from the by-day statement, a read of its own that lands above
+  // the retry button, on a loaded runner after the button is drawn (TM-1860): hold it back so
+  // every run meets that order.
+  await page.route('**/v1/finance/income-statement*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
   await page.route('**/v1/reports/dashboard*', async (route) => {
     if (fail)
       await route.fulfill({
@@ -134,6 +141,8 @@ test('an error says so and retrying loads it', async ({ page }) => {
   await signInDemo(page, 'dueño');
   await goFinance(page);
   await expect(page.getByRole('alert')).toBeVisible();
+  // the settled screen: the entry above the alert is drawn, so the retry button stops moving
+  await expect(page.locator('.daily-entry')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
   await expect(page.getByTestId('profit')).toHaveText('$79,523');

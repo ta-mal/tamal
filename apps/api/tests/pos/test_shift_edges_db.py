@@ -84,7 +84,7 @@ def _pay(shift: UUID, check: UUID, amount: int, t: float, device: UUID, by: UUID
 def _end(
     order: p.Order, t: float, device: UUID, by: UUID, *, free: bool = False, **changes: Any
 ) -> p.Order:
-    """Closed at `t`. `free`: "Cerrar cuenta · $0.00" (#1854, contract 0.210.0), whose `closed`
+    """Closed at `t`. `free`: "Cerrar cuenta · $0.00" (#1854, contract 0.211.0), whose `closed`
     event names the dishes it saw; a bill closed with no payment that names none is held."""
     named: list[JsonValue] = [str(x.id) for x in changes.get("lines", order.lines)]
     closing = p.OrderEvent(id=uuid4(), kind=p.OrderEventKind.closed, at=at(t), by=by,

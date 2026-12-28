@@ -1,12 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.210.0** (`API_VERSION` 0.210.0; v0.210.0, 2026-12-28, #1854, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.211.0** (`API_VERSION` 0.211.0; v0.211.0, 2026-12-28, #1854, proposed, recommended
 default (waiter loop r58) "cerrar-en-cero": no field change, no migration, minimum app unchanged (0.32.0 on main); a bill its
 discounts or courtesies leave at $0.00 closes with no payment ("Cerrar cuenta · $0.00"); its `closed` event's `data.line_ids`
 names the lines that counted, its `by` needs `pos.pay`, and a bill closed with no payment standing that holds a line no
 such close named, or whose such closes name more different lists than its reopenings plus one, is `sync_conflict`
 (section 5.2); shared vectors `packages/api-contracts/vectors/close_at_zero.json`;
-main is 0.203.0 (#1810) and open PRs claim up to 0.209.0, so this takes 0.210.0 (it was 0.199.0, then 0.200.0);
+main is 0.205.0 (#1825) and open PRs claim up to 0.210.0, so this takes 0.211.0 (it was 0.199.0, 0.200.0, then 0.210.0);
+v0.205.0, 2026-12-27, #1822, proposed, recommended
+default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
+`open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
+its cut; shared vectors `shift_report.json`; no migration; minimum app not raised (0.32.0, #1814's: an older tablet prints its
+own corte as before); 0.203.0 (#1814) is on main and open PRs claim versions up to 0.204.0, so this takes 0.205.0 (it was
+0.191.0, then 0.192.0);
 v0.203.0, 2026-12-27, #1810, proposed,
 recommended default "corregir-cambio" (waiter loop r46): additive, the order event kind `change_corrected` ("Corregir
 cambio" on a paid cash sale, `ChangeFixData`: the payment, its shift and the change the guest really got; the payment is
@@ -2120,7 +2126,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
   push, so a `reopened` event that arrives later, from any device, ends it.
-  Since v0.210.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
+  Since v0.211.0 (#1854, proposed, recommended default "cerrar-en-cero", waiter loop r58) also
   an order stored `closed` with no payment standing that holds a line that counts named by no
   `closed` event's `data.line_ids`: "Cerrar cuenta · $0.00" closes a bill its discounts or
   courtesies leave at $0.00 with no payment (open, a line that counts, total 0, nothing due, no
@@ -2166,7 +2172,7 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
-  authorizer; since v0.210.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
+  authorizer; since v0.211.0, #1854, the `by` of a `closed` event with `data.line_ids`, a close
   at $0.00 with no payment), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
@@ -2695,6 +2701,28 @@ that took it:
    payments taken after its close that the register's next shift holds (rule 3), took for the
    sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
    paid_not_in_sales` is the sum of `by_method.amount`.
+   Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): `paid_on_open_orders`
+   is the part of `paid_not_in_sales` whose order was open at the corte's cut (the shift's close,
+   or now while it is open): opened by then, not merged into another, and its latest `closed`,
+   `cancelled` or `reopened` event by then (by instant to the millisecond, then id) is a reopen,
+   or it has none and had not ended by then; while the shift is open, `status` open. The corte
+   prints it "Cobros a cuenta de mesas abiertas" and the rest "Cobros de ventas de otros cortes".
+   `open_orders` lists those orders of the location (`OpenOrder`: `channel`, `table_label`,
+   `name`, `total` now, `paid` live at the cut, `due` = `total - paid`, never below 0), by
+   `opened_at` then id, at most 50 with the biggest `due` kept; `open_orders_count` and
+   `open_orders_due` count every one. In no money. Which tables a closed shift lists and what
+   they had paid do not move when a later shift closes a table; a row's `total` (so its `due`)
+   is the order's now, and an order merged into another after the cut leaves the list (#1828:
+   both as at the cut). The cut and the orders' times are the devices' own stamps: a
+   clock that is off can put a table on the other side of the cut, which moves money between
+   the two "Cobros" lines and the list, never a sum of the drawer. `tamal_pos_core.open_orders` is the rule; the tablet's
+   `corteOpenOrders.ts` sums the same on the shared vectors. The printed corte (screen and paper,
+   one function) shows "Mesas abiertas: n · $X pendientes" first, "Venta neta (con IVA)" as
+   `net_sales - dish_refunds` (with both parts under it when there is a refund) and, when a sale
+   and the money differ, "CUADRE DE COBROS": venta neta + `paid_on_open_orders` + the rest of
+   `paid_not_in_sales` - `sales_paid_elsewhere` + `tips` - `dish_refund_tips` = "Total cobrado
+   neto" (the sum of `by_method.amount` + `tips` - `dish_refunds` - `dish_refund_tips`); what does
+   not meet prints as "Diferencia por revisar".
 5. **A payment that names no shift of the location** (another location's shift, or an id no
    shift has, #292) is in no number of any report. Its live payments are listed, by
    `created_at`, in `stray_payments` of every report of the order's location's shifts of the
