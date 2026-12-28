@@ -54,6 +54,19 @@ export function rowAction(
   return all && left.every((l) => lines.some((each) => each.id === l.id)) ? 'ready' : 'each';
 }
 
+/**
+ * Runs one write per line of a row, in order, and stops at the first that fails (`run` resolves
+ * false): a later plate that saves must not wipe the message of the one that did not.
+ */
+export async function eachLine(
+  lines: readonly KitchenLineView[],
+  run: (line: KitchenLineView) => Promise<boolean>,
+): Promise<void> {
+  for (const line of lines) {
+    if (!(await run(line))) return;
+  }
+}
+
 /** The ticket's rows, in order of each dish's first line. */
 export function groupLines(
   lines: readonly KitchenLineView[],

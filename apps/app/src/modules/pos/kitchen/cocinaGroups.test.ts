@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KitchenLineView } from '../../../local/kitchenDocs';
-import { groupLines, isBigTicket, rowAction } from './cocinaGroups';
+import { eachLine, groupLines, isBigTicket, rowAction } from './cocinaGroups';
 
 function line(id: string, patch: Partial<KitchenLineView> = {}): KitchenLineView {
   return {
@@ -84,6 +84,28 @@ describe('rowAction (#1924)', () => {
   it('writes each line to take a done row back, and for a single line', () => {
     expect(rowAction([line('a', { done: true }), line('b', { done: true })], [other])).toBe('each');
     expect(rowAction([a], [a])).toBe('each');
+  });
+});
+
+describe('eachLine (#1924)', () => {
+  const lines = [line('a'), line('b'), line('c')];
+
+  it('writes every plate in order when each saves', async () => {
+    const seen: string[] = [];
+    await eachLine(lines, (l) => {
+      seen.push(l.id);
+      return Promise.resolve(true);
+    });
+    expect(seen).toEqual(['a', 'b', 'c']);
+  });
+
+  it('stops at the first plate that fails, so a later one never hides its message', async () => {
+    const seen: string[] = [];
+    await eachLine(lines, (l) => {
+      seen.push(l.id);
+      return Promise.resolve(l.id !== 'b');
+    });
+    expect(seen).toEqual(['a', 'b']);
   });
 });
 
