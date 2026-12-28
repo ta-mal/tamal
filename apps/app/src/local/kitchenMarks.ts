@@ -66,6 +66,8 @@ export interface SoldOutPlace {
   names: ReadonlyMap<string, string>;
   timeZone: string;
   cutoff: string;
+  /** #1740: the location the tablet is paired to, when its row was read. */
+  locationId?: string;
 }
 
 /**
@@ -99,7 +101,7 @@ export function soldOutMeta(
   return words.join(parts);
 }
 
-/** The staff's names and the location's zone and cutoff, as this tablet holds them. */
+/** The staff's names and the location's zone, cutoff and id, as this tablet holds them. */
 export async function readSoldOutPlace(db: LocalDb): Promise<SoldOutPlace> {
   const staff = await db.query(`SELECT id, name FROM staff`);
   // #1776: a row it cannot read is none: the names stay, the zone and cutoff are the defaults
@@ -108,6 +110,7 @@ export async function readSoldOutPlace(db: LocalDb): Promise<SoldOutPlace> {
     names: new Map(staff.map((s) => [String(s.id), String(s.name)])),
     timeZone: location?.timezone ?? 'America/Mexico_City',
     cutoff: location?.business_day_cutoff ?? '05:00',
+    ...(location?.id === undefined ? {} : { locationId: location.id }),
   };
 }
 

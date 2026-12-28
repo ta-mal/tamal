@@ -52,5 +52,18 @@ describe('a location row the tablet cannot read (#1776)', () => {
     expect(place.names.get(VOID_MANAGER.id)).toBe(VOID_MANAGER.display_name);
     expect(place.timeZone).toBe('America/Mexico_City');
     expect(place.cutoff).toBe('05:00');
+    expect(place.locationId).toBeUndefined();
+  });
+
+  it('a readable row gives "Agotados" its zone, cutoff and location (#1740 keeps it per location)', async () => {
+    const row = '{"id": "loc-1", "timezone": "America/Cancun", "business_day_cutoff": "04:00:00"}';
+    const place = await readSoldOutPlace(await tabletWithLocation(row));
+    expect(place).toMatchObject({
+      timeZone: 'America/Cancun',
+      cutoff: '04:00:00',
+      locationId: 'loc-1',
+    });
+    const noId = '{"id": 7, "timezone": "America/Cancun", "business_day_cutoff": "04:00:00"}';
+    expect((await readSoldOutPlace(await tabletWithLocation(noId))).locationId).toBeUndefined();
   });
 });
