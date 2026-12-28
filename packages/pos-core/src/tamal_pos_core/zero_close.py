@@ -27,6 +27,7 @@ from uuid import UUID
 
 from tamal_contracts.money import counts
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
+from tamal_pos_core.cancel_cycle import event_cycle
 from tamal_pos_core.undo_charge import undo_charge_of
 
 ZERO_CLOSE_LINES = "line_ids"
@@ -92,10 +93,13 @@ def missed_by_zero_close(order: Order) -> bool:
     # `reopened` half of a "Deshacer cobro" (#1287), which needs no PIN: a charge and its undo
     # would otherwise buy a second list. Not read by clocks either: a PIN-proven reopening of an
     # earlier, paid cycle still allows one more list (written down in contract 03 section 5.2).
+    # A `data.cycle` that is no whole number (any JSON may come) is no cycle: the event counts
+    # by its own id, and nothing unhashable reaches the set. `undo_charge_of` with no
+    # `unvouched` reads a late undo as an undo too: fewer reopenings count, so only more flags.
     undo = undo_charge_of(order).events
     reopenings = len(
         {
-            event.data.get("cycle", str(event.id))
+            cycle if (cycle := event_cycle(event)) is not None else str(event.id)
             for event in order.events
             if event.kind is OrderEventKind.reopened and event.id not in undo
         }

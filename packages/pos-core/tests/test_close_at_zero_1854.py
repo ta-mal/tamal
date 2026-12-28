@@ -283,9 +283,12 @@ def test_a_second_close_at_zero_naming_a_later_dish_is_for_a_person() -> None:
     assert not missed_by_zero_close(honest)
 
 
-def _later_dish_closed_again(reopenings: list[p.OrderEvent], **more: Any) -> p.Order:
+def _later_dish_closed_again(
+    reopenings: list[p.OrderEvent], *, other: tuple[p.OrderEvent, ...] = (), **more: Any
+) -> p.Order:
     """A staff meal closed at $0.00 naming its one dish at second 10; then a dish added at 11,
-    the `reopenings` (and `more`), and a second $0.00 close at 16 naming both dishes."""
+    the `reopenings`, the `other` events (and `more`), and a second $0.00 close at 16 naming
+    both dishes."""
     staff_meal = _bill(VECTORS["cases"][0])
     first = _closed(staff_meal, 10, device=1, seen=[x.id for x in staff_meal.lines])
     dish = line(2, 4500, t=11, device=1).model_copy(update={"sent_at": at(11)})
@@ -293,7 +296,7 @@ def _later_dish_closed_again(reopenings: list[p.OrderEvent], **more: Any) -> p.O
     reopened = edit(
         later,
         15,
-        events=[*later.events, *reopenings],
+        events=[*later.events, *other, *reopenings],
         reopen_count=len(reopenings),
         **more,
     )
@@ -311,7 +314,7 @@ def test_a_deshacer_cobro_reopening_never_lets_a_second_close_name_a_later_dish(
         update={"reason_code": "undo_charge", "data": {"cycle": 1, "payment_id": str(charge.id)}}
     )
     tampered = _later_dish_closed_again(
-        [plain_close, undo], payments=[charge.model_copy(update={"reversal": back})]
+        [undo], other=(plain_close,), payments=[charge.model_copy(update={"reversal": back})]
     )
     assert undo.id in undo_charge_of(tampered).events  # it reads as the charger's undo
     assert tampered.status is p.OrderStatus.closed and tampered.totals.due == 0
@@ -330,3 +333,15 @@ def test_one_reopening_sent_by_two_tablets_counts_once() -> None:
     again = _later_dish_closed_again(twice)
     third = _closed(again, 17, device=3, seen=[again.lines[-1].id])  # only the later dish
     assert missed_by_zero_close(third)
+
+
+@pytest.mark.parametrize("cycle", [[1], {"n": 1}, "1", 1.5, True, None])
+def test_a_reopening_with_a_cycle_that_is_no_number_never_breaks_the_merge(cycle: Any) -> None:
+    """A tablet's `data.cycle` may be any JSON: read as no cycle (the event counts by its own id),
+    never a crash of the push."""
+    odd = event(86, "reopened", t=13, by=MANAGER, authorized_by=MANAGER, device=1)
+    odd = odd.model_copy(update={"data": {"cycle": cycle}})
+    document = _later_dish_closed_again([odd])
+    assert not missed_by_zero_close(document)
+    stored = merge_order(None, document, KNOWS).document
+    assert stored is not None and stored.status is p.OrderStatus.closed
