@@ -383,6 +383,53 @@ function refundBlocks(report: ShiftReport): TicketBlock[] {
   return blocks;
 }
 
+/** An amount with its sign in front: "+$50.00", "-$10.00", "$0.00". */
+function signed(amount: number): string {
+  return `${amount > 0 ? '+' : ''}${formatCentavos(centavos(amount))}`;
+}
+
+/**
+ * #1810 (proposed, "corregir-cambio"): the change corrections of this drawer's cash sales under
+ * "Cambio corregido": the total it moved in the drawer ("Debía haber" already holds it), then
+ * per sale the folio and what it moved, who recorded it and when, the change due and the change
+ * given. One the server marked counts nowhere and says so; none on a corte with none (or from
+ * before v0.203.0).
+ */
+function changeFixBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
+  const listed = report.change_fix_items ?? [];
+  const omitted = report.change_fix_items_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const zone = context.location.timezone;
+  const blocks: TicketBlock[] = [
+    rule(),
+    row(paper.shift.changeFixed, signed(report.change_fixed ?? 0), { bold: true }),
+  ];
+  for (const entry of listed) {
+    const counted = entry.counted !== false;
+    blocks.push(
+      counted ? row(entry.folio, signed(entry.difference)) : text(entry.folio, { bold: true }),
+    );
+    const manager =
+      entry.authorized_by === undefined || entry.authorized_by === null
+        ? undefined
+        : report.staff_names[entry.authorized_by];
+    const line = paper.shift.changeFixLine(
+      report.staff_names[entry.by] ?? '?',
+      formatClock(entry.at, zone),
+      formatCentavos(entry.change),
+      formatCentavos(entry.change_given),
+    );
+    blocks.push(
+      text(
+        `   ${manager === undefined ? line : `${line} · ${paper.shift.changeFixAuthorized(manager)}`}`,
+      ),
+    );
+    if (!counted) blocks.push(text(`   ${paper.shift.changeFixNotCounted}`));
+  }
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
+  return blocks;
+}
+
 function strayBlocks(report: ShiftReport): TicketBlock[] {
   const listed = report.stray_payments ?? [];
   const omitted = report.stray_payments_omitted ?? 0;
@@ -476,7 +523,12 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   if (report.sales_paid_elsewhere !== undefined && report.sales_paid_elsewhere > 0)
     blocks.push(row(paper.shift.salesPaidElsewhere, formatCentavos(report.sales_paid_elsewhere)));
 
-  blocks.push(...refundBlocks(report), ...handInBlocks(report), ...qrInReviewBlocks(report));
+  blocks.push(
+    ...refundBlocks(report),
+    ...changeFixBlocks(report, context),
+    ...handInBlocks(report),
+    ...qrInReviewBlocks(report),
+  );
 
   // #1656 (proposed, "retiro-fuerte"): the drops to the safe (and their corrections) apart
   const drops = safeDropIds(report.cash_movements);
