@@ -37,3 +37,51 @@ describe('the dishes Cocina lists', () => {
     expect(dishesMatching(MENU, '  ')).toEqual([]);
   });
 });
+
+/** #1877 (proposed, "agotar-varios"): no recipe reaches the POS, so an ingredient is found in the
+ * description the menu shows ("Con aguacate"), after the dishes whose name matches. */
+const WITH_DESCRIPTIONS: MenuSection[] = [
+  {
+    id: 'entradas',
+    name: 'Entradas',
+    items: [
+      {
+        id: 'g',
+        name: 'Guacamole con totopos',
+        price: 9000,
+        available: true,
+        description: 'Aguacate Hass, cebolla y cilantro.',
+      },
+      {
+        id: 'h',
+        name: 'Tostada de ceviche',
+        price: 8000,
+        available: true,
+        description: 'Pescado, limón y aguacate en cubos.',
+      },
+      {
+        id: 'i',
+        name: 'Sopa de lima',
+        price: 7000,
+        available: true,
+        description: 'Caldo de pollo con lima.',
+      },
+      { id: 'j', name: 'Aguacate relleno', price: 9500, available: true },
+    ],
+  },
+];
+
+describe('an ingredient in the search (#1877)', () => {
+  it('finds every dish whose description names it, the dishes named for it first', () => {
+    expect(dishesMatching(WITH_DESCRIPTIONS, 'aguacate').map((d) => d.id)).toEqual(['j', 'g', 'h']);
+  });
+
+  it('forgives accents and plurals typed as a prefix', () => {
+    expect(dishesMatching(WITH_DESCRIPTIONS, 'limon').map((d) => d.id)).toEqual(['h']);
+  });
+
+  it('every word typed must be somewhere in the name or the description', () => {
+    expect(dishesMatching(WITH_DESCRIPTIONS, 'aguacate pollo')).toEqual([]);
+    expect(dishesMatching(WITH_DESCRIPTIONS, 'ceviche aguacate').map((d) => d.id)).toEqual(['h']);
+  });
+});
