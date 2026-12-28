@@ -319,7 +319,8 @@ test.describe('the PIN (contract 5.7)', () => {
   }) => {
     await pairByLink(page);
     // The tablet's clock runs 6 minutes behind: to the server every PIN session it stamps is
-    // older than the 5 minutes a first token is given in, so typing the PIN again never helps.
+    // older than the 5 minutes a first token is given in, so typing the PIN again never helps
+    // (the tablet's line is 4.5 minutes, `CLOCK_RIGHT_MS`).
     // The tablet measured the gap (the first pull answer) and says so instead of locking.
     await page.clock.setSystemTime(Date.now() - 6 * 60_000);
     await page.reload();

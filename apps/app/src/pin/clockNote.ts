@@ -9,8 +9,17 @@ export const CLOCK_ES = {
   body: 'Corrígela en Ajustes > Fecha y hora. Mientras tanto puedes vender, pero algunas pantallas no abren.',
 } as const;
 
-/** The server's first-token window (`FIRST_TOKEN_WITHIN`): a clock nearer than this is right. */
-export const CLOCK_RIGHT_MS = 5 * 60_000;
+/** The server's first-token window (`FIRST_TOKEN_WITHIN`). */
+const FIRST_TOKEN_WITHIN_MS = 5 * 60_000;
+
+/**
+ * A clock nearer the server's than this is right; farther, it explains a refused first token.
+ * 30 s inside the server's window: the gap the tablet measures falls short of the real one by an
+ * answer's travel time, and the session's age grows by the token request's, so a tablet a hair
+ * under 5 minutes behind would be refused every time yet read as right, and lock after every PIN
+ * (skeptic review r4). Near the line it keeps selling; the server still gives it no token.
+ */
+export const CLOCK_RIGHT_MS = FIRST_TOKEN_WITHIN_MS - 30_000;
 
 /**
  * How the tablet locks when the PIN is asked for again (`PinAgain`). Only when it was waiting on

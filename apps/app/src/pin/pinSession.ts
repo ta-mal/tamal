@@ -49,9 +49,9 @@ export class PinAgain extends Error {
 /**
  * #1798 (proposed, recommended default "seguir-vendiendo"): the server would not give this
  * session its first token (`401 session_expired`) and the tablet's clock explains why: it is more
- * than the server's first-token window (5 minutes) off the server's, so the session was stamped
- * on a wrong clock. The person stays in and sells (the POS needs no token); what needs the token
- * waits. `offsetMs` is the server's clock less the tablet's: negative when the tablet runs ahead.
+ * than `CLOCK_RIGHT_MS` (the server's 5-minute first-token window less 30 s) off the server's, so
+ * the session was stamped on a wrong clock. The person stays in and sells (the POS needs no
+ * token); what needs the token waits. `offsetMs` is the server's clock less the tablet's: negative when the tablet runs ahead.
  */
 export class ClockRefused extends Error {
   override name = 'ClockRefused';

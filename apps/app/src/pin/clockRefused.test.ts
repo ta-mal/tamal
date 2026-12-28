@@ -72,10 +72,12 @@ describe('a first token refused while the tablet clock is a day off (#1798)', ()
     });
   }
 
-  // The line is the server's first-token window (5 minutes): past it, every session this tablet
-  // stamps is refused, so a PIN typed again never helps; inside it, a PIN typed again does.
-  for (const minutes of [-6, 6]) {
-    it(`a clock ${String(minutes)} min off, past the 5-minute window, does not lock`, async () => {
+  // The server gives a first token within 5 minutes of the PIN: a tablet past that has every PIN
+  // it types refused, so typing it again never helps; well inside it, a PIN typed again does.
+  // The line sits 30 s inside the window (4.5 minutes): near 5 minutes the travel of the answers
+  // can make the server refuse while the gap the tablet measured still reads as under 5.
+  for (const minutes of [-6, 6, -4.75, 4.75]) {
+    it(`a clock ${String(minutes)} min off, past the 4.5-minute line, does not lock`, async () => {
       const { tokens } = tokensWith(
         [() => Promise.reject(refusal('session_expired'))],
         () => minutes * 60_000,
@@ -85,7 +87,7 @@ describe('a first token refused while the tablet clock is a day off (#1798)', ()
   }
 
   for (const minutes of [-4, 4]) {
-    it(`a clock ${String(minutes)} min off, inside the window, asks for the PIN`, async () => {
+    it(`a clock ${String(minutes)} min off, inside the line, asks for the PIN`, async () => {
       const { tokens } = tokensWith(
         [() => Promise.reject(refusal('session_expired'))],
         () => minutes * 60_000,
