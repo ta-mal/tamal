@@ -20,7 +20,8 @@ from pos_documents import ITEMS, T0, at, edit, event, line, order, payment, uid,
 from tamal_contracts import pos as p
 from tamal_contracts.finance import SalesGroupBy, SalesRow
 from tamal_pos_core.day_sales import day_sales
-from tamal_pos_core.dish_refund import refund_amount
+from tamal_pos_core.dish_refund import refund_amount, standing_refunds
+from tamal_pos_core.whole_bill import whole_bill_plan
 
 ZONE = "America/Mexico_City"
 DAY = T0.date()
@@ -105,6 +106,38 @@ def test_a_refunded_unit_is_out_of_units_and_money_and_the_total_names_what_went
     rows, total = _items([over])
     assert [(r.key, r.units) for r in rows] == [(str(ITEMS[2]), D("2")), (str(ITEMS[1]), D("2"))]
     assert total.dish_refunds == 0
+
+
+def test_a_whole_bill_refund_on_two_payments_gives_each_dish_back_once() -> None:
+    # #1851: "Devolver toda la cuenta" is one `dish_refunded` per payment, each naming every dish;
+    # the rule reads them as one refund, so the dishes go back once, not once per payment.
+    coca, taco = uid(2, 1), uid(2, 2)
+    doc = order([line(1, 3000, "2", item=1), line(2, 2500, "1", item=2)], id=uid(9, 1),
+                folio="A-0001", business_date=DAY)  # fmt: skip
+    assert doc.totals.total == 8500
+    paid = edit(
+        doc, 30, payments=[payment(11, 5000, t=20), payment(12, 3500, t=21)],
+        status=p.OrderStatus.closed, closed_at=at(30), events=[event(1, "closed", t=30)],
+    )  # fmt: skip
+    how = whole_bill_plan(paid)
+    assert how is not None and len(how.parts) == 2
+    parts = []
+    for k, part in enumerate(how.parts):
+        data = p.DishRefundData(
+            payment_id=UUID(part.payment_id), shift_id=paid.payments[0].shift_id,
+            items=[p.RefundItem(line_id=UUID(i), qty=q) for i, q in how.items],
+            amount=part.amount, tip=part.tip, cycle=paid.reopen_count, whole_bill_id=uid(8, 1),
+        ).model_dump(mode="json")  # fmt: skip
+        ev = event(150 + k, "dish_refunded", t=60, authorized_by=MANAGER)
+        parts.append(ev.model_copy(update={"data": data}))
+    refunded = paid.model_copy(update={"events": [*paid.events, *parts]})
+    assert not any(r.over for r in standing_refunds(refunded))
+    other = _closed(2, [line(3, 2500, "1", item=2)])
+    rows, total = _items([refunded, other])
+    assert {str(i) for i, _ in how.items} == {str(coca), str(taco)}
+    assert [(r.key, r.units, r.net_sales) for r in rows] == [(str(ITEMS[2]), D("1"), 2500)]
+    assert total.dish_refunds == 8500  # the dishes' worth once, not 17000
+    assert sum(r.net_sales for r in rows) + total.dish_refunds == total.net_sales == 11000
 
 
 def test_voided_courtesy_and_open_units_are_out() -> None:

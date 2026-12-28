@@ -7,10 +7,10 @@ hoy"), from the closed bills `day_sales` counts as sales.
   (`Discount.qty`, #1744) otherwise, less the units a dish refund gave back. As the corte counts
   them: voids and courtesies out.
 - **Money**: each line's `amounts.net` (its price with IVA, less its own discount and its share
-  of the bill's), less what a refund gave back of it. A refund is each one the rule accepts
-  (`dish_refund.standing_refunds`, not `over`), each dish at the rule's share
-  (`dish_refund.unit_share`): one that went over took no dish (the money went, the corte lists
-  it), as the rule says.
+  of the bill's), less what a refund gave back of it: what the rule's ledger says the refunds
+  took of each line (`dish_refund.ledger`, the parts of one "Devolver toda la cuenta" once,
+  #1851), at the rule's share (`dish_refund.unit_share`). One that went over took no dish (the
+  money went, the corte lists it), as the rule says.
 - **The total**: the rows' money plus `refunded` is the bills' `totals.total`, `day_sales`'s
   total (the corte's net sales), to the centavo, while no sum reaches the cap.
 
@@ -26,7 +26,7 @@ from uuid import UUID
 from tamal_contracts.finance import SalesRow
 from tamal_contracts.money import counts, courtesy_units
 from tamal_contracts.pos import DiscountKind, Order, OrderLine
-from tamal_pos_core.dish_refund import LineFact, standing_refunds, unit_share
+from tamal_pos_core.dish_refund import LineFact, ledger, unit_share
 from tamal_pos_core.money_cap import capped
 
 MAX_UNITS = Decimal("999999999999.999999")
@@ -54,16 +54,15 @@ def _refunded(order: Order) -> dict[UUID, tuple[Decimal, int]]:
         )
         for line in order.lines
     }
+    # The rule's own ledger: what the refunds that did not go over took of each line, a whole-bill
+    # refund's parts (#1851) once. Its units are the first ones of the line, so their money is the
+    # share of the units from 0.
     back: dict[UUID, tuple[Decimal, int]] = {}
-    for refund in standing_refunds(order):
-        if refund.over:
-            continue
-        for item in refund.data.items:
-            fact = facts.get(item.line_id)
-            done, money = back.get(item.line_id, (Decimal(0), 0))
-            share = None if fact is None else unit_share(fact, done, item.qty)
-            if share is not None:  # the rule accepted it: never None here
-                back[item.line_id] = (done + item.qty, money + share)
+    for line_id, done in ledger(order).done.items():
+        fact = facts.get(UUID(line_id))
+        share = None if fact is None else unit_share(fact, Decimal(0), done)
+        if share is not None:  # the rule took it: never None here
+            back[UUID(line_id)] = (done, share)
     return back
 
 
