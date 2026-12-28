@@ -233,6 +233,19 @@ export const paper = {
     cardNoReference: (count: number) => `Tarjeta sin referencia (${count})`,
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
+    // DECISION (proposed, recommended default "mesas-abiertas", 2026-12-27, #1822): the tables
+    // open at the cut at the top of the corte; their cobros apart from other cortes'; "Venta
+    // neta" less this drawer's refunds; and a block where the sales and the money add up.
+    openOrders: (count: number, due: string) => `Mesas abiertas: ${count} · ${due} pendientes`,
+    openOrderPaid: (paid: string, total: string) => `Cobrado ${paid} de ${total}`,
+    openOrdersNote: 'Su venta cuenta en el corte en que se cierren.',
+    paidOnOpenOrders: 'Cobros a cuenta de mesas abiertas',
+    closedSales: 'Ventas de cuentas cerradas',
+    taxClosedSales: 'IVA de cuentas cerradas',
+    tieOut: 'CUADRE DE COBROS',
+    tieOutRefundTips: 'Propinas devueltas',
+    tieOutRest: 'Diferencia por revisar',
+    tieOutTotal: 'Total cobrado neto',
     // Wording proposed (#950), not yet approved.
     // Wording proposed (#1250), not yet approved.
     // Wording proposed (#1449), not yet approved: the cash a waiter took at the table is in the

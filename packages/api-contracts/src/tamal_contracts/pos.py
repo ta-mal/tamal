@@ -274,7 +274,7 @@ class LineAllergy(Model):
     other: bool = Field(
         default=False,
         description='"Otra": an allergy the list does not have; the line\'s `note` says which. '
-        'Since v0.210.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: '
+        'Since v0.217.0 (#1775, proposed): the kitchen bar names it with the note ("ALERGIA: '
         'FRESA"), and the note is not repeated under it.',
     )
 
@@ -629,7 +629,7 @@ class OrderEventKind(StrEnum):
     # the earliest such event that names it (`tamal_pos_core.allergy_checked_at`) and nothing
     # un-checks it; the waiter's order shows "Revisado por cocina". Its `by` needs `pos.kitchen`,
     # like "Listo": stored and flagged `permission_missing` without it, never refused.
-    # Since v0.210.0 (#1775, proposed): on an order with a table allergy (`table_allergy`) every
+    # Since v0.217.0 (#1775, proposed): on an order with a table allergy (`table_allergy`) every
     # live dish of the ticket is named, and `data.table_allergy_ids` lists the `table_allergy`
     # events the cook saw. A line of such an order is checked only by an event whose
     # `table_allergy_ids` holds every `table_allergy` of the order, so a mark added after the
@@ -714,7 +714,7 @@ class OrderEventKind(StrEnum):
     # (a manager's PIN, proven like any event's, section 5.7). One that fails is stored, marked
     # `unproven`, counts in no drawer and flags the order `permission_missing`; never refused.
     change_corrected = "change_corrected"
-    # Since v0.210.0 (#1775, proposed, recommended default, waiter loop r39): "Alergia en la mesa"
+    # Since v0.217.0 (#1775, proposed, recommended default, waiter loop r39): "Alergia en la mesa"
     # from the order's header: a guest of the table has an allergy, so every dish of the order,
     # sent or to be sent, shows it on the kitchen and bar tickets. `data` is `{allergens}` (codes
     # of `Allergen`; a code a newer device wrote is kept as written); `note` is what "Otra" is, as
@@ -1834,6 +1834,30 @@ class MovedSale(Model):
     )
 
 
+class OpenOrder(Model):
+    """Since v0.205.0 (#1822, proposed, recommended default "mesas-abiertas"): one order of the
+    shift's location open at the corte's cut: the shift's close, or now while it is open. Open at
+    the cut: opened by then, not merged into another, and its latest `closed`, `cancelled` or
+    `reopened` event by then (by instant to the millisecond, then id) is a reopen, or it has none
+    and had not ended by then (`closed_at`, `cancelled_at`); while the shift is open, `status`
+    open. So a closed shift's list does not change when a later shift closes the table. Its sale
+    counts in no shift yet; the corte lists it so the cashier sees what is still owed. In no sum
+    of the money."""
+
+    order_id: UUID
+    folio: str
+    channel: OrderChannel
+    table_label: Text | None = Field(default=None, description="The order's, as it is now.")
+    name: OrderName | None = Field(default=None, description="The order's, as it is now.")
+    opened_at: AwareDatetime
+    total: NonNegativeCents = Field(description="The order's `totals.total` now.")
+    paid: NonNegativeCents = Field(
+        description="The `amount` of every payment of the order, in any shift, live at the cut: "
+        "taken by then and not reversed by then. While the shift is open, every live payment."
+    )
+    due: NonNegativeCents = Field(description="`total` - `paid`, never below 0.")
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
@@ -2204,4 +2228,27 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
         "left out of `hand_ins`.",
+    )
+    paid_on_open_orders: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822, proposed): the part of `paid_not_in_sales` whose "
+        "order was open at the corte's cut (`OpenOrder`): a table paid in part, "
+        'by seat or ahead, in this drawer. Printed "Cobros a cuenta de mesas abiertas"; the '
+        'rest of `paid_not_in_sales` is "Cobros de ventas de otros cortes".',
+    )
+    open_orders: list[OpenOrder] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.205.0 (#1822, proposed): the location's orders open at the "
+        "corte's cut (`OpenOrder`), by `opened_at` then id. At most 50, "
+        "the biggest `due` kept, listed in order; `open_orders_count` counts every one.",
+    )
+    open_orders_count: CountOrZero = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): how many such orders, listed or not.",
+    )
+    open_orders_due: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.205.0 (#1822): the `due` of every such order, listed or not: "
+        "what is still to charge. In no sum of the money.",
     )
