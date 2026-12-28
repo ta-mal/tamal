@@ -120,6 +120,7 @@ import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { holdLines } from './lineHold';
+import { freesItself, releaseOrder } from './release';
 import { heldFromKitchen } from './pickup';
 import { recordKitchenFired, setPickup } from './pickupDocs';
 import { recordTableAllergy, type TableAllergyInput } from './tableAllergyDocs';
@@ -195,8 +196,19 @@ export interface OrderCommands {
   ): Promise<Order>;
   /** A line nobody sent: another quantity, options, note or seat. */
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
-  /** A line nobody sent, taken off the order. */
-  removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * A line nobody sent, taken off the order. `free` (#1922, proposed, "liberar-mesa"): when it
+   * was the last dish of a table's bill nothing came of and the waiter set nothing else on it
+   * (`release.freesItself`), the table is freed in the same save (the bill is cancelled as a
+   * release). Left out: the bill stays open, as for the 5 s Deshacer of a dish just added.
+   */
+  removeDish(orderId: string, lineId: string, options?: { free?: boolean }): Promise<Order>;
+  /**
+   * #1922 (proposed): "Liberar mesa" on the table's menu: an open table's bill with no dish left,
+   * nothing sent and no payment, is cancelled as a release (no manager). Refused otherwise
+   * (`table_not_empty`).
+   */
+  releaseTable(orderId: string): Promise<Order>;
   /**
    * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
    * note and seat, at today's menu price; a dish sold out or gone is skipped and named. #1737:
@@ -1845,8 +1857,17 @@ export function createOrderCommands(
         return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
 
-    removeDish: (orderId, lineId) =>
-      selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
+    removeDish: (orderId, lineId, options) =>
+      selling(() =>
+        onOrder(orderId, (order, actor) => {
+          const after = removeLine(order, lineId, actor);
+          return options?.free === true && after !== order && freesItself(after)
+            ? releaseOrder(after, actor)
+            : after;
+        }),
+      ),
+    releaseTable: (orderId) =>
+      selling(() => onOrder(orderId, (order, actor) => releaseOrder(order, actor))),
 
     discountLine: (orderId, lineId, input) =>
       discounting(

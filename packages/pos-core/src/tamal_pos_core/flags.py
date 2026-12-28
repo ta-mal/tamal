@@ -39,6 +39,7 @@ from tamal_pos_core.correction_chain import Held, corrects_a_payout
 from tamal_pos_core.dish_refund import refunds_off, unknown_refund_shift
 from tamal_pos_core.hand_overs import hand_over_unverified
 from tamal_pos_core.left_cash import left_by_close
+from tamal_pos_core.release import released_over_a_line
 from tamal_pos_core.replaced import families_with_two_standing
 from tamal_pos_core.table_cash import is_cross_receipt, is_left_receipt
 from tamal_pos_core.tip_payout import paid_twice, payout_flags
@@ -362,6 +363,9 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
         # crossed), so the check owes a dish its guests may never pay
         # TODO: #1748 a dish added offline onto a check another tablet charged meanwhile
         or moved_onto_paid(order, tolerance)
+        # #1922 (proposed): a tablet freed the table ("liberar-mesa") while another one added or
+        # sent a dish it never saw: the release stands and the dish is kept, for a person
+        or released_over_a_line(order)
     )
 
 

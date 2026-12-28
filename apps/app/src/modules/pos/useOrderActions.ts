@@ -522,7 +522,8 @@ export function useOrderActions(
         if (count !== null && count > 1) {
           return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count - 1));
         }
-        return cmd.removeDish(now.id, row.line.id);
+        // #1922: taking back the table's only dish leaves it free, as it was before the tap.
+        return cmd.removeDish(now.id, row.line.id, { free: true });
       });
     },
     [queue],
@@ -600,8 +601,9 @@ export function useOrderActions(
         if (now === null) return Promise.reject(new Error('no order'));
         // A second tap on the same trash button: it is already off.
         if (row === undefined) return now;
-        // One step: every version of a changed dish goes off the order together.
-        return cmd.removeDish(now.id, row.line.id);
+        // One step: every version of a changed dish goes off the order together. #1922: the
+        // last dish of a bill nothing came of frees the table in the same save.
+        return cmd.removeDish(now.id, row.line.id, { free: true });
       });
     },
     [queue],

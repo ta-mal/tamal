@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.222.0** (`API_VERSION` 0.222.0; v0.222.0, 2026-12-27, #1775, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.240.0** (`API_VERSION` 0.240.0; v0.240.0, 2026-12-28, #1922, proposed, recommended
+default (waiter loop r74) "liberar-mesa": no field changes, no migration; a table opened by mistake is freed with the bill's
+ordinary `cancelled` event marked `data.released: true` (section 5.1 rule 3, client rule 18); a release that stands over a line
+another device added or sent is stored and flagged `sync_conflict`, never refused (5.2; vectors `table_release.json`); minimum
+app unchanged (an older tablet makes no release); main is 0.222.0 and open PRs claim up to 0.239.0, so this takes 0.240.0;
+v0.222.0, 2026-12-27, #1775, proposed, recommended
 default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
 `change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
 together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
@@ -1870,7 +1875,15 @@ The details:
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
    brings its own `closed_at` and `cancelled_at`. At the same step, the earliest `closed_at`
    (or `cancelled_at`) stands. A check's `fiscal_status` moves forward the same way: none,
-   requested, in_global, stamped.
+   requested, in_global, stamped. **A table released** (v0.240.0, #1922, proposed, recommended
+   default (waiter loop r74) "liberar-mesa"): when the last unsent dish of a table's bill
+   nothing came of is taken off (no line ever sent, no `sent` event, no payment at all), the
+   tablet frees the table with the bill's ordinary `cancelled` event (no permission, 5.2),
+   marked `data.released: true` (with `data.cycle`, no `authorized_by`, `reason_code`
+   `opened_by_mistake`). Nothing changes in this rule: the release stands. A line another
+   device added or sent meanwhile is kept by id like any line, and the order is stored and
+   flagged `sync_conflict` (5.2), never refused, whichever arrives first (shared vectors
+   `packages/api-contracts/vectors/table_release.json`, `tamal_pos_core.release`).
 4. **The split and the checks.** The checks of an order are one fact, the split. The split
    that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
    Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
@@ -2131,7 +2144,13 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   than its latest `reopened` event by more than the clock-skew tolerance (5 minutes), which
   nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
-  push, so a `reopened` event that arrives later, from any device, ends it.
+  push, so a `reopened` event that arrives later, from any device, ends it. Since v0.240.0
+  (#1922, proposed) also an order that stands cancelled by releases only (every `cancelled`
+  event of its current cycle, or with no cycle, is marked `data.released: true` with no
+  `authorized_by`; 5.1 rule 3) and holds a line not voided and not replaced: another device
+  added or sent it where the releasing tablet saw no dish. A person's own cancel of the cycle
+  leaves its unsent dishes on purpose and raises nothing. A sent line also needs `pos.void` for
+  the cancel, as before (`permission_missing`).
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not
@@ -2503,6 +2522,16 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     its table's check (the bill's own table first, then by join), the shared ones on every check
     in equal parts (#1625: `share_check_ids` naming all of them, the dish on check 1; money rule
     9), and saves it as an ordinary `by_item` split (rule 5).
+18. **Free a table opened by mistake** (v0.240.0, #1922, proposed, recommended default (waiter
+    loop r74) "liberar-mesa"). When the waiter takes off the last unsent dish of a table's bill
+    nothing came of (rule 5.1.3) and set nothing else on it (no guests, no note, no table
+    allergy, no discount), cancel the bill as a release in the same save: the `cancelled`
+    event with `data: {cycle, released: true}`. The table's actions also offer "Liberar mesa"
+    for an open table's bill with no dish left, nothing sent and no payment, guests or note
+    set or not. Make a release only then: a release never takes a dish off. "Deshacer" never
+    reopens it: it adds the dishes again as the waiter would, on a new bill of the table (or
+    the one opened there meanwhile). A bill the server holds `sync_conflict` for a release
+    over another device's dish (5.2) stays cancelled; that device tells its waiter.
 
 ### 5.4 After a push
 

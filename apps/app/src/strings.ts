@@ -1567,6 +1567,19 @@ export const S = {
       paidFirst:
         'Esta cuenta ya tiene un cobro y el platillo ya está pagado. Para anularlo, un gerente debe revertir el cobro primero.',
     },
+    // DECISION (proposed, recommended default (waiter loop r74), 2026-12-28, #1922 "liberar-mesa"):
+    // the last unsent dish taken off a table nothing came of frees it at once, with Deshacer for
+    // 5 s ("Mesa 5 liberada · Deshacer"); the table's "..." menu frees an empty one ("Liberar
+    // mesa"). Another tablet's dish the release did not see stays on the freed bill.
+    release: {
+      toast: (title: string) => `${title} liberada`,
+      undo: 'Deshacer',
+      action: 'Liberar mesa',
+      done: (title: string) => `${title} liberada.`,
+      overTitle: 'Otra tablet liberó esta mesa',
+      overBody:
+        'Tu platillo quedó en una cuenta ya liberada y un gerente lo revisará. Si los clientes siguen en la mesa, ábrela de nuevo y agrégalo.',
+    },
     // DECISION (proposed, 2026-12-16, #168): cancelling a whole check. One tap when nothing was
     // sent or paid; otherwise a reason, an optional note and a manager's PIN. It stays on the trail.
     cancelSheet: {
@@ -2527,6 +2540,9 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
       order_has_payments:
         'Esta cuenta tiene un cobro. Revierte el cobro primero y luego cancela la cuenta.',
+      // DECISION (proposed, recommended default (waiter loop r74), 2026-12-28, #1922): "Liberar
+      // mesa" refused because another tablet added, sent or charged something meanwhile.
+      table_not_empty: 'Esta mesa ya tiene algo en la cuenta y no se puede liberar.',
       // DECISION (proposed, 2026-12-18, #1036): a guest paying by QR is its own refusal.
       qr_in_progress:
         'Un invitado está pagando por QR. Espera a que termine y luego cancela la cuenta.',

@@ -239,6 +239,12 @@ agent knows the contract part). "Today" names the file it changes.
 
 - **Free table: one tap opens the order screen.** No sheet. The order document is created at
   the first dish, as today (an opened, untouched table stays free).
+- **A table opened by mistake goes back to free (#1922, proposed, recommended default (waiter
+  loop r74) "liberar-mesa"):** taking off its only unsent dish (nothing sent, nothing paid, no
+  guests, note or allergy set) frees it in the same tap, toast "Mesa 5 liberada" with
+  **Deshacer** for 5 s; the screen stays on the free table. The table's actions offer **Liberar
+  mesa** first for any open table with no dish left, nothing sent and no payment. Rules:
+  `docs/decisions/pos-sync.md` entry "liberar-mesa", contract 5.1 rule 3 and client rule 18.
 - **Guests are asked inside the order, not before it**: a row of chips in the order column
   header, `¿Cuántas personas? 1 2 3 4 5 6 +`, visible until the first send, then folded into the
   title ("Mesa 7 · 4 pers."). Tapping a chip sets `guests` (and its `changed_at`); ignoring it is

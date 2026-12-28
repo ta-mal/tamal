@@ -200,6 +200,29 @@
   width: 44px;
   padding: 0;
 }
+.pos-cancel-button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* #1922 (waiter loop r74): where "Mover o unir" shows its words (1440 px and wider), so does
+   "Cancelar cuenta"; below, the bar keeps its icons so Cobrar stays in view (#168, #1191). */
+@media (min-width: 1440px) {
+  .pos-order-head .pos-cancel-button {
+    width: auto;
+    padding: 0 16px 0 12px;
+  }
+  .pos-order-head .pos-cancel-button > span {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
 .pos-transfer-button .icon {
   width: 20px;
   height: 20px;

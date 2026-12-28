@@ -3,6 +3,7 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { counts } from '../order/lines';
 import { candidates } from '../order/mergeRules';
+import { canFreeTable } from '../../../local/release';
 
 /**
  * #1242: what the floor works out for a table's actions (design 08 sections 3 and 5.7): whose
@@ -12,7 +13,7 @@ import { candidates } from '../order/mergeRules';
 
 const A = S.pos.floor.actions;
 
-export type ActionId = 'bill' | 'split' | 'move' | 'merge' | 'waiter';
+export type ActionId = 'free' | 'bill' | 'split' | 'move' | 'merge' | 'waiter';
 
 export interface ActionRow {
   id: ActionId;
@@ -92,7 +93,14 @@ export function actionRows(order: Order, floor: Floor, canSell: boolean): Action
   const waiter =
     noSell ??
     (floor.waiters.every((person) => person.id === order.assigned_to) ? A.noWaiters : null);
+  // #1922 (proposed, "liberar-mesa"): an open table with no dish, nothing sent and no payment is
+  // freed from here, first, so it never waits as "Abierta · $0.00".
+  const free: ActionRow[] =
+    canSell && canFreeTable(order)
+      ? [{ id: 'free', label: S.pos.release.action, reason: null }]
+      : [];
   return [
+    ...free,
     { id: 'bill', label: A.bill, reason: bill },
     { id: 'split', label: A.split, reason: split },
     { id: 'move', label: A.move, reason: move },

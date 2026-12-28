@@ -590,6 +590,10 @@ class OrderEventKind(StrEnum):
     # Since v0.57.0 (#1090, proposed): `data` is `{cycle}`, a whole number: the `reopen_count`
     # a reopening starts, or the one a cancel ends. The manager's PIN proof signs it (5.7).
     reopened = "reopened"
+    # Since v0.240.0 (#1922, proposed, "liberar-mesa"): a cancel the tablet made to free a table
+    # whose bill came to nothing adds `released: true` to `data` (no `authorized_by`); one that
+    # stands over a line another device added is flagged `sync_conflict` (5.2,
+    # `tamal_pos_core.release`).
     cancelled = "cancelled"
     # Since v0.50.0 (#847, proposed): a person took a discount or courtesy off a dish or the
     # order. `by` and `at` say who and when (`at` is the removal's own clock, `changed_at`);
