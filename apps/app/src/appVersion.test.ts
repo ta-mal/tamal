@@ -214,12 +214,21 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
   });
 
+  // #1851 (proposed, recommended default "devolver-toda"): an app from before 0.36.0 cannot read
+  // a refund with `whole_bill_id` (its reader refuses a key it does not know): it would count no
+  // money as given back on that bill and offer "Devolver un platillo" again, a second refund the
+  // server only flags. 0.36.0 is the first that reads the parts of a whole-bill refund as one
+  // (0.33.0 and 0.35.0 are claimed by open PRs #1841 and #1836).
+  it('is 0.36.0 or newer, so a bill given back whole is never offered again', () => {
+    expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
+  });
+
   // #1824 (proposed, recommended default "revertido-no-se-entrega"): an app from before 0.37.0
   // reads a waiter's cash at the table reversed by a cashier on the register as paid from the
   // drawer and still hers: Caja's "Por entregar" and her Mi turno ask her for it, "Recibir"
   // records it as cash in, and the drawer's "Debía haber" differs from the server's corte.
-  // 0.37.0 is the first that owes nothing for it (0.31.0 and 0.33.0 to 0.36.0 are open PRs
-  // #1783's, #1841's, #1821's and #1857's; 0.32.0 is #1814's, on main).
+  // 0.37.0 is the first that owes nothing for it (0.31.0, 0.33.0 and 0.35.0 are claimed by open
+  // PRs; 0.32.0 is #1814's and 0.36.0 #1851's, on main).
   it('is 0.37.0 or newer, so a reverted cash payment is never cash a waiter owes the drawer', () => {
     expect(atLeast(least ?? '0', '0.37.0')).toBe(true);
   });

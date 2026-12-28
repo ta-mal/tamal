@@ -704,6 +704,19 @@ cajón."; never a drawer figure, 6.2). The bill stays closed and lists "Devuelto
 the corte prints **Devoluciones**. 5 taps and one PIN, where reopening, reversing, voiding and
 charging again took 24 taps and three PINs. Entry in `docs/decisions/pos-sync.md`.
 
+**Devolver toda la cuenta** (#1851 "devolver-toda", proposed, recommended default, 2026-12-27,
+waiter loop r57, design addition): beside **Devolver un platillo** while the bill has something
+left to give back. The sheet says what goes back, one line per payment with its tip ("Tarjeta:
+devolver $201.25 en la terminal", "Efectivo: entregar $100.00 del cajón"); no dish to pick and no
+tip switch (the guest gets back what was charged; a tip already paid to the waiter is said before
+the PIN). The same reason chips, the manager (only with two or more) and one PIN; then one line
+per payment ("Devuelve $201.25 en la terminal de tarjeta. Aquí solo se anota.") and **Listo**.
+About 8 taps and one PIN, where giving back a three-dish card bill one dish at a time took 25 taps,
+three PINs and three terminal refunds. Each payment lists "Devuelto $175.00 de Tarjeta · toda la
+cuenta". Once "Total actual" is $0.00 the bill says "Cuenta devuelta por completo" and offers no
+**Devolver toda la cuenta**, **Devolver un platillo** or **Reabrir cuenta**. Entry in
+`docs/decisions/pos-sync.md`.
+
 ## 7. Layout per device
 
 | Device | Size | Who | Layout |
@@ -788,6 +801,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Sold out, not sent, at Cobrar** (#1626; proposed, recommended default) | Cobrar's and Cuenta's question; the leave question; the phone's bar | the question says "1 platillo agotado no se envió: se quita de la cuenta" ("Hay 1 platillo agotado sin enviar" when nothing else is unsent); "N platillos sin enviar" never counts it; the phone's bar says "1 agotado" | any answer takes it off the bill first; with nothing else unsent the one answer is "Quitar y cobrar" / "Quitar y ver cuenta". A dish sent after it ran out (a tablet that did not know) shows "AGOTADO: avisa al mesero" on the Cocina ticket |
 | **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
 | **A new person not on the picker yet** (#1764; proposed, recommended default) | lock screen, under the names | "¿No apareces? Actualizar" | tap it: "Buscando…", then the name appears and "Lista al día."; offline the saved list keeps working |
+| **Signed in, then given up in Personal** (#1768; proposed, recommended default) | lock screen, "¿Quién eres?", over the names | "Tu acceso cambió. Pide a un gerente que te ayude." | nothing to tap: the tablet signs them out at its next sync (seconds), their name is gone from the picker, and what they recorded stays on the tablet and goes up as usual |
 | **Busy (saving)** | the button pressed | ring spinner before the label, `aria-busy` | wait; a local write, or the kitchen printer on Enviar (8 s at most) |
 
 Offline is never a modal, never blocks a tap, and never asks the waiter to decide anything.

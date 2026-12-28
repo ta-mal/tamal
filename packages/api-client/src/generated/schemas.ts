@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.213.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.223.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1489,7 +1489,7 @@ export interface HandIn {
   /** Cash applied to checks, tips left out. */
   amount: Centavos;
   count: number;
-  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that is not reversed (since v0.213.0, #1824; before, one reversed on the register counted as a refund the drawer paid and stayed hers), plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
+  /** Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that is not reversed (since v0.223.0, #1824; before, one reversed on the register counted as a refund the drawer paid and stayed hers), plus what receipts fell short of the payments they cover, less what receipts from before v0.93.0 received. Null: a report from before v0.93.0 (`amount + tips - received`). Since v0.120.0 (#1576) each payment counts its amount alone: her cash tips are hers. */
   pending?: Centavos | null;
   /** Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
@@ -1497,7 +1497,7 @@ export interface HandIn {
   received_after_close?: Centavos;
   /** Since v0.99.0 (#1522, proposed): what other open shifts' drawers received of her cash in this shift (`CashMovement.from_shift_id` with `covers_payment_ids`, their corrections applied; never one the server flagged as not a cashier's or a correction flagged as not a manager's), never below 0. In those drawers' `expected_cash`, never in this one's; already out of `pending`. */
   received_elsewhere?: Centavos;
-  /** Since v0.213.0 (#1824, proposed, recommended default "revertido-no-se-entrega"): what this shift's receipts received from her of her cash at the table that was reversed since (each payment worth its `amount`), her cash of another open shift its receipts received (`CashMovement.from_shift_id`, naming her) included. A receipt counts only for a reversed payment it names and made before that reversal (`created_at` before the reversal's `at`); never more than what those receipts took in (their corrections applied) after the live payments they name, so a receipt never gives back cash it took in for a live payment. That cash is in this drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. The rest of such a payment, and a reversed payment no receipt covers, went back to the guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it on whatever device. A closed shift's close keeps what it counted: a reversal after it (by its `at`, or stored by the server after the close) gives nothing back. */
+  /** Since v0.223.0 (#1824, proposed, recommended default "revertido-no-se-entrega"): what this shift's receipts received from her of her cash at the table that was reversed since (each payment worth its `amount`), her cash of another open shift its receipts received (`CashMovement.from_shift_id`, naming her) included. A receipt counts only for a reversed payment it names and made before that reversal (`created_at` before the reversal's `at`); never more than what those receipts took in (their corrections applied) after the live payments they name, so a receipt never gives back cash it took in for a live payment. That cash is in this drawer, so the drawer gives it back: it is out of `expected_cash` and in no `pending`. The rest of such a payment, and a reversed payment no receipt covers, went back to the guest from her hand: in no `pending` and out of no `expected_cash`, whoever reversed it on whatever device. A closed shift's close keeps what it counted: a reversal after it (by its `at`, or stored by the server after the close) gives nothing back. */
   reverted?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */
@@ -2555,7 +2555,7 @@ export interface PaymentReversal {
   authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
-  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since v0.213.0 (#1824, proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
+  /** Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set by the server: a reversal it does not hold yet gets the device whose push brought it, whatever was sent. Part of the reversal, so set once with it. Since v0.223.0 (#1824, proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) went back from: one no receipt covers went back from her hand, one received from the drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since v0.108.0 (#1560, proposed): once the server holds a reversal, its stamp (a null one too) stays even when a later push brings a different reversal of the payment with an earlier `at` that replaces it; such a reversal from another device than the stamped one (any, for a null stamp) flags the order `totals_mismatch`. */
   device_id?: string | null;
   note?: string | null;
   /**

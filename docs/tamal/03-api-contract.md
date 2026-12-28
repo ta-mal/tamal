@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.213.0** (`API_VERSION` 0.213.0; v0.213.0, 2026-12-27, #1824, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.223.0** (`API_VERSION` 0.223.0; v0.223.0, 2026-12-27, #1824, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
@@ -15,8 +15,12 @@ expected cash counts them, and a receiving drawer never gives back more than its
 (paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
 $230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.37.0
-(an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.31.0 and 0.33.0 to 0.36.0 are open PRs #1783,
-#1821, #1841, #1857; 0.32.0 is #1810's, below); 0.205.0 (#1822) is on main and open PRs claim versions up to 0.212.0;
+(an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.31.0, 0.33.0 and 0.35.0 are claimed by open
+PRs; 0.32.0 is #1810's and 0.36.0 #1851's, below); 0.211.0 (#1851) is on main and open PRs claim versions up to 0.222.0;
+v0.211.0, 2026-12-27, #1851, proposed, recommended
+default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
+`dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
+change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
 v0.205.0, 2026-12-27, #1822, proposed, recommended
 default (waiter loop r50) "mesas-abiertas": additive, `ShiftReport.paid_on_open_orders`, `open_orders` (`OpenOrder`),
 `open_orders_count` and `open_orders_due` (section 5.5 rule 4); the server's corte also reads the location's orders open at
@@ -2566,7 +2570,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.212.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.213.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.222.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.223.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2578,7 +2582,7 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.213.0
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.223.0
 (#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
 if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
@@ -2878,6 +2882,21 @@ say the same thing.
   refund says `unverified` (printed "revisar"), and it still counts as given. A refund whose
   `data.shift_id` is no shift of the order's location the server holds or the push brings is
   `sync_conflict`, worked out again on every push of the order.
+  Since v0.211.0 (#1851, proposed, recommended default "devolver-toda"): **"Devolver toda la
+  cuenta"** writes one `dish_refunded` per payment with money left, all with the same
+  `data.whole_bill_id`, the same `items` (every unit not yet given back, less the units a courtesy
+  freed; a weighed line whole if untouched; a line worth $0.00 left out) and the same `at`; each
+  part gives back its own payment's share of the dishes' worth (the payments in the order they
+  were taken, each up to what is left on it after its whole tip) and its whole tip unless it
+  already went back (`tamal_pos_core.whole_bill.plan`). The rule reads the parts as one refund
+  where the first falls by (`at`, id): the dishes are taken once, each part's money is checked
+  on its own payment, the parts' `amount`s add up to the dishes' worth, the parts name the same
+  dishes; if one part is over, all are, and none of the dishes is taken. So a whole-bill refund
+  racing a dish refund from another device ends the same in any order: the later one by (`at`,
+  id) is over (stored, counted as given, `sync_conflict`), and nothing more is offered. Each
+  part's proof is the v4 message with the `whole_bill_id` on one more line. A tablet before app
+  0.36.0 cannot read a part (unknown key), so the minimum app is 0.36.0. Shared vectors:
+  `dish_refund.json` (the parts in `cases`, the plan in `whole_bills`), `dish_refund_pin.json`.
 
 ### 5.6 What a printed ticket needs
 

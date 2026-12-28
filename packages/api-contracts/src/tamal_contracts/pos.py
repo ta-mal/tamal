@@ -482,7 +482,7 @@ class PaymentReversal(Model):
         default=None,
         description="Since v0.93.0 (#1485, proposed): the device the reversal was made on. Set "
         "by the server: a reversal it does not hold yet gets the device whose push brought it, "
-        "whatever was sent. Part of the reversal, so set once with it. Since v0.213.0 (#1824, "
+        "whatever was sent. Part of the reversal, so set once with it. Since v0.223.0 (#1824, "
         "proposed) it no longer decides where a waiter's cash at the table (`Payment.at_table`) "
         "went back from: one no receipt covers went back from her hand, one received from the "
         "drawer that received it (section 5.5). Null: a reversal from before v0.93.0. Since "
@@ -759,6 +759,16 @@ class DishRefundData(Model):
     )
     cycle: CountOrZero = Field(
         description="The order's `reopen_count` when it was made; the manager's proof signs it."
+    )
+    whole_bill_id: UUID | None = Field(
+        default=None,
+        description='Since v0.211.0 (#1851, proposed, "devolver-toda"): the "Devolver toda la '
+        'cuenta" this refund is part of. One such refund writes one `dish_refunded` per payment '
+        "with money left, all with this id, the same `items` (every dish left) and the same "
+        "`at`; each gives back its own payment's part (`amount`) and its whole tip. The rule "
+        "reads them as one refund (`tamal_pos_core.dish_refund.work_out`): the dishes are taken "
+        "once, their worth is the sum of the parts' `amount`, and if one part is over they all "
+        "are. The manager's proof of each part signs it. Null: a refund of its own.",
     )
 
 
@@ -1497,7 +1507,7 @@ class HandIn(Model):
         default=None,
         description="Since v0.93.0 (#1475, #1485, proposed): what she still has to hand over: "
         "her cash at the table no receipt covers (`CashMovement.covers_payment_ids`) and that "
-        "is not reversed (since v0.213.0, #1824; before, one reversed on the register counted "
+        "is not reversed (since v0.223.0, #1824; before, one reversed on the register counted "
         "as a refund the drawer paid and stayed hers), plus what receipts "
         "fell short of the payments they cover, less what receipts from before v0.93.0 "
         "received. Null: a report from before v0.93.0 (`amount + tips - received`). Since "
@@ -1526,7 +1536,7 @@ class HandIn(Model):
     )
     reverted: NonNegativeCents = Field(
         default=0,
-        description="Since v0.213.0 (#1824, proposed, recommended default "
+        description="Since v0.223.0 (#1824, proposed, recommended default "
         '"revertido-no-se-entrega"): what this shift\'s receipts received from her of her cash '
         "at the table that was reversed since (each payment worth its `amount`), her cash of "
         "another open shift its receipts received (`CashMovement.from_shift_id`, naming her) "

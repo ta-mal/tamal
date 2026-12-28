@@ -18,3 +18,13 @@ export function mergeStaff(
   const known = new Set(list.map((p) => p.id));
   return [...kept, ...[...fresh.values()].filter((p) => !known.has(p.id))];
 }
+
+/**
+ * #1768: the person signed in lost their access by the list the tablet keeps: they left it
+ * (given up in Personal, or moved off the location) or it marks them inactive. The server already
+ * refuses them; the tablet then signs them out. No list known (null) says nothing.
+ */
+export function accessLost(list: readonly PosStaff[] | null, staffId: string): boolean {
+  if (list === null) return false;
+  return !list.some((p) => p.id === staffId && p.is_active);
+}

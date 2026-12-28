@@ -310,6 +310,7 @@ def dish_refund_authorization_message(
     amount: int,
     tip: int,
     reason_code: str | None,
+    whole_bill_id: UUID | None = None,
 ) -> bytes:
     """#1689 (proposed, v0.165.0): what the proof of a manager's allowing a dish refund on a
     closed bill (`dish_refunded`, #1679) signs: this person allowed this event on this order, in
@@ -319,7 +320,12 @@ def dish_refund_authorization_message(
     (`reason_code`, `-` for none), on the device that wrote it, at the event's `at`. So a proof
     made for a small refund never passes for a bigger one, another dish, another payment or
     another drawer. The v3 event message (`event_authorization_message`) no longer checks for a
-    refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused."""
+    refund: an older tablet's refund is stored, marked `unproven` and flagged, never refused.
+
+    #1851 (proposed, v0.211.0): a part of a "Devolver toda la cuenta" (`data.whole_bill_id`)
+    signs that id too, on one more line at the end, so a proof made for a refund of its own
+    never passes for a part of a whole-bill refund (whose `amount` is not its dishes' worth
+    alone), nor for a part of another one. A refund of its own signs the v4 message unchanged."""
     if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
         raise ValueError(f"a refund's cycle is a whole number from 0 to {MAX_COUNT}")
     if type(amount) is not int or type(tip) is not int or amount < 0 or tip < 0:
@@ -343,7 +349,7 @@ def dish_refund_authorization_message(
         tip,
         ",".join(f"{line_id}:{short_decimal(qty)}" for line_id, qty in items),
         "-" if reason_code is None else reason_code,
-    )
+    ) + (() if whole_bill_id is None else (whole_bill_id,))
     return "\n".join(str(part) for part in parts).encode("ascii")
 
 
