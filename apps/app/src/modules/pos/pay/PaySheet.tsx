@@ -24,7 +24,16 @@ import { orderTitle, pickupTitle } from '../orders';
 import { UndoOnSheet } from '../UndoChargeToast';
 import { clearUndo, offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
-import { type Draft, type Form, readDraft, switchMethod, tipOf, totalDue } from './draft';
+import { appOfOrder, appReference, firstForm, followName, pickApp } from './appPay';
+import {
+  type Draft,
+  type Form,
+  readDraft,
+  switchMethod,
+  takesNoTip,
+  tipOf,
+  totalDue,
+} from './draft';
 import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
@@ -369,14 +378,15 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const quickDraft = useRef<Draft | null>(null);
   // #880: the check the cashier chose to charge although a guest is paying it by QR.
   const [acked, setAcked] = useState<string | null>(null);
-  const [form, setForm] = useState<Form>({
-    method: 'cash',
-    amountText: pesosText(check?.totals.due ?? 0),
-    tip: 'none',
-    tipText: '',
-    tenderedText: '',
-    reference: '',
-  });
+  // #1888: an order named for a delivery app opens on that app, any other on Efectivo
+  const [form, setForm] = useState<Form>(() => firstForm(order, check?.totals.due ?? 0));
+  const app = appOfOrder(order);
+  const appRef = app === null ? null : appReference(order, app);
+  // #1888 (security review R1): the order renamed on another tablet while the sheet is open: the
+  // app's payment follows the new name, or becomes a plain Otro with "Qué es" empty (never cash)
+  useEffect(() => {
+    setForm((before) => followName(before, app, appRef));
+  }, [app, appRef]);
   useEffect(() => {
     let stopped = false;
     void localDb()
@@ -640,12 +650,27 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
             <span>{T.method}</span>
           </div>
           <div className="pos-methods">
+            {app !== null && (
+              // #1888: the delivery app, first: an "Otro" payment that says the app
+              <label className="pos-method">
+                <input
+                  type="radio"
+                  name={`${formId}-method`}
+                  checked={form.app === app}
+                  onChange={() => {
+                    setForm((before) => pickApp(before, app, appRef ?? app));
+                    setError(null);
+                  }}
+                />
+                <span>{app}</span>
+              </label>
+            )}
             {(['cash', 'card', 'transfer', 'other'] as const).map((method) => (
               <label key={method} className="pos-method">
                 <input
                   type="radio"
                   name={`${formId}-method`}
-                  checked={form.method === method}
+                  checked={form.method === method && form.app === undefined}
                   onChange={() => {
                     // A reference belongs to its method: a card's last digits must not pass as a key.
                     // #1610: so does a tip: a card's 15 % never rides into a cash chip.
@@ -740,73 +765,77 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
         </div>
 
-        <div className="pos-group pos-pay-tip pos-pay-lean" role="group" aria-label={T.tip}>
-          <div className="pos-label">
-            <span>{T.tip}</span>
-          </div>
-          <div className="pos-quick">
-            <button
-              type="button"
-              className="pos-chip"
-              aria-pressed={form.tip === 'none'}
-              onClick={() => {
-                set({ tip: 'none' });
-              }}
-            >
-              {T.noTip}
-            </button>
-            {presets.map((percent) => (
+        {/* #1888: an app's payment takes no tip: the app never pays one to the restaurant, and a
+            tip here would be drawer cash owed to the waiter. */}
+        {!takesNoTip(form) && (
+          <div className="pos-group pos-pay-tip pos-pay-lean" role="group" aria-label={T.tip}>
+            <div className="pos-label">
+              <span>{T.tip}</span>
+            </div>
+            <div className="pos-quick">
               <button
-                key={percent}
                 type="button"
                 className="pos-chip"
-                aria-pressed={form.tip === percent}
+                aria-pressed={form.tip === 'none'}
                 onClick={() => {
-                  set({ tip: percent });
+                  set({ tip: 'none' });
                 }}
               >
-                {`${Number(percent)}%`}
-                <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
+                {T.noTip}
               </button>
-            ))}
-            <button
-              type="button"
-              className="pos-chip"
-              aria-pressed={form.tip === 'other'}
-              onClick={() => {
-                set({ tip: 'other' });
-              }}
-            >
-              {T.otherTip}
-            </button>
-          </div>
-          {/* #1610: a tip in the total is said in words before the cashier charges it. */}
-          {draft.ok && draft.input.tip > 0 && (
-            <p className="pos-pay-sum" data-testid="pay-sum">
-              {T.sumWithTip(
-                formatCentavos(draft.input.amount),
-                formatCentavos(draft.input.tip),
-                formatCentavos(draft.charged),
-              )}
-            </p>
-          )}
-          {form.tip === 'other' && (
-            <span className="pos-money">
-              <span aria-hidden="true">$</span>
-              <input
-                className="pos-input"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label={T.tipAmount}
-                value={form.tipText}
-                onChange={(event) => {
-                  set({ tipText: event.target.value });
+              {presets.map((percent) => (
+                <button
+                  key={percent}
+                  type="button"
+                  className="pos-chip"
+                  aria-pressed={form.tip === percent}
+                  onClick={() => {
+                    set({ tip: percent });
+                  }}
+                >
+                  {`${Number(percent)}%`}
+                  <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="pos-chip"
+                aria-pressed={form.tip === 'other'}
+                onClick={() => {
+                  set({ tip: 'other' });
                 }}
-              />
-            </span>
-          )}
-        </div>
+              >
+                {T.otherTip}
+              </button>
+            </div>
+            {/* #1610: a tip in the total is said in words before the cashier charges it. */}
+            {draft.ok && draft.input.tip > 0 && (
+              <p className="pos-pay-sum" data-testid="pay-sum">
+                {T.sumWithTip(
+                  formatCentavos(draft.input.amount),
+                  formatCentavos(draft.input.tip),
+                  formatCentavos(draft.charged),
+                )}
+              </p>
+            )}
+            {form.tip === 'other' && (
+              <span className="pos-money">
+                <span aria-hidden="true">$</span>
+                <input
+                  className="pos-input"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label={T.tipAmount}
+                  value={form.tipText}
+                  onChange={(event) => {
+                    set({ tipText: event.target.value });
+                  }}
+                />
+              </span>
+            )}
+          </div>
+        )}
 
         {form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">
@@ -865,6 +894,11 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
               ) : null}
             </p>
           </div>
+        ) : form.app !== undefined ? (
+          // #1888: nothing to type: the app pays later and no cash reaches the drawer
+          <p className="pos-group pos-pay-row pos-paid-note" data-testid="app-pays">
+            {T.appPays}
+          </p>
         ) : (
           <div className="pos-group pos-pay-row">
             <label className="pos-label" htmlFor={`${formId}-ref`}>
