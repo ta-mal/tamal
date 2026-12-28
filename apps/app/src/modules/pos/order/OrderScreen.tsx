@@ -506,6 +506,7 @@ export function OrderScreen({
     commands,
     authority: pos?.authority,
     send: actions.send,
+    soldOutKeys,
     onCancel: () => {
       disarmRef.current();
     },
@@ -539,6 +540,7 @@ export function OrderScreen({
     setPaying,
     showBill,
     payAfterSend,
+    kitchenHeld: closedSend.held,
   });
   const { disarm } = payAsk;
   disarmRef.current = disarm;

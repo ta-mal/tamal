@@ -37,6 +37,7 @@ from pos_documents import (
     uid,
 )
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.catalog import StationKind
 from tamal_contracts.kitchen import KitchenState
@@ -47,6 +48,7 @@ from tamal_pos_core import Merged, PushContext, merge_order
 from tamal_pos_core.flags import SELLING_EVENTS, STICKY
 from tamal_pos_core.kitchen import (
     KitchenMark,
+    allowed_lines,
     kitchen_mark_stands,
     kitchen_status,
     needs_manager_pin,
@@ -226,19 +228,27 @@ CHECKED = replace(
 ORDER_ID = uid(9, 1)
 
 
-def _proven_allowance(n: int, lines: list[UUID], *, t: float, who: UUID = MANAGER) -> p.OrderEvent:
+def _proven_allowance(
+    n: int,
+    lines: list[UUID],
+    *,
+    t: float,
+    who: UUID = MANAGER,
+    signed: list[UUID] | None = None,
+) -> p.OrderEvent:
+    """A manager's allowance whose proof signs the lines it names (or `signed`, as a proof made
+    for other dishes)."""
     allowed = _allowed(n, lines, t=t, authorized_by=who)
-    proof = authorization(
+    message = pin.kitchen_allowed_authorization_message(
         who,
-        "event",
+        DEVICE0,
         allowed.id,
-        t=t,
-        device_id=DEVICE0,
-        event_kind="kitchen_closed_allowed",
+        at(t),
         order_id=ORDER_ID,
         cycle=0,
+        line_ids=lines if signed is None else signed,
     )
-    return allowed.model_copy(update={"authorization_proof": proof})
+    return allowed.model_copy(update={"authorization_proof": pin.prove(PROOF_KEYS[who], message)})
 
 
 def _order_with(allowed: p.OrderEvent) -> p.Order:
@@ -271,3 +281,82 @@ def test_an_allowance_by_someone_without_pos_sold_out_lets_nothing_through() -> 
     merged = _pushed(_order_with(_proven_allowance(1, [uid(2, 1)], t=120, who=WAITER)), CHECKED)
     assert SyncFlag.kitchen_closed_sent in merged.result.flags
     assert merged.document is not None and merged.document.events[0].unproven
+
+
+def test_a_managers_pin_for_one_dish_lets_no_other_dish_through() -> None:
+    """The proof signs the dishes it lets through: a tablet that lists more lines than the
+    manager's PIN was typed for gets the event marked unproven, and the dish flagged."""
+    widened = _proven_allowance(1, [uid(2, 1)], t=120, signed=[uid(2, 2)])
+    merged = _pushed(_order_with(widened), CHECKED)
+    assert SyncFlag.kitchen_closed_sent in merged.result.flags
+    assert merged.document is not None and merged.document.events[0].unproven
+
+
+def test_the_plain_event_proof_no_longer_lets_a_dish_past_a_closed_kitchen() -> None:
+    """A v3 event proof signs no dishes, so it does not check for this kind: the event is kept,
+    marked unproven, and the dish flagged, never refused."""
+    allowed = _allowed(1, [uid(2, 1)], t=120)
+    proof = authorization(
+        MANAGER,
+        "event",
+        allowed.id,
+        t=120,
+        device_id=DEVICE0,
+        event_kind="kitchen_closed_allowed",
+        order_id=ORDER_ID,
+        cycle=0,
+    )
+    merged = _pushed(
+        _order_with(allowed.model_copy(update={"authorization_proof": proof})), CHECKED
+    )
+    assert merged.result.outcome is PushOutcome.applied
+    assert SyncFlag.kitchen_closed_sent in merged.result.flags
+    assert merged.document is not None and merged.document.events[0].unproven
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        "{" + str(uid(2, 1)) + "}",
+        uid(2, 1).urn,
+        uid(2, 1).hex,
+        str(uid(2, 1)).upper(),
+    ],
+    ids=["braces", "urn", "no_hyphens", "upper_case"],
+)
+def test_a_line_id_not_in_its_canonical_form_lets_nothing_through(spelling: str) -> None:
+    """Only the canonical text of an id counts, as the tablet reads it (`kitchenAllowed.ts`):
+    the server and the tablet never disagree on which dish an allowance names."""
+    allowed = _allowed(1, [uid(2, 1)], t=120).model_copy(
+        update={"data": {"line_ids": [spelling], "cycle": 0}}
+    )
+    assert allowed_lines(order([_sent(1, 120)], events=[allowed])) == frozenset()
+    # (a spelling the server's data rules redact also flags `reference_redacted`)
+    assert (
+        SyncFlag.kitchen_closed_sent
+        in _pushed(order([_sent(1, 120)], events=[allowed])).result.flags
+    )
+
+
+def test_the_allowance_message_signs_the_lines_in_the_events_order() -> None:
+    one, two = uid(2, 1), uid(2, 2)
+    message = pin.kitchen_allowed_authorization_message(
+        MANAGER, DEVICE0, uid(5, 1), at(120), order_id=ORDER_ID, cycle=3, line_ids=[one, two]
+    )
+    assert message.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v4",
+        str(MANAGER),
+        str(DEVICE0),
+        "kitchen_allowed",
+        str(uid(5, 1)),
+        str(pin.instant_ms(at(120))),
+        str(ORDER_ID),
+        "3",
+        f"{one},{two}",
+    ]
+    with pytest.raises(ValueError):
+        pin.kitchen_allowed_authorization_message(
+            MANAGER, DEVICE0, uid(5, 1), at(120), order_id=ORDER_ID, cycle=0, line_ids=[]
+        )
+    with pytest.raises(ValueError):
+        pin.authorization_message(MANAGER, DEVICE0, "kitchen_allowed", uid(5, 1), at(120))

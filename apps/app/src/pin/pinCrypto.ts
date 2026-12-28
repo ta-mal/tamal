@@ -134,11 +134,11 @@ export type AuthorizedThing =
 /**
  * The order events a manager's PIN can allow with the event message: a reopen, a cancel and
  * (#1580) a vouch for an event the server could not prove. A dish refunded on a closed check has
- * its own message, which signs its money (#1689, `dishRefundAuthorizationMessage`). #1837: a
- * manager lets dishes past a closed kitchen (`kitchen_closed_allowed`, its `data.cycle` signed).
+ * its own message, which signs its money (#1689, `dishRefundAuthorizationMessage`). A manager's
+ * allowance of dishes past a closed kitchen has its own message too, which signs the dishes
+ * (#1837, `kitchenAllowedAuthorizationMessage`).
  */
-export type AuthorizedEventKind =
-  'reopened' | 'cancelled' | 'event_vouched' | 'kitchen_closed_allowed';
+export type AuthorizedEventKind = 'reopened' | 'cancelled' | 'event_vouched';
 
 /** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
 const MAX_CYCLE = 9999;
@@ -520,6 +520,71 @@ export function dishRefundAuthorizationMessage(
     refund.items.map((i) => `${i.line_id.toLowerCase()}:${shortDecimal(i.qty)}`).join(','),
     refund.reasonCode ?? '-',
   ].join('\n');
+}
+
+/**
+ * What a manager's PIN allows for dishes past a closed kitchen (#1837, message v4): the event's
+ * id and `at`, the order, the cycle and the dishes (line ids, lower case, joined by commas, in the
+ * event's order), the staff and the device that wrote it. So a proof made for one dish is no proof
+ * of another.
+ */
+export function kitchenAllowedAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  orderId: string,
+  cycle: number,
+  lineIds: readonly string[],
+): string {
+  if (!Number.isInteger(cycle) || cycle < 0 || cycle > MAX_CYCLE) {
+    throw new Error(`An allowance's cycle is a whole number from 0 to ${MAX_CYCLE}.`);
+  }
+  if (lineIds.length === 0) throw new Error('An allowance names at least one dish.');
+  return [
+    'tamal/pin-authorization/v4',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'kitchen_allowed',
+    eventId.toLowerCase(),
+    String(Math.floor(atMs)),
+    orderId.toLowerCase(),
+    String(cycle),
+    lineIds.map((lineId) => lineId.toLowerCase()).join(','),
+  ].join('\n');
+}
+
+/** The proof of `kitchenAllowedAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveKitchenAllowedAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  orderId: string,
+  cycle: number,
+  lineIds: readonly string[],
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(
+          kitchenAllowedAuthorizationMessage(
+            staffId,
+            deviceId,
+            eventId,
+            atMs,
+            orderId,
+            cycle,
+            lineIds,
+          ),
+        ),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
 }
 
 /** The proof of `dishRefundAuthorizationMessage`; zeroes `keys` when done, also on failure. */

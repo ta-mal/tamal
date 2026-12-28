@@ -150,6 +150,10 @@ def authorization_message(
         raise ValueError(
             "a kitchen proof signs its state and minutes: use kitchen_authorization_message"
         )
+    if subject == KITCHEN_ALLOWED_SUBJECT:
+        raise ValueError(
+            "a kitchen allowance proof signs its dishes: use kitchen_allowed_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -417,6 +421,43 @@ def kitchen_authorization_message(
         instant_ms(at),
         state,
         0 if minutes is None else minutes,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+KITCHEN_ALLOWED_SUBJECT = "kitchen_allowed"
+
+
+def kitchen_allowed_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    event_id: UUID,
+    at: dt.datetime,
+    *,
+    order_id: UUID,
+    cycle: int,
+    line_ids: Sequence[UUID],
+) -> bytes:
+    """#1837 (proposed, v0.207.0, "ultima-llamada"): what the proof of a manager's letting dishes
+    past a closed kitchen (`kitchen_closed_allowed`) signs: this person allowed this event on this
+    order, in this cycle (`data.cycle`), for these dishes (`data.line_ids`, each id in its
+    canonical form, in the order the event lists them, joined by commas), on the device that
+    wrote it, at the event's `at`. So a PIN typed for one dish never lets another through, and
+    the v3 event message (`event_authorization_message`) does not check for this kind."""
+    if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
+        raise ValueError(f"an allowance's cycle is a whole number from 0 to {MAX_COUNT}")
+    if not line_ids:
+        raise ValueError("an allowance names at least one dish")
+    parts = (
+        "tamal/pin-authorization/v4",
+        staff_id,
+        device_id,
+        KITCHEN_ALLOWED_SUBJECT,
+        event_id,
+        instant_ms(at),
+        order_id,
+        cycle,
+        ",".join(str(line_id) for line_id in line_ids),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

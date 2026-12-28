@@ -9,25 +9,34 @@ export interface KitchenAllowedInput {
   lineIds: readonly string[];
   /** The manager, who holds `pos.sold_out`. */
   authorizedBy: string;
-  /** The v3 event proof (`proveEventAuthorization`, kind `kitchen_closed_allowed`). */
+  /** The v4 proof (`proveKitchenAllowedAuthorization`) of exactly `allowanceIds(lineIds)`. */
   proof: string;
 }
 
 /**
  * The lines the order's counted `kitchen_closed_allowed` events let through: those the server did
- * not mark `unproven`. A `line_ids` that is not a list, or an entry that is not text, lets
- * nothing through (the twin of `tamal_pos_core.kitchen.allowed_lines`). Ids in lower case.
+ * not mark `unproven`. A `line_ids` that is not a non-empty list, or has an entry that is not an
+ * id in canonical form (lower-case hex, 8-4-4-4-12), lets nothing of that event through (the twin
+ * of `tamal_pos_core.kitchen.allowance_line_ids`). Nothing is lowercased on read.
  */
 export function allowedLines(order: Pick<Order, 'events'>): Set<string> {
   const lines = new Set<string>();
   for (const event of order.events ?? []) {
     if (event.kind !== 'kitchen_closed_allowed' || event.unproven === true) continue;
     const named: unknown = event.data?.line_ids;
-    if (!Array.isArray(named)) continue;
-    for (const raw of named as unknown[]) if (typeof raw === 'string') lines.add(raw.toLowerCase());
+    if (!Array.isArray(named) || named.length === 0) continue;
+    const ids = named as unknown[];
+    if (!ids.every((raw) => typeof raw === 'string' && CANONICAL_ID.test(raw))) continue;
+    for (const raw of ids as string[]) lines.add(raw);
   }
   return lines;
 }
+
+const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The ids an allowance writes to `data.line_ids`, in this order: what its proof must sign. */
+export const allowanceIds = (lineIds: readonly string[]): string[] =>
+  lineIds.map((lineId) => lineId.toLowerCase());
 
 /**
  * #1837 (proposed, "ultima-llamada"): Enviar of dishes for a kitchen station while the kitchen is
@@ -44,7 +53,7 @@ export function recordKitchenClosedAllowed(
   const at = instantOf(actor.now);
   const event: OrderEvent = {
     ...eventOf('kitchen_closed_allowed', actor, at, {
-      line_ids: input.lineIds.map((lineId) => lineId.toLowerCase()),
+      line_ids: allowanceIds(input.lineIds),
       cycle: cancelCycle(order),
     }),
     id: input.eventId,

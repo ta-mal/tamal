@@ -65,6 +65,7 @@ import {
   proveAuthorization,
   proveDiscountAuthorization,
   proveDishRefundAuthorization,
+  proveKitchenAllowedAuthorization,
   proveEventAuthorization,
   discountSignedOf,
   provePriceAuthorization,
@@ -94,7 +95,9 @@ import {
   recordServed,
   replacementsAt,
 } from './kitchenDocs';
-import { recordKitchenClosedAllowed } from './kitchenAllowed';
+import { allowanceIds, allowedLines, recordKitchenClosedAllowed } from './kitchenAllowed';
+import { kitchenNow, lineStationKinds, needsManagerPin } from './kitchenClose';
+import { readKitchen } from './kitchenCloseDb';
 import { recordDishRecalled, recordKitchenRecalled } from './kitchenRecall';
 import { recordDishRefund, refundSigned } from './refundDocs';
 import { billNow } from './dishRefund';
@@ -2207,15 +2210,16 @@ export function createOrderCommands(
             orderId,
             async (order, actor) => {
               const eventId = uuidv7(actor.now);
-              const proof = await proveEventAuthorization(
+              // The proof signs exactly the ids, in the order, the event writes to `line_ids`.
+              const proof = await proveKitchenAllowedAuthorization(
                 keys,
                 staffId,
                 actor.deviceId,
                 eventId,
                 actor.now,
-                'kitchen_closed_allowed',
                 order.id,
                 cancelCycle(order), // the cycle its `data.cycle` names, as a cancel's
+                allowanceIds(lineIds),
               );
               return recordKitchenClosedAllowed(
                 order,
@@ -2878,6 +2882,18 @@ export function createOrderCommands(
       // A combo part still owed (its line was sent: the hold is spent) goes with any Enviar.
       const picked = (line: OrderLine) =>
         line.sent_at != null || which === 'all' || (which === 'waiting') === (line.held === true);
+      // #1837: while the kitchen reads closed (set at the start of this send), an unsent dish for
+      // a kitchen station goes only when a manager's allowance names it, whoever asks, a send
+      // after a payment included. It stays unsent; the screen asks again at the next Enviar.
+      let kitchenClosed = false;
+      const heldBack = (order: Order, line: OrderLine, stations: readonly Station[]) =>
+        kitchenClosed &&
+        line.sent_at == null &&
+        needsManagerPin(
+          'closed',
+          lineStationKinds(line, new Map(stations.map((s) => [s.id, s.kind]))),
+        ) &&
+        !allowedLines(order).has(line.id);
       const unsentOf = (order: Order, stations: readonly Station[]) =>
         ticketRows(order)
           .map((row) => row.line)
@@ -2885,6 +2901,7 @@ export function createOrderCommands(
             (line) =>
               (line.sent_at == null || unsentAt(order, line, stations).length > 0) &&
               picked(line) &&
+              !heldBack(order, line, stations) &&
               (only === undefined || only.includes(line.id)),
           );
       const setup = await serially(async () => {
@@ -2897,6 +2914,8 @@ export function createOrderCommands(
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
         const stations = await readStations(db);
+        const standing = kitchenNow(await readKitchen(db), onServerClock(clock()));
+        kitchenClosed = standing.state === 'closed';
         if (unsentOf(first, stations).length === 0) {
           // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
           await settlePrinted(db, orderId);

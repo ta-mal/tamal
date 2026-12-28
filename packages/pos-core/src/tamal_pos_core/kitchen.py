@@ -27,7 +27,7 @@ from uuid import UUID
 
 from tamal_contracts.catalog import StationKind
 from tamal_contracts.kitchen import KitchenState, last_call_closes_at
-from tamal_contracts.pos import Order, OrderEventKind, OrderLine
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderLine
 from tamal_pos_core.availability import sold_out_ends_at
 
 _RANK = {KitchenState.open: 0, KitchenState.last_call: 1, KitchenState.closed: 2}
@@ -121,23 +121,38 @@ def line_station_kinds(
     return kinds
 
 
+def allowance_line_ids(event: OrderEvent) -> tuple[UUID, ...] | None:
+    """The dishes a `kitchen_closed_allowed` event names (`data.line_ids`), in its order, as its
+    proof signs them (`pin.kitchen_allowed_authorization_message`). None, so nothing through and
+    the proof unchecked, when it is not a non-empty list of ids each in its canonical text (lower
+    case, with hyphens): the tablet (`kitchenAllowed.ts`) reads only that form too, so the two
+    never disagree on which dish an allowance names."""
+    named = event.data.get("line_ids")
+    if not isinstance(named, list) or not named:
+        return None
+    ids: list[UUID] = []
+    for raw in named:
+        if not isinstance(raw, str):
+            return None
+        try:
+            parsed = UUID(raw)
+        except ValueError:
+            return None
+        if str(parsed) != raw:
+            return None
+        ids.append(parsed)
+    return tuple(ids)
+
+
 def allowed_lines(order: Order) -> frozenset[UUID]:
     """The lines the order's counted `kitchen_closed_allowed` events let through: those the server
     did not mark `unproven` (a proof that does not check, or a manager without `pos.sold_out`,
-    `event_proofs`). A `line_ids` that is not a list, or an entry that is not an id, lets nothing
-    through."""
+    `event_proofs`). A `line_ids` that `allowance_line_ids` does not read lets nothing through."""
     lines: set[UUID] = set()
     for event in order.events:
         if event.kind is not OrderEventKind.kitchen_closed_allowed or event.unproven:
             continue
-        named = event.data.get("line_ids")
-        if not isinstance(named, list):
-            continue
-        for raw in named:
-            try:
-                lines.add(UUID(str(raw)))
-            except ValueError:
-                continue
+        lines.update(allowance_line_ids(event) or ())
     return frozenset(lines)
 
 

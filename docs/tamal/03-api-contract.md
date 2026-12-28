@@ -3933,8 +3933,11 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   an older server: open.
 - **Sending after the close.** While the kitchen reads closed, a dish that goes to a kitchen station
   needs a manager's PIN: the tablet adds an order event `kitchen_closed_allowed` (`data`:
-  `{line_ids, cycle}`; `authorized_by` with the v3 event proof, 5.7) naming the lines it lets
-  through. A dish goes to a kitchen station when its own station, or a part's (5.14), is not of kind
+  `{line_ids, cycle}`; `authorized_by` with its own proof, `pin.kitchen_allowed_authorization_message`,
+  message v4, which signs the event, the order, the cycle and the line ids in the event's order)
+  naming the lines it lets through. Each id must be in its canonical text (lower case, with
+  hyphens), or the event lets nothing through; the v3 event proof does not check for this kind, so
+  a PIN typed for one dish never lets another through (vectors `allowance_proofs`). A dish goes to a kitchen station when its own station, or a part's (5.14), is not of kind
   `bar`; a dish with no station, or a station the device or server does not know, counts as
   kitchen. A dish that goes only to bar stations ("Barra") still goes with no PIN.
 - **The server never refuses a sale that already happened.** A line the server first learns was sent
@@ -3948,7 +3951,10 @@ floor was never told. Now the kitchen of a location has one state, `KitchenState
   waiters would keep sending after the close (every such dish flagged); it is asked to update.
 
 Not in this version: a closing time on the location ("La cocina cierra a las 11:00 p. m.") that
-calls the last call by itself, and closing only some kitchen stations.
+calls the last call by itself, and closing only some kitchen stations. A Rehacer (`line_remade`)
+and a take-out held for later that the kitchen gets at its pickup time or with "Mandar ya"
+(`kitchen_fired`) reach Cocina after the close with no PIN and no flag: both are dishes already
+sold and sent before (proposed).
 
 ## 6. Alert data
 

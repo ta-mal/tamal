@@ -1,9 +1,9 @@
 import type { KitchenStatus, OrderEvent, OrderLine, StationKind } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { kitchenBar } from '../modules/pos/kitchen/closeStrings';
-import { eventAuthorizationMessage } from '../pin/pinCrypto';
+import { kitchenAllowedAuthorizationMessage } from '../pin/pinCrypto';
 import { id, LOCATION_ID } from './fixtures.testing';
-import { allowedLines, recordKitchenClosedAllowed } from './kitchenAllowed';
+import { allowanceIds, allowedLines, recordKitchenClosedAllowed } from './kitchenAllowed';
 import { openOrder } from './orderDocs';
 import {
   kitchenNow,
@@ -158,32 +158,37 @@ describe('the allowance a manager’s PIN adds (kitchen_closed_allowed)', () => 
         ev(1, [id(70)]),
         ev(2, [id(71)], true),
         ev(3, 'nope'),
-        ev(4, [id(72).toUpperCase()]),
+        ev(4, ['ABCDEF00-0000-4000-8000-000000000072']),
+        ev(5, [id(73), 7]),
+        ev(6, [id(74), 'not-an-id']),
+        ev(7, []),
       ],
     };
-    expect([...allowedLines(doc)].sort()).toEqual([id(70), id(72)]);
+    // As the server: an event counts only when its list is non-empty and every entry is text in
+    // canonical form; one bad entry, or a capital letter, lets nothing of that event through.
+    expect([...allowedLines(doc)].sort()).toEqual([id(70)]);
   });
 
-  it('the proof signs the v3 event message with its kind and cycle', () => {
-    const message = eventAuthorizationMessage(
+  it('the proof signs the v4 message with the cycle and the dishes in the event’s order', () => {
+    const message = kitchenAllowedAuthorizationMessage(
       id(4),
       id(20),
       id(900),
       at('2026-12-27T04:50:00.123Z'),
-      'kitchen_closed_allowed',
       id(7),
       2,
+      allowanceIds([id(71), id(70)]),
     );
     expect(message.split('\n')).toEqual([
-      'tamal/pin-authorization/v3',
+      'tamal/pin-authorization/v4',
       id(4),
       id(20),
-      'event',
+      'kitchen_allowed',
       id(900),
       String(at('2026-12-27T04:50:00.123Z')),
-      'kitchen_closed_allowed',
       id(7),
       '2',
+      `${id(71)},${id(70)}`,
     ]);
   });
 });

@@ -61,6 +61,24 @@ def test_the_generic_message_refuses_the_kitchen_subject() -> None:
         pin.authorization_message(UUID(int=1), UUID(int=2), "kitchen_state", UUID(int=3), AT)
 
 
+ALLOWANCES = VECTORS["allowance_proofs"]
+
+
+@pytest.mark.parametrize("case", ALLOWANCES["cases"], ids=lambda c: f"cycle-{c['cycle']}")
+def test_the_allowance_proof_signs_its_dishes_order_and_cycle(case: dict[str, Any]) -> None:
+    message = pin.kitchen_allowed_authorization_message(
+        UUID(PROOFS["staff_id"]),
+        UUID(PROOFS["device_id"]),
+        UUID(ALLOWANCES["event_id"]),
+        dt.datetime.fromisoformat(PROOFS["at"]),
+        order_id=UUID(ALLOWANCES["order_id"]),
+        cycle=case["cycle"],
+        line_ids=[UUID(x) for x in case["line_ids"]],
+    )
+    assert message.decode("ascii") == case["message"]
+    assert pin.prove(pin.unb64(PROOFS["proof_key"]), message) == case["proof"]
+
+
 @pytest.mark.parametrize(("state", "minutes"), [("closed", 15), ("open", 15), ("last_call", None)])
 def test_minutes_go_with_a_last_call_only(state: str, minutes: int | None) -> None:
     with pytest.raises(ValueError):

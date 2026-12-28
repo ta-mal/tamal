@@ -66,7 +66,10 @@ export function useKitchenClosedSend({
   authority,
   send,
   onCancel,
+  soldOutKeys,
 }: {
+  /** The rows whose dish ran out: they never go, so they are never held for the PIN. */
+  soldOutKeys?: ReadonlySet<string>;
   orderId: string | null;
   rows: readonly TicketRow[];
   stations: readonly Station[];
@@ -75,11 +78,26 @@ export function useKitchenClosedSend({
   send: Send;
   /** The waiter kept the dishes ("Cancelar"): an "Enviar y cobrar" waiting for it stops. */
   onCancel: () => void;
-}): { send: Send; node: ReactNode } {
+}): { send: Send; node: ReactNode; held: number } {
   const kitchen = useKitchenClose();
   const [asking, setAsking] = useState<Asking | null>(null);
   const kinds = useMemo(() => new Map(stations.map((s) => [s.id, s.kind])), [stations]);
   const { doc } = kitchen;
+  // The unsent kitchen dishes a closed kitchen holds back (in pieces; 0 while open): Cobrar
+  // reads it to ask this sheet before it lets such a dish go (#1837).
+  const held = useMemo(
+    () =>
+      kitchen.now.state === 'closed'
+        ? pieces(
+            splitClosedSend(
+              unsentRows(rows).filter((row) => soldOutKeys?.has(row.key) !== true),
+              'closed',
+              kinds,
+            ).pin,
+          )
+        : 0,
+    [kitchen.now.state, rows, soldOutKeys, kinds],
+  );
 
   const guarded = useCallback<Send>(
     (out, which, keep) => {
@@ -125,7 +143,7 @@ export function useKitchenClosedSend({
         }}
       />
     );
-  return { send: guarded, node };
+  return { send: guarded, node, held };
 }
 
 /** "2 × Taco al pastor"; a dish by weight by its name alone. */

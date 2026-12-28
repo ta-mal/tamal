@@ -42,7 +42,15 @@ export function usePayAsk({
   setPaying,
   showBill,
   payAfterSend,
+  kitchenHeld = 0,
 }: {
+  /**
+   * #1837: unsent dishes for a kitchen station while the kitchen reads closed (in pieces; 0 when
+   * open). They never go without a manager's allowance: "Cobrar sin enviar" and a counter's
+   * second Cobrar ask "La cocina cerró" first (the send path), and once the bar's dishes went,
+   * what is held is not owed: the pay sheet opens (the close step never sends them either).
+   */
+  kitchenHeld?: number;
   order: Order | null;
   canSell: boolean;
   /** #1594: Venta rápida or Para llevar: Cobrar sends the dishes and opens the pay sheet. */
@@ -109,14 +117,14 @@ export function usePayAsk({
     // #1594: an order with no table is paid now: nothing to ask, the dishes go out first. When
     // that send was refused, the next Cobrar goes on to the pay sheet as "Cobrar sin enviar" did
     // (the dishes are then sent when the check closes), so a refusing store never stops a sale.
-    const goOn = counterSends && mustAsk && refused.current;
+    const goOn = counterSends && mustAsk && refused.current && kitchenHeld === 0;
     refused.current = false;
     setPaySend(counterSends && mustAsk && !goOn);
     if (goOn) setPaying(true);
     else if (mustAsk && counterSends) startSend({ kind: 'pay' });
     else if (mustAsk) setAsking({ kind: 'pay' });
     else setPaying(true);
-  }, [armed, sending, mustAsk, counterSends, startSend, setPaying, disarm]);
+  }, [armed, sending, mustAsk, counterSends, kitchenHeld, startSend, setPaying, disarm]);
 
   /** Cuenta from the order screen (the whole order, or one check of a split). */
   const askBill = useCallback(
@@ -154,18 +162,21 @@ export function usePayAsk({
   const answer = useCallback(
     (wanted: UnsentAsk, send: boolean) => {
       setAsking(null);
+      // #1837: a kitchen dish held by the closed kitchen never goes unasked: even "sin enviar"
+      // opens the sheet (a manager's PIN, "Enviar solo barra" or "Cancelar") before it goes on.
+      const asks = send || kitchenHeld > 0;
       if (soldOut === 0) {
-        if (send) startSend(wanted);
+        if (asks) startSend(wanted);
         else go(wanted);
         return;
       }
-      const mine = { wanted, send, done: false };
+      const mine = { wanted, send: asks, done: false };
       setDropping(mine);
       void dropSoldOut().then((ok) => {
         setDropping((now) => (now !== mine ? now : ok ? { ...mine, done: true } : null));
       });
     },
-    [soldOut, startSend, go, dropSoldOut],
+    [soldOut, kitchenHeld, startSend, go, dropSoldOut],
   );
 
   // #1626: the sold-out dishes are off the order on screen: send the rest, or go on.
@@ -205,13 +216,15 @@ export function usePayAsk({
       return;
     }
     const bad = sendNote !== null && sendNote.tone !== 'ok';
-    if (unsentCount === 0 && soldOut > 0) {
+    // #1837: a dish held by the closed kitchen is not owed by this send: it never goes.
+    const owedCount = Math.max(0, unsentCount - kitchenHeld);
+    if (owedCount === 0 && soldOut > 0) {
       // #1626: a dish ran out while the rest went: it stays (with its chip) and is not charged
       // unasked; the next Cobrar asks about it.
       disarm();
       return;
     }
-    if (unsentCount === 0) {
+    if (owedCount === 0) {
       disarm();
       // #1322: the dishes went out (a kitchen ticket that did not come out still marks them
       // sent), so the bill the waiter asked for opens, and carries the notice. Cobrar keeps the
@@ -240,7 +253,19 @@ export function usePayAsk({
     return () => {
       clearTimeout(timer);
     };
-  }, [armed, sending, sendNote, unsentCount, soldOut, order, noTable, disarm, setPaying, showBill]);
+  }, [
+    armed,
+    sending,
+    sendNote,
+    unsentCount,
+    kitchenHeld,
+    soldOut,
+    order,
+    noTable,
+    disarm,
+    setPaying,
+    showBill,
+  ]);
 
   return {
     asking,

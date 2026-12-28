@@ -95,5 +95,14 @@
    { "state": "open", "minutes": null, "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_state\n00000000-0000-0000-0000-000000000001\n1798345800123\nopen\n0", "proof": "tNtdeqjMBZKUSwixCRvAKquR/LirhqP+u1T0h2J+/N8=" },
    { "state": "last_call", "minutes": 30, "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_state\n00000000-0000-0000-0000-000000000001\n1798345800123\nlast_call\n30", "proof": "Cl8R47ATqi7oCKf/KsTINgM3kiyYqNPD0Pi9P8EOWe8=" }
   ]
+ },
+ "allowance_proofs": {
+  "about": "A manager's PIN proof that lets dishes past a closed kitchen (`kitchen_closed_allowed`, `tamal_contracts.pin.kitchen_allowed_authorization_message`): it signs the event, the order, `data.cycle` and `data.line_ids` in the event's order, each id in its canonical text. `proof` is base64 of HMAC-SHA-256(`proofs.proof_key`, message); staff, device and `at` are the `proofs` ones.",
+  "event_id": "00000000-0000-0000-0000-0000000000e1",
+  "order_id": "00000000-0000-0000-0000-0000000000a1",
+  "cases": [
+   { "cycle": 0, "line_ids": ["00000000-0000-0000-0000-0000000000b1"], "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_allowed\n00000000-0000-0000-0000-0000000000e1\n1798345800123\n00000000-0000-0000-0000-0000000000a1\n0\n00000000-0000-0000-0000-0000000000b1", "proof": "vx0fA+Ka3ILk/iAhVcv5SMkrHy8YH+gH+G2UOo/E40A=" },
+   { "cycle": 2, "line_ids": ["00000000-0000-0000-0000-0000000000b2", "00000000-0000-0000-0000-0000000000b1"], "message": "tamal/pin-authorization/v4\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_allowed\n00000000-0000-0000-0000-0000000000e1\n1798345800123\n00000000-0000-0000-0000-0000000000a1\n2\n00000000-0000-0000-0000-0000000000b2,00000000-0000-0000-0000-0000000000b1", "proof": "XHqCaApHzzxcfq2ZEZNztwlHQPV0r04xJeqHZqhXfIc=" }
+  ]
  }
 }

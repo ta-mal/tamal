@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import type { KitchenState, StationKind } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
+import { fromBase64 } from '../lib/bytes';
+import {
+  kitchenAllowedAuthorizationMessage,
+  proveKitchenAllowedAuthorization,
+} from '../pin/pinCrypto';
 import { type KitchenMark, kitchenStatus, needsManagerPin, settleKitchen } from './kitchenClose';
 
 /**
@@ -73,6 +78,58 @@ describe('what holds now, on the server’s clock (#1837)', () => {
     );
     expect(now.state).toBe(c.status);
     expect(now.closesAt).toBe(c.closes_at === null ? null : Date.parse(c.closes_at));
+  });
+});
+
+interface AllowanceVectors {
+  proofs: { proof_key: string; staff_id: string; device_id: string; at: string };
+  allowance_proofs: {
+    event_id: string;
+    order_id: string;
+    cases: { cycle: number; line_ids: string[]; message: string; proof: string }[];
+  };
+}
+
+describe('the manager’s proof of an allowance signs its dishes (#1837, message v4)', () => {
+  const v = spec as unknown as AllowanceVectors;
+  const { proofs, allowance_proofs: a } = v;
+  const atMs = Date.parse(proofs.at);
+
+  it.each(a.cases.map((c, n) => [n, c] as const))('case %i equals the server', async (_n, c) => {
+    expect(
+      kitchenAllowedAuthorizationMessage(
+        proofs.staff_id,
+        proofs.device_id,
+        a.event_id,
+        atMs,
+        a.order_id,
+        c.cycle,
+        c.line_ids,
+      ),
+    ).toBe(c.message);
+    const keys = { proofKey: fromBase64(proofs.proof_key) };
+    expect(
+      await proveKitchenAllowedAuthorization(
+        keys,
+        proofs.staff_id,
+        proofs.device_id,
+        a.event_id,
+        atMs,
+        a.order_id,
+        c.cycle,
+        c.line_ids,
+      ),
+    ).toBe(c.proof);
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('refuses an empty list and a bad cycle, and still zeroes the key', async () => {
+    const args = [proofs.staff_id, proofs.device_id, a.event_id, atMs, a.order_id] as const;
+    expect(() => kitchenAllowedAuthorizationMessage(...args, 0, [])).toThrow();
+    expect(() => kitchenAllowedAuthorizationMessage(...args, -1, ['x'])).toThrow();
+    const keys = { proofKey: fromBase64(proofs.proof_key) };
+    await expect(proveKitchenAllowedAuthorization(keys, ...args, 10_000, ['x'])).rejects.toThrow();
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
   });
 });
 
