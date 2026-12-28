@@ -58,24 +58,33 @@ export const NOTICE = {
 
 export const KS = {
   agotar: 'Agotar',
-  agotarLabel: 'Agotar un platillo',
+  agotarLabel: 'Agotar platillos',
   agotados: 'Agotados',
   agotadosLabel: (n: number) =>
     n === 1 ? 'Agotados: 1 platillo agotado' : `Agotados: ${String(n)} platillos agotados`,
-  pickTitle: 'Agotar un platillo',
+  pickTitle: 'Agotar platillos',
   pickSub: (cutoff: string) =>
-    `Toca el platillo que se acabó. Con “Por hoy” vuelve a la venta en automático ${atHour(cutoff)}.`,
+    `Toca los platillos que se acabaron. Con “Por hoy” vuelven a la venta en automático ${atHour(cutoff)}.`,
+  agotarN: (n: number) => (n === 1 ? 'Agotar 1 platillo' : `Agotar ${String(n)} platillos`),
+  agotarNone: 'Elige los platillos que se acabaron',
+  pickAll: (n: number) => `Elegir los ${String(n)}`,
+  pickNone: (n: number) => `Quitar los ${String(n)}`,
+  /** What is ticked, also what a search or category now hides: "Elegidos: A, B, C". */
+  chosenNames: (names: readonly string[]) =>
+    `${names.length === 1 ? 'Elegido' : 'Elegidos'}: ${names.join(', ')}`,
+  markedOutMany: (n: number) => `${String(n)} platillos quedaron agotados.`,
+  markedBackMany: (n: number) => `Ya hay ${String(n)} platillos de nuevo.`,
   untilLabel: '¿Hasta cuándo?',
   untilDay: 'Por hoy',
   untilKept: 'Hasta que lo quite',
   metaDay: 'por hoy',
   metaKept: 'hasta que lo quiten',
   meta: (parts: readonly string[]) => parts.join(' · '),
-  search: 'Buscar platillo',
+  search: 'Buscar platillo o ingrediente',
   searchLabel: 'Buscar en el menú',
   clearSearch: 'Borrar búsqueda',
   categories: 'Categorías',
-  noMatch: (typed: string) => `Ningún platillo se llama “${typed}”.`,
+  noMatch: (typed: string) => `Ningún platillo ni ingrediente se llama “${typed}”.`,
   noMenu: 'Esta tablet aún no tiene el menú. Conéctala a internet una vez para descargarlo.',
   outFor: (name: string) => `Agotar ${name}`,
   isOut: 'Agotado',
