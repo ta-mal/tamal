@@ -54,7 +54,7 @@ test.describe('a person with no PIN is visible to a manager (#1884)', () => {
       pepe = ((await answer.json()) as { id: string }).id;
       const row: Locator = laura.locator('li', { hasText: 'Pepe' });
       await expect(row).toContainText('Sin PIN');
-      await expect(row).toContainText('No puede entrar en la tablet');
+      await expect(row).toContainText('No puede entrar a la tablet sin un PIN.');
 
       // The tablet's Caja names him within seconds, and says what to do.
       const flagged = page.getByTestId('cash-no-pin');
