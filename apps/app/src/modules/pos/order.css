@@ -1367,6 +1367,9 @@
   height: 16px;
   color: var(--success, var(--foreground));
 }
+.pos-sent-mark {
+  flex-wrap: wrap;
+}
 /* #1916: the green chip on a sent line the kitchen marked done. */
 .pos-line-ready {
   padding: 2px 8px;
