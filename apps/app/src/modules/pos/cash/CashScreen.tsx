@@ -28,6 +28,7 @@ import { SafeDropSheet } from './SafeDropSheet';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
 import { OpenedLine, StaffTodayRow, StaleShiftNotice, useShiftDay } from './ShiftHead';
+import { OpenTablesAsk, readOpenTables } from './OpenTablesAsk';
 import { Ledger } from './Ledger';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
@@ -77,6 +78,8 @@ type Panel =
   | { kind: 'drop' }
   | { kind: 'correct'; movement: CashMovement; toZero?: true }
   | { kind: 'close' }
+  // #1822: "Hay 4 mesas abiertas. ¿Cerrar el turno de todos modos?", before the count
+  | { kind: 'openTables'; tables: string[] }
   | null;
 
 /**
@@ -226,6 +229,18 @@ export function CashScreen() {
   const close = () => {
     setPanel(null);
   };
+  // #1822 (proposed, "mesas-abiertas"): with tables still open, asked once before the count
+  const shiftNow = desk.shift;
+  const askClose = () => {
+    void readOpenTables(shiftNow).then(
+      (tables) => {
+        setPanel(tables.length > 0 ? { kind: 'openTables', tables } : { kind: 'close' });
+      },
+      () => {
+        setPanel({ kind: 'close' }); // an unreadable list never blocks the close
+      },
+    );
+  };
   // A person without the cash permission has a manager's PIN allow each movement (#1028)
   const askManager =
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
@@ -263,22 +278,14 @@ export function CashScreen() {
           type="button"
           className="btn btn-primary btn-pos"
           disabled={desk.expected === null}
-          onClick={() => {
-            setPanel({ kind: 'close' });
-          }}
+          onClick={askClose}
         >
           {T.close}
         </button>
       </header>
       {/* #1770 (proposed, "caja-de-ayer"): yesterday's drawer says so, and closes from here */}
       {panel?.kind !== 'close' && (
-        <StaleShiftNotice
-          day={day}
-          disabled={desk.expected === null}
-          onClose={() => {
-            setPanel({ kind: 'close' });
-          }}
-        />
+        <StaleShiftNotice day={day} disabled={desk.expected === null} onClose={askClose} />
       )}
       {desk.expected === null && (
         <p className="alert alert-error" role="alert" data-testid="cash-too-big">
@@ -413,6 +420,15 @@ export function CashScreen() {
           ask={askToCorrect(panel.movement)}
           onSave={(input) => commands.correct(panel.movement.id, input)}
           onClose={close}
+        />
+      )}
+      {panel?.kind === 'openTables' && (
+        <OpenTablesAsk
+          tables={panel.tables}
+          onGo={() => {
+            setPanel({ kind: 'close' });
+          }}
+          onBack={close}
         />
       )}
       {panel?.kind === 'close' && (

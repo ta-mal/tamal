@@ -18,6 +18,7 @@ import { recountPeople, type TicketContext, shiftReportTicket } from '@tamal/tic
 import type { LocalDb } from '../db/types';
 import { peopleOf, remakeItems, reversedPayments, voidItems } from './corteDetail';
 import { withKeptOrders } from './corteKept';
+import { keptOpenOrders, openOrdersOf, paidOnOpenOrders } from './corteOpenOrders';
 import { remakeTotals } from './corteRemakes';
 import { kitchenVoids } from './corteVoids';
 import { atTable, receivedAfterClose, type TableCash, writtenOffAfterClose } from './handIn';
@@ -207,6 +208,16 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const reversals = reversedPayments(reversedHere, taken, tipPaidTo);
   const reversalsKept = keepBiggest(reversals, (r) => BigInt(r.amount) + BigInt(r.tip));
   for (const who of peopleOf(voidsKept, remakesKept, reversalsKept)) people.add(who);
+  // the payments in the money of orders whose sale is not a closed ticket of the shift
+  const notInSales = new Map(
+    taken
+      .filter((o) => !inSales.has(o.id))
+      .map((o) => [
+        o.id,
+        countedPayments(shift, [o], known, weekdays).filter((p) => !reviewIds.has(p.id)),
+      ]),
+  );
+  const openRows = openOrdersOf(shift, ours); // #1822: the tables open at the cut
   const staff_names: Record<string, string> = {};
   for (const id of people) {
     const name = input.names[id];
@@ -264,14 +275,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     counted_cash: count,
     difference: count === null ? null : cappedSum([count, negateCentavos(expected)]),
     paid_not_in_sales: cappedSum(
-      taken
-        .filter((o) => !inSales.has(o.id))
-        .flatMap((o) =>
-          countedPayments(shift, [o], known, weekdays)
-            .filter((p) => !reviewIds.has(p.id))
-            .map((p) => p.amount),
-        ),
+      [...notInSales.values()].flatMap((row) => row.map((p) => p.amount)),
     ),
+    // #1822 (proposed, "mesas-abiertas"): the part of it on tables open at the cut
+    paid_on_open_orders: paidOnOpenOrders(shift, taken, notInSales),
+    open_orders: keptOpenOrders(openRows),
+    open_orders_count: openRows.length,
+    open_orders_due: cappedSum(openRows.map((r) => r.due)),
     sales_paid_elsewhere: cappedSum(
       closed.flatMap((o) =>
         (o.payments ?? [])

@@ -655,6 +655,14 @@ usual 3 to close. The opening line names the date whenever it is not today ("abr
 dic, 11:21 a. m."). No amount for a cashier: the float rules above hold. Entry in
 `docs/decisions/pos-sync.md` ("Caja tells yesterday's drawer").
 
+Note, proposed (#1822 "mesas-abiertas", 2026-12-27, waiter loop r50, recommended default, a fix within
+this section): with tables still open, **Cerrar turno** asks once before the count "Hay 4 mesas
+abiertas. ¿Cerrar el turno de todos modos?" (the tables by name, no amount; **Volver** · **Cerrar de
+todos modos**, 1 more tap only then). The corte starts with "Mesas abiertas: 4 · $630.00 pendientes"
+and each table's due, calls their cobros "Cobros a cuenta de mesas abiertas", takes refunds off
+"Venta neta" and adds up its rows in **CUADRE DE COBROS** to "Total cobrado neto". Entry in
+`docs/decisions/pos-sync.md` ("The corte names the tables still open").
+
 ### 6.3 Refund a dish of a closed bill (addition)
 
 Addition, proposed (#1679 "devolver-platillo", 2026-12-26, waiter loop r23, design addition, ERMO

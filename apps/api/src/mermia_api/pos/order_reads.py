@@ -166,6 +166,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # shift's close the register's shifts that may be its drawer (`dish_refunds`, as `late` does for
 # payments), so this drawer and the named one agree on where the cash left.
 # TODO: #1699 keep one `dish_refunds` row per named shift and time window, so `near` stays bounded.
+# #1822 (proposed, "mesas-abiertas"): also the location's orders that may be open at the corte's
+# cut (`tamal_pos_core.open_orders` decides): opened by the shift's close (or any time while it is
+# open), not merged away, and open now (`pos_order_open_idx`) or, of a closed shift, of a business
+# date in `REACH` days before it to a day after and ended after its close.
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
                     where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""
@@ -240,6 +244,14 @@ with s as (
                       and e.kind in ('closed', 'cancelled', 'reopened')
                       and e.created_at > s.close_received_at)
          or {_ENDS_CHANGED_AFTER})
+  union
+  select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
+  where o.location_id = s.location_id and o.merged_into_order_id is null
+    and o.opened_at <= coalesce(s.closed_at, 'infinity'::timestamptz)
+    and (o.status = 'open'
+         or (s.closed_at is not null
+             and o.business_date between s.business_date - {REACH} and s.business_date + 1
+             and coalesce(o.closed_at, o.cancelled_at) > s.closed_at))
 ), ours as (
   select o.tenant_id, o.id, o.business_date, o.end_received_at, o.closed_at, o.cancelled_at,
          o.end_history
