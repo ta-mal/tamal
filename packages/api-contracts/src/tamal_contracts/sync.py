@@ -244,7 +244,7 @@ class PosSnapshot(Model):
     )
     kitchen: KitchenStatus | None = Field(
         default=None,
-        description='Since v0.207.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that '
+        description='Since v0.213.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that '
         "stands at the location (last call, closed or open). Null from an older server: open.",
     )
 
@@ -274,7 +274,7 @@ class PullChanges(Model):
     cash_movements: list[CashMovement] = []
     kitchen: KitchenStatus | None = Field(
         default=None,
-        description='Since v0.207.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that '
+        description='Since v0.213.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that '
         "stands at the location (last call, closed or open), on every page of every pull, "
         "whether it changed or not. Null from an older server: open.",
     )

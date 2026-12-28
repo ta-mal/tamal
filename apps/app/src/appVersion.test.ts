@@ -205,12 +205,22 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.30.0')).toBe(true);
   });
 
-  // #1837 (proposed, recommended default "ultima-llamada"): an app from before 0.38.0 never reads
+  // #1810 (proposed, recommended default "corregir-cambio"): an app from before 0.32.0 does not
+  // know the event kind `change_corrected`: it adds none of a "Corregir cambio" to its drawer, so
+  // its "Efectivo en caja ahora" and the "Debía haber" its close shows and prints would differ
+  // from the server's corte once any tablet of the location corrected a change, and the cashier
+  // counts against another number. 0.32.0 is the first that reads them as the server does.
+  it('is 0.32.0 or newer, so a tablet that does not count a change correction in its drawer is stopped', () => {
+    expect(atLeast(least ?? '0', '0.32.0')).toBe(true);
+  });
+
+  // #1837 (proposed, recommended default "ultima-llamada"): an app from before 0.41.0 never reads
   // the kitchen's last call or close: its Mesas shows no bar, and its Enviar sends a kitchen dish
   // after the close with no manager's PIN, so every such dish flags the order
-  // `kitchen_closed_sent` for the kitchen and the manager. 0.38.0 is the first that asks the PIN.
-  it('is 0.38.0 or newer, so a kitchen dish after the close asks a manager’s PIN', () => {
-    expect(atLeast(least ?? '0', '0.38.0')).toBe(true);
+  // `kitchen_closed_sent` for the kitchen and the manager. 0.41.0 is the first that asks the PIN
+  // (0.33.0 to 0.40.0 are claimed by open PRs).
+  it('is 0.41.0 or newer, so a kitchen dish after the close asks a manager’s PIN', () => {
+    expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

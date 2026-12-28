@@ -18,8 +18,8 @@ select ok(
 );
 select is(
   (enum_range(null::app.order_event_kind))[array_position(enum_range(null::app.order_event_kind), 'kitchen_fired') + 1]::text,
-  'kitchen_closed_allowed',
-  'added where the contract has it, right before #1837''s kitchen_closed_allowed'
+  'change_corrected',
+  'added after dish_refunded, where the contract has it, right before #1810''s change_corrected'
 );
 
 select ok(

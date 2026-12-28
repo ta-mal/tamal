@@ -163,9 +163,10 @@ export function usePayAsk({
   const answer = useCallback(
     (wanted: UnsentAsk, send: boolean) => {
       setAsking(null);
-      // #1837: a kitchen dish held by the closed kitchen never goes unasked: even "sin enviar"
-      // opens the sheet (a manager's PIN, "Enviar solo barra" or "Cancelar") before it goes on.
-      const asks = send || kitchenHeld > 0;
+      // #1837: a kitchen dish held by the closed kitchen is never charged unasked: "Cobrar sin
+      // enviar" opens the sheet (a manager's PIN or "Cancelar") before it goes on. #1875
+      // (proposed, chosen by supervisor): "Ver cuenta sin enviar" only shows the bill, no PIN.
+      const asks = send || (kitchenHeld > 0 && wanted.kind === 'pay');
       if (soldOut === 0) {
         if (asks) startSend(wanted);
         else go(wanted);

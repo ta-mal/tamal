@@ -580,9 +580,10 @@ business day (the corte's cutoff), like "Por hoy". During the last call new dish
 After the close, Enviar of a dish for a kitchen station asks a manager's PIN (someone with
 `pos.sold_out`): a sheet "La cocina cerró" lists the dishes, **Pedir PIN de gerente** (then the
 PIN) sends them all, **Enviar solo barra (N)** sends only the drinks, **Cancelar** keeps them.
-On the way to paying (any Cobrar or Cuenta) the same sheet asks first and offers only **Pedir PIN
-de gerente** and **Cancelar**: a guest never pays for a dish the kitchen won't make, so the waiter
-takes it off or gets the PIN. If the kitchen closes while the guest pays, the paid bill's dishes
+On the way to paying (any Cobrar, or "Enviar y ver cuenta") the same sheet asks first and offers only
+**Pedir PIN de gerente** and **Cancelar**: a guest never pays for a dish the kitchen won't make, so
+the waiter takes it off or gets the PIN. **Ver cuenta sin enviar** only shows the bill and never
+asks the PIN (#1875, proposed, chosen by supervisor). If the kitchen closes while the guest pays, the paid bill's dishes
 all go and the server flags the kitchen ones. If it closes between the tap and the send, the
 kitchen dishes stay unsent, the waiter stays on the table and reads "La cocina cerró: 2 platillos
 esperan el PIN de un gerente." A dish that goes only to Barra goes with no PIN. The server checks the PIN and the time itself: a

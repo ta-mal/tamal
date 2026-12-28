@@ -19,6 +19,7 @@ vi.mock('react', async (importOriginal) => {
 const open = { status: 'open' } as unknown as Order;
 let paid: boolean[] = [];
 let sent = 0;
+let bills = 0;
 const payAfterSend = { current: false };
 
 const screen = (
@@ -47,7 +48,9 @@ const screen = (
       setPaying: (value) => {
         paid.push(value);
       },
-      showBill: () => undefined,
+      showBill: () => {
+        bills += 1;
+      },
       payAfterSend,
       ...now,
     }),
@@ -57,6 +60,7 @@ beforeEach(() => {
   mount();
   paid = [];
   sent = 0;
+  bills = 0;
   payAfterSend.current = false;
 });
 
@@ -93,6 +97,16 @@ describe('usePayAsk with the kitchen closed (#1837)', () => {
     expect(sent).toBe(2);
     expect(paid).toEqual([]);
     vi.useRealTimers();
+  });
+
+  // #1875 (proposed, chosen by supervisor): viewing the bill never needs a PIN; only sending the
+  // kitchen dish or charging it does.
+  it('"Ver cuenta sin enviar" shows the bill with no PIN and sends nothing', () => {
+    screen({ kitchenHeld: 1 }).askBill();
+    screen({ kitchenHeld: 1 }).goAnyway();
+    expect(bills).toBe(1);
+    expect(sent).toBe(0);
+    expect(paid).toEqual([]);
   });
 
   it('with the kitchen open "Cobrar sin enviar" pays at once, as before', () => {
