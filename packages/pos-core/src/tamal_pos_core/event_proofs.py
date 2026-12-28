@@ -70,6 +70,28 @@ def unvouched_vouches(
     )
 
 
+def unbacked_kitchen_allowances(
+    stored: Order | None, merged: Order, staff: Mapping[UUID, Collection[Permission]] | None
+) -> frozenset[UUID]:
+    """#1837 (proposed): the new `kitchen_closed_allowed` events with no `authorized_by`, or (when
+    the staff is known) whose `authorized_by` does not hold `pos.sold_out` as it arrives. The
+    server marks them like an unproven event, so they let no dish past a closed kitchen."""
+    held = {event.id for event in stored.events} if stored is not None else set()
+    return frozenset(
+        event.id
+        for event in merged.events
+        if event.kind is OrderEventKind.kitchen_closed_allowed
+        and event.id not in held
+        and (
+            event.authorized_by is None
+            or (
+                staff is not None
+                and Permission.pos_sold_out not in staff.get(event.authorized_by, ())
+            )
+        )
+    )
+
+
 def unbacked_hand_overs(
     stored: Order | None, merged: Order, staff: Mapping[UUID, Collection[Permission]] | None
 ) -> frozenset[UUID]:
@@ -160,6 +182,7 @@ def with_event_marks(
     unproven = unproven | unvouched_vouches(stored, merged, staff)
     unproven = unproven | unbacked_hand_overs(stored, merged, staff)
     unproven = unproven | ahead_hand_overs(stored, merged, received_at, tolerance)
+    unproven = unproven | unbacked_kitchen_allowances(stored, merged, staff)  # #1837
     held = {event.id for event in stored.events} if stored is not None else set()
     events = [
         event

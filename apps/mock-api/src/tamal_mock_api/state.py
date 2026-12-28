@@ -47,6 +47,7 @@ from tamal_contracts.sync import (
 )
 from tamal_mock_api import demo, demo_clock
 from tamal_mock_api.inventory import SCOPE, InventoryState
+from tamal_mock_api.kitchen import KitchenBook
 from tamal_mock_api.roster import Roster
 from tamal_pos_core import (
     UNCHECKED,
@@ -145,6 +146,8 @@ class PosState:
         # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
         # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
         self.availability_clock: dict[UUID, dt.datetime] = {}
+        # #1837: the kitchen's last call or close that stands, per `X-Mock-Scope` (`kitchen.py`)
+        self.kitchen = KitchenBook()
         # TM-158: modifier groups made or changed in the menu editor, by id (demo ones included
         # once changed), each with the number of its last change.
         self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}
@@ -259,6 +262,9 @@ class PosState:
             # #1626: a dish sent while it was agotado is stored and flagged `sold_out_sent`
             sold_out=self.sold_out(),
             sold_out_ends=self.sold_out_ends(),  # #1728: a mark "Por hoy" that ended
+            # #1837: a kitchen dish sent while the kitchen reads closed by the mock's clock
+            kitchen_closed=received_at is not None and self.kitchen.closed(scope, received_at),
+            station_kinds={station.id: station.kind for station in demo.STATIONS},
             # #1496: a second receipt of a closed shift's cash is flagged `duplicate_hand_in`
             left_received=left_received_of(m for _, m in self.cash.values()),
             # #1511: a receipt of a payment another receipt covers is flagged `duplicate_hand_in`

@@ -1,0 +1,99 @@
+{
+ "about": "Contract 03 section 5.15 (#1837, proposed, recommended default \"ultima-llamada\"). A kitchen mark is `{state, at, minutes, by}`: `state` is `open`, `last_call` or `closed`; `minutes` only for `last_call`; `by` may be null. `orders`: marks of one location's kitchen from several devices; every order of arrival ends with `ends` (the latest `at` stands; at an equal `at`, closed > last_call > open, then the greater `by` as text (null is the empty text), then the fewer minutes). `status`: what holds at `now` (the server's clock; a tablet, its estimate of it) when `mark` stands (null: none) and ends by itself at `ends_at` (null: never): `status` and `closes_at` (`at` + minutes for a last call, `at` for a close, null when open). `needs_pin`: whether sending a dish needs a manager's PIN while the kitchen reads `status`, given the kinds of the stations the dish goes to (its own and its parts'; `unknown` is a station the device or server does not know, or none, and counts as a kitchen). The pure rules (`tamal_pos_core.kitchen`), the mock, the database (`app.pos_set_kitchen_state`) and the tablet (`kitchenClose.ts`) test themselves against these.",
+ "orders": [
+  {
+   "name": "last call, then the close, then reopened",
+   "marks": [
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null },
+    { "state": "closed", "at": "2026-12-27T04:40:00Z", "minutes": null, "by": null },
+    { "state": "open", "at": "2026-12-27T04:50:00Z", "minutes": null, "by": null }
+   ],
+   "ends": { "state": "open", "at": "2026-12-27T04:50:00Z", "minutes": null, "by": null }
+  },
+  {
+   "name": "reopened by mistake, then the last call again",
+   "marks": [
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null },
+    { "state": "open", "at": "2026-12-27T04:31:00Z", "minutes": null, "by": null },
+    { "state": "last_call", "at": "2026-12-27T04:32:00Z", "minutes": 10, "by": null }
+   ],
+   "ends": { "state": "last_call", "at": "2026-12-27T04:32:00Z", "minutes": 10, "by": null }
+  },
+  {
+   "name": "close and reopen at the same instant: closed",
+   "marks": [
+    { "state": "open", "at": "2026-12-27T04:45:00Z", "minutes": null, "by": "00000000-0000-4000-8000-000000000002" },
+    { "state": "closed", "at": "2026-12-27T04:45:00Z", "minutes": null, "by": "00000000-0000-4000-8000-000000000001" }
+   ],
+   "ends": { "state": "closed", "at": "2026-12-27T04:45:00Z", "minutes": null, "by": "00000000-0000-4000-8000-000000000001" }
+  },
+  {
+   "name": "last call and close at the same instant: closed",
+   "marks": [
+    { "state": "closed", "at": "2026-12-27T04:45:00Z", "minutes": null, "by": null },
+    { "state": "last_call", "at": "2026-12-27T04:45:00Z", "minutes": 15, "by": null }
+   ],
+   "ends": { "state": "closed", "at": "2026-12-27T04:45:00Z", "minutes": null, "by": null }
+  },
+  {
+   "name": "two last calls at the same instant by two people: the greater person",
+   "marks": [
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": "00000000-0000-4000-8000-000000000001" },
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 30, "by": "00000000-0000-4000-8000-000000000002" }
+   ],
+   "ends": { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 30, "by": "00000000-0000-4000-8000-000000000002" }
+  },
+  {
+   "name": "two last calls at the same instant by the same person: the shorter one",
+   "marks": [
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 20, "by": "00000000-0000-4000-8000-000000000001" },
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": "00000000-0000-4000-8000-000000000001" }
+   ],
+   "ends": { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": "00000000-0000-4000-8000-000000000001" }
+  },
+  {
+   "name": "a tablet offline sends an older close after the reopening",
+   "marks": [
+    { "state": "open", "at": "2026-12-27T05:10:00Z", "minutes": null, "by": null },
+    { "state": "closed", "at": "2026-12-27T04:45:00Z", "minutes": null, "by": null },
+    { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null }
+   ],
+   "ends": { "state": "open", "at": "2026-12-27T05:10:00Z", "minutes": null, "by": null }
+  }
+ ],
+ "status": [
+  { "name": "nothing ever marked", "mark": null, "ends_at": null, "now": "2026-12-27T04:30:00Z", "status": "open", "closes_at": null },
+  { "name": "reopened", "mark": { "state": "open", "at": "2026-12-27T04:50:00Z", "minutes": null, "by": null }, "ends_at": null, "now": "2026-12-27T04:51:00Z", "status": "open", "closes_at": null },
+  { "name": "last call, minutes to go", "mark": { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T04:44:59Z", "status": "last_call", "closes_at": "2026-12-27T04:45:00Z" },
+  { "name": "last call, at its time the kitchen closes by itself", "mark": { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T04:45:00Z", "status": "closed", "closes_at": "2026-12-27T04:45:00Z" },
+  { "name": "last call, long past its time", "mark": { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T06:00:00Z", "status": "closed", "closes_at": "2026-12-27T04:45:00Z" },
+  { "name": "closed by hand", "mark": { "state": "closed", "at": "2026-12-27T04:40:00Z", "minutes": null, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T04:40:00Z", "status": "closed", "closes_at": "2026-12-27T04:40:00Z" },
+  { "name": "a close stamped a little ahead of the server's clock", "mark": { "state": "closed", "at": "2026-12-27T04:42:00Z", "minutes": null, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T04:40:00Z", "status": "closed", "closes_at": "2026-12-27T04:42:00Z" },
+  { "name": "closed last night, open at the next business day", "mark": { "state": "closed", "at": "2026-12-27T04:40:00Z", "minutes": null, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T11:00:00Z", "status": "open", "closes_at": null },
+  { "name": "a last call of last night, open at the next business day", "mark": { "state": "last_call", "at": "2026-12-27T04:30:00Z", "minutes": 15, "by": null }, "ends_at": "2026-12-27T11:00:00Z", "now": "2026-12-27T12:00:00Z", "status": "open", "closes_at": null }
+ ],
+ "needs_pin": [
+  { "name": "open: nothing", "status": "open", "stations": ["kitchen"], "needs_pin": false },
+  { "name": "last call: new dishes still go", "status": "last_call", "stations": ["kitchen"], "needs_pin": false },
+  { "name": "closed: a kitchen dish", "status": "closed", "stations": ["kitchen"], "needs_pin": true },
+  { "name": "closed: a bar dish still goes", "status": "closed", "stations": ["bar"], "needs_pin": false },
+  { "name": "closed: an other station counts as kitchen", "status": "closed", "stations": ["other"], "needs_pin": true },
+  { "name": "closed: no known station counts as kitchen", "status": "closed", "stations": ["unknown"], "needs_pin": true },
+  { "name": "closed: a bar dish with a kitchen part", "status": "closed", "stations": ["bar", "kitchen"], "needs_pin": true },
+  { "name": "closed: a bar dish whose parts go to the bar", "status": "closed", "stations": ["bar", "bar"], "needs_pin": false }
+ ],
+ "proofs": {
+  "about": "A manager's PIN proof of a kitchen change (`tamal_contracts.pin.kitchen_authorization_message`): `message` is the UTF-8 (ASCII) text signed, lines joined by a line feed; `proof` is base64 of HMAC-SHA-256(`proof_key`, message). `minutes` is null for a close or a reopening (the message says 0).",
+  "proof_key": "fDV7KX+VJWLF1nuTIZWjFRG4ZKUoWefIoIr/A/4Ia6k=",
+  "staff_id": "00000000-0000-0000-0000-00000000000d",
+  "device_id": "00000000-0000-0000-0000-000000000014",
+  "location_id": "00000000-0000-0000-0000-000000000001",
+  "at": "2026-12-27T04:30:00.123Z",
+  "cases": [
+   { "state": "last_call", "minutes": 15, "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_state\n00000000-0000-0000-0000-000000000001\n1798345800123\nlast_call\n15", "proof": "xk3KC3esdfcqiYbxa81x+RaRz2WvHl+lZfc/GGPZX3w=" },
+   { "state": "closed", "minutes": null, "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_state\n00000000-0000-0000-0000-000000000001\n1798345800123\nclosed\n0", "proof": "DqDVXKgIgXRzBNpHLuAJ9HSqYNn5kGGy6UxlbHMX9Fg=" },
+   { "state": "open", "minutes": null, "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_state\n00000000-0000-0000-0000-000000000001\n1798345800123\nopen\n0", "proof": "tNtdeqjMBZKUSwixCRvAKquR/LirhqP+u1T0h2J+/N8=" },
+   { "state": "last_call", "minutes": 30, "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-00000000000d\n00000000-0000-0000-0000-000000000014\nkitchen_state\n00000000-0000-0000-0000-000000000001\n1798345800123\nlast_call\n30", "proof": "Cl8R47ATqi7oCKf/KsTINgM3kiyYqNPD0Pi9P8EOWe8=" }
+  ]
+ }
+}

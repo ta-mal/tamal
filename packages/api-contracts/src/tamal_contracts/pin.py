@@ -146,6 +146,10 @@ def authorization_message(
         raise ValueError(
             "a recount proof signs its count and reason: use recount_authorization_message"
         )
+    if subject == KITCHEN_SUBJECT:
+        raise ValueError(
+            "a kitchen proof signs its state and minutes: use kitchen_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -376,6 +380,43 @@ def recount_authorization_message(
         by,
         counted_cash,
         b64(_LONE_SURROGATE.sub("�", reason).encode("utf-8")),
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+KITCHEN_SUBJECT = "kitchen_state"
+_KITCHEN_STATES = ("open", "last_call", "closed")
+
+
+def kitchen_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    location_id: UUID,
+    at: dt.datetime,
+    *,
+    state: str,
+    minutes: int | None,
+) -> bytes:
+    """#1837 (proposed, v0.195.0, "ultima-llamada"): what the proof of a manager's change of the
+    kitchen of a location signs: this person set the kitchen of this location to `state`
+    (`open`, `last_call` or `closed`) with these `minutes` (a last call's; 0 for another state),
+    on this device, at `changed_at`. So a proof of a last call never passes for a close or a
+    reopening, nor for a last call of other minutes, another location or another instant."""
+    if state not in _KITCHEN_STATES:
+        raise ValueError("a kitchen state is open, last_call or closed")
+    if (state == "last_call") != (minutes is not None):
+        raise ValueError("minutes go with last_call, and only with it")
+    if minutes is not None and (type(minutes) is not int or not 1 <= minutes <= 120):
+        raise ValueError("a last call's minutes are a whole number from 1 to 120")
+    parts = (
+        "tamal/pin-authorization/v1",
+        staff_id,
+        device_id,
+        KITCHEN_SUBJECT,
+        location_id,
+        instant_ms(at),
+        state,
+        0 if minutes is None else minutes,
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

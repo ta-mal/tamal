@@ -73,6 +73,8 @@ STICKY = frozenset(
         SyncFlag.tip_paid_self,
         # #1626: a line reached the kitchen while its dish was agotado, as the server learned it.
         SyncFlag.sold_out_sent,
+        # #1837: a kitchen dish reached the kitchen while it was closed, as the server learned it.
+        SyncFlag.kitchen_closed_sent,
     }
 )
 
@@ -88,6 +90,8 @@ SELLING_EVENTS = frozenset(
         OrderEventKind.line_remade,
         OrderEventKind.table_changed,
         OrderEventKind.kitchen_fired,
+        # #1837 (proposed): "Enviar" past a closed kitchen; its manager is `event_proofs`'s.
+        OrderEventKind.kitchen_closed_allowed,
     }
 )
 

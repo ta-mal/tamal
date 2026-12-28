@@ -30,6 +30,7 @@ from pydantic_core import to_jsonable_python
 from tamal_contracts.catalog import Area, MenuCategory, MenuItem, ModifierGroup, Station, Table
 from tamal_contracts.common import Model, Pct, Rate
 from tamal_contracts.identity import Location, PosStaff, ReasonOption, TenantRef
+from tamal_contracts.kitchen import KitchenStatus
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
 
 Cursor = str  # opaque: only ever echo back what the server gave you
@@ -241,6 +242,11 @@ class PosSnapshot(Model):
         "v0.23 (#410), when no shift of the register was open as the payment was taken, the "
         "drawer is the first one opened after it.",
     )
+    kitchen: KitchenStatus | None = Field(
+        default=None,
+        description='Since v0.195.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that '
+        "stands at the location (last call, closed or open). Null from an older server: open.",
+    )
 
 
 class Changes[T](Model):
@@ -266,6 +272,12 @@ class PullChanges(Model):
     orders: list[Order] = Field(default=[], description="Whole merged documents, open or not.")
     shifts: list[Shift] = []
     cash_movements: list[CashMovement] = []
+    kitchen: KitchenStatus | None = Field(
+        default=None,
+        description='Since v0.195.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that '
+        "stands at the location (last call, closed or open), on every page of every pull, "
+        "whether it changed or not. Null from an older server: open.",
+    )
 
 
 class PullResponse(Model):

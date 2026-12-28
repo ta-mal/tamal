@@ -16,6 +16,7 @@ from typing import Final, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from tamal_contracts.catalog import StationKind
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 
@@ -139,6 +140,15 @@ class PushContext:
     """#1728 (proposed): of the dishes in `sold_out`, those whose mark "Por hoy" ends by itself,
     with the instant (the start of the next business day): a dish sent from then on was for sale
     again. None, or a dish not in it: the mark holds until someone puts it back."""
+
+    kitchen_closed: bool = False
+    """#1837 (proposed): the location's kitchen reads closed by the server's clock as the push
+    arrives (`kitchen.kitchen_status` at `received_at`). False: `kitchen_closed_sent` is never
+    raised."""
+
+    station_kinds: Mapping[UUID, StationKind] = field(default_factory=dict)
+    """#1837 (proposed): the kind of each station of the location, by id, for which dishes a
+    closed kitchen still takes (a bar's). A station not in it counts as a kitchen."""
 
     remake_cost_on: Callable[[UUID, dt.date], int | None] | None = None
     """#1597 (proposed): a dish's recipe cost per portion (per kilo when sold by weight) at the

@@ -137,6 +137,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "cash_movements": STATE.snapshot_cash(left, [*open_orders, *shift_orders]),
             "payment_shifts": STATE.payment_shifts(now),
             "left_shifts": left,
+            "kitchen": STATE.kitchen.status(caller.scope),  # #1837
         }
     )
 
@@ -165,7 +166,8 @@ def pull_pos_changes(
         cursor=page.cursor,
         has_more=page.has_more,
         reset_required=page.reset_required,
-        changes=page.changes,
+        # #1837: the kitchen mark that stands, on every page whether it changed or not
+        changes=page.changes.model_copy(update={"kitchen": STATE.kitchen.status(caller.scope)}),
         server_time=_now(),
     )
 
@@ -253,7 +255,14 @@ def push_pos_changes(
                 "a push without a token may only name a demo device",
                 "Hay que entrar de nuevo.",
             )
-        results = STATE.push(body, received_at=now, device_id=body.device_id, proof_keys=UNCHECKED)
+        # #1837: with the request's scope, whose kitchen (closed or not) the push meets
+        results = STATE.push(
+            body,
+            received_at=now,
+            device_id=body.device_id,
+            proof_keys=UNCHECKED,
+            scope=caller.scope,
+        )
     answer = PushResponse(results=results, server_time=now)
     if idempotency_key is not None:
         _PUSHED[(caller.device.id, idempotency_key)] = (documents, answer)

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.190.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.195.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -344,7 +344,8 @@ export type SyncFlag =
   | 'tip_amount_mismatch'
   | 'tip_paid_self'
   | 'hand_over_unverified'
-  | 'sold_out_sent';
+  | 'sold_out_sent'
+  | 'kitchen_closed_sent';
 export type CashMovementKind =
   'cash_in' | 'cash_out' | 'withdrawal' | 'correction' | 'write_off' | 'tip_payout';
 /**
@@ -1871,6 +1872,81 @@ export interface ItemAvailabilityRequest {
 }
 
 /**
+ * What the kitchen takes. `open`: every dish. `last_call`: still every dish, until
+ * `closes_at`. `closed`: a dish for a kitchen station needs a manager's PIN; a bar's goes.
+ */
+export type KitchenState = 'open' | 'last_call' | 'closed';
+/**
+ * The answer to `PUT /v1/pos/kitchen`: what stands after the request, which may not be what
+ * the request asked for (a change with a later clock already stood).
+ */
+export interface KitchenMarkResult {
+  /** True: this request is the change that stands. False: one with a later `changed_at` stands and this one was kept out; the tablet shows what stands. */
+  applied: boolean;
+  /** Who changed it (the session's person or the manager). */
+  by?: string | null;
+  /** The standing mark's own clock; null when there is none. */
+  changed_at?: string | null;
+  /** When the kitchen closes: `changed_at` plus `minutes` for a last call, `changed_at` for a close, null when open. What the bar shows ("cocina cierra 22:45", "Cocina cerrada desde las 22:45"). */
+  closes_at?: string | null;
+  /** When the mark ends by itself, decided by the server: the start of the location's next business day after `changed_at` (its `business_day_cutoff` in its time zone). Null when open. */
+  ends_at?: string | null;
+  /** The last call's minutes; null for another state. */
+  minutes?: number | null;
+  /** The server's clock when it answered, to read the answer at. */
+  server_time: string;
+  /** The standing mark's state. `open` with no `changed_at`: nobody ever changed it. A `last_call` whose `closes_at` has passed reads closed; any mark whose `ends_at` has passed reads open. */
+  state: KitchenState;
+}
+
+/**
+ * A change of the kitchen of the device's location, said by one of two ways, never both
+ * (the same as a dish's sold-out mark, section 5.11):
+ *
+ * - `pin_session`, the PIN session of the person at the screen, who holds `pos.sold_out` (the
+ *   kitchen role, and owner, admin and manager). Its proof must check with this device's keys,
+ *   it must name this device, `changed_at` must be at or after its `started_at` and within its
+ *   12 hours, and the server's clock as it arrives must still be within them (plus the clock
+ *   skew tolerance). Else `403`;
+ * - a manager's PIN typed on the tablet: `authorization_proof` signs
+ *   `tamal_contracts.pin.kitchen_authorization_message(authorized_by, device, location,
+ *   changed_at, state, minutes)`. The person needs `pos.sold_out` at the device's location.
+ */
+export interface KitchenStateRequest {
+  authorization_proof?: string | null;
+  /** The manager who typed their PIN; with `authorization_proof`. */
+  authorized_by?: string | null;
+  /** When it was tapped, by the device's estimate of the server's clock: the fact's own clock. The change with the latest one stands. An instant ahead of the server's clock by more than 5 minutes is refused (`422`), never moved. */
+  changed_at: string;
+  /** Only with `last_call`: how many minutes until the kitchen closes by itself, counted from `changed_at` (1 to 120). Left out: 15. Never sent with another state. */
+  minutes?: number | null;
+  /** The PIN session of the person who changes it, in place of a manager's `authorized_by` and proof. Its `flags` are ignored. */
+  pin_session?: PinSession | null;
+  /** `last_call` ("Última llamada"), `closed` ("Cerrar cocina") or `open` ("Reabrir cocina"). */
+  state: KitchenState;
+}
+
+/**
+ * The kitchen mark that stands at a location, as the server holds it. What holds at an
+ * instant is worked out from it (`tamal_pos_core.kitchen.kitchen_status`): the server with its
+ * own clock, a tablet with its estimate of the server's clock (the pull's `server_time`).
+ */
+export interface KitchenStatus {
+  /** Who changed it (the session's person or the manager). */
+  by?: string | null;
+  /** The standing mark's own clock; null when there is none. */
+  changed_at?: string | null;
+  /** When the kitchen closes: `changed_at` plus `minutes` for a last call, `changed_at` for a close, null when open. What the bar shows ("cocina cierra 22:45", "Cocina cerrada desde las 22:45"). */
+  closes_at?: string | null;
+  /** When the mark ends by itself, decided by the server: the start of the location's next business day after `changed_at` (its `business_day_cutoff` in its time zone). Null when open. */
+  ends_at?: string | null;
+  /** The last call's minutes; null for another state. */
+  minutes?: number | null;
+  /** The standing mark's state. `open` with no `changed_at`: nobody ever changed it. A `last_call` whose `closes_at` has passed reads closed; any mark whose `ends_at` has passed reads open. */
+  state: KitchenState;
+}
+
+/**
  * Since v0.109.0 (#1547, proposed): the guest who eats this dish has an allergy, marked with
  * the note sheet's "Alergia" chips. Part of what the line is: set once with the line and fixed
  * like its note (a dish nobody sent yet is changed by a line that replaces it; a sent one is
@@ -2415,7 +2491,8 @@ export type OrderEventKind =
   | 'line_remade'
   | 'kitchen_recalled'
   | 'dish_refunded'
-  | 'kitchen_fired';
+  | 'kitchen_fired'
+  | 'kitchen_closed_allowed';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -3485,6 +3562,8 @@ export interface PosSnapshot {
   /** Where the snapshot stands in the location's sequence of changes: the first pull starts here and misses nothing. */
   cursor: string;
   generated_at: string;
+  /** Since v0.195.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that stands at the location (last call, closed or open). Null from an older server: open. */
+  kitchen?: KitchenStatus | null;
   /** Since v0.94.0 (#1487, proposed): the location's closed shifts, closed at most `LEFT_SHIFTS_DAYS` days before the server's clock, whose close left a waiter's cash with her (`ShiftClose.hand_ins_left`); since v0.95.0 (#1496) also an older one whose left cash is not all received yet (an amount in `hand_ins_left` above what the receipts of the location that name it received, their corrections applied; at most `LEFT_SHIFTS_OWED_MAX` of those, the latest closed first). With the receipts that name them (in `cash_movements`) a device shows what is still to receive: the next cashier's Caja and the waiter's "Mi turno". A device keeps a closed shift as long (it prunes one closed longer ago whose cash was all received, and keeps the receipts of one it keeps), so a snapshot and the pulls hold the same. */
   left_shifts?: Shift[];
   location: Location;
@@ -3517,6 +3596,8 @@ export interface ProductionCreate {
 export interface PullChanges {
   areas?: ChangesArea;
   cash_movements?: CashMovement[];
+  /** Since v0.195.0 (#1837, proposed, "ultima-llamada"): the kitchen mark that stands at the location (last call, closed or open), on every page of every pull, whether it changed or not. Null from an older server: open. */
+  kitchen?: KitchenStatus | null;
   /** The location, whole, when its name, time zone, day cutoff, receipt header, address or closed weekdays changed (since v0.19 a device counts a register's next drawer with `closed_weekdays`, #410). */
   location?: Location | null;
   menu_categories?: ChangesMenuCategory;

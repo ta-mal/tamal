@@ -90,6 +90,7 @@ from tamal_pos_core.identity import (
     signed_times,
     void_act,
 )
+from tamal_pos_core.kitchen import allowed_lines, kitchen_closed_sent
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
@@ -780,6 +781,16 @@ def merge_order(
         stored, rung, ctx.sold_out, ctx.sold_out_ends or {}
     ):
         flags.add(SyncFlag.sold_out_sent)
+    # #1837 (proposed): a kitchen dish sent while the kitchen is closed by the server's clock,
+    # with no counted manager's allowance; a join's copies are checked on their own order.
+    if kitchen_closed_sent(
+        stored,
+        rung,
+        closed=ctx.kitchen_closed,
+        station_kinds=ctx.station_kinds,
+        allowed=allowed_lines(merged),
+    ):
+        flags.add(SyncFlag.kitchen_closed_sent)
     # A reopening nobody is named for stays held through the sticky `identity_unverified` (where
     # proofs are checked); `permission_missing` alone clears once later events cover the count
     # (#837).
