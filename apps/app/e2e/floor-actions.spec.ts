@@ -353,7 +353,7 @@ test.describe('table actions from Mesas: the other ways in (#1242)', () => {
     await join.getByRole('button', { name: new RegExp(`Mesa ${first}`) }).click();
     await join.getByRole('button', { name: `Unir con Mesa ${first}` }).click();
     await expect(join).toHaveCount(0);
-    await expect(tile(page, second)).toContainText('Libre');
+    await expect(tile(page, second)).toContainText(`Unida a Mesa ${first}`);
     await expect(tile(page, first)).toContainText('$80.00');
   });
 });
