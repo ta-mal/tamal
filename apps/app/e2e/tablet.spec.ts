@@ -317,15 +317,19 @@ test.describe('the PIN (contract 5.7)', () => {
   test('a tablet 6 minutes behind, past the first-token window, keeps selling (#1798)', async ({
     page,
   }) => {
+    let pulls = 0;
+    page.on('response', (r) => {
+      if (new URL(r.url()).pathname === '/v1/pos/sync/pull' && r.ok()) pulls += 1;
+    });
     await pairByLink(page);
     // The tablet's clock runs 6 minutes behind: to the server every PIN session it stamps is
     // older than the 5 minutes a first token is given in, so typing the PIN again never helps
-    // (the tablet's line is 4.5 minutes, `CLOCK_RIGHT_MS`).
-    // The tablet measured the gap (the first pull answer) and says so instead of locking.
+    // (the tablet's line is 4.5 minutes, `CLOCK_RIGHT_MS`). The tablet measured the gap (the
+    // pull answers) and says so instead of locking. No reload: right after one the sync may
+    // restart and drop its first answers, and a clock not measured yet asks for the PIN.
     await page.clock.setSystemTime(Date.now() - 6 * 60_000);
-    await page.reload();
-    // a pull answer of the reloaded page (one of the page before would measure nothing here)
-    await page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/pos/sync/pull' && r.ok());
+    const from = pulls;
+    await expect.poll(() => pulls - from, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
     const refused = page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/v1/pos/sessions' && r.status() === 401,
     );
