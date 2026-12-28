@@ -2,8 +2,8 @@
 -- table. Only who may reopen (`pos.reopen`: owner, admin, manager, by account or PIN session) reads
 -- the requests of a location; waiter, cashier, kitchen and support read none; another location's
 -- and another tenant's are not read. `anon` and `authenticated` write nothing and run neither
--- function (only the backend, `service_role`, does). A request is added once (the first write wins), marked done once, and the audit row
--- of "done" carries no RFC and no email.
+-- function (only the backend, `service_role`, does). A request is added once (the first write
+-- wins), marked done once, and the audit row of "done" carries no RFC and no email.
 begin;
 select * from no_plan();
 

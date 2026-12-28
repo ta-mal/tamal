@@ -122,8 +122,10 @@ export async function facturaAsked(
 export type FacturaCall = (id: string, body: FacturaRequestIn) => Promise<FacturaRequestAck>;
 
 /**
- * A 4xx about this very request is final; a 401 (the token), 404 (the route is not deployed yet:
- * the PUT never answers 404 otherwise), 408 and 429 pass, so it waits.
+ * A 4xx about this very request is final; a 401 (the token), 404, 408 and 429 pass, so it waits.
+ * The PUT never answers 404 for a request: an id the server holds for another place is a 200
+ * `unchanged`. A 404 (`not_found`) therefore means the route is not deployed yet, and the request
+ * waits for it.
  */
 function refusal(error: unknown): boolean {
   return (

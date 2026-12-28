@@ -20,7 +20,9 @@
 --    still works there and holds `pos.reopen`. Done once; an audit row with no personal data.
 --
 -- The RFC, email, name, postal code and regime are personal data: the audit row carries none of
--- them, and nothing here raises an exception that names one.
+-- them, and nothing here raises an exception that names one. A CHECK violation would write the
+-- failing row (with the RFC) into Postgres' own server log; the contract's lengths match the
+-- table's, so only a bug reaches it.
 
 create table public.pos_factura_request (
   id uuid primary key,

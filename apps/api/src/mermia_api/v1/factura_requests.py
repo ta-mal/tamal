@@ -145,8 +145,11 @@ def put_factura_request(
             ).fetchone()
     except psycopg.errors.NoDataFound:  # the device was un-paired since its token was read
         raise device_revoked() from None
-    except psycopg.errors.UniqueViolation:  # the id is another place's: nothing of it is said
-        raise not_found("factura request") from None
+    except psycopg.errors.UniqueViolation:
+        # The id is held for another place. The server has it, so this is `unchanged` (a 404 would
+        # be permanent and keep the tablet's queue stuck); nothing of that row is read or said.
+        log.info("factura: device %s: id already held", device.id)
+        return FacturaRequestAck(id=id, outcome="unchanged", flags=[])
     except BUSY as exc:
         log.warning("factura: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
@@ -264,19 +267,15 @@ def list_factura_requests(
     """Oldest `requested_at` first, in pages. Anyone without `pos.reopen` is `403`."""
     s.require(P.pos_reopen)
     at, key = _after(cursor)
+    # two fixed texts, so each can use its partial index under a generic plan
+    which = "f.done_at is null" if status is FacturaStatus.pending else "f.done_at is not null"
     rows = s.conn.execute(
         f"""select {_COLUMNS} from public.pos_factura_request f
             where (%(loc)s::uuid is null or f.location_id = %(loc)s)
-              and (f.done_at is null) = (%(status)s = 'pending')
+              and {which}
               and (f.requested_at, f.id) > (%(at)s, %(key)s)
             order by f.requested_at, f.id limit %(limit)s""",
-        {
-            "loc": location_id,
-            "status": status.value,
-            "at": at,
-            "key": key,
-            "limit": limit + 1,
-        },
+        {"loc": location_id, "at": at, "key": key, "limit": limit + 1},
     ).fetchall()
     items = _backend_load(s, rows)
     more = len(items) > limit
@@ -353,7 +352,6 @@ device_router.add_api_route(
     operation_id="put_factura_request",
     summary="A tablet saves a guest's request for a factura",
     responses={
-        404: {"model": ErrorResponse, "description": "`not_found`: the id is another place's."},
         422: {"model": ErrorResponse, "description": "`validation_error`: a length is over."},
         429: {"model": ErrorResponse, "description": "`rate_limited`: wait `Retry-After`."},
         503: {"model": ErrorResponse, "description": "Nothing changed: retry after `Retry-After`."},

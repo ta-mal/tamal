@@ -187,6 +187,24 @@ def test_the_location_is_the_devices_own_whatever_the_body_says(pins: Pins) -> N
     assert held is not None and held[2] == pins.rig.there
 
 
+def test_an_id_held_for_another_place_is_unchanged_with_no_flags_and_nothing_of_it(
+    pins: Pins, caplog: pytest.LogCaptureFixture
+) -> None:
+    other = pins.rig.device(pins.rig.there)
+    token = give_token(pins.rig, other)
+    id = uuid4()
+    theirs = put(pins, id, body(uuid4(), pins.manager), token)  # unknown order: flagged
+    assert theirs.status_code == 200 and theirs.json()["flags"] == ["order_unknown"]
+    with caplog.at_level(logging.DEBUG):
+        mine = put(pins, id, body(uuid4(), pins.manager, rfc="OTRO900101AB1"))
+    assert mine.status_code == 200, mine.text
+    ack = FacturaRequestAck.model_validate(mine.json())
+    assert (ack.id, ack.outcome, ack.flags) == (id, "unchanged", [])
+    held = row(pins, id)
+    assert held is not None and held[0] == RFC and held[2] == pins.rig.there  # untouched
+    assert "OTRO900101AB1" not in caplog.text and str(pins.rig.there) not in caplog.text
+
+
 def test_a_token_that_is_not_a_tablets_is_refused(pins: Pins) -> None:
     order, _ = an_order(pins)
     answer = put(pins, uuid4(), body(order, pins.manager), "tamal_device_" + "x" * 43)

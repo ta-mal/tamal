@@ -131,7 +131,9 @@ def put_factura_request(
 ) -> FacturaRequestAck:
     held = _REQUESTS.get(id)
     if held is not None:
-        return FacturaRequestAck(id=id, outcome="unchanged", flags=held.acked)
+        # an id held for another location: the server has it, and says nothing of that row
+        mine = held.row.location_id == caller.device.location_id
+        return FacturaRequestAck(id=id, outcome="unchanged", flags=held.acked if mine else [])
     found = STATE.orders.get(body.order_id)
     known = found is not None and found[1].location_id == caller.device.location_id
     acked = _flags(body, known)
@@ -222,6 +224,12 @@ def _who_marks(session: PinSession, caller: Caller, request: Request) -> str:
         raise forbidden()
     may = STATE.roster.permissions(scope).get(session.staff_id)
     if may is None or P.pos_reopen not in may:
+        raise forbidden()
+    works_here = any(
+        r.id == session.staff_id and r.is_active and caller.device.location_id in r.location_ids
+        for r in STATE.roster.rows(scope)
+    )
+    if not works_here:  # the database also asks that the person works at the device's location
         raise forbidden()
     return STATE.roster.people(scope)[session.staff_id][0]
 

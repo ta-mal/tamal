@@ -33,11 +33,11 @@ def _pin_token(who: UUID) -> str:
     return _session(who)[2]
 
 
-def _session(who: UUID) -> tuple[dict[str, str], p.PinSession, str]:
-    """A tablet of its own, the person's PIN session on it: the device's headers, the session
-    and its token."""
+def _session(who: UUID, location: str = LOC) -> tuple[dict[str, str], p.PinSession, str]:
+    """A tablet of its own (at `location`), the person's PIN session on it: the device's headers,
+    the session and its token."""
     made = client.post(
-        "/v1/devices/pairing-codes", json={"location_id": LOC, "device_name": "Caja"}
+        "/v1/devices/pairing-codes", json={"location_id": location, "device_name": "Caja"}
     )
     assert made.status_code == 201, made.text
     paired = client.post(
@@ -54,7 +54,7 @@ def _session(who: UUID) -> tuple[dict[str, str], p.PinSession, str]:
     pairing = PairResponse.model_validate(paired.json())
     device = _bearer(pairing.device_token)
     snap = PosSnapshot.model_validate(
-        client.get("/v1/pos/snapshot", params={"location_id": LOC}, headers=device).json()
+        client.get("/v1/pos/snapshot", params={"location_id": location}, headers=device).json()
     )
     verifier = next(s.pin for s in snap.staff if s.id == who)
     assert verifier is not None
@@ -193,6 +193,38 @@ def test_a_session_of_another_device_or_with_a_bad_proof_may_not_mark_done() -> 
     other_device, _, _ = _session(demo.MARISOL)
     assert _done(rid, other_device, forged).status_code == 403
     assert any(x.id == rid for x in _pending())
+
+
+def test_an_id_held_at_another_location_is_unchanged_and_says_nothing_of_it() -> None:
+    from tamal_mock_api import routes_factura as rf
+
+    rid = uuid4()
+    _put(rid, _body())
+    mine = next(s.row for s in rf._REQUESTS.values() if s.row.id == rid)
+    elsewhere = uuid4()
+    other = mine.model_copy(update={"id": elsewhere, "location_id": uuid4()})
+    flagged = [FacturaFlag.rfc_invalid, FacturaFlag.order_unknown]
+    rf._REQUESTS[elsewhere] = rf._Stored(other, flagged)
+    try:
+        answer = _put(elsewhere, _body())
+    finally:
+        del rf._REQUESTS[elsewhere]
+    assert answer.status_code == 200, answer.text
+    ack = FacturaRequestAck.model_validate(answer.json())
+    assert (ack.outcome, ack.flags) == ("unchanged", [])
+
+
+def test_a_person_who_does_not_work_at_the_tablets_location_may_not_mark_done() -> None:
+    """Marisol works at the demo location only: on a tablet of another one she is a 403."""
+    elsewhere = str(uuid4())
+    device, session, _ = _session(demo.MARISOL, elsewhere)
+    rid = uuid4()
+    assert (
+        client.put(f"/v1/pos/factura-requests/{rid}", json=_body(), headers=device).status_code
+        == 200
+    )
+    done = _done(rid, device, session)
+    assert done.status_code == 403, done.text
 
 
 def test_a_managers_pin_session_and_the_owner_read_the_list() -> None:
