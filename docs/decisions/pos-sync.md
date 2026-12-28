@@ -4212,3 +4212,13 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Not changed: the corte's and the stock's remakes (#1771, `app.deplete_sales`), and #1682 ("ya la empecé").
 - HEADS-UP: no contract change, no migration, minimum app unchanged (0.29.0 on main): an older tablet keeps the old tile until updated.
 - Links: issue #1605, #1597, #1673, #1685, #1712, #1714, #1725, PR #1771; `apps/app/src/modules/pos/floor/kitchenWait.ts` (`remadeDishes`), `apps/app/src/local/remakeReplaces.ts` (`servedRemakeIds`); tests `apps/app/src/modules/pos/floor/kitchenWait.remake.test.ts`, `apps/app/e2e/rehacer-en-cocina.spec.ts`.
+
+### 2026-12-27 · Row-level security keeps an open shift's money for who may reopen (#1753, proposed, follows "fondo-solo-reabre")
+
+- Status: proposed, follows "fondo-solo-reabre" (#1743), which is itself proposed. Picked by the supervisor's brief; nobody decided it.
+- Recorded by: the TM-1753 PR, author Guillermo's build lane.
+- Context: #1743's entry kept the `pos_shift` policy unchanged because only the API sets a person's claims and it reads shifts as the backend. Its security review filed #1753: a session holding `reports.read` without `pos.reopen` (support) still passed the policies of `pos_shift` and `pos_cash_movement` for an open shift, so a claim issued any other way would read the float.
+- DECISION (proposed): migration `20261227220000_pos_open_shift_reopen_only.sql`. An open `pos_shift` row also asks for `pos.reopen`; a `pos_cash_movement` row also asks for it unless the shift it names is a counted shift of its tenant and location; an `audit_log` row of a shift or a cash movement (a pushed shift's whole document, a movement's amount, a cleared conflict's floats) also asks for it until that shift is counted (found by the round-1 reviews). The rule follows `reports.read` in the same policy (as the alert's `costing.read`), so the table comments and the catalog test's permission stay. Counted shifts read as before. This replaces #1743's "its policy is unchanged".
+- Not affected: the device snapshot and pull and every API read of shifts run as the backend, which row-level security does not filter; the paired tablet keeps the open shift by design (#1666).
+- HEADS-UP: no contract change (no route or field changes), migration `20261227220000_pos_open_shift_reopen_only.sql` (after main's `20261227200000` (#1772) and open PR #1783's `20261227210000`), minimum app unchanged (0.27.0).
+- Links: issue #1753, #1743 (PR #1749); `docs/tamal/02-data-model.md` §3.4; tests `supabase/tests/99_pos_open_shift_float_rls.test.sql`, `supabase/tests/21_pos_access.test.sql`.
