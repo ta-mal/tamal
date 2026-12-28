@@ -35,6 +35,7 @@ export function ClosedAccount({
   onRemake,
   onRefund,
   onReopen,
+  onSame,
 }: {
   order: Order;
   names: Readonly<Record<string, string>>;
@@ -44,6 +45,8 @@ export function ClosedAccount({
   /** #1679: "Devolver un platillo" (a manager's PIN asks for itself). Left out: no button. */
   onRefund?: (() => void) | undefined;
   onReopen: () => void;
+  /** TM-1844: "Pedir lo mismo" (a person who may sell; no PIN, it only starts a draft). */
+  onSame?: (() => void) | undefined;
 }) {
   const T = S.pos.reopen;
   // The 10-second "Deshacer cobro" of this very account stays, as a button beside "Reabrir
@@ -204,6 +207,16 @@ export function ClosedAccount({
               // The account is open again: the order screen replaces this one.
             }}
           />
+        )}
+        {onSame !== undefined && pos !== null && hasPermission(pos.permissions, 'pos.sell') && (
+          <button
+            type="button"
+            className="btn btn-primary btn-pos"
+            data-testid="order-same-button"
+            onClick={onSame}
+          >
+            {S.pos.same.button}
+          </button>
         )}
         {mayReprint && (
           <button

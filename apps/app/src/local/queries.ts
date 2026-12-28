@@ -167,20 +167,28 @@ async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
 }
 
 /** The stations of this location in their order: where the kitchen's tickets go. */
-/** How far back the floor lists closed checks to reopen: a shift's worth, not the whole day. */
-export const CLOSED_CHECKS_HOURS = 12;
+/**
+ * How far back the floor lists closed checks (TM-1844, was 12 hours with #727): a week, so a
+ * regular's last order is found. The tablet keeps that many business days (`apply.ts`).
+ */
+export const CLOSED_CHECKS_DAYS = 7;
+
+/** The most closed checks the list holds: a week of a busy room, never an unbounded read. */
+const CLOSED_CHECKS_CAP = 1000;
 
 /**
- * The closed checks of this location that closed within the last 12 hours (before `nowMs`),
- * newest first, at most 30 (#727). A check reopened is open again, so it is not here.
+ * The closed checks of this location that closed within the last 7 days (before `nowMs`),
+ * newest first (#727, TM-1844). A check reopened is open again, so it is not here.
  */
 export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const since = nowMs - CLOSED_CHECKS_DAYS * 24 * 3600_000;
   const rows = await db.query(
     `SELECT doc FROM pos_order WHERE status = 'closed'
         AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
-      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT 30`,
+        AND julianday(json_extract(doc, '$.closed_at')) >= julianday(?)
+      ORDER BY json_extract(doc, '$.closed_at') DESC, id LIMIT ${String(CLOSED_CHECKS_CAP)}`,
+    [new Date(since).toISOString()],
   );
-  const since = nowMs - CLOSED_CHECKS_HOURS * 3600_000;
   return rows
     .map((row) => JSON.parse(String(row.doc)) as Order)
     .filter((order) => Date.parse(order.closed_at ?? '') >= since);

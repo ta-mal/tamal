@@ -1,7 +1,9 @@
 import { hasPermission, type Order } from '@tamal/api-client';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { searchClosedChecks } from '../../../local/closedSearch';
 import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
 import { printerCutOff } from '../printCutOff';
@@ -10,12 +12,35 @@ import { messageOf, type OrderTarget, printFailureText } from '../useOrderAction
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
+/** "Cerrada a las 11:14" for a bill of today; "Cerrada el lun 21 a las 11:14" for an older one. */
+function closedText(iso: string | null | undefined): string {
+  const closed = new Date(iso ?? '');
+  const sameDay = closed.toDateString() === new Date().toDateString();
+  return sameDay
+    ? S.pos.floor.closedAt(timeOf(iso))
+    : S.pos.floor.closedOnDay(
+        closed.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' }),
+        timeOf(iso),
+      );
+}
+
 /**
- * The checks closed in the last 12 hours (#727): where a person finds one to reopen. Tapping
- * one opens its order screen, which says it is closed and offers "Reabrir cuenta".
+ * The checks closed in the last 7 days (#727, TM-1844): where a person finds one to reopen or to
+ * order again. Tapping one opens its order screen, which says it is closed and offers "Pedir lo
+ * mismo" and "Reabrir cuenta".
  */
-export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
-  const checks: Order[] = useClosedChecks();
+export function ClosedChecks({
+  onOrder,
+  names = {},
+}: {
+  onOrder: (target: OrderTarget) => void;
+  /** Staff names by id: the waiter a search by name looks for. */
+  names?: Readonly<Record<string, string>>;
+}) {
+  const all: Order[] = useClosedChecks();
+  // TM-1844: a week of bills, found by table, waiter or total.
+  const [query, setQuery] = useState('');
+  const checks = useMemo(() => searchClosedChecks(all, query, names), [all, query, names]);
   const heading = useId();
   const commands = useOrderCommands();
   const pos = usePosContext();
@@ -53,8 +78,41 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
         <h3 id={heading}>{S.pos.floor.closedChecks}</h3>
         <span>{S.pos.floor.closedChecksHint}</span>
       </div>
+      {all.length > 0 && (
+        <div className="pos-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            value={query}
+            data-testid="closed-search"
+            placeholder={S.pos.floor.closedChecksSearch}
+            aria-label={S.pos.floor.closedChecksSearch}
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+          />
+          {query !== '' && (
+            <button
+              type="button"
+              className="pos-search-clear"
+              onClick={() => {
+                setQuery('');
+              }}
+            >
+              <Icon name="close" />
+              <span className="pos-sr">{S.pos.menu.clearSearch}</span>
+            </button>
+          )}
+        </div>
+      )}
       {checks.length === 0 ? (
-        <p className="pos-detail-empty">{S.pos.floor.closedChecksEmpty}</p>
+        <p className="pos-detail-empty">
+          {all.length === 0 ? S.pos.floor.closedChecksEmpty : S.pos.floor.closedChecksNoMatch}
+        </p>
       ) : (
         <>
           {note !== null && (
@@ -85,7 +143,7 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
                     <b>
                       {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
                     </b>
-                    <small>{S.pos.floor.closedAt(timeOf(order.closed_at))}</small>
+                    <small>{closedText(order.closed_at)}</small>
                   </span>
                   <span className="pos-card-end">
                     <span className="pos-card-amount">{formatCentavos(order.totals.total)}</span>

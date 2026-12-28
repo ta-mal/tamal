@@ -288,10 +288,15 @@ where m.tenant_id = %(tenant)s and m.location_id = %(location)s and m.kind = 'ti
     where p.tenant_id = %(tenant)s and p.location_id = %(location)s
       and p.order_id = any(%(orders)s))
 order by m.id"""
+# TM-1844 (proposed): and the 6 business days before it, so the tablet's "Cuentas cerradas" finds a
+# regular's last order for a week (`tamal_pos_core.orders_of_recent_days`). The same orders every
+# device of the location already reads today; only the days grow. A device reads them as it reads
+# the day's: by its token, for its own location (`location` is the token's).
 _DAY_ORDERS = """
 select o.id from public.pos_order o
 where o.tenant_id = %(tenant)s and o.location_id = %(location)s and o.status <> 'open'
-  and o.business_date = app.business_today(%(location)s)
+  and o.business_date between app.business_today(%(location)s) - 6
+    and app.business_today(%(location)s)
 order by o.id"""
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint

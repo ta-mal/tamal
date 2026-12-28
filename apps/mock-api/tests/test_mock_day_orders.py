@@ -42,7 +42,10 @@ def test_the_snapshot_carries_the_days_orders_of_a_closed_shift() -> None:
         return order
 
     mine, yesterday = sold(today), sold(today - dt.timedelta(days=1))
+    # TM-1844: the week's closed bills travel too: today and the 6 business days before
+    week = sold(today - dt.timedelta(days=6))
+    older = sold(today - dt.timedelta(days=7))
     sent = {o.id for o in state.shift_orders(NOW)}
-    assert mine.id in sent
-    assert yesterday.id not in sent
+    assert {mine.id, yesterday.id, week.id} <= sent
+    assert older.id not in sent
     assert closed.id in {s.id for s in state.payment_shifts(NOW)}

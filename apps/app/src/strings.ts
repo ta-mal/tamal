@@ -586,9 +586,14 @@ export const S = {
       // DECISION (proposed, 2026-12-14, #727): the closed checks of the last 12 hours, where a
       // manager finds one to reopen.
       closedChecks: 'Cuentas cerradas',
-      closedChecksHint: 'Las últimas 12 horas',
-      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
+      // DECISION (proposed, recommended default, TM-1844, waiter loop r56): the list keeps 7 days
+      // (was 12 hours) and is searched by table, waiter or total.
+      closedChecksHint: 'Los últimos 7 días',
+      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en los últimos 7 días.',
+      closedChecksSearch: 'Buscar por mesa, mesero o total',
+      closedChecksNoMatch: 'Ninguna cuenta coincide con la búsqueda.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      closedOnDay: (day: string, time: string) => `Cerrada el ${day} a las ${time}`,
       // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
       // for people who can take payments. It never opens the cash drawer.
       reprint: 'Reimprimir recibo',
@@ -1797,6 +1802,22 @@ export const S = {
       // a refund that does not fit the bill (over): the server flags it, a manager checks it
       billRefundedReview: 'Devuelto · revisar',
       billNow: 'Total actual',
+    },
+    // DECISION (proposed, recommended default, TM-1844, waiter loop r56): a closed bill has "Pedir
+    // lo mismo": the waiter picks a table and every dish with its extras and notes comes back as
+    // an unsent order at today's prices. Text: "¿En qué mesa?", "Sin mesa (para llevar)",
+    // "Se copiaron 3 platillos. No se copió: Pozole (agotado).".
+    same: {
+      button: 'Pedir lo mismo',
+      title: '¿En qué mesa?',
+      subtitle: 'Se copian los platillos de esta cuenta, con sus extras y notas, a precios de hoy.',
+      noTable: 'Sin mesa (para llevar)',
+      noFreeTables: 'No hay mesas libres. Puedes pedirlo para llevar.',
+      copied: (n: number) =>
+        n === 1 ? 'Se copió 1 platillo' : `Se copiaron ${String(n)} platillos`,
+      nothing: 'No se copió nada',
+      notCopied: (items: string) => `No se copió: ${items}`,
+      why: { sold_out: 'agotado', gone: 'ya no está en el menú', other: 'no se puede copiar' },
     },
     reopen: {
       button: 'Reabrir cuenta',

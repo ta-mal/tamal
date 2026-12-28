@@ -403,7 +403,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         </section>
       )}
 
-      <ClosedChecks onOrder={onOrder} />
+      <ClosedChecks onOrder={onOrder} names={floor.names} />
 
       <FloorSheet
         picked={picked}

@@ -234,11 +234,21 @@ const DRAWER_REACH_DAYS = 14;
 // later one): the snapshot's `shift_orders` brings them since contract 0.97.0, for the waiter's
 // "Mi turno". When the device cannot tell its business today, nothing is kept for it.
 // TODO: #1629 keep a join's source bill while the bill it joined is open (its dishes' origins).
+// TM-1844 (proposed): "business today" is the last of CLOSED_BILL_DAYS business days kept, so a
+// waiter finds a regular's last order in "Cuentas cerradas"; the server sends them the same way
+// (`sync_read.py` `_DAY_ORDERS`).
+const CLOSED_BILL_DAYS = 7;
 function pruneOrders(serverTime: string, today: string | null): SqlStatement {
   const tomorrow =
     today === null
       ? null
       : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const earliest =
+    today === null
+      ? null
+      : new Date(Date.parse(`${today}T00:00:00Z`) - (CLOSED_BILL_DAYS - 1) * 86_400_000)
+          .toISOString()
+          .slice(0, 10);
   return {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
@@ -273,7 +283,7 @@ function pruneOrders(serverTime: string, today: string | null): SqlStatement {
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
-    params: [today, today, tomorrow, serverTime, serverTime, DRAWER_REACH_DAYS + 2],
+    params: [today, earliest, tomorrow, serverTime, serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 

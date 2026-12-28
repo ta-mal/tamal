@@ -61,6 +61,33 @@ export async function repeatLines(
       line.superseded_by == null &&
       line.sent_at != null,
   );
+  return copyLines(order, sources, actor, build, checkId);
+}
+
+/**
+ * TM-1844 "Pedir lo mismo": the live dishes of another (closed) bill, in its order, as new
+ * unsent lines on `target`, which is open. Same rules as a repeat: new ids, today's menu.
+ */
+export function copyBillInto(
+  target: Order,
+  from: Order,
+  actor: Actor,
+  build: BuildLine,
+): Promise<RepeatResult> {
+  requireOpen(target);
+  const sources = (from.lines ?? []).filter(
+    (line) => line.void == null && line.superseded_by == null,
+  );
+  return copyLines(target, sources, actor, build, null);
+}
+
+async function copyLines(
+  order: Order,
+  sources: readonly OrderLine[],
+  actor: Actor,
+  build: BuildLine,
+  checkId?: string | null,
+): Promise<RepeatResult> {
   let next = order;
   const added: string[] = [];
   const skipped: RepeatResult['skipped'] = [];

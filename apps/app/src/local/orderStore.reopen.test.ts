@@ -78,13 +78,14 @@ const proofKey = (): PinKeys => ({ proofKey: crypto.getRandomValues(new Uint8Arr
 const why = { reasonCode: 'add_items', note: null };
 
 describe('finding a closed check to reopen (#727)', () => {
-  it('lists the checks closed in the last 12 hours, newest first, and not a reopened one', async () => {
+  it('lists the checks closed in the last 7 days, newest first, and not a reopened one', async () => {
     const { db, commands, closed } = await closedCheck();
     const closedAt = Date.parse(closed.closed_at ?? '');
     const found = await readClosedChecks(db, closedAt + 60_000);
     expect(found.map((o) => o.id)).toEqual([closed.id]);
-    // 12 hours and a second later it is no longer listed.
-    expect(await readClosedChecks(db, closedAt + 12 * 3600_000 + 1000)).toEqual([]);
+    // Still there after 12 hours (TM-1844); 7 days and a second later it is no longer listed.
+    expect(await readClosedChecks(db, closedAt + 13 * 3600_000)).toHaveLength(1);
+    expect(await readClosedChecks(db, closedAt + 7 * 24 * 3600_000 + 1000)).toEqual([]);
     await commands.reopenOrder(closed.id, {
       ...why,
       authorizer: { staffId: MANAGER, keys: proofKey() },

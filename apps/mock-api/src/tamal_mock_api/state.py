@@ -58,8 +58,8 @@ from tamal_pos_core import (
     left_receipts,
     left_shifts,
     merge_push,
-    orders_of_business_day,
     orders_of_open_shifts,
+    orders_of_recent_days,
     payment_shifts,
 )
 from tamal_pos_core.availability import shown_available
@@ -534,7 +534,8 @@ class PosState:
     def shift_orders(self, now: dt.datetime | None = None) -> list[Order]:
         """The orders that are no longer open and have a payment for an open shift, or in an
         open shift's drawer (taken into a closed shift of its register after its close), and
-        (#1507) every one of the location's business today at `now`, each once."""
+        (#1507, TM-1844) every one of the location's last 7 business days up to today at `now`,
+        each once."""
         here = self.location[1]
         shifts = [s for _, s in self.shifts.values() if s.location_id == here.id]
         orders = [o for _, o in self.orders.values() if o.location_id == here.id]
@@ -545,7 +546,7 @@ class PosState:
             o.id: o
             for o in [
                 *orders_of_open_shifts(orders, shifts, closed_weekdays=here.closed_weekdays),
-                *orders_of_business_day(orders, today),
+                *orders_of_recent_days(orders, today),
             ]
         }
         return list(held.values())

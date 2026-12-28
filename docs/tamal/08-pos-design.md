@@ -488,6 +488,17 @@ From Mesas, long press (or **⋯**) on the table:
 
 - **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
   (2 taps). Unchanged.
+- **Closed bill, "Pedir lo mismo"** (TM-1844, waiter loop r56, proposed, recommended default;
+  ERMO did not answer): a regular's last order. **Cuentas cerradas** keeps **7 days** (was 12
+  hours), each card says the day when it is not today, and a search box ("Buscar por mesa,
+  mesero o total") narrows it. The closed bill has a primary **Pedir lo mismo** (for anyone who
+  may sell, no PIN): it asks **¿En qué mesa?** with the free tables and "Sin mesa (para llevar)";
+  one tap on a table copies every live dish, with its extras, notes and seat, into a new
+  **unsent** order on that table, which opens ready to edit and send: bill, button, table = 3
+  taps from Mesas (the card, the button, the table; 2 inside the bill). Prices are today's menu; a dish sold out or gone is
+  skipped with "No se copió: Pozole (agotado)." (or "ya no está en el menú"); if nothing can be
+  copied no order is opened and the sheet says so. Guest names and history stay with the
+  planned guest-profile work (roadmap v1.1+). Entry in `docs/decisions/pos-sync.md`.
 - **Kitchen ticket:** in the order, the sent group's header has **⋯**, **Reimprimir comanda**
   (a copy marked REIMPRESIÓN that goes through the queue, `07-printing.md` section 4). 2 taps
   from inside the order.
