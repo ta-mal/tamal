@@ -237,6 +237,7 @@ export const paper = {
     openOrdersNote: 'Su venta cuenta en el corte en que se cierren.',
     paidOnOpenOrders: 'Cobros a cuenta de mesas abiertas',
     closedSales: 'Ventas de cuentas cerradas',
+    taxClosedSales: 'IVA de cuentas cerradas',
     tieOut: 'CUADRE DE COBROS',
     tieOutRefundTips: 'Propinas devueltas',
     tieOutRest: 'Diferencia por revisar',

@@ -45,6 +45,7 @@ def corte_cut(shift: Shift) -> dt.datetime | None:
 
 def open_at(order: Order, cut: dt.datetime | None) -> bool:
     """Whether `order` was open at the corte's `cut` (None: now)."""
+    # TODO: #1828 judge a merge by its `merged_out` event's time against the cut.
     if order.merged_into_order_id is not None:
         return False
     if cut is None:
@@ -83,11 +84,11 @@ def open_orders_of(shift: Shift, orders: Iterable[Order]) -> list[OpenOrder]:
         if o.location_id != shift.location_id or not open_at(o, cut):
             continue
         paid = _paid_by(o, cut)
+        # TODO: #1828 the total of the lines live at the cut, so a reprint reads as the first print.
         rows.append(
             OpenOrder(
                 order_id=o.id, folio=o.folio, channel=o.channel, table_label=o.table_label,
-                name=o.name,
-                opened_at=o.opened_at, total=o.totals.total, paid=paid,
+                name=o.name, opened_at=o.opened_at, total=o.totals.total, paid=paid,
                 due=max(0, o.totals.total - paid),
             )
         )  # fmt: skip

@@ -169,7 +169,15 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # #1822 (proposed, "mesas-abiertas"): also the location's orders that may be open at the corte's
 # cut (`tamal_pos_core.open_orders` decides): opened by the shift's close (or any time while it is
 # open), not merged away, and open now (`pos_order_open_idx`) or, of a closed shift, of a business
-# date in `REACH` days before it to a day after and ended after its close.
+# date in `REACH` days before it to a day after and ended after its close. "Opened by" is to the
+# millisecond, as `instant_ms` compares (an order opened later in the close's millisecond is
+# open at the cut). Residual: a table opened more than `REACH` days before a corte and closed
+# after its cut is not read here, while a tablet that still holds it lists it. "Open now" has no
+# date bound, as the snapshot's (`app.pos_snapshot_documents`) has none: a table left open for days
+# is still open, and the tablet counts it from the snapshot. The cut is the shift's close as the
+# register stamped it, and orders' times are their devices' own: a clock that is off can put a
+# table on the other side of the cut, which moves money between the two "Cobros" lines and the
+# list, never the drawer's sums.
 _ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
                     where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""
@@ -247,7 +255,8 @@ with s as (
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id and o.merged_into_order_id is null
-    and o.opened_at <= coalesce(s.closed_at, 'infinity'::timestamptz)
+    and o.opened_at < coalesce(date_trunc('milliseconds', s.closed_at) + interval '1 millisecond',
+                               'infinity'::timestamptz)
     and (o.status = 'open'
          or (s.closed_at is not null
              and o.business_date between s.business_date - {REACH} and s.business_date + 1

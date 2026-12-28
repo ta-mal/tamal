@@ -80,6 +80,9 @@ describe('the corte of round 50 (#1822)', () => {
     expect(text).toMatch(/Venta neta \(con IVA\)\s+\$90\.00/);
     expect(text).toMatch(/Ventas de cuentas cerradas\s+\$175\.00/);
     expect(text).toMatch(/ {3}Devoluciones\s+-\$85\.00/);
+    // the tax line is of the closed bills, before the refund, and says so
+    expect(text).toMatch(/IVA de cuentas cerradas\s+\$/);
+    expect(text).not.toContain('IVA incluido');
   });
 
   it('prints rows that add up to what was charged: $90 + $205 + $37.50 = $332.50', () => {
@@ -99,6 +102,7 @@ describe('the corte with no open table and nothing to tie (#1822)', () => {
     expect(text).not.toContain('Mesas abiertas');
     expect(text).not.toContain('CUADRE DE COBROS');
     expect(text).toMatch(/Venta neta \(con IVA\)\s+\$12,845\.00/);
+    expect(text).toContain('IVA incluido');
   });
 });
 

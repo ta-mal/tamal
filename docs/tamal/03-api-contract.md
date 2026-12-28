@@ -2654,8 +2654,12 @@ that took it:
    `open_orders` lists those orders of the location (`OpenOrder`: `channel`, `table_label`,
    `name`, `total` now, `paid` live at the cut, `due` = `total - paid`, never below 0), by
    `opened_at` then id, at most 50 with the biggest `due` kept; `open_orders_count` and
-   `open_orders_due` count every one. In no money. A closed shift's list does not move when a
-   later shift closes the table. `tamal_pos_core.open_orders` is the rule; the tablet's
+   `open_orders_due` count every one. In no money. Which tables a closed shift lists and what
+   they had paid do not move when a later shift closes a table; a row's `total` (so its `due`)
+   is the order's now, and an order merged into another after the cut leaves the list (#1828:
+   both as at the cut). The cut and the orders' times are the devices' own stamps: a
+   clock that is off can put a table on the other side of the cut, which moves money between
+   the two "Cobros" lines and the list, never a sum of the drawer. `tamal_pos_core.open_orders` is the rule; the tablet's
    `corteOpenOrders.ts` sums the same on the shared vectors. The printed corte (screen and paper,
    one function) shows "Mesas abiertas: n · $X pendientes" first, "Venta neta (con IVA)" as
    `net_sales - dish_refunds` (with both parts under it when there is a refund) and, when a sale

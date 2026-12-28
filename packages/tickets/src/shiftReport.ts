@@ -434,7 +434,11 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     text(paper.shift.sales, { bold: true }),
     // #1822: less this drawer's refunds
     ...netSalesBlocks(report),
-    row(paper.shift.tax, formatCentavos(report.tax)),
+    // #1822: the tax is of the closed bills' sales, before refunds: said so when there is one
+    row(
+      report.dish_refunds > 0 ? paper.shift.taxClosedSales : paper.shift.tax,
+      formatCentavos(report.tax),
+    ),
     row(paper.shift.discounts, formatCentavos(report.discounts)),
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
     ...courtesyBlocks(report, context),

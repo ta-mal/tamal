@@ -23,6 +23,7 @@ export function corteCut(shift: Shift): string | null {
 
 /** Whether `order` was open at the corte's `cut` (null: now). */
 export function openAt(order: Order, cut: string | null): boolean {
+  // TODO: #1828 judge a merge by its `merged_out` event's time against the cut.
   if (order.merged_into_order_id != null) return false;
   if (cut === null) return order.status === 'open';
   const limit = ms(cut);
@@ -62,6 +63,7 @@ export function openOrdersOf(shift: Shift, orders: readonly Order[]): OpenOrder[
   for (const o of orders) {
     if (o.location_id !== shift.location_id || !openAt(o, cut)) continue;
     const paid = paidBy(o, cut);
+    // TODO: #1828 the total of the lines live at the cut, so a reprint reads as the first print.
     rows.push({
       order_id: o.id,
       folio: o.folio,
