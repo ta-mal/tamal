@@ -24,6 +24,12 @@ interface Props {
   /** Saves the void; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: VoidDishInput) => Promise<void>;
   onClose: () => void;
+  /**
+   * #1903: a sent dish that ran out ("Quitar" or "Cambiar" on its line): the reason (when the
+   * location has it) and "No, no se preparó" come chosen, and every unit of it. The PIN, or the
+   * one tap of a person who may void, still decides; any answer can be changed.
+   */
+  preset?: { reasonCode: string; prepared: boolean } | undefined;
 }
 
 // DECISION (proposed, 2026-12-16, #168): a void note is at most 200 characters, like a reopen's.
@@ -43,13 +49,18 @@ export function VoidSheet({
   weightItems,
   onConfirm,
   onClose,
+  preset,
 }: Props) {
   // The tablet's staff list can say otherwise than the screen (a role changed minutes ago): when
   // it refuses the person's own void, the sheet falls back to a manager's PIN.
   const [ownFailed, setOwnFailed] = useState(false);
   const canVoid = mayVoid && !ownFailed;
-  const [reason, setReason] = useState<string | null>(null);
-  const [prepared, setPrepared] = useState<boolean | null>(null);
+  const [reason, setReason] = useState<string | null>(() =>
+    preset !== undefined && reasons.some((r) => r.code === preset.reasonCode)
+      ? preset.reasonCode
+      : null,
+  );
+  const [prepared, setPrepared] = useState<boolean | null>(preset?.prepared ?? null);
   // #1302: a line of several asks how many; the first one is chosen, so a mis-tap voids the least.
   // A discounted or manager-priced line is voided whole: the manager's proof is for that line.
   const whole = wholeUnits(line, weightItems);
@@ -58,7 +69,8 @@ export function VoidSheet({
       ? whole
       : null;
   const asksHowMany = units !== null;
-  const [count, setCount] = useState(1);
+  // #1903: none of a sold-out dish is coming: every unit is chosen.
+  const [count, setCount] = useState(preset !== undefined && units !== null ? units : 1);
   const partialQty = units !== null && count < units ? count : null;
   const [note, setNote] = useState('');
   const [ownBusy, setOwnBusy] = useState(false);
@@ -231,6 +243,21 @@ export function VoidSheet({
                 ))}
               </div>
             </div>
+            {canVoid && preset !== undefined && reason !== null && prepared !== null && (
+              // #1903: the answers came chosen, so a person who may void confirms with one tap.
+              <button
+                type="button"
+                className="btn btn-primary pos-void-confirm"
+                data-testid="void-confirm"
+                disabled={ownBusy}
+                aria-busy={ownBusy}
+                onClick={() => {
+                  void voidOwn(reason, prepared);
+                }}
+              >
+                {S.pos.voidSheet.confirmOut}
+              </button>
+            )}
             {!canVoid && noteGroup}
             {!canVoid && mode === 'pick' && (
               <div className="pos-group" role="radiogroup" aria-labelledby="void-who">

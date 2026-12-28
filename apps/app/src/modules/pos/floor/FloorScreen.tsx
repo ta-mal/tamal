@@ -232,6 +232,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           kitchen={floor.kitchen}
           held={actions.held}
           onServed={actions.serve}
+          soldOut={floor.soldOut}
         />
         {floorTable.orders.length > 1 && !moving && (
           <TwoBillsBand

@@ -237,6 +237,31 @@
   font-size: 15px;
   font-weight: 800;
 }
+/* #1903: "Avisar al mesero" under a dish that ran out: a pill in the red of AGOTADO, beside the
+   dish's own tap (a button holds no button), then one quiet line saying who already sees it. */
+.cocina-tell {
+  justify-self: start;
+  min-block-size: 48px;
+  padding: 0 18px;
+  border: 2px solid var(--destructive-line);
+  border-radius: 999px;
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cocina-tell:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.cocina-told {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 15px;
+  font-weight: 700;
+}
 /* #1547: an allergy is the loudest thing on the ticket: wine fill, white letters, apart from the note. */
 /* #1597: REHACER is solid ink on the card, so it reads apart from the red ALERGIA and the
    yellow Adición. */

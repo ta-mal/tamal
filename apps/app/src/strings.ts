@@ -651,6 +651,13 @@ export const S = {
           longest === null ? '' : `, la espera más larga ${elapsedSpokenText(longest)}`
         }`,
       moreFor: (label: string) => `Acciones de Mesa ${label}`,
+      // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903): a
+      // table with a sent dish that ran out before the kitchen finished it says so on its tile,
+      // in red, with no tap: "Agotado: Pozole" ("Agotado: Pozole y 1 más" for more dishes).
+      soldOut: (names: readonly string[]) =>
+        names.length > 1
+          ? `Agotado: ${names[0] ?? ''} y ${String(names.length - 1)} más`
+          : `Agotado: ${names[0] ?? ''}`,
       actions: {
         title: (label: string) => `Mesa ${label}`,
         subtitle: 'Qué quieres hacer con esta mesa.',
@@ -1140,6 +1147,14 @@ export const S = {
       swapSpoken: (name: string) => `Cambiar ${name} por otro platillo`,
       swapPick: (name: string) => `Toca el platillo que sustituye a ${name}`,
       swapCancel: 'Cancelar',
+      // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903): a dish
+      // already sent that ran out before the kitchen finished it reads this on its line, with
+      // "Cambiar" (the menu opens; the dish tapped is added and the old one asks to be voided)
+      // and "Quitar" (the void sheet with "Se acabó" and "No, no se preparó" already chosen; a
+      // manager's PIN unless the person may void).
+      soldOutSent: 'Agotado: ofrece otra cosa',
+      dropSent: 'Quitar',
+      dropSentSpoken: (name: string) => `Quitar ${name} de la cuenta`,
       // DECISION (proposed, recommended default, #1626): a dish nobody sent that ran out is never
       // charged. Cobrar and Cuenta ask (a counter order too) and say it comes off the bill;
       // whichever answer is tapped takes it off first. With nothing else unsent the one answer is
@@ -1537,6 +1552,9 @@ export const S = {
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+      // DECISION (proposed, recommended default "avisar-meseros", #1903): a sold-out dish's void
+      // opens with "Se acabó" and "No, no se preparó" chosen; who may void confirms with this.
+      confirmOut: 'Quitar de la cuenta',
       // DECISION (proposed, 2026-12-21, #1280): said before any question or PIN when the dish's
       // check already holds a payment that this void would leave overpaid.
       paidFirst:

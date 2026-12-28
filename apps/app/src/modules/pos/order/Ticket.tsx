@@ -34,6 +34,7 @@ import type { Origins } from '../../../local/lineOrigins';
 import { dishOriginText, roundOriginText } from './origins';
 import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
+import { SoldOutSentRow } from './SoldOutSentRow';
 import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { useRevealNewest } from './useRevealNewest';
 import { allowedName } from './voidTrail';
@@ -481,6 +482,12 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   soldOut?: ReadonlySet<string>;
   /** #1623: "Cambiar" on a sold-out row: the menu opens to pick the dish that takes its place. */
   onSwap?: ((rowKey: string) => void) | undefined;
+  /** #1903: the ids of the sent lines whose dish ran out before the kitchen finished them. */
+  soldOutSent?: ReadonlySet<string> | undefined;
+  /** #1903 "Cambiar" on such a line: the menu opens for the dish that replaces it. */
+  onSwapSent?: ((line: OrderLine) => void) | undefined;
+  /** #1903 "Quitar" on such a line: the void, by its own rules. */
+  onDropSent?: ((line: OrderLine) => void) | undefined;
   /** The location's time zone: "Enviado 13:42" reads as on the printed ticket (#1038). */
   timeZone?: string | null;
   /** #174: prints the bill before payment. */
@@ -543,6 +550,9 @@ export function Ticket({
   onToggleHold,
   soldOut,
   onSwap,
+  soldOutSent,
+  onSwapSent,
+  onDropSent,
   timeZone = null,
   onBill,
   onSplit,
@@ -937,6 +947,9 @@ export function Ticket({
                       </button>
                     </span>
                     <MoveRow order={order} line={row.line} origins={origins} onMove={onMove} />
+                    {soldOutSent?.has(row.line.id) === true && (
+                      <SoldOutSentRow line={row.line} onSwap={onSwapSent} onDrop={onDropSent} />
+                    )}
                   </li>
                 </Fragment>
               ) : (

@@ -11,6 +11,12 @@
   min-height: 44px;
   padding-inline: 14px;
 }
+/* #1903: a sent dish that ran out: the line spans the whole row (the phone's sent grid too) and
+   wraps its buttons under the words when the ticket is narrow. */
+.pos-tline-out.is-sent-out {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
 .pos-sold-out-hint {
   grid-column: 1 / -1;
   margin: 0;

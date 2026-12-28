@@ -23,9 +23,17 @@ export const K = {
   ago: (minutes: number) => (minutes < 1 ? 'ahora' : `hace ${String(minutes)} min`),
   addition: 'Adición',
   doNotMake: 'NO PREPARAR',
-  // DECISION (proposed, recommended default, #1626): a dish that went to the kitchen after it ran
-  // out (the server's `sold_out_sent`) and is still agotado: the cook tells the waiter.
-  soldOut: 'AGOTADO: avisa al mesero',
+  // DECISION (proposed, recommended default "avisar-meseros", waiter loop r68, #1903; was #1626's
+  // "AGOTADO: avisa al mesero" for a dish sent after it ran out): any dish sent and not done that
+  // is agotado now reads "AGOTADO" with "Avisar al mesero", which says whose table it is and that
+  // the waiter's tablet already shows it (the mark is derived on every tablet; nothing is sent).
+  soldOut: 'AGOTADO',
+  tell: 'Avisar al mesero',
+  tellFor: (dish: string, title: string) => `Avisar al mesero: ${dish}, ${title}`,
+  told: (waiter: string | null, title: string, dish: string) =>
+    waiter === null
+      ? `Las tablets ya muestran “Agotado: ${dish}” en ${title}.`
+      : `${waiter} ya ve “Agotado: ${dish}” en ${title}, en su tablet.`,
   seat: (n: number) => `Asiento ${String(n)}`,
   count: (n: number) => (n === 1 ? '1 comanda' : `${String(n)} comandas`),
   failed: 'No se pudo marcar Listo. Intenta otra vez.',

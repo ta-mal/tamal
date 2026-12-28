@@ -26,6 +26,7 @@ import { onHold } from '../../../local/lineHold';
 import { heldFromKitchen } from '../../../local/pickup';
 import { activeQrCheckouts } from '../../../local/qrPay';
 import { onServerClock } from '../../../local/serverClock';
+import { soldOutSentLines } from '../../../local/soldOutSent';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { owedPartsOf } from '../../../local/comboParts';
@@ -75,7 +76,7 @@ import { usePayAsk } from './usePayAsk';
 import { ClosedAccount } from './ClosedAccount';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
-import { swapOptions } from './swap';
+import { replacementOf, swapOptions } from './swap';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
 import { SeatStrip } from './SeatStrip';
@@ -130,6 +131,12 @@ interface OrderScreenProps {
   /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
   onOpenAnother?: (target: OrderTarget) => void;
 }
+
+/**
+ * #1903: the void of a sent dish that ran out comes with "Se acabó" (`out_of_stock`, the starter
+ * reason every restaurant gets; a location without it picks its own) and "No, no se preparó".
+ */
+const SOLD_OUT_VOID = { reasonCode: 'out_of_stock', prepared: false };
 
 /**
  * What the seat chooser needs: the guests of the order (before the order exists, the guests
@@ -401,10 +408,35 @@ export function OrderScreen({
   );
   // #1623: the row "Cambiar" was tapped on; the next dish tapped on the menu takes its place.
   const [swapping, setSwapping] = useState<string | null>(null);
+  // #1903: the sent dish "Cambiar" was tapped on; the next dish tapped on the menu replaces it.
+  const [swappingSent, setSwappingSent] = useState<OrderLine | null>(null);
+  // #1903: the void sheet is open from "Quitar" or "Cambiar" on a sent dish that ran out.
+  const [voidOut, setVoidOut] = useState(false);
   const swapName =
-    swapping === null
-      ? null
-      : (unsentRows(rows).find((row) => row.key === swapping)?.line.name ?? null);
+    swappingSent !== null
+      ? swappingSent.name
+      : swapping === null
+        ? null
+        : (unsentRows(rows).find((row) => row.key === swapping)?.line.name ?? null);
+  // #1903: the sent dishes that ran out before the kitchen finished them (live, like the
+  // unsent ones above: the menu follows the availability pulls).
+  const soldOutSent = useMemo(() => {
+    if (order === null || catalog === null) return new Set<string>();
+    const out = new Set(
+      catalog.sections.flatMap((s) =>
+        s.items.filter((item) => !isAvailable(item)).map((i) => i.id),
+      ),
+    );
+    return new Set(soldOutSentLines(order, out, floor?.kitchen).map((line) => line.id));
+  }, [order, catalog, floor?.kitchen]);
+  const swapSent = useCallback((line: OrderLine) => {
+    setSwapping(null);
+    setSwappingSent(line);
+  }, []);
+  const dropSent = useCallback((line: OrderLine) => {
+    setVoidOut(true);
+    setVoiding(line);
+  }, []);
   // #1330: "Volver" while a send is still out waits for it; and a question that was up when the
   // last dish went out is never left asking about "0 platillos": the screen leaves instead.
   const [leaveAfter, setLeaveAfter] = useState(false);
@@ -659,6 +691,31 @@ export function OrderScreen({
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
       const seats = seatsOf(order, guestState.target, seatNow);
+      // #1903: "Cambiar" on a sent dish that ran out: this dish is added in its place (its count,
+      // note, allergy, seat and the options it also offers), then the old one's void sheet opens.
+      // A sent line is never rewritten: the void follows its own rules (a manager's PIN unless
+      // the person may void).
+      if (swappingSent !== null) {
+        const old = swappingSent;
+        setSwappingSent(null);
+        const options = swapOptions(old, item, rules);
+        if (options === null) {
+          setSheet({
+            item,
+            rules,
+            seats: { ...seats, current: old.seat ?? null },
+            replacesSent: old,
+            ...(item.sold_by_weight === true || item.open_price === true
+              ? {}
+              : { mode: 'face' as const }),
+          });
+        } else {
+          actions.add(item, { ...replacementOf(old), options, ...checkFor(old.seat) }, false);
+          setVoidOut(true);
+          setVoiding(old);
+        }
+        return;
+      }
       // #1623: "Cambiar" was tapped: this dish takes the sold-out line's place.
       const swapRow =
         swapping === null ? undefined : unsentRows(rows).find((r) => r.key === swapping);
@@ -709,7 +766,19 @@ export function OrderScreen({
         );
       }
     },
-    [catalog, actions, order, guestState.target, later, seatNow, swapping, rows, checkFor, origins],
+    [
+      catalog,
+      actions,
+      order,
+      guestState.target,
+      later,
+      seatNow,
+      swapping,
+      swappingSent,
+      rows,
+      checkFor,
+      origins,
+    ],
   );
 
   // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
@@ -1223,6 +1292,7 @@ export function OrderScreen({
               className="btn btn-outline"
               onClick={() => {
                 setSwapping(null);
+                setSwappingSent(null);
               }}
             >
               {S.pos.ticket.swapCancel}
@@ -1302,7 +1372,17 @@ export function OrderScreen({
           held={held}
           onToggleHold={toggleHold}
           soldOut={soldOutKeys}
-          onSwap={canSell ? setSwapping : undefined}
+          onSwap={
+            canSell
+              ? (rowKey: string) => {
+                  setSwappingSent(null);
+                  setSwapping(rowKey);
+                }
+              : undefined
+          }
+          soldOutSent={soldOutSent}
+          onSwapSent={canSell && order?.status === 'open' ? swapSent : undefined}
+          onDropSent={order?.status === 'open' ? dropSent : undefined}
           timeZone={voidInfo.timeZone}
           // TODO: #1038 rush lines.
           reprints={reprints}
@@ -1316,7 +1396,10 @@ export function OrderScreen({
             setSplitting(true);
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
-          onVoid={setVoiding}
+          onVoid={(line: OrderLine) => {
+            setVoidOut(false);
+            setVoiding(line);
+          }}
           {...(canRemake ? { onRemake: setRemaking } : {})}
           {...(canSell && order?.status === 'open' ? { onMove: actions.moveLine } : {})}
           {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
@@ -1552,12 +1635,15 @@ export function OrderScreen({
           paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
           weightItems={weightItems}
+          preset={voidOut ? SOLD_OUT_VOID : undefined}
           onClose={() => {
             setVoiding(null);
+            setVoidOut(false);
           }}
           onConfirm={async (input) => {
             await actions.voidSent(voiding, input);
             setVoiding(null);
+            setVoidOut(false);
           }}
         />
       )}
@@ -1603,6 +1689,11 @@ export function OrderScreen({
               : null;
           if (chosen.swap !== undefined) {
             actions.swap(chosen.swap, chosen.item, choice);
+          } else if (chosen.replacesSent !== undefined) {
+            // #1903: the dish that replaces a sent one that ran out, then the old one's void.
+            actions.add(chosen.item, { ...choice, ...checkFor(choice.seat) }, false);
+            setVoidOut(true);
+            setVoiding(chosen.replacesSent);
           } else if (chosen.editing === undefined) {
             // #1737: after a split by dish the notice leads with the check: "Cuenta 2 · …".
             actions.add(

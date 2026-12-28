@@ -2,6 +2,7 @@ import type { Order, Station } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
 import { waitingLines } from '../../../local/lineHold';
 import type { FloorTable } from '../../../local/queries';
+import { soldOutSentDishes } from '../../../local/soldOutSent';
 import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { KitchenStaff } from '../order/allergy';
@@ -128,6 +129,8 @@ interface TableTileProps {
   held?: ReadonlySet<string> | undefined;
   /** #1543: a tap on "Lista para servir" marks those dishes served; left out: a plain chip. */
   onServed?: ((floorTable: FloorTable) => void) | undefined;
+  /** #1903: the dishes agotado on this tablet's menu now; left out: no sold-out mark. */
+  soldOut?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -147,8 +150,11 @@ export const TableTile = memo(function TableTile({
   kitchen,
   held,
   onServed,
+  soldOut,
 }: TableTileProps) {
   const { table, orders } = floorTable;
+  // #1903: the sent dishes that ran out before the kitchen finished them, by name.
+  const outDishes = soldOut === undefined ? [] : soldOutSentDishes(orders, soldOut, kitchen);
   const stage = tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
@@ -197,6 +203,7 @@ export const TableTile = memo(function TableTile({
           who={who}
           dimmedFor={dimmedFor}
           pick={pick}
+          outDishes={outDishes}
         />
       </button>
       {serve && (
@@ -242,8 +249,11 @@ function TileBody({
   who,
   dimmedFor,
   pick,
+  outDishes,
 }: {
   floorTable: FloorTable;
+  /** #1903: the sent dishes that ran out before the kitchen finished them (none: empty). */
+  outDishes: readonly string[];
   stage: TableStage;
   minutes: number;
   /** #1813: how long the oldest dish nobody sent has waited, or null. */
@@ -334,6 +344,12 @@ function TileBody({
               </span>
             )}
           </span>
+          {outDishes.length > 0 && (
+            // #1903: in red, under the foot: which table has a dish that will not come.
+            <span className="pos-table-out" data-testid="tile-sold-out">
+              {S.pos.floor.soldOut(outDishes)}
+            </span>
+          )}
         </>
       )}
       {dimmedFor != null && (

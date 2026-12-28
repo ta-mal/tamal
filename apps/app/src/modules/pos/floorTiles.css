@@ -70,3 +70,18 @@
   margin-inline-start: auto;
   white-space: nowrap;
 }
+/* #1903: a sent dish that ran out: a red band under the foot, "Agotado: Pozole", cut with an
+   ellipsis rather than wrapping, so the tile grows by one short line at most. */
+.pos-table-out {
+  min-width: 0;
+  padding: 2px 8px;
+  border-inline-start: 4px solid var(--destructive);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

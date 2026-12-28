@@ -160,8 +160,9 @@ export interface KitchenLineView {
   /** Cancelled since it was sent: the cook sees it struck out and does not make it. */
   voided: boolean;
   /**
-   * #1626: the server flagged the order `sold_out_sent` (a dish went to the kitchen after it ran
-   * out) and this dish is agotado on the menu now: the cook sees "Agotado" and tells the waiter.
+   * #1626, #1903: this dish is agotado on the menu now and the kitchen has not finished it (not
+   * done, not struck): the cook sees "AGOTADO" with "Avisar al mesero", whether it was sent
+   * before the mark or after it (the server's `sold_out_sent`).
    */
   soldOut: boolean;
   /**
@@ -184,7 +185,8 @@ export interface KitchenTicketView {
   /** The order and the `sent` event: unique on the screen. */
   key: string;
   orderId: string;
-  order: Pick<Order, 'channel' | 'table_label' | 'name'>;
+  /** #1903: `assigned_to`, the waiter "Avisar al mesero" names. */
+  order: Pick<Order, 'channel' | 'table_label' | 'name' | 'assigned_to'>;
   stationId: string;
   /** When "Enviar" was tapped (ISO). */
   sentAt: string;
@@ -339,7 +341,7 @@ function remakeTickets(
   weightItems: ReadonlySet<string>,
   checked: ReadonlyMap<string, string>,
   replaced: Replacements,
-  /** #1626: the dish reached the kitchen while agotado and still is on this tablet's menu. */
+  /** #1626, #1903: the dish is agotado on this tablet's menu now. */
   soldOutOf: (line: OrderLine) => boolean,
 ): KitchenTicketView[] {
   const ready = readyRemakeIds(order, kitchen);
@@ -366,8 +368,10 @@ function remakeTickets(
             ...kitchenLineView(partLine(line, stationId, stations), weightItems),
             voided,
             // #1673: a REHACER that replaces carries the "Agotado" of the dish it replaces, which
-            // is no longer what the cook reads.
-            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
+            // is no longer what the cook reads (#1903: the dish was never done, so the waiter's
+            // tablet marks it too). A REHACER of a dish already done is not marked: the waiter's
+            // tablet reads that dish as done, so both screens agree.
+            // TODO: #1639 a REHACER of a dish done before it ran out cannot be made either.
             soldOut: !voided && replaced.replacing.has(event.id) && soldOutOf(line),
           },
         ],
@@ -425,7 +429,6 @@ export function kitchenTickets(
     // #1649: a take-out for later is listed under "Programados" until it is time.
     if (heldFromKitchen(order, serverNowMs)) continue;
     if (cancelledWhileHeld(order)) continue;
-    const flagged = (order.flags ?? []).includes('sold_out_sent');
     const checked = checkedAllergies(order, kitchen);
     // #1658: a "Listo" taken back with "Volver a cocina" no longer clears its ticket. #1712: nor
     // the dish a recall of some dishes took back; each ready dish with the "Listo" marking it.
@@ -433,7 +436,10 @@ export function kitchenTickets(
     const cover = readyCoverOf(order, kitchen, stationId);
     // #1673: a dish a "Rehacer" replaced while it was open is not cooked from this ticket.
     const replaced = replacementsAt(order, kitchen, stations, nowMs);
-    const soldOutOf = (line: OrderLine) => flagged && soldOutItems.has(line.menu_item_id);
+    // #1903 (proposed, recommended default "avisar-meseros"): a dish agotado on the menu now that
+    // the kitchen has not finished cannot be made, sent before the mark or after it (#1626's
+    // `sold_out_sent`, which managers still see); the waiter's tablet derives the same mark.
+    const soldOutOf = (line: OrderLine) => soldOutItems.has(line.menu_item_id);
     const sentEvents = (order.events ?? [])
       .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
       .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -479,8 +485,8 @@ export function kitchenTickets(
             // #1725: a combo shows here with only this station's part ("INFANTIL" + its drink).
             ...kitchenLineView(partLine(line, stationId, stations), weightItems),
             voided,
-            // TODO: #1639 mark only the line sent after the mark (the tablet lacks its instant).
-            soldOut: !voided && soldOutOf(line),
+            // #1903: never a dish already done (it was made before it ran out) or struck.
+            soldOut: !voided && !struck && doneBy.length === 0 && soldOutOf(line),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
