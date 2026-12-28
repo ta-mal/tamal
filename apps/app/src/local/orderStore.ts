@@ -1769,7 +1769,7 @@ export function createOrderCommands(
                   : before;
               // #1883: so is the table note, when the order has none.
               const noted =
-                target.note != null && (joined.note ?? null) === null
+                target.note != null && (joined.note?.trim() ?? '') === ''
                   ? setTableNote(joined, target.note, actor)
                   : joined;
               const after = addLine(

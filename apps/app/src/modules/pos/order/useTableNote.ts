@@ -6,14 +6,16 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 
 /**
  * What a note said before the order existed still owes the order once it is read back: the note
- * to save, or `undefined` when the order already has it (or cannot take it).
+ * to save, or `undefined` when there is nothing to add. As the first dish's write does
+ * (`addDish`), it only fills an order with no note: a note another tablet set first stays (the
+ * chip then shows it), and a note put on and taken off again never clears anything.
  */
 export function heldNoteToSave(
   held: string | null | undefined,
   order: Pick<Order, 'status' | 'table_id' | 'note'>,
-): string | null | undefined {
-  if (held === undefined || order.status !== 'open' || order.table_id == null) return undefined;
-  return (order.note ?? null) === held ? undefined : held;
+): string | undefined {
+  if (held == null || order.status !== 'open' || order.table_id == null) return undefined;
+  return (order.note?.trim() ?? '') === '' ? held : undefined;
 }
 
 /**

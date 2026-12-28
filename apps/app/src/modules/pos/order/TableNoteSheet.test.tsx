@@ -42,4 +42,10 @@ describe('heldNoteToSave (#1883)', () => {
     expect(heldNoteToSave('Prisa', { status: 'open', table_id: null, note: null })).toBeUndefined();
     expect(heldNoteToSave('Prisa', { ...open, status: 'closed', note: null })).toBeUndefined();
   });
+
+  it('never overwrites or clears a note another tablet set first', () => {
+    expect(heldNoteToSave('Prisa', { ...open, note: 'Cumpleaños' })).toBeUndefined();
+    expect(heldNoteToSave(null, { ...open, note: 'Cumpleaños' })).toBeUndefined();
+    expect(heldNoteToSave(null, { ...open, note: null })).toBeUndefined();
+  });
 });
