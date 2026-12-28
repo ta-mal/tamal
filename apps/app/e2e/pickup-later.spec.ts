@@ -434,20 +434,29 @@ async function heldThenFired(page: Page, size: { width: number; height: number }
     expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
     // The bar's buttons share one row (the name may take a row of its own under them): their
     // middles within a few px (a second row would be 40 px or more below).
-    // #1775: "Alergia" is not one of them: on a take-out's bar it ends the name's row.
+    // #1775: "Alergia" on a 1024 px tablet is one of them, so the name's row stays as tall as the
+    // name and the menu keeps its two rows of dishes; a phone's row has no room for it, and there
+    // it ends the name's row.
     await expect(page.locator('.pos-order-head > .pos-table-allergy')).toBeVisible();
-    const place = await page.locator('.pos-order-head').evaluate((head) => {
+    const onTablet = size.width >= 1000;
+    const place = await page.locator('.pos-order-head').evaluate((head, tabletBar) => {
       const box = (selector: string) => head.querySelector(selector)?.getBoundingClientRect();
-      const [bar, button, name] = [
+      const [bar, button, name, back] = [
         head.getBoundingClientRect(),
         box('.pos-table-allergy'),
         box('h1, h2'),
+        box('.pos-back-button'),
       ];
-      if (button === undefined || name === undefined) return 'missing';
+      if (button === undefined || name === undefined || back === undefined) return 'missing';
       if (button.right > bar.right + 1 || button.left < bar.left - 1) return 'outside the bar';
       if (button.width < 44 || button.height < 40) return 'too small';
-      return button.top < name.bottom && button.bottom > name.top ? 'ok' : 'not on the name row';
-    });
+      if (!tabletBar) {
+        return button.top < name.bottom && button.bottom > name.top ? 'ok' : 'not on the name row';
+      }
+      const middle = (r: DOMRect) => r.top + r.height / 2;
+      if (Math.abs(middle(button) - middle(back)) > 6) return 'not on the buttons row';
+      return button.bottom <= name.top ? 'ok' : 'the name row is taller than the name';
+    }, onTablet);
     expect(place).toBe('ok');
     const middles = await page
       .locator('.pos-order-head > button:not(.pos-table-allergy)')

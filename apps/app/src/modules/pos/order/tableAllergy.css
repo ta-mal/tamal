@@ -116,6 +116,22 @@
 .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h2 {
   flex-basis: calc(100% - 60px);
 }
+/* A 1024 px tablet's bar (a column, orderFit.css, 477 px) holds it among the buttons: there the
+   name's row of its own stays as tall as the name (16 px), never the 48 px of the icon, so the
+   menu keeps its two whole rows of dishes. Six buttons with the held chip (its widest) are 440 px:
+   at the usual 10 px gap they would not keep one row, at 4 px (a phone's, above) they do. */
+@media (min-width: 961px) and (max-width: 1100px) {
+  .panel .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) {
+    column-gap: 4px;
+  }
+  .panel .pos-order-head.has-pickup.has-name .pos-table-allergy {
+    order: 0;
+  }
+  .panel .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h1,
+  .panel .pos-order-head.has-pickup.has-name:has(> .pos-table-allergy) > h2 {
+    flex-basis: 100%;
+  }
+}
 /* A phone: a take-out with no name keeps one row (its pickup chip costs no row of dishes,
    TM-1649), and its hour chip, "Mover o unir" and "Anular" leave "Alergia" no room at the usual
    gap: the gap is 4 px there, and "Alergia" (its icon, `flex: none` above) never gives way. */
