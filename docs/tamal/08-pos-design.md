@@ -138,6 +138,15 @@ Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajer
   mesas** first (their open tables, oldest first), then the area's map with only the free tables
   tappable and the other waiters' tables dimmed with their initials; each table appears once. The
   toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+- **Waits per waiter (manager only; "espera-por-mesero", approved by ERMO 2026-12-27, waiter
+  loop r48, #1813).** A thin strip under "Mis mesas / Todas" holds one chip per waiter with open
+  tables, the longest wait first: "Ana · 3 mesas · 18 min máx". A chip turns amber at the same
+  mark as the tiles' "En cocina" (10 min). One tap on a chip shows only that waiter's tables,
+  the longest wait first; the same chip again clears it. Only a person who holds `pos.void` (as
+  the server's `/v1/me` says) sees the strip; a waiter's Mesas is unchanged. For everyone, a
+  table whose dish nobody sent reads "sin enviar · 28 min" in the clock's place, amber at the
+  same mark, so the quietest delay is not invisible. A dish held on purpose ("En espera") does
+  not count.
 - **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
   bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
 - **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
@@ -676,6 +685,13 @@ manager's Caja (also on the opening form) adds **Hoy trabajan: Ana, Beto, Chuy**
 the location this business day, first in first, from the server, which answers only her; offline
 the row is not shown. It sits on Caja, the shift's screen, so Mesas keeps nothing new above the
 tables. Entry in `docs/decisions/pos-sync.md` ("Caja says who opened the drawer").
+
+Note, proposed (#1884 "sin-pin-visible", 2026-12-28, waiter loop r63, recommended default, design
+addition; ERMO did not answer): under **Hoy trabajan**, a manager's Caja adds **Sin PIN, no puede
+entrar: Pepe. Un gerente le pone el PIN en Personal.** for each active person of the location with
+no PIN (from the tablet's own list, so also offline; hidden when none). "¿No apareces? Actualizar"
+on "¿Quién eres?" ends with the count, never the names: "Lista al día. 1 persona sin PIN no
+aparece: pide a un gerente que le asigne uno." Entry in `docs/decisions/pos-sync.md`.
 
 Note, proposed (#1770 "caja-de-ayer", 2026-12-27, waiter loop r38, recommended default, design
 addition; ERMO did not answer): a drawer still open from an earlier business day (the corte's
