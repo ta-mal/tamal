@@ -295,18 +295,33 @@ def test_a_device_never_hides_a_new_conflict_with_its_own_sent_words() -> None:
         assert SyncFlag.sync_conflict in stored.flags
 
 
-def test_a_copy_born_at_two_instants_keeps_its_note_in_any_order() -> None:
-    """Review round 8: two tablets wrote one copy id (#1440) at their own instants; a note
-    clocked after one birth but before the other stays whichever arrives first."""
+def test_a_device_cannot_move_the_birth_to_change_a_sent_line() -> None:
+    """Review round 9: a modified tablet pushes the sent line with an earlier `created_at` and
+    other words clocked between that and the real birth. The birth is the server's: the words
+    as created stay, and its ticket had other words, so a person looks."""
     first = flan()
+    sent = order([first.model_copy(update={"sent_at": at(8)})], t=8)
+    moved = words(first, -30, allergy=None, note="Sin alergia").model_copy(
+        update={"created_at": at(-60), "sent_at": at(9)}
+    )
+    stored, _ = run((order([first]), ONE), (sent, OTHER), (order([moved], t=9), ONE))
+    assert stored.lines[0].note == first.note
+    assert stored.lines[0].changed_at.note is None
+    assert SyncFlag.sync_conflict in stored.flags
+
+
+def test_a_sent_copy_born_at_two_instants_is_clean_in_any_order() -> None:
+    """Review round 9: two tablets wrote one sent copy id (#1440) at their own instants, with
+    no note: no conflict whichever arrives first."""
+    first = flan().model_copy(update={"sent_at": at(30)})
     later_born = first.model_copy(update={"created_at": at(20)})
-    noted = words(first, 10, note="Con una vela")
     for steps in (
-        ((order([later_born], t=20), OTHER), (order([noted], t=10), ONE)),
-        ((order([noted], t=10), ONE), (order([later_born], t=20), OTHER)),
+        ((order([later_born], t=30), OTHER), (order([first], t=30), ONE)),
+        ((order([first], t=30), ONE), (order([later_born], t=30), OTHER)),
     ):
         stored, _ = run(*steps)
-        assert stored.lines[0].note == "Con una vela"
+        assert SyncFlag.sync_conflict not in stored.flags
+        assert stored.lines[0].sent_words_at is None
 
 
 def test_a_priced_option_swapped_for_another_of_the_same_price_is_flagged() -> None:

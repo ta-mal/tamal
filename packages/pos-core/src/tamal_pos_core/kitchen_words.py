@@ -53,27 +53,30 @@ def kitchen_modifiers(
     ]
 
 
-def words_clock(line: OrderLine) -> dt.datetime:
-    """The clock of a version's words: its `changed_at.note`, or its birth when never changed."""
-    return line.changed_at.note or line.created_at
+def words_clock(line: OrderLine, born: dt.datetime | None = None) -> dt.datetime:
+    """The clock of a version's words: its `changed_at.note`, or, never changed, the line's
+    birth (`born`: the server's `created_at`, which a copy two tablets wrote at their own
+    instants shares; the version's own by default)."""
+    return line.changed_at.note or born or line.created_at
 
 
-def sent_words(old: OrderLine, new: OrderLine, merged: dt.datetime) -> dt.datetime | None:
-    """`sent_words_at` of two versions of a line whose words now have the clock `merged`: the
-    earliest clock of the words any version that sent the line had (each sender's ticket went
-    to the station), kept only when it is not `merged` (null: every send had the words it has,
-    or unsent). A version with none was sent with its own words (`words_clock`; no device
-    changes a sent line in place). The words' clock only grows (`merge._merge_line`: never
-    below the birth), so the earliest one stays whatever arrives later: a push claiming an
-    earlier send never clears it, nor does a value a device writes in `sent_words_at` (it can
-    only add one, which a person then looks at). Read the same whichever side is `old`, and in
-    any order of arrival.
+def sent_words(
+    old: OrderLine, new: OrderLine, merged: dt.datetime, born: dt.datetime
+) -> dt.datetime | None:
+    """`sent_words_at` of two versions of a line born at `born` (the server's `created_at`)
+    whose words now have the clock `merged`: the earliest clock of the words any version that
+    sent the line had (each sender's ticket went to the station), kept only when it is not
+    `merged` (null: every send had the words it has, or unsent). A version with none was sent
+    with its own words (`words_clock`; no device changes a sent line in place). The words'
+    clock only grows (`merge._merge_line`: never below the birth), so the earliest one stays
+    whatever arrives later: a push claiming an earlier send never clears it, nor does a value a
+    device writes in `sent_words_at` (it can only add one, which a person then looks at).
     TODO: #1864 two versions with the same clock and other words (a broken client) leave no
     trace: the tie gives one of them and nothing is flagged."""
     # A version's own words count too, so a `sent_words_at` a device writes can only add a
     # conflict, never hide one (review round 8).
     received = [
-        min(v.sent_words_at or words_clock(v), words_clock(v))
+        min(v.sent_words_at or words_clock(v, born), words_clock(v, born))
         for v in (old, new)
         if v.sent_at is not None
     ]
