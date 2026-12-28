@@ -1,5 +1,6 @@
 import type { Centavos, OpenOrder, Order, Payment, Shift } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
+import { changedPayments } from './changeMethod';
 
 /**
  * #1822 (proposed, recommended default "mesas-abiertas"): the tables still open at a corte's cut,
@@ -43,15 +44,24 @@ export function openAt(order: Order, cut: string | null): boolean {
   return ended == null || ms(ended) > limit;
 }
 
-/** Every payment of `order` live at the cut: taken by then and not reversed by then. */
+/**
+ * Every payment of `order` live at the cut: taken by then and not reversed by then. A "Cambiar
+ * forma de pago"'s new payment (#1829) carries the replaced one's `created_at`, so it is taken when
+ * the replaced one's reversal was: before that the replaced one is the live one.
+ */
 function paidBy(order: Order, cut: string | null): Centavos {
   const payments = order.payments ?? [];
   if (cut === null)
     return cappedSum(payments.filter((p) => p.reversal == null).map((p) => p.amount));
   const limit = ms(cut);
+  const byId = new Map(payments.map((p) => [p.id, p]));
+  const replaced = new Map(
+    [...changedPayments(order)].map(([oldId, next]) => [next.id, byId.get(oldId)]),
+  );
+  const taken = (p: Payment): string => replaced.get(p.id)?.reversal?.at ?? p.created_at;
   return cappedSum(
     payments
-      .filter((p) => ms(p.created_at) <= limit && (p.reversal == null || ms(p.reversal.at) > limit))
+      .filter((p) => ms(taken(p)) <= limit && (p.reversal == null || ms(p.reversal.at) > limit))
       .map((p) => p.amount),
   );
 }

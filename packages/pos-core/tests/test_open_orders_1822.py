@@ -9,6 +9,7 @@ from shift_vectors_open_orders import (
     _closed,
     _mesa,
     _pay,
+    changed_after_the_cut_orders,
     earlier_corte_orders,
     earlier_corte_shifts,
     round_50_orders,
@@ -71,6 +72,14 @@ def test_a_payment_on_a_sale_of_an_earlier_corte_stays_de_otros_cortes() -> None
     # Mesa 8 only: Mesa 9 closed again by the cut, Mesa 7 opened after it, Mesa 6 merged away
     assert [(r.table_label, r.paid, r.due) for r in report.open_orders] == [("8", 4000, 8000)]
     assert (report.open_orders_count, report.open_orders_due) == (1, 8000)
+
+
+def test_a_payment_changed_after_the_cut_is_paid_once_on_the_open_table() -> None:
+    # #1829: Mesa 12 ($120.00) paid $40.00 by card at 40 on R2, changed to cash at 420 (the new
+    # payment dated 40): at R1's cut (300) only the card was live, so $40.00 paid, $80.00 due
+    report = _report(round_50_shift(), changed_after_the_cut_orders())
+    assert [(r.table_label, r.paid, r.due) for r in report.open_orders] == [("12", 4000, 8000)]
+    assert report.paid_on_open_orders == 0  # paid in R2's drawer, not in R1's money
 
 
 def test_a_closed_cortes_open_tables_read_the_same_once_a_later_shift_closes_them() -> None:

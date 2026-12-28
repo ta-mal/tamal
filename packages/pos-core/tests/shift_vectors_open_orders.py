@@ -112,6 +112,24 @@ def earlier_corte_shifts() -> list[p.Shift]:
     return [before, mine]
 
 
+def changed_after_the_cut_orders() -> list[p.Order]:
+    """#1829: Mesa 12, opened at 5, $40.00 paid by card at 40 on another register's drawer (R2),
+    still open at R1's close (300); closed at 400, and at 420 a manager's PIN changed that payment
+    to cash ("Cambiar forma de pago"): the new payment carries the card's `created_at` (40), but
+    at R1's cut the card was the live one, so the table is paid $40.00 once."""
+    card = _pay(12, 4000, t=40, shift_id=R2)
+    mesa12 = _closed(_mesa(12, [12000], [card], t=5), 400, 12)
+    back = p.PaymentReversal(
+        at=at(420), by=CASHIER, authorized_by=MANAGER, reason_code="change_method",
+        device_id=UUID(int=20),
+    )  # fmt: skip
+    cash = _pay(13, 4000, method="cash", t=40, shift_id=R2).model_copy(
+        update={"replaces_payment_id": card.id, "tendered": 4000, "change": 0}
+    )
+    changed = card.model_copy(update={"reversal": back})
+    return [edit(mesa12, 420, payments=[changed, cash])]
+
+
 def open_orders_cases() -> list[tuple[Any, ...]]:
     """The shared cases: round 50 closed and still open, and a payment from an earlier corte."""
     orders = round_50_orders()
@@ -135,5 +153,12 @@ def open_orders_cases() -> list[tuple[Any, ...]]:
             "table opened in the shift before and still open, paid $40.00 here (a cuenta de "
             "mesas abiertas), one opened after the close and one merged away (#1822).",
             R1, earlier_corte_shifts(), earlier_corte_orders(), [], [],
+        ),
+        (
+            "open_table_changed_after_the_cut",
+            "A table open at the close, paid $40.00 by card on another register, closed later and "
+            "its payment changed to cash with a manager's PIN (#1829): the new payment carries "
+            "the card's time, but at the cut the card was live, so it reads paid $40.00 once.",
+            R1, [round_50_shift()], changed_after_the_cut_orders(), [], [],
         ),
     ]  # fmt: skip

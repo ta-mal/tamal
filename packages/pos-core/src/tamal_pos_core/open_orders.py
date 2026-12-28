@@ -33,6 +33,7 @@ from tamal_contracts.pos import (
     Payment,
     Shift,
 )
+from tamal_pos_core.change_method import change_pairs
 from tamal_pos_core.money_cap import capped
 
 _STATES = frozenset({OrderEventKind.closed, OrderEventKind.cancelled, OrderEventKind.reopened})
@@ -64,14 +65,22 @@ def open_at(order: Order, cut: dt.datetime | None) -> bool:
 
 
 def _paid_by(order: Order, cut: dt.datetime | None) -> int:
-    """Every payment of `order` live at the cut: taken by then and not reversed by then."""
+    """Every payment of `order` live at the cut: taken by then and not reversed by then. A
+    "Cambiar forma de pago"'s new payment (#1829) carries the replaced one's `created_at`, so it
+    is taken when the replaced one's reversal was: before that the replaced one is the live one."""
     if cut is None:
         return capped(pay.amount for pay in order.payments if pay.reversal is None)
     limit = instant_ms(cut)
+    pairs = change_pairs(order)
+
+    def taken(pay: Payment) -> dt.datetime:
+        old = pairs.get(pay.id)
+        return old.reversal.at if old is not None and old.reversal is not None else pay.created_at
+
     return capped(
         pay.amount
         for pay in order.payments
-        if instant_ms(pay.created_at) <= limit
+        if instant_ms(taken(pay)) <= limit
         and (pay.reversal is None or instant_ms(pay.reversal.at) > limit)
     )
 
