@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.223.0** (`API_VERSION` 0.223.0; v0.223.0, 2026-12-27, #1824, proposed, recommended
+Date: 2026-12-02. Status: **proposed, v0.232.0** (`API_VERSION` 0.232.0; v0.232.0, 2026-12-27, #1824, proposed, recommended
 default (waiter loop r51) "revertido-no-se-entrega": a waiter's cash at the table that was reversed is never cash she owes a drawer,
 whoever reversed it on whatever device: one no receipt covers went back to the guest from her hand (in no `pending`, out of no drawer's
 `expected_cash`); one a receipt of her own drawer covers stays out of that drawer (it gives it back) and is listed in the new
@@ -14,10 +14,19 @@ arrival on any number of devices ends the same; shared vectors `packages/api-con
 expected cash counts them, and a receiving drawer never gives back more than its expected cash says it took in. It replaces #1485's rule for cash reversed on the drawer's register before a receipt
 (paid from the drawer, still hers), #1489's (paid from another register's open shift) and #1560's listing of such refunds after a close;
 `payment_shifts` no longer carries the reversal's register's shift; no migration. Caja says "Ana entregó
-$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.37.0
-(an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.31.0, 0.33.0 and 0.35.0 are claimed by open
-PRs; 0.32.0 is #1810's and 0.36.0 #1851's, below); 0.211.0 (#1851) is on main and open PRs claim versions up to 0.222.0;
-v0.211.0, 2026-12-27, #1851, proposed, recommended
+$230.00 de un cobro revertido: devuélvelo o regístralo como ajuste." and the paper corte "De cobros revertidos". Minimum app 0.49.0
+(an older tablet keeps asking the waiter for that cash and counts the drawer short; 0.41.0 is #1775's, below, and open PRs claim
+up to 0.48.0); 0.222.0 (#1775) is on main and open PRs claim versions up to 0.231.0;
+v0.222.0, 2026-12-27, #1775, proposed, recommended
+default (waiter loop r39): additive, order event kind `table_allergy` ("Alergia en la mesa", `pos.sell`, after #1810's
+`change_corrected`; `data.allergens`, `note` what "Otra" is): the table's allergy is every such event of the order put
+together (`tamal_pos_core.table_allergy`, vectors `table_allergy.json`), each one counting, and every dish of the order shows
+it in the kitchen; an `allergy_checked` on a marked order lists the marks it saw (`data.table_allergy_ids`) and checks a dish
+only when it names every mark; `LineAllergy.other`'s note is what the kitchen bar names; migration
+`20261229000000_pos_table_allergy.sql`; minimum app 0.41.0 (an older Cocina would show a marked table's dishes with no
+allergy; 0.36.0 is #1857's; open PRs claim up to 0.40.0); 0.211.0 (#1857) is on main and open PRs claim versions up to
+0.221.0, so this takes 0.222.0 (it was 0.182.0, then 0.183.0, 0.186.0, 0.187.0, 0.191.0, 0.200.0, 0.207.0, 0.210.0 and
+0.217.0); v0.211.0, 2026-12-27, #1851, proposed, recommended
 default (waiter loop r57) "devolver-toda": additive, `DishRefundData.whole_bill_id` ("Devolver toda la cuenta": one
 `dish_refunded` per payment, read as one refund, section 5.5's dish refund) and its line in the refund's PIN proof; no route
 change, no migration; minimum app 0.36.0; 0.205.0 (#1825) is on main and open PRs claim up to 0.210.0, so this takes 0.211.0;
@@ -2570,7 +2579,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3); since v0.97.0 (#1507, proposed), also every order no longer open whose `business_date` is the location's business today (`business_day_cutoff` applied), whatever shift it was paid in: a waiter's "Mi turno" counts her day, and a device keeps such an order until its business day is over. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.222.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.223.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names; from v0.106.0 (#1489) to v0.231.0 also the closed shift of another register that paid back a waiter's cash at the table of such an order; since v0.232.0 (#1824, proposed) no drawer pays back cash at the table no receipt of it covers, so no such shift is carried. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -2582,7 +2591,7 @@ order with no payment into a shift of the location (a courtesy, a cancelled orde
 paid only into another location's shift), and anything else of a shift that is already closed;
 the back office has those. Since v0.97.0 (#1507) such an order of the location's business today
 is carried (`shift_orders`); only those of earlier days are not. From the snapshot's cursor on, pulls keep all of it up to date.
-The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.223.0
+The known gap #1489 listed here (a register that paid back a waiter's cash at the table of an earlier day's order) is gone since v0.232.0
 (#1824, proposed): a drawer gives back only cash at the table one of its own receipts received. One known gap stays (#1832): an open
 shift whose receipt received another open shift's cash of an earlier business day's order does not get that order in the snapshot, so
 if that payment is reversed the device's expected cash leaves the give-back out; the server's corte counts it.
@@ -2961,6 +2970,22 @@ Since v0.80.0 (TM-1441, proposed) its `by` needs `pos.kitchen` (the kitchen role
 cashier, the manager, the admin and the owner hold it; support does not): without it the order is
 stored and flagged `permission_missing`, never refused. The kitchen role holds no `pos.sell`, so a
 cook's own PIN opens Cocina and takes no order; a sale action under it is flagged as before.
+
+**An allergy for the whole table** (since v0.222.0, #1775, proposed, recommended default, waiter loop
+r39). "Alergia en la mesa" from the order's header adds an `OrderEvent` of kind `table_allergy`: `data`
+`{allergens}` (codes of `Allergen`; a code a newer device wrote is kept as written) and `note`, what
+"Otra" is, as typed (comma-separated words; masked like any note, #867). Its `by` needs `pos.sell`:
+stored and flagged `permission_missing` without it, never refused. It is added like any event (union by
+id) and nothing takes one off: the table's allergy is every such event of the order put together
+(`tamal_pos_core.table_allergy`: allergens in `Allergen` order then unknown codes, words once each case
+aside, events by instant to the millisecond then id; the tablets read the same vectors,
+`packages/pos-core/tests/vectors/table_allergy.json`), each one counting, a flagged or `unproven` one
+included. Every dish of the order, sent before the mark or after and a remake, shows it on Cocina and on
+the kitchen paper. On such an order an `allergy_checked` also lists `data.table_allergy_ids`, the marks the
+cook saw, and checks a line only when it names every `table_allergy` of the order (any case of a canonical
+id), so a later mark reads unchecked again in any order of arrival. Joining a bill into another adds one
+`table_allergy` on the bill that stays with the marks of the one that goes. Since the same version a
+dish's `other` with a note is shown by its note in the kitchen bar ("ALERGIA: CACAHUATE").
 
 **A dish's allergy, and the kitchen's "Revisado"** (since v0.109.0, #1547, proposed, recommended
 default). A waiter who marks a dish "Alergia" sets `OrderLine.allergy` (`allergens`, from the dish's own

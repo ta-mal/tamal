@@ -1,0 +1,128 @@
+{
+  "about": "#1775 (proposed): 'Alergia en la mesa'. A table's allergy is every table_allergy event of the order put together (allergens in the contract's order, unknown codes after as written, typed parts once each case aside, events by instant to the millisecond then id). A 'Revisado' (allergy_checked by a cook) checks a line of an order with a table allergy only when its table_allergy_ids hold every table_allergy event. Read by packages/pos-core/tests/test_table_allergy_1775.py and apps/app/src/modules/pos/order/tableAllergy.vectors.test.ts.",
+  "table": [
+    {
+      "name": "no mark: no table allergy",
+      "events": [],
+      "expect": null
+    },
+    {
+      "name": "one mark: its allergens in the contract's order and what Otra is",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["tree_nuts", "peanut"], "note": "Fresa"}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["peanut", "tree_nuts"], "others": ["Fresa"]}
+    },
+    {
+      "name": "two marks put together whatever order the list has them in",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a2", "at": "2026-12-27T14:05:00-06:00", "allergens": ["peanut", "shellfish"], "note": "Fresa , mango"},
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["shellfish"], "note": "fresa, Kiwi"}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000a2"], "allergens": ["peanut", "shellfish"], "others": ["fresa", "Kiwi", "mango"]}
+    },
+    {
+      "name": "a code a newer device wrote is kept after the known ones; what is no code is skipped",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["lupin", "egg", 5, "", "  ", "egg", null]}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["egg", "lupin"], "others": []}
+    },
+    {
+      "name": "unknown codes: only ones that look like a code, at most four, so a forged mark cannot flood the bar",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["__proto__", "toString", "constructor", "Lupin", "kiwi fruit", "a234567890123456789012345678901234", "lupin", "kiwi", "pine", "oat", "corn", "peanut"]}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": ["peanut", "constructor", "lupin", "kiwi", "pine"], "others": []}
+    },
+    {
+      "name": "a mark that names nothing is still a table allergy",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00"}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": [], "others": []}
+    },
+    {
+      "name": "allergens that are not a list are skipped, the note stays",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": "peanut", "note": " , Chile ,"}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000a1"], "allergens": [], "others": ["Chile"]}
+    },
+    {
+      "name": "the same instant: the id decides, so the first spelling is the same everywhere",
+      "events": [
+        {"id": "00000000-0000-0000-0000-0000000000b2", "at": "2026-12-27T14:00:00-06:00", "note": "KIWI"},
+        {"id": "00000000-0000-0000-0000-0000000000b1", "at": "2026-12-27T14:00:00-06:00", "note": "kiwi"}
+      ],
+      "expect": {"ids": ["00000000-0000-0000-0000-0000000000b1", "00000000-0000-0000-0000-0000000000b2"], "allergens": [], "others": ["kiwi"]}
+    }
+  ],
+  "checked": [
+    {
+      "name": "no table mark: a Revisado checks the dishes it names",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": true}],
+      "events": [
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:10:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"]}
+      ],
+      "expect": ["00000000-0000-0000-0000-000000000c01"]
+    },
+    {
+      "name": "a Revisado that saw the table's mark checks every dish it names",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": false}, {"id": "00000000-0000-0000-0000-000000000c02", "allergy": true}],
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:10:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01", "00000000-0000-0000-0000-000000000c02"], "table_allergy_ids": ["00000000-0000-0000-0000-0000000000a1"]}
+      ],
+      "expect": ["00000000-0000-0000-0000-000000000c01", "00000000-0000-0000-0000-000000000c02"]
+    },
+    {
+      "name": "a mark the cook had not seen reads unchecked again, whatever arrived first",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": false}],
+      "events": [
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:10:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"], "table_allergy_ids": ["00000000-0000-0000-0000-0000000000a1"]},
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a2", "at": "2026-12-27T14:02:00-06:00", "note": "Mango"},
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["peanut"]}
+      ],
+      "expect": []
+    },
+    {
+      "name": "a later Revisado that saw both marks checks",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": false}],
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a2", "at": "2026-12-27T14:02:00-06:00", "note": "Mango"},
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:01:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"], "table_allergy_ids": ["00000000-0000-0000-0000-0000000000a1"]},
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d2", "at": "2026-12-27T14:12:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"], "table_allergy_ids": ["00000000-0000-0000-0000-0000000000a2", "00000000-0000-0000-0000-0000000000a1"]}
+      ],
+      "expect": ["00000000-0000-0000-0000-000000000c01"]
+    },
+    {
+      "name": "a Revisado of an app that names no table marks does not check a marked table's dish",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": true}],
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:10:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"]}
+      ],
+      "expect": []
+    },
+    {
+      "name": "an id in capitals is the same id",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": false}],
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:10:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"], "table_allergy_ids": ["00000000-0000-0000-0000-0000000000A1"]}
+      ],
+      "expect": ["00000000-0000-0000-0000-000000000c01"]
+    },
+    {
+      "name": "an id in another spelling (no hyphens) names nothing",
+      "lines": [{"id": "00000000-0000-0000-0000-000000000c01", "allergy": false}],
+      "events": [
+        {"kind": "table_allergy", "id": "00000000-0000-0000-0000-0000000000a1", "at": "2026-12-27T14:00:00-06:00", "allergens": ["peanut"]},
+        {"kind": "allergy_checked", "id": "00000000-0000-0000-0000-0000000000d1", "at": "2026-12-27T14:10:00-06:00", "line_ids": ["00000000-0000-0000-0000-000000000c01"], "table_allergy_ids": ["000000000000000000000000000000a1"]}
+      ],
+      "expect": []
+    }
+  ]
+}

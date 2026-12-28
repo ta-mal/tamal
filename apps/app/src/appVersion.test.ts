@@ -223,14 +223,22 @@ describe('the least app version the server asks for (#1369)', () => {
     expect(atLeast(least ?? '0', '0.36.0')).toBe(true);
   });
 
-  // #1824 (proposed, recommended default "revertido-no-se-entrega"): an app from before 0.37.0
+  // #1775 (proposed, recommended default, waiter loop r39): an app from before 0.41.0 ignores a
+  // table's allergy (`table_allergy`): its Cocina and its kitchen paper show the table's dishes
+  // with no allergy at all, and its "Revisado" names no table marks. 0.41.0 is the first that
+  // shows it on every dish (0.36.0 is #1851's; open PRs claim up to 0.40.0).
+  it('is 0.41.0 or newer, so a table’s allergy is on every dish in the kitchen', () => {
+    expect(atLeast(least ?? '0', '0.41.0')).toBe(true);
+  });
+
+  // #1824 (proposed, recommended default "revertido-no-se-entrega"): an app from before 0.49.0
   // reads a waiter's cash at the table reversed by a cashier on the register as paid from the
   // drawer and still hers: Caja's "Por entregar" and her Mi turno ask her for it, "Recibir"
   // records it as cash in, and the drawer's "Debía haber" differs from the server's corte.
-  // 0.37.0 is the first that owes nothing for it (0.31.0, 0.33.0 and 0.35.0 are claimed by open
-  // PRs; 0.32.0 is #1814's and 0.36.0 #1851's, on main).
-  it('is 0.37.0 or newer, so a reverted cash payment is never cash a waiter owes the drawer', () => {
-    expect(atLeast(least ?? '0', '0.37.0')).toBe(true);
+  // 0.49.0 is the first that owes nothing for it (0.41.0 is #1775's, on main; open PRs claim up
+  // to 0.48.0; it was 0.37.0).
+  it('is 0.49.0 or newer, so a reverted cash payment is never cash a waiter owes the drawer', () => {
+    expect(atLeast(least ?? '0', '0.49.0')).toBe(true);
   });
 
   it('is never above the version of the app this repo builds', () => {

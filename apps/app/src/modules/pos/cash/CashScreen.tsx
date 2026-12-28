@@ -32,6 +32,7 @@ import { SafeDropSheet } from './SafeDropSheet';
 import { RevertedHandIns } from './RevertedHandIns';
 import { TipsReversed } from './TipsReversed';
 import { HeldNote } from './HeldNote';
+import { NoPinRow } from './NoPinRow';
 import {
   OpenedLine,
   StaffTodayRow,
@@ -291,6 +292,7 @@ export function CashScreen() {
             stampOf={stampOf}
           />
           <StaffTodayRow />
+          <NoPinRow />
         </div>
         <button
           type="button"
@@ -535,6 +537,7 @@ function OpenForm({
       <h2 id="cash-title">{T.noShiftTitle}</h2>
       <p className="cash-sub">{T.noShiftBody}</p>
       <StaffTodayRow />
+      <NoPinRow />
       <label htmlFor={id} className="cash-label">
         {T.floatLabel}
       </label>
