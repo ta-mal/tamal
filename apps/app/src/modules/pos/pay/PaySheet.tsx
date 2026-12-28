@@ -40,6 +40,9 @@ import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import type { Origins } from '../../../local/lineOrigins';
 import { CheckChips } from './CheckChips';
+import { drawerAsk, OpenDrawerInline } from './OpenDrawerInline';
+import { useDrawerState } from '../../../local/drawerState';
+import { useShiftCommands } from '../../../local/shiftStore';
 import '../bill.css';
 import '../orderSheet.css';
 import '../pay.css';
@@ -362,6 +365,9 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const pos = usePosContext();
+  // #1954 (proposed, "caja-cerrada"): this tablet's drawer, for the cash asked with none open
+  const drawer = useDrawerState(pos?.deviceId ?? null);
+  const shiftCommands = useShiftCommands();
   const inFlight = useRef(false);
   const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
@@ -570,6 +576,11 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
   }
 
   const bills = quickCash(need);
+  const ask = drawerAsk(
+    drawer,
+    shiftCommands !== null && pos !== null && hasPermission(pos.permissions, 'pos.shift'),
+    form.method === 'cash' && form.app === undefined,
+  );
 
   return (
     <Sheet
@@ -828,7 +839,12 @@ function PayForm({ order: given, origins, commands, sendNote, onClose, onDone }:
           </div>
         )}
 
-        {form.method === 'cash' ? (
+        <OpenDrawerInline
+          state={drawer}
+          ask={ask}
+          onOpen={(cents) => shiftCommands?.open(cents) ?? Promise.resolve()}
+        />
+        {ask === 'nowhere' ? null : form.method === 'cash' ? (
           <div className="pos-group pos-pay-row pos-pay-cash">
             <label className="pos-label" htmlFor={`${formId}-tendered`}>
               <span>{T.tendered}</span>

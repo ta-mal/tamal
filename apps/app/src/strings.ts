@@ -422,6 +422,10 @@ export const S = {
     online: 'Con internet',
     offline: 'Sin internet: la tablet sigue funcionando.',
     lock: 'Bloquear',
+    // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
+    // r83): who may open a shift sees, beside the status chips, that this tablet's drawer is not
+    // open; one tap goes to Caja with "Fondo de caja" ready
+    drawerClosed: 'Caja cerrada · Abrir turno',
   },
   /** The data on the tablet compared with the server's (#142). */
   sync: {
@@ -1377,6 +1381,15 @@ export const S = {
       button: 'Cobrar',
       title: 'Cobrar',
       due: (amount: string) => `Por cobrar ${amount}`,
+      // DECISION (proposed, recommended default, 2026-12-28, #1954 "caja-cerrada", waiter loop
+      // r83): cash on a tablet whose own drawer is not open offers the shift right here; with
+      // another drawer of the location open the cash still goes through and counts there
+      drawerClosedElsewhere: (name: string | null) =>
+        name === null
+          ? 'Caja cerrada. Si cobras así, el efectivo cuenta en la otra caja abierta.'
+          : `Caja cerrada. Si cobras así, el efectivo cuenta en la caja de ${name}.`,
+      drawerClosedNone: 'Caja cerrada. Abre el turno para cobrar en efectivo.',
+      drawerOpen: 'Abrir turno',
       paid: 'Pagado',
       dueLabel: 'Por cobrar',
       tipLabel: 'Propina',
@@ -2158,7 +2171,16 @@ export const S = {
     cash: {
       title: 'Caja',
       noShiftTitle: 'No hay un turno abierto',
-      noShiftBody: 'Cuenta el efectivo que dejas en el cajón y ábrelo para empezar a cobrar.',
+      // #1954 (waiter loop r83): true whether or not another drawer of the location is open
+      // (with one open, a tablet with none of its own charges into it)
+      noShiftBody: 'Cuenta el efectivo que dejas en el cajón y ábrelo para llevar el corte de hoy.',
+      // #1954 (proposed, "caja-cerrada"): cash this tablet charged into another register's open
+      // drawer before opening its own: that drawer's corte counts it (contract 5.5, #1250)
+      earlyCash: (amount: string) => `Efectivo cobrado antes de abrir caja · ${amount}`,
+      earlyCashWhere: (name: string | null) =>
+        name === null
+          ? 'Cuenta en la otra caja abierta: llévalo a esa caja.'
+          : `Cuenta en la caja de ${name}: llévaselo a esa caja.`,
       floatLabel: 'Fondo de caja',
       open: 'Abrir turno',
       openedAt: (time: string) => `Turno abierto a las ${time}`,

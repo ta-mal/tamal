@@ -26,6 +26,14 @@
   margin: 0;
   color: var(--muted-foreground);
 }
+/* #1954 (proposed, "caja-cerrada"): cash taken here before the drawer opened, one row each */
+.cash-early {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .cash-head {
   display: flex;
   align-items: flex-start;

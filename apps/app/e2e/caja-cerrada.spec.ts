@@ -1,0 +1,98 @@
+import { expect, type Page, test } from './base';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { makeDishes, tapFace, unique } from './r6-helpers';
+import { navigation } from './shell-helpers';
+
+/**
+ * #1954 (proposed, recommended default "caja-cerrada", waiter loop r83): on a fresh tablet the
+ * cashier is told her drawer is not open ("Caja cerrada · Abrir turno" beside the status chips;
+ * one tap is Caja with "Fondo de caja" ready), and Cobrar in cash offers the shift right in the
+ * pay sheet, so the sale lands in her own drawer and her corte counts it. Each test pairs a
+ * tablet of its own (Beto, cashier, PIN 2222) that keeps its sales; the shared mock may or may
+ * not hold another register's open shift, and both cases are handled.
+ */
+
+const chip = (page: Page) => page.getByTestId('drawer-closed');
+const pay = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
+
+async function freshTablet(page: Page): Promise<void> {
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+}
+
+test.describe('A fresh tablet says its drawer is closed and opens it where the cash is (#1954)', () => {
+  test('Mesas shows "Caja cerrada", one tap is Caja with the float ready, and it goes once open', async ({
+    page,
+  }) => {
+    await freshTablet(page);
+    await expect(chip(page)).toHaveText('Caja cerrada · Abrir turno');
+
+    await chip(page).click();
+    await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
+    await expect(
+      page.getByText(
+        'Cuenta el efectivo que dejas en el cajón y ábrelo para llevar el corte de hoy.',
+      ),
+    ).toBeVisible();
+    await expect(chip(page)).toHaveCount(0); // Caja says it in full
+    const float = page.getByLabel('Fondo de caja');
+    await expect(float).toBeFocused();
+    await float.fill('500');
+    await page.getByRole('button', { name: 'Abrir turno' }).click();
+    await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+
+    await navigation(page).getByRole('button', { name: 'Mesas', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Pedido sin mesa' })).toBeVisible();
+    await expect(chip(page)).toHaveCount(0);
+  });
+
+  test('Cobrar in cash opens the shift in the sheet, charges, and the corte counts the sale', async ({
+    page,
+  }) => {
+    test.setTimeout(75_000);
+    const name = unique('Agua caja');
+    await makeDishes(page, [name], { price: 5000 });
+    await freshTablet(page);
+    await page
+      .getByRole('group', { name: 'Pedido sin mesa' })
+      .getByRole('button', { name: 'Venta rápida' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Venta rápida' })).toBeVisible();
+    await tapFace(page, name);
+    await expect(page.getByTestId('order-total')).toHaveText('$50.00');
+    await page
+      .getByRole('region', { name: 'Pedido', exact: true })
+      .getByRole('button', { name: /^Cobrar/ })
+      .click();
+
+    const sheet = pay(page);
+    const ask = sheet.getByTestId('pay-drawer-closed');
+    await expect(ask).toBeVisible();
+    await expect(ask).toContainText('Caja cerrada.');
+    // With another register open the float is one tap away; with none it is asked at once
+    const float = sheet.getByLabel('Fondo de caja');
+    if (!(await float.isVisible())) await ask.getByRole('button', { name: 'Abrir turno' }).click();
+    await float.fill('500');
+    await ask.getByRole('button', { name: 'Abrir turno' }).click();
+    await expect(ask).toBeHidden();
+    await expect(chip(page)).toHaveCount(0);
+
+    await sheet.getByRole('button', { name: 'Exacto' }).click();
+    const paid = page.getByRole('dialog', { name: 'Cobrado' });
+    await expect(paid).toContainText('La cuenta está pagada.');
+    await paid.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(paid).toBeHidden();
+
+    // Her own drawer took it: $500.00 float and the $50.00 sale, counted, square
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    await page.getByRole('button', { name: 'Cerrar turno' }).click();
+    const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await count.getByLabel('Cuántos $500.00').fill('1');
+    await count.getByLabel('Cuántos $50.00').fill('1');
+    await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+    await expect(page.getByTestId('result-counted')).toHaveText('$550.00');
+    await expect(page.getByText('Cuadra', { exact: true })).toBeVisible();
+  });
+});

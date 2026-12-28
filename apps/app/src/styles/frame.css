@@ -518,6 +518,19 @@
   .greeting-notes:has(> .conn-link .chip-warn) .sync-note .chip-ok:not([data-testid]) {
     display: none;
   }
+  /* #1954: "Caja cerrada · Abrir turno" takes the place of "Con internet", and gives its own
+     to anything the sync chip or the connection has to say, so the row stays one line. */
+  .greeting-notes:has(> .drawer-closed) > .conn-link:not(:has(.chip-warn)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .greeting-notes:has(> .conn-link .chip-warn, .sync-note .chip:not(.chip-ok)) > .drawer-closed {
+    display: none;
+  }
   /* A change more than a day old says what to do, and nothing else would fit beside it. */
   .greeting-notes
     .sync-note:has([data-testid='outbox-late'])

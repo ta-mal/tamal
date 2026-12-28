@@ -688,6 +688,16 @@ and no change, and the corte lists it under "Apps de reparto (en Otro)", one row
 (`Rappi (1) $170.00`), below the methods. A guest who pays cash after all: one tap on Efectivo,
 counted as cash as always.
 
+Design addition (#1954 "caja-cerrada", waiter loop r83, proposed, recommended default; not in the
+approved design): with **Efectivo** chosen on a tablet whose own drawer is not open, who may open a
+shift reads one warning line above the cash. With another drawer of the location open, "Caja
+cerrada. Si cobras así, el efectivo cuenta en la caja de Beto." and **Abrir turno**, which shows
+"Fondo de caja" and **Abrir turno**; the bills stay and work as before (the cash then counts in
+that drawer, #1250). With none open anywhere, "Caja cerrada. Abre el turno para cobrar en
+efectivo." with the float field at once, and the bills wait for the opening. Card and the other
+methods never see it. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is
+closed").
+
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
 (method, amount, tip, tendered, reference); the change is the order and the quick bills.
@@ -771,6 +781,17 @@ read their time on the same clock and zone as the opening line (the server's, th
 a row of another day than today names its date, small, above the time ("sáb 26 dic" / "11:21 a.
 m."). No tap changes. Entry in `docs/decisions/pos-sync.md` ("Caja reads its times on the server's
 clock").
+
+Note, proposed (#1954 "caja-cerrada", 2026-12-28, waiter loop r83, recommended default, design
+addition; ERMO did not answer): while this tablet has no open shift of its own, who may open one
+(`pos.shift`) sees an amber chip **Caja cerrada · Abrir turno** after "Con internet" and "Al día"
+on every screen but Caja; one tap opens Caja with **Fondo de caja** focused (0 taps to notice, 1
+to get there). Caja's opening text reads "Cuenta el efectivo que dejas en el cajón y ábrelo para
+llevar el corte de hoy." (it no longer says the shift is needed to charge, which was false with
+another drawer open), and Caja lists, before and after the opening, "Efectivo cobrado antes de
+abrir caja · $85.00" with "Cuenta en la caja de Beto: llévaselo a esa caja." for the cash this
+tablet charged into another register's drawer before its own opened. The pay sheet's inline
+opening is in 6.1. Entry in `docs/decisions/pos-sync.md` ("A tablet says its drawer is closed").
 
 ### 6.3 Refund a dish of a closed bill (addition)
 
