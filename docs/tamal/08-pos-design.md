@@ -294,6 +294,17 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
   `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
   with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
   under the line, as DESIGN.md says.
+- **Alergia** (#1547, #1775, proposed, recommended default, waiter loop r39): the Nota sheet's red
+  "Alergia" row offers the dish's own allergens, then Cacahuate, Nueces, Mariscos, Trigo/gluten,
+  Leche, Huevo, Soya, then what was typed as "Otra" on the table, then "Otra". The kitchen bar
+  names the allergen ("ALERGIA: CACAHUATE"). A guest's allergy for the whole table is one mark
+  from the order's header ("Alergia" → chips → "Marcar alergia", 3 taps once), shown on every
+  dish of the table in the kitchen: 0 taps for the next dishes (a design departure, proposed,
+  recommended default (waiter loop r39), for ERMO to decide). On a take-out's bar (named or not)
+  "Alergia" is its icon like the bar's other buttons, filled in wine once marked; on a phone it
+  goes last, at the end of the name's row when the name has a row of its own, and on a 1024 px
+  tablet it is among the buttons, so the name's row stays as tall as the name; under 380 px an
+  unnamed take-out's bar has no room for it, so it shows once the take-out has a name (#1805).
 - **Required groups come first on every path.** When the dish has a required group, the Extras
   and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
   then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its

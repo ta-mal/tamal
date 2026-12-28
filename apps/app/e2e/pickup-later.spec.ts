@@ -298,6 +298,70 @@ test.describe('a take-out for later (TM-1649)', () => {
   }
 });
 
+// #1775: a take-out with no name and its hour set holds the most buttons a bar has (a phone, and
+// a 1024 px tablet where the bar is a column); with "Alergia", marked or not, they still stay
+// inside the bar, every one a whole tap target (44x40 at least). Under 380 px there is no room
+// for it in that bar: it shows once the take-out has a name, at the end of the name's row.
+test.describe('an unnamed take-out with its hour on a phone (#1775)', () => {
+  test.setTimeout(120_000);
+  for (const size of [
+    { width: 360, height: 640 },
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`the bar's buttons stay inside it, ${String(size.width)}x${String(size.height)}`, async ({
+      page,
+    }) => {
+      const dish = unique('Molote');
+      const id = await makeDish(page, dish);
+      try {
+        await page.setViewportSize(size);
+        await tablet(page);
+        await startTakeout(page);
+        await addDish(page, dish);
+        await preset(page, '30 min');
+        await expect(chip(page)).toHaveAccessibleName(/Recoge \d{1,2}:\d{2}/);
+        const allergy = page.getByTestId('table-allergy');
+        const wrong = () =>
+          page.locator('.pos-order-head').evaluate((head) => {
+            const bar = head.getBoundingClientRect();
+            const out: string[] = [];
+            for (const button of head.querySelectorAll(':scope > button')) {
+              const r = button.getBoundingClientRect();
+              if (getComputedStyle(button).display === 'none') continue;
+              const what = `${button.className} ${String(Math.round(r.width))}x${String(Math.round(r.height))}`;
+              if (r.right > bar.right + 1 || r.left < bar.left - 1) out.push(`${what} outside`);
+              if (r.width < 44 || r.height < 40) out.push(`${what} too small`);
+            }
+            if (head.scrollWidth > head.clientWidth + 1) out.push('the bar scrolls sideways');
+            return out;
+          });
+        if (size.width < 380) {
+          await expect(allergy).toBeHidden();
+          expect(await wrong()).toEqual([]);
+          await name(page, unique('Rosa'));
+        }
+        await expect(allergy).toBeVisible();
+        expect(await wrong()).toEqual([]);
+        expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+        // Marked, it is filled in wine and named for the allergy; the bar still holds it.
+        await allergy.click();
+        const sheet = page.getByRole('dialog', { name: 'Alergia en la mesa' });
+        await sheet.getByRole('button', { name: 'Cacahuate', exact: true }).click();
+        await sheet.getByRole('button', { name: 'Marcar alergia' }).click();
+        await expect(sheet).toBeHidden();
+        await expect(allergy).toHaveAccessibleName(/Cacahuate/);
+        await expect(allergy).toHaveClass(/is-marked/);
+        expect(await wrong()).toEqual([]);
+        expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
+      } finally {
+        await removeDish(page, id);
+      }
+    });
+  }
+});
+
 test.describe('a take-out for later paid ahead (TM-1649 with #1679)', () => {
   test.setTimeout(150_000);
 
@@ -378,12 +442,38 @@ async function heldThenFired(page: Page, size: { width: number; height: number }
     expect(await layoutProblems(page, '.pos-order-head')).toEqual([]);
     // The bar's buttons share one row (the name may take a row of its own under them): their
     // middles within a few px (a second row would be 40 px or more below).
-    const middles = await page.locator('.pos-order-head > button').evaluateAll((all) =>
-      all.map((b) => {
-        const r = b.getBoundingClientRect();
-        return Math.round(r.top + r.height / 2);
-      }),
-    );
+    // #1775: "Alergia" on a 1024 px tablet (1020 px and up) is one of them, so the name's row
+    // stays as tall as the name and the menu keeps its two rows of dishes; a phone's row has no
+    // room for it, and there it ends the name's row.
+    await expect(page.locator('.pos-order-head > .pos-table-allergy')).toBeVisible();
+    const onTablet = size.width >= 1020;
+    const place = await page.locator('.pos-order-head').evaluate((head, tabletBar) => {
+      const box = (selector: string) => head.querySelector(selector)?.getBoundingClientRect();
+      const [bar, button, name, back] = [
+        head.getBoundingClientRect(),
+        box('.pos-table-allergy'),
+        box('h1, h2'),
+        box('.pos-back-button'),
+      ];
+      if (button === undefined || name === undefined || back === undefined) return 'missing';
+      if (button.right > bar.right + 1 || button.left < bar.left - 1) return 'outside the bar';
+      if (button.width < 44 || button.height < 40) return 'too small';
+      if (!tabletBar) {
+        return button.top < name.bottom && button.bottom > name.top ? 'ok' : 'not on the name row';
+      }
+      const middle = (r: DOMRect) => r.top + r.height / 2;
+      if (Math.abs(middle(button) - middle(back)) > 6) return 'not on the buttons row';
+      return button.bottom <= name.top ? 'ok' : 'the name row is taller than the name';
+    }, onTablet);
+    expect(place).toBe('ok');
+    const middles = await page
+      .locator('.pos-order-head > button:not(.pos-table-allergy)')
+      .evaluateAll((all) =>
+        all.map((b) => {
+          const r = b.getBoundingClientRect();
+          return Math.round(r.top + r.height / 2);
+        }),
+      );
     expect(
       Math.max(...middles) - Math.min(...middles),
       JSON.stringify(middles),

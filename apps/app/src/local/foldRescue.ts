@@ -1,5 +1,7 @@
-import type { Order, OrderLine } from '@tamal/api-client';
+import type { Order, OrderEvent, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
+import { ALLERGENS } from './allergyDocs';
+import { carriedTableAllergy } from './tableAllergyDocs';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
 import { copyPlan, type CopySpec } from './foldIds';
 import { carriedVoid, copyOfData, copyState, racedTakeOffs } from './foldCopies';
@@ -233,7 +235,8 @@ export async function rescueOne(
 ): Promise<Moved | null> {
   const stranded = strandedDishes(source, actor.deviceId);
   const carries = source.status === 'cancelled' && takenOffHere(source, actor.deviceId);
-  if (stranded.length === 0 && !carries) return null;
+  const marks = strandedMarks(source, actor.deviceId);
+  if (stranded.length === 0 && !carries && marks.length === 0) return null;
   const chain = await chainToOpen(read, source);
   const target = chain?.at(-1);
   if (chain === null || target === undefined) return null;
@@ -243,7 +246,44 @@ export async function rescueOne(
     carries && chain.length === 1
       ? carryRaced(source.id, moved ?? { source, target }, actor)
       : null;
-  return carried ?? moved;
+  return carryMarks(marks, carried ?? moved, source, target, actor);
+}
+
+/**
+ * #1775 (review round 3): the table allergy marks `deviceId` wrote on a bill that was folded away
+ * (the fold's tablet may not have had them yet, so it did not carry them). Only the tablet that
+ * wrote a mark carries it, as with its dishes. Known allergens only: a code the reading leaves
+ * out would read as missing on the open bill at every rescue and be written again each time.
+ */
+function strandedMarks(source: Order, deviceId: string): OrderEvent[] {
+  if (source.status !== 'cancelled' || source.merged_into_order_id == null) return [];
+  return (source.events ?? [])
+    .filter((e) => e.kind === 'table_allergy' && e.device_id === deviceId)
+    .map((e) => {
+      const listed: unknown = e.data?.allergens;
+      const codes = Array.isArray(listed) ? (listed as unknown[]) : [];
+      return { ...e, data: { allergens: ALLERGENS.filter((a) => codes.includes(a)) } };
+    });
+}
+
+/** Adds onto the open bill the marks of `marks` it does not say yet; `moved` as it was when none. */
+function carryMarks(
+  marks: readonly OrderEvent[],
+  moved: Moved | null,
+  source: Order,
+  target: Order,
+  actor: Actor,
+): Moved | null {
+  if (marks.length === 0) return moved;
+  const base = moved ?? { source, target };
+  const add = carriedTableAllergy({ events: [...marks] }, base.target);
+  if (add.length === 0) return moved;
+  const at = instantOf(actor.now);
+  const events = add.map((mark) => ({
+    ...eventOf('table_allergy', actor, at, { allergens: mark.allergens }),
+    note: mark.note,
+  }));
+  return { source: base.source, target: saved(base.target, at, {}, events) };
 }
 
 /**
@@ -257,15 +297,20 @@ export async function rescueStranded(deps: JoinDeps): Promise<string[]> {
       WHERE status = 'cancelled'
         AND json_extract(doc, '$.merged_into_order_id') IS NOT NULL
         AND json_extract(doc, '$.cancelled_at') >= ?
-        AND EXISTS (
+        AND (EXISTS (
           SELECT 1 FROM json_each(pos_order.doc, '$.lines') AS line
           WHERE json_extract(line.value, '$.device_id') = ?
             AND ((json_extract(line.value, '$.void') IS NULL
                   AND json_extract(line.value, '$.superseded_by') IS NULL)
               -- #1447: a person's take-off that may have raced the fold
               OR (json_extract(line.value, '$.void') IS NOT NULL
-                  AND json_extract(line.value, '$.void.reason_code') IS NOT 'merged')))`,
-    [since, deps.who.deviceId],
+                  AND json_extract(line.value, '$.void.reason_code') IS NOT 'merged')))
+          -- #1775: a table allergy mark this tablet wrote, which the fold may not have carried
+          OR EXISTS (
+          SELECT 1 FROM json_each(pos_order.doc, '$.events') AS event
+          WHERE json_extract(event.value, '$.kind') = 'table_allergy'
+            AND json_extract(event.value, '$.device_id') = ?))`,
+    [since, deps.who.deviceId, deps.who.deviceId],
   );
   const stays: string[] = [];
   let step = 0;

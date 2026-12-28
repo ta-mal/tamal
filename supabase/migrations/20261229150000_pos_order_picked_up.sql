@@ -1,7 +1,7 @@
--- #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"; contract v0.220.0): a
+-- #1817 (approved by ERMO 2026-12-27, waiter loop r49, "para-llevar-en-mesas"; contract v0.235.0): a
 -- take-out paid before pickup stays on Mesas until a person taps "Entregar".
 --
--- A new value of app.order_event_kind, `picked_up`, after #1810's `change_corrected`, where
+-- A new value of app.order_event_kind, `picked_up`, after #1775's `table_allergy`, where
 -- tamal_contracts.pos.OrderEventKind has it. Its data is {}. It is stored like any event (a row of
 -- pos_order_event, added by id, never changed); who may tap it (`pos.sell`) and when the order was handed
 -- over (the earliest one) are tamal_pos_core's rules (flags.SELLING_EVENTS, handed_out). Nothing in this

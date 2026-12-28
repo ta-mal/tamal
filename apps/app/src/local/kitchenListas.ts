@@ -1,4 +1,5 @@
 import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
+import { tableAllergyOf } from '@tamal/tickets';
 import type { KitchenStaff } from '../modules/pos/order/allergy';
 import { partLine, partOf } from './comboParts';
 import { remadeLine } from './corteRemakes';
@@ -122,6 +123,8 @@ export function readyTickets(
       counted.map((event) => ({ event, ids: idsOf(event.data?.remake_ids) })),
     );
     const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+    // #1775: a done dish of a table with an allergy still says it, as on its ticket.
+    const table = tableAllergyOf(order);
     for (const event of order.events ?? []) {
       if (Date.parse(event.at) < sentSince || stationOf(event, stations) !== stationId) continue;
       const base = { key: `${order.id}:${event.id}`, orderId: order.id, order, stationId };
@@ -138,7 +141,7 @@ export function readyTickets(
           // #1712: the "Listo" events marking each dish, which its own "Volver a cocina" names.
           const doneBy = struck ? [] : [...new Set((byLine.get(line.id) ?? []).map((e) => e.id))];
           return {
-            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             replaced: struck,
             done: doneBy.length > 0,
             doneBy,
@@ -155,7 +158,7 @@ export function readyTickets(
         const struck = replaced.remakes.has(event.id);
         const lines = [
           {
-            ...kitchenLineView(partLine(line, stationId, stations), weightItems),
+            ...kitchenLineView(partLine(line, stationId, stations), weightItems, table),
             replaced: struck,
           },
         ];
