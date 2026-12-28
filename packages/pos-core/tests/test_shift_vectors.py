@@ -67,6 +67,13 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
         ("undo_charge", None),
         ("charged_wrong", str(MANAGER)),
     ]
+    # #1822: round 50's $205.00 on Mesa 5 (open at the close) and the four open tables
+    r50 = cases["round_50_open_tables"]["expected"]
+    assert (r50["net_sales"], r50["dish_refunds"], r50["tips"]) == (17500, 8500, 3750)
+    assert (r50["paid_not_in_sales"], r50["paid_on_open_orders"]) == (20500, 20500)
+    assert (r50["open_orders_count"], r50["open_orders_due"]) == (4, 63000)
+    earlier = cases["open_tables_and_an_earlier_corte"]["expected"]
+    assert (earlier["paid_not_in_sales"], earlier["paid_on_open_orders"]) == (7000, 4000)
 
 
 def test_the_close_carries_the_float_its_device_summed_from() -> None:
