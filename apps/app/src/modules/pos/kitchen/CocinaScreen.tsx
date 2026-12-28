@@ -228,6 +228,7 @@ export function CocinaScreen() {
     if (!alive.current) return;
     const title = orderTitle(ticket.order);
     // Read again since the tap: the list already has the "Listo" (as `savedToggle`).
+    // TODO: #1879 a read that began before the write counts here; compare write counts (`readAt`).
     const read = ordersRef.current !== readAtTap;
     setHeld((all) => [
       ...all.filter((h) => h.ticket.key !== ticket.key),
